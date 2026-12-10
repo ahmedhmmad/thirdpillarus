@@ -10,10 +10,11 @@ import {
 import { Reflector } from '@nestjs/core';
 import { createHash } from 'node:crypto';
 import type { Kysely } from 'kysely';
-import { from, of, switchMap, type Observable } from 'rxjs';
+import { from, lastValueFrom, type Observable } from 'rxjs';
+import { sql } from 'kysely';
 import { DB_TOKEN, type DB } from './db';
 import { IDEMPOTENT_KEY } from './permission';
-import { withTxOn, type RequestCtx } from './tx';
+import { runInRequestTx, type RequestCtx } from './tx';
 
 type Req = {
   method: string;
@@ -66,37 +67,40 @@ export class IdempotencyInterceptor implements NestInterceptor {
       .digest('hex');
 
     return from(
-      withTxOn(this.db, ctx, (tx) =>
-        tx.selectFrom('idempotency_keys').selectAll().where('user_id', '=', ctx.userId).where('key', '=', key).executeTakeFirst(),
-      ),
-    ).pipe(
-      switchMap((row) => {
-        if (row) {
-          if (row.request_sha256 !== hash) {
-            throw new UnprocessableEntityException({ error: 'idempotency_key_reused' });
-          }
+      runInRequestTx(this.db, ctx, async (tx) => {
+        // Claim first. A concurrent duplicate blocks on the unique index until we commit or
+        // roll back. Rows older than the retention window are re-claimed.
+        const claimed = await tx
+          .insertInto('idempotency_keys')
+          .values({ user_id: ctx.userId, key, request_sha256: hash, status_code: 0, response: null })
+          .onConflict((oc) =>
+            oc
+              .columns(['user_id', 'key'])
+              .doUpdateSet({ request_sha256: hash, status_code: 0, response: null, created_at: sql`now()` })
+              .where('idempotency_keys.created_at', '<', sql`now() - interval '7 days'`),
+          )
+          .returning('key')
+          .executeTakeFirst();
+        if (!claimed) {
+          const row = await tx
+            .selectFrom('idempotency_keys')
+            .selectAll()
+            .where('user_id', '=', ctx.userId)
+            .where('key', '=', key)
+            .executeTakeFirstOrThrow();
+          if (row.request_sha256 !== hash) throw new UnprocessableEntityException({ error: 'idempotency_key_reused' });
           res.status(row.status_code);
-          return of(row.response);
+          return row.response;
         }
-        return next.handle().pipe(
-          switchMap((body) =>
-            from(
-              withTxOn(this.db, ctx, (tx) =>
-                tx
-                  .insertInto('idempotency_keys')
-                  .values({
-                    user_id: ctx.userId,
-                    key,
-                    request_sha256: hash,
-                    status_code: res.statusCode,
-                    response: JSON.stringify(body ?? null),
-                  })
-                  .onConflict((oc) => oc.doNothing())
-                  .execute(),
-              ),
-            ).pipe(switchMap(() => of(body))),
-          ),
-        );
+        // Handler errors propagate and roll back the claim together with the business write.
+        const body = await lastValueFrom(next.handle(), { defaultValue: undefined });
+        await tx
+          .updateTable('idempotency_keys')
+          .set({ status_code: res.statusCode, response: JSON.stringify(body ?? null) })
+          .where('user_id', '=', ctx.userId)
+          .where('key', '=', key)
+          .execute();
+        return body;
       }),
     );
   }

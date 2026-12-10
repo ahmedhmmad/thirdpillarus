@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { sql, type Kysely } from 'kysely';
 import type { DB } from './db';
 
@@ -24,6 +25,16 @@ export function bindDb(db: Kysely<DB>): void {
 }
 
 export function withTx<T>(ctx: RequestCtx, fn: (tx: Kysely<DB>) => Promise<T>): Promise<T> {
+  const open = requestTx.getStore();
+  if (open) return fn(open); // inside an @Idempotent request: reuse its transaction
   if (!bound) throw new Error('Database not bound; PlatformModule not initialised');
   return withTxOn(bound, ctx, fn);
+}
+
+// The transaction opened by IdempotencyInterceptor, visible to withTx() calls made while the
+// handler runs, so the business write and the stored response commit (or roll back) together.
+const requestTx = new AsyncLocalStorage<Kysely<DB>>();
+
+export function runInRequestTx<T>(db: Kysely<DB>, ctx: RequestCtx, fn: (tx: Kysely<DB>) => Promise<T>): Promise<T> {
+  return withTxOn(db, ctx, (tx) => requestTx.run(tx, () => fn(tx)));
 }

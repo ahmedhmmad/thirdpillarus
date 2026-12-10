@@ -39,3 +39,7 @@ export function listRoutes(app: INestApplication): RouteInfo[] {
   return out;
 }
 
+
+export function findUnguardedRoutes(routes: RouteInfo[]): string[] {
+  return routes.filter((r) => !r.hasPermission && !r.isPublic).map((r) => `${r.controller}.${r.handler}`);
+}

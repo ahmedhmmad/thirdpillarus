@@ -17,7 +17,7 @@ alter table idempotency_keys force row level security;
 create policy own_user on idempotency_keys for all to app_api
   using (user_id = app.setting_uuid('app.user_id'))
   with check (user_id = app.setting_uuid('app.user_id'));
-grant select, insert on idempotency_keys to app_api;
+grant select, insert, update on idempotency_keys to app_api;
 
 -- Retention: rows older than 7 days. The worker calls this on a schedule.
 create function app.purge_idempotency_keys() returns bigint

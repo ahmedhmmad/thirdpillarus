@@ -13,7 +13,8 @@ import { PlatformModule } from '../src/platform/platform.module';
 import { Idempotent, Permission } from '../src/platform/permission';
 import { withTx, type RequestCtx } from '../src/platform/tx';
 import { ZodPipe } from '../src/platform/zod.pipe';
-import { listRoutes } from '../src/platform/routes';
+import { DiscoveryModule } from '@nestjs/core';
+import { findUnguardedRoutes, listRoutes } from '../src/platform/routes';
 import { buildOpenApi } from '../src/platform/openapi';
 import { OriginGuard, type SecretSource } from '../src/platform/origin.guard';
 
@@ -64,6 +65,18 @@ class TestController {
   }
 
 
+  @Post('effect')
+  @Idempotent()
+  @Permission('test.effect', 'global')
+  async effect(@Body() body: { fail?: boolean }, @Req() req: { ctx: RequestCtx }): Promise<{ id: string }> {
+    return withTx(req.ctx, async (tx) => {
+      const r = await sql<{ id: string }>`insert into fx_effects default values returning id`.execute(tx);
+      await new Promise((res) => setTimeout(res, 300));
+      if (body.fail) throw new Error('boom');
+      return { id: r.rows[0]!.id };
+    });
+  }
+
   @Post('money')
   @Permission('test.money', 'global')
   money(@Body(new ZodPipe(z.object({ amount: z.string() }))) b: { amount: string }): { minor: string } {
@@ -103,6 +116,8 @@ describe('API platform', () => {
     const c = await admin<{ id: string; code: string }>(`select id, code from countries where code in ('GZ','EG')`);
     gz = c.find((r) => r.code === 'GZ')!.id;
     eg = c.find((r) => r.code === 'EG')!.id;
+    await admin(`create table fx_effects (id uuid primary key default gen_random_uuid())`);
+    await admin(`grant select, insert on fx_effects to app_api`);
     await admin(`insert into users (id, email, name_en) values ($1,'a@x.org','A')`, [U]);
     await admin(`insert into user_country_roles (user_id, country_id, role) values ($1,$2,'case_worker'), ($1,$3,'case_worker')`, [U, gz, eg]);
 
@@ -147,8 +162,22 @@ describe('API platform', () => {
   it('every route declares @Permission or @Public', () => {
     const routes = listRoutes(app);
     expect(routes.length).toBeGreaterThan(3);
-    const bad = routes.filter((r) => !r.hasPermission && !r.isPublic).map((r) => `${r.controller}.${r.handler}`);
-    expect(bad).toEqual([]);
+    expect(findUnguardedRoutes(routes)).toEqual([]);
+  });
+
+  it('route checker fails on a route lacking @Permission/@Public', async () => {
+    @Controller('bad')
+    class BadController {
+      @Get()
+      nope(): string {
+        return 'x';
+      }
+    }
+    const m = await Test.createTestingModule({ imports: [DiscoveryModule], controllers: [BadController] }).compile();
+    const bad = m.createNestApplication();
+    await bad.init();
+    expect(findUnguardedRoutes(listRoutes(bad))).toEqual(['BadController.nope']);
+    await bad.close();
   });
 
   describe('idempotency', () => {
@@ -169,6 +198,32 @@ describe('API platform', () => {
       await authed(http().post('/t/echo')).set('idempotency-key', 'shared').send({ a: 1 }).expect(201);
       const r = await authed(http().post('/t/echo')).set('x-test-user', other).set('idempotency-key', 'shared').send({ a: 2 });
       expect(r.status).toBe(201); // different user: not a conflict
+    });
+
+    it('concurrent identical requests run the handler once and share the body', async () => {
+      const send = () => authed(http().post('/t/effect')).set('idempotency-key', 'conc').send({});
+      const [a, b] = await Promise.all([send(), send()]);
+      expect(a.status).toBe(201);
+      expect(b.status).toBe(201);
+      expect(b.body).toEqual(a.body);
+      expect(await admin('select 1 from fx_effects')).toHaveLength(1);
+    });
+
+    it('handler failure keeps no key row and no effect; retry runs again', async () => {
+      const send = (fail: boolean) => authed(http().post('/t/effect')).set('idempotency-key', 'fails').send({ fail });
+      expect((await send(true)).status).toBe(500);
+      expect(await admin("select 1 from idempotency_keys where key = 'fails'")).toHaveLength(0);
+      expect(await admin('select 1 from fx_effects')).toHaveLength(1); // only the earlier success
+      // same key, same body would be required for replay; a retry of the failed request runs again
+      expect((await send(true)).status).toBe(500);
+    });
+
+    it('rows older than 7 days are ignored by the lookup', async () => {
+      await authed(http().post('/t/echo')).set('idempotency-key', 'old').send({ a: 1 }).expect(201);
+      await admin("update idempotency_keys set created_at = now() - interval '8 days' where key = 'old'");
+      const r = await authed(http().post('/t/echo')).set('idempotency-key', 'old').send({ a: 2 });
+      expect(r.status).toBe(201);
+      expect(r.body.body).toEqual({ a: 2 });
     });
 
     it('purge function removes rows older than 7 days', async () => {
@@ -220,5 +275,6 @@ describe('API platform', () => {
   it('generates an OpenAPI document', () => {
     const doc = buildOpenApi(app);
     expect(doc.paths['/health']).toBeDefined();
+    expect(JSON.stringify(doc.paths['/t/echo'])).toContain('Idempotency-Key');
   });
 });
