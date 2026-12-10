@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -27,6 +28,19 @@ describe('deploy.yml', () => {
     expect(s).toBeDefined();
     expect(s.run).toContain('image-scan-complete');
     expect(s.run).toContain('CRITICAL');
+  });
+  it('retries the scan waiter (the scan record can lag the push)', () => {
+    const s = steps.find((x) => /scan gate/i.test(x.name ?? ''));
+    expect(s.run).toMatch(/for i in [\d ]+; do\s+aws ecr wait image-scan-complete[^\n]*&& break/);
+  });
+  it('commits the shell scripts as executable (the runner calls them directly)', () => {
+    const out = execFileSync('git', ['ls-files', '-s', '--', 'infra/scripts/*.sh'], {
+      cwd: join(__dirname, '..', '..'),
+      encoding: 'utf8',
+    });
+    const lines = out.trim().split('\n');
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) expect(l, l).toMatch(/^100755 /);
   });
   it('pushes plain image manifests (no provenance/SBOM index), so ECR basic scanning can scan the tag', () => {
     const s = steps.find((x) => /build and push/i.test(x.name ?? ''));

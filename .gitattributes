@@ -1,1 +1,2 @@
 infra/certs/*.pem -text
+*.sh text eol=lf
