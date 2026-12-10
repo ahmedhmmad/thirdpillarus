@@ -34,7 +34,8 @@ export class IdentityStack extends Stack {
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       passwordPolicy: { minLength: 12, requireDigits: true, requireLowercase: true, requireUppercase: true, requireSymbols: true, tempPasswordValidity: Duration.days(3) },
       // No sesDomain (staging before the domain exists): Cognito's default sender, sandbox-limited volume.
-      email: config.sesDomain && fromEmail
+      // sesCognito=false: identity is created (for DKIM verification) but Cognito keeps its default sender.
+      email: config.sesDomain && fromEmail && config.sesCognito !== false
         ? cognito.UserPoolEmail.withSES({ fromEmail, fromName: 'Third Pillar', sesVerifiedDomain: config.sesDomain })
         : cognito.UserPoolEmail.withCognito(),
       deletionProtection: config.envName === 'prod',

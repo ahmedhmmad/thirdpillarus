@@ -1,4 +1,4 @@
-import { Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as guardduty from 'aws-cdk-lib/aws-guardduty';
 import * as iam from 'aws-cdk-lib/aws-iam';
@@ -89,6 +89,8 @@ export class DataStack extends Stack {
       objectLockEnabled: true,
       objectLockDefaultRetention: s3.ObjectLockRetention.compliance(Duration.days(365 * 7)),
     });
+    // Value for SSM /bms/audit-bucket (worker AUDIT_BUCKET).
+    new CfnOutput(this, 'AuditBucketName', { value: this.auditBucket.bucketName });
 
     if (config.enableMalwareProtection) {
       const role = new iam.Role(this, 'MalwareProtectionRole', {

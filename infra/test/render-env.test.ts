@@ -9,7 +9,7 @@ const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
 const posix = (p: string) => p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1');
 
 /** Runs render-env.sh against a fake `aws` that serves the given SSM params (missing ones fail like ParameterNotFound). */
-function render(params: Record<string, string>) {
+function render(params: Record<string, string>, denied = '') {
   const dir = mkdtempSync(join(tmpdir(), 'bms-render-'));
   const out = join(dir, 'bms');
   const bin = join(dir, 'bin');
@@ -19,6 +19,7 @@ function render(params: Record<string, string>) {
   writeFileSync(store, Object.entries(params).map(([k, v]) => `${k}\t${v}`).join('\n') + '\n');
   writeFileSync(join(bin, 'aws'), `#!/usr/bin/env bash
 name=""; while [ $# -gt 0 ]; do [ "$1" = --name ] && name="$2"; shift; done
+[ "$name" = "$DENIED" ] && { echo "An error occurred (AccessDeniedException) when calling GetParameter" >&2; exit 254; }
 awk -F'\t' -v n="$name" '$1 == n { print $2; found = 1 } END { exit !found }' "$PARAMS" || { echo "ParameterNotFound $name" >&2; exit 254; }
 `);
   writeFileSync(join(bin, 'python3'), '#!/usr/bin/env bash\necho encoded\n');
@@ -26,7 +27,7 @@ awk -F'\t' -v n="$name" '$1 == n { print $2; found = 1 } END { exit !found }' "$
   chmodSync(join(bin, 'python3'), 0o755);
   const r = spawnSync('bash', [posix(script)], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${posix(bin)}:${process.env.PATH}`, BMS_DIR: posix(out), PARAMS: posix(store) },
+    env: { ...process.env, PATH: `${posix(bin)}:${process.env.PATH}`, BMS_DIR: posix(out), PARAMS: posix(store), DENIED: denied },
   });
   const read = (f: string) => (existsSync(join(out, f)) ? readFileSync(join(out, f), 'utf8') : undefined);
   return { r, read };
@@ -77,6 +78,25 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     const { r } = render({ ...base });
     expect(r.status).not.toBe(0);
     expect(r.stderr).toMatch(/origin-domain is required/);
+  });
+
+  it('an optional parameter that errors (not ParameterNotFound) fails instead of defaulting', () => {
+    const { r, read } = render({ ...base, '/bms/origin-protocol': 'http' }, '/bms/origin-protocol');
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/AccessDenied/);
+    expect(read('api.env')).toBeUndefined();
+  });
+
+  it('a failed required read stops the script before any env file is written', () => {
+    const { r, read } = render({ ...base, '/bms/origin-protocol': 'http' }, '/bms/email-from');
+    expect(r.status).not.toBe(0);
+    expect(read('api.env')).toBeUndefined();
+    expect(read('worker.env')).toBeUndefined();
+  });
+
+  it('rejects invalid origin and cookie domains', () => {
+    expect(render({ ...base, '/bms/origin-protocol': 'https', '/bms/origin-domain': 'bad host;x' }).r.stderr).toMatch(/origin-domain is not a valid hostname/);
+    expect(render({ ...base, '/bms/origin-protocol': 'http', '/bms/cookie-domain': 'a b' }).r.stderr).toMatch(/cookie-domain is not a valid hostname/);
   });
 
   it('rejects a non-https app base URL', () => {

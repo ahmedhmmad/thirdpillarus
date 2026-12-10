@@ -25,6 +25,12 @@ export interface BmsConfig {
    * sends with its own default sender (no SES identity is created; Cognito would reject an unverified one).
    */
   sesDomain?: string;
+  /**
+   * Whether Cognito sends through the SES domain (default true when sesDomain is set). Set false to create the SES
+   * identity only, publish its DKIM records and wait for "Verified" before wiring Cognito to it: Cognito rejects an
+   * unverified source, so enabling both in one deploy fails. Prod must not set false.
+   */
+  sesCognito?: boolean;
   /** Sender address for Cognito mail; defaults to no-reply@<sesDomain>. Must belong to the verified sesDomain. */
   emailFrom?: string;
   cognitoDomainPrefix?: string;
@@ -56,6 +62,7 @@ export function resolveOriginProtocol(config: BmsConfig): OriginProtocol {
     throw new Error('Production must use originProtocol=https: the HTTP origin mode is a staging-only exception');
   }
   if (config.envName === 'prod' && !config.sesDomain) throw new Error('sesDomain is required for prod');
+  if (config.envName === 'prod' && config.sesCognito === false) throw new Error('sesCognito=false is not allowed for prod');
   if (p === 'https' && !config.originDomain) {
     throw new Error('originDomain is required when originProtocol=https');
   }

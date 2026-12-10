@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Template, Match } from 'aws-cdk-lib/assertions';
 import { buildApp, type BmsStacks } from '../lib/app';
+import { configFromContext } from '../lib/cli-config';
 
 let s: BmsStacks;
 let t: Record<keyof BmsStacks, Template>;
@@ -365,5 +366,44 @@ describe('origin mode guards', () => {
     Template.fromStack(st.identity).hasResourceProperties('AWS::Cognito::UserPool', {
       EmailConfiguration: Match.objectLike({ From: Match.stringLikeRegexp('bms@example.org') }),
     });
+  });
+});
+
+describe('CLI context (bin/bms.ts path)', () => {
+  const fromCtx = (c: Record<string, string>) => configFromContext((k) => (c[k] === '' ? undefined : c[k]));
+  it('offline dummy synth still gets placeholders', () => {
+    expect(() => buildApp(fromCtx({ env: 'prod' }))).not.toThrow();
+  });
+  it('a real prod account gets no placeholder domains, so the prod guards fire', () => {
+    expect(() => buildApp(fromCtx({ env: 'prod', account: '123456789012' }))).toThrow(/sesDomain is required|originDomain is required/);
+    expect(() => buildApp(fromCtx({ env: 'prod', account: '123456789012', sesDomain: 'example.org' }))).toThrow(/originDomain is required/);
+    expect(() => buildApp(fromCtx({ env: 'prod', account: '123456789012', originDomain: 'o.example.org' }))).toThrow(/sesDomain is required/);
+    expect(() => buildApp(fromCtx({ env: 'prod', originProtocol: 'http' }))).toThrow(/Production must use originProtocol=https/);
+  });
+  it('rejects env names other than prod/staging', () => {
+    for (const env of ['Prod', 'production', 'PROD', 'dev']) expect(() => fromCtx({ env })).toThrow(/-c env must be one of/);
+  });
+  it('rejects unknown origin protocols', () => {
+    expect(() => fromCtx({ originProtocol: 'HTTP' })).toThrow(/originProtocol/);
+  });
+  it('real staging account in http mode needs no domains', () => {
+    expect(() => buildApp(fromCtx({ env: 'staging', account: '123456789012', originProtocol: 'http' }))).not.toThrow();
+  });
+});
+
+describe('SES identity before Cognito (sesCognito=false)', () => {
+  const base = { envName: 'staging' as const, account: '000000000000', alertEmail: 'a@b.c', originProtocol: 'http' as const, sesDomain: 'example.org' };
+  it('creates the identity but keeps the Cognito default sender', () => {
+    const tpl = Template.fromStack(buildApp({ ...base, sesCognito: false }).identity);
+    tpl.resourceCountIs('AWS::SES::EmailIdentity', 1);
+    tpl.hasResourceProperties('AWS::Cognito::UserPool', { EmailConfiguration: { EmailSendingAccount: 'COGNITO_DEFAULT' } });
+  });
+  it('default wires Cognito to SES', () => {
+    Template.fromStack(buildApp(base).identity).hasResourceProperties('AWS::Cognito::UserPool', {
+      EmailConfiguration: Match.objectLike({ EmailSendingAccount: 'DEVELOPER' }),
+    });
+  });
+  it('prod refuses sesCognito=false', () => {
+    expect(() => buildApp({ ...base, envName: 'prod', originProtocol: 'https', originDomain: 'o.example.org', sesCognito: false })).toThrow(/sesCognito/);
   });
 });
