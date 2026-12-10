@@ -87,6 +87,21 @@ export class PermissionsService {
     return PermissionsService.decide(await this.load(userId), countryId, p);
   }
 
+  async isSystemAdmin(userId: string): Promise<boolean> {
+    return (await this.load(userId)).admin;
+  }
+
+  /** Roles and effective permissions per country, for the countries given (the session's open scope). */
+  async summary(userId: string, countryIds: string[]): Promise<Array<{ countryId: string; roles: Role[]; permissions: PermissionName[] }>> {
+    const g = await this.load(userId);
+    const visible = g.admin ? countryIds : countryIds.filter((c) => g.roles.has(c));
+    return visible.map((countryId) => ({
+      countryId,
+      roles: [...new Set<Role>([...(g.roles.get(countryId) ?? []), ...(g.admin ? (['system_admin'] as Role[]) : [])])],
+      permissions: PERMISSIONS.filter((p) => PermissionsService.decide(g, countryId, p)),
+    }));
+  }
+
   async countriesWith(userId: string, p: PermissionName): Promise<string[]> {
     const g = await this.load(userId);
     const candidates = g.admin ? await this.countries() : [...g.roles.keys()];

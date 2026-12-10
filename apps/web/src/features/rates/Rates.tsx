@@ -1,0 +1,143 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { CURRENCY_CODES, metalToUsdPerGram24k } from '@bms/shared';
+import { api } from '../../api/client';
+import { Field, Notice } from '../../ui/Field';
+import { Ltr } from '../../ui/Ltr';
+import { NumberInput } from '../../ui/inputs';
+import { countriesWith, useMe } from '../auth/me';
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** Half-up rounding of a non-negative decimal string to `dp` places, without floats. */
+export function roundDecimal(s: string, dp: number): string {
+  const [int = '0', frac = ''] = s.split('.');
+  const padded = frac.padEnd(dp + 1, '0');
+  const n = BigInt(int + padded.slice(0, dp)) + (padded.charCodeAt(dp) >= 53 ? 1n : 0n);
+  const digits = n.toString().padStart(dp + 1, '0');
+  return dp === 0 ? digits : `${digits.slice(0, -dp)}.${digits.slice(-dp)}`;
+}
+
+const NON_USD = CURRENCY_CODES.filter((c) => c !== 'USD');
+
+function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code: string }> }) {
+  const { t } = useTranslation();
+  const [countryId, setCountryId] = useState(countryIds[0]!.countryId);
+  const [type, setType] = useState<'metal' | 'currency'>('metal');
+  const [date, setDate] = useState(today());
+  const [metal, setMetal] = useState<'XAU' | 'XAG'>('XAU');
+  const [karat, setKarat] = useState<24 | 21 | 18>(21);
+  const [unit, setUnit] = useState<'gram' | 'troy_ounce'>('gram');
+  const [price, setPrice] = useState('');
+  const [priceCurrency, setPriceCurrency] = useState<string>('EGP');
+  const [currency, setCurrency] = useState<string>(NON_USD[0]!);
+  const [usdPerUnit, setUsdPerUnit] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const headers = { 'x-country-id': countryId };
+
+  // The latest confirmed rate for the quote currency converts the local price to USD for the preview.
+  const fx = useQuery({
+    queryKey: ['rate-for', priceCurrency, date, countryId],
+    enabled: type === 'metal',
+    queryFn: () => api<{ usdPerUnit: string } | null>(`/api/rates/for?currency=${priceCurrency}&date=${date}`, { headers }),
+  });
+  const preview = useMemo(() => {
+    if (type !== 'metal' || !/^\d+(\.\d+)?$/.test(price) || Number(price) === 0) return null;
+    if (!fx.data) return null;
+    try {
+      return metalToUsdPerGram24k({ price, currency: priceCurrency as never, unit, karat, usdPerUnit: fx.data.usdPerUnit });
+    } catch {
+      return null;
+    }
+  }, [type, price, priceCurrency, unit, karat, fx.data]);
+
+  const save = useMutation({
+    mutationFn: () =>
+      api('/api/rates', {
+        headers,
+        json: type === 'metal'
+          ? { rateDate: date, currency: metal, source: 'manual', metal: { price, priceCurrency, unit, karat } }
+          : { rateDate: date, currency, source: 'manual', usdPerUnit },
+      }),
+    onSuccess: () => setMsg(t('rates.saved')),
+  });
+  const confirm = useMutation({
+    mutationFn: () => api('/api/rates/confirm-day', { headers, json: { date } }),
+    onSuccess: () => setMsg(t('rates.confirmed')),
+  });
+  const canSave = type === 'metal' ? Boolean(price) : Boolean(usdPerUnit);
+
+  return (
+    <form className="card" onSubmit={(e) => { e.preventDefault(); setMsg(null); save.mutate(); }}>
+      <div className="grid">
+        {countryIds.length > 1 && (
+          <Field id="r-country" label={t('rates.countryLabel')}>
+            {(id) => <select id={id} value={countryId} onChange={(e) => setCountryId(e.target.value)}>{countryIds.map((c) => <option key={c.countryId} value={c.countryId}>{c.code}</option>)}</select>}
+          </Field>
+        )}
+        <Field id="r-type" label={t('rates.type')}>
+          {(id) => (
+            <select id={id} value={type} onChange={(e) => setType(e.target.value as 'metal' | 'currency')}>
+              <option value="metal">{t('rates.typeMetal')}</option>
+              <option value="currency">{t('rates.typeCurrency')}</option>
+            </select>
+          )}
+        </Field>
+        <Field id="r-date" label={t('rates.date')}>{(id) => <input id={id} type="date" dir="ltr" value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
+        {type === 'metal' ? (
+          <>
+            <Field id="r-metal" label={t('rates.metal')}>
+              {(id) => <select id={id} value={metal} onChange={(e) => setMetal(e.target.value as 'XAU' | 'XAG')}><option value="XAU">{t('rates.gold')}</option><option value="XAG">{t('rates.silver')}</option></select>}
+            </Field>
+            <Field id="r-karat" label={t('rates.karat')}>
+              {(id) => <select id={id} dir="ltr" value={karat} onChange={(e) => setKarat(Number(e.target.value) as 24 | 21 | 18)}><option value={24}>24</option><option value={21}>21</option><option value={18}>18</option></select>}
+            </Field>
+            <Field id="r-unit" label={t('rates.unit')}>
+              {(id) => <select id={id} value={unit} onChange={(e) => setUnit(e.target.value as 'gram' | 'troy_ounce')}><option value="gram">{t('rates.perGram')}</option><option value="troy_ounce">{t('rates.perOunce')}</option></select>}
+            </Field>
+            <Field id="r-price" label={t('rates.priceLabel', { unit: t(unit === 'gram' ? 'rates.perGram' : 'rates.perOunce').toLowerCase(), karat })}>
+              {(id) => <NumberInput id={id} value={price} onValueChange={setPrice} />}
+            </Field>
+            <Field id="r-pc" label={t('rates.priceCurrency')}>
+              {(id) => <select id={id} dir="ltr" value={priceCurrency} onChange={(e) => setPriceCurrency(e.target.value)}>{[...NON_USD, 'USD'].map((c) => <option key={c}>{c}</option>)}</select>}
+            </Field>
+          </>
+        ) : (
+          <>
+            <Field id="r-cur" label={t('rates.currency')}>
+              {(id) => <select id={id} dir="ltr" value={currency} onChange={(e) => setCurrency(e.target.value)}>{NON_USD.map((c) => <option key={c}>{c}</option>)}</select>}
+            </Field>
+            <Field id="r-usd" label={t('rates.usdPerUnit')}>{(id) => <NumberInput id={id} value={usdPerUnit} onValueChange={setUsdPerUnit} />}</Field>
+          </>
+        )}
+      </div>
+
+      {type === 'metal' && (
+        <div className="preview" aria-live="polite">
+          <span className="label">{t('rates.preview')}</span>
+          <p>{t('rates.usdPerGram')}: <strong data-testid="usd-per-gram">{preview ? <Ltr>{roundDecimal(preview, 2)}</Ltr> : '-'}</strong></p>
+          {priceCurrency !== 'USD' && fx.isSuccess && !fx.data && <Notice kind="error">{t('rates.noFx', { currency: priceCurrency })}</Notice>}
+          <p data-testid="nisab-preview">{t('rates.nisab')}: {t('rates.nisabNotSet')}</p>
+        </div>
+      )}
+
+      <button type="submit" className="primary" disabled={!canSave || save.isPending}>{t('rates.save')}</button>{' '}
+      <button type="button" disabled={confirm.isPending} onClick={() => { setMsg(null); confirm.mutate(); }}>{t('rates.confirmDay')}</button>
+      {(save.isError || confirm.isError) && <Notice kind="error">{t('common.error')}</Notice>}
+      {msg && !save.isError && !confirm.isError && <Notice kind="ok">{msg}</Notice>}
+    </form>
+  );
+}
+
+export function Rates() {
+  const { t } = useTranslation();
+  const me = useMe().data;
+  const allowed = countriesWith(me, 'rates');
+  return (
+    <section>
+      <h1>{t('rates.title')}</h1>
+      {allowed.length === 0 ? <p>{t('rates.noPermission')}</p> : <RateForm countryIds={allowed} />}
+    </section>
+  );
+}

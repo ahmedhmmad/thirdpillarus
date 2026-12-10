@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { PermissionsService } from '../identity/permissions.service';
 import { AUTH_OPTIONS, CLOCK, systemClock, type AuthOptions } from './auth.config';
 import { AuthController } from './auth.controller';
+import { MeController } from './me.controller';
 import { CsrfGuard } from './csrf.guard';
 import { PermissionGuard } from './permission.guard';
 import { SessionGuard } from './session.guard';
@@ -17,7 +18,7 @@ export class AuthModule {
   static register(opts: AuthOptions): DynamicModule {
     return {
       module: AuthModule,
-      controllers: [AuthController],
+      controllers: [AuthController, MeController],
       providers: [
         { provide: AUTH_OPTIONS, useValue: opts },
         { provide: CLOCK, useValue: opts.clock ?? systemClock },

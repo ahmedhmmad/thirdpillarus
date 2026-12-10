@@ -5,6 +5,7 @@ import { IdentityModule } from './modules/identity/identity.module';
 import type { IdentityProvider, InviteMailer } from './modules/identity/identity.ports';
 import { RatesModule } from './modules/rates/rates.module';
 import { NotifyModule } from './modules/notify/notify.module';
+import { AuditModule } from './modules/audit/audit.module';
 import { ReferenceModule } from './modules/reference/reference.module';
 import { PlatformModule, type PlatformOptions } from './platform/platform.module';
 
@@ -31,6 +32,7 @@ export class AppModule {
         RatesModule,
         IdentityModule.register({ auth: opts.auth, identityProvider: opts.identityProvider, inviteMailer: opts.inviteMailer }),
         ReferenceModule,
+        AuditModule,
       ],
     };
   }

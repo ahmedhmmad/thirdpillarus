@@ -1,6 +1,9 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NavLink, Outlet } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { api } from '../api/client';
+import { hasPermission, useMe } from '../features/auth/me';
 import { applyDocumentLang, LANG_KEY } from '../i18n';
 import type { Lang } from '../i18n/format';
 
@@ -16,6 +19,16 @@ export function Shell() {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
 
+  const me = useMe().data;
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+
+  // Signed in: the user's stored locale wins over the localStorage/browser fallback.
+  useEffect(() => {
+    if (me && me.locale !== i18n.language) void i18n.changeLanguage(me.locale);
+    // Only when the profile loads; the toggle below may override for the session.
+  }, [me?.id, me?.locale]);
+
   // The shell owns <html dir lang>, derived from the user's locale.
   useEffect(() => {
     applyDocumentLang(lang);
@@ -23,7 +36,7 @@ export function Shell() {
 
   const toggle = async () => {
     const next: Lang = lang === 'ar' ? 'en' : 'ar';
-    localStorage.setItem(LANG_KEY, next);
+    if (!me) localStorage.setItem(LANG_KEY, next); // signed in: the stored locale rules; the toggle is per session
     await i18n.changeLanguage(next);
   };
 
@@ -36,9 +49,25 @@ export function Shell() {
           <NavLink to="/beneficiaries">
             {t('nav.beneficiaries')} <Chevron />
           </NavLink>
+          {hasPermission(me, 'users') && <NavLink to="/users">{t('nav.users')}</NavLink>}
+          <NavLink to="/countries">{t('nav.countries')}</NavLink>
+          {hasPermission(me, 'programs') && <NavLink to="/programs">{t('nav.programs')}</NavLink>}
+          {hasPermission(me, 'rates') && <NavLink to="/rates">{t('nav.rates')}</NavLink>}
+          {hasPermission(me, 'audit') && <NavLink to="/audit">{t('nav.audit')}</NavLink>}
         </nav>
         <button type="button" onClick={() => void toggle()} data-testid="lang-toggle">
           {t('lang.switch')}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            void api('/api/auth/logout', { method: 'POST' }).finally(() => {
+              qc.clear();
+              navigate('/login', { replace: true });
+            });
+          }}
+        >
+          {t('nav.signOut')}
         </button>
       </header>
       <main>

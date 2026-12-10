@@ -1,5 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { Audit } from '../features/audit/Audit';
+import { Login } from '../features/auth/Login';
+import { RequireAuth } from '../features/auth/RequireAuth';
+import { Countries } from '../features/countries/Countries';
+import { Programs } from '../features/programs/Programs';
+import { Rates } from '../features/rates/Rates';
+import { Users } from '../features/users/Users';
 import { formatNumber, type Lang } from '../i18n/format';
 import { Shell } from './Shell';
 
@@ -21,11 +28,22 @@ function Placeholder({ k }: { k: string }) {
 }
 
 export const routes: RouteObject[] = [
+  { path: '/login', element: <Login /> },
   {
-    element: <Shell />,
+    element: <RequireAuth />,
     children: [
-      { path: '/', element: <Home /> },
-      { path: '/beneficiaries', element: <Placeholder k="nav.beneficiaries" /> },
+      {
+        element: <Shell />,
+        children: [
+          { path: '/', element: <Home /> },
+          { path: '/beneficiaries', element: <Placeholder k="nav.beneficiaries" /> },
+          { path: '/users', element: <Users /> },
+          { path: '/countries', element: <Countries /> },
+          { path: '/programs', element: <Programs /> },
+          { path: '/rates', element: <Rates /> },
+          { path: '/audit', element: <Audit /> },
+        ],
+      },
     ],
   },
 ];
