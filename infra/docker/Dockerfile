@@ -26,6 +26,7 @@ COPY db db
 COPY apps/${APP} apps/${APP}
 # Amazon RDS CA bundle: every DATABASE_URL uses sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem (Node does not
 # trust the RDS CA by default). Baked in so the api image also covers deploy.sh migrate. See infra/certs/README.md.
+RUN install -d -m 0755 /etc/bms  # BuildKit would create the parent with the COPY --chmod mode (0444: not traversable)
 COPY --chmod=0444 infra/certs/rds-global-bundle.pem /etc/bms/rds-ca.pem
 USER node
 WORKDIR /srv/apps/${APP}
