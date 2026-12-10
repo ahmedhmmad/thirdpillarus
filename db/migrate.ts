@@ -35,7 +35,7 @@ export async function migrate(url: string, dir: string = defaultDir): Promise<vo
 
     const pending: { name: string; text: string; hash: string }[] = [];
     for (const name of files) {
-      const text = readFileSync(join(dir, name), 'utf8');
+      const text = readFileSync(join(dir, name), 'utf8').replace(/\r\n/g, '\n'); // line-ending-stable hash
       const hash = createHash('sha256').update(text).digest('hex');
       const prev = applied.get(name);
       if (prev === undefined) pending.push({ name, text, hash });
