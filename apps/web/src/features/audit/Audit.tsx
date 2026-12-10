@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
-import type { Page } from '../../api/hooks';
+import { useCountries, type Page } from '../../api/hooks';
 import { formatDate, type Lang } from '../../i18n/format';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
@@ -22,6 +22,12 @@ export function Audit() {
     queryFn: ({ pageParam }) => api<Page<Entry>>(`/api/audit?limit=50${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
+  const countries = useCountries().data?.items ?? [];
+  // The row's country (the country itself, a country_id column, or the business context) sets its time zone; UTC otherwise.
+  const zoneOf = (r: Entry): string => {
+    const id = r.tableName === 'countries' ? r.rowId : ((r.after?.country_id ?? r.before?.country_id ?? r.context?.countryId) as string | undefined);
+    return countries.find((c) => c.id === id)?.timeZone ?? 'UTC';
+  };
   const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <section>
@@ -32,7 +38,7 @@ export function Audit() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td>{formatDate(new Date(r.at), 'UTC', viewerTz, lang)}</td>
+                <td>{formatDate(new Date(r.at), zoneOf(r), viewerTz, lang)}</td>
                 <td>{r.userId ? <Ltr>{r.userId.slice(0, 8)}</Ltr> : t('audit.system')}</td>
                 <td>{t(r.kind === 'row' ? 'audit.row' : 'audit.business')}</td>
                 <td><Ltr>{[r.tableName, r.action].filter(Boolean).join(' · ')}</Ltr></td>

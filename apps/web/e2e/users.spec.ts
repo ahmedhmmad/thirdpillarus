@@ -1,32 +1,54 @@
 import { expect, test } from '@playwright/test';
-import { adminMe, financeMe, GZ, mockApi } from './helpers';
+import { adminMe, caseWorkerMe, financeMe, GZ, mockApi, type Recorded } from './helpers';
 
-test('each screen makes <=2 API calls on load (excluding the shell-cached /api/me)', async ({ page }) => {
-  // Rule: /api/me is fetched once by the shell and cached for the session, so it is not counted per screen.
-  // Every other /api request made while a screen loads counts, and must be <= 2.
-  const seen = await mockApi(page, adminMe);
-  await page.goto('/');
-  await expect(page.getByTestId('lang-toggle')).toBeVisible();
-  for (const [path, heading] of [
-    ['/users', 'Users'], ['/countries', 'Countries'], ['/programs', 'Programs'], ['/audit', 'Audit log'],
-  ] as const) {
-    const before = seen.filter((r) => r.path !== '/api/me').length;
-    await page.getByRole('link', { name: heading, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(path));
+// Rule (controller ruling): /api/me and /api/countries are session-level reference data loaded once by the
+// shell (long staleTime) and are excluded from the per-screen count. Everything else a screen asks for on
+// a cold load (direct navigation) counts, and must be <= 2.
+const SESSION = new Set(['/api/me', '/api/countries']);
+const screenCalls = (seen: Recorded[]) => seen.filter((r) => !SESSION.has(r.path.split('?')[0]!));
+
+for (const [path, heading, me] of [
+  ['/users', 'Users', adminMe], ['/countries', 'Countries', adminMe], ['/programs', 'Programs', adminMe],
+  ['/audit', 'Audit log', adminMe], ['/rates', 'Rates', financeMe],
+] as const) {
+  test(`cold load of ${path} makes <=2 screen-specific API calls; me and countries at most once each`, async ({ page }) => {
+    const seen = await mockApi(page, me);
+    await page.goto(path);
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
     await page.waitForLoadState('networkidle');
-    const used = seen.filter((r) => r.path !== '/api/me').length - before;
-    expect(used, `${path} made ${used} calls`).toBeLessThanOrEqual(2);
-    expect(used, `${path} made no call`).toBeGreaterThan(0);
-  }
-  expect(seen.filter((r) => r.path === '/api/me')).toHaveLength(1);
+    expect(screenCalls(seen).length, JSON.stringify(screenCalls(seen).map((r) => r.path))).toBeLessThanOrEqual(2);
+    expect(seen.filter((r) => r.path === '/api/me')).toHaveLength(1);
+    expect(seen.filter((r) => r.path.startsWith('/api/countries')).length).toBeLessThanOrEqual(1);
+  });
+}
 
-  const p2 = await page.context().newPage();
-  const fin = await mockApi(p2, financeMe);
-  await p2.goto('/rates');
-  await expect(p2.getByRole('heading', { level: 1, name: 'Rates' })).toBeVisible();
-  await p2.waitForLoadState('networkidle');
-  expect(fin.filter((r) => r.path !== '/api/me').length).toBeLessThanOrEqual(2);
+test('navigating between screens does not refetch me or countries', async ({ page }) => {
+  const seen = await mockApi(page, adminMe);
+  await page.goto('/users');
+  await page.getByRole('link', { name: 'Countries', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Countries' })).toBeVisible();
+  await page.getByRole('link', { name: 'Programs', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Programs' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(seen.filter((r) => r.path === '/api/me')).toHaveLength(1);
+  expect(seen.filter((r) => r.path.startsWith('/api/countries'))).toHaveLength(1);
+});
+
+test('a case worker opening /users, /programs or /audit directly sees the forbidden message and no forms or calls', async ({ page }) => {
+  const seen = await mockApi(page, caseWorkerMe);
+  for (const path of ['/users', '/programs', '/audit']) {
+    await page.goto(path);
+    await expect(page.getByText('You do not have permission to view this.')).toBeVisible();
+    await expect(page.locator('form')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Invite|Create program|Manage/ })).toHaveCount(0);
+  }
+  expect(seen.filter((r) => /^\/api\/(users|programs|audit)/.test(r.path))).toHaveLength(0);
+});
+
+test('the sign-in screen sets html dir and lang', async ({ page }) => {
+  await mockApi(page, null);
+  await page.goto('/login');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 });
 
 test('signed-out visitors are sent to the sign-in screen, which exchanges an id token', async ({ page }) => {

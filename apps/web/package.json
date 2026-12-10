@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node scripts/build.mjs",
+    "build:e2e": "node scripts/build.mjs --e2e",
+    "check:dist": "node scripts/check-dist.mjs",
     "preview": "vite preview --port 4173",
     "gen:api": "openapi-typescript ../api/openapi.json -o src/api/schema.ts",
     "size": "size-limit",

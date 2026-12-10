@@ -1,12 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { applyDocumentLang } from '../../i18n';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import { getSignInAdapter, NotConfiguredError } from './signin';
 
 export function Login() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language === 'ar' ? 'ar' : 'en';
+  useEffect(() => { applyDocumentLang(lang); }, [lang]); // no shell on /login, so set dir/lang here
   const nav = useNavigate();
   const from = (useLocation().state as { from?: string } | null)?.from;
   const qc = useQueryClient();

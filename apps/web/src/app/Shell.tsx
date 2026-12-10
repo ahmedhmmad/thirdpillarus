@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
+import { useCountries } from '../api/hooks';
 import { hasPermission, useMe } from '../features/auth/me';
 import { applyDocumentLang, LANG_KEY } from '../i18n';
 import type { Lang } from '../i18n/format';
@@ -20,6 +21,7 @@ export function Shell() {
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
 
   const me = useMe().data;
+  useCountries(); // session-level reference data: loaded once here, shared by every screen
   const qc = useQueryClient();
   const navigate = useNavigate();
 

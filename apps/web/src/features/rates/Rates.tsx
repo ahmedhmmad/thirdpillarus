@@ -23,11 +23,14 @@ const NON_USD = CURRENCY_CODES.filter((c) => c !== 'USD');
 
 function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code: string }> }) {
   const { t } = useTranslation();
-  const [countryId, setCountryId] = useState(countryIds[0]!.countryId);
+  // 'global' stores country_id = null; otherwise a country-specific metal rate. Permission scope is always a country the user holds `rates` in.
+  const [scope, setScope] = useState<string>('global');
+  const countryId = scope === 'global' ? countryIds[0]!.countryId : scope;
   const [type, setType] = useState<'metal' | 'currency'>('metal');
   const [date, setDate] = useState(today());
   const [metal, setMetal] = useState<'XAU' | 'XAG'>('XAU');
-  const [karat, setKarat] = useState<24 | 21 | 18>(21);
+  const [karatChoice, setKarat] = useState<24 | 21 | 18>(21);
+  const karat = metal === 'XAG' ? 24 : karatChoice; // silver has no karat
   const [unit, setUnit] = useState<'gram' | 'troy_ounce'>('gram');
   const [price, setPrice] = useState('');
   const [priceCurrency, setPriceCurrency] = useState<string>('EGP');
@@ -57,7 +60,7 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
       api('/api/rates', {
         headers,
         json: type === 'metal'
-          ? { rateDate: date, currency: metal, source: 'manual', metal: { price, priceCurrency, unit, karat } }
+          ? { rateDate: date, currency: metal, source: 'manual', ...(scope !== 'global' ? { countryId: scope } : {}), metal: { price, priceCurrency, unit, karat } }
           : { rateDate: date, currency, source: 'manual', usdPerUnit },
       }),
     onSuccess: () => setMsg(t('rates.saved')),
@@ -71,11 +74,6 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
   return (
     <form className="card" onSubmit={(e) => { e.preventDefault(); setMsg(null); save.mutate(); }}>
       <div className="grid">
-        {countryIds.length > 1 && (
-          <Field id="r-country" label={t('rates.countryLabel')}>
-            {(id) => <select id={id} value={countryId} onChange={(e) => setCountryId(e.target.value)}>{countryIds.map((c) => <option key={c.countryId} value={c.countryId}>{c.code}</option>)}</select>}
-          </Field>
-        )}
         <Field id="r-type" label={t('rates.type')}>
           {(id) => (
             <select id={id} value={type} onChange={(e) => setType(e.target.value as 'metal' | 'currency')}>
@@ -84,19 +82,31 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
             </select>
           )}
         </Field>
+        {type === 'metal' && (
+          <Field id="r-scope" label={t('rates.scope')}>
+            {(id) => (
+              <select id={id} value={scope} onChange={(e) => setScope(e.target.value)}>
+                <option value="global">{t('rates.global')}</option>
+                {countryIds.map((c) => <option key={c.countryId} value={c.countryId}>{c.code}</option>)}
+              </select>
+            )}
+          </Field>
+        )}
         <Field id="r-date" label={t('rates.date')}>{(id) => <input id={id} type="date" dir="ltr" value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
         {type === 'metal' ? (
           <>
             <Field id="r-metal" label={t('rates.metal')}>
               {(id) => <select id={id} value={metal} onChange={(e) => setMetal(e.target.value as 'XAU' | 'XAG')}><option value="XAU">{t('rates.gold')}</option><option value="XAG">{t('rates.silver')}</option></select>}
             </Field>
-            <Field id="r-karat" label={t('rates.karat')}>
+            {metal === 'XAU' && <Field id="r-karat" label={t('rates.karat')}>
               {(id) => <select id={id} dir="ltr" value={karat} onChange={(e) => setKarat(Number(e.target.value) as 24 | 21 | 18)}><option value={24}>24</option><option value={21}>21</option><option value={18}>18</option></select>}
-            </Field>
+            </Field>}
             <Field id="r-unit" label={t('rates.unit')}>
               {(id) => <select id={id} value={unit} onChange={(e) => setUnit(e.target.value as 'gram' | 'troy_ounce')}><option value="gram">{t('rates.perGram')}</option><option value="troy_ounce">{t('rates.perOunce')}</option></select>}
             </Field>
-            <Field id="r-price" label={t('rates.priceLabel', { unit: t(unit === 'gram' ? 'rates.perGram' : 'rates.perOunce').toLowerCase(), karat })}>
+            <Field id="r-price" label={metal === 'XAU'
+              ? t('rates.priceLabel', { unit: t(unit === 'gram' ? 'rates.perGram' : 'rates.perOunce').toLowerCase(), karat })
+              : t('rates.priceLabelSilver', { unit: t(unit === 'gram' ? 'rates.perGram' : 'rates.perOunce').toLowerCase() })}>
               {(id) => <NumberInput id={id} value={price} onValueChange={setPrice} />}
             </Field>
             <Field id="r-pc" label={t('rates.priceCurrency')}>
@@ -116,7 +126,7 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
       {type === 'metal' && (
         <div className="preview" aria-live="polite">
           <span className="label">{t('rates.preview')}</span>
-          <p>{t('rates.usdPerGram')}: <strong data-testid="usd-per-gram">{preview ? <Ltr>{roundDecimal(preview, 2)}</Ltr> : '-'}</strong></p>
+          <p>{t(metal === 'XAU' ? 'rates.usdPerGram' : 'rates.usdPerGramSilver')}: <strong data-testid="usd-per-gram">{preview ? <Ltr>{roundDecimal(preview, 2)}</Ltr> : '-'}</strong></p>
           {priceCurrency !== 'USD' && fx.isSuccess && !fx.data && <Notice kind="error">{t('rates.noFx', { currency: priceCurrency })}</Notice>}
           <p data-testid="nisab-preview">{t('rates.nisab')}: {t('rates.nisabNotSet')}</p>
         </div>

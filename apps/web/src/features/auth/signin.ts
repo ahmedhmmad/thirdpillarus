@@ -54,9 +54,12 @@ export const setSignInAdapter = (a: SignInAdapter | undefined): void => { curren
 
 export function getSignInAdapter(): SignInAdapter {
   if (current) return current;
-  // E2E builds only (VITE_E2E): a page-provided stand-in so tests need no Cognito.
-  const injected = (window as unknown as { __bmsSignIn?: SignInAdapter }).__bmsSignIn;
-  if (import.meta.env.VITE_E2E && injected) return injected;
+  // E2E builds only: VITE_E2E is replaced at build time, so this block is removed from release bundles
+  // (CI runs check:dist to prove it).
+  if (import.meta.env.VITE_E2E) {
+    const injected = (window as unknown as { __bmsSignIn?: SignInAdapter }).__bmsSignIn;
+    if (injected) return injected;
+  }
   const env = import.meta.env as Record<string, string | undefined>;
   const domain = env.VITE_COGNITO_DOMAIN;
   const clientId = env.VITE_COGNITO_CLIENT_ID;

@@ -54,6 +54,7 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @bms/web build
+      - run: pnpm --filter @bms/web check:dist
       - run: pnpm --filter @bms/web size
 
   web-e2e:

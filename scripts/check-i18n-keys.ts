@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 type Tree = { [k: string]: string | Tree };
@@ -17,12 +18,41 @@ export function checkKeys(ar: Tree, en: Tree) {
   return { ok: missingInAr.length + missingInEn.length === 0, missingInAr, missingInEn };
 }
 
+/** Literal keys used as t('a.b') or k="a.b" in source text. Dynamic keys (template strings) are not checked. */
+export function usedKeys(source: string): string[] {
+  const out = new Set<string>();
+  for (const m of source.matchAll(/\bt\(\s*['"]([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)['"]/g)) out.add(m[1]!);
+  for (const m of source.matchAll(/\bk=["']([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)["']/g)) out.add(m[1]!);
+  for (const m of source.matchAll(/\?\s*['"]((?:[a-z]+)\.[A-Za-z0-9_.]+)['"]\s*:\s*['"]((?:[a-z]+)\.[A-Za-z0-9_.]+)['"]/g)) { out.add(m[1]!); out.add(m[2]!); }
+  return [...out];
+}
+
+export function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    if (statSync(p).isDirectory()) return sourceFiles(p);
+    return /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) ? [p] : [];
+  });
+}
+
+/** Keys used in code but missing from the given catalog. */
+export function missingUsed(catalog: Tree, files: string[]): string[] {
+  const have = new Set(flattenKeys(catalog));
+  const used = new Set(files.flatMap((f) => usedKeys(readFileSync(f, 'utf8'))));
+  return [...used].filter((k) => !have.has(k)).sort();
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const dir = new URL('../packages/shared/src/i18n/', import.meta.url);
   const load = (f: string): Tree => JSON.parse(readFileSync(new URL(f, dir), 'utf8'));
   const r = checkKeys(load('ar.json'), load('en.json'));
   for (const k of r.missingInAr) console.error(`missing in ar: ${k}`);
   for (const k of r.missingInEn) console.error(`missing in en: ${k}`);
-  if (!r.ok) process.exit(1);
+  const files = sourceFiles(fileURLToPath(new URL('../apps/web/src/', import.meta.url)));
+  let bad = !r.ok;
+  for (const [name, cat] of [['ar', load('ar.json')], ['en', load('en.json')]] as const) {
+    for (const k of missingUsed(cat, files)) { console.error(`used in apps/web/src but missing in ${name}: ${k}`); bad = true; }
+  }
+  if (bad) process.exit(1);
   console.log('i18n keys in sync');
 }

@@ -4,6 +4,12 @@
     "loading": "Loading..."
   },
   "nav": {
+    "home": "Home",
+    "beneficiaries": "Beneficiaries",
+    "distributions": "Distributions",
+    "settings": "Settings",
+    "next": "Next",
+    "back": "Back",
     "users": "Users",
     "countries": "Countries",
     "programs": "Programs",
@@ -140,7 +146,11 @@
     "saved": "Rate saved as proposed.",
     "confirmDay": "Confirm the day's rates",
     "confirmed": "Day confirmed.",
-    "countryLabel": "Country"
+    "countryLabel": "Country",
+    "scope": "Applies to",
+    "global": "All countries (global)",
+    "priceLabelSilver": "Price per {unit}",
+    "usdPerGramSilver": "USD per gram"
   },
   "audit": {
     "title": "Audit log",

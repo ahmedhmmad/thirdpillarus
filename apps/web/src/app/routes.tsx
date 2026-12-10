@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
 import { Audit } from '../features/audit/Audit';
 import { Login } from '../features/auth/Login';
+import { RequirePermission } from '../features/auth/RequirePermission';
 import { RequireAuth } from '../features/auth/RequireAuth';
 import { Countries } from '../features/countries/Countries';
 import { Programs } from '../features/programs/Programs';
@@ -37,11 +38,11 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/', element: <Home /> },
           { path: '/beneficiaries', element: <Placeholder k="nav.beneficiaries" /> },
-          { path: '/users', element: <Users /> },
+          { path: '/users', element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
           { path: '/countries', element: <Countries /> },
-          { path: '/programs', element: <Programs /> },
+          { path: '/programs', element: <RequirePermission permission="programs" title="programs.title"><Programs /></RequirePermission> },
           { path: '/rates', element: <Rates /> },
-          { path: '/audit', element: <Audit /> },
+          { path: '/audit', element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
         ],
       },
     ],

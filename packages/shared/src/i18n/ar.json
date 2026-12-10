@@ -4,6 +4,12 @@
     "loading": "جارٍ التحميل..."
   },
   "nav": {
+    "home": "الرئيسية",
+    "beneficiaries": "المستفيدون",
+    "distributions": "التوزيعات",
+    "settings": "الإعدادات",
+    "next": "التالي",
+    "back": "رجوع",
     "users": "المستخدمون",
     "countries": "الدول",
     "programs": "البرامج",
@@ -140,7 +146,11 @@
     "saved": "تم حفظ السعر كمقترح.",
     "confirmDay": "تأكيد أسعار اليوم",
     "confirmed": "تم تأكيد اليوم.",
-    "countryLabel": "الدولة"
+    "countryLabel": "الدولة",
+    "scope": "ينطبق على",
+    "global": "كل الدول (عام)",
+    "priceLabelSilver": "السعر لكل {unit}",
+    "usdPerGramSilver": "الدولار لكل غرام"
   },
   "audit": {
     "title": "سجل التدقيق",
