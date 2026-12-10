@@ -150,7 +150,12 @@ export class ComputeStack extends Stack {
       vpc: network.vpc,
       vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
       instanceType: ec2.InstanceType.of(ec2.InstanceClass.T4G, ec2.InstanceSize.SMALL),
-      machineImage: ec2.MachineImage.latestAmazonLinux2023({ cpuType: ec2.AmazonLinuxCpuType.ARM_64 }),
+      machineImage: ec2.MachineImage.latestAmazonLinux2023({
+        cpuType: ec2.AmazonLinuxCpuType.ARM_64,
+        // Pinned in cdk.context.json: a new AMI release would otherwise replace the host (new instance ID) on any
+        // infra deploy. To update the OS image deliberately: `cdk context --reset <key>`, then deploy.
+        cachedInContext: true,
+      }),
       securityGroup: network.hostSg,
       role,
       // No key pair and port 22 closed: access is SSM Session Manager only.
