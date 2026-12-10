@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { CURRENCY_CODES, CURRENCY_DIGITS, type CurrencyCode } from './currencies';
 
+export class MoneyParseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MoneyParseError';
+  }
+}
+
 export class CurrencyMismatchError extends Error {
   constructor(a: CurrencyCode, b: CurrencyCode) {
     super(`Currency mismatch: ${a} vs ${b}`);
@@ -25,11 +32,11 @@ export class Money {
   /** Parses ASCII decimal text such as "12.345" or "-0.05". Use normalizeDigits first for Arabic input. */
   static parse(text: string, currency: CurrencyCode): Money {
     const m = AMOUNT_RE.exec(text);
-    if (!m) throw new Error(`Invalid money amount: ${JSON.stringify(text)}`);
+    if (!m) throw new MoneyParseError(`Invalid money amount: ${JSON.stringify(text)}`);
     const digits = CURRENCY_DIGITS[currency];
     const frac = m[3] ?? '';
     if (frac.length > digits) {
-      throw new Error(`Invalid money amount ${JSON.stringify(text)}: too many decimals for ${currency} (max ${digits})`);
+      throw new MoneyParseError(`Invalid money amount ${JSON.stringify(text)}: too many decimals for ${currency} (max ${digits})`);
     }
     const abs = BigInt(m[2]! + frac.padEnd(digits, '0'));
     return new Money(m[1] && abs !== 0n ? -abs : abs, currency);
