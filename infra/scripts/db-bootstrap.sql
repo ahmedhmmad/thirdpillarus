@@ -30,4 +30,3 @@ grant connect, create on database bms to bms_boss;
 alter role bms_api set idle_in_transaction_session_timeout = '10min';
 alter role bms_worker set idle_in_transaction_session_timeout = '10min';
 alter role bms_api set statement_timeout = '5min';
-alter role bms_worker set statement_timeout = '5min';
