@@ -186,15 +186,43 @@ describe('RatesService', () => {
     expect(await svc.rateFor(ctxFor(eg), 'JOD', '2000-01-01')).toBeNull();
   });
 
-  it('app_api cannot UPDATE rates, and confirm_rate only moves proposed to confirmed', async () => {
+  it('app_api cannot UPDATE or DELETE rates, and cannot call app.confirm_rate', async () => {
     const d = nextDay();
     const r = await svc.enter(ctxFor(eg), { rateDate: d, currency: 'EGP', usdPerUnit: '0.0200000000', source: 'manual' });
     const api = db.asRole('app_api', [eg]);
     await expect(sql`update rates set usd_per_unit = 1 where id = ${r.id}`.execute(api)).rejects.toThrow(/permission denied/);
     await expect(sql`delete from rates where id = ${r.id}`.execute(api)).rejects.toThrow(/permission denied/);
-    await sql`select app.confirm_rate(${r.id}::uuid)`.execute(api);
-    await expect(sql`select app.confirm_rate(${r.id}::uuid)`.execute(api)).rejects.toThrow(/not a proposed/);
+    await expect(sql`select app.confirm_rate(${r.id}::uuid)`.execute(api)).rejects.toThrow(/permission denied/);
     await expect(admin(`update rates set usd_per_unit = 1 where id = $1`, [r.id])).rejects.toThrow(/immutable|permission/);
+  });
+
+  it('the database refuses a one-metal day even when app.confirm_day is called directly', async () => {
+    const d = nextDay();
+    await gold(d, '80');
+    const api = db.asRole('app_api', [eg], U);
+    await expect(sql`select app.confirm_day(${d}::date, null, '{}'::jsonb)`.execute(api)).rejects.toThrow(/silver/i);
+    const st = await admin<{ status: string }>(`select status from rates where rate_date = $1`, [d]);
+    expect(st.map((x) => x.status)).toEqual(['proposed']);
+  });
+
+  it('the database requires a reason for a >10% move and audits it, even when called directly', async () => {
+    const d1 = nextDay();
+    await svc.enter(ctxFor(eg), { rateDate: d1, currency: 'SAR', usdPerUnit: '0.2600000000', source: 'manual' });
+    await svc.confirmDay(ctxFor(eg), d1, null, {});
+    const d2 = nextDay();
+    await svc.enter(ctxFor(eg), { rateDate: d2, currency: 'SAR', usdPerUnit: '0.3000000000', source: 'manual' });
+    const api = db.asRole('app_api', [eg], U);
+    await expect(sql`select app.confirm_day(${d2}::date, null, '{}'::jsonb)`.execute(api)).rejects.toThrow(/10%/);
+    await sql`select app.confirm_day(${d2}::date, null, '{"SAR":"direct call reason"}'::jsonb)`.execute(api);
+    const logged = await admin(`select 1 from audit_log where kind = 'business' and reason = 'direct call reason'`);
+    expect(logged).toHaveLength(1);
+  });
+
+  it('confirm_day refuses a country the caller has no access to', async () => {
+    const d = nextDay();
+    await svc.enter(ctxFor(eg), { rateDate: d, currency: 'XAU', countryId: eg, usdPerUnit: '75', source: 'manual' });
+    const api = db.asRole('app_api', [gz], U);
+    await expect(sql`select app.confirm_day(${d}::date, ${eg}::uuid, '{}'::jsonb)`.execute(api)).rejects.toThrow(/permission|forbidden/);
   });
 
   it('rateFor flags stale when the rate is more than 3 days old and alerts Finance', async () => {

@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { sql, type Kysely } from 'kysely';
 import { metalToUsdPerGram24k, normalizeDigits, type CurrencyCode } from '@bms/shared';
 import type { DB } from '../../platform/db';
+import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
 
 export const RATE_ALERTS = Symbol('BMS_RATE_ALERTS');
@@ -42,10 +43,6 @@ export class RateCheckError extends UnprocessableEntityException {
 
 const D = Decimal.clone({ precision: 30, rounding: Decimal.ROUND_HALF_EVEN });
 const STALE_DAYS = 3;
-const DEFAULT_RANGES = { XAU: { min: '20', max: '500' }, XAG: { min: '0.2', max: '10' } } as const;
-// Gold/silver ratio: outside 30..150 is blocked; 30..50 and 110..150 need an acknowledged reason.
-const RATIO = { blockLow: 30, warnLow: 50, warnHigh: 110, blockHigh: 150 };
-const CHANGE_LIMIT = new D('0.10');
 
 interface DbRate {
   id: string; rate_date: string; currency: string; country_id: string | null; usd_per_unit: string;
@@ -131,71 +128,23 @@ export class RatesService {
   }
 
   /**
-   * Validates every effective rate of the day (for the given scope) and confirms the proposed ones.
+   * Confirms the proposed rates of the day (for the given scope). All validation (range, gold+silver pair,
+   * ratio band, >10% change) is enforced by app.confirm_day in the database; this only maps its errors.
    * `reasons` acknowledges warnings: key 'ratio' for the gold/silver ratio, or a currency code for a >10% move.
    */
   async confirmDay(ctx: RequestCtx, date: string, countryId: string | null, reasons: Record<string, string>): Promise<void> {
     checkDate(date);
-    await withTx(ctx, async (tx) => {
-      const eff = (
-        await sql<DbRate>`
-          select ${COLS} from rates
-          where rate_date = ${date}::date and country_id is not distinct from ${countryId}::uuid and ${NOT_SUPERSEDED}`.execute(tx)
-      ).rows;
-      const proposed = eff.filter((r) => r.status === 'proposed');
-      if (proposed.length === 0) return;
-      const used: Record<string, string> = {};
-      const reasonFor = (key: string): string | undefined => {
-        const t = reasons[key]?.trim();
-        if (t) used[key] = t;
-        return t || undefined;
-      };
-
-      // 1. Plausible range per metal.
-      const settings = countryId
-        ? (await sql<{ settings: Record<string, unknown> }>`select settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]?.settings
-        : undefined;
-      const metals: Partial<Record<'XAU' | 'XAG', Decimal>> = {};
-      for (const r of eff) {
-        if (r.currency !== 'XAU' && r.currency !== 'XAG') continue;
-        const v = new D(r.usd_per_unit);
-        metals[r.currency] = v;
-        const key = r.currency === 'XAU' ? 'gold' : 'silver';
-        const cfg = (settings as { rates?: Record<string, { min?: string; max?: string }> } | undefined)?.rates?.[key];
-        const def = DEFAULT_RANGES[r.currency];
-        const min = new D(cfg?.min ?? def.min);
-        const max = new D(cfg?.max ?? def.max);
-        if (v.lt(min) || v.gt(max)) {
-          throw new RateCheckError('out_of_range', `${r.currency} ${v.toFixed()} USD/g is outside the plausible range ${min.toFixed()}-${max.toFixed()}`);
-        }
+    try {
+      await withTx(ctx, async (tx) => {
+        await sql`select app.confirm_day(${date}::date, ${countryId}::uuid, ${JSON.stringify(reasons)}::jsonb)`.execute(tx);
+      });
+    } catch (e) {
+      if (pgCode(e) === 'BR422') {
+        const m = /^([a-z_]+): ([\s\S]*)$/.exec((e as Error).message);
+        throw new RateCheckError(m?.[1] ?? 'rate_check', m?.[2] ?? (e as Error).message);
       }
-      // 2. Gold and silver must arrive together; 3. their ratio.
-      if (Boolean(metals.XAU) !== Boolean(metals.XAG)) {
-        throw new RateCheckError('metal_missing', `Only ${metals.XAU ? 'gold' : 'silver'} is present; ${metals.XAU ? 'silver' : 'gold'} is also required`);
-      }
-      if (metals.XAU && metals.XAG) {
-        const ratio = metals.XAU.div(metals.XAG);
-        if (ratio.lt(RATIO.blockLow) || ratio.gt(RATIO.blockHigh)) {
-          throw new RateCheckError('ratio_blocked', `Gold/silver ratio ${ratio.toFixed(1)} is implausible`);
-        }
-        if ((ratio.lt(RATIO.warnLow) || ratio.gt(RATIO.warnHigh)) && !reasonFor('ratio')) {
-          throw new RateCheckError('ratio_warning', `Gold/silver ratio ${ratio.toFixed(1)} is unusual; a reason (key "ratio") is required`);
-        }
-      }
-      // 4. Day-over-day change against the latest earlier confirmed rate.
-      for (const r of proposed) {
-        const prev = await this.latestConfirmed(tx, r.currency, date, countryId, true);
-        if (!prev) continue;
-        const change = new D(r.usd_per_unit).minus(prev.usd_per_unit).abs().div(prev.usd_per_unit);
-        if (change.gt(CHANGE_LIMIT) && !reasonFor(r.currency)) {
-          throw new RateCheckError('large_change', `${r.currency} moved ${change.times(100).toFixed(1)}% (>10%) since ${prev.rate_date}; a reason (key "${r.currency}") is required`);
-        }
-      }
-      for (const r of proposed) await sql`select app.confirm_rate(${r.id}::uuid)`.execute(tx);
-      for (const [key, reason] of Object.entries(used)) {
-        await sql`select app.audit_business('rate_confirm_reason', ${reason}, ${JSON.stringify({ date, countryId, key })}::jsonb)`.execute(tx);
-      }
-    });
+      throw e;
+    }
   }
 
   /** Latest confirmed rate on or before `date` across local and global scope (corrections win; local wins only on the same date). */
