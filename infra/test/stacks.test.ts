@@ -327,6 +327,14 @@ describe('staging without a domain (originProtocol=http)', () => {
     h.edge.resourceCountIs('AWS::CloudFormation::CustomResource', 1);
   });
 
+  it('the EIP DNS export exists in both modes, so switching modes never strands an in-use export', () => {
+    const exportsOf = (tpl: Template) => Object.values(tpl.toJSON().Outputs ?? {}).filter((o: any) => o.Export).map((o: any) => o.Export.Name);
+    const https = buildApp({ envName: 'staging', account: '000000000000', originDomain: 'o.example.org', alertEmail: 'a@b.c', sesDomain: 'example.org' });
+    const httpExports = exportsOf(h.compute);
+    expect(httpExports.some((n: string) => n.includes('HostEipPublicIp'))).toBe(true);
+    expect(exportsOf(Template.fromStack(https.compute))).toEqual(httpExports);
+  });
+
   it('Cognito URLs follow the CloudFront domain and mail comes from the SES domain', () => {
     const client = Object.values(h.identity.findResources('AWS::Cognito::UserPoolClient'))[0] as any;
     expect(JSON.stringify(client.Properties.CallbackURLs)).toContain('Fn::ImportValue');

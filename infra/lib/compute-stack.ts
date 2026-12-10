@@ -34,14 +34,19 @@ const CW_AGENT_CONFIG = (systemGroup: string) =>
     },
   });
 
+/** us-east-1 public DNS name of an EC2 address (other regions differ; app.ts allows us-east-1 only). */
+export function ec2PublicDnsName(ip: string): string {
+  return Fn.join('', ['ec2-', Fn.join('-', Fn.split('.', ip)), '.compute-1.amazonaws.com']);
+}
+
 export class ComputeStack extends Stack {
   readonly instance: ec2.Instance;
   readonly containerLogGroup: logs.LogGroup;
   readonly systemLogGroup: logs.LogGroup;
   readonly apiRepo: ecr.Repository;
   readonly workerRepo: ecr.Repository;
-  /** Public AWS DNS name of the Elastic IP (ec2-a-b-c-d.compute-1.amazonaws.com): the http-mode origin. */
-  readonly publicDnsName: string;
+  /** The Elastic IP address; ec2PublicDnsName() turns it into the http-mode origin name. */
+  readonly publicIp: string;
 
   constructor(scope: Construct, id: string, props: ComputeStackProps) {
     super(scope, id, props);
@@ -137,10 +142,12 @@ export class ComputeStack extends Stack {
     // Point the origin domain's A record at this address.
     const eip = new ec2.CfnEIP(this, 'HostEip', { domain: 'vpc' });
     new ec2.CfnEIPAssociation(this, 'HostEipAssoc', { allocationId: eip.attrAllocationId, instanceId: this.instance.instanceId });
-    // us-east-1 public DNS form (other regions use ec2-...<region>.compute.amazonaws.com; app.ts allows us-east-1 only).
-    this.publicDnsName = Fn.join('', ['ec2-', Fn.join('-', Fn.split('.', eip.attrPublicIp)), '.compute-1.amazonaws.com']);
-    new CfnOutput(this, 'HostPublicIp', { value: eip.attrPublicIp });
-    new CfnOutput(this, 'HostPublicDnsName', { value: this.publicDnsName });
+    this.publicIp = eip.attrPublicIp;
+    new CfnOutput(this, 'HostPublicIp', { value: this.publicIp });
+    new CfnOutput(this, 'HostPublicDnsName', { value: ec2PublicDnsName(this.publicIp) });
+    // Exported unconditionally: the edge stack imports it only in http mode, and an export that disappeared when
+    // switching to https would be blocked by CloudFormation ("export in use") while edge still imports it.
+    this.exportValue(this.publicIp);
 
     new ssm.CfnAssociation(this, 'PatchBaseline', {
       associationName: 'bms-patch-baseline',

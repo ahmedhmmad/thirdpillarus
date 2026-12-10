@@ -9,14 +9,14 @@ import * as cr from 'aws-cdk-lib/custom-resources';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import { Construct } from 'constructs';
 import * as path from 'node:path';
-import type { ComputeStack } from './compute-stack';
+import { ec2PublicDnsName, type ComputeStack } from './compute-stack';
 import { ORIGIN_SECRET_PARAM, resolveOriginProtocol, type BmsConfig } from './config';
 import type { DataStack } from './data-stack';
 
 export interface EdgeStackProps extends StackProps {
   config: BmsConfig;
   data: DataStack;
-  /** Supplies the Elastic IP's public DNS name, the http-mode origin when no originDomain is configured. */
+  /** Supplies the Elastic IP whose public DNS name is, the http-mode origin when no originDomain is configured. */
   compute: ComputeStack;
 }
 
@@ -50,7 +50,7 @@ export class EdgeStack extends Stack {
     const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(this.webBucket);
     const protocol = resolveOriginProtocol(config);
     // https: the configured origin domain (required). http (staging only): originDomain if given, else the EIP's DNS name.
-    const originDomain = config.originDomain ?? props.compute.publicDnsName;
+    const originDomain = config.originDomain ?? ec2PublicDnsName(props.compute.publicIp);
     const apiOrigin = new origins.HttpOrigin(originDomain, {
       ...(protocol === 'https'
         ? { protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY, originSslProtocols: [cloudfront.OriginSslPolicy.TLS_V1_2], httpsPort: 443 }
