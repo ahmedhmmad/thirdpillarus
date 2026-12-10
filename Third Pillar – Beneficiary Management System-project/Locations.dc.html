@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Distribution locations</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>body{margin:0;background:#F7F3EC} a{color:#02155A}a:hover{color:#8A5A1F}</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="dist" user="hq" hint-size="248px,1000px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <a href="DistributionsList.dc.html" style="font-size: 14px; font-weight: 600; text-decoration: none">← All distributions</a>
+    <header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Egypt · distributions</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Distribution locations</h1>
+        <span style="color: #4A5068; max-width: 720px">Save each place once with its Google Maps link. Distributions use these locations, and the address and map link are sent to families by WhatsApp and email.</span>
+      </div>
+      <button onClick="{{openNew}}" style="height: 44px; padding: 0 18px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; cursor: pointer">＋ New location</button>
+    </header>
+
+    <sc-if value="{{formOpen}}" hint-placeholder-val="{{ false }}">
+      <section style="background: #FFFFFF; border: 2px solid #02155A; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">{{formTitle}}</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px">
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>Location name<span aria-hidden="true" style="color: #7A2414"> *</span></span><input type="text" value="{{f.name}}" onChange="{{f.set_name}}" placeholder="e.g. Al-Rahma community hall" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>Full address<span aria-hidden="true" style="color: #7A2414"> *</span></span><input type="text" value="{{f.address}}" onChange="{{f.set_address}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Directions or landmark<input type="text" value="{{f.directions}}" onChange="{{f.set_directions}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"></label>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; background: #F3F5FB; border: 1px solid #D5DCF0; font-size: 14px">
+          <span style="flex: 1 1 320px">1. Search the place on Google Maps · 2. Tap <strong>Share → Copy link</strong> · 3. Paste it below</span>
+          <a href="{{f.searchUrl}}" target="_blank" rel="noopener" style="min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">Search on Google Maps ↗</a>
+        </div>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>Google Maps link<span aria-hidden="true" style="color: #7A2414"> *</span></span><input type="url" value="{{f.map}}" onChange="{{f.set_map}}" placeholder="https://maps.app.goo.gl/…" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"><span style="font-size: 12px; font-weight: 400; color: #5A6070">{{f.mapNote}}</span></label>
+        <div style="display: flex; gap: 8px"><button onClick="{{save}}" style="{{saveStyle}}">Save location</button><button onClick="{{cancel}}" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 700">Cancel</button></div>
+      </section>
+    </sc-if>
+
+    <input type="search" aria-label="Search locations" placeholder="Search locations" value="{{q}}" onChange="{{setQ}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; background: #FFFFFF">
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 4px 20px">
+      <sc-for list="{{locs}}" as="l" hint-placeholder-count="3">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid #F1EADF">
+          <span style="display: flex; gap: 10px; align-items: flex-start; flex: 1 1 360px">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="#02155A"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"></path></svg>
+            <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700; color: #02155A">{{l.name}}</span><span style="font-size: 14px">{{l.address}}</span><span style="font-size: 13px; color: #4A5068">{{l.directions}}</span><span style="font-size: 13px; color: #4A5068">{{l.used}}</span></span>
+          </span>
+          <span style="display: flex; gap: 8px; align-items: center">
+            <a href="{{l.map}}" target="_blank" rel="noopener" style="min-height: 40px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 8px; border: 1px solid #02155A; font-weight: 700; text-decoration: none">Open map ↗</a>
+            <button onClick="{{l.edit}}" style="min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 700; color: #1A1F36">Edit</button>
+          </span>
+        </div>
+      </sc-for>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { q: '', mode: null, editId: null, f: {}, locs: [
+      { id: 'nasr', name: 'Third Pillar office, Nasr City', address: '14 Abbas El-Akkad St, Nasr City, Cairo', directions: 'Ground floor, next to the pharmacy', map: 'https://maps.google.com/?q=30.0566,31.3301', used: 6 },
+      { id: 'giza', name: 'Al-Rahma community hall, Faisal', address: '22 King Faisal St, Giza', directions: 'Behind Al-Rahma Mosque', map: 'https://maps.google.com/?q=30.0103,31.1730', used: 3 },
+      { id: 'obour', name: 'Al-Obour distribution point', address: 'Block 3, El-Obour City, Qalyubia', directions: 'Entrance from the market road', map: 'https://maps.google.com/?q=30.2300,31.4760', used: 1 }
+    ] };
+  }
+  renderVals() {
+    const st = this.state, f = st.f || {};
+    const isUrl = /^https:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(f.map || '');
+    const ok = !!(f.name && f.address && isUrl);
+    const setF = (k) => (e) => this.setState({ f: { ...(this.state.f || {}), [k]: e.target.value } });
+    const q = (st.q || '').toLowerCase();
+    return {
+      formOpen: !!st.mode, formTitle: st.mode === 'edit' ? 'Edit location' : 'New location',
+      openNew: () => this.setState({ mode: 'new', editId: null, f: {} }), cancel: () => this.setState({ mode: null }),
+      f: { ...f, set_name: setF('name'), set_address: setF('address'), set_directions: setF('directions'), set_map: setF('map'),
+        searchUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(((f.name || '') + ' ' + (f.address || '')).trim() || 'Cairo, Egypt'),
+        mapNote: !f.map ? 'Paste the link from Google Maps (Share → Copy link).' : isUrl ? 'Looks like a valid Google Maps link.' : 'This doesn’t look like a Google Maps link.' },
+      saveStyle: 'min-height: 44px; padding: 0 16px; border-radius: 8px; border: none; font: inherit; font-weight: 700;' + (ok ? ' background: #02155A; color: #FDF5E8; cursor: pointer;' : ' background: #D9D4CA; color: #4A4F5C; pointer-events: none;'),
+      save: () => { if (!ok) return; if (st.mode === 'edit') this.setState({ locs: st.locs.map((l) => l.id === st.editId ? { ...l, ...f } : l), mode: null }); else this.setState({ locs: [{ id: 'n' + st.locs.length, used: 0, directions: '', ...f }, ...st.locs], mode: null }); },
+      q: st.q, setQ: (e) => this.setState({ q: e.target.value }),
+      locs: st.locs.filter((l) => !q || (l.name + ' ' + l.address).toLowerCase().includes(q)).map((l) => ({ ...l, used: 'Used by ' + l.used + ' distribution' + (l.used === 1 ? '' : 's'), edit: () => this.setState({ mode: 'edit', editId: l.id, f: { name: l.name, address: l.address, directions: l.directions, map: l.map } }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

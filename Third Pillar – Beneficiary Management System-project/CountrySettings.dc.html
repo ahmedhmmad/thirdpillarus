@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Country settings</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>body{margin:0;background:#F7F3EC} a{color:#02155A}a:hover{color:#8A5A1F}</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="access" user="hq" hint-size="248px,1000px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Admin &amp; settings</span>
+      <nav aria-label="Admin and settings" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid #E6DED0"><a href="CountryAccess.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Users &amp; roles</a><a href="CountrySettings.dc.html" aria-current="page" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 700; text-decoration: none; color: #02155A; border-bottom: 3px solid #02155A;">Country settings</a><a href="EligibilityRules.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Program settings</a><a href="FormSettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Intake form fields</a><a href="DocTypes.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Document types</a><a href="Tags.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Tags</a><a href="ZakatSettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Zakat settings</a><a href="Partners.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Partners</a></nav>
+      <span style="font-size: 12px; color: #5A6070">You only see the tabs your permissions allow.</span>
+    </div>
+    <header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">HQ admin</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Country settings</h1>
+        <span style="color: #4A5068; max-width: 760px">Turn each country’s intake forms on or off, set its currency, and choose which programs run there.</span>
+      </div>
+      <button style="height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #02155A; background: #FFFFFF; font: inherit; font-weight: 700; color: #02155A">＋ Add country</button>
+    </header>
+
+    <div role="tablist" aria-label="Country" style="display: flex; flex-wrap: wrap; gap: 8px">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3"><button role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}<span style="{{t.dotStyle}}"></span></button></sc-for>
+    </div>
+
+    <nav aria-label="Settings sections" style="display: flex; gap: 28px; border-bottom: 2px solid #E6DED0">
+      <sc-for list="{{secTabs}}" as="t" hint-placeholder-count="2"><button aria-current="{{t.cur}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for>
+    </nav>
+    <sc-if value="{{secForm}}" hint-placeholder-val="{{ false }}">
+      <sc-if value="{{isEgypt}}" hint-placeholder-val="{{ false }}"><dc-import name="FormSettings" embed="true" loc="egypt" hint-size="100%,2000px"></dc-import></sc-if>
+      <sc-if value="{{isGaza}}" hint-placeholder-val="{{ false }}"><dc-import name="FormSettings" embed="true" loc="gaza" hint-size="100%,2000px"></dc-import></sc-if>
+      <sc-if value="{{isWb}}" hint-placeholder-val="{{ false }}"><dc-import name="FormSettings" embed="true" loc="wb" hint-size="100%,2000px"></dc-import></sc-if>
+    </sc-if>
+    <sc-if value="{{secGeneral}}" hint-placeholder-val="{{ true }}">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; align-items: start">
+      <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Intake forms</h2>
+        <sc-for list="{{forms}}" as="f" hint-placeholder-count="2">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid #F1EADF">
+            <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700">{{f.label}}</span><span style="font-size: 13px; color: #4A5068">{{f.note}}</span></span>
+            <div role="radiogroup" aria-label="{{f.label}}" style="display: inline-flex; border: 1px solid #D9CFBD; border-radius: 999px; padding: 3px; gap: 2px"><sc-for list="{{f.opts}}" as="o" hint-placeholder-count="2"><button role="radio" aria-checked="{{o.sel}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+          </div>
+        </sc-for>
+        <sc-if value="{{extOff}}" hint-placeholder-val="{{ false }}">
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Message shown on the link while it is off<textarea rows="2" style="padding: 10px 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400">Applications are paused right now. Please contact your case worker or check back later.</textarea></label>
+        </sc-if>
+        <sc-for list="{{extra}}" as="x" hint-placeholder-count="2">
+          <label style="display: flex; align-items: center; gap: 10px; font-size: 15px"><input type="checkbox" checked="{{x.on}}" onChange="{{x.toggle}}" style="width: 20px; height: 20px; accent-color: #02155A">{{x.label}}</label>
+        </sc-for>
+        <button onClick="{{goForm}}" style="align-self: flex-start; padding: 0; border: none; background: transparent; font: inherit; font-size: 14px; font-weight: 700; color: #02155A; text-decoration: underline; cursor: pointer">Edit this country’s form wording and required fields ›</button>
+      </section>
+
+      <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Currency and defaults</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px">
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Local currency<select value="{{c.ccy}}" onChange="{{c.setCcy}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"><option value="EGP">EGP – Egyptian pound</option><option value="ILS">ILS – Israeli shekel</option><option value="JOD">JOD – Jordanian dinar</option><option value="USD">USD – US dollar</option></select></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Exchange rate (1 USD =)<input type="number" step="0.01" value="{{c.rate}}" onChange="{{c.setRate}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"><span style="font-size: 12px; font-weight: 400; color: #5A6070">Entered by finance · last updated {{c.updated}}</span></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Invitation links expire after (days)<input type="number" min="1" value="30" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Phone code<input type="text" value="{{c.phone}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Default form language<select style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"><option>العربية (Arabic)</option><option>English</option></select></label>
+        </div>
+        <label style="display: flex; align-items: center; gap: 10px; font-size: 15px"><input type="checkbox" checked="{{c.allowUsd}}" onChange="{{c.toggleUsd}}" style="width: 20px; height: 20px; accent-color: #02155A">Allow staff to switch to USD when logging assistance or creating distributions</label>
+        <label style="display: flex; align-items: flex-start; gap: 10px; font-size: 15px"><input type="checkbox" checked="checked" style="width: 20px; height: 20px; flex: none; margin-top: 2px; accent-color: #02155A"><span>Issue a card and digital ID to <strong>both husband and wife</strong> when they live together<br><span style="font-size: 13px; color: #4A5068">Both cards open the same family record. Aid is still marked once per family, with who collected it recorded.</span></span></label>
+        <div style="padding: 12px 14px; border-radius: 10px; background: #F3F5FB; border: 1px solid #D5DCF0; font-size: 14px">{{c.preview}}</div>
+      </section>
+    </div>
+
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px">
+        <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Programs available in {{country}} · {{progOn}} of {{progAll}}</h2>
+        <span style="font-size: 13px; color: #4A5068">Only these programs show in this country’s program fit, distributions and logging.</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px">
+        <sc-for list="{{progs}}" as="p" hint-placeholder-count="12">
+          <label style="{{p.style}}"><input type="checkbox" checked="{{p.on}}" onChange="{{p.toggle}}" style="width: 20px; height: 20px; accent-color: #02155A; flex: none"><span style="display: flex; flex-direction: column"><span style="font-weight: 700; color: #02155A">{{p.name}}</span><span style="font-size: 12px; color: #4A5068">{{p.freq}}</span></span></label>
+        </sc-for>
+      </div>
+    </section>
+
+    <div style="display: flex; justify-content: flex-end; gap: 10px">
+      <span style="align-self: center; font-size: 13px; color: #4A5068">Changes are logged in the audit trail.</span>
+      <button style="height: 48px; padding: 0 22px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700">Save {{country}} settings</button>
+    </div>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1600}}'>
+const CATALOG = [
+  { k: 'gca_w', name: 'General Cash Assistance – Widows', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Widow', type: 'Cash' },
+  { k: 'gca_c', name: 'General Cash Assistance – Cancer Patients', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Cancer Patient', type: 'Cash' },
+  { k: 'gca_e', name: 'General Cash Assistance – New Medical Evacuees', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: New Medical Evacuee', type: 'Cash' },
+  { k: 'gca_m', name: 'General Cash Assistance – Medical Cases', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Medical Case', type: 'Cash' },
+  { k: 'gca_a', name: 'General Cash Assistance – Amputees', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Amputee', type: 'Cash' },
+  { k: 'gca', name: 'General Cash Assistance', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'No rule: staff add families', type: 'Cash' },
+  { k: 'med', name: 'Medical Fund', cat: 'Medical', freq: 'One time', amount: 'Set per distribution', options: [], slots: 'Variable', runs: '—', rule: 'Medical condition and urgent or critical need', type: 'Cash' },
+  { k: 'hs_rent', name: 'Housing Support – Rent & Monthly Cash', cat: 'Housing', freq: 'Monthly', amount: '$250 a month', fixed: 250, slots: 'Variable', runs: 'January–December', rule: 'Renting, or displaced and would rent', type: 'Cash' },
+  { k: 'hs_furn', name: 'Housing Support – Furnishing', cat: 'Housing', freq: 'One time', amount: '$1,000', fixed: 1000, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'orph', name: 'Orphan Sponsorship', cat: 'Sponsorship', freq: 'Monthly or quarterly', amount: '$50 a month or $150 a quarter', fixed: 50, quarterly: 150, slots: '260', runs: 'January–December', rule: 'Tag: Orphan', type: 'Cash' },
+  { k: 'stud', name: 'Student Sponsorship – Third Pillar Academy (Cairo)', cat: 'Sponsorship', freq: 'Monthly', amount: '$30 a month', fixed: 30, slots: '300', runs: 'January–December', rule: 'No rule: staff add students', type: 'Cash' },
+  { k: 'fam', name: 'Family Sponsorship', cat: 'Sponsorship', freq: 'Monthly', amount: '$150 a month', fixed: 150, slots: '—', runs: 'January–December', rule: 'No rule: staff add families', type: 'Cash' },
+  { k: 'cl_o', name: 'Clothing Distribution – Orphans', cat: 'Distributions and events', freq: 'One time', amount: '$50', fixed: 50, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Clothing Vouchers' },
+  { k: 'cl_g', name: 'Clothing Distribution – General', cat: 'Distributions and events', freq: 'One time', amount: '$50', fixed: 50, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Clothing Vouchers' },
+  { k: 'ev_og', name: 'Special Event – Orphans – General', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'ev_om', name: 'Special Event – Orphans – Meals', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'meals', name: 'Meals for Event/Distribution – General', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'quran', name: 'Quran Program – Gifts (Cash)', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Cash' }
+];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const all = CATALOG.map((p) => p.k);
+    this.state = { sec: 'general', cty: 'egypt', cfg: {
+      egypt: { staff: true, ext: true, ccy: 'EGP', rate: '49.50', updated: '17 Nov 2026', phone: '+20', allowUsd: true, arrival: true, tents: false, progs: all },
+      gaza: { staff: true, ext: true, ccy: 'ILS', rate: '3.70', updated: '17 Nov 2026', phone: '+970', allowUsd: true, arrival: false, tents: true, progs: ['gca', 'gca_w', 'med', 'hs_rent', 'orph', 'fam', 'cl_o', 'ev_om'] },
+      wb: { staff: true, ext: false, ccy: 'ILS', rate: '3.70', updated: '17 Nov 2026', phone: '+970', allowUsd: true, arrival: false, tents: false, progs: ['gca', 'orph', 'stud'] }
+    } };
+  }
+  renderVals() {
+    const st = this.state, k = st.cty, c = st.cfg[k];
+    const NM = { egypt: 'Egypt', gaza: 'Palestine – Gaza', wb: 'Palestine – West Bank' };
+    const upd = (patch) => this.setState({ cfg: { ...st.cfg, [k]: { ...c, ...patch } } });
+    const seg = (on) => 'min-height: 34px; padding: 0 14px; border-radius: 999px; border: none; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;' + (on ? ' background: #02155A; color: #FDF5E8;' : ' background: transparent; color: #4A5068;');
+    const onOff = (key) => [[true, 'On'], [false, 'Off']].map(([v, label]) => ({ label, sel: c[key] === v ? 'true' : 'false', pick: () => upd({ [key]: v }), style: seg(c[key] === v) }));
+    const tab = 'display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer;';
+    const navSt = (on) => 'display: inline-flex; align-items: center; min-height: 48px; padding: 0 4px; margin-bottom: -2px; border: none; border-bottom: 3px solid ' + (on ? '#02155A' : 'transparent') + '; background: transparent; font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; color: ' + (on ? '#02155A' : '#5A6070') + ';';
+    return {
+      secTabs: [['general', 'General, currency and programs'], ['form', 'Intake form fields']].map(([v, label]) => ({ label, cur: st.sec === v ? 'page' : 'false', pick: () => this.setState({ sec: v }), style: navSt(st.sec === v) })),
+      secForm: st.sec === 'form', secGeneral: st.sec === 'general', isEgypt: k === 'egypt', isGaza: k === 'gaza', isWb: k === 'wb', goForm: () => this.setState({ sec: 'form' }),
+      country: NM[k],
+      tabs: Object.keys(NM).map((x) => ({ label: NM[x], sel: x === k ? 'true' : 'false', pick: () => this.setState({ cty: x }), style: tab + (x === k ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;'),
+        dotStyle: 'width: 8px; height: 8px; border-radius: 999px; background: ' + (st.cfg[x].staff || st.cfg[x].ext ? '#3E9B5A' : '#B8B2A6') })),
+      forms: [
+        { label: 'Staff intake form', note: 'Case workers can register new families in this country', opts: onOff('staff') },
+        { label: 'External application link', note: 'apply.[domain]/' + (k === 'wb' ? 'westbank' : k) + ' · families apply themselves', opts: onOff('ext') }
+      ],
+      extOff: !c.ext,
+      extra: [
+        { label: 'Ask “Date of arrival in Egypt from Gaza” for adults', on: c.arrival, toggle: () => upd({ arrival: !c.arrival }) },
+        { label: 'Show displaced, tent and shelter housing options', on: c.tents, toggle: () => upd({ tents: !c.tents }) }
+      ],
+      c: { ...c, setCcy: (e) => upd({ ccy: e.target.value }), setRate: (e) => upd({ rate: e.target.value }), toggleUsd: () => upd({ allowUsd: !c.allowUsd }),
+        preview: 'Amounts default to ' + c.ccy + ' in ' + NM[k] + (c.allowUsd ? ', with USD as an option' : ', USD not allowed') + ' · 1 USD = ' + c.rate + ' ' + c.ccy },
+      progOn: c.progs.length, progAll: CATALOG.length,
+      progs: CATALOG.map((p) => { const on = c.progs.includes(p.k); return { name: p.name, freq: p.freq + ' · ' + p.cat, on,
+        toggle: () => upd({ progs: on ? c.progs.filter((x) => x !== p.k) : [...c.progs, p.k] }),
+        style: 'display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; cursor: pointer;' + (on ? ' background: #F3F5FB; border: 1px solid #D5DCF0;' : ' background: #FFFFFF; border: 1px solid #EEE5D6; opacity: 0.75;') }; })
+    };
+  }
+}
+</script>
+</body>
+</html>

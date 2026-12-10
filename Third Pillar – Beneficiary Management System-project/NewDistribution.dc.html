@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – New distribution</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;family=Noto+Naskh+Arabic:wght@400;600&amp;display=swap">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="dist" user="hq" hint-size="248px,1000px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <a href="{{backHref}}" style="font-size: 14px; font-weight: 600; text-decoration: none">{{backLabel}}</a>
+    <header style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Egypt · distribution entry</span>
+      <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">{{pageTitle}}</h1>
+      <span style="color: #4A5068">{{pageIntro}}</span>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <div style="flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">1. Program</h2>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Program (required)
+            <select value="{{prog}}" onChange="{{setProg}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%; height: 48px; font-size: 16px; font-weight: 700; color: #02155A"><option value="">Choose a program…</option><sc-for list="{{progOpts}}" as="o" hint-placeholder-count="18"><option value="{{o.k}}">{{o.name}}</option></sc-for></select>
+          </label>
+          <sc-if value="{{hasProg}}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-wrap: wrap; gap: 8px">
+              <sc-for list="{{facts}}" as="f" hint-placeholder-count="4"><span style="padding: 6px 12px; border-radius: 999px; background: #F3F5FB; color: #02155A; font-size: 13px; font-weight: 600">{{f}}</span></sc-for>
+            </div>
+          </sc-if>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">2. Details</h2>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>Distribution title<span aria-hidden="true" style="color: #7A2414"> *</span></span><input type="text" value="{{title}}" onChange="{{setTitle}}" placeholder="e.g. Winter food parcels – Nasr City, November 2026" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"><span style="font-size: 12px; font-weight: 400; color: #5A6070">Shown to staff in lists, and to families in the reminder message. Suggested from the program and month; change it if you like.</span></label>
+          <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 600; color: #2B3150">Type of distribution<span aria-hidden="true" style="color: #7A2414"> *</span> <span style="font-weight: 400; color: #5A6070">· choose more than one only when giving two kinds of aid together (e.g. cash and blankets in winter)</span></span><div role="group" aria-label="Type of distribution" style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{typeOpts}}" as="t" hint-placeholder-count="6"><button aria-pressed="{{t.pressed}}" onClick="{{t.toggle}}" style="{{t.style}}">{{t.label}}</button></sc-for></div><span style="font-size: 12px; color: #5A6070">{{typeNote}}</span></div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Status<select value="{{status}}" onChange="{{setStatus}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"><option>Pending</option><option>Scheduled</option><option>Completed</option><option>Cancelled</option></select><span style="font-size: 12px; font-weight: 400; color: #5A6070">New distributions start as Pending. Change to Scheduled when ready: WhatsApp and email reminders are only sent for Scheduled distributions.</span></label>
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Date of distribution<input type="date" value="{{date}}" onChange="{{setDate}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"></label>
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Time of distribution<input type="text" placeholder="e.g. 10:00–14:00" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"></label>
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Late collection allowed until (optional)<input type="date" value="{{lateUntil}}" onChange="{{setLateUntil}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"><span style="font-size: 12px; font-weight: 400; color: #5A6070">Families who miss the main day can still collect until this date.</span></label>
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Fund source<select value="{{fund}}" onChange="{{setFund}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"><option value="Zakat &amp; Sadaqah">Zakat &amp; Sadaqah (everyone)</option><option value="Zakat">Zakat only (zakat-eligible families)</option><option value="Sadaqah">Sadaqah only (everyone)</option></select><span style="font-size: 12px; font-weight: 400; color: #5A6070">{{fundNote}}</span></label>
+            
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600; color: #2B3150">Location<span aria-hidden="true" style="color: #7A2414"> *</span> <span style="font-weight: 400; color: #5A6070">· sent to families by WhatsApp and email</span></span><a href="Locations.dc.html" style="font-size: 13px; font-weight: 700">Manage locations ›</a></span>
+            <sc-if value="{{hasLoc}}" hint-placeholder-val="{{ true }}">
+              <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px; border-radius: 10px; background: #F3F5FB; border: 1px solid #D5DCF0">
+                <span style="display: flex; gap: 10px; align-items: flex-start; flex: 1 1 320px">
+                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="#02155A"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"></path></svg>
+                  <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700; color: #02155A">{{loc.name}}</span><span style="font-size: 14px">{{loc.address}}</span><span style="font-size: 13px; color: #4A5068">{{loc.directions}}</span><a href="{{loc.map}}" style="font-size: 13px; font-weight: 700">{{loc.mapShort}}</a></span>
+                </span>
+                <button onClick="{{changeLoc}}" style="min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #02155A; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 700; color: #02155A">Change</button>
+              </div>
+            </sc-if>
+            <sc-if value="{{pickLoc}}" hint-placeholder-val="{{ false }}">
+              <input type="search" aria-label="Search saved locations" placeholder="Search saved locations (name or area)" value="{{locQ}}" onChange="{{setLocQ}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%">
+              <div style="display: flex; flex-direction: column; border: 1px solid #E6DED0; border-radius: 10px; overflow: hidden">
+                <sc-for list="{{locResults}}" as="l" hint-placeholder-count="3"><button onClick="{{l.pick}}" style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border: none; border-top: 1px solid #F1EADF; background: #FFFFFF; font: inherit; text-align: left; cursor: pointer"><span style="font-weight: 700; color: #02155A">{{l.name}}</span><span style="font-size: 13px; color: #4A5068">{{l.address}}</span></button></sc-for>
+                <button onClick="{{startNewLoc}}" style="padding: 12px 14px; border: none; border-top: 1px solid #F1EADF; background: #FBF7F0; font: inherit; font-weight: 700; color: #02155A; text-align: left; cursor: pointer">＋ Add a new location</button>
+              </div>
+            </sc-if>
+            <sc-if value="{{newLoc}}" hint-placeholder-val="{{ false }}">
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; padding: 14px; border-radius: 10px; background: #FBF7F0; border: 1px solid #EEE5D6">
+                <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Location name<input type="text" value="{{nl.name}}" onChange="{{nl.set_name}}" placeholder="e.g. Al-Rahma Mosque hall" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"></label>
+                <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Full address<input type="text" value="{{nl.address}}" onChange="{{nl.set_address}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"></label>
+                <div style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: #FFFFFF; border: 1px solid #D5DCF0; font-size: 13px; color: #2B3150"><span>1. Search the place on Google Maps · 2. Tap <strong>Share → Copy link</strong> · 3. Paste it below</span><a href="{{nl.searchUrl}}" target="_blank" rel="noopener" style="min-height: 36px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">Search on Google Maps ↗</a></div>
+                <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Google Maps link<input type="url" value="{{nl.map}}" onChange="{{nl.set_map}}" placeholder="https://maps.google.com/…" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"></label>
+                <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Directions or landmark (optional)<input type="text" value="{{nl.directions}}" onChange="{{nl.set_directions}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"></label>
+                <div style="grid-column: 1 / -1; display: flex; gap: 8px"><button onClick="{{saveNewLoc}}" style="{{nlSaveStyle}}">Save and use this location</button><button onClick="{{cancelNewLoc}}" style="min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 700">Cancel</button></div>
+              </div>
+            </sc-if>
+            <div style="padding: 12px 14px; border-radius: 10px; background: #FFFFFF; border: 1px dashed #D9CFBD; font-size: 14px; display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #5A6070">Message preview</span>
+              <span>{{msgPreview}}</span>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px"><span style="font-size: 14px; font-weight: 600; color: #2B3150">Amount given per family (cash or value)</span>
+              <div role="radiogroup" aria-label="Currency" style="display: inline-flex; border: 1px solid #D9CFBD; border-radius: 999px; padding: 3px; background: #FFFFFF; gap: 2px"><sc-for list="{{ccyOpts}}" as="o" hint-placeholder-count="2"><button role="radio" aria-checked="{{o.sel}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div></div>
+            <div role="group" aria-label="Amount" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+              <sc-for list="{{amountOpts}}" as="a" hint-placeholder-count="5"><button aria-pressed="{{a.pressed}}" onClick="{{a.pick}}" style="{{a.style}}">{{a.label}}</button></sc-for>
+              <sc-if value="{{showCustom}}" hint-placeholder-val="{{ false }}"><input aria-label="Custom amount" type="number" min="0" value="{{custom}}" onChange="{{setCustom}}" placeholder="{{ccyLabel}}" style="width: 140px; height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit"></sc-if>
+            </div>
+            <span style="font-size: 13px; color: #4A5068">{{amountNote}}</span>
+          </div>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center">
+            <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">3. Beneficiaries</h2>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px">
+              <button onClick="{{toggleSug}}" style="{{sugBtnStyle}}">{{suggestLabel}}</button>
+              <button onClick="{{clearAll}}" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 600; color: #1A1F36">Clear</button>
+            </div>
+          </div>
+          <sc-if value="{{showSug}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; border-left: 4px solid #8A5A1F; border-radius: 0 10px 10px 0; background: #FBF3E6; overflow: hidden">
+              <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px">
+                <span style="display: flex; align-items: center; gap: 8px; font-weight: 800; color: #5C3D12"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="#8A5A1F"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"></path></svg>Suggested by program rule · {{sugCount}} to review</span>
+                <button onClick="{{addAllSug}}" style="min-height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer">Add all suggested</button>
+              </div>
+            <sc-for list="{{sugList}}" as="h" hint-placeholder-count="4">
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid #F1EADF">
+                <span style="flex: 1 1 220px; display: flex; flex-direction: column"><span style="font-weight: 700; color: #02155A">{{h.name}}</span><sc-if value="{{h.blocked}}" hint-placeholder-val="{{ false }}"><span role="note" style="margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #FBE3DE; color: #7A2414; font-size: 13px; font-weight: 600">Not zakat-eligible · choose “Zakat &amp; Sadaqah” or “Sadaqah only” to add</span></sc-if><sc-if value="{{h.showSadaqah}}" hint-placeholder-val="{{ false }}"><span role="note" style="margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #E3E8F7; color: #02155A; font-size: 13px; font-weight: 600">Not zakat-eligible · paid from Sadaqah</span></sc-if><sc-if value="{{h.showEdge}}" hint-placeholder-val="{{ false }}"><span role="note" style="margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #FBEBD3; color: #4D3008; font-size: 13px; font-weight: 600">{{h.edgeText}}</span></sc-if><span style="font-size: 12px; color: #5A6070; font-family: ui-monospace, Menlo, monospace">{{h.id}}</span></span>
+                <span style="display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end"><sc-for list="{{h.tags}}" as="t" hint-placeholder-count="2"><span style="{{t.style}}">{{t.label}}</span></sc-for></span>
+                <button onClick="{{h.toggle}}" disabled="{{h.blocked}}" style="{{h.addStyle}}">＋ Add</button>
+              </div>
+            </sc-for>
+              <sc-if value="{{noSug}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 12px 14px; color: #4A5068">All suggested families have been added.</p></sc-if>
+            </div>
+          </sc-if>
+          <div style="display: flex; flex-direction: column; border: 1px solid #E6DED0; border-radius: 10px; overflow: hidden">
+            <span style="padding: 10px 14px; background: #02155A; color: #FDF5E8; font-weight: 700">In this distribution · {{selCount}}</span>
+            <sc-for list="{{inList}}" as="h" hint-placeholder-count="4">
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid #F1EADF">
+                <span style="flex: 1 1 220px; display: flex; flex-direction: column"><span style="font-weight: 700; color: #02155A">{{h.name}}</span><sc-if value="{{h.blocked}}" hint-placeholder-val="{{ false }}"><span role="note" style="margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #FBE3DE; color: #7A2414; font-size: 13px; font-weight: 600">Not zakat-eligible · choose “Zakat &amp; Sadaqah” or “Sadaqah only” to add</span></sc-if><sc-if value="{{h.showSadaqah}}" hint-placeholder-val="{{ false }}"><span role="note" style="margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #E3E8F7; color: #02155A; font-size: 13px; font-weight: 600">Not zakat-eligible · paid from Sadaqah</span></sc-if><sc-if value="{{h.showEdge}}" hint-placeholder-val="{{ false }}"><span role="note" style="margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #FBEBD3; color: #4D3008; font-size: 13px; font-weight: 600">{{h.edgeText}}</span></sc-if><span style="font-size: 12px; color: #5A6070; font-family: ui-monospace, Menlo, monospace">{{h.id}}</span></span>
+                <span style="display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end"><sc-for list="{{h.tags}}" as="t" hint-placeholder-count="2"><span style="{{t.style}}">{{t.label}}</span></sc-for></span>
+                <button onClick="{{h.toggle}}" style="min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #7A2414; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 700; color: #7A2414; cursor: pointer">Remove</button>
+              </div>
+            </sc-for>
+            <sc-if value="{{noneIn}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 14px; color: #4A5068">No families added yet.</p></sc-if>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="font-weight: 700; color: #02155A">Add families</span><span style="font-size: 13px; color: #4A5068">Search by name, ID or phone to find a family and add them.</span>
+            <input type="search" aria-label="Search households to add" placeholder="Search name, ID or phone" value="{{q}}" onChange="{{setQ}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%">
+            <sc-if value="{{hasQ}}" hint-placeholder-val="{{ false }}"><div style="display: flex; flex-direction: column; border: 1px solid #E6DED0; border-radius: 10px; overflow: hidden">
+            <sc-for list="{{available}}" as="h" hint-placeholder-count="4">
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid #F1EADF">
+                <span style="flex: 1 1 220px; display: flex; flex-direction: column"><span style="font-weight: 700; color: #02155A">{{h.name}}</span><sc-if value="{{h.blocked}}" hint-placeholder-val="{{ false }}"><span role="note" style="margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #FBE3DE; color: #7A2414; font-size: 13px; font-weight: 600">Not zakat-eligible · choose “Zakat &amp; Sadaqah” or “Sadaqah only” to add</span></sc-if><sc-if value="{{h.showSadaqah}}" hint-placeholder-val="{{ false }}"><span role="note" style="margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #E3E8F7; color: #02155A; font-size: 13px; font-weight: 600">Not zakat-eligible · paid from Sadaqah</span></sc-if><sc-if value="{{h.showEdge}}" hint-placeholder-val="{{ false }}"><span role="note" style="margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: #FBEBD3; color: #4D3008; font-size: 13px; font-weight: 600">{{h.edgeText}}</span></sc-if><span style="font-size: 12px; color: #5A6070; font-family: ui-monospace, Menlo, monospace">{{h.id}}</span></span>
+                <span style="display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end"><sc-for list="{{h.tags}}" as="t" hint-placeholder-count="2"><span style="{{t.style}}">{{t.label}}</span></sc-for></span>
+                <button onClick="{{h.toggle}}" disabled="{{h.blocked}}" style="{{h.addStyle}}">＋ Add</button>
+              </div>
+            </sc-for>
+              <sc-if value="{{noneAvail}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 14px; color: #4A5068">No other families match.</p></sc-if>
+            </div></sc-if>
+          </div>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">4. Disclaimer text</h2>
+            <span style="font-size: 14px; color: #4A5068">Shown at the end of the WhatsApp and email messages about this distribution.</span>
+          </div>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">English<textarea rows="3" style="padding: 10px 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; resize: vertical">Please bring your Third Pillar ID card. Assistance is for the registered family only and cannot be transferred.</textarea></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Arabic<textarea dir="rtl" rows="3" style="padding: 10px 12px; border: 1px solid #D9CFBD; border-radius: 8px; font-family: 'Noto Naskh Arabic', Arial, serif; font-size: 17px; font-weight: 400; color: #1A1F36; resize: vertical">يرجى إحضار بطاقة الهوية الخاصة بك. المساعدة مخصّصة للأسرة المسجّلة فقط ولا يجوز نقلها لغيرها.</textarea></label>
+        </section>
+      </div>
+
+      <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <section style="background: #02155A; color: #FDF5E8; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #EFD3B0">Summary</span>
+          <sc-for list="{{summary}}" as="s" hint-placeholder-count="5"><div style="display: flex; justify-content: space-between; gap: 8px; font-size: 15px; padding: 4px 0; border-top: 1px solid rgba(253,245,232,0.18)"><span style="color: #E6DCCB">{{s.k}}</span><span style="font-weight: 700; text-align: right">{{s.v}}</span></div></sc-for>
+          <sc-if value="{{blocked}}" hint-placeholder-val="{{ false }}"><span role="alert" style="font-size: 14px; font-weight: 700; color: #EFD3B0">{{blockedText}}</span></sc-if>
+          <a href="Distributions.dc.html" style="{{createStyle}}">{{createLabel}}</a>
+        </section>
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #4A5068">
+          <span style="font-weight: 700; color: #02155A; font-size: 16px">After it is created</span>
+          <span>Families served is counted from the linked beneficiaries. Reminders go out by WhatsApp and email with the disclaimer. Aid logged at the distribution (scan or manual) takes the program, type, amount and date from here.</span>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+const CATALOG = [
+  { k: 'gca_w', name: 'General Cash Assistance – Widows', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Widow', type: 'Cash' },
+  { k: 'gca_c', name: 'General Cash Assistance – Cancer Patients', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Cancer Patient', type: 'Cash' },
+  { k: 'gca_e', name: 'General Cash Assistance – New Medical Evacuees', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: New Medical Evacuee', type: 'Cash' },
+  { k: 'gca_m', name: 'General Cash Assistance – Medical Cases', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Medical Case', type: 'Cash' },
+  { k: 'gca_a', name: 'General Cash Assistance – Amputees', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Amputee', type: 'Cash' },
+  { k: 'gca', name: 'General Cash Assistance', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'No rule: staff add families', type: 'Cash' },
+  { k: 'med', name: 'Medical Fund', cat: 'Medical', freq: 'One time', amount: 'Set per distribution', options: [], slots: 'Variable', runs: '—', rule: 'Medical condition and urgent or critical need', type: 'Cash' },
+  { k: 'hs_rent', name: 'Housing Support – Rent & Monthly Cash', cat: 'Housing', freq: 'Monthly', amount: '$250 a month', fixed: 250, slots: 'Variable', runs: 'January–December', rule: 'Renting, or displaced and would rent', type: 'Cash' },
+  { k: 'hs_furn', name: 'Housing Support – Furnishing', cat: 'Housing', freq: 'One time', amount: '$1,000', fixed: 1000, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'orph', name: 'Orphan Sponsorship', cat: 'Sponsorship', freq: 'Monthly or quarterly', amount: '$50 a month or $150 a quarter', fixed: 50, quarterly: 150, slots: '260', runs: 'January–December', rule: 'Tag: Orphan', type: 'Cash' },
+  { k: 'stud', name: 'Student Sponsorship – Third Pillar Academy (Cairo)', cat: 'Sponsorship', freq: 'Monthly', amount: '$30 a month', fixed: 30, slots: '300', runs: 'January–December', rule: 'No rule: staff add students', type: 'Cash' },
+  { k: 'fam', name: 'Family Sponsorship', cat: 'Sponsorship', freq: 'Monthly', amount: '$150 a month', fixed: 150, slots: '—', runs: 'January–December', rule: 'No rule: staff add families', type: 'Cash' },
+  { k: 'cl_o', name: 'Clothing Distribution – Orphans', cat: 'Distributions and events', freq: 'One time', amount: '$50', fixed: 50, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Clothing Vouchers' },
+  { k: 'cl_g', name: 'Clothing Distribution – General', cat: 'Distributions and events', freq: 'One time', amount: '$50', fixed: 50, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Clothing Vouchers' },
+  { k: 'ev_og', name: 'Special Event – Orphans – General', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'ev_om', name: 'Special Event – Orphans – Meals', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'meals', name: 'Meals for Event/Distribution – General', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'quran', name: 'Quran Program – Gifts (Cash)', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Cash' }
+];
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = props.mode === 'edit' ? { locId: 'nasr', locMode: 'show', locQ: '', nl: {}, extraLocs: [], lateUntil: '2026-12-15', prog: 'orph', fund: 'Zakat', status: 'Scheduled', date: '2026-12-05', dtype: 'Cash', amount: 50, custom: '', sel: ['TP-EG-00142', 'TP-EG-00177'], title: 'Orphan stipends – Nasr City, December 2026' } : { locId: 'nasr', locMode: 'show', locQ: '', nl: {}, extraLocs: [], lateUntil: '2026-12-05', prog: 'gca_w', fund: 'Zakat & Sadaqah', status: 'Pending', date: '2026-11-20', dtype: 'Cash', amount: 150, custom: '', sel: null };
+  }
+  renderVals() {
+    const st = this.state;
+    const p = CATALOG.find((x) => x.k === st.prog);
+    const HH = [
+      { id: 'TP-EG-00142', name: 'Mona Khalil', tags: ['Widow', 'Orphan'] },
+      { id: 'TP-EG-00177', name: 'Hana Mansour', tags: ['Widow', 'Orphan'], edge: 'Ahmad (son, 17)' },
+      { id: 'TP-EG-00203', name: 'Rasha Nabil', tags: ['Widow'] },
+      { id: 'TP-EG-00211', name: 'Hassan Barakat', tags: ['Amputee', 'New Medical Evacuee'] },
+      { id: 'TP-EG-00219', name: 'Salwa Ibrahim', tags: ['Cancer Patient', 'Medical Case'] },
+      { id: 'TP-EG-00226', name: 'Karim Adel', tags: ['Medical Case'] },
+      { id: 'TP-EG-00230', name: 'Omar Hamdi', tags: ['Medical Case', 'Amputee'], edge: 'Laila (daughter, 19)' },
+      { id: 'TP-EG-00198', name: 'Aisha Farouk', tags: [], noZakat: true }
+    ];
+    const MED = ['Cancer Patient', 'Medical Case', 'New Medical Evacuee', 'Amputee'];
+    const matches = (h) => {
+      if (!p) return false;
+      if (p.rule.startsWith('Tag: ')) return h.tags.includes(p.rule.slice(5));
+      if (p.k === 'med') return h.tags.some((t) => MED.includes(t));
+      return false;
+    };
+    const suggested = HH.filter(matches).map((h) => h.id);
+    const FUND = st.fund || 'Zakat & Sadaqah'; const zak = FUND === 'Zakat'; const mixed = FUND === 'Zakat & Sadaqah';
+    const sel = (st.sel ?? []).filter((id) => !(zak && (HH.find((h) => h.id === id) || {}).noZakat));
+    const chip = 'padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;';
+    const pill = 'min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer;';
+    const on = pill + ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;';
+    const off = pill + ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;';
+    const RATE = 49.5; const CC = st.ccy || 'EGP'; const E = (usd) => CC === 'EGP' ? 'EGP ' + Math.round(usd * RATE).toLocaleString('en-US') : '$' + usd.toLocaleString('en-US');
+    let opts = [], note = '', showCustom = false, amountVal = '';
+    if (p) {
+      if (p.options && p.options.length) {
+        opts = p.options.map((v) => ({ label: E(v), v })).concat([{ label: 'Custom', v: 'custom' }]);
+        note = 'Amounts allowed by this program.';
+        showCustom = st.amount === 'custom';
+        amountVal = st.amount === 'custom' ? (st.custom ? (CC === 'EGP' ? 'EGP ' : '$') + Number(st.custom).toLocaleString('en-US') : '—') : E(st.amount);
+      } else if (p.quarterly) {
+        opts = [{ label: E(p.fixed) + ' monthly', v: p.fixed }, { label: E(p.quarterly) + ' quarterly', v: p.quarterly }];
+        note = 'Set by the program: monthly or quarterly payment.';
+        amountVal = E([p.fixed, p.quarterly].includes(st.amount) ? st.amount : p.fixed);
+      } else if (p.fixed) {
+        opts = [{ label: E(p.fixed), v: p.fixed }];
+        note = 'Fixed by the program.';
+        amountVal = E(p.fixed);
+      } else {
+        opts = [{ label: 'Enter amount or value', v: 'custom' }];
+        showCustom = true;
+        note = 'This program has no set amount: enter the cash amount or the value of items per family in the selected currency.';
+        amountVal = st.custom ? (CC === 'EGP' ? 'EGP ' : '$') + Number(st.custom).toLocaleString('en-US') : '—';
+      }
+    }
+    const curPick = p && p.fixed && !p.options && !p.quarterly ? p.fixed : (p && p.quarterly && ![p.fixed, p.quarterly].includes(st.amount) ? p.fixed : (p && !p.fixed && !(p.options && p.options.length) ? 'custom' : st.amount));
+    const n = sel.length;
+    const titleNow = st.title !== undefined ? st.title : (p ? p.name + ' – November 2026' : '');
+    const blocked = !p || !st.date || !titleNow.trim() || (st.status !== 'Pending' && n === 0);
+    const loc = parseFloat(String(amountVal).replace('EGP ', '').replace('$', '').replace(/,/g, '')); const total = isNaN(loc) ? '—' : (CC === 'EGP' ? 'EGP ' : '$') + (loc * n).toLocaleString('en-US'); const totalUsd = isNaN(loc) ? '—' : CC === 'EGP' ? '≈ $' + (loc * n / RATE).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '≈ EGP ' + Math.round(loc * n * RATE).toLocaleString('en-US');
+    const title = st.title !== undefined ? st.title : (p ? p.name + ' – November 2026' : '');
+    const ed = this.props.mode === 'edit';
+    return {
+      pageTitle: ed ? 'Edit distribution' : 'New distribution',
+      pageIntro: ed ? 'This distribution is ' + st.status + ', so its details can still be changed. If it is Scheduled and you change the date, time or location, families get an updated reminder.' : 'Every distribution is linked to a program. The program sets the type and amount options and suggests who to include.',
+      createLabel: ed ? 'Save changes' : 'Create distribution', backHref: ed ? 'Distributions.dc.html' : 'DistributionsList.dc.html', backLabel: ed ? '← Back to distribution' : '← Distributions',
+      title, setTitle: (e) => this.setState({ title: e.target.value }),
+      prog: st.prog, hasProg: !!p,
+      setProg: (e) => { const np = CATALOG.find((x) => x.k === e.target.value); this.setState({ prog: e.target.value, sel: null, dtypes: [np ? np.type : 'Cash'], dtype: np ? np.type : 'Cash', amount: np ? (np.options && np.options.length ? np.options[0] : (np.fixed || 'custom')) : 150, custom: '' }); },
+      progOpts: CATALOG.map((x) => ({ k: x.k, name: x.name })),
+      facts: p ? [p.freq, p.amount, 'Slots: ' + p.slots, 'Suggests: ' + p.rule.replace('Tag: ', 'tag ')] : [],
+      status: st.status, setStatus: (e) => this.setState({ status: e.target.value }),
+      date: st.date, setDate: (e) => this.setState({ date: e.target.value }),
+      ...(() => { const TY = ['Cash', 'Food Parcels', 'Clothing Vouchers', 'Hygiene Kits', 'Blankets', 'Other Aid']; const cur = st.dtypes || [st.dtype || 'Cash'];
+        const RB = { 'Cash': 'Cash Assistance Received', 'Food Parcels': 'Food Parcel Received', 'Clothing Vouchers': 'Clothing Voucher Received', 'Hygiene Kits': 'Hygiene Kit Received', 'Blankets': 'Blankets Received', 'Other Aid': 'Other Aid Received' };
+        return { typeOpts: TY.map((t) => { const on = cur.includes(t); return { label: t, pressed: on ? 'true' : 'false', toggle: () => { const nx = on ? cur.filter((x) => x !== t) : [...cur, t]; if (nx.length) this.setState({ dtypes: nx }); }, style: 'min-height: 40px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;' + (on ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;') }; }),
+          typeNote: 'On the day, staff will see: ' + cur.map((t) => RB[t]).join(' · ') + ' · Aid Denied · Not Present' }; })(),
+      types: ['Cash', 'Food Parcels', 'Clothing Vouchers', 'Hygiene Kits', 'Blankets', 'Other Aid'],
+      amountOpts: opts.map((o) => ({ label: o.label, pressed: o.v === curPick ? 'true' : 'false', style: o.v === curPick ? on : off, pick: () => this.setState({ amount: o.v }) })),
+      ccyLabel: CC,
+      ccyOpts: [['EGP', 'EGP (local)'], ['USD', 'USD']].map(([v, label]) => ({ label, sel: CC === v ? 'true' : 'false', pick: () => this.setState({ ccy: v, custom: '' }), style: 'min-height: 34px; padding: 0 14px; border-radius: 999px; border: none; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;' + (CC === v ? ' background: #02155A; color: #FDF5E8;' : ' background: transparent; color: #4A5068;') })),
+      showCustom, custom: st.custom, setCustom: (e) => this.setState({ custom: e.target.value }), amountNote: note,
+      suggestLabel: p && suggested.length ? (st.showSug ? 'Hide suggested families' : 'Review suggested by program rule (' + suggested.length + ')') : 'No rule: search to add families',
+      addSuggested: () => this.setState({ sel: Array.from(new Set([...sel, ...suggested])) }),
+      clearAll: () => this.setState({ sel: [] }),
+      ...(() => { const LOCS = [
+          { id: 'nasr', name: 'Third Pillar office, Nasr City', address: '14 Abbas El-Akkad St, Nasr City, Cairo', directions: 'Ground floor, next to the pharmacy', map: 'https://maps.google.com/?q=30.0566,31.3301' },
+          { id: 'giza', name: 'Al-Rahma community hall, Faisal', address: '22 King Faisal St, Giza', directions: 'Behind Al-Rahma Mosque', map: 'https://maps.google.com/?q=30.0103,31.1730' },
+          { id: 'obour', name: 'Al-Obour distribution point', address: 'Block 3, El-Obour City, Qalyubia', directions: 'Entrance from the market road', map: 'https://maps.google.com/?q=30.2300,31.4760' }
+        ].concat(st.extraLocs || []);
+        const L = LOCS.find((l) => l.id === st.locId); const q = (st.locQ || '').toLowerCase();
+        const nl = st.nl || {}; const nlOk = !!(nl.name && nl.address && nl.map);
+        const setNl = (f) => (e) => this.setState({ nl: { ...(this.state.nl || {}), [f]: e.target.value } });
+        return { hasLoc: !!L && st.locMode === 'show', pickLoc: st.locMode === 'pick', newLoc: st.locMode === 'new',
+          loc: L ? { ...L, mapShort: 'Open in Google Maps ›' } : { name: '', address: '', directions: '', map: '#', mapShort: '' },
+          changeLoc: () => this.setState({ locMode: 'pick', locQ: '' }), locQ: st.locQ, setLocQ: (e) => this.setState({ locQ: e.target.value }),
+          locResults: LOCS.filter((l) => !q || (l.name + ' ' + l.address).toLowerCase().includes(q)).map((l) => ({ ...l, pick: () => this.setState({ locId: l.id, locMode: 'show' }) })),
+          startNewLoc: () => this.setState({ locMode: 'new', nl: {} }), cancelNewLoc: () => this.setState({ locMode: 'pick' }),
+          nl: { ...nl, searchUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(((nl.name || '') + ' ' + (nl.address || '')).trim() || 'Cairo'), set_name: setNl('name'), set_address: setNl('address'), set_map: setNl('map'), set_directions: setNl('directions') },
+          nlSaveStyle: 'min-height: 40px; padding: 0 14px; border-radius: 8px; border: none; font: inherit; font-weight: 700;' + (nlOk ? ' background: #02155A; color: #FDF5E8; cursor: pointer;' : ' background: #D9D4CA; color: #4A4F5C; pointer-events: none;'),
+          saveNewLoc: () => { if (!nlOk) return; const id = 'x' + ((st.extraLocs || []).length + 1); this.setState({ extraLocs: [...(st.extraLocs || []), { id, ...nl, directions: nl.directions || '' }], locId: id, locMode: 'show' }); },
+          msgPreview: L ? '📍 ' + L.name + ' · ' + L.address + (L.directions ? ' (' + L.directions + ')' : '') + ' · Map: ' + L.map : 'Choose a location to see the message.' }; })(),
+      lateUntil: st.lateUntil, setLateUntil: (e) => this.setState({ lateUntil: e.target.value }),
+      fund: FUND, setFund: (e) => this.setState({ fund: e.target.value }),
+      fundNote: zak ? 'Only zakat-eligible families are suggested and can be added.' : mixed ? 'Everyone can be added. Zakat-eligible families are paid from Zakat, others from Sadaqah.' : 'Everyone can be added, all paid from Sadaqah.',
+      households: [], _hh: HH.map((h) => { const isOn = sel.includes(h.id); const blocked = zak && !!h.noZakat; return { ...h, on: isOn, blocked, showEdge: st.fund === 'Zakat' && !!h.edge, edgeText: h.edge ? 'Zakat: give to ' + h.name.split(' ')[0] + ' (head). ' + h.edge + ' is not zakat-eligible in their own right.' : '',
+        toggle: () => { if (blocked) return; this.setState({ sel: isOn ? sel.filter((x) => x !== h.id) : [...sel, h.id] }); },
+        rowStyle: 'display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid #F1EADF;' + (blocked ? ' opacity: 0.6; cursor: not-allowed;' : ' cursor: pointer;') + (isOn ? ' background: #F3F5FB;' : ''),
+        tags: h.tags.map((t) => ({ label: t, style: chip + (matches({ tags: [t] }) ? ' background: #02155A; color: #FDF5E8;' : ' background: #F4ECDF; color: #5C3D12;') })) }; }),
+      ...(() => { const all = HH.map((h) => { const isOn = sel.includes(h.id); const blocked = zak && !!h.noZakat; return { ...h, on: isOn, blocked, showEdge: (zak || mixed) && !!h.edge, showSadaqah: mixed && !!h.noZakat, edgeText: h.edge ? 'Zakat: give to ' + h.name.split(' ')[0] + ' (head). ' + h.edge + ' is not zakat-eligible in their own right.' : '',
+          toggle: () => { if (blocked && !isOn) return; this.setState({ sel: isOn ? sel.filter((x) => x !== h.id) : [...sel, h.id] }); },
+          addStyle: 'min-height: 40px; padding: 0 14px; border-radius: 8px; border: none; font: inherit; font-size: 13px; font-weight: 700;' + (blocked ? ' background: #D9D4CA; color: #4A4F5C; cursor: not-allowed;' : ' background: #02155A; color: #FDF5E8; cursor: pointer;'),
+          tags: h.tags.map((t) => ({ label: t, style: chip + (matches({ tags: [t] }) ? ' background: #02155A; color: #FDF5E8;' : ' background: #F4ECDF; color: #5C3D12;') })) }; });
+        const q = (st.q || '').trim().toLowerCase();
+        const inList = all.filter((h) => h.on), available = all.filter((h) => !h.on && (!q || h.name.toLowerCase().includes(q) || h.id.toLowerCase().includes(q)));
+        const sugList = all.filter((h) => !h.on && suggested.includes(h.id) && !h.blocked);
+        return { inList, available, selCount: inList.length, noneIn: inList.length === 0, noneAvail: available.length === 0, hasQ: !!q, q: st.q || '', setQ: (e) => this.setState({ q: e.target.value }),
+          sugList, sugCount: sugList.length, noSug: sugList.length === 0, showSug: !!st.showSug,
+          toggleSug: () => this.setState({ showSug: !st.showSug }), addAllSug: () => this.setState({ sel: Array.from(new Set([...sel, ...sugList.filter((h) => !h.blocked).map((h) => h.id)])) }),
+          sugBtnStyle: 'min-height: 44px; padding: 0 14px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer;' + (st.showSug ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #02155A; background: #FFFFFF; color: #02155A;') }; })(),
+      summary: [['Title', title || '—'], ['Program', p ? p.name : 'Not chosen'], ['Fund source', FUND], ['Type', (st.dtypes || [st.dtype || 'Cash']).join(' + ')], ['Amount per family', amountVal || '—'], ['Families served', String(n) + (mixed ? ' (' + (n - sel.filter((id) => (HH.find((h) => h.id === id) || {}).noZakat).length) + ' Zakat · ' + sel.filter((id) => (HH.find((h) => h.id === id) || {}).noZakat).length + ' Sadaqah)' : '')], ['Total', total], [(CC === 'EGP' ? 'USD equivalent' : 'EGP equivalent') + ' (1 USD = ' + RATE + ' EGP)', totalUsd], ['Location', (() => { const ids = { nasr: 'Third Pillar office, Nasr City', giza: 'Al-Rahma community hall, Faisal', obour: 'Al-Obour distribution point' }; return ids[st.locId] || ((st.extraLocs || []).find((l) => l.id === st.locId) || {}).name || '—'; })()], ['Late collection until', st.lateUntil || 'Not allowed'], ['Status', st.status]].concat(st.fund === 'Zakat' ? [['Pay to head only', String(HH.filter((h) => h.edge && sel.includes(h.id)).length) + ' famil' + (HH.filter((h) => h.edge && sel.includes(h.id)).length === 1 ? 'y' : 'ies')]] : []).map(([k, v]) => ({ k, v })),
+      blocked, blockedText: !p ? 'Choose a program first. Every distribution must be linked to a program.' : !titleNow.trim() ? 'Enter a distribution title.' : !st.date ? 'Choose a date.' : 'Add at least one family before setting it to ' + st.status + ', or keep it Pending and add families later.',
+      createStyle: 'min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 8px; font-weight: 700; text-decoration: none;' + (blocked ? ' background: rgba(253,245,232,0.15); color: #E6DCCB; pointer-events: none;' : ' background: #EFD3B0; color: #02155A;')
+    };
+  }
+}
+</script>
+</body>
+</html>

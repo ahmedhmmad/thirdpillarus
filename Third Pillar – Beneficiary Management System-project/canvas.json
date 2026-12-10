@@ -1,0 +1,472 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 3130,
+      "title": "Dashboard",
+      "expand": "fill"
+    },
+    {
+      "file": "Beneficiaries.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1120,
+      "title": "Beneficiaries list",
+      "expand": "fill"
+    },
+    {
+      "file": "ProgramMembers.dc.html",
+      "x": 7600,
+      "y": 0,
+      "w": 1440,
+      "h": 1150,
+      "title": "Beneficiaries by program",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "NeedsReview.dc.html",
+      "x": 9120,
+      "y": 0,
+      "w": 1440,
+      "h": 1300,
+      "title": "Beneficiaries · Needs review",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "CompletedReviews.dc.html",
+      "x": 10640,
+      "y": 0,
+      "w": 1440,
+      "h": 1300,
+      "title": "Beneficiaries · Completed reviews",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Invitations.dc.html",
+      "x": 12160,
+      "y": 0,
+      "w": 1440,
+      "h": 1200,
+      "title": "Beneficiaries · Invitations",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Profile.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 3630,
+      "title": "Beneficiary profile + dependents",
+      "expand": "fill"
+    },
+    {
+      "file": "HouseholdView.dc.html",
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 1700,
+      "title": "Family lookup – linked households",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "HomeMatches.dc.html",
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 1400,
+      "title": "Possible same home (staff review)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Intake.dc.html",
+      "x": 0,
+      "y": 4050,
+      "w": 1440,
+      "h": 8000,
+      "title": "Family intake (staff)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "IntakeExternal.dc.html",
+      "x": 9120,
+      "y": 4050,
+      "w": 1280,
+      "h": 6600,
+      "title": "Intake via external link (no intake source)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "LogAssistance.dc.html",
+      "x": 1520,
+      "y": 4050,
+      "w": 1440,
+      "h": 1300,
+      "title": "Log assistance event",
+      "expand": "fill"
+    },
+    {
+      "file": "Programs.dc.html",
+      "x": 3040,
+      "y": 4050,
+      "w": 1440,
+      "h": 2300,
+      "title": "Programs, countries & staff",
+      "expand": "fill"
+    },
+    {
+      "file": "Login.dc.html",
+      "x": 0,
+      "y": 13970,
+      "w": 1440,
+      "h": 900,
+      "title": "Staff sign-in + 2-step verification",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "PublicForm.dc.html",
+      "x": 1520,
+      "y": 13970,
+      "w": 390,
+      "h": 1560,
+      "title": "Public application form (mobile)"
+    },
+    {
+      "file": "DataModel.dc.html",
+      "x": 1990,
+      "y": 13970,
+      "w": 1440,
+      "h": 3100,
+      "title": "Supabase data model"
+    },
+    {
+      "file": "AuditLog.dc.html",
+      "x": 3838,
+      "y": 13970,
+      "w": 1440,
+      "h": 1200,
+      "title": "Audit log",
+      "expand": "fill"
+    },
+    {
+      "file": "Sidebar.dc.html",
+      "x": 3510,
+      "y": 13970,
+      "w": 248,
+      "h": 1000,
+      "title": "Shared sidebar component"
+    },
+    {
+      "file": "DistributionsList.dc.html",
+      "x": 0,
+      "y": 17790,
+      "w": 1440,
+      "h": 900,
+      "title": "Distributions · list",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Distributions.dc.html",
+      "x": 1520,
+      "y": 17790,
+      "w": 1440,
+      "h": 2750,
+      "title": "Distribution · details",
+      "expand": "fill"
+    },
+    {
+      "file": "ScanDistribution.dc.html",
+      "x": 3040,
+      "y": 17790,
+      "w": 390,
+      "h": 844,
+      "title": "Staff scanner (mobile)",
+      "is_interactive": true
+    },
+    {
+      "file": "DigitalID.dc.html",
+      "x": 3510,
+      "y": 17790,
+      "w": 390,
+      "h": 844,
+      "title": "Beneficiary digital ID (phone)"
+    },
+    {
+      "file": "DigitalIDEgypt.dc.html",
+      "x": 3960,
+      "y": 17790,
+      "w": 390,
+      "h": 844,
+      "title": "Digital ID · Egypt example",
+      "is_interactive": true
+    },
+    {
+      "file": "IDCard.dc.html",
+      "x": 4430,
+      "y": 17790,
+      "w": 1140,
+      "h": 920,
+      "title": "Printable ID card"
+    },
+    {
+      "file": "Communications.dc.html",
+      "x": 0,
+      "y": 20940,
+      "w": 1440,
+      "h": 1500,
+      "title": "Messages – automatic SMS & WhatsApp",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "TemplateEditor.dc.html",
+      "x": 1520,
+      "y": 20940,
+      "w": 1440,
+      "h": 1250,
+      "title": "Message templates (managed in Twilio & Resend)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "CountryAccess.dc.html",
+      "x": 4560,
+      "y": 4050,
+      "w": 1440,
+      "h": 1500,
+      "title": "Admin · users and access",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "ProgramFit.dc.html",
+      "x": 6080,
+      "y": 4050,
+      "w": 1440,
+      "h": 1900,
+      "title": "Program fit (after intake)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "EligibilityRules.dc.html",
+      "x": 7600,
+      "y": 4050,
+      "w": 1440,
+      "h": 2000,
+      "title": "Program definition settings + distribution schedule (HQ)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Tags.dc.html",
+      "x": 10480,
+      "y": 4050,
+      "w": 1440,
+      "h": 1250,
+      "title": "Tags editor (HQ)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "NewDistribution.dc.html",
+      "x": 5650,
+      "y": 17790,
+      "w": 1440,
+      "h": 1900,
+      "title": "New distribution entry",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "SignatureFlow.dc.html",
+      "x": 7170,
+      "y": 17790,
+      "w": 1024,
+      "h": 900,
+      "title": "Signature on receipt (future option)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "FormSettings.dc.html",
+      "x": 13520,
+      "y": 4050,
+      "w": 1440,
+      "h": 2300,
+      "title": "Intake form fields (shown inside Country settings)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Locations.dc.html",
+      "x": 8274,
+      "y": 17790,
+      "w": 1440,
+      "h": 1100,
+      "title": "Distribution locations",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "CountrySettings.dc.html",
+      "x": 15040,
+      "y": 4050,
+      "w": 1440,
+      "h": 2300,
+      "title": "Country settings (HQ)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "PrintSheet.dc.html",
+      "x": 9794,
+      "y": 17790,
+      "w": 860,
+      "h": 1250,
+      "title": "Printable distribution list (Arabic, RTL)",
+      "is_interactive": true
+    },
+    {
+      "file": "EditDistribution.dc.html",
+      "x": 10734,
+      "y": 17790,
+      "w": 1440,
+      "h": 2400,
+      "title": "Edit distribution (Pending / Scheduled only)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "ProfileMobile.dc.html",
+      "x": 13680,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Mobile profile after QR scan (mark aid)",
+      "is_interactive": true
+    },
+    {
+      "file": "DocTypes.dc.html",
+      "x": 16560,
+      "y": 4050,
+      "w": 1440,
+      "h": 1700,
+      "title": "Admin · Document types",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "ZakatSettings.dc.html",
+      "x": 18080,
+      "y": 4050,
+      "w": 1440,
+      "h": 1250,
+      "title": "Admin · Zakat settings",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "Partners.dc.html",
+      "x": 19600,
+      "y": 4050,
+      "w": 1440,
+      "h": 1900,
+      "title": "Admin · Partners",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "ApprovalEmail.dc.html",
+      "x": 3040,
+      "y": 20940,
+      "w": 1680,
+      "h": 1700,
+      "title": "Approval & digital ID email"
+    },
+    {
+      "file": "WakalahForm.dc.html",
+      "x": 21120,
+      "y": 0,
+      "w": 1440,
+      "h": 2150
+    },
+    {
+      "file": "WakalahLedger.dc.html",
+      "x": 22640,
+      "y": 0,
+      "w": 1440,
+      "h": 1500
+    },
+    {
+      "file": "ZakatAssessment.dc.html",
+      "x": 24160,
+      "y": 0,
+      "w": 1440,
+      "h": 1900
+    }
+  ],
+  "annotations": [
+    {
+      "id": "row1",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 8000,
+      "text": "Staff app — overview & records",
+      "kind": "title1"
+    },
+    {
+      "id": "row2",
+      "x": 0,
+      "y": 3750,
+      "w": 240,
+      "maxW": 8000,
+      "text": "Intake, assistance logging & program setup",
+      "kind": "title1"
+    },
+    {
+      "id": "row3",
+      "x": 0,
+      "y": 13670,
+      "w": 240,
+      "maxW": 8000,
+      "text": "Access, public form & Supabase backend",
+      "kind": "title1"
+    },
+    {
+      "id": "row4",
+      "x": 0,
+      "y": 17490,
+      "w": 240,
+      "maxW": 8000,
+      "text": "Digital IDs & QR-scanned distributions",
+      "kind": "title1"
+    },
+    {
+      "id": "row6",
+      "x": 0,
+      "y": 20640,
+      "w": 240,
+      "maxW": 8000,
+      "text": "Communications – automatic SMS & WhatsApp",
+      "kind": "title1"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

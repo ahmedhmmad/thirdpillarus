@@ -1,0 +1,67 @@
+# Third Pillar BMS: Implementation Roadmap
+
+**Spec:** `docs/plans/2026-12-07-third-pillar-bms-design.md` (approved 2026-12-08). Section numbers (§) refer to it.
+
+This roadmap fixes the module boundaries, the workstreams, and the order of the phases. Each phase gets its own detailed plan, written when the phase before it is merged, so that plan builds on real code:
+
+| Phase | Plan | Status |
+|---|---|---|
+| 1. Foundation | `2026-12-08-bms-phase-1-foundation.md` | Written |
+| 2. Families | `bms-phase-2-families.md` | Written when Phase 1 is merged |
+| 3. Money and field app | `bms-phase-3-money.md` | Written when Phase 2 is merged |
+| 4. Reach | `bms-phase-4-reach.md` | Written when Phase 3 is merged |
+| 5. Extras | `bms-phase-5-extras.md` | Written when Phase 4 is merged |
+
+The plans don't depend on team size and set no dates. One team works through the tasks in order. Several teams take one workstream each and meet only at the contracts below.
+
+## Repository layout (pnpm workspaces)
+
+```
+apps/api        NestJS API, one folder per module (src/modules/<module>)
+apps/worker     pg-boss consumers, cron, PDF, images
+apps/web        React + Vite staff app, one folder per feature (src/features/<module>)
+apps/field      Flutter app (from Phase 3)
+packages/shared Money, Zod schemas, permission names, translation keys
+db/migrations   numbered SQL files, run by the migration role
+infra           AWS CDK app
+```
+
+## Module boundaries
+
+Modules talk to each other only through:
+- the exported service interface in `apps/api/src/modules/<m>/<m>.service.ts`,
+- the Zod schemas in `packages/shared`,
+- the OpenAPI spec generated from the API.
+
+A module never queries another module's tables. The one exception is **money**: every money write goes through `MoneyService` (§5, Transactions).
+
+| Module | Owns tables | Phase |
+|---|---|---|
+| platform (db, audit, rls, http) | `audit_log`, `idempotency_keys`, session functions | 1 |
+| identity | `users`, `user_country_roles`, `user_permission_overrides` | 1 |
+| reference | `countries`, `currencies`, `programs`, `program_countries` | 1 |
+| rates | `rates` | 1 |
+| notify | `outbox_messages`, `message_templates`, `inbound_messages`, `phone_numbers` | 1 (staff email), 4 |
+| families | `households`, `persons`, `person_relations`, `household_links`, `person_contacts`, `case_notes`, `documents`, `import_*`, `intake_submissions`, `invitations`, `form_versions` | 2 |
+| zakat | `zakat_settings_versions`, `zakat_assessments`, `zakat_eligibility_determinations`, `assessment_reviews`, `wakalah_*` | 2 |
+| money | `assistance_events`, `event_resolutions`, `ledger_*`, `partners`, `distribution_funding` | 3 |
+| distributions | `locations`, `distributions`, `distribution_*`, `collection_events`, `scan_log`, `signed_sheets`, `devices`, `digital_ids` | 3 |
+| reporting | the counts and daily summary tables, exports | 4 |
+
+## Workstreams (one per team when working in parallel)
+
+| Workstream | Owns |
+|---|---|
+| W1 Platform | `infra`, CI/CD, `db/migrations` framework, RLS, audit, database roles |
+| W2 API | `apps/api` modules and `apps/worker` |
+| W3 Web | `apps/web`, i18n, RTL, fonts |
+| W4 Field | `apps/field` (from Phase 3) |
+| Shared | `packages/shared`, owned jointly. A change needs review from every workstream that uses it |
+
+**Contracts that unblock parallel work:** at the start of each phase, W2 publishes the phase's Zod schemas and OpenAPI stubs first, as that phase plan's first task. Then W3 and W4 build against the stubs.
+
+## Cross-phase rules (every plan)
+- Tests run against a real PostgreSQL 16 (Testcontainers). No database mocks in money, RLS or audit tests.
+- Every new business table gets: `country_id` (if it holds beneficiary data), an RLS policy, the audit trigger, and a migration test.
+- Every endpoint declares its permission. A test checks that no route lacks a declaration.
+- Every user-facing string goes through a translation key, in both Arabic and English.

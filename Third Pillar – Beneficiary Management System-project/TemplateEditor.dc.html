@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Message templates</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;family=Noto+Naskh+Arabic:wght@400;600&amp;display=swap">
+<style>body{margin:0;background:#F7F3EC} a{color:#02155A}a:hover{color:#8A5A1F}</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="messages" user="hq" hint-size="248px,900px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 18px">
+    <a href="Communications.dc.html" style="font-size: 14px; font-weight: 600; text-decoration: none">← Messages</a>
+    <header style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Messages · templates</span>
+      <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Message templates</h1>
+      <span style="color: #4A5068; max-width: 780px">Wording is edited in <strong>Twilio</strong> (WhatsApp, approved by Meta) and <strong>Resend</strong> (email). This page shows which template each message uses and the details the platform fills in.</span>
+    </header>
+
+    <div role="tablist" aria-label="Message" style="display: flex; flex-wrap: wrap; gap: 8px">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><button role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; align-items: start">
+      <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px"><h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">WhatsApp · Twilio</h2><span style="{{wa.chip}}">{{wa.status}}</span></div>
+        <sc-for list="{{wa.langs}}" as="l" hint-placeholder-count="2">
+          <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: #F3F5FB; border: 1px solid #D5DCF0">
+            <span style="font-size: 12px; font-weight: 700; color: #5A6070">{{l.lang}} · template <span style="font-family: ui-monospace, Menlo, monospace">{{l.id}}</span></span>
+            <span dir="{{l.dir}}" lang="{{l.code}}" style="{{l.textStyle}}">{{l.text}}</span>
+          </div>
+        </sc-for>
+        <a href="https://console.twilio.com/" target="_blank" rel="noopener" style="align-self: flex-start; min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">Edit in Twilio ↗</a>
+        <span style="font-size: 12px; color: #4A5068">Changes need Meta approval. The approved version keeps sending until a new one is approved; then update the template ID here.</span>
+      </section>
+
+      <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px"><h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Email · Resend</h2><span style="padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #E3E8F7; color: #02155A">Live</span></div>
+        <sc-for list="{{em.langs}}" as="l" hint-placeholder-count="2">
+          <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: #F3F5FB; border: 1px solid #D5DCF0">
+            <span style="font-size: 12px; font-weight: 700; color: #5A6070">{{l.lang}} · template <span style="font-family: ui-monospace, Menlo, monospace">{{l.id}}</span></span>
+            <span style="font-weight: 700">{{l.subject}}</span>
+          </div>
+        </sc-for>
+        <a href="https://resend.com/" target="_blank" rel="noopener" style="align-self: flex-start; min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">Edit in Resend ↗</a>
+        <span style="font-size: 12px; color: #4A5068">Email changes go live as soon as they are saved in Resend. Sent only to families who gave an email.</span>
+      </section>
+    </div>
+
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Details the platform fills in</h2>
+      <span style="font-size: 14px; color: #4A5068">Use these exact names in the Twilio and Resend templates.</span>
+      <sc-for list="{{vars}}" as="v" hint-placeholder-count="4"><div style="display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 0; border-top: 1px solid #F1EADF; font-size: 14px"><span style="min-width: 180px; font-family: ui-monospace, Menlo, monospace; font-weight: 700; color: #02155A">{{v.k}}</span><span style="color: #4A5068">{{v.d}}</span></div></sc-for>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1250}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { msg: 'submitted' }; }
+  renderVals() {
+    const M = {
+      invite: { label: 'Invitation to apply', status: 'Pending Meta approval', waEn: ['HXn2c6…invite_en', 'Hello {{name}}, you can apply for assistance from Third Pillar in {{country}} using this personal link: {{apply_link}} It takes about 15 minutes. The link works until {{expires}}.'], waAr: ['HXp4d8…invite_ar', 'مرحباً {{name}}، يمكنك التقديم للحصول على مساعدة من مؤسسة Third Pillar في {{country}} عبر هذا الرابط الخاص بك: {{apply_link}} يستغرق التقديم حوالي 15 دقيقة. الرابط صالح حتى {{expires}}.'], em: ['tpl_invite_en', 'You are invited to apply to Third Pillar', 'tpl_invite_ar', 'دعوة للتقديم لدى مؤسسة Third Pillar'], vars: [['{{name}}', 'Name entered by staff (left out if blank)'], ['{{country}}', 'Country chosen when sending'], ['{{apply_link}}', 'Personal invitation link, e.g. apply.[domain]/egypt?invite=K7P2 (one application, expires after 30 days)'], ['{{expires}}', 'Date the personal link stops working']] },
+      submitted: { label: 'Application received', status: 'Pending Meta approval', waEn: ['HXk5f2…received_en', 'Hello {{name}}, we have received your application to Third Pillar. Your reference number is {{reference}}. Our team will review it and contact you to arrange an Assessment Meeting.{{upload_line}}'], waAr: ['HXm7a4…received_ar', 'مرحباً {{name}}، استلمنا طلبك لدى مؤسسة Third Pillar. رقمك المرجعي هو {{reference}}. سيراجع فريقنا الطلب ويتواصل معك لترتيب مقابلة التقييم.{{upload_line}}'], em: ['tpl_received_en', 'We received your application ({{reference}})', 'tpl_received_ar', 'استلمنا طلبك ({{reference}})'], vars: [['{{name}}', 'Head of family’s first name'], ['{{reference}}', 'Application reference number'], ['{{upload_line}}', 'Only when documents are missing: a line with the one-time upload link']] },
+      approval: { label: 'Approval & Digital ID', status: 'Approved', waEn: ['HXa1f3…approval_en', 'Hello {{name}}, your application to Third Pillar has been approved. Your digital ID: {{id_link}}'], waAr: ['HXb7c2…approval_ar', 'مرحباً {{name}}، تمت الموافقة على طلبك لدى مؤسسة Third Pillar. هويتك الرقمية: {{id_link}}'], em: ['tpl_approval_en', 'Your application has been approved', 'tpl_approval_ar', 'تمت الموافقة على طلبك'], vars: [['{{name}}', 'Head of family’s first name'], ['{{id_link}}', 'Link to the family’s digital ID']] },
+      remind: { label: 'Distribution reminder', status: 'Approved', waEn: ['HXc9d4…reminder_en', 'Reminder: {{program}} distribution on {{date}} at {{time}}. Place: {{location}} {{map_link}}. Bring your digital ID.'], waAr: ['HXd2e8…reminder_ar', 'تذكير: توزيع {{program}} يوم {{date}} الساعة {{time}}. المكان: {{location}} {{map_link}}. أحضر هويتك الرقمية.'], em: ['tpl_reminder_en', 'Reminder: distribution on {{date}}', 'tpl_reminder_ar', 'تذكير: موعد التوزيع {{date}}'], vars: [['{{program}}', 'Program name'], ['{{date}} / {{time}}', 'Main distribution day and time window'], ['{{location}}', 'Saved location name and address'], ['{{map_link}}', 'Google Maps link of the location']] },
+      wait: { label: 'Waiting list', status: 'Pending Meta approval', waEn: ['HXe4f1…waitlist_en', 'Hello {{name}}, your application has been reviewed and added to the waiting list for {{programs}}. We will contact you when a place is available.'], waAr: ['HXf6a3…waitlist_ar', 'مرحباً {{name}}، تمت مراجعة طلبك وإضافته إلى قائمة الانتظار لبرنامج {{programs}}. سنتواصل معك عند توفر مكان.'], em: ['tpl_waitlist_en', 'Your application is on the waiting list', 'tpl_waitlist_ar', 'طلبك على قائمة الانتظار'], vars: [['{{name}}', 'Head of family’s first name'], ['{{programs}}', 'Program(s) they are waiting for']] },
+      deny: { label: 'Not approved', status: 'Pending Meta approval', waEn: ['HXg2b5…notapproved_en', 'Hello {{name}}, thank you for applying to Third Pillar. We are not able to approve your application at this time. Please contact your case worker on {{office_phone}} with any questions.'], waAr: ['HXh8c7…notapproved_ar', 'مرحباً {{name}}، شكراً لتقديمك طلباً لدى مؤسسة Third Pillar. لا يمكننا الموافقة على طلبك في الوقت الحالي. للاستفسار يرجى التواصل مع الأخصائي على {{office_phone}}.'], em: ['tpl_notapproved_en', 'An update on your application', 'tpl_notapproved_ar', 'تحديث بشأن طلبك'], vars: [['{{name}}', 'Head of family’s first name'], ['{{office_phone}}', 'Country office phone number']] },
+      docs: { label: 'Additional document needed', status: 'Approved', waEn: ['HXi1d9…docs_en', 'Hello {{name}}, we need {{count}} more document(s) for your file: {{documents}}. Please upload here: {{upload_link}} (link works for 14 days).'], waAr: ['HXj3e2…docs_ar', 'مرحباً {{name}}، نحتاج إلى {{count}} وثيقة إضافية لملفك: {{documents}}. يرجى رفعها هنا: {{upload_link}} (الرابط صالح لمدة 14 يوماً).'], em: ['tpl_docs_en', 'An additional document is needed', 'tpl_docs_ar', 'مطلوب وثيقة إضافية'], vars: [['{{name}}', 'Head of family’s first name'], ['{{count}}', 'Number of documents requested'], ['{{documents}}', 'Which documents and for whom, and the reason if an upload was rejected'], ['{{upload_link}}', 'One-time secure upload link']] }
+    };
+    const k = this.state.msg, m = M[k];
+    const pill = 'min-height: 40px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;';
+    const appr = m.status === 'Approved';
+    return {
+      tabs: Object.keys(M).map((x) => ({ label: M[x].label, sel: x === k ? 'true' : 'false', pick: () => this.setState({ msg: x }), style: pill + (x === k ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;') })),
+      wa: { status: m.status, chip: 'padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;' + (appr ? ' background: #02155A; color: #FDF5E8;' : ' background: #FBEBD3; color: #6E4209;'),
+        langs: [['English', 'en', 'ltr', m.waEn], ['Arabic', 'ar', 'rtl', m.waAr]].map(([lang, code, dir, w]) => ({ lang, code, dir, id: w[0], text: w[1], textStyle: code === 'ar' ? "font-family: 'Noto Naskh Arabic', Arial, serif; font-size: 16px; line-height: 1.6" : 'font-size: 15px; line-height: 1.5' })) },
+      em: { langs: [{ lang: 'English', id: m.em[0], subject: 'Subject: ' + m.em[1] }, { lang: 'Arabic', id: m.em[2], subject: 'الموضوع: ' + m.em[3] }] },
+      vars: m.vars.map(([kk, d]) => ({ k: kk, d }))
+    };
+  }
+}
+</script>
+</body>
+</html>

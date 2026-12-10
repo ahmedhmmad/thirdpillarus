@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Family lookup</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="beneficiaries" hint-size="248px,1000px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <a href="Beneficiaries.dc.html" style="font-size: 14px; font-weight: 600; text-decoration: none">← All beneficiaries</a>
+    <header style="display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Family lookup · Palestine – Gaza</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Abu Hasan family</h1>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+        <input type="search" aria-label="Search any family member" placeholder="Search any family member by name, ID or phone" style="flex: 1 1 320px; max-width: 560px; height: 48px; padding: 0 14px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; color: #1A1F36; background: #FFFFFF">
+        <span style="font-size: 14px; color: #4A5068">Searching any person opens their whole family, across linked households.</span>
+      </div>
+    </header>
+
+    <section aria-label="Family summary" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px">
+      <sc-for list="{{summary}}" as="k" hint-placeholder-count="4">
+        <div style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 13px; font-weight: 600; color: #4A5068">{{k.label}}</span>
+          <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 26px; color: #02155A">{{k.value}}</span>
+          <span style="font-size: 13px; color: #5A6070">{{k.sub}}</span>
+        </div>
+      </sc-for>
+      <sc-if value="{{oaf.has}}" hint-placeholder-val="{{ true }}"><a href="Profile.dc.html#outsideaid" style="background: #FBF7F0; border: 1px dashed #C9B48F; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: inherit">
+        <span style="font-size: 13px; font-weight: 600; color: #4A5068">Outside aid reported</span>
+        <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 26px; color: #8A5A1F">{{oaf.value}}</span>
+        <span style="font-size: 13px; color: #5A6070">{{oaf.sub}}</span>
+        <span style="font-size: 12px; font-weight: 600; color: #6E4209">From other charities · not included in Received this year</span>
+      </a></sc-if>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <div style="flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 0">
+        <sc-for list="{{households}}" as="h" hint-placeholder-count="2">
+          <div style="display: flex; flex-direction: column">
+            <sc-if value="{{h.showLink}}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; align-items: stretch; gap: 14px; padding: 0 0 0 28px">
+                <div aria-hidden="true" style="width: 3px; background: #C9A97C; border-radius: 2px"></div>
+                <div style="margin: 12px 0; padding: 10px 14px; border-radius: 10px; background: #F6E6CF; color: #4D3008; font-size: 14px; display: flex; flex-direction: column; gap: 2px">
+                  <span style="font-weight: 700">{{h.linkTitle}}</span>
+                  <span>{{h.linkText}}</span>
+                </div>
+              </div>
+            </sc-if>
+            <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 14px; overflow: hidden">
+              <div style="{{h.headStyle}}">
+                <div style="display: flex; flex-direction: column; gap: 2px">
+                  <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.85">{{h.kind}}</span>
+                  <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 700; font-size: 20px">{{h.title}}</span>
+                  <span style="font-size: 14px; opacity: 0.9">{{h.meta}}</span>
+                </div>
+                <a href="Profile.dc.html" style="{{h.btnStyle}}">Open household</a>
+              </div>
+              <div style="display: flex; flex-direction: column">
+                <div style="display: grid; grid-template-columns: 44px minmax(180px, 1fr) 150px 250px; align-items: center; column-gap: 14px; padding: 8px 18px; background: #FBF7F0; border-top: 1px solid #EEE5D6; font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #5A6070"><span></span><span>Person</span><span>Zakat Status</span><span>Programs</span></div>
+                <sc-for list="{{h.people}}" as="p" hint-placeholder-count="5">
+                  <button onClick="{{p.pick}}" aria-pressed="{{p.pressed}}" style="{{p.rowStyle}}">
+                    <sc-if value="{{p.hasPhoto}}" hint-placeholder-val="{{ false }}"><img src="{{p.photo}}" alt="Portrait photo of {{p.name}}" style="width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; display: block"></sc-if><sc-if value="{{p.noPhoto}}" hint-placeholder-val="{{ true }}"><span role="img" aria-label="Portrait photo of {{p.name}}" style="width: 44px; height: 44px; border-radius: 10px; overflow: hidden; flex: none; display: inline-flex; background: #EFD3B0"><svg aria-hidden="true" width="44" height="44" viewBox="0 0 40 40"><rect width="40" height="40" fill="{{p.av.bg}}"></rect><path d="M3 40c1.5-8.5 8-12.5 17-12.5s15.5 4 17 12.5z" fill="{{p.av.shirt}}"></path><rect x="17.6" y="22" width="4.8" height="5.5" rx="1.5" fill="{{p.av.skin}}"></rect><path d="M11.5 19c0-9 17-9 17 0v7c-2 2.2-4.5 3.2-8.5 3.2s-6.5-1-8.5-3.2z" fill="{{p.av.hair}}" fill-opacity="{{p.av.longHairOp}}"></path><path d="M7.5 40c.8-9.5 4.5-18.5 12.5-21.5 8 3 11.7 12 12.5 21.5z" fill="{{p.av.scarf}}" fill-opacity="{{p.av.scarfOp}}"></path><circle cx="20" cy="16.5" r="9.2" fill="{{p.av.scarf}}" fill-opacity="{{p.av.scarfOp}}"></circle><ellipse cx="20" cy="17" rx="{{p.av.rx}}" ry="{{p.av.ry}}" fill="{{p.av.skin}}"></ellipse><path d="M13.6 15.8c0-5.2 3-7.8 6.4-7.8s6.4 2.6 6.4 7.8c-1.6-2.6-3.6-3.7-6.4-3.7s-4.8 1.1-6.4 3.7z" fill="{{p.av.hair}}" fill-opacity="{{p.av.hairOp}}"></path><path d="M14 19c.6 4.4 3.1 6.4 6 6.4s5.4-2 6-6.4c-1.3 1.6-3.1 2.3-6 2.3s-4.7-.7-6-2.3z" fill="{{p.av.beard}}" fill-opacity="{{p.av.beardOp}}"></path><circle cx="17.6" cy="16.9" r="0.9" fill="#2A1E17"></circle><circle cx="22.4" cy="16.9" r="0.9" fill="#2A1E17"></circle><path d="M18 20.7c1.2.9 2.8.9 4 0" stroke="#8A4E3C" stroke-width="0.8" fill="none" stroke-linecap="round"></path></svg></span></sc-if>
+                    <span style="min-width: 0; display: flex; flex-direction: column; gap: 4px; text-align: start">
+                      <span style="font-weight: 700; color: #02155A; font-size: 16px">{{p.name}}</span>
+                      <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><span style="font-size: 13px; color: #4A5068">{{p.rel}} · {{p.age}}</span><sc-for list="{{p.tags}}" as="t" hint-placeholder-count="2"><span style="{{t.style}}">{{t.label}}</span></sc-for></span>
+                    </span>
+                    <span style="display: flex; justify-content: flex-start"><span style="{{p.zkStyle}}"><span style="font-size: 10px; letter-spacing: 0.08em; opacity: 0.85">ZAKAT ·</span><span>{{p.zkIcon}} {{p.zkLabel}}</span></span></span><span style="display: flex; flex-direction: column; gap: 4px; min-width: 0"><sc-for list="{{p.progs}}" as="g" hint-placeholder-count="1"><span style="{{g.style}}"><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{g.name}}</span><span style="{{g.chip}}">{{g.status}}</span></span></sc-for><sc-if value="{{p.noProgsRow}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #8A8478">No programs</span></sc-if></span>
+                  </button>
+                </sc-for>
+              </div>
+              <div style="{{h.zkBoxStyle}}"><span style="font-size: 12px; font-weight: 800; letter-spacing: 0.08em">HOUSEHOLD ZAKAT · {{h.zkHead}}</span><span style="font-size: 14px; font-weight: 600">{{h.zakat}}</span></div>
+              <sc-if value="{{h.hasOa}}" hint-placeholder-val="{{ false }}">
+                <div style="margin: 0 18px 14px; padding: 12px 16px; border-radius: 12px; border: 1px dashed #C9B48F; background: #FBF7F0; display: flex; flex-direction: column; gap: 8px">
+                  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px"><span style="font-size: 12px; font-weight: 800; letter-spacing: 0.08em; color: #6E4209">OUTSIDE AID REPORTED · {{h.oaHead}}</span><a href="Profile.dc.html#outsideaid" style="font-size: 13px; font-weight: 700">Review</a></div>
+                  <sc-for list="{{h.oaRows}}" as="o" hint-placeholder-count="3">
+                    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 14px; padding-top: 6px; border-top: 1px solid #EEE5D6">
+                      <span><strong style="color: #1A1F36">{{o.org}}</strong> · {{o.type}} · <span style="color: #4A5068">{{o.who}}</span></span>
+                      <span style="font-weight: 700; color: #8A5A1F; white-space: nowrap">{{o.amt}} <span style="font-weight: 600; color: #5A6070">{{o.freq}}</span></span>
+                    </div>
+                  </sc-for>
+                  <span style="font-size: 12px; font-weight: 600; color: #6E4209">From other charities · not included in Third Pillar’s totals · last reviewed 14 Feb 2026</span>
+                </div>
+              </sc-if>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 12px 18px; background: #FBF7F0; border-top: 1px solid #EEE5D6; font-size: 14px; color: #4A5068">
+                
+                <span>Programs: <strong style="color: #1A1F36">{{h.programs}}</strong></span>
+                <span>Received this year: <strong style="color: #1A1F36">{{h.ytd}}</strong></span>
+              </div>
+            </section>
+          </div>
+        </sc-for>
+      </div>
+
+      <sc-if value="{{ph.isOpen}}" hint-placeholder-val="{{ false }}">
+      <div role="dialog" aria-modal="true" aria-label="Change portrait photo" style="position: fixed; inset: 0; z-index: 50; background: rgba(10,14,40,0.72); display: flex; align-items: center; justify-content: center; padding: 16px">
+        <div style="width: min(560px, 100%); background: #FFFFFF; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; color: #1A1F36">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px"><span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Change portrait photo · {{ph.name}}</span><button onClick="{{ph.cancel}}" aria-label="Close" style="min-width: 40px; min-height: 40px; border: none; background: transparent; font: inherit; font-size: 22px; color: #4A5068; cursor: pointer">×</button></div>
+          <span style="font-size: 13px; color: #4A5068">Face clearly visible, plain background, no sunglasses. Head covering is fine.</span>
+          <sc-if value="{{ph.choosing}}" hint-placeholder-val="{{ true }}">
+            <sc-if value="{{ph.hasCur}}" hint-placeholder-val="{{ true }}"><div style="display: flex; align-items: center; gap: 14px"><img src="{{ph.cur}}" alt="Current photo" style="width: 72px; height: 72px; border-radius: 12px; object-fit: cover; border: 1px solid #D9CFBD"><span style="font-size: 13px; color: #4A5068">Current photo</span></div></sc-if><sc-if value="{{ph.noCur}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; font-weight: 600; color: #6E4209">No photo on file yet</span></sc-if>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+              <button onClick="{{ph.startCam}}" style="min-height: 44px; padding: 0 18px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; border: none; background: #02155A; color: #FDF5E8"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>Take photo</button>
+              <span style="font-size: 13px; font-weight: 600; color: #4A5068">or upload</span>
+              <input type="file" accept="image/*" aria-label="Upload a photo" onChange="{{ph.file}}" style="font: inherit; font-weight: 400; padding: 10px; border: 2px dashed #D9CFBD; border-radius: 8px; background: #FFFFFF; flex: 1 1 220px">
+            </div>
+          </sc-if>
+          <video id="tp-cam-video" autoplay="autoplay" playsinline="playsinline" muted="muted" style="{{ph.videoStyle}}"></video>
+          <sc-if value="{{ph.hasShot}}" hint-placeholder-val="{{ false }}"><img src="{{ph.shot}}" alt="New photo" style="width: 100%; max-height: 55vh; border-radius: 10px; object-fit: cover"></sc-if>
+          <sc-if value="{{ph.hasErr}}" hint-placeholder-val="{{ false }}"><span role="alert" style="padding: 10px 12px; border-radius: 8px; background: #FBEBD3; color: #4D3008; font-size: 14px; font-weight: 600">{{ph.errText}}</span><label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #4A5068">Use the phone’s camera app / choose a saved photo<input type="file" accept="image/*" capture="user" onChange="{{ph.file}}" style="font: inherit; font-weight: 400; padding: 8px; border: 2px dashed #D9CFBD; border-radius: 8px; background: #FFFFFF"></label></sc-if>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end">
+            <sc-if value="{{ph.live}}" hint-placeholder-val="{{ false }}"><button onClick="{{ph.snap}}" style="min-height: 44px; padding: 0 18px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; border: none; background: #02155A; color: #FDF5E8">Capture</button></sc-if>
+            <sc-if value="{{ph.hasShot}}" hint-placeholder-val="{{ false }}"><button onClick="{{ph.retake}}" style="min-height: 44px; padding: 0 18px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; border: 1px solid #02155A; background: #FFFFFF; color: #02155A">Retake</button><button onClick="{{ph.use}}" style="min-height: 44px; padding: 0 18px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; border: none; background: #02155A; color: #FDF5E8">Use this photo</button></sc-if>
+          </div>
+          <span style="font-size: 12px; color: #5A6070">Saving replaces the photo on the family record straight away. If this person appears on the digital ID or printed card, a new card needs to be printed to show it.</span>
+        </div>
+      </div>
+    </sc-if>
+      <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <section style="background: #FFFFFF; border: 2px solid #02155A; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; gap: 12px; align-items: center">
+            <span style="display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none"><sc-if value="{{sel.hasPhoto}}" hint-placeholder-val="{{ false }}"><img src="{{sel.photo}}" alt="Portrait photo of {{sel.name}}" style="width: 72px; height: 72px; border-radius: 12px; object-fit: cover; flex: none; display: block"></sc-if><sc-if value="{{sel.noPhoto}}" hint-placeholder-val="{{ true }}"><span role="img" aria-label="Portrait photo of {{sel.name}}" style="width: 72px; height: 72px; border-radius: 12px; overflow: hidden; flex: none; display: inline-flex; background: #EFD3B0"><svg aria-hidden="true" width="72" height="72" viewBox="0 0 40 40"><rect width="40" height="40" fill="{{sel.av.bg}}"></rect><path d="M3 40c1.5-8.5 8-12.5 17-12.5s15.5 4 17 12.5z" fill="{{sel.av.shirt}}"></path><rect x="17.6" y="22" width="4.8" height="5.5" rx="1.5" fill="{{sel.av.skin}}"></rect><path d="M11.5 19c0-9 17-9 17 0v7c-2 2.2-4.5 3.2-8.5 3.2s-6.5-1-8.5-3.2z" fill="{{sel.av.hair}}" fill-opacity="{{sel.av.longHairOp}}"></path><path d="M7.5 40c.8-9.5 4.5-18.5 12.5-21.5 8 3 11.7 12 12.5 21.5z" fill="{{sel.av.scarf}}" fill-opacity="{{sel.av.scarfOp}}"></path><circle cx="20" cy="16.5" r="9.2" fill="{{sel.av.scarf}}" fill-opacity="{{sel.av.scarfOp}}"></circle><ellipse cx="20" cy="17" rx="{{sel.av.rx}}" ry="{{sel.av.ry}}" fill="{{sel.av.skin}}"></ellipse><path d="M13.6 15.8c0-5.2 3-7.8 6.4-7.8s6.4 2.6 6.4 7.8c-1.6-2.6-3.6-3.7-6.4-3.7s-4.8 1.1-6.4 3.7z" fill="{{sel.av.hair}}" fill-opacity="{{sel.av.hairOp}}"></path><path d="M14 19c.6 4.4 3.1 6.4 6 6.4s5.4-2 6-6.4c-1.3 1.6-3.1 2.3-6 2.3s-4.7-.7-6-2.3z" fill="{{sel.av.beard}}" fill-opacity="{{sel.av.beardOp}}"></path><circle cx="17.6" cy="16.9" r="0.9" fill="#2A1E17"></circle><circle cx="22.4" cy="16.9" r="0.9" fill="#2A1E17"></circle><path d="M18 20.7c1.2.9 2.8.9 4 0" stroke="#8A4E3C" stroke-width="0.8" fill="none" stroke-linecap="round"></path></svg></span></sc-if><button onClick="{{sel.changePhoto}}" style="padding: 0; border: none; background: transparent; font: inherit; font-size: 12px; font-weight: 700; color: #02155A; text-decoration: underline; cursor: pointer; white-space: nowrap">Change photo</button></span>
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <span style="font-weight: 700; font-size: 18px; color: #02155A">{{sel.name}}</span>
+              <span style="font-size: 14px; color: #4A5068">{{sel.rel}} · {{sel.age}}</span>
+            </div>
+          </div>
+          <div style="{{sel.zkPanel}}"><span style="font-size: 11px; font-weight: 800; letter-spacing: 0.08em">ZAKAT STATUS</span><span style="font-size: 18px; font-weight: 800">{{sel.zkIcon}} {{sel.zkLabel}}</span><span style="font-size: 13px; font-weight: 600">{{sel.zkWhy}}</span></div>
+          <dl style="margin: 0; display: flex; flex-direction: column; gap: 10px; font-size: 15px">
+            <div><dt style="font-size: 12px; font-weight: 600; color: #5A6070">Household</dt><dd style="margin: 0">{{sel.household}}</dd></div>
+            <div><dt style="font-size: 12px; font-weight: 600; color: #5A6070">Person ID</dt><dd style="margin: 0; font-family: ui-monospace, Menlo, monospace; font-size: 14px">{{sel.pid}}</dd></div>
+          </dl>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 12px; font-weight: 600; color: #5A6070">Family links</span>
+            <sc-for list="{{sel.links}}" as="l" hint-placeholder-count="3">
+              <button onClick="{{l.go}}" style="min-height: 40px; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 12px; border-radius: 8px; border: 1px solid #E0D6C5; background: #FBF7F0; font: inherit; font-size: 14px; color: #1A1F36; cursor: pointer; text-align: start"><span>{{l.label}}</span><span style="font-weight: 700; color: #02155A">{{l.name}}</span></button>
+            </sc-for>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #5A6070">Programs</span>
+            <sc-for list="{{sel.progs}}" as="g" hint-placeholder-count="1"><div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #F3F5FB; border: 1px solid #D5DCF0"><span style="display: flex; flex-direction: column"><strong style="color: #02155A">{{g.name}}</strong><span style="font-size: 12px; color: #4A5068">{{g.meta}}</span></span><span style="{{g.chip}}">{{g.status}}</span></div></sc-for>
+            <sc-if value="{{sel.noProgs}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: #5A6070">Not enrolled in any program.</span></sc-if>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #5A6070">Documents</span><span style="font-size: 12px; color: #5A6070">Medical records are in medical details</span></span>
+            <sc-for list="{{sel.docs}}" as="d" hint-placeholder-count="3">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid #F1EADF; font-size: 14px">
+                <span style="display: flex; align-items: center; gap: 10px; min-width: 0"><span style="width: 44px; height: 54px; flex: none; border-radius: 6px; overflow: hidden; display: block; border: 1px solid #D9CFBD; background: #FFFFFF"><sc-if value="{{d.isPhoto}}" hint-placeholder-val="{{ false }}"><img src="{{d.img}}" alt="Preview of {{d.label}}" style="width: 44px; height: 54px; object-fit: cover; object-position: center top; display: block"></sc-if><sc-if value="{{d.isDoc}}" hint-placeholder-val="{{ true }}"><svg viewBox="0 0 44 54" width="44" height="54" role="img" aria-label="Preview of {{d.label}}"><rect x="0" y="0" width="44" height="54" fill="{{d.bg}}"></rect><rect x="6" y="7" width="{{d.w1}}" height="4" rx="2" fill="{{d.ink}}"></rect><rect x="6" y="15" width="32" height="2.5" rx="1" fill="#B9B0A0"></rect><rect x="6" y="21" width="28" height="2.5" rx="1" fill="#B9B0A0"></rect><rect x="6" y="27" width="30" height="2.5" rx="1" fill="#B9B0A0"></rect><rect x="{{d.bx}}" y="35" width="{{d.bw}}" height="{{d.bh}}" rx="2" fill="{{d.ink}}" opacity="0.35"></rect></svg></sc-if><sc-if value="{{d.isEmpty}}" hint-placeholder-val="{{ false }}"><span style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; border: 2px dashed #D9CFBD; box-sizing: border-box; color: #B9B0A0; font-size: 18px; font-weight: 700">–</span></sc-if></span><span style="display: flex; flex-direction: column"><span style="font-weight: 600">{{d.label}}</span><span style="font-size: 12px; color: #5A6070">{{d.meta}}</span></span></span>
+                <span style="display: flex; align-items: center; gap: 6px"><span style="{{d.chip}}">{{d.status}}</span><sc-if value="{{d.hasFile}}" hint-placeholder-val="{{ true }}"><a href="#" style="font-weight: 700; font-size: 13px; text-decoration: none">View</a><a href="#" download="" aria-label="Download {{d.label}}" style="font-weight: 700; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>Download</a></sc-if><sc-if value="{{d.canRequest}}" hint-placeholder-val="{{ false }}"><button onClick="{{d.request}}" style="min-height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid #02155A; background: #FFFFFF; font: inherit; font-size: 12px; font-weight: 700; color: #02155A; cursor: pointer">Request</button></sc-if></span>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #5A6070">Medical</span>
+            <sc-if value="{{sel.hasMed}}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 10px; background: #F6DADD; border: 1px solid #E9B8BE">
+                <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><strong style="font-size: 16px; color: #6E1E28">{{sel.med.dx}}</strong><sc-for list="{{sel.med.types}}" as="t" hint-placeholder-count="1"><span style="padding: 2px 8px; border-radius: 999px; background: #FFFFFF; color: #6E1E28; font-size: 12px; font-weight: 700">{{t}}</span></sc-for></span>
+                <div style="display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; color: #2B3150"><sc-for list="{{sel.med.rows}}" as="r" hint-placeholder-count="5"><span style="color: #5A6070">{{r.k}}</span><span style="font-weight: 600">{{r.v}}</span></sc-for></div>
+                <span style="font-size: 12px; font-weight: 700; color: #6E1E28">Medical records</span>
+                <sc-for list="{{sel.med.recs}}" as="d" hint-placeholder-count="1"><div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; background: #FFFFFF"><span style="display: flex; align-items: center; gap: 10px"><span style="width: 36px; height: 44px; flex: none; border-radius: 5px; border: 1px solid #E9B8BE; background: #FFF7F8; display: flex; flex-direction: column; gap: 3px; padding: 6px 5px; box-sizing: border-box"><span style="height: 3px; width: 60%; background: #B23A48; border-radius: 2px"></span><span style="height: 2px; background: #D9B5BA"></span><span style="height: 2px; background: #D9B5BA"></span><span style="height: 2px; width: 70%; background: #D9B5BA"></span></span><span style="display: flex; flex-direction: column"><span style="font-weight: 600; font-size: 13px">{{d.label}}</span><span style="font-size: 12px; color: #5A6070">{{d.meta}}</span></span></span><span style="display: flex; gap: 8px; font-size: 13px; font-weight: 700"><a href="#" style="text-decoration: none">View</a><a href="#" download="" style="text-decoration: none">Download</a></span></div></sc-for>
+              </div>
+            </sc-if>
+            <sc-if value="{{sel.noMed}}" hint-placeholder-val="{{ true }}"><span style="font-size: 13px; color: #5A6070">No medical needs recorded.</span></sc-if>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 12px; font-weight: 600; color: #5A6070">Notes</span>
+            <sc-for list="{{sel.notes}}" as="n" hint-placeholder-count="2"><span style="font-size: 14px">{{n}}</span></sc-for>
+          </div>
+        </section>
+        <section style="background: #02155A; color: #FDF5E8; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+          <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 700; font-size: 17px">How records link</span>
+          <span>Each person has one record and one person ID, wherever they live.</span>
+          <span>A household is one aid unit with one head and one digital ID.</span>
+          <span>A married child with their own income heads a linked household; without income they stay in the parent’s household.</span>
+          <span>Links survive moves, so both histories stay visible to staff in that country.</span>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 'yusuf' };
+  }
+  renderVals() { const r = this._rv(); const M = this.state.phMap || {};
+    const fix = (p) => { if (!p || !p.pid) return p; const img = M[p.pid]; return { ...p, photo: img || p.photo, hasPhoto: !!img || !!p.hasPhoto, noPhoto: !img && !p.hasPhoto,
+      changePhoto: () => this.setState({ ph: { open: true, who: p.pid, name: p.name, cur: img || (p.hasPhoto ? p.photo : ''), mode: '', shot: '', err: '', live: false } }) }; };
+    const households = (r.households || []).map((h) => ({ ...h, people: (h.people || []).map(fix) }));
+    const OA = [{ head: '$149/mo ongoing', mo: 149, once: 162, rows: [
+      { org: 'Local zakat committee', type: 'Food parcels or vouchers', who: 'Whole family', amt: 'ILS 400', freq: 'monthly' },
+      { org: 'Orphan care society', type: 'Orphan sponsorship', who: 'Omar', amt: 'ILS 150', freq: 'monthly' },
+      { org: 'UNRWA', type: 'Cash', who: 'Whole family', amt: 'ILS 600', freq: 'one time · Dec 2025' }] }, null];
+    const hh2 = households.map((h, i) => ({ ...h, hasOa: !!OA[i], oaHead: OA[i] ? OA[i].head : '', oaRows: OA[i] ? OA[i].rows : [] }));
+    const withOa = OA.filter(Boolean); const mo = withOa.reduce((a, x) => a + x.mo, 0); const once = withOa.reduce((a, x) => a + x.once, 0);
+    const oaf = { has: withOa.length > 0, value: '$' + mo.toLocaleString('en-US') + '/mo', sub: withOa.length + ' of ' + households.length + ' households reporting' + (once ? ' · + $' + once.toLocaleString('en-US') + ' other aid in last 12 months' : '') };
+    return { ...r, households: hh2, sel: fix(r.sel), ph: this.phVals(), oaf }; }
+  phStop() { if (this._stream) { this._stream.getTracks().forEach((t) => t.stop()); this._stream = null; } }
+  phVals() {
+    const P = this.state.ph || {}; const set = (o) => this.setState({ ph: { ...(this.state.ph || {}), ...o } });
+    const startCam = () => { set({ mode: 'cam', err: '', shot: '', live: false });
+      setTimeout(() => { if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { set({ err: 'nocam' }); return; }
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false }).then((st) => { this._stream = st; const v = document.getElementById('tp-cam-video'); if (v) { v.srcObject = st; try { v.play(); } catch (e) {} } set({ live: true }); })
+          .catch((e) => set({ err: e && e.name === 'NotAllowedError' ? 'denied' : 'nocam' })); }, 60); };
+    const snap = () => { const v = document.getElementById('tp-cam-video'); if (!v || !v.videoWidth) return; const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; const g = c.getContext('2d'); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(v, 0, 0); set({ shot: c.toDataURL('image/jpeg', 0.85) }); };
+    return { isOpen: !!P.open,
+      name: P.name || '', cur: P.cur || '', hasCur: !!P.cur, noCur: !P.cur,
+      cancel: () => { this.phStop(); set({ open: false, mode: '', shot: '', err: '', live: false }); },
+      choosing: !P.mode && !P.shot, startCam, snap,
+      live: P.mode === 'cam' && !!P.live && !P.shot, hasShot: !!P.shot, shot: P.shot || '', hasErr: !!P.err,
+      errText: P.err === 'denied' ? 'Camera access was blocked. Allow the camera in your browser settings, or use the button below.' : 'No camera found on this device. Use the button below to take or choose a photo.',
+      videoStyle: 'width: 100%; max-height: 55vh; border-radius: 10px; background: #1A1F36; transform: scaleX(-1); object-fit: cover;' + (P.mode === 'cam' && P.live && !P.shot ? '' : ' display: none;'),
+      retake: () => { if (P.mode === 'cam') set({ shot: '' }); else set({ shot: '', mode: '' }); },
+      file: (e) => { const fl = e.target.files && e.target.files[0]; if (!fl || typeof FileReader === 'undefined') return; const r = new FileReader(); r.onload = () => set({ mode: 'file', shot: r.result, err: '' }); r.readAsDataURL(fl); },
+      use: () => { this.phStop(); this.setState({ phMap: { ...(this.state.phMap || {}), [P.who]: P.shot }, ph: { ...P, open: false, mode: '', shot: '', live: false } }); } };
+  }
+  _rv() {
+    const AV = (o) => {
+      const skins = ['#E9C3A0', '#D9A77F', '#C68E66', '#B47A52', '#F0CFB0'];
+      const scarves = ['#2E4A7D', '#6B3E5E', '#3F6B5A', '#8A5A2B', '#4B4F7A', '#7A2E3A'];
+      const shirts = ['#5B7DB1', '#8C6F4E', '#4F7D6A', '#A0585E', '#6A6FA8', '#B08A3C'];
+      const bgs = ['#E8E1D3', '#DDE3EE', '#E6DED0', '#E4E9E1', '#EDE3E6'];
+      const h = (s) => [...s].reduce((a, c) => a + c.charCodeAt(0), 0);
+      const n = h(o.seed);
+      const child = o.age < 13, elder = o.age >= 55, female = o.g === 'f';
+      const scarf = female && o.age >= 12;
+      return { bg: bgs[n % bgs.length], skin: skins[n % skins.length], shirt: shirts[(n >> 1) % shirts.length], scarf: scarves[(n >> 2) % scarves.length],
+        hair: elder ? '#B9B4AC' : (n % 3 === 0 ? '#3B2A20' : '#1E1A17'), beard: elder ? '#C9C4BC' : '#2A211C',
+        scarfOp: scarf ? 1 : 0, longHairOp: female && !scarf ? 1 : 0, hairOp: scarf ? 0 : 1, beardOp: !female && o.age >= 20 ? 0.95 : 0,
+        rx: child ? 6.6 : 6.3, ry: child ? 6.8 : 7.2 };
+    };
+    const P = {
+      fatima: { name: 'Fatima Abu Hasan', initials: 'FA', rel: 'Head of household', age: '38', hh: 'A', pid: 'P-GZ-004180', tags: ['Widow'], links: [['Mother', 'amira'], ['Son (own household)', 'yusuf'], ['Son', 'omar'], ['Daughter', 'maryam'], ['Grandson', 'adam']], notes: ['Widowed 2024. Wakalah active for sponsorship programs.'] },
+      amira: { name: 'Amira Saleh', initials: 'AS', rel: 'Mother of head', age: '64', hh: 'A', pid: 'P-GZ-004181', tags: ['Medical'], links: [['Daughter', 'fatima']], notes: ['Lives with Fatima as her own family unit.'] },
+      omar: { name: 'Omar Abu Hasan', initials: 'OA', rel: 'Son', age: '13', hh: 'A', pid: 'P-GZ-004182', tags: ['Orphan'], links: [['Mother', 'fatima'], ['Brother', 'yusuf']], notes: ['Sponsored by donor D-2214.'] },
+      maryam: { name: 'Maryam Abu Hasan', initials: 'MA', rel: 'Daughter', age: '11', hh: 'A', pid: 'P-GZ-004183', tags: ['Orphan', 'Medical'], links: [['Mother', 'fatima'], ['Brother', 'yusuf']], notes: ['Sponsored by donor D-2290.'] },
+      yahya: { name: 'Yahya Abu Hasan', initials: 'YA', rel: 'Son', age: '7', hh: 'A', pid: 'P-GZ-004184', tags: ['Orphan'], links: [['Mother', 'fatima']], notes: ['On the sponsorship waiting list.'] },
+      salma: { name: 'Salma Abu Hasan', initials: 'SA', rel: 'Daughter', age: '4', hh: 'A', pid: 'P-GZ-004185', tags: ['Orphan'], links: [['Mother', 'fatima']], notes: ['On the sponsorship waiting list.'] },
+      yusuf: { name: 'Yusuf Abu Hasan', initials: 'YH', rel: 'Head of household · son of Fatima', age: '24', hh: 'B', pid: 'P-GZ-004186', tags: ['Works'], links: [['Mother (parent household)', 'fatima'], ['Wife', 'hiba'], ['Son', 'adam'], ['Daughter', 'lina']], notes: ['Married with own income, so registered as his own household at Fatima’s intake.', 'Daily labour, about 900 ILS a month.'] },
+      hiba: { name: 'Hiba Abu Hasan', initials: 'HA', rel: 'Wife of head', age: '22', hh: 'B', pid: 'P-GZ-006551', tags: ['Pregnant', 'Medical'], links: [['Husband', 'yusuf'], ['Son', 'adam'], ['Daughter', 'lina']], notes: ['First pregnancy.'] },
+      adam: { name: 'Adam Abu Hasan', initials: 'AH', rel: 'Son · grandson of Fatima', age: '3', hh: 'B', pid: 'P-GZ-006552', tags: [], links: [['Father', 'yusuf'], ['Mother', 'hiba'], ['Grandmother', 'fatima']], notes: ['Not an orphan: his father is alive.'] },
+      lina: { name: 'Lina Abu Hasan', initials: 'LA', rel: 'Daughter · granddaughter of Fatima', age: '1', hh: 'B', pid: 'P-GZ-006553', tags: [], links: [['Father', 'yusuf'], ['Mother', 'hiba'], ['Grandmother', 'fatima']], notes: [] }
+    };
+    const ADULTD = [['National ID / passport', 'ok', 'Uploaded at intake'], ['Portrait photo', 'ok', 'Uploaded at intake']];
+    const KIDD = [['Birth certificate', 'ok', 'Uploaded at intake'], ['ID / passport', 'none', 'Not provided · child has never had one'], ['Portrait photo', 'ok', 'Uploaded at intake']];
+    const DOCS = { fatima: ADULTD.concat([['Husband’s death certificate', 'ok', 'Father’s details · 14 Feb 2026'], ['Lease agreement', 'ok', 'Other documents · 02 Sep 2026'], ['Displacement card', 'ok', 'Other documents · 14 Feb 2026']]), amira: ADULTD, omar: KIDD, maryam: [['Birth certificate', 'rejected', 'Rejected 03 Oct · photo was blurry'], KIDD[1], KIDD[2]], yahya: [KIDD[0], KIDD[1], ['Portrait photo', 'missing', 'I don’t have this right now · being issued']], salma: KIDD, yusuf: ADULTD, hiba: ADULTD.concat([['Marriage certificate', 'ok', 'Other documents · 10 Jun 2026']]), adam: KIDD, lina: KIDD };
+    const DSt = { ok: ['Uploaded', ' background: #E6F2EC; color: #1F5A3D;'], none: ['Not applicable', ' background: #ECECEC; color: #474B57;'], missing: ['Missing', ' background: #FBEBD3; color: #6E4209;'], rejected: ['Re-upload requested', ' background: #FBE3DE; color: #7A2414;'], requested: ['Requested today', ' background: #E3E8F7; color: #02155A;'] };
+    const thumbOf = (label, st1, isFatima) => { const photo = /Portrait/.test(label); const has = st1 === 'ok' || st1 === 'rejected';
+      const id = /ID|passport/.test(label), cert = /certificate/.test(label);
+      return { isPhoto: has && photo && isFatima, img: './assets/ef97eb425f1d3db4e020e368b49f5346.jpg', isDoc: has && !(photo && isFatima), isEmpty: !has,
+        bg: photo ? '#DCE3F2' : id ? '#E3E8F7' : cert ? '#FBF3E6' : '#F4F1EA', ink: id ? '#02155A' : cert ? '#8A5A1F' : '#4A5068', w1: id ? 20 : 28,
+        bx: id ? 26 : 6, bw: id ? 12 : 32, bh: id ? 14 : 10 }; };
+    const PRG = { fatima: [['Widow Support', 'Active', 'Since 14 Feb 2026 · monthly · Zakat']], omar: [['Orphan Sponsorship', 'Active', 'Since 01 Apr 2026 · sponsor Donor #D-2214 · Sadaqah']], maryam: [['Orphan Sponsorship', 'Active', 'Since 01 Apr 2026 · sponsor Donor #D-2290 · Sadaqah'], ['Student Sponsorship', 'Active', 'Since 01 Sep 2026 · Grade 6 school fees · Sadaqah'], ['Medical Fund', 'Waiting list', 'Since 12 Oct 2026 · asthma treatment']], yahya: [['Orphan Sponsorship', 'Waiting list', 'Since 01 Apr 2026']], salma: [['Orphan Sponsorship', 'Waiting list', 'Since 01 Apr 2026']], yusuf: [['General Cash Assistance', 'Active', 'Since 10 Jun 2026 · Sadaqah']] };
+    const PC = { 'Widow Support': ['#6B3E8E', '#E6DAF0', '#3E1F57'], 'Orphan Sponsorship': ['#0F6E6E', '#D2ECEA', '#0A4747'], 'Student Sponsorship': ['#1F4FA8', '#D6E2F7', '#15336B'], 'Medical Fund': ['#B23A48', '#F6DADD', '#6E1E28'], 'General Cash Assistance': ['#2F7A3F', '#DAEEDD', '#1D4D27'], _: ['#02155A', '#D3DCF2', '#02155A'] };
+    const prgOf = (id) => (PRG[id] || []).map(([name, status, meta]) => ({ name, status, meta, label: name + ' · ' + status,
+      style: 'display: inline-flex; align-self: flex-start; align-items: center; gap: 10px; padding: 5px 6px 5px 10px; border-radius: 6px; font-size: 13px; font-weight: 700; background: ' + (PC[name] || PC._)[1] + '; border-left: 4px solid ' + (PC[name] || PC._)[0] + '; color: ' + (PC[name] || PC._)[2] + ';',
+      chip: 'flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap;' + (status === 'Active' ? ' background: #02155A; color: #FDF5E8;' : ' background: #FBEBD3; color: #6E4209;') }));
+    const MED = {
+      amira: { dx: 'Type 2 diabetes', types: ['Chronic illness'], rows: [['Receiving treatment', 'Yes'], ['Doctor / hospital', 'Al-Aqsa Hospital, Deir al-Balah'], ['Medication', 'Insulin, monthly'], ['Monthly cost', 'ILS 260'], ['Urgency', 'Ongoing']], recs: [['Diagnosis report', 'Uploaded at intake · 14 Feb 2026'], ['Insulin prescription', 'Uploaded 02 Sep 2026']] },
+      maryam: { dx: 'Asthma', types: ['Chronic illness'], rows: [['Receiving treatment', 'Yes'], ['Doctor / hospital', 'Al-Awda clinic'], ['Medication', 'Inhaler, monthly'], ['Monthly cost', 'ILS 90'], ['Urgency', 'Ongoing']], recs: [['Clinic letter', 'Uploaded at intake · 14 Feb 2026']] },
+      hiba: { dx: 'Pregnancy', types: ['Pregnancy'], rows: [['Receiving treatment', 'Yes, antenatal care'], ['Doctor / hospital', 'UNRWA health centre, Gaza City'], ['Due date', 'February 2027'], ['Urgency', 'Routine']], recs: [['Antenatal card', 'Uploaded 10 Jun 2026']] }
+    };
+    const ZK = { fatima: [1, 'Own status (widow, below nisab)'], amira: [1, 'Own status (separate unit)'], omar: [0, 'Sayyid through the father · Sadaqah only'], maryam: [0, 'Sayyid through the father · Sadaqah only'], yahya: [0, 'Sayyid through the father · Sadaqah only'], salma: [0, 'Sayyid through the father · Sadaqah only'], yusuf: [0, 'Sayyid through his father · Sadaqah only'], hiba: [1, 'Own status (not Sayyid)'], adam: [0, 'Follows his father (Sayyid) · Sadaqah only'], lina: [0, 'Follows her father (Sayyid) · Sadaqah only'] };
+    const zkS = (ok) => 'display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 800; line-height: 1.25; white-space: nowrap;' + (ok ? ' border: 1.5px solid #1F6E4A; background: #E6F2EC; color: #1F5A3D;' : ' border: 1.5px solid #7A2414; background: #FBE3DE; color: #7A2414;');
+    const H = {
+      A: { title: 'Fatima Abu Hasan', kind: 'Parent household', meta: 'TP-GZ-00418 · 6 people · Deir al-Balah, shared shelter', zakat: 'Fatima and Amira are zakat-eligible. Omar, Maryam, Yahya and Salma are not (Sayyid through their father), so their aid is paid from Sadaqah.', zkHead: 'MIXED', programs: 'Widow Support, Orphan Sponsorship', ytd: '$1,860', members: ['fatima', 'amira', 'omar', 'maryam', 'yahya', 'salma'] },
+      B: { title: 'Yusuf Abu Hasan', kind: 'Linked household', meta: 'TP-GZ-00655 · 4 people · same address', zakat: 'Hiba is zakat-eligible. Yusuf, Adam and Lina are not (Sayyid through the father), so their aid is paid from Sadaqah.', zkHead: 'MIXED', programs: 'General Cash Assistance', ytd: '$640', members: ['yusuf', 'hiba', 'adam', 'lina'],
+        linkTitle: 'Linked: son of Fatima Abu Hasan', linkText: 'Split at intake 14 Feb 2026 · married with own income · same address' }
+    };
+    const sel = this.state.sel;
+    const GA = {"fatima": ["f", 38], "amira": ["f", 64], "omar": ["m", 13], "maryam": ["f", 11], "yahya": ["m", 7], "salma": ["f", 4], "yusuf": ["m", 24], "hiba": ["f", 22], "adam": ["m", 3], "lina": ["f", 1]};
+    const chip = 'padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;';
+    const tagStyle = {
+      Orphan: chip + ' background: #F4ECDF; color: #5C3D12;', Sponsored: chip + ' background: #02155A; color: #FDF5E8;',
+      Medical: chip + ' background: #FBE3DE; color: #7A2414;', Pregnant: chip + ' background: #FBE3DE; color: #7A2414;',
+      Widow: chip + ' background: #E3E8F7; color: #02155A;', Works: chip + ' background: #ECECEC; color: #474B57;',
+      'Zakat eligible': chip + ' background: #E3E8F7; color: #02155A;'
+    };
+    const row = 'width: 100%; display: grid; grid-template-columns: 44px minmax(180px, 1fr) 150px 250px; align-items: center; column-gap: 14px; padding: 14px 18px; text-align: left; border: none; border-top: 1px solid #F1EADF; font: inherit; cursor: pointer;';
+    const av = 'width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; flex: none;';
+    const households = ['A', 'B'].map((k, i) => ({
+      ...H[k], zkBoxStyle: 'display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; margin: 0 18px 12px; border-radius: 10px; border: 2px solid #C98A2E; background: #FBF3E6; color: #4D3008;', showLink: i > 0,
+      headStyle: 'display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 18px;' + (k === 'A' ? ' background: #02155A; color: #FDF5E8;' : ' background: #EFD3B0; color: #02155A;'),
+      btnStyle: 'min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 8px; font-weight: 700; text-decoration: none;' + (k === 'A' ? ' background: #EFD3B0; color: #02155A;' : ' background: #02155A; color: #FDF5E8;'),
+      people: H[k].members.map((id) => ({
+        ...P[id], progs: prgOf(id), hasProgs: prgOf(id).length > 0, noProgsRow: prgOf(id).length === 0, zkStyle: zkS(ZK[id][0]), zkIcon: ZK[id][0] ? '✓' : '✕', zkLabel: ZK[id][0] ? 'Eligible' : 'Not eligible', hasPhoto: id === 'fatima', noPhoto: id !== 'fatima', photo: './assets/ef97eb425f1d3db4e020e368b49f5346.jpg', av: AV({ seed: id, g: GA[id][0], age: GA[id][1] }), pressed: id === sel ? 'true' : 'false',
+        rowStyle: row + (id === sel ? ' background: #F3F5FB; box-shadow: inset 4px 0 0 #02155A;' : ' background: #FFFFFF;'),
+        avatarStyle: av + (P[id].rel.startsWith('Head') ? ' background: #02155A; color: #FDF5E8;' : ' background: #EFD3B0; color: #02155A;'),
+        tags: P[id].tags.map((t) => ({ label: t, style: tagStyle[t] })),
+        pick: () => this.setState({ sel: id })
+      }))
+    }));
+    const s = P[sel];
+    return {
+      households,
+      summary: [
+        { label: 'Linked households', value: '2', sub: 'parent + 1 married son' },
+        { label: 'People', value: '10', sub: '6 + 4, each recorded once' },
+        { label: 'Orphans', value: '4', sub: '2 sponsored, 2 waiting' },
+        { label: 'Received this year', value: '$2,500', sub: '$1,860 + $640' }
+      ],
+      sel: {
+        ...s, hasMed: !!MED[sel], noMed: !MED[sel], med: MED[sel] ? { dx: MED[sel].dx, types: MED[sel].types, rows: MED[sel].rows.map(([k, v]) => ({ k, v })), recs: MED[sel].recs.map(([label, meta]) => ({ label, meta })) } : { dx: '', types: [], rows: [], recs: [] }, progs: prgOf(sel), noProgs: prgOf(sel).length === 0, docs: (DOCS[sel] || []).map(([label, st0, meta], di) => { const key = sel + ':' + di; const rq = (this.state.docReq || {})[key]; const st1 = rq ? 'requested' : st0; return { ...thumbOf(label, st1, sel === 'fatima'), label, meta: rq ? 'Additional document needed message sent today' : meta, status: DSt[st1][0], chip: 'padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap;' + DSt[st1][1], hasFile: st1 === 'ok', canRequest: st1 === 'missing', request: () => this.setState({ docReq: { ...(this.state.docReq || {}), [key]: true } }) }; }), zkIcon: ZK[sel][0] ? '✓' : '✕', zkLabel: ZK[sel][0] ? 'Zakat eligible' : 'Not zakat-eligible', zkWhy: ZK[sel][1], zkPanel: 'display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px;' + (ZK[sel][0] ? ' border: 2px solid #1F6E4A; background: #E6F2EC; color: #1F5A3D;' : ' border: 2px solid #7A2414; background: #FBE3DE; color: #7A2414;'), hasPhoto: sel === 'fatima', noPhoto: sel !== 'fatima', photo: './assets/ef97eb425f1d3db4e020e368b49f5346.jpg', av: AV({ seed: sel, g: GA[sel][0], age: GA[sel][1] }), household: H[s.hh].title + ' · ' + H[s.hh].meta.split(' · ')[0] + (s.hh === 'B' ? ' (linked)' : ''),
+        links: s.links.map(([label, id]) => ({ label, name: P[id].name, go: () => this.setState({ sel: id }) })),
+        notes: s.notes.length ? s.notes : ['No notes.']
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Beneficiaries</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="beneficiaries" user="hq" hint-size="248px,900px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Records</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Beneficiaries</h1>
+        <span style="color: #4A5068">1,284 adults · 3,417 dependents</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px">
+        <button style="height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 600; color: #1A1F36">Export CSV</button>
+        <button onClick="{{toggleInv}}" style="height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #02155A; background: #FFFFFF; font: inherit; font-weight: 700; color: #02155A; cursor: pointer">Invite to apply</button>
+        <a href="Intake.dc.html" style="height: 44px; display: inline-flex; align-items: center; padding: 0 18px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">+ New intake</a>
+      </div>
+    </header>
+    <sc-if value="{{invOpen}}" hint-placeholder-val="{{ false }}">
+      <section style="background: #FFFFFF; border: 2px solid #02155A; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px"><span style="display: flex; flex-direction: column; gap: 4px"><h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Invite someone to apply</h2><span style="font-size: 14px; color: #4A5068">Sends a personal {{inv.ctyName}} application link to a potential beneficiary. It works for one application and expires after 30 days.</span></span><button onClick="{{toggleInv}}" aria-label="Close" style="min-height: 36px; min-width: 36px; border: none; background: transparent; font: inherit; font-size: 20px; color: #4A5068; cursor: pointer">×</button></div>
+        <div role="tablist" aria-label="Invite type" style="display: flex; gap: 8px"><sc-for list="{{ivModes}}" as="m" hint-placeholder-count="2"><button role="tab" aria-selected="{{m.sel}}" onClick="{{m.pick}}" style="{{m.style}}">{{m.label}}</button></sc-for></div>
+        <sc-if value="{{ivSingle}}" hint-placeholder-val="{{ true }}">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>Name<span aria-hidden="true" style="color: #7A2414"> *</span></span><input type="text" required="required" aria-required="true" value="{{inv.name}}" onChange="{{inv.setName}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>WhatsApp / mobile number<span aria-hidden="true" style="color: #7A2414"> †</span></span><input type="tel" value="{{inv.phone}}" onChange="{{inv.setPhone}}" placeholder="{{inv.phoneHint}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>Email<span aria-hidden="true" style="color: #7A2414"> †</span></span><input type="email" value="{{inv.email}}" onChange="{{inv.setEmail}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Message language<select value="{{inv.lang}}" onChange="{{inv.setLang}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"><option value="ar">Arabic</option><option value="en">English</option></select></label>
+        </div>
+        <span style="font-size: 13px; color: #4A5068">* Required · † Enter at least one: WhatsApp / mobile number or email.</span>
+        <sc-if value="{{inv.showErr}}" hint-placeholder-val="{{ false }}"><span role="status" style="font-size: 13px; font-weight: 700; color: #6E4209">{{inv.err}}</span></sc-if>
+        <sc-if value="{{inv.closed}}" hint-placeholder-val="{{ false }}"><span role="alert" style="padding: 10px 12px; border-radius: 8px; background: #FBE3DE; color: #7A2414; font-weight: 700">Applications for {{inv.ctyName}} are turned off in Country settings, so no invitation can be sent.</span></sc-if>
+        <div style="padding: 12px 14px; border-radius: 10px; background: #F3F5FB; border: 1px solid #D5DCF0; display: flex; flex-direction: column; gap: 4px; font-size: 14px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #5A6070">Message preview</span>
+          <span>{{inv.preview}}</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+          <button onClick="{{inv.sendWa}}" style="{{inv.waStyle}}">Send by WhatsApp</button>
+          <button onClick="{{inv.sendEm}}" style="{{inv.emStyle}}">Send by email</button>
+          <button onClick="{{inv.copy}}" style="{{inv.copyStyle}}">{{inv.copyLabel}}</button>
+        </div>
+        <sc-if value="{{inv.hasLog}}" hint-placeholder-val="{{ false }}"><span role="status" style="font-size: 13px; font-weight: 700; color: #2F4A3A">{{inv.log}} · <a href="Invitations.dc.html">Track in Invitations ›</a></span></sc-if>
+        </sc-if>
+        <sc-if value="{{ivBulk}}" hint-placeholder-val="{{ false }}">
+          <span style="font-size: 14px; color: #4A5068">Invite many people at once. Paste one person per line as <strong>Name, WhatsApp number, Email</strong> (number or email can be left empty, but not both), or upload a CSV with those three columns.</span>
+          <div style="display: grid; grid-template-columns: minmax(280px, 2fr) minmax(220px, 1fr); gap: 14px; align-items: start">
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">People to invite<textarea rows="7" value="{{bk.text}}" onChange="{{bk.setText}}" placeholder="Huda Barghouti, +970 59 412 7788, 
+Ahmad Saleh, , ahmad.saleh@example.com
+Mona Khalil, +20 100 555 0142, mona@example.com" style="padding: 10px 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%; resize: vertical; font-family: ui-monospace, Menlo, monospace; font-size: 13px"></textarea></label>
+            <div style="display: flex; flex-direction: column; gap: 12px">
+              <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Or upload a CSV<input type="file" accept=".csv,text/csv" onChange="{{bk.upload}}" style="font: inherit; font-weight: 400; padding: 9px; border: 2px dashed #D9CFBD; border-radius: 8px; background: #FFFFFF"><a href="#" style="font-size: 12px; font-weight: 700; text-decoration: none">Download CSV template</a></label>
+              <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Message language<select value="{{bk.lang}}" onChange="{{bk.setLang}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"><option value="ar">Arabic</option><option value="en">English</option></select></label>
+              <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Send by<select value="{{bk.via}}" onChange="{{bk.setVia}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"><option value="wa">WhatsApp where possible, otherwise email</option><option value="em">Email where possible, otherwise WhatsApp</option><option value="both">Both, where both are given</option></select></label>
+            </div>
+          </div>
+          <sc-if value="{{bk.hasRows}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; font-weight: 700"><span style="padding: 4px 10px; border-radius: 999px; background: #E4E9E1; color: #2F4A3A">{{bk.nReady}} ready</span><span style="padding: 4px 10px; border-radius: 999px; background: #FBEBD3; color: #6E4209">{{bk.nSkip}} will be skipped</span><span style="padding: 4px 10px; border-radius: 999px; background: #FBE3DE; color: #7A2414">{{bk.nErr}} need fixing</span></div>
+            <div style="overflow-x: auto"><div style="min-width: 720px; display: flex; flex-direction: column; border: 1px solid #E6DED0; border-radius: 10px">
+              <div style="display: grid; grid-template-columns: 40px 1.3fr 1.2fr 1.5fr 1.6fr; gap: 10px; padding: 8px 10px; background: #FBF7F0; font-size: 12px; font-weight: 700; color: #4A5068"><span>#</span><span>Name</span><span>WhatsApp</span><span>Email</span><span>Status</span></div>
+              <sc-for list="{{bk.rows}}" as="r" hint-placeholder-count="4"><div style="display: grid; grid-template-columns: 40px 1.3fr 1.2fr 1.5fr 1.6fr; gap: 10px; align-items: center; padding: 8px 10px; border-top: 1px solid #F1EADF; font-size: 13px"><span style="color: #5A6070">{{r.n}}</span><strong>{{r.name}}</strong><span>{{r.phone}}</span><span>{{r.email}}</span><span style="{{r.chip}}">{{r.status}}</span></div></sc-for>
+            </div></div>
+            <span style="font-size: 12px; color: #5A6070">Each person gets their own one-time link, valid for 30 days. People already registered or already holding an open invitation are skipped. Up to 200 people per batch.</span>
+          </sc-if>
+          <sc-if value="{{inv.closed}}" hint-placeholder-val="{{ false }}"><span role="alert" style="padding: 10px 12px; border-radius: 8px; background: #FBE3DE; color: #7A2414; font-weight: 700">Applications for {{inv.ctyName}} are turned off in Country settings, so no invitations can be sent.</span></sc-if>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><button onClick="{{bk.send}}" style="{{bk.sendStyle}}">{{bk.sendLabel}}</button><button onClick="{{bk.clear}}" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 700">Clear</button></div>
+          <sc-if value="{{bk.done}}" hint-placeholder-val="{{ false }}"><span role="status" style="font-size: 13px; font-weight: 700; color: #2F4A3A">{{bk.doneText}} · <a href="Invitations.dc.html">Track in Invitations ›</a></span></sc-if>
+        </sc-if>
+      </section>
+    </sc-if>
+    <nav aria-label="Beneficiary views" style="display: flex; flex-wrap: wrap; gap: 28px; border-bottom: 2px solid #E6DED0">
+      <a href="Beneficiaries.dc.html" aria-current="page" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #02155A; border-bottom: 3px solid #02155A;">All beneficiaries</a>
+      <a href="ProgramMembers.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">By program</a>
+      <a href="NeedsReview.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">Needs review<span style="padding: 2px 8px; border-radius: 999px; background: #7A2414; color: #FFFFFF; font-size: 12px">32</span></a>
+      <a href="CompletedReviews.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">Completed reviews</a>
+      <a href="Invitations.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">Invitations</a>
+    </nav>
+
+    <section aria-label="Filters" style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: end">
+      <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #4A5068">Search
+        <input type="search" placeholder="Name, ID, phone or national ID" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; box-sizing: border-box">
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #4A5068">Country
+        <select style="height: 44px; padding: 0 10px; border: 1px solid #D9CFBD; border-radius: 8px; background: #FFFFFF; font: inherit; font-weight: 400; color: #1A1F36"><option>All countries</option><option>Egypt</option><option>Palestine – Gaza</option><option>Palestine – West Bank</option></select>
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #4A5068">Program
+        <select style="height: 44px; padding: 0 10px; border: 1px solid #D9CFBD; border-radius: 8px; background: #FFFFFF; font: inherit; font-weight: 400; color: #1A1F36"><option>All programs</option><option>Widow Support</option><option>Housing Support Program</option><option>Orphan Sponsorship Program</option><option>General Cash Assistance</option></select>
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #4A5068">Status
+        <select style="height: 44px; padding: 0 10px; border: 1px solid #D9CFBD; border-radius: 8px; background: #FFFFFF; font: inherit; font-weight: 400; color: #1A1F36"><option>Any status</option><option>Active</option><option>Pending review</option><option>Inactive</option></select>
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #4A5068">Intake source
+        <select style="height: 44px; padding: 0 10px; border: 1px solid #D9CFBD; border-radius: 8px; background: #FFFFFF; font: inherit; font-weight: 400; color: #1A1F36"><option>Any source</option><option>Staff (manual)</option><option>Public form</option></select>
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #4A5068">Zakat status
+        <select style="height: 44px; padding: 0 10px; border: 1px solid #D9CFBD; border-radius: 8px; background: #FFFFFF; font: inherit; font-weight: 400; color: #1A1F36"><option>Any</option><option>Zakat eligible</option><option>Not eligible – owns nisab</option><option>Not eligible – Banu Hashim</option><option>Needs review</option></select>
+      </label>
+    </section>
+
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; overflow: hidden">
+      <div style="overflow-x: auto">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 1020px">
+          <thead><tr style="text-align: left; color: #4A5068; font-size: 13px; background: #FBF7F0">
+            <th style="padding: 14px 16px; font-weight: 600">ID</th>
+            <th style="padding: 14px 12px; font-weight: 600">Head of household</th>
+            <th style="padding: 14px 12px; font-weight: 600">Country</th>
+            <th style="padding: 14px 12px; font-weight: 600">Programs</th>
+            <th style="padding: 14px 12px; font-weight: 600; text-align: center">Dependents</th>
+            <th style="padding: 14px 12px; font-weight: 600; text-align: right">Received (YTD)</th>
+            <th style="padding: 14px 12px; font-weight: 600">Last assistance</th>
+            <th style="padding: 14px 12px; font-weight: 600">Approved</th>
+            <th style="padding: 14px 12px; font-weight: 600">Zakat</th>
+            <th style="padding: 14px 16px; font-weight: 600">Status</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{rows}}" as="r" hint-placeholder-count="10">
+              <tr>
+                <td style="padding: 14px 16px; border-top: 1px solid #F1EADF; font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: #4A5068; white-space: nowrap">{{r.id}}</td>
+                <td style="padding: 14px 12px; border-top: 1px solid #F1EADF"><a href="HouseholdView.dc.html" style="font-weight: 700; text-decoration: none">{{r.name}}</a><div style="font-size: 13px; color: #5A6070">{{r.meta}}</div></td>
+                <td style="padding: 14px 12px; border-top: 1px solid #F1EADF; white-space: nowrap">{{r.country}}</td>
+                <td style="padding: 14px 12px; border-top: 1px solid #F1EADF">
+                  <div style="display: flex; flex-wrap: wrap; gap: 4px">
+                    <sc-for list="{{r.programs}}" as="p" hint-placeholder-count="2"><span style="padding: 3px 8px; border-radius: 6px; background: #F4ECDF; color: #5C3D12; font-size: 12px; font-weight: 600; white-space: nowrap">{{p}}</span></sc-for>
+                  </div>
+                </td>
+                <td style="padding: 14px 12px; border-top: 1px solid #F1EADF; text-align: center; font-weight: 600">{{r.deps}}</td>
+                <td style="padding: 14px 12px; border-top: 1px solid #F1EADF; text-align: right; font-weight: 700">{{r.total}}</td>
+                <td style="padding: 14px 12px; border-top: 1px solid #F1EADF; white-space: nowrap; color: #4A5068">{{r.last}}</td>
+                <td style="padding: 14px 12px; border-top: 1px solid #F1EADF; white-space: nowrap; color: #4A5068">{{r.approved}}</td>
+                <td style="padding: 14px 12px; border-top: 1px solid #F1EADF"><span style="{{r.zakatStyle}}">{{r.zakat}}</span></td>
+                <td style="padding: 14px 16px; border-top: 1px solid #F1EADF"><span style="{{r.statusStyle}}">{{r.status}}</span></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-top: 1px solid #E6DED0; font-size: 14px; color: #4A5068">
+        <span>Showing 1–10 of 1,284</span>
+        <div style="display: flex; gap: 8px">
+          <button style="height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; color: #1A1F36">Previous</button>
+          <button style="height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; color: #1A1F36">Next</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { inv: false, iv: { cty: props.country || 'gaza', lang: 'ar', name: '', phone: '', email: '' }, ivLog: [], copied: false }; }
+  renderVals() {
+    const chip = 'padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;';
+    const st = {
+      Active: chip + ' background: #E3E8F7; color: #02155A;',
+      'Pending review': chip + ' background: #FBEBD3; color: #6E4209;',
+      Inactive: chip + ' background: #ECECEC; color: #474B57;'
+    };
+    const zk = {"TP-GZ-00655": "Eligible", "TP-GZ-00418": "Eligible", "TP-EG-00142": "Eligible", "TP-WB-00093": "Eligible", "TP-GZ-00502": "Banu Hashim", "TP-EG-00177": "Eligible", "TP-WB-00110": "Owns nisab", "TP-GZ-00611": "Needs review", "TP-EG-00198": "Needs review", "TP-GZ-00233": "Eligible", "TP-WB-00041": "Eligible"};
+    const zs = {
+      Eligible: chip + ' background: #02155A; color: #FDF5E8;',
+      'Needs review': chip + ' background: #FBEBD3; color: #6E4209;',
+      'Owns nisab': chip + ' background: #FBE3DE; color: #7A2414;',
+      'Banu Hashim': chip + ' background: #FBE3DE; color: #7A2414;'
+    };
+    const rows = [
+      { id: 'TP-GZ-00418', name: 'Fatima Abu Hasan', meta: 'Widow · 4 children', country: 'Gaza', programs: ['Widow Support', 'Orphan Sponsorship'], deps: 4, total: '$1,860', last: '26 Oct 2026', status: 'Active', approved: '14 Feb 2026' },
+      { id: 'TP-GZ-00655', name: 'Yusuf Abu Hasan', meta: 'Married · 2 children · linked to Fatima Abu Hasan', country: 'Gaza', programs: ['General Cash'], deps: 3, total: '$640', last: '18 Oct 2026', status: 'Active', approved: '03 Jun 2026' },
+      { id: 'TP-EG-00142', name: 'Mona Khalil', meta: 'Widow · 3 children', country: 'Egypt', programs: ['Orphan Sponsorship'], deps: 3, total: '$720', last: '26 Oct 2026', status: 'Active', approved: '12 Jan 2026' },
+      { id: 'TP-WB-00093', name: 'Yousef Darwish', meta: 'Displaced · 5 children', country: 'West Bank', programs: ['Housing Support'], deps: 6, total: '$3,600', last: '25 Oct 2026', status: 'Active', approved: '03 Mar 2026' },
+      { id: 'TP-GZ-00502', name: 'Samira Haddad', meta: 'Single mother · 2 children', country: 'Gaza', programs: ['General Cash'], deps: 2, total: '$960', last: '25 Oct 2026', status: 'Active', approved: '01 Nov 2026' },
+      { id: 'TP-EG-00177', name: 'Hana Mansour', meta: 'Widow · 2 children', country: 'Egypt', programs: ['Widow Support'], deps: 2, total: '$855', last: '24 Oct 2026', status: 'Active', approved: '20 May 2026' },
+      { id: 'TP-WB-00110', name: 'Rami Odeh', meta: 'Elderly · lives alone', country: 'West Bank', programs: ['General Cash'], deps: 0, total: '$700', last: '24 Oct 2026', status: 'Active', approved: '08 Aug 2026' },
+      { id: 'TP-GZ-00611', name: 'Nour Saleh', meta: 'Widow · 4 children', country: 'Gaza', programs: ['Widow Support'], deps: 4, total: '$0', last: '—', status: 'Pending review', approved: '15 Oct 2026' },
+      { id: 'TP-EG-00198', name: 'Aisha Farouk', meta: 'Single mother · 2 children', country: 'Egypt', programs: ['General Cash'], deps: 2, total: '$0', last: '—', status: 'Pending review', approved: '12 Sep 2026' },
+      { id: 'TP-GZ-00233', name: 'Ibrahim Qasem', meta: 'Disabled · 3 children', country: 'Gaza', programs: ['Housing Support', 'General Cash'], deps: 4, total: '$2,450', last: '19 Oct 2026', status: 'Active', approved: '01 Sep 2026' },
+      { id: 'TP-WB-00041', name: 'Layla Barakat', meta: 'Widow · 1 child', country: 'West Bank', programs: ['Widow Support'], deps: 1, total: '$300', last: '02 Mar 2026', status: 'Inactive', approved: '14 Feb 2026' }
+    ].map((r) => ({ ...r, statusStyle: st[r.status], zakat: zk[r.id], zakatStyle: zs[zk[r.id]] }));
+    const S = this.state, iv = S.iv;
+    const CN = { egypt: 'Egypt', gaza: 'Palestine – Gaza', wb: 'Palestine – West Bank' };
+    const LINK = { egypt: 'apply.[domain]/egypt', gaza: 'apply.[domain]/gaza', wb: 'apply.[domain]/westbank' };
+    const OPEN = { egypt: true, gaza: true, wb: false };
+    const closed = !OPEN[iv.cty];
+    const setIv = (f) => (e) => this.setState({ iv: { ...S.iv, [f]: e.target.value } });
+    const nameOk = !!iv.name.trim(); const phoneOk = nameOk && /^\+?[0-9 ]{8,}$/.test(iv.phone.trim()), emOk = nameOk && /@/.test(iv.email); const anyOk = phoneOk || emOk;
+    const bt = (ok, primary) => 'min-height: 44px; padding: 0 16px; border-radius: 8px; font: inherit; font-weight: 700;' + (!ok ? ' border: none; background: #D9D4CA; color: #4A4F5C; pointer-events: none;' : primary ? ' border: none; background: #02155A; color: #FDF5E8; cursor: pointer;' : ' border: 1px solid #02155A; background: #FFFFFF; color: #02155A; cursor: pointer;');
+    const hello = iv.name.trim() ? iv.name.trim() : '';
+    const preview = iv.lang === 'ar' ? 'مرحباً' + (hello ? ' ' + hello : '') + '، يمكنك التقديم للحصول على مساعدة من مؤسسة Third Pillar في ' + ({ egypt: 'مصر', gaza: 'غزة', wb: 'الضفة الغربية' })[iv.cty] + ' عبر هذا الرابط الخاص بك: https://' + LINK[iv.cty] + '?invite=K7P2 · يستغرق التقديم حوالي 15 دقيقة. الرابط صالح حتى 18 ديسمبر 2026.' : 'Hello' + (hello ? ' ' + hello : '') + ', you can apply for assistance from Third Pillar in ' + CN[iv.cty] + ' using this personal link: https://' + LINK[iv.cty] + '?invite=K7P2 · It takes about 15 minutes. The link works until 18 Dec 2026.';
+    const log = (t) => this.setState({ ivLog: [...S.ivLog, t] });
+    return {
+      rows,
+      ...(() => { const mode = S.ivMode || 'one'; const sel = (on) => 'min-height: 40px; padding: 0 16px; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer;' + (on ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;');
+        return { ivSingle: mode === 'one', ivBulk: mode === 'bulk', ivModes: [['one', 'One person'], ['bulk', 'Many people (bulk)']].map(([v, label]) => ({ label, sel: mode === v ? 'true' : 'false', style: sel(mode === v), pick: () => this.setState({ ivMode: v }) })) }; })(),
+      bk: (() => { const B = S.bk || {}; const text = B.text || ''; const via = B.via || 'wa';
+        const KNOWN = { '+970594127788': 'Already registered (TP-GZ-00349)', 'ahmad.saleh@example.com': 'Open invitation sent 20 Nov' };
+        const seen = {};
+        const rows = text.split(/\n/).map((l) => l.trim()).filter(Boolean).slice(0, 200).map((l, i) => { const [nm = '', ph = '', em = ''] = l.split(',').map((x) => x.trim()); const phN = ph.replace(/\s/g, '');
+          const phOk = /^\+?[0-9]{8,}$/.test(phN), emOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em); let status, kind;
+          if (!nm) { status = 'Missing name'; kind = 'err'; } else if (!ph && !em) { status = 'Needs a number or email'; kind = 'err'; } else if (ph && !phOk) { status = 'Number looks wrong'; kind = 'err'; } else if (em && !emOk) { status = 'Email looks wrong'; kind = 'err'; }
+          else if (KNOWN[phN] || KNOWN[em]) { status = 'Skip · ' + (KNOWN[phN] || KNOWN[em]); kind = 'skip'; } else if (seen[phN || em]) { status = 'Skip · duplicate of row ' + seen[phN || em]; kind = 'skip'; }
+          else { seen[phN || em] = i + 1; const ch = via === 'both' ? [phOk ? 'WhatsApp' : '', emOk ? 'email' : ''].filter(Boolean).join(' + ') : via === 'wa' ? (phOk ? 'WhatsApp' : 'email') : (emOk ? 'email' : 'WhatsApp'); status = 'Ready · ' + ch; kind = 'ok'; }
+          return { n: i + 1, name: nm || '—', phone: ph || '—', email: em || '—', status, kind, chip: 'justify-self: start; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700;' + (kind === 'ok' ? ' background: #E4E9E1; color: #2F4A3A;' : kind === 'skip' ? ' background: #FBEBD3; color: #6E4209;' : ' background: #FBE3DE; color: #7A2414;') }; });
+        const nReady = rows.filter((r) => r.kind === 'ok').length; const ok = nReady > 0 && !closed;
+        const set = (f) => (e) => this.setState({ bk: { ...B, [f]: e.target.value, done: '' } });
+        const SAMPLE = 'Huda Barghouti, +970 59 412 7788,\nAhmad Saleh, , ahmad.saleh@example.com\nRania Odeh, +970 59 230 1144, rania.odeh@example.com\nSamir Haddad, +970 59 88,\nLayla Nasser, +970 59 771 0021,\nYousef Kamal, , yousef.kamal@example.com\nRania Odeh, +970 59 230 1144,';
+        return { text, setText: set('text'), lang: B.lang || 'ar', setLang: set('lang'), via, setVia: set('via'), upload: (e) => { if (e.target.files && e.target.files.length) this.setState({ bk: { ...B, text: SAMPLE, done: '' } }); },
+          rows, hasRows: rows.length > 0, nReady, nSkip: rows.filter((r) => r.kind === 'skip').length, nErr: rows.filter((r) => r.kind === 'err').length,
+          sendLabel: 'Send ' + nReady + ' invitation' + (nReady === 1 ? '' : 's'), sendStyle: bt(ok, true), clear: () => this.setState({ bk: {} }),
+          send: () => ok && this.setState({ bk: { ...B, done: nReady + ' invitations sent · ' + CN[iv.cty] + ' · ' + rows.filter((r) => r.kind !== 'ok').length + ' not sent (see list)' } }), done: !!B.done, doneText: B.done || '' }; })(),
+      invOpen: !!S.inv, toggleInv: () => this.setState({ inv: !S.inv }),
+      inv: { ...iv, link: LINK[iv.cty], ctyName: CN[iv.cty], closed, phoneHint: iv.cty === 'egypt' ? '+20 1…' : '+970 59…', preview,
+        setCty: setIv('cty'), setName: setIv('name'), setPhone: setIv('phone'), setEmail: setIv('email'), setLang: setIv('lang'),
+        waStyle: bt(phoneOk && !closed, true), emStyle: bt(emOk && !closed, true), copyStyle: bt(!closed && anyOk, false), showErr: !nameOk || !(/^\+?[0-9 ]{8,}$/.test(iv.phone.trim()) || /@/.test(iv.email)), err: !nameOk ? 'Enter the person’s name.' : 'Enter a WhatsApp / mobile number or an email address.', copyLabel: S.copied ? 'Copied ✓' : 'Copy link',
+        sendWa: () => phoneOk && !closed && log('Invitation sent by WhatsApp to ' + iv.phone + ' · ' + CN[iv.cty]),
+        sendEm: () => emOk && !closed && log('Invitation sent by email to ' + iv.email + ' · ' + CN[iv.cty]),
+        copy: () => { if (closed || !anyOk) return; try { navigator.clipboard && navigator.clipboard.writeText('https://' + LINK[iv.cty]); } catch (e) {} this.setState({ copied: true }); log('Link copied for ' + iv.name.trim() + ' · ' + CN[iv.cty]); },
+        hasLog: S.ivLog.length > 0, log: S.ivLog.join(' · ') } };
+  }
+}
+</script>
+</body>
+</html>

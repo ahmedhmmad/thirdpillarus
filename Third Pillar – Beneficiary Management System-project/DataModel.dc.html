@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Supabase data model</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 3100px; box-sizing: border-box; padding: 48px; background: #F7F3EC; font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; display: flex; flex-direction: column; gap: 28px">
+  <header style="display: flex; justify-content: space-between; align-items: flex-end; gap: 24px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Backend · Supabase (Postgres) · EU region</span>
+      <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 40px; color: #02155A">Data model</h1>
+      <span style="font-size: 16px; color: #4A5068; max-width: 860px">22 Postgres tables. Row Level Security limits every row to the staff member’s countries, and the rules for zakat and distributions are enforced by the database itself.</span>
+    </div>
+    <div style="display: flex; gap: 16px; font-size: 14px; color: #4A5068; flex-wrap: wrap; justify-content: flex-end">
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #02155A"></span>Foreign key</span>
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #F6E6CF; border: 1px solid #C9A97C"></span>Set by trigger / generated</span>
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #E3E8F7; border: 1px solid #8C9BD0"></span>Storage path</span>
+    </div>
+  </header>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px">
+    <sc-for list="{{tables}}" as="t" hint-placeholder-count="23">
+      <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column">
+        <div style="background: #02155A; color: #FDF5E8; padding: 12px 16px; display: flex; flex-direction: column; gap: 2px">
+          <div style="display: flex; justify-content: space-between; gap: 8px; align-items: center">
+            <span style="font-family: ui-monospace, Menlo, monospace; font-weight: 700; font-size: 15px">{{t.name}}</span>
+            <span style="font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: #EFD3B0; color: #02155A">RLS</span>
+          </div>
+          <span style="font-size: 13px; color: #E6DCCB">{{t.desc}}</span>
+        </div>
+        <div style="padding: 6px 16px 12px; display: flex; flex-direction: column">
+          <sc-for list="{{t.fields}}" as="f" hint-placeholder-count="6">
+            <div style="display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #F1EADF; font-size: 13px">
+              <span style="font-family: ui-monospace, Menlo, monospace; font-weight: 600">{{f.n}}</span>
+              <span style="{{f.style}}">{{f.t}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </sc-for>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+    <section style="background: #02155A; color: #FDF5E8; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 22px; font-weight: 700">Rules the database enforces</h2>
+      <sc-for list="{{rules}}" as="r" hint-placeholder-count="6"><div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid rgba(253,245,232,0.18)"><span style="font-weight: 700">{{r.a}}</span><span style="font-size: 14px; color: #E6DCCB">{{r.b}}</span></div></sc-for>
+    </section>
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 22px; font-weight: 700; color: #02155A">Row Level Security policies</h2>
+      <sc-for list="{{policies}}" as="r" hint-placeholder-count="6"><div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid #F1EADF"><span style="font-weight: 700; color: #02155A">{{r.a}}</span><span style="font-size: 14px; color: #4A5068">{{r.b}}</span></div></sc-for>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":3100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const base = 'font-size: 12px; white-space: nowrap; padding: 2px 7px; border-radius: 6px; align-self: center; font-family: ui-monospace, Menlo, monospace;';
+    const S = {
+      fk: base + ' background: #02155A; color: #FDF5E8; font-weight: 700;',
+      gen: base + ' background: #F6E6CF; color: #5C3D12; font-weight: 700;',
+      file: base + ' background: #E3E8F7; color: #02155A; font-weight: 700;',
+      plain: base + ' color: #4A5068;'
+    };
+    const f = (n, t, k) => ({ n, t, style: S[k || 'plain'] });
+    const tables = [
+      { name: 'beneficiaries', desc: 'One row per household head', fields: [
+        f('id', 'uuid'), f('ref_code', 'TP-GZ-00418', 'gen'), f('name_en, name_ar', 'text'), f('date_of_birth', 'date'), f('national_id_last4', 'text'),
+        f('marital_status', 'enum'), f('no_male_reason', 'enum'), f('country_id', '→ countries', 'fk'), f('status', 'enum'), f('intake_source', 'enum'), f('language, channel', 'ar | en, wa | sms'), f('linked_to', '→ beneficiaries (parent household)', 'fk'), f('link_reason', 'married child with own income'), f('case_worker_id', '→ staff', 'fk'), f('zakat_status', 'enum', 'gen') ] },
+      { name: 'household_adults', desc: 'Other adults (18+) living with them', fields: [
+        f('beneficiary_id', '→ beneficiaries', 'fk'), f('full_name', 'text'), f('gender', 'male | female'), f('relationship', 'enum'), f('age', 'integer'),
+        f('work_status', 'enum'), f('monthly_income', 'numeric'), f('whereabouts', 'home | away | detained | missing'), f('pregnant_or_nursing', 'enum') ] },
+      { name: 'dependents', desc: 'Children and other dependents', fields: [
+        f('id', 'uuid'), f('beneficiary_id', '→ beneficiaries', 'fk'), f('full_name', 'text'), f('date_of_birth', 'date'), f('gender', 'enum'),
+        f('relationship', 'enum'), f('schooling, health', 'text'), f('is_orphan', 'boolean') ] },
+      { name: 'programs', desc: 'Widow, Housing, Orphan, Cash…', fields: [
+        f('id', 'uuid'), f('name', 'text'), f('default_type', 'enum'), f('active', 'boolean') ] },
+      { name: 'countries', desc: 'Egypt, Gaza, West Bank', fields: [
+        f('id', 'uuid'), f('name', 'text'), f('id_prefix', 'text'), f('currency', 'char(3)') ] },
+      { name: 'program_countries', desc: 'Which program runs where', fields: [
+        f('program_id', '→ programs', 'fk'), f('country_id', '→ countries', 'fk') ] },
+      { name: 'medical_needs', desc: 'Per person; restricted to medical staff', fields: [
+        f('beneficiary_id', '→ beneficiaries', 'fk'), f('person', '→ adult or dependent', 'fk'), f('need_type', 'enum'), f('diagnosis', 'text'), f('treatment_status', 'enum'),
+        f('facility', 'text'), f('monthly_cost_usd', 'numeric'), f('urgency', 'routine | urgent | critical'), f('mobility', 'enum'), f('records', 'storage[]', 'file') ] },
+      { name: 'enrollments', desc: 'Beneficiary × program', fields: [
+        f('beneficiary_id', '→ beneficiaries', 'fk'), f('program_id', '→ programs', 'fk'), f('start_date, end_date', 'date'), f('status', 'enum') ] },
+      { name: 'assistance_events', desc: 'Every distribution of aid', fields: [
+        f('beneficiary_id', '→ beneficiaries', 'fk'), f('dependent_id', '→ dependents', 'fk'), f('enrollment_id', '→ enrollments', 'fk'), f('distribution_id', '→ distributions', 'fk'),
+        f('type, method', 'enum'), f('amount, currency', 'numeric, char(3)'), f('usd_amount', 'numeric', 'gen'), f('fund_source', 'enum'), f('proof_path', 'storage', 'file'), f('logged_via', 'manual | qr'), f('logged_by', '→ staff', 'fk') ] },
+      { name: 'zakat_assessments', desc: 'Intake answers, recalculated on change', fields: [
+        f('beneficiary_id', '→ beneficiaries', 'fk'), f('is_muslim', 'yes | no | unsure'), f('banu_hashim', 'yes | no | unsure'), f('assets', 'jsonb'), f('debts_usd', 'numeric'),
+        f('nisab_basis', 'gold | silver'), f('nisab_usd, net_usd', 'numeric', 'gen'), f('result', 'enum', 'gen'), f('reviewed_by', '→ staff', 'fk'), f('next_review', 'date') ] },
+      { name: 'wakalah_authorizations', desc: 'Consent recorded at intake, per household', fields: [
+        f('beneficiary_id', '→ beneficiaries', 'fk'), f('authorized', 'boolean'), f('authorized_at', 'timestamptz'), f('recorded_by', '→ staff', 'fk'), f('wording_version', 'text'), f('revoked_at', 'timestamptz') ] },
+      { name: 'distributions', desc: 'Scheduled QR-scanned handouts', fields: [
+        f('ref_code', 'DST-GZ-0031', 'gen'), f('program_id', '→ programs', 'fk'), f('country_id', '→ countries', 'fk'), f('site', 'text'), f('starts_at, ends_at', 'timestamptz'),
+        f('per_household', 'text, numeric'), f('fund_source', 'enum'), f('status', 'enum') ] },
+      { name: 'distribution_list', desc: 'Who is included', fields: [
+        f('distribution_id', '→ distributions', 'fk'), f('beneficiary_id', '→ beneficiaries', 'fk'), f('added_via', 'rule | manual | override'), f('added_by', '→ staff', 'fk'), f('reason', 'text'), f('status', 'waiting | collected | denied') ] },
+      { name: 'scan_log', desc: 'Every scan, including refusals', fields: [
+        f('distribution_id', '→ distributions', 'fk'), f('beneficiary_id', '→ beneficiaries', 'fk'), f('scanned_at', 'timestamptz'), f('result', 'enum'), f('action, reason', 'enum'), f('staff_id', '→ staff', 'fk') ] },
+      { name: 'digital_ids', desc: 'QR credentials', fields: [
+        f('token', 'random, unique', 'gen'), f('beneficiary_id', '→ beneficiaries', 'fk'), f('status', 'active | revoked | lost'), f('issued_at, valid_until', 'date'), f('photo_path', 'storage', 'file') ] },
+      { name: 'intake_submissions', desc: 'Public-form entries', fields: [
+        f('submitted_at', 'timestamptz'), f('answers', 'jsonb'), f('documents', 'storage[]', 'file'), f('review_status', 'enum'), f('reviewed_by', '→ staff', 'fk'), f('beneficiary_id', '→ beneficiaries', 'fk') ] },
+      { name: 'staff', desc: 'Linked to Supabase Auth users', fields: [
+        f('id', '→ auth.users', 'fk'), f('full_name', 'text'), f('is_hq_admin', 'boolean'), f('active', 'boolean') ] },
+      { name: 'staff_country_roles', desc: 'Which countries each person works in', fields: [
+        f('staff_id', '→ staff', 'fk'), f('country_id', '→ countries', 'fk'), f('role', 'case_worker | country_admin | finance | viewer'), f('granted_by', '→ staff', 'fk'), f('granted_at', 'timestamptz') ] },
+      { name: 'rates', desc: 'Daily gold, silver and FX', fields: [
+        f('date', 'date'), f('gold_usd_per_g', 'numeric'), f('silver_usd_per_g', 'numeric'), f('usd_egp, usd_ils', 'numeric'), f('source', 'api | manual') ] },
+      { name: 'audit_log', desc: 'Every change, written by trigger', fields: [
+        f('table_name, row_id', 'text, uuid'), f('action', 'insert | update | delete'), f('before, after', 'jsonb'), f('staff_id', '→ staff', 'fk'), f('at', 'timestamptz', 'gen') ] },
+      { name: 'message_templates', desc: 'Automatic messages, AR and EN', fields: [
+        f('trigger', 'enum'), f('timing', 'text'), f('audience', 'enum'), f('channel', 'wa_then_sms | wa | sms'), f('body_ar, body_en', 'text'), f('wa_approval', 'pending | approved', 'gen'), f('active', 'boolean') ] },
+      { name: 'message_log', desc: 'Every message sent', fields: [
+        f('template_id', '→ message_templates', 'fk'), f('beneficiary_id', '→ beneficiaries', 'fk'), f('channel', 'wa | sms'), f('status', 'queued | delivered | read | failed', 'gen'), f('provider_id', 'text'), f('cost_usd', 'numeric'), f('sent_at', 'timestamptz') ] }
+    ];
+    return {
+      tables,
+      rules: [
+        { a: 'No double collection', b: 'Unique (distribution_id, beneficiary_id) on collected rows. A second scan is refused by the database.' },
+        { a: 'Zakat status is calculated, not typed', b: 'A trigger sets beneficiaries.zakat_status whenever an assessment or the day’s gold and silver rates change.' },
+        { a: 'Zakat only to the eligible', b: 'An assistance event funded by zakat is rejected unless zakat_status is eligible.' },
+        { a: 'Full history', b: 'A trigger writes every insert, update and delete to audit_log with the staff member and time.' }
+      ],
+      policies: [
+        { a: 'Country scope', b: 'Staff read and write rows only where country_id is one of their assigned countries.' },
+        { a: 'Role limits', b: 'Case workers do intake and logging; country leads approve intakes and overrides; finance sets rates and pays out balances; only admins change programs and staff.' },
+        { a: 'Public form', b: 'Anonymous users can insert into intake_submissions and nothing else, not even read their own entry back.' },
+        { a: 'Digital ID page', b: 'No direct table access. An Edge Function looks up the token and returns only name, photo, programs and next distribution.' },
+        { a: 'Storage buckets', b: 'Document, signature and photo buckets follow the same country rule; files open through short-lived signed links.' },
+        { a: 'Medical details', b: 'medical_needs rows and medical records are readable only by the country admin and staff with medical access.' },
+        { a: 'Audit log', b: 'Readable by admins and country leads; nobody can edit or delete it.' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

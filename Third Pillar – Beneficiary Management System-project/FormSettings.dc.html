@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Form settings</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;family=Noto+Naskh+Arabic:wght@400;600&amp;display=swap">
+<style>body{margin:0;background:#F7F3EC} a{color:#02155A}a:hover{color:#8A5A1F}</style>
+</helmet>
+<div style="{{rootStyle}}">
+  <sc-if value="{{standalone}}" hint-placeholder-val="{{ true }}"><div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="access" user="hq" hint-size="248px,1000px"></dc-import>
+  </div></sc-if>
+  <main style="{{mainStyle}}">
+    <sc-if value="{{standalone}}" hint-placeholder-val="{{ true }}">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Admin &amp; settings</span>
+      <nav aria-label="Admin and settings" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid #E6DED0"><a href="CountryAccess.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Users &amp; roles</a><a href="CountrySettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Country settings</a><a href="EligibilityRules.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Program settings</a><a href="FormSettings.dc.html" aria-current="page" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 700; text-decoration: none; color: #02155A; border-bottom: 3px solid #02155A;">Intake form fields</a><a href="DocTypes.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Document types</a><a href="Tags.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Tags</a><a href="ZakatSettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Zakat settings</a><a href="Partners.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Partners</a></nav>
+      <span style="font-size: 12px; color: #5A6070">You only see the tabs your permissions allow.</span>
+    </div></sc-if>
+    <sc-if value="{{standalone}}" hint-placeholder-val="{{ true }}">
+    <header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Form admins only</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Intake form settings</h1>
+        <span style="color: #4A5068; max-width: 760px">Each location has its own intake form and link. Edit field wording in English and Arabic and choose what is required. Fields marked with a lock are always required because the system depends on them.</span>
+      </div>
+      <span style="padding: 6px 12px; border-radius: 999px; background: #02155A; color: #FDF5E8; font-size: 13px; font-weight: 700">Permission: Form admin</span>
+    </header>
+    </sc-if>
+
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+      <div role="tablist" aria-label="Location" style="{{tabsStyle}}">
+        <sc-for list="{{locs}}" as="l" hint-placeholder-count="3"><button role="tab" aria-selected="{{l.sel}}" onClick="{{l.pick}}" style="{{l.style}}">{{l.label}}</button></sc-for>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px">
+        <span><strong style="color: #02155A">{{loc.label}} form</strong> · link <span style="font-family: ui-monospace, Menlo, monospace">{{loc.link}}</span> · published version {{loc.version}}</span>
+        <button style="min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 600; color: #02155A">Copy settings from another location</button>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <div style="flex: 3 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+        <input type="search" aria-label="Search fields" placeholder="Search fields" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; background: #FFFFFF">
+        <sc-for list="{{sections}}" as="sec" hint-placeholder-count="4">
+          <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 4px">
+            <h2 style="margin: 0 0 6px; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 18px; font-weight: 700; color: #02155A">{{sec.title}}</h2>
+            <sc-for list="{{sec.fields}}" as="f" hint-placeholder-count="5">
+              <div style="{{f.rowStyle}}">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; flex: 1 1 520px; align-items: start">
+                  <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #4A5068">English label<input type="text" value="{{f.en}}" onChange="{{f.setEn}}" style="height: 40px; padding: 0 10px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-size: 15px; color: #1A1F36"></label>
+                  <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #4A5068">Arabic label<input type="text" dir="rtl" lang="ar" value="{{f.ar}}" onChange="{{f.setAr}}" style="height: 40px; padding: 0 10px; border: 1px solid #D9CFBD; border-radius: 8px; font-family: 'Noto Naskh Arabic', Arial, serif; font-size: 16px; color: #1A1F36"></label>
+                </div>
+                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 0 0 auto; min-width: 170px">
+                  <sc-if value="{{f.locked}}" hint-placeholder-val="{{ false }}"><span title="{{f.why}}" style="padding: 6px 10px; border-radius: 999px; background: #ECECEC; color: #474B57; font-size: 12px; font-weight: 700">🔒 Always required</span><span style="font-size: 11px; color: #5A6070; text-align: right; max-width: 200px">{{f.why}}</span></sc-if>
+                  <sc-if value="{{f.free}}" hint-placeholder-val="{{ true }}"><div role="radiogroup" aria-label="Required or optional" style="display: inline-flex; border: 1px solid #D9CFBD; border-radius: 999px; padding: 3px; background: #FFFFFF; gap: 2px"><sc-for list="{{f.reqOpts}}" as="o" hint-placeholder-count="2"><button role="radio" aria-checked="{{o.sel}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div></sc-if>
+                  <sc-if value="{{f.changed}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; font-weight: 700; color: #6E4209">Unpublished change</span></sc-if>
+                </div>
+              </div>
+            </sc-for>
+          </section>
+        </sc-for>
+      </div>
+
+      <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 16px">
+        <section style="background: #02155A; color: #FDF5E8; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #EFD3B0">{{loc.label}} · draft</span>
+          <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 24px">{{draftCount}} unpublished change(s)</span>
+          <span style="font-size: 13px; color: #E6DCCB">Changes only reach the {{loc.label}} form after you publish. Forms already submitted keep the wording they were filled in with.</span>
+          <button style="min-height: 44px; border-radius: 8px; border: 1px solid #EFD3B0; background: transparent; color: #FDF5E8; font: inherit; font-weight: 700">Preview form (English / العربية)</button>
+          <button onClick="{{publish}}" style="{{pubStyle}}">Publish to {{loc.label}} form</button>
+          <button onClick="{{discard}}" style="min-height: 40px; border: none; background: transparent; color: #EFD3B0; font: inherit; font-weight: 600">Discard changes</button>
+        </section>
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-weight: 700; color: #02155A">Change history · {{loc.label}}</span>
+          <sc-for list="{{history}}" as="h" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid #F1EADF; font-size: 13px">
+              <span style="font-weight: 700">{{h.what}}</span>
+              <span style="color: #4A5068">{{h.who}} · {{h.when}} · {{h.ver}}</span>
+            </div>
+          </sc-for>
+          <button style="align-self: flex-start; min-height: 36px; padding: 0 10px; border: none; background: transparent; font: inherit; font-weight: 700; color: #02155A">Restore an earlier version</button>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2300}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { loc: props.loc || 'egypt', draft: {}, pub: {}, hist: {} }; }
+  renderVals() {
+    const st = this.state;
+    const LOCS = { egypt: { label: 'Egypt', link: 'apply.[domain]/egypt', version: 'v7' }, gaza: { label: 'Gaza – Palestine', link: 'apply.[domain]/gaza', version: 'v9' }, wb: { label: 'West Bank – Palestine', link: 'apply.[domain]/westbank', version: 'v4' } };
+    // [id, en, ar, required, locked-reason, only-in]
+    const F = [
+      ['1. Which describes this family?', [
+        ['ftype', 'Which describes this family?', 'أيّ مما يلي يصف هذه الأسرة؟', true, 'Decides the form path and head of family'] ]],
+      ['2. Adults in this family', [
+        ['fn', 'First name', 'الاسم الأول', true, 'Needed for every record'],
+        ['fa', 'Father’s name', 'اسم الأب', false],
+        ['ln', 'Family name', 'اسم العائلة', true, 'Needed for every record'],
+        ['sex', 'Sex', 'الجنس', true, 'Used for tags and head of family'],
+        ['dob', 'Date of birth', 'تاريخ الميلاد', true, 'Used for age rules and family units'],
+        ['nid', 'National ID / passport no.', 'رقم الهوية / جواز السفر', true, 'Used to find duplicates'],
+        ['phone', 'Phone number', 'رقم الهاتف', true, 'Used for messages and the digital ID'],
+        ['ms', 'Marital status', 'الحالة الاجتماعية', true],
+        ['arr', 'Date of arrival in Egypt from Gaza', 'تاريخ الوصول إلى مصر من غزة', true, null, 'egypt'],
+        ['work', 'Are you working?', 'هل تعمل؟', false],
+        ['inc', 'Monthly income', 'الدخل الشهري', true, 'Required when income or assets is Yes'],
+        ['cash', 'Cash on hand and in bank', 'النقد في اليد وفي البنك', true, 'Used for the zakat calculation'] ]],
+      ['3. Children', [
+        ['cfn', 'First name', 'الاسم الأول', true, 'Needed for every record'],
+        ['cln', 'Family name', 'اسم العائلة', true],
+        ['cdob', 'Date of birth', 'تاريخ الميلاد', true, 'Used for age rules and orphan status'],
+        ['cgen', 'Gender', 'الجنس', true],
+        ['cschool', 'Schooling', 'الدراسة', true],
+        ['cgrade', 'Grade / year', 'الصف / السنة', true],
+        ['cmajor', 'Major / field of study', 'التخصص / مجال الدراسة', true] ]],
+      ['4. Address', [
+        ['city', 'Governorate / city', 'المحافظة / المدينة', true],
+        ['area', 'Area / neighbourhood', 'المنطقة / الحي', true],
+        ['bld', 'Building name', 'اسم المبنى', true],
+        ['bno', 'Building number', 'رقم المبنى', true],
+        ['apt', 'Apartment / unit number', 'رقم الشقة / الوحدة', true, 'Used to find families at the same address'],
+        ['floor', 'Floor', 'الطابق', false],
+        ['tent', 'Tent or shelter room number', 'رقم الخيمة أو الغرفة في مركز الإيواء', false, null, 'gaza'] ]],
+      ['5. Medical needs', [
+        ['mtype', 'Type of condition', 'نوع الحالة', true, 'Used for Cancer Patient and Amputee tags'],
+        ['diag', 'Condition / diagnosis', 'الحالة / التشخيص', true],
+        ['evac', 'Medically evacuated from Gaza?', 'هل تم إجلاؤه طبياً من غزة؟', true, 'Used for evacuee and medical case tags'],
+        ['treat', 'Currently receiving treatment?', 'هل يتلقى علاجاً حالياً؟', true],
+        ['doctor', 'Doctor, clinic or hospital', 'الطبيب أو العيادة أو المستشفى', false],
+        ['records', 'Medical records', 'السجلات الطبية', false] ]],
+      ['6. Documents and photo', [
+        ['idscan', 'National ID or passport (scan or photo)', 'الهوية الوطنية أو جواز السفر (مسح أو صورة)', false],
+        ['visa', 'Visa or entry document to Egypt', 'التأشيرة أو وثيقة الدخول إلى مصر', false, null, 'egypt'],
+        ['portrait', 'Portrait photo for the digital ID', 'صورة شخصية للهوية الرقمية', false] ]],
+      ['7. Consent and wakalah', [
+        ['notice', 'Privacy notice acknowledgement', 'الإقرار بإشعار الخصوصية', true, 'Legal consent; wording is versioned'],
+        ['wakalah', 'Wakalah (agency for zakat)', 'الوكالة (لقبض الزكاة)', true, 'Required by sharia; wording is versioned'] ]]
+    ];
+    const loc = st.loc, d = st.draft[loc] || {}, p = st.pub[loc] || {};
+    const sw = 'min-height: 36px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;';
+    const setD = (id, patch) => this.setState({ draft: { ...st.draft, [loc]: { ...d, [id]: { ...(d[id] || {}), ...patch } } } });
+    let draftCount = 0;
+    const sections = F.map(([title, fields]) => ({ title, fields: fields.filter((f) => !f[5] || f[5] === loc).map(([id, en, ar, req, why]) => {
+      const base = { en, ar, req, ...(p[id] || {}) }; const cur = { ...base, ...(d[id] || {}) };
+      const changed = !!d[id] && (cur.en !== base.en || cur.ar !== base.ar || cur.req !== base.req); if (changed) draftCount++;
+      const locked = !!why; const on = locked ? true : cur.req;
+      return { en: cur.en, ar: cur.ar, locked, free: !locked, why: why || '', changed,
+        reqAria: on ? 'true' : 'false', reqLabel: on ? 'Required' : 'Optional',
+        swStyle: sw + (on ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;'),
+        reqOpts: [[true, 'Required'], [false, 'Optional']].map(([v, label]) => ({ label, sel: on === v ? 'true' : 'false', pick: () => setD(id, { req: v }),
+          style: 'min-height: 34px; padding: 0 14px; border-radius: 999px; border: none; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;' + (on === v ? (v ? ' background: #02155A; color: #FDF5E8;' : ' background: #EFD3B0; color: #02155A;') : ' background: transparent; color: #4A5068;') })), setEn: (e) => setD(id, { en: e.target.value }), setAr: (e) => setD(id, { ar: e.target.value }),
+        rowStyle: 'display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px; border-radius: 10px;' + (changed ? ' background: #FBEBD3; border: 1px solid #F0D3A6;' : ' border-top: 1px solid #F1EADF;') }; }) }));
+    const H0 = { egypt: [['Made “Date of arrival in Egypt from Gaza” required', 'Rana A.', '12 Nov 2026', 'v7'], ['Changed Arabic label for Monthly income', 'Rana A.', '03 Nov 2026', 'v6']], gaza: [['Updated wakalah wording', 'HQ admin', '10 Nov 2026', 'v9']], wb: [['First published', 'HQ admin', '01 Sep 2026', 'v4']] };
+    const hist = (st.hist[loc] || []).concat(H0[loc]);
+    const next = (v) => 'v' + (parseInt(v.slice(1), 10) + (st.hist[loc] || []).length + 1);
+    const emb = !!this.props.embed;
+    return {
+      standalone: !emb, rootStyle: "font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap;" + (emb ? '' : ' min-height: 100vh'),
+      mainStyle: 'flex: 999 1 560px; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px;' + (emb ? ' padding: 0;' : ' padding: 32px 40px 56px;'),
+      tabsStyle: emb ? 'display: none' : 'display: flex; flex-wrap: wrap; gap: 8px',
+      locs: Object.keys(LOCS).map((k) => ({ label: LOCS[k].label, sel: k === loc ? 'true' : 'false', pick: () => this.setState({ loc: k }),
+        style: 'min-height: 44px; padding: 0 18px; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer;' + (k === loc ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;') })),
+      loc: { ...LOCS[loc], version: (st.hist[loc] || []).length ? (st.hist[loc][0][3]) : LOCS[loc].version },
+      sections, draftCount,
+      pubStyle: 'min-height: 48px; border-radius: 8px; border: none; font: inherit; font-weight: 700;' + (draftCount ? ' background: #EFD3B0; color: #02155A; cursor: pointer;' : ' background: rgba(253,245,232,0.15); color: #E6DCCB; pointer-events: none;'),
+      publish: () => { if (!draftCount) return; const merged = { ...p }; Object.keys(d).forEach((k) => { merged[k] = { ...(merged[k] || {}), ...d[k] }; });
+        const v = next(LOCS[loc].version);
+        this.setState({ pub: { ...st.pub, [loc]: merged }, draft: { ...st.draft, [loc]: {} }, hist: { ...st.hist, [loc]: [[draftCount + ' change(s) published', 'You', 'Today', v]].concat(st.hist[loc] || []) } }); },
+      discard: () => this.setState({ draft: { ...st.draft, [loc]: {} } }),
+      history: hist.map(([what, who, when, ver]) => ({ what, who, when, ver }))
+    };
+  }
+}
+</script>
+</body>
+</html>

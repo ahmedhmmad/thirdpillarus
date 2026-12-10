@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Possible same home</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="beneficiaries" hint-size="248px,1000px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Palestine – Gaza · staff review</span>
+      <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Possible same home</h1>
+      <span style="color: #4A5068; max-width: 780px">The system compares the addresses families gave at intake. Check each possible match, by phone or a visit if needed, then link them as one home or mark them as different.</span>
+    </header>
+
+    <section role="note" style="background: #F3F5FB; border: 1px solid #D5DCF0; border-radius: 12px; padding: 14px 18px; font-size: 14px; color: #02155A; font-weight: 600">Only staff in this country see this list. Families never see or search other families, and linking a home doesn’t share any family’s details with another.</section>
+
+    <section aria-label="Summary" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px">
+      <sc-for list="{{kpis}}" as="k" hint-placeholder-count="3">
+        <div style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 13px; font-weight: 600; color: #4A5068">{{k.label}}</span>
+          <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 28px; color: #02155A">{{k.value}}</span>
+        </div>
+      </sc-for>
+    </section>
+
+    <sc-for list="{{matches}}" as="m" hint-placeholder-count="3">
+      <section style="{{m.cardStyle}}">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center">
+          <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 700; font-size: 18px; color: #02155A">{{m.title}}</span>
+          <span style="{{m.scoreStyle}}">{{m.score}} match</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 12px">
+          <sc-for list="{{m.fams}}" as="f" hint-placeholder-count="2">
+            <div style="flex: 1 1 260px; border: 1px solid #EEE5D6; background: #FBF7F0; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 4px">
+              <span style="font-weight: 700; color: #02155A">{{f.name}} <span style="font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #5A6070; font-weight: 400">{{f.ref}}</span></span>
+              <span style="font-size: 14px">{{f.addr}}</span>
+              <span style="font-size: 13px; color: #4A5068">{{f.meta}}</span>
+            </div>
+          </sc-for>
+        </div>
+        <ul style="margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #1A1F36">
+          <sc-for list="{{m.reasons}}" as="r" hint-placeholder-count="3"><li>{{r}}</li></sc-for>
+        </ul>
+        <sc-if value="{{m.open}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-wrap: wrap; gap: 8px">
+            <button onClick="{{m.link}}" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700">Same home: link</button>
+            <button onClick="{{m.visit}}" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #02155A; background: #FFFFFF; font: inherit; font-weight: 700; color: #02155A">Needs a visit</button>
+            <button onClick="{{m.diff}}" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 600; color: #1A1F36">Not the same home</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{m.done}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px">
+            <span style="{{m.resultStyle}}">{{m.result}}</span>
+            <button onClick="{{m.undo}}" style="min-height: 44px; padding: 0 12px; border: none; background: transparent; font: inherit; font-weight: 600; color: #02155A">Undo</button>
+          </div>
+        </sc-if>
+      </section>
+    </sc-for>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { dec: {} }; }
+  renderVals() {
+    const dec = this.state.dec;
+    const M = [
+      { id: 'a', score: 'High', title: 'Same shelter and classroom',
+        fams: [{ name: 'Fatima A.', ref: 'TP-GZ-00418', addr: 'UNRWA school, Deir al-Balah · Classroom 4', meta: '6 people · intake 14 Feb 2026 · said 1 other family, not related' },
+               { name: 'Nour S.', ref: 'TP-GZ-00611', addr: 'UNRWA school, Deir al-Balah · Classroom 4', meta: '5 people · intake 24 Oct 2026 · said 1 other family, not related' }],
+        reasons: ['Same shelter name and unit', 'Same building number', 'Both said one unrelated family shares the space'] },
+      { id: 'b', score: 'High', title: 'Same building and flat',
+        fams: [{ name: 'Samira H.', ref: 'TP-GZ-00502', addr: 'Al-Amal building, Gaza City · Floor 3, flat 7', meta: '3 people · intake 02 Mar 2026 · said 1 other family, related' },
+               { name: 'Huda K.', ref: 'TP-GZ-00590', addr: 'Al Amal bldg, Gaza City · 3rd floor, apt 7', meta: '4 people · intake 18 Sep 2026 · said 1 other family, related' }],
+        reasons: ['Building name, floor and apartment number match after spelling differences', 'Both said one related family shares the home'] },
+      { id: 'c', score: 'Medium', title: 'Same camp, similar tent number',
+        fams: [{ name: 'Ibrahim Q.', ref: 'TP-GZ-00233', addr: 'Mawasi camp, Khan Younis · Tent B-12', meta: '5 people · intake 11 Jan 2026 · said no other families' },
+               { name: 'Reem A.', ref: 'TP-GZ-00290', addr: 'Mawasi camp, Khan Younis · Tent B-21', meta: '4 people · intake 06 Feb 2026 · said no other families' }],
+        reasons: ['Same camp', 'Tent numbers differ only by digit order (possible typing mistake)', 'Same area and governorate'] }
+    ];
+    const chip = 'padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap;';
+    const R = { link: ['Linked as one home · home record created', ' background: #02155A; color: #FDF5E8;'], visit: ['Visit requested · assigned to the case worker', ' background: #FBEBD3; color: #6E4209;'], diff: ['Marked as different homes · won’t be suggested again', ' background: #ECECEC; color: #474B57;'] };
+    const set = (id, v) => this.setState({ dec: { ...dec, [id]: v } });
+    const open = M.filter((m) => !dec[m.id] || dec[m.id] === 'visit').length;
+    return {
+      kpis: [{ label: 'Waiting for review', value: String(open) }, { label: 'Linked this month', value: String(12 + Object.values(dec).filter((v) => v === 'link').length) }, { label: 'Families who say they share a home', value: '87' }],
+      matches: M.map((m) => { const d = dec[m.id]; return { ...m,
+        scoreStyle: chip + (m.score === 'High' ? ' background: #02155A; color: #FDF5E8;' : ' background: #FBEBD3; color: #6E4209;'),
+        cardStyle: 'background: #FFFFFF; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px;' + (d ? ' border: 1px solid #E6DED0;' : ' border: 2px solid #02155A;'),
+        open: !d, done: !!d, result: d ? R[d][0] : '', resultStyle: d ? chip + R[d][1] : '',
+        link: () => set(m.id, 'link'), visit: () => set(m.id, 'visit'), diff: () => set(m.id, 'diff'), undo: () => set(m.id, undefined) }; })
+    };
+  }
+}
+</script>
+</body>
+</html>

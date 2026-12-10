@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distribution scanner</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; overflow: hidden; box-sizing: border-box; background: #F7F3EC; font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; display: flex; flex-direction: column">
+  <header style="background: #02155A; color: #FDF5E8; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #EFD3B0">Scanning for</span>
+        <span style="font-weight: 700; font-size: 17px">Winter food parcels – Deir al-Balah</span>
+      </div>
+      <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 22px; white-space: nowrap">{{count}}<span style="font-size: 14px; font-weight: 600; color: #E6DCCB"> / {{total}}</span></span>
+    </div>
+    <div style="height: 6px; border-radius: 999px; background: rgba(253,245,232,0.2)"><div style="height: 6px; border-radius: 999px; background: #EFD3B0; width: {{pct}}"></div></div>
+  </header>
+
+  <sc-if value="{{isScan}}" hint-placeholder-val="{{ true }}">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 20px">
+      <div style="height: 330px; border-radius: 16px; background: #0B1027; display: flex; align-items: center; justify-content: center; position: relative">
+        <div style="width: 210px; height: 210px; border: 3px solid #EFD3B0; border-radius: 18px; display: flex; align-items: center; justify-content: center">
+          <img src="./assets/e4eeef8bd7da95435b0aada4061bb0b1.png" alt="Beneficiary QR code in view" style="width: 164px; height: 164px; display: block; border-radius: 6px; opacity: 0.9">
+        </div>
+        <span style="position: absolute; bottom: 14px; color: #FDF5E8; font-size: 14px">Point the camera at the beneficiary’s QR code</span>
+      </div>
+      <span style="font-size: 13px; font-weight: 600; color: #4A5068">Prototype: try a scan result</span>
+      <button onClick="{{doScan}}" style="min-height: 52px; border-radius: 10px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; font-size: 16px">On the list</button>
+      <button onClick="{{doNotListed}}" style="min-height: 48px; border-radius: 10px; border: 1px solid #02155A; background: #FFFFFF; color: #02155A; font: inherit; font-weight: 600">Not on this distribution’s list</button>
+      <button onClick="{{doDup}}" style="min-height: 48px; border-radius: 10px; border: 1px solid #02155A; background: #FFFFFF; color: #02155A; font: inherit; font-weight: 600">Already collected</button>
+      <a href="LogAssistance.dc.html" style="min-height: 44px; display: flex; align-items: center; justify-content: center; color: #02155A; font-weight: 600">No phone or lost ID? Search manually</a>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isMatch}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 20px">
+      <div style="background: #FFFFFF; border: 2px solid #02155A; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; gap: 12px; align-items: center">
+          <img src="./assets/ef97eb425f1d3db4e020e368b49f5346.jpg" alt="Portrait photo of Fatima Abu Hasan from the family record" style="width: 72px; height: 72px; border-radius: 12px; object-fit: cover; flex: none; display: block">
+          <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700; font-size: 18px; color: #02155A">Fatima Abu Hasan</span><span style="font-size: 14px; color: #4A5068">TP-GZ-00418 · household of 5</span></div>
+        </div>
+        <span style="font-size: 13px; color: #4A5068">Check this photo from the record matches the person in front of you</span>
+        <div style="display: flex; flex-direction: column; gap: 8px; font-size: 15px">
+          <span style="display: flex; gap: 8px; align-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#02155A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg>On this distribution’s list</span>
+          <span style="display: flex; gap: 8px; align-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#02155A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg>Digital ID is active</span>
+          <span style="display: flex; gap: 8px; align-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#02155A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg>Has not collected from this distribution</span>
+          <span style="display: flex; gap: 8px; align-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#02155A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg>Zakat eligible (zakat-funded distribution)</span>
+        </div>
+        <div role="note" style="padding: 12px; border-radius: 10px; background: #FBEBD3; border: 1px solid #F0D3A6; color: #4D3008; font-size: 14px; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700">Zakat: hand it to Fatima (head of family)</span><span>Yasser (son, 17) is not zakat-eligible in his own right. Don’t give this zakat to him directly.</span></div>
+        <div style="padding: 12px; border-radius: 10px; background: #FBF7F0; font-size: 15px; display: flex; justify-content: space-between; gap: 8px"><span>Give: 1 food parcel</span><span style="font-weight: 700">$45.00</span></div>
+      </div>
+      <button onClick="{{confirm}}" style="min-height: 52px; border-radius: 10px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; font-size: 16px">Confirm handed over &amp; log</button>
+      <button onClick="{{reset}}" style="min-height: 48px; border-radius: 10px; border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36; font: inherit; font-weight: 600">Cancel – wrong person</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isNotListed}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 20px">
+      <div role="alert" style="background: #FBE3DE; border: 1px solid #F0C2B8; border-radius: 14px; padding: 16px; display: flex; gap: 12px; align-items: flex-start">
+        <div style="flex: none; padding-top: 2px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7A2414" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg></div>
+        <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 700; font-size: 17px; color: #7A2414">Beneficiary is not included in this distribution</span><span style="font-size: 14px; color: #5C1A0D">Nothing has been logged. Choose what to do.</span></div>
+      </div>
+      <div style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; gap: 12px; align-items: center">
+          <span role="img" aria-label="Portrait photo from the family record" style="width: 72px; height: 72px; border-radius: 12px; overflow: hidden; flex: none; display: inline-flex; background: #EFD3B0"><svg aria-hidden="true" width="72" height="72" viewBox="0 0 40 40"><circle cx="20" cy="15" r="7.5" fill="#02155A" fill-opacity="0.45"></circle><path d="M5 40c1.5-9.5 8-14 15-14s13.5 4.5 15 14z" fill="#02155A" fill-opacity="0.45"></path></svg></span>
+          <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700; font-size: 18px; color: #02155A">Rania Khoury</span><span style="font-size: 14px; color: #4A5068">TP-GZ-00587 · household of 4</span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; font-size: 14px">
+          <span style="display: flex; gap: 8px; align-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#02155A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg>Digital ID active · Widow Support, Gaza</span>
+          <span style="display: flex; gap: 8px; align-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#02155A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg>Zakat eligible</span>
+          <span style="display: flex; gap: 8px; align-items: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7A2414" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg>Lives in Khan Younis (list is Deir al-Balah)</span>
+        </div>
+      </div>
+      <button onClick="{{goOverride}}" style="min-height: 52px; border-radius: 10px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; font-size: 16px">Override: add to distribution</button>
+      <button onClick="{{goDeny}}" style="min-height: 52px; border-radius: 10px; border: 1px solid #7A2414; background: #FFFFFF; color: #7A2414; font: inherit; font-weight: 700; font-size: 16px">Deny aid</button>
+      <button onClick="{{reset}}" style="min-height: 44px; border: none; background: transparent; color: #02155A; font: inherit; font-weight: 600">Back to scanner</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isOverride}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 20px">
+      <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 22px; color: #02155A">Add Rania to this distribution</span>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Reason for override
+        <select value="{{reason}}" onChange="{{setReason}}" style="height: 48px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; width: 100%; box-sizing: border-box"><sc-for list="{{overrideReasons}}" as="r" hint-placeholder-count="5"><option value="{{r}}">{{r}}</option></sc-for></select>
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Note
+        <textarea rows="3" placeholder="e.g. Recently displaced from Khan Younis, verified by phone with case worker" style="padding: 10px 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; resize: none"></textarea>
+      </label>
+      <label style="display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; font-weight: 600"><input type="checkbox" checked="{{markReceived}}" onChange="{{toggleReceived}}" style="width: 22px; height: 22px; accent-color: #02155A">Mark aid received now (1 food parcel, $45.00)</label>
+      <span style="font-size: 13px; color: #4A5068">Logged as an override under your name. The country lead is notified.</span>
+      <button onClick="{{confirmOverride}}" style="min-height: 52px; border-radius: 10px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; font-size: 16px; margin-top: auto">Add to distribution &amp; log</button>
+      <button onClick="{{backNL}}" style="min-height: 44px; border: none; background: transparent; color: #02155A; font: inherit; font-weight: 600">Back</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isDeny}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 20px">
+      <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 22px; color: #7A2414">Deny aid to Rania</span>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Reason for denial
+        <select value="{{denyReason}}" onChange="{{setDenyReason}}" style="height: 48px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; width: 100%; box-sizing: border-box"><sc-for list="{{denyReasons}}" as="r" hint-placeholder-count="6"><option value="{{r}}">{{r}}</option></sc-for></select>
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Note
+        <textarea rows="3" placeholder="What was said, where to refer them" style="padding: 10px 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; resize: none"></textarea>
+      </label>
+      <span style="font-size: 13px; color: #4A5068">The denial and reason are saved to Rania’s record and this distribution’s scan log.</span>
+      <button onClick="{{confirmDeny}}" style="min-height: 52px; border-radius: 10px; border: none; background: #7A2414; color: #FFFFFF; font: inherit; font-weight: 700; font-size: 16px; margin-top: auto">Deny &amp; log</button>
+      <button onClick="{{backNL}}" style="min-height: 44px; border: none; background: transparent; color: #02155A; font: inherit; font-weight: 600">Back</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 28px 20px; align-items: center; text-align: center">
+      <div aria-hidden="true" style="width: 96px; height: 96px; border-radius: 999px; background: #02155A; display: flex; align-items: center; justify-content: center"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#EFD3B0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg></div>
+      <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 26px; color: #02155A">{{doneTitle}}</span>
+      <span style="font-size: 16px; color: #4A5068">{{doneText}}</span>
+      <span style="font-size: 14px; color: #4A5068">Saved to the assistance history. Works offline and syncs when back online.</span>
+      <button onClick="{{reset}}" style="align-self: stretch; margin-top: auto; min-height: 52px; border-radius: 10px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; font-size: 16px">Scan next</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isDenied}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 28px 20px; align-items: center; text-align: center">
+      <div aria-hidden="true" style="width: 96px; height: 96px; border-radius: 999px; background: #FBE3DE; display: flex; align-items: center; justify-content: center"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#7A2414" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg></div>
+      <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 26px; color: #7A2414">Aid denied &amp; logged</span>
+      <span style="font-size: 16px; color: #4A5068">Rania Khoury (TP-GZ-00587) · Reason: {{denyReason}} · 11:44 · Amina R.</span>
+      <button onClick="{{reset}}" style="align-self: stretch; margin-top: auto; min-height: 52px; border-radius: 10px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; font-size: 16px">Scan next</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isDup}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 28px 20px; align-items: center; text-align: center">
+      <div aria-hidden="true" style="width: 96px; height: 96px; border-radius: 999px; background: #FBE3DE; display: flex; align-items: center; justify-content: center"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#7A2414" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg></div>
+      <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 26px; color: #7A2414">Already collected</span>
+      <span style="font-size: 16px; color: #4A5068">Reem Awad (TP-GZ-00290) collected from this distribution at 11:36, scanned by Khaled M. Nothing was logged.</span>
+      <button style="align-self: stretch; min-height: 48px; border-radius: 10px; border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36; font: inherit; font-weight: 600">Override (needs country lead)</button>
+      <button onClick="{{reset}}" style="align-self: stretch; margin-top: auto; min-height: 52px; border-radius: 10px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; font-size: 16px">Scan next</button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { step: 'scan', count: 64, total: 180, reason: 'Eligible but missed when the list was built', denyReason: 'Lives outside the distribution area', markReceived: true, doneTitle: '', doneText: '' };
+  }
+  renderVals() {
+    const st = this.state;
+    const s = st.step;
+    return {
+      isScan: s === 'scan', isMatch: s === 'match', isDone: s === 'done', isDup: s === 'dup',
+      isNotListed: s === 'notlisted', isOverride: s === 'override', isDeny: s === 'deny', isDenied: s === 'denied',
+      count: st.count, total: st.total,
+      pct: Math.round((st.count / st.total) * 100) + '%',
+      reason: st.reason, denyReason: st.denyReason, markReceived: st.markReceived,
+      doneTitle: st.doneTitle, doneText: st.doneText,
+      overrideReasons: ['Eligible but missed when the list was built', 'Newly displaced, verified on site', 'Emergency need', 'Supervisor instruction', 'Other (see note)'],
+      denyReasons: ['Lives outside the distribution area', 'Not enrolled in this program', 'Not zakat-eligible (zakat-funded)', 'ID photo does not match the person', 'Already received similar aid this month', 'Other (see note)'],
+      setReason: (e) => this.setState({ reason: e.target.value }),
+      setDenyReason: (e) => this.setState({ denyReason: e.target.value }),
+      toggleReceived: () => this.setState({ markReceived: !st.markReceived }),
+      doScan: () => this.setState({ step: 'match' }),
+      doDup: () => this.setState({ step: 'dup' }),
+      doNotListed: () => this.setState({ step: 'notlisted' }),
+      goOverride: () => this.setState({ step: 'override' }),
+      goDeny: () => this.setState({ step: 'deny' }),
+      backNL: () => this.setState({ step: 'notlisted' }),
+      confirm: () => this.setState({ step: 'done', count: st.count + 1, doneTitle: 'Assistance logged', doneText: 'Fatima Abu Hasan · 1 food parcel ($45.00) · 11:42 · Amina R.' }),
+      confirmOverride: () => this.setState({
+        step: 'done', total: st.total + 1, count: st.markReceived ? st.count + 1 : st.count,
+        doneTitle: st.markReceived ? 'Added & aid received' : 'Added to distribution',
+        doneText: 'Rania Khoury (TP-GZ-00587) · override: ' + st.reason + (st.markReceived ? ' · 1 food parcel ($45.00) logged' : ' · not yet collected') + ' · Amina R.'
+      }),
+      confirmDeny: () => this.setState({ step: 'denied' }),
+      reset: () => this.setState({ step: 'scan' })
+    };
+  }
+}
+</script>
+</body>
+</html>

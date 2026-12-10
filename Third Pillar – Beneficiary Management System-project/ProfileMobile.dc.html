@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Mobile profile after QR scan</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;family=Noto+Naskh+Arabic:wght@400;600&amp;display=swap">
+<style>body{margin:0;background:#E9E4DA}</style>
+</helmet>
+<div style="width: 390px; height: 844px; overflow-y: auto; box-sizing: border-box; background: #F7F3EC; font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; display: flex; flex-direction: column">
+  <header style="flex: none; background: #02155A; color: #FDF5E8; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center">
+    <span style="display: flex; align-items: center; gap: 10px"><a href="DistributionsList.dc.html" aria-label="Back" style="color: #FDF5E8; font-size: 22px; text-decoration: none; font-weight: 700">‹</a><span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 18px">Third Pillar</span></span>
+    <span style="font-size: 13px; color: #E6DCCB">Amina R. · Gaza</span>
+  </header>
+  <div style="flex: none; padding: 8px 16px; background: #E3E8F7; color: #02155A; font-size: 13px; font-weight: 700">Opened by scanning QR code · today 11:41</div>
+
+  <div style="flex: none; display: flex; gap: 6px; padding: 8px 14px; background: #FFFFFF; border-bottom: 1px dashed #D9CFBD; font-size: 12px; align-items: center"><span style="font-weight: 700; color: #5A6070">Mockup:</span><sc-for list="{{scen}}" as="o" hint-placeholder-count="2"><button aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+  <main style="padding: 14px 14px 28px; display: flex; flex-direction: column; gap: 14px">
+    <sc-if value="{{notAgent}}" hint-placeholder-val="{{ true }}">
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 14px; padding: 14px; display: flex; gap: 14px; align-items: center">
+      <img src="./assets/ef97eb425f1d3db4e020e368b49f5346.jpg" alt="Portrait photo of Fatima Abu Hasan" style="width: 84px; height: 100px; border-radius: 10px; object-fit: cover; object-position: center top; display: block; flex: none; background: #EFD3B0">
+      <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+        <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 21px; color: #02155A; line-height: 1.1">Fatima Abu Hasan</span>
+        <span dir="rtl" lang="ar" style="font-family: 'Noto Naskh Arabic', Arial, serif; font-size: 16px; color: #2B3150; text-align: left">فاطمة أبو حسن</span>
+        <span style="font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: #4A5068">TP-GZ-00418 · Head of family</span>
+        <span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 800; border: 1.5px solid #1F6E4A; background: #E6F2EC; color: #1F5A3D"><span style="font-size: 9px; letter-spacing: 0.06em; opacity: 0.85">ZAKAT ·</span>✓ Eligible</span>
+      </div>
+    </section>
+    </sc-if>
+    <sc-if value="{{notAgent}}" hint-placeholder-val="{{ true }}">
+    <div role="note" style="padding: 10px 12px; border-radius: 10px; background: #FBEBD3; border: 1px solid #F0D3A6; color: #4D3008; font-size: 14px; font-weight: 600">Check the photo matches the person in front of you before marking aid.</div>
+    </sc-if>
+
+    <sc-if value="{{isFood}}" hint-placeholder-val="{{ true }}">
+    <section style="background: #FFFFFF; border: 2px solid #02155A; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+      <span style="display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Today’s distribution · Live now</span>
+        <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 19px; color: #02155A">Winter food parcels – Deir al-Balah</span>
+        <span style="font-size: 14px; color: #4A5068">Widow Support · 09:00–15:00 · Community centre, Block 4</span>
+      </span>
+      <sc-if value="{{waiting}}" hint-placeholder-val="{{ true }}">
+        <button onClick="{{markFood}}" style="min-height: 60px; border-radius: 12px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-size: 18px; font-weight: 800; cursor: pointer">✓ Food Parcel Received</button>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+          <button onClick="{{startDeny}}" style="min-height: 50px; border-radius: 12px; border: 1px solid #7A2414; background: #FFFFFF; color: #7A2414; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer">Aid Denied</button>
+          <button onClick="{{markAbsent}}" style="min-height: 50px; border-radius: 12px; border: 1px solid #D9CFBD; background: #FFFFFF; color: #2B3150; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer">Not Present</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{denying}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: #FBE3DE">
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700; color: #7A2414">Reason <select value="{{denyReason}}" onChange="{{setDenyReason}}" style="height: 48px; padding: 0 10px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; background: #FFFFFF"><option value="">Choose…</option><option>Photo / ID does not match</option><option>Already collected today</option><option>Not on this distribution</option><option>Other</option></select></label>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px"><button onClick="{{confirmDeny}}" style="{{denyBtn}}">Confirm denial</button><button onClick="{{cancelDeny}}" style="min-height: 48px; border-radius: 10px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 700">Cancel</button></div>
+        </div>
+      </sc-if>
+      <sc-if value="{{done}}" hint-placeholder-val="{{ false }}">
+        <div role="status" style="{{doneStyle}}">
+          <span style="font-size: 20px; font-weight: 800">{{doneTitle}}</span>
+          <span style="font-size: 14px">{{doneSub}}</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px">
+          <button onClick="{{scanNext}}" style="min-height: 52px; border-radius: 12px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer">Scan next family</button>
+          <button onClick="{{undo}}" style="min-height: 52px; border-radius: 12px; border: 1px solid #D9CFBD; background: #FFFFFF; color: #02155A; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer">Undo</button>
+        </div>
+      </sc-if>
+    </section>
+    </sc-if>
+    <sc-if value="{{isOrph}}" hint-placeholder-val="{{ false }}">
+    <section style="background: #FFFFFF; border: 2px solid #02155A; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+      <span style="display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Today’s distribution · Live now</span>
+        <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 19px; color: #02155A">Orphan stipends – Deir al-Balah</span>
+        <span style="font-size: 14px; color: #4A5068">Orphan Sponsorship · aid given to each child · 10:00–13:00</span>
+      </span>
+      <div role="note" style="padding: 10px 12px; border-radius: 10px; background: #FBF3E6; border: 2px solid #C98A2E; color: #4D3008; font-size: 13px; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-weight: 800">Fatima collects as wakil for her children</span>
+        <span>Fatima is zakat-eligible for her own aid, but Omar and Maryam are <strong>Sayyid through their father</strong>, so their stipends are paid from <strong>Sadaqah</strong>, not Zakat.</span>
+      </div>
+      <sc-for list="{{kids}}" as="k" hint-placeholder-count="2">
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: #FBF7F0; border: 1px solid #EEE5D6">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
+            <span style="display: flex; align-items: center; gap: 10px; min-width: 0"><span role="img" aria-label="Portrait photo of {{k.name}}" style="width: 60px; height: 72px; border-radius: 10px; overflow: hidden; flex: none; display: block; background: {{k.bg}}"><svg viewBox="0 0 60 72" width="60" height="72" aria-hidden="true"><circle cx="30" cy="27" r="13" fill="{{k.skin}}"></circle><path d="{{k.hair}}" fill="{{k.hairC}}"></path><path d="M8 72 C10 52 20 46 30 46 C40 46 50 52 52 72 Z" fill="{{k.shirt}}"></path></svg></span><span style="display: flex; flex-direction: column"><span style="font-weight: 800; color: #02155A">{{k.name}}</span><span style="font-size: 13px; color: #4A5068">{{k.meta}}</span></span></span>
+            <span style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px"><span style="display: inline-flex; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 800; border: 1.5px solid #7A2414; background: #FBE3DE; color: #7A2414; white-space: nowrap">ZAKAT ✕ Sayyid</span><span style="display: inline-flex; align-items: center; justify-content: center; text-align: center; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; line-height: 1.2; white-space: nowrap; background: #F6E6CF; color: #5C3D12">Paid from Sadaqah</span></span>
+          </div>
+          <sc-if value="{{k.open}}" hint-placeholder-val="{{ true }}"><button onClick="{{k.mark}}" style="min-height: 50px; border-radius: 10px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer">✓ Cash Assistance Received</button></sc-if>
+          <sc-if value="{{k.done}}" hint-placeholder-val="{{ false }}"><div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #E6F2EC; border: 2px solid #1F6E4A; color: #1F5A3D"><span style="font-weight: 800">✓ Received · ILS 177.50 Sadaqah · 11:42</span><button onClick="{{k.undo}}" style="min-height: 36px; padding: 0 10px; border: none; background: transparent; font: inherit; font-weight: 700; color: #02155A">Undo</button></div></sc-if>
+        </div>
+      </sc-for>
+      <sc-if value="{{anyLeft}}" hint-placeholder-val="{{ true }}"><button onClick="{{markAll}}" style="min-height: 52px; border-radius: 12px; border: 1px solid #02155A; background: #FFFFFF; color: #02155A; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer">Mark all children received</button></sc-if>
+      <span style="font-size: 12px; color: #4A5068">Recorded for each child as the beneficiary, received by Fatima (guardian, wakil). Signature on the printed sheet: one line per child.</span>
+    </section>
+    </sc-if>
+
+    <sc-if value="{{isAgent}}" hint-placeholder-val="{{ false }}">
+    <section style="background: #FFFFFF; border: 2px solid #02155A; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+      <span style="display: flex; flex-direction: column; gap: 2px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Today’s distribution · Live now</span>
+        <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 19px; color: #02155A">Widow cash assistance – Deir al-Balah</span>
+        <span style="font-size: 14px; color: #4A5068">General Cash Assistance – Widows · aid is for <strong>Huda Barghouti</strong> · ILS 370</span>
+      </span>
+      <span style="font-size: 14px; font-weight: 700; color: #2B3150">Who is collecting? Check the photo.</span>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+        <sc-for list="{{collectors}}" as="o" hint-placeholder-count="2"><button aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="{{o.style}}"><span role="img" aria-label="Portrait photo of {{o.name}}" style="width: 64px; height: 76px; border-radius: 10px; overflow: hidden; display: block; background: {{o.bg}}"><svg viewBox="0 0 60 72" width="64" height="76" aria-hidden="true"><circle cx="30" cy="27" r="13" fill="{{o.skin}}"></circle><path d="{{o.hair}}" fill="{{o.hairC}}"></path><path d="M8 72 C10 52 20 46 30 46 C40 46 50 52 52 72 Z" fill="{{o.shirt}}"></path></svg></span><span style="font-weight: 800; color: #02155A">{{o.name}}</span><span style="font-size: 12px; color: #4A5068">{{o.role}}</span></button></sc-for>
+      </div>
+      <sc-if value="{{agentNote}}" hint-placeholder-val="{{ false }}"><div role="note" style="padding: 10px 12px; border-radius: 10px; background: #FBF3E6; border: 2px solid #C98A2E; color: #4D3008; font-size: 13px"><strong>Sami is collecting on behalf of Huda</strong> as her agent (wakil). The aid still belongs to Huda and is recorded for her.</div></sc-if>
+      <sc-if value="{{agentOpen}}" hint-placeholder-val="{{ true }}"><button onClick="{{agentMark}}" style="{{agentBtn}}">✓ Cash Assistance Received</button></sc-if>
+      <sc-if value="{{agentDone}}" hint-placeholder-val="{{ false }}"><div role="status" style="display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 12px; background: #E6F2EC; border: 2px solid #1F6E4A; color: #1F5A3D"><span style="font-size: 18px; font-weight: 800">✓ Cash received · ILS 370</span><span style="font-size: 14px">{{agentDoneText}}</span><div style="display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin-top: 6px; padding: 10px 12px; border-radius: 8px; background: #FFFFFF; color: #1A1F36; font-size: 13px"><span style="grid-column: 1 / -1; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #5A6070">Saved to Huda’s assistance history</span><span style="color: #5A6070">Date</span><strong>30 Nov 2026, 11:42</strong><span style="color: #5A6070">For (beneficiary)</span><strong>Huda Barghouti</strong><span style="color: #5A6070">Amount</span><strong>ILS 370 · Zakat</strong><span style="color: #5A6070">Program</span><strong>General Cash Assistance – Widows</strong><span style="color: #5A6070">Collected by</span><strong>{{agentCollector}}</strong></div><button onClick="{{agentUndo}}" style="align-self: flex-start; min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 700; color: #02155A">Undo</button></div></sc-if>
+    </section>
+    </sc-if>
+    <sc-if value="{{notAgent}}" hint-placeholder-val="{{ true }}">
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+      <span style="font-weight: 800; color: #02155A">Family · 6 people</span>
+      <sc-for list="{{members}}" as="m" hint-placeholder-count="4"><div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #F1EADF; font-size: 14px"><span>{{m.name}} <span style="color: #5A6070">· {{m.role}}</span></span><span style="{{m.zStyle}}">{{m.z}}</span></div></sc-for>
+    </section>
+    </sc-if>
+
+    <section style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+      <a href="tel:+970594127788" style="min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: #FFFFFF; border: 1px solid #D9CFBD; color: #02155A; font-weight: 700; text-decoration: none">Call</a>
+      <a href="Profile.dc.html" style="min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: #FFFFFF; border: 1px solid #D9CFBD; color: #02155A; font-weight: 700; text-decoration: none">Full profile</a>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { s: 'waiting', denyReason: '', scen: 'food', kr: {} }; }
+  renderVals() {
+    const st = this.state;
+    const ok = (bg, bd, c) => 'display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 12px; background: ' + bg + '; border: 2px solid ' + bd + '; color: ' + c + ';';
+    const D = { food: ['✓ Food parcel received', 'Marked by Amina R. at 11:42. Saved to Fatima’s record.', ok('#E6F2EC', '#1F6E4A', '#1F5A3D')], absent: ['Not present', 'Marked at 11:42. She can still collect until 05 Dec.', ok('#F4F1EA', '#B9B0A0', '#2B3150')], denied: ['Aid denied', 'Reason: ' + st.denyReason + ' · marked by Amina R. at 11:42.', ok('#FBE3DE', '#7A2414', '#7A2414')] };
+    const z = (okk) => 'display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 800; white-space: nowrap;' + (okk ? ' border: 1.5px solid #1F6E4A; background: #E6F2EC; color: #1F5A3D;' : ' border: 1.5px solid #7A2414; background: #FBE3DE; color: #7A2414;');
+    const pill = 'min-height: 30px; padding: 0 10px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;';
+    const KR = st.kr || {};
+    return {
+      scen: [['food', 'Food parcels (Fatima)'], ['orph', 'Orphan stipends (children)'], ['agent', 'Husband collects for wife']].map(([v, label]) => ({ label, pressed: st.scen === v ? 'true' : 'false', pick: () => this.setState({ scen: v }), style: pill + (st.scen === v ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;') })),
+      isFood: st.scen === 'food', isOrph: st.scen === 'orph', isAgent: st.scen === 'agent', notAgent: st.scen !== 'agent',
+      collectors: [['huda', 'Huda Barghouti', 'Head · the aid is for her', '#F3E1D3', '#D9A47A', 'M14 34 C12 12 48 12 46 34 C44 22 16 22 14 34 Z', '#3B2418', '#7A5230'], ['sami', 'Sami Barghouti', 'Husband', '#DCE3F2', '#C68B5E', 'M17 26 C17 14 43 14 43 26 C41 19 19 19 17 26 Z', '#2B1D14', '#3D5A80']].map(([k, name, role, bg, skin, hair, hairC, shirt]) => ({ name, role, bg, skin, hair, hairC, shirt, pressed: st.coll === k ? 'true' : 'false', pick: () => this.setState({ coll: k }), style: 'display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; border-radius: 12px; font: inherit; cursor: pointer; background: #FFFFFF;' + (st.coll === k ? ' border: 3px solid #02155A;' : ' border: 1px solid #D9CFBD;') })),
+      agentNote: st.coll === 'sami' && !st.agentDone, agentOpen: !st.agentDone, agentDone: !!st.agentDone,
+      agentBtn: 'min-height: 58px; border-radius: 12px; border: none; font: inherit; font-size: 18px; font-weight: 800;' + (st.coll ? ' background: #02155A; color: #FDF5E8; cursor: pointer;' : ' background: #D9D4CA; color: #4A4F5C; pointer-events: none;'),
+      agentMark: () => st.coll && this.setState({ agentDone: true }), agentUndo: () => this.setState({ agentDone: false }),
+      agentCollector: st.coll === 'sami' ? 'Sami Barghouti (husband) on behalf of Huda' : 'Huda Barghouti (herself)',
+      agentDoneText: st.coll === 'sami' ? 'Received by Sami Barghouti (husband) on behalf of Huda Barghouti · 11:42 · recorded for Huda' : 'Received by Huda Barghouti · 11:42',
+      kids: [['omar', 'Omar Abu Hasan', 'Son, 13 · orphan · ILS 177.50', '#DCE3F2', '#C68B5E', 'M17 26 C17 14 43 14 43 26 C41 19 19 19 17 26 Z', '#2B1D14', '#3D5A80'], ['maryam', 'Maryam Abu Hasan', 'Daughter, 11 · orphan · ILS 177.50', '#F3E1D3', '#D9A47A', 'M14 34 C12 12 48 12 46 34 C44 22 16 22 14 34 Z', '#3B2418', '#B5838D']].map(([k, name, meta, bg, skin, hair, hairC, shirt]) => ({ name, meta, bg, skin, hair, hairC, shirt, open: !KR[k], done: !!KR[k], mark: () => this.setState({ kr: { ...KR, [k]: true } }), undo: () => { const n = { ...KR }; delete n[k]; this.setState({ kr: n }); } })),
+      anyLeft: !(KR.omar && KR.maryam), markAll: () => this.setState({ kr: { omar: true, maryam: true } }),
+      waiting: st.s === 'waiting', denying: st.s === 'denying', done: !!D[st.s],
+      doneTitle: D[st.s] ? D[st.s][0] : '', doneSub: D[st.s] ? D[st.s][1] : '', doneStyle: D[st.s] ? D[st.s][2] : '',
+      markFood: () => this.setState({ s: 'food' }), markAbsent: () => this.setState({ s: 'absent' }),
+      startDeny: () => this.setState({ s: 'denying' }), cancelDeny: () => this.setState({ s: 'waiting', denyReason: '' }),
+      denyReason: st.denyReason, setDenyReason: (e) => this.setState({ denyReason: e.target.value }),
+      denyBtn: 'min-height: 48px; border-radius: 10px; border: none; font: inherit; font-weight: 800;' + (st.denyReason ? ' background: #7A2414; color: #FFFFFF; cursor: pointer;' : ' background: #D9D4CA; color: #4A4F5C; pointer-events: none;'),
+      confirmDeny: () => st.denyReason && this.setState({ s: 'denied' }),
+      undo: () => this.setState({ s: 'waiting', denyReason: '' }), scanNext: () => this.setState({ s: 'waiting', denyReason: '' }),
+      members: [['Fatima Abu Hasan', 'head', true], ['Amira Saleh', 'mother', true], ['Omar', 'son, 13', false], ['Maryam', 'daughter, 11', false], ['Yahya', 'son, 8', false], ['Salma', 'daughter, 5', false]].map(([name, role, ok2]) => ({ name, role, z: ok2 ? 'ZAKAT ✓' : 'ZAKAT ✕', zStyle: z(ok2) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

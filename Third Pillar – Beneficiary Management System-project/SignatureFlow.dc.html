@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Distribution – signature on receipt</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;family=Noto+Naskh+Arabic:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 100vh; box-sizing: border-box; background: #F7F3EC; font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; display: flex; flex-direction: column">
+  <header style="background: #02155A; color: #FDF5E8; padding: 16px max(18px, calc((100% - 760px) / 2)); display: flex; flex-direction: column; gap: 4px">
+    <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #EFD3B0">{{eyebrow}}</span>
+    <span style="font-weight: 700; font-size: 17px">Emergency cash – Khan Younis</span>
+    <span style="font-size: 13px; color: #E6DCCB">General Cash Assistance · $100 per family · today</span>
+  </header>
+
+  <sc-if value="{{isList}}" hint-placeholder-val="{{ true }}">
+    <div style="flex: 1; width: 100%; max-width: 760px; margin: 0 auto; box-sizing: border-box; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 13px; color: #4A5068">Tap what happened for each family. Cash needs a signature.</span>
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+        <div style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+            <div style="display: flex; align-items: center; gap: 10px">
+              <span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 10px; background: #EFD3B0; color: #02155A; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px">{{r.ini}}</span>
+              <span style="display: flex; flex-direction: column"><span style="font-weight: 700; color: #02155A">{{r.name}}</span><span style="font-size: 12px; color: #5A6070">{{r.id}}</span></span>
+            </div>
+            <span style="{{r.chip}}">{{r.status}}</span>
+          </div>
+          <sc-if value="{{r.open}}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-wrap: wrap; gap: 6px">
+              <button onClick="{{r.cash}}" style="min-height: 40px; padding: 0 12px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-size: 13px; font-weight: 700">Cash Assistance Received</button>
+              <button style="min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #7A2414; background: #FFFFFF; color: #7A2414; font: inherit; font-size: 13px; font-weight: 700">Aid Denied</button>
+              <button style="min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36; font: inherit; font-size: 13px; font-weight: 700">Not Present</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{r.signed}}" hint-placeholder-val="{{ false }}">
+            <span style="font-size: 12px; color: #4A5068">{{r.signNote}}</span>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isSign}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; width: 100%; max-width: 760px; margin: 0 auto; box-sizing: border-box; padding: 14px; display: flex; flex-direction: column; gap: 12px">
+      <div style="background: #FFFFFF; border: 2px solid #02155A; border-radius: 12px; padding: 12px; display: flex; gap: 12px; align-items: center">
+        <span aria-hidden="true" style="width: 56px; height: 56px; border-radius: 12px; background: #EFD3B0; color: #02155A; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px">{{cur.ini}}</span>
+        <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700; color: #02155A">{{cur.name}}</span><span style="font-size: 13px; color: #4A5068">{{cur.id}} · Check the photo matches</span><span style="font-size: 14px; font-weight: 700">Cash assistance · $100.00</span></span>
+      </div>
+      <div style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 15px; font-weight: 600">I confirm I received $100.00 cash assistance from Third Pillar today.</span>
+        <span dir="rtl" lang="ar" style="font-family: 'Noto Naskh Arabic', Arial, serif; font-size: 16px">أؤكد أنني استلمت اليوم مساعدة نقدية بقيمة 100 دولار من مؤسسة Third Pillar.</span>
+      </div>
+      <div role="tablist" aria-label="How to confirm" style="display: flex; gap: 6px">
+        <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3"><button role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for>
+      </div>
+      <sc-if value="{{tabSig}}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 13px; font-weight: 600; color: #2B3150">Recipient signs here with a finger, stylus or mouse</span>
+          <canvas id="sigpad" width="1400" height="560" onPointerDown="{{padDown}}" onPointerMove="{{padMove}}" onPointerUp="{{padUp}}" onPointerLeave="{{padUp}}" aria-label="Signature area" style="width: 100%; height: clamp(170px, 32vw, 300px); background: #FFFFFF; border: 2px dashed #02155A; border-radius: 12px; touch-action: none; cursor: crosshair"></canvas>
+          <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 12px; color: #5A6070">{{inkNote}}</span><button onClick="{{clearPad}}" style="min-height: 36px; padding: 0 10px; border: none; background: transparent; font: inherit; font-weight: 700; color: #02155A">Clear</button></div>
+        </div>
+      </sc-if>
+      <sc-if value="{{tabThumb}}" hint-placeholder-val="{{ false }}">
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #2B3150">Photo of inked thumbprint, or of the recipient holding their ID
+          <input type="file" accept="image/*" capture="environment" onChange="{{setPhoto}}" style="font: inherit; font-weight: 400; padding: 12px; border: 2px dashed #02155A; border-radius: 12px; background: #FFFFFF">
+          <span style="font-size: 12px; font-weight: 400; color: #5A6070">{{photoNote}}</span>
+        </label>
+      </sc-if>
+      <sc-if value="{{tabPaper}}" hint-placeholder-val="{{ false }}">
+        <label style="display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 12px; background: #FBEBD3; border: 1px solid #F0D3A6; font-size: 14px; color: #4D3008"><input type="checkbox" checked="{{paper}}" onChange="{{togglePaper}}" style="width: 20px; height: 20px; margin: 2px 0 0; accent-color: #02155A">The recipient signed the printed sign sheet. The scanned sheet must be attached before this distribution can be closed.</label>
+      </sc-if>
+      <button onClick="{{save}}" style="{{saveStyle}}">Save confirmation</button>
+      <button onClick="{{back}}" style="min-height: 44px; border: none; background: transparent; font: inherit; font-weight: 600; color: #02155A">Cancel</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 1; width: 100%; max-width: 560px; margin: 0 auto; box-sizing: border-box; padding: 28px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center">
+      <div aria-hidden="true" style="width: 88px; height: 88px; border-radius: 999px; background: #02155A; display: flex; align-items: center; justify-content: center"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#EFD3B0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg></div>
+      <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 24px; color: #02155A">Cash assistance recorded</span>
+      <span style="font-size: 15px; color: #4A5068">{{doneText}}</span>
+      <span style="font-size: 13px; color: #4A5068">Saved to the family’s assistance history with a “Signed” badge. Works offline and uploads when back online.</span>
+      <button onClick="{{back}}" style="align-self: stretch; margin-top: auto; min-height: 52px; border-radius: 10px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; font-size: 16px">Back to the list</button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1024,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { step: 'list', who: null, tab: 'sig', ink: false, photo: false, paper: false, done: { r3: { how: 'Signed on screen', t: '10:52' } } };
+    this._d = false;
+  }
+  renderVals() {
+    const st = this.state;
+    const R = [
+      { k: 'r1', name: 'Ibrahim Qasem', ini: 'IQ', id: 'TP-GZ-00233' },
+      { k: 'r2', name: 'Reem Awad', ini: 'RA', id: 'TP-GZ-00290' },
+      { k: 'r3', name: 'Samira Haddad', ini: 'SH', id: 'TP-GZ-00502' }
+    ];
+    const chip = 'padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap;';
+    const cur = R.find((r) => r.k === st.who) || R[0];
+    const ok = st.tab === 'sig' ? st.ink : st.tab === 'thumb' ? st.photo : st.paper;
+    const tb = 'flex: 1; min-height: 40px; padding: 0 6px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;';
+    const howLabel = { sig: 'Signed on screen', thumb: 'Thumbprint photo', paper: 'Signed on paper sheet' };
+    const pos = (e) => { const c = e.currentTarget; const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+    return {
+      eyebrow: st.step === 'sign' ? 'Confirm receipt' : 'Distribution · recipients',
+      isList: st.step === 'list', isSign: st.step === 'sign', isDone: st.step === 'done',
+      rows: R.map((r) => { const d = st.done[r.k]; return { ...r, open: !d, signed: !!d, status: d ? 'Cash received · Signed' : 'Waiting',
+        signNote: d ? d.how + ' · ' + d.t + ' · Amina R.' : '',
+        chip: chip + (d ? ' background: #02155A; color: #FDF5E8;' : ' background: #ECECEC; color: #474B57;'),
+        cash: () => this.setState({ step: 'sign', who: r.k, tab: 'sig', ink: false, photo: false, paper: false }) }; }),
+      cur,
+      tabs: [['sig', 'Signature'], ['thumb', 'Thumbprint'], ['paper', 'On paper']].map(([v, label]) => ({ label, sel: st.tab === v ? 'true' : 'false', pick: () => this.setState({ tab: v }),
+        style: tb + (st.tab === v ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;') })),
+      tabSig: st.tab === 'sig', tabThumb: st.tab === 'thumb', tabPaper: st.tab === 'paper',
+      inkNote: st.ink ? 'Signature captured' : 'Waiting for signature',
+      photoNote: st.photo ? 'Photo attached' : 'Opens the camera on a phone',
+      padDown: (e) => { const c = e.currentTarget; const ctx = c.getContext('2d'); const [x, y] = pos(e); ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#02155A'; ctx.beginPath(); ctx.moveTo(x, y); this._d = true; if (c.setPointerCapture) c.setPointerCapture(e.pointerId); },
+      padMove: (e) => { if (!this._d) return; const ctx = e.currentTarget.getContext('2d'); const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); if (!this.state.ink) this.setState({ ink: true }); },
+      padUp: () => { this._d = false; },
+      clearPad: () => { const c = document.getElementById('sigpad'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); this.setState({ ink: false }); },
+      setPhoto: (e) => this.setState({ photo: !!(e.target.files && e.target.files.length) }),
+      paper: st.paper, togglePaper: () => this.setState({ paper: !st.paper }),
+      saveStyle: 'min-height: 52px; border-radius: 10px; border: none; font: inherit; font-weight: 700; font-size: 16px;' + (ok ? ' background: #02155A; color: #FDF5E8; cursor: pointer;' : ' background: #D9D4CA; color: #4A4F5C; pointer-events: none;'),
+      save: () => ok && this.setState({ step: 'done', done: { ...st.done, [cur.k]: { how: howLabel[st.tab], t: '11:47' } } }),
+      back: () => this.setState({ step: 'list' }),
+      doneText: cur.name + ' · $100.00 · ' + howLabel[st.tab] + ' · 11:47 · Amina R.'
+    };
+  }
+}
+</script>
+</body>
+</html>

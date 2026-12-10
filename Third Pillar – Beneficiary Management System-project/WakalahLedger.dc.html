@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Wakalah and held zakat</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="wakalah" user="hq" hint-size="248px,900px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Amanah · zakat received as agent</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Wakalah &amp; held zakat</h1>
+        <span style="color: #4A5068">Money here already belongs to the beneficiary. It is held in trust and spent only as their wakalah allows.</span>
+      </div>
+      <a href="Intake.dc.html#wakalah" style="height: 44px; display: inline-flex; align-items: center; padding: 0 18px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">Authorize at intake</a>
+    </header>
+
+    <section aria-label="Key figures" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+      <sc-for list="{{kpis}}" as="k" hint-placeholder-count="4">
+        <div style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 14px; font-weight: 600; color: #4A5068">{{k.label}}</span>
+          <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 30px; color: #02155A">{{k.value}}</span>
+          <span style="font-size: 13px; color: #5A6070">{{k.sub}}</span>
+        </div>
+      </sc-for>
+    </section>
+
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 12px">
+      <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Authorizations</h2>
+      <div style="overflow-x: auto">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 860px">
+          <thead><tr style="text-align: left; color: #4A5068; font-size: 13px">
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Beneficiary</th>
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Covers</th>
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Status</th>
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Valid until</th>
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600; text-align: right">Held balance</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+              <tr>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><span style="font-weight: 700; color: #02155A">{{r.name}}</span><div style="font-size: 12px; color: #5A6070; font-family: ui-monospace, Menlo, monospace">{{r.id}}</div></td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><div style="display: flex; flex-wrap: wrap; gap: 4px"><sc-for list="{{r.scope}}" as="s" hint-placeholder-count="2"><span style="padding: 3px 8px; border-radius: 6px; background: #F4ECDF; color: #5C3D12; font-size: 12px; font-weight: 600; white-space: nowrap">{{s}}</span></sc-for></div></td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><span style="{{r.style}}">{{r.status}}</span></td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; white-space: nowrap; color: #4A5068">{{r.until}}</td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; text-align: right; font-weight: 700">{{r.held}}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section style="background: #FFFFFF; border: 2px solid #02155A; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-start">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Held zakat ledger · Fatima Abu Hasan</h2>
+          <span style="font-size: 14px; color: #4A5068">Wakalah authorized at intake 14 Feb 2026 · for herself and her 4 children · sponsorship programs</span>
+        </div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end"><span style="font-size: 13px; color: #4A5068">Balance held for her</span><span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 30px; color: #02155A">$324.00</span></div>
+      </div>
+      <div style="overflow-x: auto">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 820px">
+          <thead><tr style="text-align: left; color: #4A5068; font-size: 13px">
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Date</th>
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Entry</th>
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Under wakalah for</th>
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600; text-align: right">Received</th>
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600; text-align: right">Spent for her</th>
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600; text-align: right">Balance</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ledger}}" as="l" hint-placeholder-count="5">
+              <tr>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; white-space: nowrap">{{l.date}}</td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><span style="font-weight: 600">{{l.entry}}</span><div style="font-size: 13px; color: #5A6070">{{l.note}}</div></td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{l.scope}}</td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; text-align: right; font-weight: 700">{{l.inAmt}}</td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; text-align: right; font-weight: 700">{{l.outAmt}}</td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; text-align: right">{{l.bal}}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px">
+        <a href="LogAssistance.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">Spend from held balance</a>
+        <button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #02155A; background: #FFFFFF; font: inherit; font-weight: 700; color: #02155A">Download statement for her</button>
+        <button style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #7A2414; background: #FFFFFF; font: inherit; font-weight: 700; color: #7A2414">Revoke wakalah &amp; pay out balance</button>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const chip = 'padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;';
+    const st = {
+      Active: chip + ' background: #02155A; color: #FDF5E8;',
+      'Expires soon': chip + ' background: #FBEBD3; color: #6E4209;',
+      'Missing – zakat blocked': chip + ' background: #FBE3DE; color: #7A2414;',
+      Revoked: chip + ' background: #ECECEC; color: #474B57;'
+    };
+    const rows = [
+      { name: 'Fatima Abu Hasan', id: 'TP-GZ-00418', scope: ['Orphan Sponsorship', 'Education'], status: 'Active', until: '14 Feb 2027', held: '$324.00' },
+      { name: 'Yousef Darwish', id: 'TP-WB-00093', scope: ['Rent to landlord'], status: 'Active', until: '01 Mar 2027', held: '$1,200.00' },
+      { name: 'Mona Khalil', id: 'TP-EG-00142', scope: ['Orphan Sponsorship'], status: 'Expires soon', until: '12 Nov 2026', held: '$240.00' },
+      { name: 'Ibrahim Qasem', id: 'TP-GZ-00233', scope: ['Rent to landlord', 'Medical project'], status: 'Active', until: '30 Jun 2027', held: '$650.00' },
+      { name: 'Nour Saleh', id: 'TP-GZ-00611', scope: ['Orphan Sponsorship'], status: 'Missing – zakat blocked', until: '—', held: '$0.00' },
+      { name: 'Layla Barakat', id: 'TP-WB-00041', scope: ['Orphan Sponsorship'], status: 'Revoked', until: 'Revoked 02 Mar 2026', held: '$0.00 (paid out)' }
+    ].map((r) => ({ ...r, style: st[r.status] }));
+    return {
+      kpis: [
+        { label: 'Active wakalahs', value: '312', sub: 'across 3 countries' },
+        { label: 'Zakat held in trust', value: '$41,280', sub: 'owned by beneficiaries, not the charity' },
+        { label: 'Expiring in 30 days', value: '18', sub: 'renew before next payment' },
+        { label: 'Missing, needed', value: '27', sub: 'zakat blocked until signed' }
+      ],
+      rows,
+      ledger: [
+        { date: '01 Sep 2026', entry: 'Zakat received as her agent (tamlik)', note: 'Zakat fund batch ZK-2609 · sponsorship for Omar and Maryam, 6 months', scope: 'Orphan Sponsorship', inAmt: '$576.00', outAmt: '', bal: '$576.00' },
+        { date: '05 Sep 2026', entry: 'School supplies paid to supplier', note: 'Receipt SUP-1182 · Omar, Maryam', scope: 'Education', inAmt: '', outAmt: '$60.00', bal: '$516.00' },
+        { date: '20 Sep 2026', entry: 'Monthly stipend paid to her', note: 'Cash in hand · signed receipt', scope: 'Orphan Sponsorship', inAmt: '', outAmt: '$96.00', bal: '$420.00' },
+        { date: '20 Oct 2026', entry: 'Monthly stipend paid to her', note: 'Mobile wallet · ref PAL-PAY 80562', scope: 'Orphan Sponsorship', inAmt: '', outAmt: '$96.00', bal: '$324.00' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

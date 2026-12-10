@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Invitations</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>body{margin:0;background:#F7F3EC} a{color:#02155A}a:hover{color:#8A5A1F}</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="beneficiaries" hint-size="248px,1000px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Palestine – Gaza · records</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Beneficiaries</h1>
+        <span style="color: #4A5068">Invitations to apply. Each one has its own link that works for one application and expires after 30 days.</span>
+      </div>
+      <a href="Beneficiaries.dc.html" style="height: 44px; display: inline-flex; align-items: center; padding: 0 18px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">＋ Invite to apply</a>
+    </header>
+    <nav aria-label="Beneficiary views" style="display: flex; flex-wrap: wrap; gap: 28px; border-bottom: 2px solid #E6DED0">
+      <a href="Beneficiaries.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">All beneficiaries</a>
+      <a href="ProgramMembers.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">By program</a>
+      <a href="NeedsReview.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">Needs review<span style="padding: 2px 8px; border-radius: 999px; background: #7A2414; color: #FFFFFF; font-size: 12px">32</span></a>
+      <a href="CompletedReviews.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">Completed reviews</a>
+      <a href="Invitations.dc.html" aria-current="page" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #02155A; border-bottom: 3px solid #02155A;">Invitations</a>
+    </nav>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+      <div role="group" aria-label="Status" style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{filters}}" as="f" hint-placeholder-count="7"><button aria-pressed="{{f.pressed}}" onClick="{{f.pick}}" style="{{f.style}}">{{f.label}} · {{f.n}}</button></sc-for></div>
+      <input type="search" aria-label="Search invitations" placeholder="Search name, phone or email" value="{{q}}" onChange="{{setQ}}" style="flex: 1 1 240px; height: 40px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; background: #FFFFFF">
+    </div>
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 4px 20px; overflow-x: auto">
+      <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 980px">
+        <thead><tr style="text-align: left; color: #4A5068; font-size: 13px">
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Invited</th>
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Sent</th>
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Status</th>
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Expires</th>
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Actions</span></th>
+        </tr></thead>
+        <tbody>
+          <sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+            <tr>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><span style="font-weight: 700; color: #02155A">{{r.name}}</span><div style="font-size: 12px; color: #5A6070">{{r.contact}}</div></td>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{r.sent}}<div style="font-size: 12px; color: #5A6070">{{r.by}} · {{r.channel}}</div></td>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><span style="{{r.chip}}">{{r.status}}</span><div style="font-size: 12px; color: #5A6070">{{r.detail}}</div></td>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; color: #4A5068">{{r.expires}}</td>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; text-align: right; white-space: nowrap">
+                <sc-if value="{{r.hasApp}}" hint-placeholder-val="{{ false }}"><a href="NeedsReview.dc.html" style="min-height: 36px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">View application</a></sc-if>
+                <sc-if value="{{r.canAct}}" hint-placeholder-val="{{ true }}"><button onClick="{{r.resend}}" style="min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #02155A; background: #FFFFFF; font: inherit; font-weight: 700; color: #02155A">{{r.resendLabel}}</button><button onClick="{{r.copy}}" style="min-height: 36px; padding: 0 10px; border: none; background: transparent; font: inherit; font-weight: 700; color: #02155A">{{r.copyLabel}}</button><button onClick="{{r.cancel}}" style="min-height: 36px; padding: 0 10px; border: none; background: transparent; font: inherit; font-weight: 700; color: #7A2414">Cancel</button></sc-if>
+              </td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+      <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}"><p style="margin: 16px 0; text-align: center; color: #4A5068">No invitations match.</p></sc-if>
+    </section>
+    <span style="font-size: 13px; color: #4A5068">Resend sends a new link with a fresh 30 days and cancels the old one. Expired and cancelled links show a friendly page asking the person to contact Third Pillar.</span>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1200}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { f: 'all', q: '', over: {}, copied: {} };
+  }
+  renderVals() {
+    const st = this.state;
+    const I = [
+      ['i1', 'Mona Saleh', '+970 59 111 2222', 'Today, 10:14', 'Amina R.', 'WhatsApp', 'sent', 'Delivered', '18 Dec 2026'],
+      ['i2', 'Hassan Odeh', 'h.odeh@example.com', 'Yesterday', 'Khaled M.', 'Email', 'opened', 'Opened the link twice', '17 Dec 2026'],
+      ['i3', 'Rasha Kamal', '+970 59 333 4455', '15 Nov 2026', 'Amina R.', 'WhatsApp', 'started', 'Reached step 3 of 7', '15 Dec 2026'],
+      ['i4', 'Nour Saleh', '+970 59 223 9910', '10 Nov 2026', 'Reem S.', 'WhatsApp + email', 'submitted', 'Application TP-GZ-00611 · 16 Nov', '—'],
+      ['i5', 'Yasmin Odeh', '+970 59 778 1200', '08 Nov 2026', 'Amina R.', 'WhatsApp', 'submitted', 'Application TP-GZ-00614 · 17 Nov', '—'],
+      ['i6', 'Omar Haddad', '+970 59 902 1133', '12 Oct 2026', 'Khaled M.', 'WhatsApp', 'expired', 'No application within 30 days', '11 Nov 2026'],
+      ['i7', 'Lina Awad', '+970 59 000 1111', '14 Nov 2026', 'Reem S.', 'WhatsApp', 'failed', 'Not delivered: not a WhatsApp number', '14 Dec 2026'],
+      ['i8', 'Sami Jaber', 'sami.j@example.com', '02 Nov 2026', 'Amina R.', 'Email', 'cancelled', 'Cancelled by Amina R. · wrong email', '—']
+    ];
+    const SL = { sent: 'Sent', opened: 'Opened', started: 'Started', submitted: 'Submitted', expired: 'Expired', failed: 'Failed', cancelled: 'Cancelled' };
+    const SC = { sent: ' background: #E3E8F7; color: #02155A;', opened: ' background: #F6E6CF; color: #5C3D12;', started: ' background: #FBEBD3; color: #6E4209;', submitted: ' background: #02155A; color: #FDF5E8;', expired: ' background: #ECECEC; color: #474B57;', failed: ' background: #FBE3DE; color: #7A2414;', cancelled: ' background: #ECECEC; color: #474B57;' };
+    const rowsAll = I.map(([id, name, contact, sent, by, channel, status, detail, expires]) => { const o = st.over[id] || {}; return { id, name, contact, sent: o.sent || sent, by: o.by || by, channel, status: o.status || status, detail: o.detail || detail, expires: o.expires || expires }; });
+    const q = (st.q || '').toLowerCase();
+    const list = rowsAll.filter((r) => (st.f === 'all' || r.status === st.f) && (!q || (r.name + ' ' + r.contact).toLowerCase().includes(q)));
+    const pill = 'min-height: 40px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;';
+    return {
+      q: st.q, setQ: (e) => this.setState({ q: e.target.value }),
+      filters: [['all', 'All']].concat(Object.keys(SL).map((k) => [k, SL[k]])).map(([v, label]) => ({ label, n: v === 'all' ? rowsAll.length : rowsAll.filter((r) => r.status === v).length, pressed: st.f === v ? 'true' : 'false', pick: () => this.setState({ f: v }), style: pill + (st.f === v ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;') })),
+      rows: list.map((r) => ({ ...r, status: SL[r.status], chip: 'padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;' + SC[r.status],
+        hasApp: r.status === 'submitted', canAct: !['submitted', 'cancelled'].includes(r.status),
+        resendLabel: r.status === 'expired' || r.status === 'failed' ? 'Send new link' : 'Resend',
+        copyLabel: st.copied[r.id] ? 'Copied ✓' : 'Copy link',
+        resend: () => this.setState({ over: { ...st.over, [r.id]: { status: 'sent', detail: 'New link sent · old link cancelled', sent: 'Today', by: 'Amina R.', expires: '18 Dec 2026' } } }),
+        copy: () => this.setState({ copied: { ...st.copied, [r.id]: true } }),
+        cancel: () => this.setState({ over: { ...st.over, [r.id]: { status: 'cancelled', detail: 'Cancelled by Amina R. · today', expires: '—' } } }) })),
+      empty: list.length === 0
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Zakat eligibility assessment</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="intake" hint-size="248px,900px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Intake step 7 · Hanafi criteria · nisab of gold</span>
+      <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Zakat eligibility assessment</h1>
+      <span style="color: #4A5068">Fatima Abu Hasan · TP-GZ-00418 · the status below is set automatically from these answers</span>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <div style="flex: 2 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">A. Who may receive zakat</h2>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span id="q-muslim" style="font-size: 15px; font-weight: 600; color: #2B3150">Is the applicant Muslim?</span>
+            <div role="group" aria-labelledby="q-muslim" style="display: flex; flex-wrap: wrap; gap: 8px">
+              <sc-for list="{{muslimOpts}}" as="o" hint-placeholder-count="2"><button aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span id="q-hashimi" style="font-size: 15px; font-weight: 600; color: #2B3150">Does the applicant say they descend from the Prophet Muhammad ﷺ (Sayyid / Sharif, Banu Hashim)?</span>
+            <span style="font-size: 14px; color: #4A5068">Banu Hashim covers the families of Ali, Ja‘far, ‘Aqil, al-‘Abbas and al-Harith ibn ‘Abd al-Muttalib. They may not receive zakat; they can be helped from sadaqah funds.</span>
+            <div role="group" aria-labelledby="q-hashimi" style="display: flex; flex-wrap: wrap; gap: 8px">
+              <sc-for list="{{hashimiOpts}}" as="o" hint-placeholder-count="3"><button aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for>
+            </div>
+          </div>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">B. Wealth and assets owned</h2>
+            <span style="font-size: 14px; color: #4A5068">Under Hanafi rules, anything owned beyond basic needs counts towards the nisab for receiving zakat, not only cash and gold. Enter values in USD (staff convert local currency at the finance rate).</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
+            <sc-for list="{{assets}}" as="a" hint-placeholder-count="8">
+              <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">{{a.label}}
+                <input type="number" min="0" inputmode="decimal" value="{{a.value}}" onChange="{{a.change}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%">
+                <span style="font-size: 13px; font-weight: 400; color: #5A6070">{{a.hint}}</span>
+              </label>
+            </sc-for>
+          </div>
+          <div style="padding: 14px 16px; border-radius: 10px; background: #FBF7F0; border: 1px solid #EEE5D6; display: flex; flex-direction: column; gap: 4px">
+            <span style="font-weight: 700; color: #02155A">Not counted (basic needs, hawa’ij asliyya)</span>
+            <span style="font-size: 14px; color: #4A5068">The home they live in, household furniture and utensils, clothing, a vehicle they need, tools of their trade, and books for study.</span>
+          </div>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">C. Debts</h2>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150; max-width: 360px">Debts they currently owe (USD)
+            <input type="number" min="0" inputmode="decimal" value="{{debts}}" onChange="{{changeDebts}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%">
+            <span style="font-size: 13px; font-weight: 400; color: #5A6070">Rent arrears, loans, unpaid bills. Deducted from assets.</span>
+          </label>
+        </section>
+      </div>
+
+      <aside style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <section style="{{resultStyle}}">
+          <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: {{resultEyebrow}}">Zakat status (automatic)</span>
+          <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 26px; font-weight: 800; line-height: 1.15">{{status}}</span>
+          <span style="font-size: 15px">{{reason}}</span>
+          <sc-if value="{{showSadaqah}}" hint-placeholder-val="{{ false }}">
+            <span style="font-size: 14px; font-weight: 600">Can still receive help from sadaqah and general funds.</span>
+          </sc-if>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 15px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 18px; font-weight: 700; color: #02155A">Calculation</h2>
+          <div style="display: flex; justify-content: space-between; gap: 8px"><span style="color: #4A5068">Assets beyond basic needs</span><span style="font-weight: 600">{{assetTotal}}</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 8px"><span style="color: #4A5068">Less debts</span><span style="font-weight: 600">− {{debtTotal}}</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid #F1EADF"><span style="font-weight: 700">Net wealth</span><span style="font-weight: 700">{{net}}</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 8px"><span style="color: #4A5068">Nisab ({{nisabLabel}})</span><span style="font-weight: 700; color: #02155A">{{nisab}}</span></div>
+          <div style="height: 10px; border-radius: 999px; background: #F1EADF; overflow: hidden"><div style="height: 10px; border-radius: 999px; background: #02155A; width: {{nisabPct}}"></div></div>
+          <span style="font-size: 13px; color: #5A6070">{{nisabPctLabel}} of nisab</span>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 18px; font-weight: 700; color: #02155A">Nisab basis (organisation setting)</h2>
+          <div role="group" aria-label="Nisab standard" style="display: flex; gap: 8px">
+            <sc-for list="{{stdOpts}}" as="o" hint-placeholder-count="2"><button aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for>
+          </div>
+          <span style="font-size: 14px; color: #4A5068">Gold price ${{goldPrice}}/g · silver ${{silverPrice}}/g, sample prices updated by finance. Many Hanafi scholars use the silver nisab when judging who may receive zakat; confirm the basis with your scholar.</span>
+        </section>
+
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <a href="Profile.dc.html" style="min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">Save assessment</a>
+          <button style="min-height: 48px; border-radius: 8px; border: 1px solid #02155A; background: #FFFFFF; font: inherit; font-weight: 700; color: #02155A">Send to sharia reviewer</button>
+          <span style="font-size: 13px; color: #4A5068; text-align: center">Reassessment due every 12 months or when circumstances change.</span>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"goldPricePerGram":{"editor":"float","default":100,"min":1,"step":0.5,"unit":"USD"},"silverPricePerGram":{"editor":"float","default":1.25,"min":0.01,"step":0.01,"unit":"USD"},"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      muslim: 'yes', hashimi: 'no', std: 'gold', debts: '400',
+      cash: '120', goldG: '3', silverG: '0', trade: '0', owed: '0', property: '0', livestock: '0', other: '0'
+    };
+  }
+  renderVals() {
+    const st = this.state;
+    const gp = this.props.goldPricePerGram ?? 100;
+    const sp = this.props.silverPricePerGram ?? 1.25;
+    const n = (v) => Math.max(0, parseFloat(v) || 0);
+    const usd = (v) => '$' + Math.round(v).toLocaleString('en-US');
+    const pill = 'min-height: 44px; padding: 0 18px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer;';
+    const on = pill + ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;';
+    const off = pill + ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;';
+    const opts = (key, list) => list.map(([v, label]) => ({ label, pressed: st[key] === v ? 'true' : 'false', style: st[key] === v ? on : off, pick: () => this.setState({ [key]: v }) }));
+    const defs = [
+      ['cash', 'Cash at home and in bank / wallet (USD)', 'All currencies, converted'],
+      ['goldG', 'Gold owned (grams)', 'Including jewellery; valued at gold price'],
+      ['silverG', 'Silver owned (grams)', 'Including jewellery'],
+      ['trade', 'Business stock / trade goods (USD)', 'Goods held for sale'],
+      ['owed', 'Money owed to them, expected back (USD)', 'Loans they gave that will be repaid'],
+      ['property', 'Property or land not lived in (USD)', 'Second home, plot, rented-out shop'],
+      ['livestock', 'Livestock (USD)', 'Sheep, goats, cattle beyond household use'],
+      ['other', 'Other items beyond basic needs (USD)', 'Extra vehicle, valuables, savings schemes']
+    ];
+    const assets = defs.map(([k, label, hint]) => ({ label, hint, value: st[k], change: (e) => this.setState({ [k]: e.target.value }) }));
+    const total = n(st.cash) + n(st.goldG) * gp + n(st.silverG) * sp + n(st.trade) + n(st.owed) + n(st.property) + n(st.livestock) + n(st.other);
+    const debts = n(st.debts);
+    const net = total - debts;
+    const nisab = st.std === 'gold' ? 87.48 * gp : 612.36 * sp;
+    const ratio = nisab > 0 ? Math.max(0, net) / nisab : 0;
+
+    let status, reason, tone, sadaqah = false;
+    if (st.muslim === 'no') { status = 'Not zakat-eligible'; reason = 'Under Hanafi rules zakat is given to Muslims only.'; tone = 'no'; sadaqah = true; }
+    else if (st.hashimi === 'yes') { status = 'Not zakat-eligible – Banu Hashim'; reason = 'Descendants of the Prophet ﷺ may not receive zakat.'; tone = 'no'; sadaqah = true; }
+    else if (st.hashimi === 'unsure' || st.muslim === 'unsure') { status = 'Needs review'; reason = 'An answer is uncertain. A sharia reviewer must confirm before any zakat is given.'; tone = 'review'; sadaqah = true; }
+    else if (net >= nisab) { status = 'Not zakat-eligible – owns nisab'; reason = 'Net wealth beyond basic needs reaches the nisab of ' + (st.std === 'gold' ? 'gold' : 'silver') + '.'; tone = 'no'; sadaqah = true; }
+    else if (ratio >= 0.8) { status = 'Zakat eligible – close to nisab'; reason = 'Below nisab, but within 20%. Flagged for reviewer check.'; tone = 'review'; }
+    else { status = 'Zakat eligible'; reason = 'Muslim, not Banu Hashim, and net wealth is below the nisab.'; tone = 'yes'; }
+
+    const box = 'border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 8px;';
+    const tones = {
+      yes: [box + ' background: #02155A; color: #FDF5E8;', '#EFD3B0'],
+      review: [box + ' background: #FBEBD3; color: #4D3008; border: 1px solid #F0D3A6;', '#6E4209'],
+      no: [box + ' background: #FBE3DE; color: #5C1A0D; border: 1px solid #F0C2B8;', '#7A2414']
+    };
+    return {
+      muslimOpts: opts('muslim', [['yes', 'Yes'], ['no', 'No'], ['unsure', 'Not confirmed']]),
+      hashimiOpts: opts('hashimi', [['no', 'No'], ['yes', 'Yes'], ['unsure', 'Not sure']]),
+      stdOpts: opts('std', [['gold', 'Gold · 87.48 g'], ['silver', 'Silver · 612.36 g']]),
+      assets,
+      debts: st.debts,
+      changeDebts: (e) => this.setState({ debts: e.target.value }),
+      assetTotal: usd(total), debtTotal: usd(debts), net: usd(net),
+      nisab: usd(nisab), nisabLabel: st.std === 'gold' ? '87.48 g gold' : '612.36 g silver',
+      nisabPct: Math.min(100, Math.round(ratio * 100)) + '%', nisabPctLabel: Math.round(ratio * 100) + '%',
+      goldPrice: gp.toFixed(2), silverPrice: sp.toFixed(2),
+      status, reason, showSadaqah: sadaqah,
+      resultStyle: tones[tone][0], resultEyebrow: tones[tone][1]
+    };
+  }
+}
+</script>
+</body>
+</html>

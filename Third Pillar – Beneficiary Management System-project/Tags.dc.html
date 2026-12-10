@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Tags</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="access" user="hq" hint-size="248px,1000px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Admin &amp; settings</span>
+      <nav aria-label="Admin and settings" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid #E6DED0"><a href="CountryAccess.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Users &amp; roles</a><a href="CountrySettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Country settings</a><a href="EligibilityRules.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Program settings</a><a href="FormSettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Intake form fields</a><a href="DocTypes.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Document types</a><a href="Tags.dc.html" aria-current="page" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 700; text-decoration: none; color: #02155A; border-bottom: 3px solid #02155A;">Tags</a><a href="ZakatSettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Zakat settings</a><a href="Partners.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Partners</a></nav>
+      <span style="font-size: 12px; color: #5A6070">You only see the tabs your permissions allow.</span>
+    </div>
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">HQ admin · tags editor</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Tags</h1>
+        <span style="color: #4A5068; max-width: 760px">Tags are added to people automatically from their intake answers. Program definition settings can then use a tag in their rules.</span>
+      </div>
+      <button style="height: 44px; padding: 0 18px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700">+ New tag</button>
+    </header>
+
+    <nav aria-label="Tags" style="display: flex; flex-wrap: wrap; gap: 8px">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="7"><button aria-pressed="{{t.pressed}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}} <span style="opacity: 0.75; font-weight: 600">· {{t.count}}</span></button></sc-for>
+    </nav>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <div style="flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Tag a person “{{tagName}}” when all of these are true</h2>
+            <span style="font-size: 14px; color: #4A5068">{{tagNote}}</span>
+          </div>
+          <sc-for list="{{conds}}" as="c" hint-placeholder-count="3">
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px; border-radius: 10px; background: #FBF7F0; border: 1px solid #EEE5D6">
+              <select aria-label="Answer to check" value="{{c.field}}" onChange="{{c.setField}}" style="flex: 2 1 240px; height: 44px; padding: 0 10px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; color: #1A1F36; background: #FFFFFF">
+                <sc-for list="{{fields}}" as="f" hint-placeholder-count="9"><option value="{{f}}">{{f}}</option></sc-for>
+              </select>
+              <select aria-label="Comparison" value="{{c.op}}" onChange="{{c.setOp}}" style="flex: 1 1 120px; height: 44px; padding: 0 10px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; color: #1A1F36; background: #FFFFFF">
+                <option value="is">is</option><option value="includes">includes</option><option value="lte">is at most</option><option value="gt">is more than</option>
+              </select>
+              <input aria-label="Value" type="text" value="{{c.value}}" onChange="{{c.setValue}}" style="flex: 1 1 140px; height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; color: #1A1F36; background: #FFFFFF; box-sizing: border-box">
+              <span style="{{c.testStyle}}">{{c.test}}</span>
+              <button onClick="{{c.remove}}" aria-label="Remove condition" style="min-height: 44px; padding: 0 10px; border: none; background: transparent; font: inherit; font-weight: 600; color: #8A2E1F">Remove</button>
+            </div>
+          </sc-for>
+          <button onClick="{{addCond}}" style="align-self: flex-start; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #02155A; background: #FFFFFF; font: inherit; font-weight: 700; color: #02155A">+ Add condition</button>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 22px; display: flex; flex-wrap: wrap; gap: 16px">
+          <div style="flex: 1 1 220px; display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 14px; font-weight: 600; color: #2B3150">Used by programs</span>
+            <span style="font-size: 15px">{{usedBy}}</span>
+          </div>
+          <div style="flex: 1 1 220px; display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 14px; font-weight: 600; color: #2B3150">Re-checked</span>
+            <span style="font-size: 15px">Whenever intake answers change, and nightly (e.g. evacuation passing 6 months moves a person from New Medical Evacuee to Medical Case)</span>
+          </div>
+        </section>
+      </div>
+
+      <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <section style="{{resultStyle}}">
+          <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase">Test on a person</span>
+          <select aria-label="Sample person" value="{{who}}" onChange="{{setWho}}" style="height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid #D9CFBD; font: inherit; color: #1A1F36; background: #FFFFFF">
+            <sc-for list="{{people}}" as="p" hint-placeholder-count="3"><option value="{{p.k}}">{{p.label}}</option></sc-for>
+          </select>
+          <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 24px">{{result}}</span>
+        </section>
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px">
+          <span style="font-weight: 700; color: #02155A; font-size: 16px">Their intake answers</span>
+          <sc-for list="{{answers}}" as="s" hint-placeholder-count="9"><div style="display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #F1EADF"><span style="color: #4A5068">{{s.k}}</span><span style="font-weight: 600; text-align: right">{{s.v}}</span></div></sc-for>
+        </section>
+        <button style="min-height: 48px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700">Save tag rules (logged)</button>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1250}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const c = (id, field, op, value) => ({ id, field, op, value });
+    this.state = {
+      tab: 'widow', who: 'mona', next: 100,
+      rules: {
+        widow: [c(1, 'Sex', 'is', 'Female'), c(2, 'Marital status', 'is', 'Widowed')],
+        widower: [c(3, 'Sex', 'is', 'Male'), c(4, 'Marital status', 'is', 'Widowed')],
+        amputee: [c(5, 'Type of condition', 'includes', 'Amputee (below the knee)')],
+        evacuee: [c(6, 'Has a medical condition', 'is', 'Yes'), c(7, 'Medically evacuated from Gaza', 'is', 'Yes'), c(8, 'Months since evacuation', 'lte', '6')],
+        medical: [c(9, 'Has a medical condition', 'is', 'Yes'), c(10, 'Medically evacuated from Gaza', 'is', 'Yes'), c(11, 'Months since evacuation', 'gt', '6')],
+        cancer: [c(12, 'Has a medical condition', 'is', 'Yes'), c(13, 'Type of condition', 'includes', 'Cancer')],
+        orphan: [c(14, 'Marked as orphan at intake', 'is', 'Yes'), c(15, 'Mother (head of household) has tag', 'is', 'Widow')]
+      }
+    };
+  }
+  renderVals() {
+    const st = this.state;
+    const TAGS = {
+      widow: { name: 'Widow', count: 146, note: 'Applies to adults. Based on section 1 and 2 answers.', used: 'General Cash Assistance – Widows' },
+      widower: { name: 'Widower', count: 9, note: 'Applies to adults.', used: 'None yet' },
+      amputee: { name: 'Amputee', count: 24, note: 'Based on the Type of condition answer in the medical section.', used: 'General Cash Assistance – Amputees' },
+      evacuee: { name: 'New Medical Evacuee', count: 57, note: 'Based on the medical section. Moves to Medical Case after 6 months.', used: 'General Cash Assistance – New Medical Evacuees' },
+      medical: { name: 'Medical Case', count: 91, note: 'Based on the medical section.', used: 'General Cash Assistance – Medical Cases' },
+      cancer: { name: 'Cancer Patient', count: 38, note: 'Based on the Type of condition answer in the medical section.', used: 'General Cash Assistance – Cancer Patients' },
+      orphan: { name: 'Orphan', count: 212, note: 'Applies to children. Uses the Widow tag of their mother.', used: 'Orphan Sponsorship' }
+    };
+    const PEOPLE = {
+      mona: { label: 'Mona Khalil · head of household', a: { 'Sex': 'Female', 'Marital status': 'Widowed', 'Has a medical condition': 'No', 'Type of condition': '—', 'Medically evacuated from Gaza': 'No', 'Months since evacuation': '—', 'Marked as orphan at intake': 'No', 'Mother (head of household) has tag': '—' } },
+      youssef: { label: 'Youssef Khalil · son of Mona, 9', a: { 'Sex': 'Male', 'Marital status': 'Single', 'Has a medical condition': 'No', 'Type of condition': '—', 'Medically evacuated from Gaza': 'No', 'Months since evacuation': '—', 'Marked as orphan at intake': 'Yes', 'Mother (head of household) has tag': 'Widow' } },
+      hassan: { label: 'Hassan Barakat · evacuated from Gaza', a: { 'Sex': 'Male', 'Marital status': 'Married', 'Has a medical condition': 'Yes', 'Type of condition': 'Amputee (below the knee), Injury (including war injury)', 'Medically evacuated from Gaza': 'Yes', 'Months since evacuation': '3', 'Marked as orphan at intake': 'No', 'Mother (head of household) has tag': '—' } }
+    };
+    const ans = PEOPLE[st.who].a;
+    const test = (c) => {
+      const a = ans[c.field];
+      if (a === undefined || a === '—') return false;
+      const na = parseFloat(a), nv = parseFloat(c.value);
+      if (c.op === 'lte') return !isNaN(na) && !isNaN(nv) && na <= nv;
+      if (c.op === 'gt') return !isNaN(na) && !isNaN(nv) && na > nv;
+      if (c.op === 'includes') return a.toLowerCase().split(',').map((x) => x.trim()).includes(String(c.value).trim().toLowerCase());
+      return a.toLowerCase() === String(c.value).trim().toLowerCase();
+    };
+    const tab = st.tab, rules = st.rules[tab];
+    const upd = (id, patch) => this.setState({ rules: { ...st.rules, [tab]: rules.map((r) => (r.id === id ? { ...r, ...patch } : r)) } });
+    const pass = 'padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: #02155A; color: #FDF5E8;';
+    const fail = 'padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: #FBE3DE; color: #7A2414;';
+    const conds = rules.map((r) => ({ ...r, test: test(r) ? 'yes' : 'no', testStyle: test(r) ? pass : fail,
+      setField: (e) => upd(r.id, { field: e.target.value }), setOp: (e) => upd(r.id, { op: e.target.value }), setValue: (e) => upd(r.id, { value: e.target.value }),
+      remove: () => this.setState({ rules: { ...st.rules, [tab]: rules.filter((x) => x.id !== r.id) } }) }));
+    const ok = conds.length > 0 && conds.every((c) => c.test === 'yes');
+    const btn = 'min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer;';
+    const box = 'border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px;';
+    return {
+      tabs: Object.keys(TAGS).map((k) => ({ label: TAGS[k].name, count: TAGS[k].count, pressed: k === tab ? 'true' : 'false', style: btn + (k === tab ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;'), pick: () => this.setState({ tab: k }) })),
+      tagName: TAGS[tab].name, tagNote: TAGS[tab].note, usedBy: TAGS[tab].used,
+      fields: Object.keys(PEOPLE.mona.a), conds,
+      addCond: () => this.setState({ rules: { ...st.rules, [tab]: [...rules, { id: st.next, field: 'Sex', op: 'is', value: 'Female' }] }, next: st.next + 1 }),
+      people: Object.keys(PEOPLE).map((k) => ({ k, label: PEOPLE[k].label })), who: st.who, setWho: (e) => this.setState({ who: e.target.value }),
+      result: ok ? 'Gets the “' + TAGS[tab].name + '” tag' : 'Not tagged',
+      resultStyle: box + (ok ? ' background: #02155A; color: #FDF5E8;' : ' background: #FFFFFF; color: #1A1F36; border: 1px solid #E6DED0;'),
+      answers: Object.entries(ans).map(([k, v]) => ({ k, v }))
+    };
+  }
+}
+</script>
+</body>
+</html>

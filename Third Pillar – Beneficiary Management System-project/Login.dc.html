@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Staff sign-in</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#FDF5E8}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <section style="flex: 1 1 420px; background: #02155A; display: flex; align-items: center; justify-content: center; padding: 48px 32px; box-sizing: border-box">
+    <img src="./assets/487cdb38a5d33590a263c03a5220d437.png" alt="Third Pillar – returning the favours bestowed upon us" style="width: 100%; max-width: 520px; height: auto; display: block">
+  </section>
+  <section style="flex: 1 1 420px; background: #FDF5E8; display: flex; align-items: center; justify-content: center; padding: 48px 32px; box-sizing: border-box">
+    <div style="width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Staff only</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 34px; color: #02155A">Sign in to the beneficiary system</h1>
+      </div>
+      <sc-if value="{{isPassword}}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <button onClick="{{next}}" style="height: 52px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 700; color: #1A1F36; display: flex; align-items: center; justify-content: center; gap: 10px">Continue with your work Google or Microsoft account</button>
+          <div style="display: flex; align-items: center; gap: 12px; color: #4A5068; font-size: 14px"><span style="flex: 1; height: 1px; background: #D9CFBD"></span>or<span style="flex: 1; height: 1px; background: #D9CFBD"></span></div>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Work email<input type="email" autocomplete="username" placeholder="name@[yourdomain]" style="height: 48px; padding: 0 14px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF"></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Password<input type="password" autocomplete="current-password" style="height: 48px; padding: 0 14px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF"></label>
+          <div style="display: flex; justify-content: flex-end; font-size: 14px"><a href="#reset" style="min-height: 44px; display: inline-flex; align-items: center; font-weight: 600">Forgot password?</a></div>
+          <button onClick="{{next}}" style="height: 52px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; font-size: 16px">Sign in</button>
+        </div>
+      </sc-if>
+      <sc-if value="{{isCode}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <div style="padding: 14px 16px; border-radius: 10px; background: #FFFFFF; border: 1px solid #E6DED0; display: flex; flex-direction: column; gap: 4px">
+            <span style="font-weight: 700; color: #02155A">2-step verification</span>
+            <span style="font-size: 14px; color: #4A5068">Enter the 6-digit code from your authenticator app. Required for every staff account.</span>
+          </div>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Verification code<input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" style="height: 48px; padding: 0 14px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; font-size: 22px; letter-spacing: 0.4em; text-align: center"></label>
+          <a href="Main.dc.html" style="height: 52px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; font-size: 16px; text-decoration: none">Verify and continue</a>
+          <button onClick="{{back}}" style="min-height: 44px; border: none; background: transparent; font: inherit; font-weight: 600; color: #02155A">Back</button>
+        </div>
+      </sc-if>
+      <p style="margin: 0; font-size: 13px; color: #4A5068">You only see the countries you are assigned to. Ask an administrator for access to another country or program.</p>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 'password' }; }
+  renderVals() {
+    return {
+      isPassword: this.state.step === 'password', isCode: this.state.step === 'code',
+      next: () => this.setState({ step: 'code' }), back: () => this.setState({ step: 'password' })
+    };
+  }
+}
+</script>
+</body>
+</html>

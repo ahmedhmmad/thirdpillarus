@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Wakalah authorization</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;family=Noto+Naskh+Arabic:wght@400;600&amp;display=swap">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="wakalah" hint-size="248px,900px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Intake step 8 · zakat agency (wakalah) for tamlik</span>
+      <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Wakalah authorization</h1>
+      <span style="color: #4A5068">Fatima Abu Hasan · TP-GZ-00418 · appoints Third Pillar as her agent to receive and hold zakat on her and her children’s behalf</span>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <div style="flex: 2 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">1. Who is authorizing</h2>
+          <div role="group" aria-label="Signing as" style="display: flex; flex-wrap: wrap; gap: 8px">
+            <sc-for list="{{signerOpts}}" as="o" hint-placeholder-count="2"><button aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for>
+          </div>
+          <sc-if value="{{isGuardian}}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <span style="font-size: 15px">Signing on behalf of these minor children in her care:</span>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                <span style="padding: 6px 12px; border-radius: 8px; background: #F4ECDF; color: #5C3D12; font-weight: 600">Omar (13)</span>
+                <span style="padding: 6px 12px; border-radius: 8px; background: #F4ECDF; color: #5C3D12; font-weight: 600">Maryam (11)</span>
+                <span style="padding: 6px 12px; border-radius: 8px; background: #F4ECDF; color: #5C3D12; font-weight: 600">Yahya (7)</span>
+                <span style="padding: 6px 12px; border-radius: 8px; background: #F4ECDF; color: #5C3D12; font-weight: 600">Salma (4)</span>
+              </div>
+              <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150; max-width: 420px">Guardian’s relationship to the children
+                <select style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF"><option>Mother, children live with her</option><option>Appointed guardian (wasi)</option><option>Paternal grandfather</option><option>Other relative caring for the children</option></select>
+              </label>
+            </div>
+          </sc-if>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">2. What Third Pillar is authorized to do</h2>
+            <span style="font-size: 14px; color: #4A5068">Receiving zakat as her agent completes tamlik: from that moment the money is hers, held in trust (amanah) and spent only as she authorizes.</span>
+          </div>
+          <sc-for list="{{scopes}}" as="sc" hint-placeholder-count="4">
+            <label style="{{sc.boxStyle}}">
+              <input type="checkbox" checked="{{sc.on}}" onChange="{{sc.toggle}}" style="width: 22px; height: 22px; margin: 2px 0 0; accent-color: #02155A; flex: none">
+              <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700; color: #02155A">{{sc.title}}</span><span style="font-size: 14px; color: #4A5068">{{sc.desc}}</span></span>
+            </label>
+          </sc-for>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Valid from<input type="date" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36"></label>
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Valid for<select style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF"><option>12 months, renewable</option><option>Length of sponsorship</option><option>Until revoked</option></select></label>
+          </div>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline">
+            <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">3. Authorization text (read aloud)</h2>
+            <span style="font-size: 13px; font-weight: 700; color: #6E4209; background: #FBEBD3; padding: 4px 10px; border-radius: 999px">Draft · wording v0.1 needs sharia reviewer approval</span>
+          </div>
+          <div dir="rtl" lang="ar" style="font-family: 'Noto Naskh Arabic', 'Geeza Pro', 'Arial', serif; font-size: 19px; line-height: 1.9; padding: 18px; border-radius: 10px; background: #FBF7F0; border: 1px solid #EEE5D6; display: flex; flex-direction: column; gap: 8px">
+            <p style="margin: 0">أنا الموقّعة أدناه، فاطمة أبو حسن، {{arSigner}}، أوكّل مؤسسة [اسم المؤسسة بالعربية] وكالةً شرعيةً في قبض ما يُدفع إليّ{{arKids}} من أموال الزكاة، ويكون قبضها قبضاً عنّي{{arQ}} تتمّ به {{arOwn}} لها.</p>
+            <p style="margin: 0">وأُفوّضها في حفظ هذه الأموال أمانةً لديها، وصرفها نيابةً عنّي فيما يلي:</p>
+            <sc-for list="{{arClauses}}" as="c" hint-placeholder-count="3"><p style="margin: 0">– {{c}}</p></sc-for>
+            <p style="margin: 0">ولي الحقّ في إلغاء هذه الوكالة في أيّ وقت، واستلام ما تبقّى من رصيدي المحفوظ لديها.</p>
+          </div>
+          <div style="font-size: 16px; line-height: 1.6; display: flex; flex-direction: column; gap: 6px">
+            <p style="margin: 0">I, Fatima Abu Hasan, {{enSigner}}, appoint Third Pillar as my agent (wakil) to receive zakat given to me{{enKids}}. Its receipt counts as {{enQ}}, and the money becomes {{enOwn}}.</p>
+            <p style="margin: 0">I authorize Third Pillar to hold this money in trust (amanah) and spend it on my behalf on:</p>
+            <sc-for list="{{enClauses}}" as="c" hint-placeholder-count="3"><p style="margin: 0">– {{c}}</p></sc-for>
+            <p style="margin: 0">I may cancel this authorization at any time and receive any balance held for me.</p>
+          </div>
+          <label style="display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px"><input type="checkbox" style="width: 22px; height: 22px; accent-color: #02155A">The text was read aloud in Arabic and the beneficiary confirmed she understood it</label>
+        </section>
+
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">4. Consent</h2>
+          <div role="group" aria-label="Consent method" style="display: flex; flex-wrap: wrap; gap: 8px">
+            <sc-for list="{{methodOpts}}" as="o" hint-placeholder-count="3"><button aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for>
+          </div>
+          <div style="height: 160px; border: 2px dashed #D9CFBD; border-radius: 12px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; color: #4A5068; font-size: 15px">{{methodHint}}</div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Witness name<input type="text" placeholder="Full name" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36"></label>
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Staff member<input type="text" placeholder="Amina Rahman" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36"></label>
+          </div>
+        </section>
+      </div>
+
+      <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <section style="background: #02155A; color: #FDF5E8; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #EFD3B0">This wakalah unlocks</span>
+          <sc-for list="{{unlocks}}" as="u" hint-placeholder-count="3"><span style="font-size: 15px; display: flex; gap: 8px; align-items: flex-start"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EFD3B0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex: none; margin-top: 2px"><path d="M5 12l5 5L20 7"></path></svg>{{u}}</span></sc-for>
+          <sc-if value="{{noneOn}}" hint-placeholder-val="{{ false }}"><span style="font-size: 15px; color: #E6DCCB">Nothing selected yet.</span></sc-if>
+        </section>
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 15px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 18px; font-weight: 700; color: #02155A">How it is enforced</h2>
+          <span>Zakat for these programs cannot be logged, held or paid out unless an active wakalah covers that use.</span>
+          <span>Held money is tracked per beneficiary and never mixed with general funds.</span>
+          <span>Revoking the wakalah stops new zakat and pays any balance to her.</span>
+        </section>
+        <a href="WakalahLedger.dc.html" style="min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">Save signed authorization</a>
+        <button style="min-height: 48px; border-radius: 8px; border: 1px solid #02155A; background: #FFFFFF; font: inherit; font-weight: 700; color: #02155A">Print paper copy for her</button>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2150}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { signer: 'guardian', method: 'signature', orphan: true, rent: false, school: true, other: false };
+  }
+  renderVals() {
+    const st = this.state;
+    const pill = 'min-height: 44px; padding: 0 18px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer;';
+    const on = pill + ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;';
+    const off = pill + ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;';
+    const opts = (key, list) => list.map(([v, label]) => ({ label, pressed: st[key] === v ? 'true' : 'false', style: st[key] === v ? on : off, pick: () => this.setState({ [key]: v }) }));
+    const defs = [
+      { k: 'orphan', title: 'Orphan Sponsorship – receive and hold the children’s sponsorship zakat', desc: 'Pay it out as a monthly stipend to her for the children.', en: 'a monthly sponsorship stipend for my children', ar: 'كفالة شهرية لأبنائي الأيتام', unlock: 'Zakat-funded Orphan Sponsorship stipends' },
+      { k: 'rent', title: 'Housing Support – pay rent directly to the landlord', desc: 'Rent is paid to the landlord from zakat received on her behalf.', en: 'rent paid directly to my landlord', ar: 'دفع أجرة السكن مباشرةً إلى المالك', unlock: 'Zakat-funded rent paid to landlords' },
+      { k: 'school', title: 'Education – pay school fees and supplies', desc: 'Paid directly to the school or supplier.', en: 'school fees and supplies for my children', ar: 'الرسوم والمستلزمات الدراسية لأبنائي', unlock: 'Zakat-funded school fees and supplies' },
+      { k: 'other', title: 'Other sponsorship projects', desc: 'Named project, e.g. medical treatment, chosen by staff.', en: 'the project named in my file: [PROJECT]', ar: 'المشروع المحدّد في ملفّي: [اسم المشروع]', unlock: 'Zakat-funded [PROJECT]' }
+    ];
+    const box = 'display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 10px; cursor: pointer;';
+    const scopes = defs.map((d) => ({ ...d, on: !!st[d.k], toggle: () => this.setState({ [d.k]: !st[d.k] }), boxStyle: box + (st[d.k] ? ' border: 2px solid #02155A; background: #F3F5FB;' : ' border: 1px solid #E0D6C5; background: #FFFFFF;') }));
+    const sel = defs.filter((d) => st[d.k]);
+    const g = st.signer === 'guardian';
+    const hints = { signature: 'Signature pad – beneficiary signs here', thumb: 'Thumbprint – capture with camera or ink on paper copy', verbal: 'Verbal consent – recorded with two witnesses' };
+    return {
+      signerOpts: opts('signer', [['self', 'For herself only'], ['guardian', 'For herself and her minor children']]),
+      methodOpts: opts('method', [['signature', 'Signature'], ['thumb', 'Thumbprint'], ['verbal', 'Verbal + witnesses']]),
+      methodHint: hints[st.method],
+      isGuardian: g,
+      scopes,
+      arSigner: g ? 'أصالةً عن نفسي ووليّةً على أبنائي القُصّر المذكورين' : 'أصالةً عن نفسي',
+      enSigner: g ? 'for myself and as guardian of my minor children named above' : 'for myself',
+      arKids: g ? ' وإلى أبنائي القُصّر' : '',
+      enKids: g ? ' and to my minor children' : '',
+      arQ: g ? ' وعنهم' : '', arOwn: g ? 'ملكيّتنا' : 'ملكيّتي',
+      enQ: g ? 'our receipt' : 'my receipt', enOwn: g ? 'our property' : 'my property',
+      enClauses: sel.length ? sel.map((d) => d.en) : ['[no purposes selected]'],
+      arClauses: sel.length ? sel.map((d) => d.ar) : ['[لم يُحدَّد أيّ غرض]'],
+      unlocks: sel.map((d) => d.unlock),
+      noneOn: sel.length === 0
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Printable distribution list</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;600;700&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#E9E4DA}
+@media print { .noprint{display:none !important} body{background:#FFFFFF} .sheet{box-shadow:none !important;margin:0 !important} }
+@page { size: A4; margin: 12mm }
+</style>
+</helmet>
+<div style="{{rootStyle}}">
+  <div class="noprint" dir="ltr" style="width: 100%; max-width: 794px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; font-family: 'Source Sans 3', system-ui, sans-serif">
+    <div role="group" aria-label="Distribution type" style="{{kindsStyle}} display: inline-flex; border: 1px solid #D9CFBD; border-radius: 999px; padding: 3px; gap: 2px; background: #FFFFFF"><sc-for list="{{kinds}}" as="k" hint-placeholder-count="2"><button aria-pressed="{{k.pressed}}" onClick="{{k.pick}}" style="{{k.style}}">{{k.label}}</button></sc-for></div>
+    <div style="display: flex; gap: 8px">
+      <sc-if value="{{standalone}}" hint-placeholder-val="{{ true }}"><a href="Distributions.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; color: #02155A; font-weight: 700; text-decoration: none">← Back</a></sc-if>
+      <button onClick="{{doPrint}}" style="min-height: 44px; padding: 0 18px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; cursor: pointer">Print / Save as PDF</button>
+    </div>
+  </div>
+
+  <div class="sheet" style="width: 794px; max-width: 100%; box-sizing: border-box; background: #FFFFFF; box-shadow: 0 6px 24px rgba(2,21,90,0.12); padding: 34px 38px; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 3px solid #02155A; padding-bottom: 14px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 13px; font-weight: 700; color: #8A5A1F">كشف توزيع · للتوقيع عند الاستلام</span>
+        <span style="font-size: 22px; font-weight: 700; color: #02155A">{{title}}</span>
+        <span style="font-size: 14px; color: #2B3150">البرنامج: <strong>{{program}}</strong></span>
+      </div>
+      <img src="./assets/487cdb38a5d33590a263c03a5220d437.png" alt="Third Pillar" style="width: 96px; height: 96px; display: block; border-radius: 12px; background: #02155A">
+    </header>
+    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; font-size: 14px">
+      <span style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #F3F5FB"><span style="font-size: 12px; color: #4A5068">التاريخ والوقت</span><strong style="color: #02155A">{{date}}</strong></span>
+      <span style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #F3F5FB"><span style="font-size: 12px; color: #4A5068">المكان</span><strong style="color: #02155A">{{location}}</strong></span>
+      <span style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #F3F5FB"><span style="font-size: 12px; color: #4A5068">عدد المستفيدين</span><strong style="color: #02155A">{{count}}</strong></span>
+    </div>
+    <table style="width: 100%; border-collapse: collapse; font-size: 14px">
+      <thead>
+        <tr style="background: #02155A; color: #FDF5E8">
+          <th style="padding: 9px 8px; border: 1px solid #02155A; text-align: right; width: 32px">#</th>
+          <th style="padding: 9px 8px; border: 1px solid #02155A; text-align: right; width: 112px">رقم المستفيد</th>
+          <sc-if value="{{isOrphan}}" hint-placeholder-val="{{ false }}"><th style="padding: 9px 8px; border: 1px solid #02155A; text-align: right">اسم الأم</th><th style="padding: 9px 8px; border: 1px solid #02155A; text-align: right">اسم اليتيم</th></sc-if>
+          <sc-if value="{{isGeneral}}" hint-placeholder-val="{{ true }}"><th style="padding: 9px 8px; border: 1px solid #02155A; text-align: right">الاسم الكامل</th></sc-if>
+          <th style="padding: 9px 8px; border: 1px solid #02155A; text-align: right; width: 130px">رقم الجوال</th>
+          <th style="padding: 9px 8px; border: 1px solid #02155A; text-align: right; width: 170px">التوقيع</th>
+        </tr>
+      </thead>
+      <tbody>
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+          <tr>
+            <td style="padding: 0 8px; height: 46px; border: 1px solid #C9C2B4; color: #4A5068">{{r.n}}</td>
+            <td dir="ltr" style="padding: 0 8px; border: 1px solid #C9C2B4; font-family: ui-monospace, Menlo, monospace; font-size: 13px; text-align: right">{{r.id}}</td>
+            <sc-if value="{{isOrphan}}" hint-placeholder-val="{{ false }}"><td style="padding: 0 8px; border: 1px solid #C9C2B4; font-weight: 600">{{r.mother}}</td><td style="padding: 0 8px; border: 1px solid #C9C2B4; font-weight: 600">{{r.orphan}}</td></sc-if>
+            <sc-if value="{{isGeneral}}" hint-placeholder-val="{{ true }}"><td style="padding: 0 8px; border: 1px solid #C9C2B4; font-weight: 600">{{r.name}}</td></sc-if>
+            <td dir="ltr" style="padding: 0 8px; border: 1px solid #C9C2B4; font-family: 'Source Sans 3', system-ui, sans-serif; text-align: right">{{r.phone}}</td>
+            <td style="padding: 0 8px; border: 1px solid #C9C2B4"></td>
+          </tr>
+        </sc-for>
+      </tbody>
+    </table>
+    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; font-size: 14px; padding-top: 10px">
+      <span style="display: flex; flex-direction: column; gap: 22px">اسم الموظف المسؤول: <span style="border-bottom: 1px solid #1A1F36"></span></span>
+      <span style="display: flex; flex-direction: column; gap: 22px">توقيع الموظف: <span style="border-bottom: 1px solid #1A1F36"></span></span>
+    </div>
+    <footer style="display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #4A5068; border-top: 1px solid #E6DED0; padding-top: 10px">
+      <span>طُبع بتاريخ {{printed}} · {{ref}}</span>
+      <span>Third Pillar · بعد التوقيع، يُمسح هذا الكشف ويُرفق بالتوزيع في النظام</span>
+    </footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":860,"height":1250}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { kind: props.kind || 'general' }; }
+  renderVals() {
+    const k = this.state.kind;
+    const G = { title: 'توزيع الطرود الغذائية الشتوية – دير البلح', program: 'دعم الأرامل', date: '30 أكتوبر 2026 · 09:00 – 15:00', location: 'المركز المجتمعي، بلوك 4، دير البلح', ref: 'DST-GZ-0031',
+      rows: [['TP-GZ-00418', 'فاطمة محمد أبو حسن', '+970 59 412 7788'], ['TP-GZ-00603', 'داليا خالد ناصر', '+970 59 603 2214'], ['TP-GZ-00377', 'نادية أحمد شاهين', '+970 59 377 1190'], ['TP-GZ-00349', 'هدى سامي البرغوثي', '+970 59 349 6620'], ['TP-GZ-00512', 'سمر يوسف القدسي', '+970 59 512 4407'], ['TP-GZ-00261', 'مها إبراهيم عودة', '+970 59 261 3385']].map(([id, name, phone], i) => ({ n: i + 1, id, name, phone })) };
+    const O = { title: 'صرف كفالات الأيتام – دير البلح', program: 'كفالة الأيتام', date: '31 أكتوبر 2026 · 10:00 – 13:00', location: 'مكتب Third Pillar، دير البلح', ref: 'DST-GZ-0032',
+      rows: [['TP-GZ-00418', 'فاطمة محمد أبو حسن', 'عمر', '+970 59 412 7788'], ['TP-GZ-00418', 'فاطمة محمد أبو حسن', 'مريم', '+970 59 412 7788'], ['TP-GZ-00377', 'نادية أحمد شاهين', 'رامي', '+970 59 377 1190'], ['TP-GZ-00377', 'نادية أحمد شاهين', 'جنى', '+970 59 377 1190'], ['TP-GZ-00512', 'سمر يوسف القدسي', 'آدم', '+970 59 512 4407']].map(([id, mother, orphan, phone], i) => ({ n: i + 1, id, mother, orphan, phone })) };
+    const D = k === 'orphan' ? O : G;
+    const pill = 'min-height: 36px; padding: 0 14px; border-radius: 999px; border: none; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;';
+    const emb = !!this.props.embed;
+    return {
+      standalone: !emb, kindsStyle: emb ? 'display: none;' : '',
+      rootStyle: "font-family: 'Noto Naskh Arabic', 'Geeza Pro', Arial, serif; color: #1A1F36; display: flex; flex-direction: column; align-items: center; gap: 16px;" + (emb ? ' padding: 0; background: #E9E4DA; padding: 16px 8px; border-radius: 12px;' : ' padding: 20px 12px 40px;'),
+      kinds: [['general', 'General distribution'], ['orphan', 'Orphan distribution']].map(([v, label]) => ({ label, pressed: k === v ? 'true' : 'false', pick: () => this.setState({ kind: v }), style: pill + (k === v ? ' background: #02155A; color: #FDF5E8;' : ' background: transparent; color: #4A5068;') })),
+      isOrphan: k === 'orphan', isGeneral: k !== 'orphan',
+      title: D.title, program: D.program, date: D.date, location: D.location, ref: D.ref,
+      count: k === 'orphan' ? D.rows.length + ' يتيم · 3 أسر' : D.rows.length + ' أسر',
+      rows: D.rows, printed: '19 نوفمبر 2026',
+      doPrint: () => { try { window.print(); } catch (e) {} }
+    };
+  }
+}
+</script>
+</body>
+</html>

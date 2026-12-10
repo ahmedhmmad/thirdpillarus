@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Dashboard</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="dashboard" user="hq" hint-size="248px,900px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 24px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Overview · October 2026</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Dashboard</h1>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: #4A5068">Period
+          <select style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; background: #FFFFFF; font: inherit; font-weight: 400; color: #1A1F36"><option>This month</option><option>This quarter</option><option>This year</option><option>Custom range…</option></select>
+        </label>
+        <button onClick="{{toggleExp}}" style="height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 18px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; cursor: pointer; align-self: flex-end"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"></path></svg>Export PDF</button>
+      </div>
+    </header>
+
+    <nav aria-label="Country filter" style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button style="height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #02155A; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 600">All countries</button>
+      <button style="height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36; font: inherit; font-weight: 600">Egypt</button>
+      <button style="height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36; font: inherit; font-weight: 600">Palestine – Gaza</button>
+      <button style="height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36; font: inherit; font-weight: 600">Palestine – West Bank</button>
+    </nav>
+
+    <sc-if value="{{expOpen}}" hint-placeholder-val="{{ false }}">
+      <section aria-label="Export PDF" style="background: #FFFFFF; border: 2px solid #02155A; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px"><span style="display: flex; flex-direction: column; gap: 4px"><h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Export metrics as PDF</h2><span style="font-size: 14px; color: #4A5068">Creates a PDF report for the chosen period and countries.</span></span><button onClick="{{toggleExp}}" aria-label="Close" style="min-height: 36px; min-width: 36px; border: none; background: transparent; font: inherit; font-size: 20px; color: #4A5068; cursor: pointer">×</button></div>
+        <div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+          <div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 14px; font-weight: 700; color: #2B3150">Period</span><div role="group" aria-label="Period" style="display: inline-flex; border: 1px solid #D9CFBD; border-radius: 999px; padding: 3px; gap: 2px"><sc-for list="{{apRanges}}" as="r" hint-placeholder-count="4"><button aria-pressed="{{r.pressed}}" onClick="{{r.pick}}" style="{{r.style}}">{{r.label}}</button></sc-for></div><span style="font-size: 13px; color: #4A5068">{{apRangeText}}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 14px; font-weight: 700; color: #2B3150">Countries</span><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{expCty}}" as="c" hint-placeholder-count="3"><button aria-pressed="{{c.pressed}}" onClick="{{c.toggle}}" style="{{c.style}}">{{c.label}}</button></sc-for></div></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><span style="font-size: 14px; font-weight: 700; color: #2B3150">Include</span><sc-for list="{{expSec}}" as="x" hint-placeholder-count="4"><label style="display: flex; align-items: center; gap: 8px; font-size: 14px"><input type="checkbox" checked="{{x.on}}" onChange="{{x.toggle}}" style="width: 18px; height: 18px; accent-color: #02155A">{{x.label}}</label></sc-for></div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><button onClick="{{expGo}}" style="{{expStyle}}">Download PDF</button><sc-if value="{{expDone}}" hint-placeholder-val="{{ false }}"><span role="status" style="font-size: 13px; font-weight: 700; color: #2F4A3A">{{expMsg}}</span></sc-if></div>
+        <span style="font-size: 12px; color: #4A5068">Each export is recorded in the audit log. Reports show totals only, never names or personal details.</span>
+      </section>
+    </sc-if>
+    <section aria-label="Key figures" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px">
+      <sc-for list="{{kpis}}" as="k" hint-placeholder-count="4">
+        <div style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 14px; font-weight: 600; color: #4A5068">{{k.label}}</span>
+          <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 34px; color: #02155A">{{k.value}}</span>
+          <span style="font-size: 13px; color: #5A6070">{{k.sub}}</span>
+        </div>
+      </sc-for>
+    </section>
+
+    <section aria-label="Applications" style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+        <span style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Applications</h2><span style="font-size: 14px; color: #4A5068">{{apRangeText}}</span></span>
+        <div role="group" aria-label="Period" style="display: inline-flex; border: 1px solid #D9CFBD; border-radius: 999px; padding: 3px; gap: 2px"><sc-for list="{{apRanges}}" as="r" hint-placeholder-count="4"><button aria-pressed="{{r.pressed}}" onClick="{{r.pick}}" style="{{r.style}}">{{r.label}}</button></sc-for></div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px">
+        <sc-for list="{{apCounts}}" as="m" hint-placeholder-count="5">
+          <a href="{{m.href}}" style="{{m.style}}"><span style="font-size: 13px; font-weight: 700; opacity: 0.85">{{m.label}}</span><span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 30px; font-weight: 800">{{m.n}}</span><span style="font-size: 12px; opacity: 0.85">{{m.sub}}</span></a>
+        </sc-for>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <span style="font-size: 14px; font-weight: 700; color: #2B3150">Average time from application to decision</span>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+          <sc-for list="{{apTimes}}" as="t" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; background: #FBF7F0; border: 1px solid #EEE5D6">
+              <span style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px"><span style="font-weight: 700; color: #02155A">{{t.label}}</span><span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 22px; font-weight: 800; color: #02155A">{{t.days}} days</span></span>
+              <span style="display: block; height: 8px; border-radius: 999px; background: #EEE5D6; overflow: hidden"><span style="{{t.bar}}"></span></span>
+              <span style="font-size: 12px; color: #4A5068">{{t.note}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </section>
+        <section aria-label="Partners" style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px"><span style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Partners</h2><span style="font-size: 14px; color: #4A5068">Programs and distributions funded with partners · all time · all countries</span></span><a href="Partners.dc.html" style="font-weight: 700; text-decoration: none">Manage partners ›</a></div>
+      <div style="overflow-x: auto"><table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px">
+        <thead><tr style="text-align: left; color: #4A5068; font-size: 13px"><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Partner</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Programs</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Distributions</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Families</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">People</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Aid given (USD equiv.)</th></tr></thead>
+        <tbody><tr><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><a href="Partners.dc.html" style="font-weight: 700; text-decoration: none">Masjid Al-Noor</a><div style="font-size: 12px; color: #5A6070">United States</div></td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">2</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">4</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">234</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">808</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; font-weight: 700">$12,485</td></tr><tr><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><a href="Partners.dc.html" style="font-weight: 700; text-decoration: none">Ihsan Relief Foundation</a><div style="font-size: 12px; color: #5A6070">United Kingdom</div></td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">1</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">1</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">140</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">590</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; font-weight: 700">$14,000</td></tr><tr><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><a href="Partners.dc.html" style="font-weight: 700; text-decoration: none">Ummah Community Center</a><div style="font-size: 12px; color: #5A6070">Canada</div></td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">0</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">0</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">0</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">0</td><td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; font-weight: 700">$0</td></tr></tbody>
+      </table></div>
+    </section>
+<section aria-label="People served" style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+        <span style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">People served</h2><span style="font-size: 14px; color: #4A5068">People in families who received aid · {{apRangeText}} · uses the same period as Applications</span></span>
+        <span style="display: flex; flex-direction: column; align-items: flex-end"><span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 30px; font-weight: 800; color: #02155A">{{demTotal}}</span><span style="font-size: 13px; color: #4A5068">people · {{demFamilies}} families</span></span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start">
+        <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 10px; background: #FBF7F0; border: 1px solid #EEE5D6">
+          <span style="font-weight: 700; color: #02155A">By gender</span>
+          <sc-for list="{{demGender}}" as="x" hint-placeholder-count="2"><div style="display: flex; flex-direction: column; gap: 4px"><span style="display: flex; justify-content: space-between; gap: 8px; font-size: 14px"><span style="font-weight: 600">{{x.label}}</span><span style="color: #4A5068"><strong style="color: #02155A">{{x.n}}</strong> · {{x.pct}}</span></span><span style="display: block; height: 8px; border-radius: 999px; background: #EEE5D6; overflow: hidden"><span style="{{x.bar}}"></span></span></div></sc-for>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 10px; background: #FBF7F0; border: 1px solid #EEE5D6">
+          <span style="font-weight: 700; color: #02155A">By age</span>
+          <sc-for list="{{demAge}}" as="x" hint-placeholder-count="6"><div style="display: flex; flex-direction: column; gap: 4px"><span style="display: flex; justify-content: space-between; gap: 8px; font-size: 14px"><span style="font-weight: 600">{{x.label}}</span><span style="color: #4A5068"><strong style="color: #02155A">{{x.n}}</strong> · {{x.pct}}</span></span><span style="display: block; height: 8px; border-radius: 999px; background: #EEE5D6; overflow: hidden"><span style="{{x.bar}}"></span></span></div></sc-for>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 10px; background: #FBF7F0; border: 1px solid #EEE5D6">
+          <span style="font-weight: 700; color: #02155A">By tag</span>
+          <sc-for list="{{demTags}}" as="x" hint-placeholder-count="8"><div style="display: flex; flex-direction: column; gap: 4px"><span style="display: flex; justify-content: space-between; gap: 8px; font-size: 14px"><span style="font-weight: 600">{{x.label}}</span><span style="color: #4A5068"><strong style="color: #02155A">{{x.n}}</strong> · {{x.pct}}</span></span><span style="display: block; height: 8px; border-radius: 999px; background: #EEE5D6; overflow: hidden"><span style="{{x.bar}}"></span></span></div></sc-for>
+        </div>
+      </div>
+      <span style="font-size: 13px; color: #4A5068">Tags are listed automatically from the Tags editor, so new tags appear here as soon as they are set up. A person can have more than one tag, so tag totals can add up to more than the number of people.</span>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px">
+      <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Assistance by program <span style="font-size: 13px; font-weight: 600; color: #4A5068">· USD equivalent, all countries</span></h2>
+          <span style="font-size: 13px; color: #5A6070">USD, this month</span>
+        </div>
+        <sc-for list="{{programs}}" as="p" hint-placeholder-count="4">
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 15px"><span style="font-weight: 600">{{p.name}}</span><span style="color: #4A5068">{{p.amount}} · {{p.events}} events</span></div>
+            <div style="height: 10px; border-radius: 999px; background: #F1EADF; overflow: hidden"><div style="height: 10px; border-radius: 999px; background: #02155A; width: {{p.pct}}"></div></div>
+          </div>
+        </sc-for>
+      </section>
+
+      <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+        <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">By country</h2>
+        <sc-for list="{{countries}}" as="c" hint-placeholder-count="3">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 10px; background: #FBF7F0; border: 1px solid #EEE5D6">
+            <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700; color: #02155A">{{c.name}}</span><span style="font-size: 13px; color: #5A6070">{{c.programs}}</span></div>
+            <div style="display: flex; gap: 24px; text-align: right">
+              <div style="display: flex; flex-direction: column"><span style="font-weight: 700; font-size: 18px">{{c.people}}</span><span style="font-size: 12px; color: #5A6070">beneficiaries</span></div>
+              <div style="display: flex; flex-direction: column"><span style="font-weight: 700; font-size: 18px">{{c.amount}}</span><span style="font-size: 12px; color: #5A6070">this month</span></div>
+            </div>
+          </div>
+        </sc-for>
+      </section>
+    </div>
+
+    <section aria-label="Outside aid reported" style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+        <span style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Outside aid reported</h2><span style="font-size: 14px; color: #4A5068">Aid families report receiving from other charities · USD equivalent, all countries · not counted in Third Pillar’s totals</span></span>
+        <div role="group" aria-label="Period" style="display: flex; gap: 8px"><sc-for list="{{oa.ranges}}" as="r" hint-placeholder-count="2"><button aria-pressed="{{r.pressed}}" onClick="{{r.pick}}" style="{{r.style}}">{{r.label}}</button></sc-for></div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+        <sc-for list="{{oa.tiles}}" as="t" hint-placeholder-count="4">
+          <div style="display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 10px; background: #FBF7F0; border: 1px solid #EEE5D6">
+            <span style="font-size: 13px; font-weight: 600; color: #4A5068">{{t.label}}</span>
+            <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 28px; font-weight: 800; color: #02155A">{{t.value}}</span>
+            <span style="font-size: 12px; color: #5A6070">{{t.note}}</span>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 600; color: #4A5068"><span>By type of aid</span><span>{{oa.period}}</span></div>
+        <sc-for list="{{oa.types}}" as="p" hint-placeholder-count="8">
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 15px"><span style="font-weight: 600">{{p.name}}</span><span style="color: #4A5068">{{p.amount}} · {{p.hh}} households</span></div>
+            <div style="height: 10px; border-radius: 999px; background: #F1EADF; overflow: hidden"><div style="height: 10px; border-radius: 999px; background: #8A5A1F; width: {{p.pct}}"></div></div>
+          </div>
+        </sc-for>
+      </div>
+      <a href="NeedsReview.dc.html" style="align-self: flex-start; font-size: 14px; font-weight: 700">{{oa.dueText}}</a>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+      <section style="flex: 2 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Recent assistance events</h2>
+          <a href="Beneficiaries.dc.html" style="font-weight: 600; font-size: 14px">View all</a>
+        </div>
+        <div style="overflow-x: auto">
+          <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 640px">
+            <thead><tr style="text-align: left; color: #4A5068; font-size: 13px">
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Date</th>
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Beneficiary</th>
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Program</th>
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Country</th>
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600; text-align: right">Amount</th>
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Logged by</th>
+            </tr></thead>
+            <tbody>
+              <sc-for list="{{events}}" as="e" hint-placeholder-count="6">
+                <tr>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; white-space: nowrap">{{e.date}}</td>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><a href="Profile.dc.html" style="font-weight: 600; text-decoration: none">{{e.name}}</a></td>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{e.program}}</td>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{e.country}}</td>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; text-align: right; font-weight: 700">{{e.amount}}</td>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; color: #4A5068">{{e.by}}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section style="flex: 1 1 300px; min-width: 0; background: #02155A; color: #FDF5E8; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #EFD3B0">Needs your attention</span>
+        <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 22px; font-weight: 700">32 items waiting</h2>
+        <div style="display: flex; flex-direction: column">
+          <a href="NeedsReview.dc.html" style="display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid rgba(253,245,232,0.2); color: #FDF5E8; text-decoration: none"><span>Pending Application Review</span><strong>15</strong></a>
+          <a href="NeedsReview.dc.html" style="display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid rgba(253,245,232,0.2); color: #FDF5E8; text-decoration: none"><span>Missing documents</span><strong>5</strong></a>
+          <a href="NeedsReview.dc.html" style="display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid rgba(253,245,232,0.2); color: #FDF5E8; text-decoration: none"><span>Program suggestions</span><strong>4</strong></a>
+          <a href="NeedsReview.dc.html" style="display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid rgba(253,245,232,0.2); color: #FDF5E8; text-decoration: none"><span>Possible same home</span><strong>3</strong></a>
+          <a href="NeedsReview.dc.html" style="display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid rgba(253,245,232,0.2); color: #FDF5E8; text-decoration: none"><span>Safeguarding visits · signed sheets</span><strong>3</strong></a>
+          <a href="NeedsReview.dc.html" style="display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid rgba(253,245,232,0.2); color: #FDF5E8; text-decoration: none"><span>Family member application needed</span><strong>1</strong></a>
+          <a href="NeedsReview.dc.html" style="display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid rgba(253,245,232,0.2); color: #FDF5E8; text-decoration: none"><span>Call needed – messages off</span><strong>1</strong></a>
+        </div>
+        <a href="NeedsReview.dc.html" style="margin-top: 4px; min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #EFD3B0; color: #02155A; font-weight: 700; text-decoration: none">Open review queue</a>
+      </section>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section style="flex: 1 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Pending Application Review · 15</h2><a href="NeedsReview.dc.html" style="font-size: 14px; font-weight: 700">View all</a></div>
+        <span style="font-size: 14px; color: #4A5068; padding-bottom: 6px">All submitted applications (invitation link, public link or entered by staff). The Assessment Meeting is recorded with the decision.</span>
+        <sc-for list="{{inReview}}" as="r" hint-placeholder-count="4">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid #F1EADF">
+            <span style="display: flex; flex-direction: column; gap: 2px; flex: 1 1 220px"><span style="font-weight: 700; color: #02155A">{{r.who}}</span><span style="font-size: 13px; color: #4A5068">{{r.meta}}</span></span>
+            <span style="display: flex; align-items: center; gap: 8px"><span style="{{r.chip}}">{{r.age}}</span><a href="NeedsReview.dc.html" style="min-height: 36px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 8px; border: 1px solid #02155A; font-size: 13px; font-weight: 700; text-decoration: none">Review</a></span>
+          </div>
+        </sc-for>
+      </section>
+    </div>
+
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1250}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { apR: 'm' }; }
+  renderVals() { return { ...this._rv(), oa: this.oaDash() }; }
+  oaDash() {
+    const r = this.state.oaR || 'y';
+    const D = {
+      y: { period: 'Last 12 months', total: 48320, hh: 214, allHh: 1046, allNote: 'active households in the system', orgs: 37, people: 1036, monthly: 9850, mhh: 132,
+        types: [['Food parcels or vouchers', 18900, 126], ['Cash', 9400, 71], ['Orphan sponsorship', 7800, 48], ['Family sponsorship', 5200, 22], ['Rent or housing', 3600, 19], ['Medical', 2100, 17], ['Education', 900, 14], ['Other', 420, 6]] },
+      all: { period: 'All time (since Feb 2026)', total: 112640, hh: 389, allHh: 1180, allNote: 'households ever registered', orgs: 58, people: 1842, monthly: 9850, mhh: 132,
+        types: [['Food parcels or vouchers', 44050, 230], ['Cash', 21900, 132], ['Orphan sponsorship', 18180, 87], ['Family sponsorship', 12120, 41], ['Rent or housing', 8390, 35], ['Medical', 4890, 31], ['Education', 2100, 26], ['Other', 1010, 11]] }
+    }[r];
+    const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
+    const max = Math.max(...D.types.map((t) => t[1]));
+    const pill = 'min-height: 38px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;';
+    return { period: D.period,
+      ranges: [['y', 'Last 12 months'], ['all', 'All time']].map(([k, label]) => ({ label, pressed: r === k ? 'true' : 'false', pick: () => this.setState({ oaR: k }), style: pill + (r === k ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;') })),
+      tiles: [
+        { label: 'Total outside aid reported', value: usd(D.total), note: D.period },
+        { label: 'Beneficiary households reporting', value: D.hh.toLocaleString('en-US'), note: 'Households with at least one entry' },
+        { label: 'Share of households reporting', value: Math.round(D.hh / D.allHh * 100) + '%', note: D.hh.toLocaleString('en-US') + ' of ' + D.allHh.toLocaleString('en-US') + ' ' + D.allNote },
+        { label: 'Outside charities reported', value: D.orgs.toLocaleString('en-US'), note: 'Different charities or organizations named by families' },
+        { label: 'Average per family', value: usd(D.total / D.hh), note: 'Total reported ÷ ' + D.hh.toLocaleString('en-US') + ' households reporting' },
+        { label: 'Beneficiaries covered', value: D.people.toLocaleString('en-US'), note: 'People in those households who received it' },
+        { label: 'Ongoing monthly support', value: usd(D.monthly) + '/mo', note: D.mhh + ' households still receiving it' }
+      ],
+      types: D.types.map(([name, amt, hh]) => ({ name, amount: usd(amt), hh, pct: Math.max(2, Math.round(amt / max * 100)) + '%' })),
+      dueText: '3 households due for an outside aid review → Needs review' };
+  }
+  _rv() {
+    const ch = (late) => 'padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;' + (late ? ' background: #FBE3DE; color: #7A2414;' : ' background: #ECECEC; color: #474B57;');
+    const inReview = [
+      ['Nour Saleh', 'Invitation link · 5 people · Unassigned', '2 days', false],
+      ['Yasmin Odeh', 'Invitation link · 3 people · Unassigned', '1 day', false],
+      ['Rami Khoury', 'Entered by staff · 4 people · Khaled M.', '8 days', true],
+      ['Lina Haddad', 'Public link · 6 people · Amina R.', '3 days', false]
+    ].map(([who, meta, age, late]) => ({ who, meta, age: 'Waiting ' + age, chip: ch(late) }));
+    const awaitMeet = [
+      ['Rami Khoury', 'To approve: Widow Support · video call to schedule · Khaled M.', '8 days', true],
+      ['Lina Haddad', 'Waiting list: Orphan Sponsorship · home visit planned 20 Nov · Amina R.', '3 days', false],
+      ['Omar Saleh', 'To approve: General Cash Assistance · no answer on phone · Reem S.', '5 days', false]
+    ].map(([who, meta, age, late]) => ({ who, meta, age: 'Pending ' + age, chip: ch(late) }));
+    const AP = { m: { t: 'This month · 1–19 Nov 2026', rec: 48, app: 22, wait: 7, deny: 4, pend: 15, ta: 6.4, tw: 5.1, td: 2.8 }, d30: { t: 'Last 30 days', rec: 71, app: 35, wait: 11, deny: 8, pend: 17, ta: 6.9, tw: 5.4, td: 3.1 }, q: { t: 'This quarter · Oct–Dec 2026', rec: 133, app: 71, wait: 22, deny: 18, pend: 22, ta: 7.6, tw: 5.9, td: 3.3 }, y: { t: 'This year · 2026', rec: 612, app: 384, wait: 96, deny: 104, pend: 28, ta: 8.2, tw: 6.3, td: 3.6 } };
+    const ar = (this.state && this.state.apR) || 'm'; const A = AP[ar];
+    const decided = A.app + A.wait + A.deny; const pct = (x) => Math.round((x / Math.max(1, decided)) * 100) + '% of decisions';
+    const card = (bg, col) => 'display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: 10px; text-decoration: none; background: ' + bg + '; color: ' + col + ';';
+    const maxT = Math.max(A.ta, A.tw, A.td);
+    const tb = (v, col) => 'display: block; height: 100%; width: ' + Math.round(v / maxT * 100) + '%; background: ' + col + '; border-radius: 999px;';
+    const SC = { m: 1, d30: 1.45, q: 2.7, y: 12.4 }[ar];
+    const P0 = 2140, F0 = 412; const tot = Math.round(P0 * SC);
+    const fmtN = (x) => x.toLocaleString('en-US');
+    const mk = (arr, base, col) => { const mx = Math.max(...arr.map((a) => a[1])); return arr.map(([label, v]) => { const n = Math.round(v * SC); return { label, n: fmtN(n), pct: Math.round(n / base * 100) + '%', bar: 'display: block; height: 100%; width: ' + Math.round(v / mx * 100) + '%; background: ' + col + '; border-radius: 999px;' }; }); };
+    const TAGS = [['Orphan', 486], ['Widow', 318], ['Separated Family', 254], ['Medical Case', 231], ['New Medical Evacuee', 142], ['Cancer Patient', 61], ['Amputee', 38], ['Widower', 22]];
+    const ec = (this.state && this.state.ec) || { egypt: true, gaza: true, wb: true }, es = (this.state && this.state.es) || { kf: true, apps: true, people: true, aid: true };
+    const ECN = { egypt: 'Egypt', gaza: 'Gaza', wb: 'West Bank' }, ESN = { kf: 'Key figures', apps: 'Applications and decision times', people: 'People served (gender, age, tags)', aid: 'Assistance by program and country' };
+    const expOk = Object.values(ec).some(Boolean) && Object.values(es).some(Boolean);
+    const pl2 = 'min-height: 36px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;';
+    return {
+      expOpen: !!(this.state && this.state.exp), toggleExp: () => this.setState({ exp: !(this.state && this.state.exp), expDone: false }),
+      expCty: Object.keys(ECN).map((k) => ({ label: ECN[k], pressed: ec[k] ? 'true' : 'false', toggle: () => this.setState({ ec: { ...ec, [k]: !ec[k] } }), style: pl2 + (ec[k] ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;') })),
+      expSec: Object.keys(ESN).map((k) => ({ label: ESN[k], on: !!es[k], toggle: () => this.setState({ es: { ...es, [k]: !es[k] } }) })),
+      expStyle: 'min-height: 44px; padding: 0 18px; border-radius: 8px; border: none; font: inherit; font-weight: 700;' + (expOk ? ' background: #02155A; color: #FDF5E8; cursor: pointer;' : ' background: #D9D4CA; color: #4A4F5C; pointer-events: none;'),
+      expGo: () => expOk && this.setState({ expDone: true }), expDone: !!(this.state && this.state.expDone),
+      expMsg: 'Third-Pillar-metrics-' + ({ m: 'Nov-2026', d30: 'last-30-days', q: 'Q4-2026', y: '2026' })[ar] + '.pdf is ready · ' + Object.keys(ECN).filter((k) => ec[k]).map((k) => ECN[k]).join(', '),
+      demTotal: fmtN(tot), demFamilies: fmtN(Math.round(F0 * SC)),
+      demGender: mk([['Female', 1176], ['Male', 964]], P0, '#02155A'),
+      demAge: mk([['0–5', 402], ['6–12', 538], ['13–17', 296], ['18–35', 384], ['36–59', 377], ['60+', 143]], P0, '#C98A2E'),
+      demTags: mk(TAGS, P0, '#7A5230'),
+      apRangeText: A.t + ' · all countries',
+      apRanges: [['m', 'This month'], ['d30', '30 days'], ['q', 'Quarter'], ['y', 'Year']].map(([v, label]) => ({ label, pressed: ar === v ? 'true' : 'false', pick: () => this.setState({ apR: v }), style: 'min-height: 34px; padding: 0 12px; border-radius: 999px; border: none; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;' + (ar === v ? ' background: #02155A; color: #FDF5E8;' : ' background: transparent; color: #4A5068;') })),
+      apCounts: [
+        { label: 'Received', n: A.rec, sub: 'invitation, public link and staff', href: 'NeedsReview.dc.html', style: card('#02155A', '#FDF5E8') },
+        { label: 'Approved', n: A.app, sub: pct(A.app), href: 'CompletedReviews.dc.html', style: card('#E3E8F7', '#02155A') },
+        { label: 'Waiting list', n: A.wait, sub: pct(A.wait), href: 'CompletedReviews.dc.html', style: card('#FBEBD3', '#6E4209') },
+        { label: 'Denied', n: A.deny, sub: pct(A.deny), href: 'CompletedReviews.dc.html', style: card('#FBE3DE', '#7A2414') },
+        { label: 'Pending review', n: A.pend, sub: 'still waiting for a decision', href: 'NeedsReview.dc.html', style: card('#ECECEC', '#2B3150') }
+      ],
+      apTimes: [
+        { label: 'Approved', days: A.ta, bar: tb(A.ta, '#02155A'), note: 'Includes the Assessment Meeting' },
+        { label: 'Waiting list', days: A.tw, bar: tb(A.tw, '#C98A2E'), note: 'Includes the Assessment Meeting' },
+        { label: 'Denied', days: A.td, bar: tb(A.td, '#7A2414'), note: 'Often decided before a meeting (e.g. duplicates)' }
+      ],
+      inReview, awaitMeet,
+      kpis: [
+        { label: 'Active beneficiaries (adults)', value: '1,284', sub: '+38 new this month' },
+        { label: 'Registered dependents', value: '3,417', sub: '612 sponsored orphans' },
+        { label: 'Assistance given', value: '≈ $86,420', sub: 'USD equivalent, this month, all countries (local amounts converted at each payment’s rate)' },
+        { label: 'Assistance events logged', value: '942', sub: 'by 14 staff members' }
+      ],
+      programs: [
+        { name: 'General Cash Assistance', amount: '≈ $31,200', events: 418, pct: '100%' },
+        { name: 'Orphan Sponsorship Program', amount: '≈ $24,480', events: 306, pct: '78%' },
+        { name: 'Housing Support Program', amount: '≈ $18,900', events: 63, pct: '61%' },
+        { name: 'Widow Support', amount: '≈ $11,840', events: 155, pct: '38%' }
+      ],
+      countries: [
+        { name: 'Egypt', programs: '3 programs', people: '412', amount: 'EGP 1,096,425 (≈ $22,150)' },
+        { name: 'Palestine – Gaza', programs: '4 programs', people: '598', amount: 'ILS 162,319 (≈ $43,870)' },
+        { name: 'Palestine – West Bank', programs: '3 programs', people: '274', amount: 'ILS 75,480 (≈ $20,400)' }
+      ],
+      events: [
+        { date: '26 Oct 2026', name: 'Fatima Abu Hasan', program: 'Widow Support', country: 'Gaza', amount: 'ILS 555.00 (≈ $150.00)', by: 'Amina R.' },
+        { date: '26 Oct 2026', name: 'Mona Khalil', program: 'Orphan Sponsorship', country: 'Egypt', amount: 'EGP 3,960.00 (≈ $80.00)', by: 'Omar S.' },
+        { date: '25 Oct 2026', name: 'Yousef Darwish', program: 'Housing Support', country: 'West Bank', amount: 'ILS 2,220.00 (≈ $600.00)', by: 'Lina H.' },
+        { date: '25 Oct 2026', name: 'Samira Haddad', program: 'General Cash', country: 'Gaza', amount: 'ILS 444.00 (≈ $120.00)', by: 'Amina R.' },
+        { date: '24 Oct 2026', name: 'Hana Mansour', program: 'Widow Support', country: 'Egypt', amount: 'EGP 4,702.50 (≈ $95.00)', by: 'Omar S.' },
+        { date: '24 Oct 2026', name: 'Rami Odeh', program: 'General Cash', country: 'West Bank', amount: 'ILS 370.00 (≈ $100.00)', by: 'Lina H.' }
+      ],
+      queue: [
+        { name: 'Nour Saleh', meta: 'Gaza · 4 children · submitted 2h ago' },
+        { name: 'Aisha Farouk', meta: 'Egypt · 2 children · submitted yesterday' },
+        { name: 'Khaled Nasser', meta: 'West Bank · 5 children · 2 days ago' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

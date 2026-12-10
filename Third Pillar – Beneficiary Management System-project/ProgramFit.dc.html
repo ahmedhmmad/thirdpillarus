@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Program fit</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="intake" hint-size="248px,1000px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <a href="Intake.dc.html" style="font-size: 14px; font-weight: 600; text-decoration: none">← Back to intake answers</a>
+    <header style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Step 2 of 3 · after intake</span>
+      <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Program fit</h1>
+      <span style="color: #4A5068">Fatima Abu Hasan · new intake · Palestine – Gaza. Suggestions come from the eligibility rules; you decide. Everything the programs need was asked at intake, so the family is not contacted again.</span>
+    </header>
+
+    <section aria-label="Household snapshot" style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 16px 18px; display: flex; flex-wrap: wrap; gap: 8px">
+      <sc-for list="{{facts}}" as="f" hint-placeholder-count="7"><span style="padding: 6px 12px; border-radius: 999px; background: #F3F5FB; color: #02155A; font-size: 14px; font-weight: 600">{{f}}</span></sc-for>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <div style="flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <sc-for list="{{progs}}" as="p" hint-placeholder-count="4">
+          <section style="{{p.cardStyle}}">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-start">
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 700; font-size: 20px; color: #02155A">{{p.name}}</span>
+                <span style="font-size: 14px; color: #4A5068">{{p.funding}}</span>
+              </div>
+              <span style="{{p.matchStyle}}">{{p.match}}</span>
+            </div>
+            <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 15px">
+              <sc-for list="{{p.reasons}}" as="r" hint-placeholder-count="3">
+                <li style="display: flex; gap: 8px; align-items: flex-start"><span aria-hidden="true" style="{{r.iconStyle}}">{{r.icon}}</span><span>{{r.text}}</span></li>
+              </sc-for>
+            </ul>
+            <div role="group" aria-label="Decision for {{p.name}}" style="display: flex; flex-wrap: wrap; gap: 8px">
+              <sc-for list="{{p.actions}}" as="a" hint-placeholder-count="3"><button aria-pressed="{{a.pressed}}" onClick="{{a.pick}}" style="{{a.style}}">{{a.label}}</button></sc-for>
+            </div>
+            <sc-if value="{{p.isRejected}}" hint-placeholder-val="{{ false }}">
+              <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150; max-width: 420px">Reason
+                <select style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF"><option>Does not meet the criteria after checking</option><option>Family did not want it</option><option>Already supported by another organization</option><option>No funding available</option><option>Other</option></select>
+              </label>
+            </sc-if>
+            <sc-if value="{{p.showModule}}" hint-placeholder-val="{{ false }}">
+              <div style="border-top: 1px solid #E6DED0; padding-top: 16px; display: flex; flex-direction: column; gap: 12px">
+                <span style="display: flex; gap: 8px; align-items: flex-start; font-size: 15px; color: #02155A"><span aria-hidden="true" style="font-weight: 800">✓</span><span>{{p.moduleTitle}}</span></span>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
+                  <sc-for list="{{p.fields}}" as="f" hint-placeholder-count="4">
+                    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">{{f.label}}
+                      <sc-if value="{{f.isFile}}" hint-placeholder-val="{{ false }}"><input type="file" accept="image/*,application/pdf" style="font: inherit; font-weight: 400; padding: 10px; border: 2px dashed #D9CFBD; border-radius: 8px; background: #FFFFFF"></sc-if>
+                      <sc-if value="{{f.isText}}" hint-placeholder-val="{{ true }}"><input type="text" placeholder="{{f.ph}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF"></sc-if>
+                    </label>
+                  </sc-for>
+                </div>
+                <sc-if value="{{p.hasKids}}" hint-placeholder-val="{{ false }}">
+                  <div style="display: flex; flex-direction: column; gap: 8px">
+                    <span style="font-size: 14px; font-weight: 600; color: #2B3150">Which children to put forward for sponsorship?</span>
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                      <sc-for list="{{kids}}" as="k" hint-placeholder-count="4"><button aria-pressed="{{k.pressed}}" onClick="{{k.toggle}}" style="{{k.style}}">{{k.label}}</button></sc-for>
+                    </div>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-if>
+          </section>
+        </sc-for>
+        <button style="align-self: flex-start; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px dashed #02155A; background: transparent; font: inherit; font-weight: 700; color: #02155A">+ Add a program the rules didn’t suggest</button>
+      </div>
+
+      <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <section style="background: #02155A; color: #FDF5E8; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #EFD3B0">Your decisions</span>
+          <span style="font-size: 16px"><strong>{{nConfirm}}</strong> confirmed · <strong>{{nWait}}</strong> waitlisted · <strong>{{nReject}}</strong> not now · <strong>{{nOpen}}</strong> open</span>
+          <span style="font-size: 14px; color: #E6DCCB">The country admin approves the intake and the confirmed programs together. Waitlisted programs are re-checked when places open.</span>
+          <a href="Profile.dc.html" style="{{sendStyle}}">{{sendLabel}}</a>
+        </section>
+        <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #4A5068">
+          <span style="font-weight: 700; color: #02155A; font-size: 16px">Where suggestions come from</span>
+          <span>Each program’s rules are set by HQ in Eligibility rules. The household is re-checked at every yearly review, for example when a child turns 18.</span>
+          <a href="EligibilityRules.dc.html" style="font-weight: 700">View eligibility rules</a>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { dec: { orphan: 'confirm', widow: 'confirm', housing: '', cash: '' }, kids: { omar: true, maryam: true, yahya: false, salma: false } };
+  }
+  renderVals() {
+    const dec = this.state.dec;
+    const ok = 'width: 22px; height: 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; flex: none; background: #02155A; color: #FDF5E8;';
+    const q = 'width: 22px; height: 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; flex: none; background: #FBEBD3; color: #6E4209;';
+    const R = (t, sure = true) => ({ text: t, icon: sure ? '✓' : '?', iconStyle: sure ? ok : q });
+    const chip = 'padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap;';
+    const M = { Strong: chip + ' background: #02155A; color: #FDF5E8;', Possible: chip + ' background: #FBEBD3; color: #6E4209;', Available: chip + ' background: #ECECEC; color: #474B57;' };
+    const defs = [
+      { k: 'orphan', name: 'Orphan Sponsorship Program', funding: 'Zakat or sadaqah', match: 'Strong',
+        reasons: [R('4 children under 18 whose father has died'), R('Father’s death certificate scan uploaded'), R('Wakalah consent given at intake'), R('Program capacity: 2 places open now in Deir al-Balah', false)],
+        moduleTitle: 'Already collected at intake: late father’s details, father’s death certificate scan, and each child’s portrait photo.', hasKids: true,
+        fields: [] },
+      { k: 'widow', name: 'Widow Support', funding: 'Zakat or sadaqah', match: 'Strong',
+        reasons: [R('Female head of household, husband passed away'), R('No regular household income'), R('Zakat eligible')],
+        moduleTitle: 'Already collected at intake: husband’s death certificate and household income.', fields: [] },
+      { k: 'housing', name: 'Housing Support Program', funding: 'Zakat or sadaqah', match: 'Possible',
+        reasons: [R('Displaced, living in a shared shelter'), R('Answered at intake: would move to rented housing if rent were paid'), R('No landlord yet, so staff need to agree a rental before payments start', false)],
+        moduleTitle: 'Already collected at intake: tent since Dec 2023, original home destroyed, water limited, shared with 1 other family.', fields: [] },
+      { k: 'cash', name: 'General Cash Assistance', funding: 'Zakat or sadaqah', match: 'Available',
+        reasons: [R('Open to every approved household'), R('Zakat eligible')],
+        moduleTitle: 'General Cash – extra details', fields: [{ label: 'What is the cash needed for?', ph: 'e.g. winter clothing' }, { label: 'Amount requested (local currency)', ph: '0' }] }
+    ];
+    const btn = 'min-height: 44px; padding: 0 16px; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer;';
+    const actDefs = [['confirm', 'Confirm', ' background: #02155A; color: #FDF5E8; border: 1px solid #02155A;'], ['wait', 'Waitlist', ' background: #FBEBD3; color: #6E4209; border: 1px solid #F0D3A6;'], ['reject', 'Not now', ' background: #FBE3DE; color: #7A2414; border: 1px solid #F0C2B8;']];
+    const off = ' background: #FFFFFF; color: #1A1F36; border: 1px solid #D9CFBD;';
+    const card = 'background: #FFFFFF; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 14px;';
+    const progs = defs.map((d) => {
+      const v = dec[d.k];
+      return {
+        ...d, matchStyle: M[d.match],
+        reasons: d.reasons,
+        cardStyle: card + (v === 'confirm' ? ' border: 2px solid #02155A;' : v === 'reject' ? ' border: 1px solid #E6DED0; opacity: 0.85;' : ' border: 1px solid #E6DED0;'),
+        actions: actDefs.map(([a, label, onS]) => ({ label, pressed: v === a ? 'true' : 'false', style: btn + (v === a ? onS : off), pick: () => this.setState({ dec: { ...dec, [d.k]: v === a ? '' : a } }) })),
+        isRejected: v === 'reject', showModule: v === 'confirm',
+        hasKids: !!d.hasKids,
+        fields: d.fields.map((f) => ({ ...f, isFile: !!f.file, isText: !f.file, ph: f.ph || '' }))
+      };
+    });
+    const kd = this.state.kids;
+    const names = { omar: 'Omar, 13', maryam: 'Maryam, 11', yahya: 'Yahya, 7', salma: 'Salma, 4' };
+    const pill = 'min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer;';
+    const kids = Object.keys(names).map((k) => ({ label: names[k], pressed: kd[k] ? 'true' : 'false', style: pill + (kd[k] ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;'), toggle: () => this.setState({ kids: { ...kd, [k]: !kd[k] } }) }));
+    const vals = Object.values(dec);
+    const nOpen = vals.filter((v) => !v).length;
+    return {
+      facts: ['Female head, widowed 2024', '6 people', '4 children under 18, father deceased', 'Mother 64, diabetic', 'Displaced, shared shelter', 'No regular income', 'Zakat eligible', 'Wakalah given'],
+      progs, kids, sendLabel: nOpen ? 'Decide on every program first' : 'Send for approval',
+      nConfirm: vals.filter((v) => v === 'confirm').length, nWait: vals.filter((v) => v === 'wait').length, nReject: vals.filter((v) => v === 'reject').length, nOpen,
+      sendStyle: 'min-height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 8px; font-weight: 700; text-decoration: none;' + (nOpen ? ' background: rgba(253,245,232,0.15); color: #E6DCCB; pointer-events: none;' : ' background: #EFD3B0; color: #02155A;')
+    };
+  }
+}
+</script>
+</body>
+</html>

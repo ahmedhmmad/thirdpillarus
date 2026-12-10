@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Programs and settings</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F7F3EC}
+a{color:#02155A}a:hover{color:#8A5A1F}
+</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="programs" user="hq" hint-size="248px,900px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 22px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Admin</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Programs</h1>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px"><a href="Tags.dc.html" style="height: 44px; display: inline-flex; align-items: center; padding: 0 18px; border-radius: 8px; border: 1px solid #02155A; color: #02155A; font-weight: 700; text-decoration: none; background: #FFFFFF">Tags</a><a href="AuditLog.dc.html" style="height: 44px; display: inline-flex; align-items: center; padding: 0 18px; border-radius: 8px; border: 1px solid #02155A; color: #02155A; font-weight: 700; text-decoration: none; background: #FFFFFF">Audit log</a><a href="EligibilityRules.dc.html" style="height: 44px; display: inline-flex; align-items: center; padding: 0 18px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">＋ New program</a></div>
+    </header>
+
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-start">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Program catalog · Egypt · 18 programs</h2>
+          <span style="font-size: 14px; color: #4A5068">Every distribution must be linked to one of these programs. Program rules suggest families after intake; staff approve them.</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <span style="padding: 6px 12px; border-radius: 999px; background: #02155A; color: #FDF5E8; font-size: 13px; font-weight: 700">Egypt (18)</span>
+          <span style="padding: 6px 12px; border-radius: 999px; border: 1px dashed #D9CFBD; color: #4A5068; font-size: 13px; font-weight: 600">Gaza: to be defined</span>
+          <span style="padding: 6px 12px; border-radius: 999px; border: 1px dashed #D9CFBD; color: #4A5068; font-size: 13px; font-weight: 600">West Bank: to be defined</span>
+        </div>
+      </div>
+      <div style="overflow-x: auto">
+        <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 1080px">
+          <thead><tr style="text-align: left; color: #4A5068; font-size: 13px">
+            <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Program</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Frequency</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Amount</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Slots</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Runs</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Families suggested by</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Partners</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Status</th><th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Actions</span></th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{catalog}}" as="p" hint-placeholder-count="18">
+              <tr>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><span style="font-weight: 700; color: #02155A">{{p.name}}</span><div style="font-size: 12px; color: #5A6070">{{p.cat}}</div></td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; white-space: nowrap">{{p.freq}}</td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{p.amount}}</td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{p.slots}}</td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; white-space: nowrap">{{p.runs}}</td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><span style="{{p.ruleStyle}}">{{p.rule}}</span></td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; {{p.partnerStyle}}">{{p.partners}}</td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><span style="padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #02155A; color: #FDF5E8">Active</span></td>
+                <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; text-align: right"><a href="EligibilityRules.dc.html" style="min-height: 40px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 8px; border: 1px solid #D9CFBD; font-weight: 600; text-decoration: none">Settings</a></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <span style="font-size: 13px; color: #4A5068">Program statuses: Active, Pending, Completed, Paused, Cancelled. Slots “Variable” means the number of families is set when each distribution is created.</span>
+    </section>
+
+
+
+
+
+
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
+const CATALOG = [
+  { k: 'ram_w', name: 'Ramadan Cash for Widows – Partners 2027', cat: 'Cash assistance', freq: 'One time', amount: 'EGP 2,000 per family', options: [], slots: 'Variable', runs: '—', rule: 'Tag: Widow', type: 'Cash', partnersList: 'Masjid Al-Noor, Ihsan Relief Foundation' },
+  { k: 'gca_w', name: 'General Cash Assistance – Widows', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Widow', type: 'Cash' },
+  { k: 'gca_c', name: 'General Cash Assistance – Cancer Patients', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Cancer Patient', type: 'Cash' },
+  { k: 'gca_e', name: 'General Cash Assistance – New Medical Evacuees', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: New Medical Evacuee', type: 'Cash' },
+  { k: 'gca_m', name: 'General Cash Assistance – Medical Cases', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Medical Case', type: 'Cash' },
+  { k: 'gca_a', name: 'General Cash Assistance – Amputees', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Amputee', type: 'Cash' },
+  { k: 'gca', name: 'General Cash Assistance', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'No rule: staff add families', type: 'Cash' },
+  { k: 'med', name: 'Medical Fund', cat: 'Medical', freq: 'One time', amount: 'Set per distribution', options: [], slots: 'Variable', runs: '—', rule: 'Medical condition and urgent or critical need', type: 'Cash' },
+  { k: 'hs_rent', name: 'Housing Support – Rent & Monthly Cash', cat: 'Housing', freq: 'Monthly', amount: '$250 a month', fixed: 250, slots: 'Variable', runs: 'January–December', rule: 'Renting, or displaced and would rent', type: 'Cash' },
+  { k: 'hs_furn', name: 'Housing Support – Furnishing', cat: 'Housing', freq: 'One time', amount: '$1,000', fixed: 1000, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'orph', name: 'Orphan Sponsorship', cat: 'Sponsorship', freq: 'Monthly or quarterly', amount: '$50 a month or $150 a quarter', fixed: 50, quarterly: 150, slots: '260', runs: 'January–December', rule: 'Tag: Orphan', type: 'Cash' },
+  { k: 'stud', name: 'Student Sponsorship – Third Pillar Academy (Cairo)', cat: 'Sponsorship', freq: 'Monthly', amount: '$30 a month', fixed: 30, slots: '300', runs: 'January–December', rule: 'No rule: staff add students', type: 'Cash' },
+  { k: 'fam', name: 'Family Sponsorship', cat: 'Sponsorship', freq: 'Monthly', amount: '$150 a month', fixed: 150, slots: '—', runs: 'January–December', rule: 'No rule: staff add families', type: 'Cash' },
+  { k: 'cl_o', name: 'Clothing Distribution – Orphans', cat: 'Distributions and events', freq: 'One time', amount: '$50', fixed: 50, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Clothing Vouchers' },
+  { k: 'cl_g', name: 'Clothing Distribution – General', cat: 'Distributions and events', freq: 'One time', amount: '$50', fixed: 50, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Clothing Vouchers' },
+  { k: 'ev_og', name: 'Special Event – Orphans – General', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'ev_om', name: 'Special Event – Orphans – Meals', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'meals', name: 'Meals for Event/Distribution – General', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'quran', name: 'Quran Program – Gifts (Cash)', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Cash' }
+];
+class Component extends DCLogic {
+  renderVals() {
+    const chip = 'display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;';
+    const yes = { label: 'Running', style: chip + ' background: #02155A; color: #FDF5E8;' };
+    const no = { label: 'Not offered', style: chip + ' background: #F1EEE8; color: #4A4F5C;' };
+    const rc = 'padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 700; white-space: nowrap;';
+    return {
+      catalog: CATALOG.map((p) => ({ ...p, partners: p.partnersList || 'Not applicable', partnerStyle: p.partnersList ? 'font-weight: 700; color: #02155A;' : 'color: #8A8478;', ruleStyle: rc + (p.rule.startsWith('No rule') ? ' background: #F1EEE8; color: #4A4F5C;' : p.rule.startsWith('Tag') ? ' background: #F6E6CF; color: #5C3D12;' : ' background: #E3E8F7; color: #02155A;') })),
+      programs: [
+        { name: 'Widow Support', desc: 'Widowed heads of household', eg: yes, gz: yes, wb: yes, default: 'Monthly cash + food parcels', wak: 'Only if held for her' },
+        { name: 'Housing Support Program', desc: 'Rent, shelter, repairs', eg: no, gz: yes, wb: yes, default: 'Rent / shelter payment', wak: 'Yes – rent paid to landlord' },
+        { name: 'Orphan Sponsorship Program', desc: 'Per-child monthly stipend', eg: yes, gz: yes, wb: no, default: 'Sponsorship stipend', wak: 'Yes – held and paid monthly' },
+        { name: 'General Cash Assistance', desc: 'One-off and emergency cash', eg: yes, gz: yes, wb: yes, default: 'Cash, any amount', wak: 'No – paid to her directly' }
+      ],
+      countries: [
+        { name: 'Egypt', prefix: 'TP-EG', cur: 'EGP', rate: '1 USD = [RATE] EGP', team: '4 staff' },
+        { name: 'Palestine – Gaza', prefix: 'TP-GZ', cur: 'ILS', rate: '1 USD = [RATE] ILS', team: '6 staff' },
+        { name: 'Palestine – West Bank', prefix: 'TP-WB', cur: 'ILS', rate: '1 USD = [RATE] ILS', team: '4 staff' }
+      ],
+      staff: [
+        { name: 'Amina Rahman', email: 'amina@[yourdomain]', role: 'Case worker', countries: 'Gaza', can: 'Intake, log assistance', last: 'Today, 09:12' },
+        { name: 'Omar Saeed', email: 'omar@[yourdomain]', role: 'Case worker', countries: 'Egypt', can: 'Intake, log assistance', last: 'Today, 08:40' },
+        { name: 'Lina Hamdan', email: 'lina@[yourdomain]', role: 'Country admin', countries: 'West Bank', can: 'Approve intakes, edit records', last: 'Yesterday' },
+        { name: 'Sara Ibrahim', email: 'sara@[yourdomain]', role: 'Finance', countries: 'All', can: 'Set rates, reports, export', last: '2 days ago' },
+        { name: 'Mariam Haddad', email: 'mariam@[yourdomain]', role: 'HQ administrator', countries: 'All', can: 'Everything, incl. programs & staff', last: '3 days ago' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

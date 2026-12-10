@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Zakat settings</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>body{margin:0;background:#F7F3EC} a{color:#02155A}</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="access" hint-size="248px,1000px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Admin &amp; settings</span>
+      <nav aria-label="Admin and settings" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid #E6DED0"><a href="CountryAccess.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Users &amp; roles</a><a href="CountrySettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Country settings</a><a href="EligibilityRules.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Program settings</a><a href="FormSettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Intake form fields</a><a href="DocTypes.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Document types</a><a href="Tags.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Tags</a><a href="ZakatSettings.dc.html" aria-current="page" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 700; text-decoration: none; color: #02155A; border-bottom: 3px solid #02155A;">Zakat settings</a><a href="Partners.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Partners</a></nav>
+      <span style="font-size: 12px; color: #5A6070">You only see the tabs your permissions allow.</span>
+    </div>
+    <header style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">System Admins only · Zakat settings permission</span>
+      <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Zakat settings (Hanafi)</h1>
+      <span style="color: #4A5068; max-width: 780px">Used to calculate each person’s zakat status. Changes are logged and should be approved by your sharia reviewer.</span>
+    </header>
+
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Nisab</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: start">
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Nisab basis<select value="{{basis}}" onChange="{{setBasis}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"><option value="gold">Gold – 87.48 g</option><option value="silver">Silver – 612.36 g</option></select></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>Gold price per gram (USD)<span aria-hidden="true" style="color: #7A2414"> *</span></span><input type="number" min="0" step="0.01" value="{{gold}}" onChange="{{setGold}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>Silver price per gram (USD)<span aria-hidden="true" style="color: #7A2414"> *</span></span><input type="number" min="0" step="0.01" value="{{silver}}" onChange="{{setSilver}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150">Reassess every<select value="{{reassess}}" onChange="{{setReassess}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400; color: #1A1F36; background: #FFFFFF; box-sizing: border-box; width: 100%"><option value="adhoc">Only when needed (ad hoc)</option><option value="6">6 months</option><option value="12">12 months</option><option value="24">24 months</option></select><span style="font-size: 12px; font-weight: 400; color: #5A6070">{{reassessNote}}</span></label>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px">
+        <sc-for list="{{nisabCards}}" as="n" hint-placeholder-count="3"><div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 10px; background: #F3F5FB; border: 1px solid #D5DCF0"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5A6070">{{n.label}}</span><span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 22px; font-weight: 800; color: #02155A">{{n.value}}</span><span style="font-size: 12px; color: #5A6070">{{n.sub}}</span></div></sc-for>
+      </div>
+      <span style="font-size: 13px; color: #4A5068">Local amounts use the exchange rates in Country settings. Prices last updated {{updated}}.</span>
+      <div style="display: flex; gap: 10px; align-items: center"><button onClick="{{save}}" style="min-height: 44px; padding: 0 18px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; cursor: pointer">Save zakat settings</button><sc-if value="{{saved}}" hint-placeholder-val="{{ false }}"><span role="status" style="font-size: 13px; font-weight: 700; color: #2F4A3A">Saved · logged in the audit log</span></sc-if></div>
+    </section>
+
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">Rules applied</h2>
+      <span style="font-size: 14px; color: #4A5068">Set by your scholars. Shown here for reference.</span>
+      <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 15px">
+        <li>Not zakat-eligible: non-Muslims, Sayyid / Sharif (Banu Hashim), and anyone whose net wealth is at or above nisab.</li>
+        <li>Children follow the zakat status of the father, mother or caretaker they live with, unless their own wealth is above nisab or their father is Sayyid. Sayyid status passes through the father only.</li>
+        <li>Children with a non-relative caretaker are assessed on their own wealth, including anything inherited or given by the father.</li>
+        <li>For aid meant for a child, the fund follows the child’s status, not the guardian’s.</li>
+        <li>Wakalah is consent recorded at intake for each person in each family unit.</li>
+        <li>“Zakat only” distributions include only zakat-eligible families; “Zakat &amp; Sadaqah” pays others from Sadaqah.</li>
+        <li>Corrections or changes are made with a New Zakat Assessment on the family’s record, with a reason.</li>
+      </ul>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1250}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { basis: 'gold', gold: '98.70', silver: '1.15', reassess: 'adhoc', saved: false }; }
+  renderVals() {
+    const st = this.state; const g = parseFloat(st.gold) || 0, sv = parseFloat(st.silver) || 0;
+    const usd = st.basis === 'gold' ? g * 87.48 : sv * 612.36;
+    const f = (x) => Math.round(x).toLocaleString('en-US');
+    return {
+      basis: st.basis, setBasis: (e) => this.setState({ basis: e.target.value, saved: false }),
+      gold: st.gold, setGold: (e) => this.setState({ gold: e.target.value, saved: false }),
+      silver: st.silver, setSilver: (e) => this.setState({ silver: e.target.value, saved: false }),
+      reassessNote: st.reassess === 'adhoc' ? 'Staff run a New Zakat Assessment when a family’s situation changes.' : 'Families are flagged in Needs review when their assessment is older than this.',
+      reassess: st.reassess, setReassess: (e) => this.setState({ reassess: e.target.value, saved: false }),
+      nisabCards: [
+        { label: 'Nisab in USD', value: '$' + f(usd), sub: st.basis === 'gold' ? '87.48 g of gold' : '612.36 g of silver' },
+        { label: 'Egypt', value: 'EGP ' + f(usd * 49.5), sub: '1 USD = 49.50 EGP' },
+        { label: 'Gaza / West Bank', value: 'ILS ' + f(usd * 3.7), sub: '1 USD = 3.70 ILS' }
+      ],
+      updated: '18 Nov 2026 by Rana A.', saved: st.saved, save: () => this.setState({ saved: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

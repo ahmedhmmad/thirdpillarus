@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Program beneficiaries</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>body{margin:0;background:#F7F3EC} a{color:#02155A}a:hover{color:#8A5A1F}</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="beneficiaries" user="hq" hint-size="248px,1000px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 20px">
+        <header style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">{{wsLabel}} · records</span>
+      <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Beneficiaries</h1>
+      <span style="color: #4A5068">Choose a program to see every family enrolled, their status and when they joined.</span>
+      <div role="group" aria-label="Country workspace" style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px"><sc-for list="{{ws}}" as="w" hint-placeholder-count="2"><button aria-pressed="{{w.pressed}}" onClick="{{w.pick}}" style="{{w.style}}">{{w.label}}</button></sc-for></div>
+      <span style="font-size: 13px; color: #5A6070">Click any name to see all of that family’s programs. In this mockup only Fatima Abu Hasan (Gaza) has a full profile page.</span>
+    </header>
+    <nav aria-label="Beneficiary views" style="display: flex; flex-wrap: wrap; gap: 28px; border-bottom: 2px solid #E6DED0">
+      <a href="Beneficiaries.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">All beneficiaries</a>
+      <a href="ProgramMembers.dc.html" aria-current="page" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #02155A; border-bottom: 3px solid #02155A;">By program</a>
+      <a href="NeedsReview.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">Needs review<span style="padding: 2px 8px; border-radius: 999px; background: #7A2414; color: #FFFFFF; font-size: 12px">32</span></a>
+      <a href="CompletedReviews.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">Completed reviews</a>
+      <a href="Invitations.dc.html" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px; margin-bottom: -2px; font-weight: 700; font-size: 16px; text-decoration: none; color: #5A6070; border-bottom: 3px solid transparent;">Invitations</a>
+    </nav>
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <nav aria-label="Programs" style="flex: 1 1 280px; max-width: 360px; background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 4px">
+        <sc-for list="{{progs}}" as="p" hint-placeholder-count="18">
+          <button aria-pressed="{{p.pressed}}" onClick="{{p.pick}}" style="{{p.style}}"><span style="text-align: left">{{p.name}}</span><span style="{{p.countStyle}}">{{p.count}}</span></button>
+        </sc-for>
+      </nav>
+      <section style="flex: 3 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-start">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 22px; font-weight: 700; color: #02155A">{{cur.name}}</h2>
+            <span style="font-size: 14px; color: #4A5068">{{cur.meta}}</span>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap">
+            <button style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 600; color: #02155A">Export list</button>
+            <a href="NewDistribution.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">New distribution for this program</a>
+          </div>
+        </div>
+        <div role="group" aria-label="Filter by status" style="display: flex; flex-wrap: wrap; gap: 8px">
+          <sc-for list="{{filters}}" as="f" hint-placeholder-count="6"><button aria-pressed="{{f.pressed}}" onClick="{{f.pick}}" style="{{f.style}}">{{f.label}} · {{f.n}}</button></sc-for>
+        </div>
+        <sc-if value="{{hasSel}}" hint-placeholder-val="{{ false }}">
+          <div style="border: 2px solid #02155A; border-radius: 12px; padding: 18px; background: #F3F5FB; display: flex; flex-direction: column; gap: 10px">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px">
+              <span style="display: flex; flex-direction: column"><span style="font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 700; font-size: 18px; color: #02155A">{{sel.name}}</span><span style="font-size: 12px; color: #5A6070; font-family: ui-monospace, Menlo, monospace">{{sel.id}}</span></span>
+              <span style="display: flex; gap: 8px; align-items: center">
+                <sc-if value="{{sel.hasProfile}}" hint-placeholder-val="{{ false }}"><a href="Profile.dc.html" style="min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 8px; background: #02155A; color: #FDF5E8; font-weight: 700; text-decoration: none">Open full profile</a></sc-if>
+                <sc-if value="{{sel.noProfile}}" hint-placeholder-val="{{ true }}"><span style="font-size: 12px; color: #5A6070">Full profile not built in this mockup</span></sc-if>
+                <button onClick="{{closeSel}}" aria-label="Close" style="min-height: 40px; padding: 0 10px; border: none; background: transparent; font: inherit; font-weight: 700; color: #02155A">Close</button>
+              </span>
+            </div>
+            <span style="font-size: 14px; font-weight: 700; color: #2B3150">Linked programs · {{sel.count}}</span>
+            <sc-for list="{{sel.progs}}" as="x" hint-placeholder-count="3">
+              <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #FFFFFF; border: 1px solid #D5DCF0">
+                <span style="display: flex; flex-direction: column"><span style="font-weight: 700; color: #02155A">{{x.prog}}</span><span style="font-size: 13px; color: #4A5068">{{x.covers}} · since {{x.since}} · last aid {{x.last}} · {{x.cw}}</span></span>
+                <span style="{{x.chip}}">{{x.status}}</span>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+        <input type="search" aria-label="Search beneficiaries" placeholder="Search name, ID or phone" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; color: #1A1F36">
+        <div style="overflow-x: auto">
+          <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px">
+            <thead><tr style="text-align: left; color: #4A5068; font-size: 13px">
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Beneficiary</th>
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Covers</th>
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Status</th>
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Enrolled</th>
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Last aid</th>
+              <th style="padding: 10px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Case worker</th>
+            </tr></thead>
+            <tbody>
+              <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+                <tr>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><button onClick="{{r.open}}" style="padding: 0; border: none; background: transparent; font: inherit; font-weight: 700; color: #02155A; text-decoration: underline; cursor: pointer; text-align: left">{{r.name}}</button><div style="font-size: 12px; color: #5A6070; font-family: ui-monospace, Menlo, monospace">{{r.id}}</div></td>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{r.covers}}</td>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><span style="{{r.chip}}">{{r.status}}</span></td>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{r.since}}</td>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{r.last}}</td>
+                  <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{r.cw}}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+        <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 16px; border: 1px dashed #D9CFBD; border-radius: 10px; color: #4A5068; text-align: center">No beneficiaries with this status.</p></sc-if>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1150}}'>
+const CATALOG = [
+  { k: 'gca_w', name: 'General Cash Assistance – Widows', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Widow', type: 'Cash' },
+  { k: 'gca_c', name: 'General Cash Assistance – Cancer Patients', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Cancer Patient', type: 'Cash' },
+  { k: 'gca_e', name: 'General Cash Assistance – New Medical Evacuees', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: New Medical Evacuee', type: 'Cash' },
+  { k: 'gca_m', name: 'General Cash Assistance – Medical Cases', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Medical Case', type: 'Cash' },
+  { k: 'gca_a', name: 'General Cash Assistance – Amputees', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'Tag: Amputee', type: 'Cash' },
+  { k: 'gca', name: 'General Cash Assistance', cat: 'Cash assistance', freq: 'One time', amount: '$100, $125, $150, $200 or custom', options: [100, 125, 150, 200], slots: 'Variable', runs: '—', rule: 'No rule: staff add families', type: 'Cash' },
+  { k: 'med', name: 'Medical Fund', cat: 'Medical', freq: 'One time', amount: 'Set per distribution', options: [], slots: 'Variable', runs: '—', rule: 'Medical condition and urgent or critical need', type: 'Cash' },
+  { k: 'hs_rent', name: 'Housing Support – Rent & Monthly Cash', cat: 'Housing', freq: 'Monthly', amount: '$250 a month', fixed: 250, slots: 'Variable', runs: 'January–December', rule: 'Renting, or displaced and would rent', type: 'Cash' },
+  { k: 'hs_furn', name: 'Housing Support – Furnishing', cat: 'Housing', freq: 'One time', amount: '$1,000', fixed: 1000, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'orph', name: 'Orphan Sponsorship', cat: 'Sponsorship', freq: 'Monthly or quarterly', amount: '$50 a month or $150 a quarter', fixed: 50, quarterly: 150, slots: '260', runs: 'January–December', rule: 'Tag: Orphan', type: 'Cash' },
+  { k: 'stud', name: 'Student Sponsorship – Third Pillar Academy (Cairo)', cat: 'Sponsorship', freq: 'Monthly', amount: '$30 a month', fixed: 30, slots: '300', runs: 'January–December', rule: 'No rule: staff add students', type: 'Cash' },
+  { k: 'fam', name: 'Family Sponsorship', cat: 'Sponsorship', freq: 'Monthly', amount: '$150 a month', fixed: 150, slots: '—', runs: 'January–December', rule: 'No rule: staff add families', type: 'Cash' },
+  { k: 'cl_o', name: 'Clothing Distribution – Orphans', cat: 'Distributions and events', freq: 'One time', amount: '$50', fixed: 50, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Clothing Vouchers' },
+  { k: 'cl_g', name: 'Clothing Distribution – General', cat: 'Distributions and events', freq: 'One time', amount: '$50', fixed: 50, slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Clothing Vouchers' },
+  { k: 'ev_og', name: 'Special Event – Orphans – General', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'ev_om', name: 'Special Event – Orphans – Meals', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'meals', name: 'Meals for Event/Distribution – General', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Other Aid' },
+  { k: 'quran', name: 'Quran Program – Gifts (Cash)', cat: 'Distributions and events', freq: 'One time', amount: 'Set per distribution', options: [], slots: '—', runs: '—', rule: 'No rule: staff add families', type: 'Cash' }
+];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { ws: 'gaza', prog: 'g_widow', filter: 'all', sel: null }; }
+  renderVals() {
+    const st = this.state;
+    const GAZA_P = [
+      { k: 'g_widow', name: 'Widow Support', meta: 'Monthly · $150 · Palestine – Gaza' },
+      { k: 'g_orph', name: 'Orphan Sponsorship Program', meta: 'Monthly · $48 per child · Palestine – Gaza' },
+      { k: 'g_house', name: 'Housing Support Program', meta: 'Monthly rent support · Palestine – Gaza' },
+      { k: 'g_cash', name: 'General Cash Assistance', meta: 'One time · amount set per distribution · Palestine – Gaza' }
+    ];
+    const EG_P = CATALOG.map((p) => ({ k: p.k, name: p.name, meta: p.freq + ' · ' + p.amount + ' · Slots: ' + p.slots }));
+    // explicit sample enrollments: [program, family, id, covers, status, since, last, case worker, hasProfile]
+    const E = [
+      ['g_widow', 'Fatima Abu Hasan', 'TP-GZ-00418', 'Fatima', 'Active', '14 Feb 2026', '30 Oct 2026', 'Amina R.', true],
+      ['g_widow', 'Dalia Nasser', 'TP-GZ-00603', 'Dalia', 'Active', '02 Mar 2026', '30 Oct 2026', 'Amina R.'],
+      ['g_widow', 'Nadia Shaheen', 'TP-GZ-00377', 'Nadia', 'Active', '19 Jan 2026', '30 Oct 2026', 'Khaled M.'],
+      ['g_widow', 'Huda Barghouti', 'TP-GZ-00349', 'Huda', 'Pending', '28 Oct 2026', '—', 'Khaled M.'],
+      ['g_widow', 'Maha Odeh', 'TP-GZ-00261', 'Maha', 'Paused', '11 Dec 2025', '15 Aug 2026', 'Reem S.'],
+      ['g_orph', 'Fatima Abu Hasan', 'TP-GZ-00418', 'Omar, Maryam', 'Active', '01 Apr 2026', '01 Oct 2026', 'Amina R.', true],
+      ['g_orph', 'Nadia Shaheen', 'TP-GZ-00377', 'Rami, Jana', 'Active', '05 Feb 2026', '01 Oct 2026', 'Khaled M.'],
+      ['g_orph', 'Samar Qudsi', 'TP-GZ-00512', 'Adam', 'Pending', '20 Oct 2026', '—', 'Reem S.'],
+      ['g_house', 'Ibrahim Qasem', 'TP-GZ-00233', 'Whole family', 'Active', '10 Jan 2026', '01 Oct 2026', 'Khaled M.'],
+      ['g_house', 'Reem Awad', 'TP-GZ-00290', 'Whole family', 'Active', '06 Feb 2026', '01 Oct 2026', 'Reem S.'],
+      ['g_house', 'Samira Haddad', 'TP-GZ-00502', 'Whole family', 'Completed', '02 Mar 2026', '01 Sep 2026', 'Amina R.'],
+      ['g_cash', 'Fatima Abu Hasan', 'TP-GZ-00418', 'Whole family', 'Completed', '22 Oct 2026', '22 Oct 2026', 'Khaled M.', true],
+      ['g_cash', 'Ibrahim Qasem', 'TP-GZ-00233', 'Whole family', 'Completed', '22 Oct 2026', '22 Oct 2026', 'Khaled M.'],
+      ['g_cash', 'Reem Awad', 'TP-GZ-00290', 'Whole family', 'Completed', '22 Oct 2026', '22 Oct 2026', 'Khaled M.'],
+      ['gca_w', 'Mona Khalil', 'TP-EG-00142', 'Mona', 'Active', '12 Jan 2026', '20 Nov 2026', 'Amina R.'],
+      ['gca_w', 'Hana Mansour', 'TP-EG-00177', 'Hana', 'Active', '03 Mar 2026', '20 Nov 2026', 'Reem S.'],
+      ['gca_w', 'Rasha Nabil', 'TP-EG-00203', 'Rasha', 'Pending', '01 Nov 2026', '—', 'Reem S.'],
+      ['gca_c', 'Salwa Ibrahim', 'TP-EG-00219', 'Salwa', 'Active', '20 May 2026', '15 Oct 2026', 'Khaled M.'],
+      ['gca_e', 'Hassan Barakat', 'TP-EG-00211', 'Hassan', 'Active', '08 Aug 2026', '15 Oct 2026', 'Khaled M.'],
+      ['gca_m', 'Karim Adel', 'TP-EG-00226', 'Karim', 'Active', '15 Oct 2026', '—', 'Amina R.'],
+      ['gca_m', 'Omar Hamdi', 'TP-EG-00230', 'Omar', 'Paused', '03 Mar 2026', '01 Sep 2026', 'Amina R.'],
+      ['gca_a', 'Hassan Barakat', 'TP-EG-00211', 'Hassan', 'Active', '08 Aug 2026', '15 Oct 2026', 'Khaled M.'],
+      ['gca_a', 'Omar Hamdi', 'TP-EG-00230', 'Omar', 'Active', '03 Mar 2026', '15 Oct 2026', 'Amina R.'],
+      ['gca', 'Aisha Farouk', 'TP-EG-00198', 'Whole family', 'Completed', '12 Sep 2026', '12 Sep 2026', 'Reem S.'],
+      ['med', 'Salwa Ibrahim', 'TP-EG-00219', 'Salwa', 'Active', '20 May 2026', '01 Nov 2026', 'Khaled M.'],
+      ['hs_rent', 'Mona Khalil', 'TP-EG-00142', 'Whole family', 'Active', '12 Jan 2026', '01 Nov 2026', 'Amina R.'],
+      ['hs_rent', 'Aisha Farouk', 'TP-EG-00198', 'Whole family', 'Pending', '28 Oct 2026', '—', 'Reem S.'],
+      ['orph', 'Mona Khalil', 'TP-EG-00142', 'Youssef, Lina', 'Active', '12 Jan 2026', '01 Nov 2026', 'Amina R.'],
+      ['orph', 'Hana Mansour', 'TP-EG-00177', 'Ahmad, Sara', 'Active', '03 Mar 2026', '01 Nov 2026', 'Reem S.'],
+      ['stud', 'Nour Saleh', 'TP-EG-00251', 'Ali (Grade 6)', 'Active', '01 Sep 2026', '01 Nov 2026', 'Amina R.'],
+      ['fam', 'Yara Fathi', 'TP-EG-00263', 'Whole family', 'Active', '15 Jun 2026', '01 Nov 2026', 'Khaled M.'],
+      ['cl_o', 'Mona Khalil', 'TP-EG-00142', 'Youssef, Lina', 'Completed', '10 Apr 2026', '10 Apr 2026', 'Amina R.'],
+      ['cl_o', 'Hana Mansour', 'TP-EG-00177', 'Ahmad, Sara', 'Completed', '10 Apr 2026', '10 Apr 2026', 'Reem S.']
+    ].map(([prog, name, id, covers, status, since, last, cw, hp]) => ({ prog, name, id, covers, status, since, last, cw, hasProfile: !!hp, noProfile: !hp }));
+    const PL = st.ws === 'gaza' ? GAZA_P : EG_P;
+    const cur = PL.find((p) => p.k === st.prog) || PL[0];
+    const all = E.filter((e) => e.prog === cur.k);
+    const rows = all.filter((m) => st.filter === 'all' || m.status === st.filter);
+    const chip = 'padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;';
+    const CS = { Active: ' background: #02155A; color: #FDF5E8;', Pending: ' background: #FBEBD3; color: #6E4209;', Paused: ' background: #E3E8F7; color: #02155A;', Completed: ' background: #E4E9E1; color: #2F4A3A;', Cancelled: ' background: #ECECEC; color: #474B57;' };
+    const pill = 'min-height: 40px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;';
+    return {
+      wsLabel: st.ws === 'gaza' ? 'Palestine – Gaza' : 'Egypt',
+      ws: [['gaza', 'Palestine – Gaza'], ['egypt', 'Egypt']].map(([v, label]) => ({ label, pressed: st.ws === v ? 'true' : 'false', pick: () => this.setState({ ws: v, prog: v === 'gaza' ? 'g_widow' : 'orph', filter: 'all', sel: null }),
+        style: pill + (st.ws === v ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;') })),
+      progs: PL.map((p) => ({ name: p.name, count: E.filter((e) => e.prog === p.k && e.status === 'Active').length + ' active', pressed: p.k === cur.k ? 'true' : 'false', pick: () => this.setState({ prog: p.k, filter: 'all' }),
+        style: 'display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border-radius: 8px; border: none; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;' + (p.k === cur.k ? ' background: #02155A; color: #FDF5E8;' : ' background: transparent; color: #1A1F36;'),
+        countStyle: 'font-size: 12px; white-space: nowrap; opacity: 0.8' })),
+      cur,
+      filters: ['all', 'Active', 'Pending', 'Paused', 'Completed', 'Cancelled'].map((f) => ({ label: f === 'all' ? 'All' : f, n: f === 'all' ? all.length : all.filter((m) => m.status === f).length, pressed: st.filter === f ? 'true' : 'false', pick: () => this.setState({ filter: f }),
+        style: pill + (st.filter === f ? ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;' : ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;') })),
+      rows: rows.map((r) => ({ ...r, chip: chip + CS[r.status], open: () => this.setState({ sel: r.id }) })), empty: rows.length === 0,
+      hasSel: !!st.sel, closeSel: () => this.setState({ sel: null }),
+      sel: (() => { const mine = E.filter((e) => e.id === st.sel); if (!mine.length) return { progs: [] }; const NM = {}; GAZA_P.concat(EG_P).forEach((p) => { NM[p.k] = p.name; });
+        return { name: mine[0].name, id: mine[0].id, hasProfile: mine[0].hasProfile, noProfile: !mine[0].hasProfile, count: mine.length,
+          progs: mine.map((m) => ({ prog: NM[m.prog], covers: m.covers, since: m.since, last: m.last, cw: m.cw, status: m.status, chip: chip + CS[m.status] })) }; })()
+    };
+  }
+}
+</script>
+</body>
+</html>

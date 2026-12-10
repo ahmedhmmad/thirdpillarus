@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Third Pillar – Admin</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@600;700;800&amp;family=Oswald:wght@500;600&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap">
+<style>body{margin:0;background:#F7F3EC} a{color:#02155A}a:hover{color:#8A5A1F}</style>
+</helmet>
+<div style="font-family: 'Source Sans 3', system-ui, sans-serif; color: #1A1F36; background: #F7F3EC; display: flex; flex-wrap: wrap; min-height: 100vh">
+  <div style="flex: 1 1 248px; max-width: 100%; background: #02155A; display: flex">
+    <dc-import name="Sidebar" active="access" user="hq" hint-size="248px,900px"></dc-import>
+  </div>
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Admin &amp; settings</span>
+      <nav aria-label="Admin and settings" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid #E6DED0"><a href="CountryAccess.dc.html" aria-current="page" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 700; text-decoration: none; color: #02155A; border-bottom: 3px solid #02155A;">Users &amp; roles</a><a href="CountrySettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Country settings</a><a href="EligibilityRules.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Program settings</a><a href="FormSettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Intake form fields</a><a href="DocTypes.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Document types</a><a href="Tags.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Tags</a><a href="ZakatSettings.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Zakat settings</a><a href="Partners.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; margin-bottom: -2px; font-weight: 600; text-decoration: none; color: #4A5068; border-bottom: 3px solid transparent;">Partners</a></nav>
+      <span style="font-size: 12px; color: #5A6070">You only see the tabs your permissions allow.</span>
+    </div>
+    <header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Oswald, 'Arial Narrow', sans-serif; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #8A5A1F">Users &amp; roles · System Admins only</span>
+        <h1 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 36px; color: #02155A">Users &amp; roles</h1>
+        <span style="color: #4A5068; max-width: 760px">Invite staff, set each person’s role, the countries they can see, and extra permissions. Every change is logged.</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px"><button onClick="{{openInvite}}" style="height: 44px; padding: 0 18px; border-radius: 8px; border: none; background: #02155A; color: #FDF5E8; font: inherit; font-weight: 700; cursor: pointer">＋ Invite user</button></div>
+    </header>
+
+    <sc-if value="{{formOpen}}" hint-placeholder-val="{{ false }}">
+      <section style="background: #FFFFFF; border: 2px solid #02155A; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-family: 'League Spartan', 'Helvetica Neue', Arial, sans-serif; font-size: 20px; font-weight: 700; color: #02155A">{{formTitle}}</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px">
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>Full name<span aria-hidden="true" style="color: #7A2414"> *</span></span><input type="text" value="{{f.name}}" onChange="{{f.set_name}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>Work email<span aria-hidden="true" style="color: #7A2414"> *</span></span><input type="email" value="{{f.email}}" onChange="{{f.set_email}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"></label>
+          <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #2B3150"><span>Role<span aria-hidden="true" style="color: #7A2414"> *</span></span><select value="{{f.role}}" onChange="{{f.set_role}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; font-weight: 400"><option value="">Choose…</option><sc-for list="{{roles}}" as="r" hint-placeholder-count="6"><option value="{{r.v}}">{{r.label}}</option></sc-for></select><span style="font-size: 12px; font-weight: 400; color: #5A6070">{{f.roleNote}}</span></label>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 14px; font-weight: 600; color: #2B3150">Countries this person can access<span aria-hidden="true" style="color: #7A2414"> *</span></span>
+          <div role="group" aria-label="Countries" style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{f.ctyOpts}}" as="o" hint-placeholder-count="3"><button aria-pressed="{{o.pressed}}" onClick="{{o.toggle}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px"><span style="font-size: 14px; font-weight: 600; color: #2B3150">Permissions</span><span style="font-size: 13px; color: #4A5068">Set from the role. Change any for this person if needed.</span><sc-if value="{{f.customised}}" hint-placeholder-val="{{ false }}"><span style="padding: 3px 9px; border-radius: 999px; background: #FBEBD3; color: #6E4209; font-size: 12px; font-weight: 700">Customised</span><button onClick="{{f.resetDefaults}}" style="min-height: 32px; padding: 0 10px; border: none; background: transparent; font: inherit; font-size: 13px; font-weight: 700; color: #02155A; text-decoration: underline; cursor: pointer">Reset to role defaults</button></sc-if></span>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px"><sc-for list="{{f.permOpts}}" as="p" hint-placeholder-count="7"><label style="display: flex; align-items: flex-start; gap: 10px; font-size: 15px"><input type="checkbox" checked="{{p.on}}" onChange="{{p.toggle}}" disabled="{{p.dis}}" style="width: 20px; height: 20px; min-width: 20px; flex: none; margin: 2px 0 0; accent-color: #02155A"><span style="display: flex; flex-direction: column"><span style="font-weight: 600">{{p.label}}</span><span style="font-size: 13px; color: #4A5068">{{p.note}}</span></span></label></sc-for></div>
+        </div>
+        <span style="font-size: 13px; color: #4A5068">They’ll get an email invite to set their own password (or sign in with Google or Microsoft) and set up 2-step verification. Admins never see or set passwords.</span>
+        <div style="display: flex; gap: 8px"><button onClick="{{save}}" style="{{saveStyle}}">{{saveLabel}}</button><button onClick="{{cancel}}" style="min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 700">Cancel</button></div>
+      </section>
+    </sc-if>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+      <input type="search" aria-label="Search users" placeholder="Search name or email" value="{{q}}" onChange="{{setQ}}" style="flex: 1 1 280px; height: 44px; padding: 0 12px; border: 1px solid #D9CFBD; border-radius: 8px; font: inherit; background: #FFFFFF">
+      <div role="group" aria-label="Status" style="display: flex; gap: 8px"><sc-for list="{{statusOpts}}" as="o" hint-placeholder-count="3"><button aria-pressed="{{o.pressed}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}} · {{o.n}}</button></sc-for></div>
+    </div>
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 4px 20px; overflow-x: auto">
+      <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 900px">
+        <thead><tr style="text-align: left; color: #4A5068; font-size: 13px">
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">User</th>
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Role</th>
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Countries</th>
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Permissions</th>
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Status</th>
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0; font-weight: 600">Last sign-in</th>
+          <th style="padding: 12px 8px; border-bottom: 1px solid #E6DED0"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Actions</span></th>
+        </tr></thead>
+        <tbody>
+          <sc-for list="{{users}}" as="u" hint-placeholder-count="7">
+            <tr>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><span style="font-weight: 700; color: #02155A">{{u.name}}</span><div style="font-size: 12px; color: #5A6070">{{u.email}}</div></td>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{u.roleLabel}}</td>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF">{{u.ctys}}</td>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; font-size: 13px; color: #4A5068">{{u.perms}}</td>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF"><span style="{{u.chip}}">{{u.statusLabel}}</span></td>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; color: #4A5068">{{u.last}}<sc-if value="{{u.hasNote}}" hint-placeholder-val="{{ false }}"><div style="font-size: 12px; font-weight: 700; color: #2F4A3A">{{u.note}}</div></sc-if></td>
+              <td style="padding: 12px 8px; border-bottom: 1px solid #F1EADF; text-align: right; white-space: nowrap">
+                <button onClick="{{u.edit}}" style="min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #D9CFBD; background: #FFFFFF; font: inherit; font-weight: 700; color: #02155A">Edit</button>
+                <sc-if value="{{u.invited}}" hint-placeholder-val="{{ false }}"><button style="min-height: 36px; padding: 0 12px; border: none; background: transparent; font: inherit; font-weight: 700; color: #02155A">Resend invite</button></sc-if>
+                <sc-if value="{{u.active}}" hint-placeholder-val="{{ true }}"><button onClick="{{u.reset}}" style="min-height: 36px; padding: 0 12px; border: none; background: transparent; font: inherit; font-weight: 700; color: #02155A">Send password reset</button><button onClick="{{u.reset2fa}}" style="min-height: 36px; padding: 0 12px; border: none; background: transparent; font: inherit; font-weight: 700; color: #02155A">Reset 2-step</button></sc-if><button onClick="{{u.toggleActive}}" style="min-height: 36px; padding: 0 12px; border: none; background: transparent; font: inherit; font-weight: 700; color: #7A2414">{{u.activeAction}}</button>
+              </td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </section>
+
+    <section style="background: #FFFFFF; border: 1px solid #E6DED0; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px">
+      <span style="font-weight: 700; color: #02155A; font-size: 16px">Roles</span>
+      <sc-for list="{{roles}}" as="r" hint-placeholder-count="6"><div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-top: 1px solid #F1EADF; font-size: 14px"><strong style="min-width: 160px; color: #02155A">{{r.label}}</strong><span style="color: #4A5068; flex: 1 1 400px">{{r.desc}}</span></div></sc-for>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { q: '', status: 'all', mode: null, editId: null, f: {}, users: [
+      { id: 1, name: 'Rana Ahmed', email: 'rana@thirdpillar.org', role: 'sys', ctys: ['egypt', 'gaza', 'wb'], perms: ['zakatset', 'doctypes', 'intake', 'zassess', 'dash', 'benef', 'records', 'form', 'country', 'programs', 'dist', 'locations', 'messages', 'audit', 'tags', 'medical', 'export'], status: 'active', last: 'Today, 09:12' },
+      { id: 2, name: 'Amina Rahman', email: 'amina@thirdpillar.org', role: 'cw', ctys: ['gaza'], perms: ['intake', 'dash', 'benef', 'records', 'medical', 'dist', 'zassess'], status: 'active', last: 'Today, 11:40' },
+      { id: 3, name: 'Khaled Mansour', email: 'khaled@thirdpillar.org', role: 'cm', ctys: ['gaza', 'wb'], perms: ['intake', 'zassess', 'dash', 'benef', 'records', 'medical', 'dist', 'locations', 'messages', 'export', 'audit'], status: 'active', last: 'Yesterday' },
+      { id: 4, name: 'Reem Saleh', email: 'reem@thirdpillar.org', role: 'cw', ctys: ['egypt'], perms: ['intake', 'dash', 'benef', 'records', 'dist', 'zassess'], status: 'active', last: '3 days ago' },
+      { id: 5, name: 'Omar Fathi', email: 'omar@thirdpillar.org', role: 'viewer', ctys: ['egypt', 'gaza', 'wb'], perms: ['dash', 'benef', 'records', 'medical', 'export'], status: 'active', last: '12 Nov 2026' },
+      { id: 8, name: 'Nadia Volunteer', email: 'nadia.v@thirdpillar.org', role: 'intake', ctys: ['egypt'], perms: ['intake'], status: 'active', last: 'Today, 08:30' },
+      { id: 6, name: 'Sheikh Yusuf Idris', email: 'yidris@example.org', role: 'viewer', ctys: ['egypt', 'gaza', 'wb'], perms: ['dash', 'benef', 'records', 'medical'], status: 'invited', last: 'Invite sent 15 Nov' },
+      { id: 7, name: 'Lina Haddad', email: 'lina@thirdpillar.org', role: 'viewer', ctys: ['egypt'], perms: ['dash', 'benef', 'records', 'medical'], status: 'off', last: '02 Sep 2026' }
+    ] };
+  }
+  renderVals() {
+    const st = this.state, f = st.f || {};
+    const ROLES = [
+      ['sys', 'System Admin', 'Full access to everything, including the Admin page, Country settings, Program settings and all countries.'],
+      ['cm', 'Country Manager', 'Runs their countries: reviews and approves applications, manages distributions, locations and messages, and exports reports. No Admin page.'],
+      ['cw', 'Case Worker', 'Day-to-day work in their countries: intake, family records, case notes, creating and running distributions, new zakat assessments and logging assistance.'],
+      ['intake', 'Intake Only', 'Can only fill in new intake forms and create or send invitation links to apply. Sees their own invitations; no access to beneficiary records, distributions, Admin or settings.'],
+      ['viewer', 'View Only User', 'Can look at the dashboard, beneficiary lists, records and medical details in their countries. Cannot create, edit or approve anything, and has no access to Admin or settings.']
+    ];
+    const DEF = { intake: ['intake'], sys: ['zakatset', 'doctypes', 'intake', 'zassess', 'dash', 'benef', 'records', 'form', 'country', 'programs', 'dist', 'locations', 'messages', 'audit', 'tags', 'medical', 'export'], cm: ['intake', 'dash', 'benef', 'records', 'medical', 'dist', 'locations', 'messages', 'zassess', 'export', 'audit'], cw: ['intake', 'dash', 'benef', 'records', 'medical', 'dist', 'zassess'], viewer: ['dash', 'benef', 'records', 'medical'] };
+    const RN = {}; ROLES.forEach(([v, l]) => { RN[v] = l; });
+    const CN = { egypt: 'Egypt', gaza: 'Gaza', wb: 'West Bank' };
+    const PERMS = [['dash', 'Dashboard', 'See the dashboard with totals, reviews and recent activity'], ['intake', 'Intake and invitations', 'Fill in new intake forms and create or send application invitation links (and see the invitations they sent)'], ['benef', 'Beneficiaries', 'Open the Beneficiaries section: lists, by program, needs review and completed reviews'], ['records', 'View beneficiary records', 'Open family profiles, their details, documents and history'], ['zakatset', 'Zakat settings', 'Set the nisab basis, gold and silver prices and how often families are reassessed (System Admins only)'], ['doctypes', 'Document types', 'Rename document types, add new ones and set the default type for each upload field (System Admins only)'], ['form', 'Form admin', 'Edit intake form wording and required fields'], ['country', 'Country settings', 'Turn intake forms on or off, set currency and exchange rate, and choose which programs run in their countries'], ['programs', 'Programs', 'Create and edit programs, their rules and distribution schedules'], ['dist', 'Distributions', 'Create, edit and close distributions (marking families received is part of Beneficiaries)'], ['locations', 'Locations', 'Add and edit distribution locations and their map links'], ['messages', 'Messages', 'Turn messages on or off, change timing and channels, and resend messages'], ['audit', 'Audit log', 'View the full history of changes made in the system'], ['tags', 'Tags', 'Create, edit and manage tags and the rules that assign them'], ['medical', 'Medical details', 'See medical information and records'], ['export', 'Export data', 'Download lists and reports'], ['zassess', 'Zakat assessments', 'Run a New Zakat Assessment on a family’s record when their wealth or situation changes']];
+    const PN = {}; PERMS.forEach(([v, l]) => { PN[v] = l; });
+    const setF = (k) => (e) => this.setState({ f: { ...(this.state.f || {}), [k]: e.target.value } });
+    const ctys = f.ctys || [], perms = f.perms || [];
+    const ok = !!(f.name && /@/.test(f.email || '') && f.role && ctys.length);
+    const pill = 'min-height: 40px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;';
+    const on = ' border: 1px solid #02155A; background: #02155A; color: #FDF5E8;', off = ' border: 1px solid #D9CFBD; background: #FFFFFF; color: #1A1F36;';
+    const SC = { active: ['Active', ' background: #02155A; color: #FDF5E8;'], invited: ['Invited', ' background: #FBEBD3; color: #6E4209;'], off: ['Deactivated', ' background: #ECECEC; color: #474B57;'] };
+    const q = (st.q || '').toLowerCase();
+    const list = st.users.filter((u) => (st.status === 'all' || u.status === st.status) && (!q || (u.name + ' ' + u.email).toLowerCase().includes(q)));
+    return {
+      formOpen: !!st.mode, formTitle: st.mode === 'edit' ? 'Edit user' : 'Invite a user', saveLabel: st.mode === 'edit' ? 'Save changes' : 'Send invite',
+      openInvite: () => this.setState({ mode: 'new', editId: null, f: { ctys: [], perms: [] } }), cancel: () => this.setState({ mode: null }),
+      roles: ROLES.map(([v, label, desc]) => ({ v, label, desc })),
+      f: { ...f, set_name: setF('name'), set_email: setF('email'), set_role: (e) => { const r = e.target.value; this.setState({ f: { ...(this.state.f || {}), role: r, perms: (DEF[r] || []).slice() } }); }, roleNote: f.role ? (ROLES.find((r) => r[0] === f.role) || ['', '', ''])[2] : '',
+        ctyOpts: Object.keys(CN).map((k) => { const sel = ctys.includes(k); return { label: CN[k], pressed: sel ? 'true' : 'false', style: pill + (sel ? on : off), toggle: () => this.setState({ f: { ...f, ctys: sel ? ctys.filter((x) => x !== k) : [...ctys, k] } }) }; }),
+        permOpts: PERMS.map(([v, label, note]) => { const sel = perms.includes(v); const lock = (['doctypes', 'zakatset'].includes(v) && f.role !== 'sys') || (f.role === 'viewer' && !['dash', 'benef', 'records', 'medical', 'export'].includes(v)) || (f.role === 'intake' && !['intake', 'dash'].includes(v)); return { label, note: lock ? (['doctypes', 'zakatset'].includes(v) ? 'Only available to System Admins' : f.role === 'intake' ? 'Not available to Intake Only users' : 'Not available to View Only Users') : note, on: sel && !lock, dis: lock, toggle: () => { if (lock) return; this.setState({ f: { ...f, perms: sel ? perms.filter((x) => x !== v) : [...perms, v] } }); } }; }),
+        customised: !!f.role && JSON.stringify([...perms].sort()) !== JSON.stringify([...(DEF[f.role] || [])].sort()), resetDefaults: () => this.setState({ f: { ...f, perms: (DEF[f.role] || []).slice() } }) },
+      saveStyle: 'min-height: 44px; padding: 0 16px; border-radius: 8px; border: none; font: inherit; font-weight: 700;' + (ok ? ' background: #02155A; color: #FDF5E8; cursor: pointer;' : ' background: #D9D4CA; color: #4A4F5C; pointer-events: none;'),
+      save: () => { if (!ok) return; if (st.mode === 'edit') this.setState({ users: st.users.map((u) => u.id === st.editId ? { ...u, ...f } : u), mode: null }); else this.setState({ users: [{ id: Date.now(), status: 'invited', last: 'Invite sent today', ...f }, ...st.users], mode: null }); },
+      q: st.q, setQ: (e) => this.setState({ q: e.target.value }),
+      statusOpts: [['all', 'All'], ['active', 'Active'], ['invited', 'Invited'], ['off', 'Deactivated']].map(([v, label]) => ({ label, n: v === 'all' ? st.users.length : st.users.filter((u) => u.status === v).length, pressed: st.status === v ? 'true' : 'false', pick: () => this.setState({ status: v }), style: pill + (st.status === v ? on : off) })),
+      users: list.map((u) => ({ ...u, roleLabel: RN[u.role] + (JSON.stringify([...u.perms].sort()) !== JSON.stringify([...(DEF[u.role] || [])].sort()) ? ' · customised' : ''), ctys: u.ctys.map((k) => CN[k]).join(', '), perms: u.perms.length ? u.perms.map((p) => PN[p]).join(', ') : '—', statusLabel: SC[u.status][0], chip: 'padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;' + SC[u.status][1], invited: u.status === 'invited',
+        active: u.status === 'active', hasNote: !!(st.notes || {})[u.id], note: (st.notes || {})[u.id] || '',
+        reset: () => this.setState({ notes: { ...(st.notes || {}), [u.id]: 'Password reset email sent · today' } }),
+        reset2fa: () => this.setState({ notes: { ...(st.notes || {}), [u.id]: '2-step verification reset · they set it up again at next sign-in' } }),
+        activeAction: u.status === 'off' ? 'Reactivate' : 'Deactivate',
+        toggleActive: () => this.setState({ users: st.users.map((x) => x.id === u.id ? { ...x, status: x.status === 'off' ? 'active' : 'off' } : x) }),
+        edit: () => this.setState({ mode: 'edit', editId: u.id, f: { name: u.name, email: u.email, role: u.role, ctys: u.ctys.slice(), perms: u.perms.slice() } }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>
