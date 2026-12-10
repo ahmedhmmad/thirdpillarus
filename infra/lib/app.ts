@@ -20,6 +20,10 @@ export interface BmsStacks {
 }
 
 export function buildApp(config: BmsConfig, app: App = new App()): BmsStacks {
+  if ((config.region ?? PRIMARY_REGION) !== PRIMARY_REGION) {
+    // The CloudFront origin-facing prefix list id in network-stack is specific to us-east-1.
+    throw new Error(`Only ${PRIMARY_REGION} is supported (got ${config.region})`);
+  }
   const env = { account: config.account, region: config.region ?? PRIMARY_REGION };
   const n = (s: string) => `bms-${config.envName}-${s}`;
 

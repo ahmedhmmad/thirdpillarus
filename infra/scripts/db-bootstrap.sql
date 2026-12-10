@@ -1,3 +1,5 @@
+-- NOT run by the EC2 host (its role cannot read the master secret). Run by the deploy pipeline / operator role that
+-- is allowed to read the bms_master secret (Task 15).
 -- Run ONCE per environment as the RDS master user (secret: bms_master in Secrets Manager), after the first
 -- migration run has created the NOLOGIN roles app_api / app_worker / app_migrator (db/migrations/0001_roles.sql).
 -- Task 15 (deploy pipeline) runs it with psql -v, passing passwords read from SSM:

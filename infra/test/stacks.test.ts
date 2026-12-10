@@ -132,7 +132,9 @@ describe('edge', () => {
     }
     const ec2 = cfg.Origins.find((o: any) => o.DomainName === 'origin.example.org');
     expect(ec2.CustomOriginConfig.OriginProtocolPolicy).toBe('https-only');
-    expect(ec2.OriginCustomHeaders[0].HeaderName).toBe('x-origin-secret');
+    // The header is owned by the custom resource, never by CloudFormation (a re-applied value would undo rotation).
+    expect(ec2.OriginCustomHeaders).toBeUndefined();
+    t.edge.resourceCountIs('AWS::CloudFormation::CustomResource', 1);
     t.edge.hasResourceProperties('AWS::CloudFront::OriginRequestPolicy', {
       OriginRequestPolicyConfig: Match.objectLike({
         CookiesConfig: { CookieBehavior: 'all' },
@@ -167,7 +169,7 @@ describe('edge', () => {
     t.edge.hasResourceProperties('AWS::Events::Rule', { ScheduleExpression: 'rate(30 days)' });
     t.edge.hasResourceProperties('AWS::Lambda::Function', {
       Runtime: 'nodejs24.x',
-      Environment: { Variables: Match.objectLike({ ORIGIN_SECRET_PARAM: '/bms/origin-secret' }) },
+      Environment: { Variables: Match.objectLike({ ORIGIN_SECRET_PARAM: '/bms/origin-secret', ORIGIN_DOMAIN: 'origin.example.org' }) },
     });
   });
 });

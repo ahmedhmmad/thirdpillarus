@@ -1,56 +1,99 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 // @ts-expect-error plain ESM lambda module without types
-import { rotate } from '../lambda/rotate-origin-secret/index.mjs';
+import { rotate, sync, PLACEHOLDER } from '../lambda/rotate-origin-secret/index.mjs';
 
-function fakes() {
-  const calls: string[] = [];
+const DOMAIN = 'origin.example.org';
+const noSleep = async () => {};
+const retryOpts = { attempts: 3, sleep: noSleep };
+
+/** In-memory SSM (with history) and CloudFront; failUpdates makes the next N CloudFront updates throw. */
+function world(opts: { ssm?: string; edge?: string | null; failUpdates?: number } = {}) {
+  const w = {
+    history: opts.ssm === undefined ? [] : [opts.ssm],
+    edge: opts.edge === undefined ? opts.ssm : opts.edge,
+    failUpdates: opts.failUpdates ?? 0,
+    updates: 0,
+    n: 0,
+  };
   const ssm = {
-    put: vi.fn(async (name: string, value: string) => void calls.push(`ssm:${name}:${value}`)),
+    getCurrent: async () => w.history[w.history.length - 1],
+    put: async (_n: string, v: string) => void w.history.push(v),
   };
   const cf = {
-    getConfig: vi.fn(async () => ({
-      etag: 'E1',
+    getConfig: async () => ({
+      etag: `E${w.updates}`,
       config: {
         Origins: { Items: [
           { Id: 's3', DomainName: 'b.s3.amazonaws.com', CustomHeaders: { Quantity: 0, Items: [] } },
-          { Id: 'api', DomainName: 'origin.example.org', CustomHeaders: { Quantity: 1, Items: [{ HeaderName: 'x-origin-secret', HeaderValue: 'old' }] } },
+          { Id: 'api', DomainName: DOMAIN, CustomHeaders: w.edge == null ? { Quantity: 0, Items: [] } : { Quantity: 1, Items: [{ HeaderName: 'x-origin-secret', HeaderValue: w.edge }] } },
         ] },
       },
-    })),
-    update: vi.fn(async () => void calls.push('cf:update')),
+    }),
+    update: async (_id: string, config: any) => {
+      if (w.failUpdates > 0) { w.failUpdates--; throw new Error('cf down'); }
+      w.updates++;
+      w.edge = config.Origins.Items[1].CustomHeaders.Items[0].HeaderValue;
+    },
   };
-  return { ssm, cf, calls };
+  const deps = (extra: object = {}) => ({ ssm, cf, param: '/bms/origin-secret', distributionId: 'D', originDomain: DOMAIN, retryOpts, generate: () => `s${++w.n}`, ...extra });
+  const accepted = () => w.history.slice(-2);
+  return { w, deps, accepted };
 }
 
-describe('rotate-origin-secret', () => {
-  it('writes SSM (keeping history) before updating CloudFront, only on the secret header', async () => {
-    const { ssm, cf, calls } = fakes();
-    const out = await rotate({ ssm, cf, param: '/bms/origin-secret', distributionId: 'D1', generate: () => 'new-secret' });
-    expect(calls).toEqual(['ssm:/bms/origin-secret:new-secret', 'cf:update']);
-    const [id, config, etag] = cf.update.mock.calls[0] as unknown as [string, any, string];
-    expect(id).toBe('D1');
-    expect(etag).toBe('E1');
-    expect(config.Origins.Items[1].CustomHeaders.Items[0].HeaderValue).toBe('new-secret');
-    expect(config.Origins.Items[0].CustomHeaders.Quantity).toBe(0);
-    expect(out).toEqual({ rotated: true });
+describe('rotate', () => {
+  it('writes SSM then CloudFront; only the API origin changes', async () => {
+    const { w, deps, accepted } = world({ ssm: 'old' });
+    expect(await rotate(deps())).toEqual({ rotated: true });
+    expect(w.edge).toBe('s1');
+    expect(accepted()).toEqual(['old', 's1']);
   });
 
-  it('does not touch CloudFront if the SSM write fails, and fails if no origin carries the header', async () => {
-    const f = fakes();
-    f.ssm.put.mockRejectedValueOnce(new Error('denied'));
-    await expect(rotate({ ...f, param: 'p', distributionId: 'D', generate: () => 'x' })).rejects.toThrow('denied');
-    expect(f.cf.update).not.toHaveBeenCalled();
-
-    const g = fakes();
-    g.cf.getConfig.mockResolvedValueOnce({ etag: 'E', config: { Origins: { Items: [{ Id: 's3', CustomHeaders: { Quantity: 0, Items: [] } }] } } });
-    await expect(rotate({ ...g, param: 'p', distributionId: 'D', generate: () => 'x' })).rejects.toThrow(/x-origin-secret/);
-    expect(g.cf.update).not.toHaveBeenCalled();
+  it('retries the CloudFront update with backoff', async () => {
+    const { w, deps } = world({ ssm: 'old', failUpdates: 2 });
+    await rotate(deps());
+    expect(w.edge).toBe('s1');
   });
 
-  it('generates a 256-bit hex secret by default', async () => {
-    const { ssm, cf } = fakes();
-    await rotate({ ssm, cf, param: 'p', distributionId: 'D' });
-    expect(ssm.put.mock.calls[0][1]).toMatch(/^[0-9a-f]{64}$/);
+  it('partial failure: next run repairs instead of rotating; CloudFront never leaves {current, previous}', async () => {
+    const { w, deps, accepted } = world({ ssm: 'old', failUpdates: 99 });
+    await expect(rotate(deps())).rejects.toThrow('cf down'); // SSM = s1, CloudFront still old
+    expect(w.history).toEqual(['old', 's1']);
+    expect(accepted()).toContain(w.edge);
+    w.failUpdates = 0;
+    expect(await rotate(deps())).toEqual({ rotated: false, repaired: true });
+    expect(w.history).toEqual(['old', 's1']); // no new SSM write
+    expect(w.edge).toBe('s1');
+    expect(await rotate(deps())).toEqual({ rotated: true });
+    expect(accepted()).toContain(w.edge);
+  });
+
+  it('back-to-back runs (including failures) never leave CloudFront outside the accepted window', async () => {
+    const { w, deps, accepted } = world({ ssm: 'v0' });
+    for (let i = 0; i < 12; i++) {
+      w.failUpdates = i % 3 === 0 ? 99 : 0;
+      await rotate(deps()).catch(() => undefined);
+      expect(accepted()).toContain(w.edge);
+    }
+  });
+});
+
+describe('sync (custom resource)', () => {
+  it('creates the first real value when the parameter is absent or the placeholder, and pushes it', async () => {
+    const a = world({ edge: PLACEHOLDER });
+    expect(await sync(a.deps())).toEqual({ synced: true, created: true });
+    expect(a.w.history).toEqual(['s1']);
+    expect(a.w.edge).toBe('s1');
+    const b = world({ ssm: PLACEHOLDER, edge: null });
+    await sync(b.deps());
+    expect(b.w.edge).toBe('s1');
+  });
+
+  it('restores the header from SSM current after a CloudFormation update dropped or reset it', async () => {
+    const { w, deps } = world({ ssm: 'real', edge: null });
+    expect(await sync(deps())).toEqual({ synced: true, created: false });
+    expect(w.edge).toBe('real');
+    expect(await sync(deps())).toEqual({ synced: false, created: false });
+    expect(w.history).toEqual(['real']);
   });
 });

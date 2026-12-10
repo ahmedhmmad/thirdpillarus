@@ -4,6 +4,7 @@ import * as cloudtrail from 'aws-cdk-lib/aws-cloudtrail';
 import * as cw from 'aws-cdk-lib/aws-cloudwatch';
 import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as guardduty from 'aws-cdk-lib/aws-guardduty';
+import * as kms from 'aws-cdk-lib/aws-kms';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
@@ -113,15 +114,19 @@ export class MonitoringStack extends Stack {
     });
 
     // CloudTrail: management events (first trail per account is free).
+    const trailKey = new kms.Key(this, 'TrailKey', { enableKeyRotation: true, description: 'BMS CloudTrail logs', removalPolicy: RemovalPolicy.RETAIN });
     const trailBucket = new s3.Bucket(this, 'TrailBucket', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
-      encryption: s3.BucketEncryption.S3_MANAGED,
+      encryption: s3.BucketEncryption.KMS,
+      encryptionKey: trailKey,
+      bucketKeyEnabled: true,
       removalPolicy: RemovalPolicy.RETAIN,
-      lifecycleRules: [{ expiration: Duration.days(365) }],
+      lifecycleRules: [{ expiration: Duration.days(365 * 7) }],
     });
     new cloudtrail.Trail(this, 'Trail', {
       bucket: trailBucket,
+      encryptionKey: trailKey,
       isMultiRegionTrail: true,
       includeGlobalServiceEvents: true,
       enableFileValidation: true,

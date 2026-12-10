@@ -1,10 +1,11 @@
-import { Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
+import { CustomResource, Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as cr from 'aws-cdk-lib/custom-resources';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import { Construct } from 'constructs';
 import * as path from 'node:path';
@@ -15,13 +16,6 @@ export interface EdgeStackProps extends StackProps {
   config: BmsConfig;
   data: DataStack;
 }
-
-/**
- * Initial CloudFront header value. CloudFormation cannot read a SecureString, so the first value is a
- * placeholder that matches nothing: the origin fails closed (403) until the rotation Lambda has been
- * invoked once after the first deploy (Task 15 does this), which writes the real secret to SSM and CloudFront.
- */
-export const ORIGIN_SECRET_PLACEHOLDER = 'unset-run-rotation-lambda';
 
 // Viewer-request function for the S3 behavior only: extensionless paths are client-side routes.
 // (A distribution-level 403/404 error response would also rewrite API errors, so it is not used.)
@@ -54,7 +48,8 @@ export class EdgeStack extends Stack {
     const apiOrigin = new origins.HttpOrigin(config.originDomain, {
       protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
       originSslProtocols: [cloudfront.OriginSslPolicy.TLS_V1_2],
-      customHeaders: { 'x-origin-secret': ORIGIN_SECRET_PLACEHOLDER },
+      // x-origin-secret is deliberately NOT declared here: CloudFormation re-applies the whole distribution config
+      // on every update, which would reset a rotated value. The OriginSecretSync custom resource below owns it.
       readTimeout: Duration.seconds(60),
     });
 
@@ -114,10 +109,10 @@ export class EdgeStack extends Stack {
       handler: 'index.handler',
       code: lambda.Code.fromAsset(path.join(__dirname, '..', 'lambda', 'rotate-origin-secret')),
       timeout: Duration.seconds(60),
-      environment: { ORIGIN_SECRET_PARAM, DISTRIBUTION_ID: this.distribution.distributionId },
+      environment: { ORIGIN_SECRET_PARAM, DISTRIBUTION_ID: this.distribution.distributionId, ORIGIN_DOMAIN: config.originDomain },
     });
     fn.addToRolePolicy(new iam.PolicyStatement({
-      actions: ['ssm:PutParameter'],
+      actions: ['ssm:GetParameter', 'ssm:PutParameter'],
       resources: [`arn:${this.partition}:ssm:${this.region}:${this.account}:parameter${ORIGIN_SECRET_PARAM}`],
     }));
     fn.addToRolePolicy(new iam.PolicyStatement({
@@ -128,5 +123,13 @@ export class EdgeStack extends Stack {
       schedule: events.Schedule.rate(Duration.days(30)),
       targets: [new targets.LambdaFunction(fn)],
     });
+    // Runs on every edge deploy (the token changes each synth): sets the header from the CURRENT SSM value,
+    // creating the first real value if only the placeholder/nothing exists.
+    const provider = new cr.Provider(this, 'OriginSecretSyncProvider', { onEventHandler: fn });
+    const sync = new CustomResource(this, 'OriginSecretSync', {
+      serviceToken: provider.serviceToken,
+      properties: { Token: this.node.tryGetContext('deployToken') ?? String(Date.now()) },
+    });
+    sync.node.addDependency(this.distribution);
   }
 }

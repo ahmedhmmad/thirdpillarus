@@ -56,6 +56,8 @@ export class IdentityStack extends Stack {
         userPool: this.userPool,
         name: 'Microsoft',
         clientId: config.microsoftClientId,
+        // unsafeUnwrap yields a CloudFormation dynamic reference ({{resolve:secretsmanager:...}}), not the secret itself;
+        // the value never appears in the template (the OIDC provider L2 only accepts a string).
         clientSecret: SecretValue.secretsManager('/bms/idp/microsoft-client-secret').unsafeUnwrap(),
         issuerUrl: `https://login.microsoftonline.com/${config.microsoftTenantId}/v2.0`,
         scopes: ['openid', 'email', 'profile'],

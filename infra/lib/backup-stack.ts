@@ -16,6 +16,7 @@ export class BackupDrStack extends Stack {
       backupVaultName: `bms-${props.config.envName}-dr`,
       encryptionKey: key,
       removalPolicy: RemovalPolicy.RETAIN,
+      lockConfiguration: { minRetention: Duration.days(7), maxRetention: Duration.days(365), changeableFor: Duration.days(3) },
     });
   }
   static vaultArn(config: BmsConfig): string {

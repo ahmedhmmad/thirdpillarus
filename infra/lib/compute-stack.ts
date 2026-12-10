@@ -15,6 +15,9 @@ export interface ComputeStackProps extends StackProps {
   data: DataStack;
 }
 
+const COMPOSE_VERSION = 'v2.29.7';
+const COMPOSE_SHA256 = '6e9fbd5daa20dca5d7d89145081ae8155d68ef2928b497d9f85b54fe0f9dbb2c';
+
 // Container logs use the Docker awslogs driver (see compose); the agent ships memory metrics and /var/log/messages (OOM kills).
 const CW_AGENT_CONFIG = (systemGroup: string) =>
   JSON.stringify({
@@ -92,8 +95,7 @@ export class ComputeStack extends Stack {
       actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:GenerateDataKey*', 'kms:DescribeKey'],
       resources: [data.s3Key.keyArn, data.idNumberKey.keyArn],
     }));
-    role.addToPolicy(new iam.PolicyStatement({ actions: ['secretsmanager:GetSecretValue'], resources: [data.db.secret!.secretArn] }));
-    role.addToPolicy(new iam.PolicyStatement({ actions: ['kms:Decrypt'], resources: [data.rdsKey.keyArn] }));
+    // Deliberately no access to the RDS master secret: db-bootstrap.sql runs from the deploy pipeline/operator role, not the host.
 
     const userData = ec2.UserData.forLinux();
     userData.addCommands(
@@ -104,8 +106,10 @@ export class ComputeStack extends Stack {
       'dnf install -y docker amazon-cloudwatch-agent',
       'systemctl enable --now docker',
       'mkdir -p /usr/local/lib/docker/cli-plugins',
-      'curl -fsSL https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-aarch64 -o /usr/local/lib/docker/cli-plugins/docker-compose',
-      'chmod +x /usr/local/lib/docker/cli-plugins/docker-compose',
+      // Pinned version + sha256 (set -e: a mismatch aborts provisioning and the plugin is never made executable).
+      `curl -fsSL https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-aarch64 -o /tmp/docker-compose`,
+      `echo "${COMPOSE_SHA256}  /tmp/docker-compose" | sha256sum -c -`,
+      'install -m 0755 /tmp/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose',
       'mkdir -p /opt/bms /opt/bms/tls && chmod 700 /opt/bms/tls',
       `cat > /opt/cw-agent.json <<'EOF'\n${CW_AGENT_CONFIG(this.systemLogGroup.logGroupName)}\nEOF`,
       '/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:/opt/cw-agent.json',
