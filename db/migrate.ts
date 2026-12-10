@@ -51,7 +51,7 @@ export async function migrate(url: string, dir: string = defaultDir): Promise<vo
         await client.query('insert into schema_migrations (name, sha256) values ($1, $2)', [m.name, m.hash]);
         await client.query('commit');
       } catch (err) {
-        await client.query('rollback');
+        await client.query('rollback').catch(() => undefined); // never mask the original error
         throw new Error(`Migration ${m.name} failed: ${(err as Error).message}`);
       }
     }

@@ -88,14 +88,46 @@ describe('migrations', () => {
 
   it('user_permission_overrides.effect only accepts grant|revoke', async () => {
     await migrate(db.url);
-    await expect(
+    const [u] = await query<{ id: string }>(
+      db.url,
+      `insert into users (email, cognito_sub, name_en) values ('fx@example.org', 'sub-fx', 'Fx') returning id`,
+    );
+    const [c] = await query<{ id: string }>(db.url, `select id from countries where code = 'EG'`);
+    const ins = (effect: string, perm: string) =>
       query(
         db.url,
         `insert into user_permission_overrides (user_id, country_id, permission, effect)
-         select u.id, c.id, 'x', 'allow' from
-           (insert into users (email, cognito_sub, name_en) values ('a@b.c','sub1','A') returning id) u,
-           (select id from countries limit 1) c`,
-      ),
-    ).rejects.toThrow();
+         values ('${u!.id}', '${c!.id}', '${perm}', '${effect}')`,
+      );
+    await expect(ins('grant', 'p.grant')).resolves.toEqual([]);
+    await expect(ins('revoke', 'p.revoke')).resolves.toEqual([]);
+    await expect(ins('allow', 'p.bad')).rejects.toThrow(/check constraint|user_permission_overrides_effect_check/);
+  });
+
+  it('seeds countries with expected values', async () => {
+    await migrate(db.url);
+    const rows = await query(
+      db.url,
+      `select code, time_zone, currency, phone_code from countries order by code`,
+    );
+    expect(rows).toEqual([
+      { code: 'EG', time_zone: 'Africa/Cairo', currency: 'EGP', phone_code: '+20' },
+      { code: 'GZ', time_zone: 'Asia/Gaza', currency: 'ILS', phone_code: '+970' },
+      { code: 'WB', time_zone: 'Asia/Hebron', currency: 'ILS', phone_code: '+970' },
+    ]);
+  });
+
+  it('migrates a database where the app_* roles already exist', async () => {
+    const other = await startTestDb();
+    try {
+      for (const r of ['app_owner', 'app_migrator', 'app_api', 'app_worker', 'app_hooks', 'app_public']) {
+        await query(other.url, `create role ${r} nologin`);
+      }
+      await expect(migrate(other.url)).resolves.toBeUndefined();
+      const bypass = await query(other.url, `select rolname from pg_roles where rolname like 'app\\_%' and rolbypassrls`);
+      expect(bypass).toEqual([]);
+    } finally {
+      await other.stop();
+    }
   });
 });
