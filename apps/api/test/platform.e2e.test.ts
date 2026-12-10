@@ -48,14 +48,14 @@ let handlerRuns = 0;
 class TestController {
   @Post('echo')
   @Idempotent()
-  @Permission('test.echo', 'global')
+  @Permission('dashboard', 'global')
   echo(@Body() body: unknown): { n: number; body: unknown } {
     handlerRuns++;
     return { n: handlerRuns, body };
   }
 
   @Get('scope')
-  @Permission('test.scope', 'country')
+  @Permission('dashboard', 'country')
   async scope(@Req() req: { ctx: RequestCtx }): Promise<{ n: number; ctx: string }> {
     return withTx(req.ctx, async (tx) => {
       const n = await sql<{ n: number }>`select count(*)::int as n from user_country_roles`.execute(tx);
@@ -67,7 +67,7 @@ class TestController {
 
   @Post('effect')
   @Idempotent()
-  @Permission('test.effect', 'global')
+  @Permission('dashboard', 'global')
   async effect(@Body() body: { fail?: boolean }, @Req() req: { ctx: RequestCtx }): Promise<{ id: string }> {
     return withTx(req.ctx, async (tx) => {
       const r = await sql<{ id: string }>`insert into fx_effects default values returning id`.execute(tx);
@@ -78,7 +78,7 @@ class TestController {
   }
 
   @Post('money')
-  @Permission('test.money', 'global')
+  @Permission('dashboard', 'global')
   money(@Body(new ZodPipe(z.object({ amount: z.string() }))) b: { amount: string }): { minor: string } {
     return { minor: Money.parse(b.amount, 'USD').minor.toString() };
   }
