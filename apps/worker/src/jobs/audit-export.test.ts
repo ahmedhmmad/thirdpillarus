@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import pg from 'pg';
+import { sql } from 'kysely';
 import { startTestDb, type TestDb } from '@bms/test-db';
 import { exportAuditDay, MemoryObjectStore } from './audit-export';
 
@@ -54,5 +55,24 @@ describe('audit export', () => {
     const b = await exportAuditDay({ db, s3, date: '2026-03-01' });
     expect(b).toEqual(a);
     expect(s3.putCount).toBe(1);
+  });
+
+  it('backfills a skipped day so the chain stays continuous', async () => {
+    const s3 = new MemoryObjectStore();
+    const db = tdb.asRole('app_worker');
+    const d1 = await exportAuditDay({ db, s3, date: '2026-03-01' });
+    const d3 = await exportAuditDay({ db, s3, date: '2026-03-03' });
+    const f2 = await s3.get('audit/2026-03-02.jsonl.gz');
+    expect(f2).not.toBeNull();
+    const first = (f: Buffer) => JSON.parse(gunzipSync(f).toString('utf8').split('\n')[0]!);
+    expect(first(f2!)).toEqual({ prev_sha256: d1.sha256 });
+    expect(first((await s3.get(d3.key))!)).toEqual({ prev_sha256: createHash('sha256').update(f2!).digest('hex') });
+  });
+
+  it('app_worker cannot insert, update or delete audit_log', async () => {
+    const db = tdb.asRole('app_worker');
+    await expect(sql`insert into audit_log (action, kind) values ('x', 'row')`.execute(db)).rejects.toThrow(/permission denied/i);
+    await expect(sql`update audit_log set reason = 'x'`.execute(db)).rejects.toThrow(/permission denied/i);
+    await expect(sql`delete from audit_log`.execute(db)).rejects.toThrow(/permission denied/i);
   });
 });

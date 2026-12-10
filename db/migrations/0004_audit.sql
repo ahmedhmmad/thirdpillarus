@@ -89,6 +89,10 @@ declare
   c text;
 begin
   foreach c in array sensitive_columns loop
+    if not exists (select 1 from pg_attribute
+                   where attrelid = tbl and attname = c and attnum > 0 and not attisdropped) then
+      raise exception 'attach_audit: column % does not exist on %', c, tbl;
+    end if;
     args := args || (case when args = '' then '' else ', ' end) || quote_literal(c);
   end loop;
   execute format('drop trigger if exists audit_row on %s', tbl);

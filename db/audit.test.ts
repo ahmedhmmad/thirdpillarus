@@ -71,6 +71,12 @@ describe('audit log', () => {
     expect(JSON.stringify(rows)).not.toMatch(/SECRET/);
   });
 
+  it('attach_audit rejects an unknown sensitive column name', async () => {
+    await expect(
+      admin(db.url, `set role app_owner; select app.attach_audit('programs', '{name_arr}')`),
+    ).rejects.toThrow(/column name_arr does not exist/);
+  });
+
   it('audit_business records a business entry', async () => {
     const api = db.asRole('app_api');
     await api.transaction().execute(async (trx) => {
