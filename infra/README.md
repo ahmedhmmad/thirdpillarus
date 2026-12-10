@@ -1,7 +1,7 @@
 # BMS infrastructure (CDK)
 
 Stacks (per env `prod|staging`, us-east-1; DR vault in us-west-2): network, data, compute, edge, identity, backup (+backup-dr), monitoring.
-Synth without AWS access: `pnpm --filter infra exec cdk synth -c env=prod` (dummy account 000000000000). Context keys: see `bin/bms.ts`.
+Synth without AWS access: `pnpm --filter infra exec cdk synth -c env=prod` (dummy account 000000000000). Context keys: see `lib/cli-config.ts` (`env` must be `prod` or `staging`; placeholder domains are used only for the dummy account, so a real deploy must pass `originDomain`/`sesDomain` as its mode requires).
 
 Origin mode (`-c originProtocol=https|http`, default https). `http` is a staging-only exception for running before the domain exists: CloudFront -> EC2 over HTTP on 80 to the Elastic IP's AWS DNS name, SG port 80 from the CloudFront prefix list only, Caddy on :80 with no certificate, SSM `/bms/origin-protocol=http`, and the TLS/DNS steps below are skipped. Synth throws for prod in http mode. Test data only; SES stays in the sandbox. See `docs/runbooks/first-deploy.md` (Staging without a domain) and `docs/runbooks/switch-to-domain.md` for the move to HTTPS.
 

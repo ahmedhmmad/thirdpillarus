@@ -23,8 +23,9 @@ Placeholders below: `example.org` = the organization's domain, `origin.example.o
 
 ## 1. DNS records
 
-Create these at the domain's DNS provider. Values for SES come from the SES console (Verified identities > the domain >
-"Publish DNS records") once step 3 has deployed the identity; the origin A record can be created now.
+Create these at the domain's DNS provider. The origin A record and DMARC can be created now; the DKIM CNAME values exist
+only after the SES identity is created in step 1a (SES console, Verified identities > the domain > "Publish DNS records",
+or `aws sesv2 get-email-identity --email-identity example.org --query DkimAttributes.Tokens`).
 
 | Purpose | Type | Name | Value |
 |---|---|---|---|
@@ -47,6 +48,27 @@ alternate domain or certificate; until it does, keep using the CloudFront addres
 `appDomain`), or treat the alias as a follow-up code change. Everything else in this runbook works without it.
 
 Check: `dig +short origin.example.org` returns `<EIP>`; SES shows the domain "Verified" with DKIM "Successful".
+
+## 1a. SES domain identity first, Cognito later
+
+Cognito rejects an SES source that is not verified, and the DKIM records cannot exist before the identity does. So the
+identity is created and verified **before** Cognito is pointed at it. Never set `sesDomain` without `sesCognito=false`
+until the domain shows Verified, or the identity stack fails and rolls back.
+
+```bash
+cd infra
+# (a) create the identity only; Cognito keeps its default sender. Staging stays in http mode for now.
+npx cdk deploy -e bms-staging-identity -c env=staging -c account=<acct> -c alertEmail=<ops> \
+  -c originProtocol=http -c sesDomain=example.org -c sesCognito=false
+# (Out-of-band alternative: aws sesv2 create-email-identity --email-identity example.org. CDK then fails to create the
+#  same identity, so prefer the CDK path above.)
+# (b) publish the three DKIM CNAMEs from step 1 (tokens from the command in step 1).
+# (c) wait for Verified:
+aws sesv2 get-email-identity --region us-east-1 --email-identity example.org \
+  --query '{verified:VerifiedForSendingStatus,dkim:DkimAttributes.Status}'   # repeat until true / SUCCESS
+```
+
+(d) Only then drop `sesCognito=false` (step 3), which wires Cognito to SES.
 
 ## 2. Origin certificate (SSM)
 
@@ -74,7 +96,8 @@ Set the context for staging (in `cdk.json` `context`, or on the command line):
 
 - `originProtocol=https` (or remove it: https is the default)
 - `originDomain=origin.example.org`
-- `sesDomain=example.org` (and `emailFrom=no-reply@example.org` if a different sender on that domain is wanted)
+- `sesDomain=example.org` **without** `sesCognito=false`, only after step 1a shows Verified (and
+  `emailFrom=no-reply@example.org` if a different sender on that domain is wanted)
 - `appDomain=app.example.org` only if step 1's alias is live; Cognito callback and sign-out URLs come from it (or from
   the CloudFront domain when absent). No manual Cognito edits.
 
@@ -83,14 +106,20 @@ Order, with the SSM values of step 4 already written (they are read only at the 
 ```bash
 cd infra
 CTX="-c env=staging -c account=<acct> -c originProtocol=https -c originDomain=origin.example.org -c sesDomain=example.org -c alertEmail=<ops>"
-npx cdk diff  --all $CTX      # expect: SG ingress 80 -> 443; CloudFront origin domain + https-only; Lambda ORIGIN_DOMAIN; SES identity / Cognito From
-npx cdk deploy bms-staging-network bms-staging-compute bms-staging-edge bms-staging-identity $CTX
+npx cdk diff  --all $CTX      # expect: SG ingress 80 -> 443; CloudFront origin domain + https-only; Lambda ORIGIN_DOMAIN; Cognito From
+# One stack at a time (-e: exclusively, so CDK does not pull network forward as a dependency):
+npx cdk deploy -e bms-staging-compute  $CTX   # outputs only; the Elastic IP export is unchanged
+npx cdk deploy -e bms-staging-edge     $CTX   # CloudFront -> https://origin.example.org; re-runs OriginSecretSync
+npx cdk deploy -e bms-staging-network  $CTX   # SG 80 -> 443 (CloudFront prefix list only)
+npx cdk deploy -e bms-staging-identity $CTX   # Cognito sends through the verified SES domain
 ```
 
 `cdk deploy` of the edge stack re-runs OriginSecretSync, which writes the current secret onto the new origin.
 
-**Expected outage**: from the network-stack update (port 80 closed) until step 5 restarts Caddy on 443, `/api` fails.
-Run step 5 immediately after the deploy. Staging only; acceptable.
+**Expected outage**: once the edge change has propagated, CloudFront calls 443 while the SG and Caddy still serve 80, so
+`/api` fails until the network deploy and step 5 complete. Deploying network last keeps port 80 open (and the old origin
+working) during CloudFront's propagation, so the window is the network update plus step 5. Run step 5 immediately.
+Staging only; acceptable.
 
 ## 4. SSM updates
 
@@ -144,6 +173,9 @@ first.)
 - An invite to a verified test address arrives from `no-reply@example.org` with DKIM pass.
 
 ## Rollback
+
+**After a rollback the origin secret travels between CloudFront and EC2 in cleartext again**, together with all API
+traffic; the "test data only" rule applies again, and step 6 (rotate twice) must be repeated after the next switch.
 
 Reverse the configuration: `aws ssm put-parameter ... /bms/origin-protocol --value http`, deploy with
 `-c originProtocol=http` (drop `originDomain` to use the EIP DNS name again), run step 5, and rotate the secret once.
