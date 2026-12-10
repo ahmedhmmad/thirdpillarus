@@ -288,3 +288,72 @@ describe('deploy role', () => {
     for (const k of ['ApiRepoUri', 'WorkerRepoUri', 'InstanceId', 'WebBucket', 'DistributionId', 'DeployRoleArn']) expect(keys).toContain(k);
   });
 });
+
+describe('staging without a domain (originProtocol=http)', () => {
+  let h: Record<keyof BmsStacks, Template>;
+  beforeAll(() => {
+    const st = buildApp({ envName: 'staging', account: '000000000000', originProtocol: 'http', alertEmail: 'a@b.c', sesDomain: 'example.org' });
+    h = Object.fromEntries(Object.entries(st).map(([k, v]) => [k, Template.fromStack(v)])) as typeof h;
+  });
+
+  it('host SG: exactly one ingress, port 80 from the CloudFront prefix list, no 443', () => {
+    const rules = Object.values(h.network.findResources('AWS::EC2::SecurityGroupIngress')) as { Properties: Record<string, any> }[];
+    const hostId = Object.keys(h.network.findResources('AWS::EC2::SecurityGroup', {
+      Properties: { GroupDescription: Match.stringLikeRegexp('BMS API host') },
+    }))[0];
+    const onHost = rules.filter((r) => r.Properties.GroupId?.['Fn::GetAtt']?.[0] === hostId);
+    expect(onHost).toHaveLength(1);
+    expect(onHost[0].Properties).toMatchObject({ IpProtocol: 'tcp', FromPort: 80, ToPort: 80, SourcePrefixListId: 'pl-3b927c52' });
+    expect(onHost[0].Properties.CidrIp).toBeUndefined();
+  });
+
+  it('CloudFront reaches the EIP public DNS name over HTTP_ONLY port 80', () => {
+    const cfg = (Object.values(h.edge.findResources('AWS::CloudFront::Distribution'))[0] as any).Properties.DistributionConfig;
+    const custom = cfg.Origins.filter((o: any) => o.CustomOriginConfig);
+    expect(custom).toHaveLength(1);
+    expect(custom[0].CustomOriginConfig).toMatchObject({ OriginProtocolPolicy: 'http-only', HTTPPort: 80 });
+    expect(custom[0].OriginCustomHeaders).toBeUndefined();
+    // Cross-stack import of the compute stack's EIP-derived DNS name.
+    expect(JSON.stringify(custom[0].DomainName)).toContain('Fn::ImportValue');
+    // Viewers stay HTTPS.
+    expect(cfg.DefaultCacheBehavior.ViewerProtocolPolicy).toBe('redirect-to-https');
+    const out = h.compute.toJSON().Outputs.HostPublicDnsName.Value;
+    expect(JSON.stringify(out)).toContain('compute-1.amazonaws.com');
+    // The rotation Lambda locates the origin by the same (imported) name.
+    const fn = Object.values(h.edge.findResources('AWS::Lambda::Function', {
+      Properties: { Environment: { Variables: Match.objectLike({ ORIGIN_SECRET_PARAM: '/bms/origin-secret' }) } },
+    }))[0] as any;
+    expect(fn.Properties.Environment.Variables.ORIGIN_DOMAIN).toEqual(custom[0].DomainName);
+    h.edge.resourceCountIs('AWS::CloudFormation::CustomResource', 1);
+  });
+
+  it('Cognito URLs follow the CloudFront domain and mail comes from the SES domain', () => {
+    const client = Object.values(h.identity.findResources('AWS::Cognito::UserPoolClient'))[0] as any;
+    expect(JSON.stringify(client.Properties.CallbackURLs)).toContain('Fn::ImportValue');
+    h.identity.hasResourceProperties('AWS::Cognito::UserPool', {
+      EmailConfiguration: Match.objectLike({ From: Match.stringLikeRegexp('no-reply@example.org') }),
+    });
+  });
+});
+
+describe('origin mode guards', () => {
+  const base = { account: '000000000000', alertEmail: 'a@b.c', sesDomain: 'example.org' };
+  it('prod throws in http mode, even with an origin domain', () => {
+    expect(() => buildApp({ ...base, envName: 'prod', originProtocol: 'http', originDomain: 'o.example.org' })).toThrow(/Production must use originProtocol=https/);
+  });
+  it('prod throws without an origin domain', () => {
+    expect(() => buildApp({ ...base, envName: 'prod' })).toThrow(/originDomain is required/);
+  });
+  it('staging https without an origin domain throws', () => {
+    expect(() => buildApp({ ...base, envName: 'staging', originProtocol: 'https' })).toThrow(/originDomain is required/);
+  });
+  it('rejects a sender outside the SES domain', () => {
+    expect(() => buildApp({ ...base, envName: 'staging', originDomain: 'o.example.org', emailFrom: 'x@other.org' })).toThrow(/sesDomain/);
+  });
+  it('honours an explicit emailFrom', () => {
+    const st = buildApp({ ...base, envName: 'staging', originDomain: 'o.example.org', emailFrom: 'bms@example.org' });
+    Template.fromStack(st.identity).hasResourceProperties('AWS::Cognito::UserPool', {
+      EmailConfiguration: Match.objectLike({ From: Match.stringLikeRegexp('bms@example.org') }),
+    });
+  });
+});

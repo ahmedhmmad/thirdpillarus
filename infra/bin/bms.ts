@@ -1,6 +1,6 @@
 import { App } from 'aws-cdk-lib';
 import { buildApp } from '../lib/app';
-import type { EnvName } from '../lib/config';
+import type { EnvName, OriginProtocol } from '../lib/config';
 
 const app = new App();
 const ctx = (k: string): string | undefined => {
@@ -13,10 +13,13 @@ buildApp(
   {
     envName: (ctx('env') ?? 'staging') as EnvName,
     account: ctx('account') ?? '000000000000',
-    originDomain: ctx('originDomain') ?? 'origin.example.org',
+    // originProtocol=http is staging-only (synth throws for prod). In http mode originDomain may be omitted.
+    originProtocol: (ctx('originProtocol') ?? 'https') as OriginProtocol,
+    originDomain: ctx('originDomain') ?? (ctx('originProtocol') === 'http' ? undefined : 'origin.example.org'),
     appDomain: ctx('appDomain'),
     alertEmail: ctx('alertEmail') ?? 'alerts@example.org',
     sesDomain: ctx('sesDomain') ?? 'example.org',
+    emailFrom: ctx('emailFrom'),
     cognitoDomainPrefix: ctx('cognitoDomainPrefix'),
     googleClientId: ctx('googleClientId'),
     microsoftClientId: ctx('microsoftClientId'),

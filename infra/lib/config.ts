@@ -1,17 +1,29 @@
 export type EnvName = 'prod' | 'staging';
+export type OriginProtocol = 'http' | 'https';
 
 export interface BmsConfig {
   envName: EnvName;
   account: string;
   /** Primary region. */
   region?: string;
-  /** DNS name of the EC2 origin (A record to the instance Elastic IP). CloudFront connects to it over HTTPS. */
-  originDomain: string;
+  /**
+   * How CloudFront reaches the EC2 origin. 'https' (default): TLS to `originDomain` on 443.
+   * 'http': plain HTTP on 80 to the instance's public AWS DNS name. STAGING ONLY, before a real domain exists;
+   * buildApp throws for prod. Switching is a context change only (docs/runbooks/switch-to-domain.md).
+   */
+  originProtocol?: OriginProtocol;
+  /**
+   * DNS name of the EC2 origin (A record to the instance Elastic IP). Required in https mode.
+   * In http mode it may be omitted: the Elastic IP's public DNS name (ec2-a-b-c-d.compute-1.amazonaws.com) is used.
+   */
+  originDomain?: string;
   /** Public app domain; defaults to the CloudFront domain when omitted. */
   appDomain?: string;
   alertEmail: string;
   /** SES sending domain (Cognito email). */
   sesDomain: string;
+  /** Sender address for Cognito mail; defaults to no-reply@<sesDomain>. Must belong to the verified sesDomain. */
+  emailFrom?: string;
   cognitoDomainPrefix?: string;
   googleClientId?: string;
   microsoftClientId?: string;
@@ -32,3 +44,24 @@ export const DR_REGION = 'us-west-2';
 export const SSM_PREFIX = '/bms';
 export const ORIGIN_SECRET_PARAM = `${SSM_PREFIX}/origin-secret`;
 export const MONTHLY_BUDGET_USD = 83;
+
+/** Effective origin protocol (default https). Throws for any combination production must never deploy with. */
+export function resolveOriginProtocol(config: BmsConfig): OriginProtocol {
+  const p = config.originProtocol ?? 'https';
+  if (p !== 'http' && p !== 'https') throw new Error(`originProtocol must be 'http' or 'https' (got ${String(p)})`);
+  if (config.envName === 'prod' && p !== 'https') {
+    throw new Error('Production must use originProtocol=https: the HTTP origin mode is a staging-only exception');
+  }
+  if (p === 'https' && !config.originDomain) {
+    throw new Error('originDomain is required when originProtocol=https');
+  }
+  return p;
+}
+
+export function resolveEmailFrom(config: BmsConfig): string {
+  const from = config.emailFrom ?? `no-reply@${config.sesDomain}`;
+  if (!from.toLowerCase().endsWith(`@${config.sesDomain.toLowerCase()}`)) {
+    throw new Error(`emailFrom (${from}) must be an address on sesDomain (${config.sesDomain})`);
+  }
+  return from;
+}

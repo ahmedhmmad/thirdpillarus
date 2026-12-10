@@ -2,7 +2,7 @@ import { CfnOutput, Duration, RemovalPolicy, SecretValue, Stack, StackProps } fr
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as ses from 'aws-cdk-lib/aws-ses';
 import { Construct } from 'constructs';
-import type { BmsConfig } from './config';
+import { resolveEmailFrom, type BmsConfig } from './config';
 
 export interface IdentityStackProps extends StackProps {
   config: BmsConfig;
@@ -30,7 +30,7 @@ export class IdentityStack extends Stack {
       mfaSecondFactor: { otp: true, sms: false },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       passwordPolicy: { minLength: 12, requireDigits: true, requireLowercase: true, requireUppercase: true, requireSymbols: true, tempPasswordValidity: Duration.days(3) },
-      email: cognito.UserPoolEmail.withSES({ fromEmail: `no-reply@${config.sesDomain}`, fromName: 'Third Pillar', sesVerifiedDomain: config.sesDomain }),
+      email: cognito.UserPoolEmail.withSES({ fromEmail: resolveEmailFrom(config), fromName: 'Third Pillar', sesVerifiedDomain: config.sesDomain }),
       deletionProtection: config.envName === 'prod',
       removalPolicy: RemovalPolicy.RETAIN,
     });

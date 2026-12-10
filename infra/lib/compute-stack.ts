@@ -1,4 +1,4 @@
-import { RemovalPolicy, Stack, StackProps, Tags } from 'aws-cdk-lib';
+import { CfnOutput, Fn, RemovalPolicy, Stack, StackProps, Tags } from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
 import * as iam from 'aws-cdk-lib/aws-iam';
@@ -40,6 +40,8 @@ export class ComputeStack extends Stack {
   readonly systemLogGroup: logs.LogGroup;
   readonly apiRepo: ecr.Repository;
   readonly workerRepo: ecr.Repository;
+  /** Public AWS DNS name of the Elastic IP (ec2-a-b-c-d.compute-1.amazonaws.com): the http-mode origin. */
+  readonly publicDnsName: string;
 
   constructor(scope: Construct, id: string, props: ComputeStackProps) {
     super(scope, id, props);
@@ -133,10 +135,12 @@ export class ComputeStack extends Stack {
     });
     Tags.of(this.instance).add('bms:patch-group', props.config.envName);
     // Point the origin domain's A record at this address.
-    new ec2.CfnEIPAssociation(this, 'HostEipAssoc', {
-      allocationId: new ec2.CfnEIP(this, 'HostEip', { domain: 'vpc' }).attrAllocationId,
-      instanceId: this.instance.instanceId,
-    });
+    const eip = new ec2.CfnEIP(this, 'HostEip', { domain: 'vpc' });
+    new ec2.CfnEIPAssociation(this, 'HostEipAssoc', { allocationId: eip.attrAllocationId, instanceId: this.instance.instanceId });
+    // us-east-1 public DNS form (other regions use ec2-...<region>.compute.amazonaws.com; app.ts allows us-east-1 only).
+    this.publicDnsName = Fn.join('', ['ec2-', Fn.join('-', Fn.split('.', eip.attrPublicIp)), '.compute-1.amazonaws.com']);
+    new CfnOutput(this, 'HostPublicIp', { value: eip.attrPublicIp });
+    new CfnOutput(this, 'HostPublicDnsName', { value: this.publicDnsName });
 
     new ssm.CfnAssociation(this, 'PatchBaseline', {
       associationName: 'bms-patch-baseline',

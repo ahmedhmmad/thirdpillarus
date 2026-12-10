@@ -9,12 +9,15 @@ import * as cr from 'aws-cdk-lib/custom-resources';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import { Construct } from 'constructs';
 import * as path from 'node:path';
-import { ORIGIN_SECRET_PARAM, type BmsConfig } from './config';
+import type { ComputeStack } from './compute-stack';
+import { ORIGIN_SECRET_PARAM, resolveOriginProtocol, type BmsConfig } from './config';
 import type { DataStack } from './data-stack';
 
 export interface EdgeStackProps extends StackProps {
   config: BmsConfig;
   data: DataStack;
+  /** Supplies the Elastic IP's public DNS name, the http-mode origin when no originDomain is configured. */
+  compute: ComputeStack;
 }
 
 // Viewer-request function for the S3 behavior only: extensionless paths are client-side routes.
@@ -45,9 +48,13 @@ export class EdgeStack extends Stack {
     });
 
     const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(this.webBucket);
-    const apiOrigin = new origins.HttpOrigin(config.originDomain, {
-      protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
-      originSslProtocols: [cloudfront.OriginSslPolicy.TLS_V1_2],
+    const protocol = resolveOriginProtocol(config);
+    // https: the configured origin domain (required). http (staging only): originDomain if given, else the EIP's DNS name.
+    const originDomain = config.originDomain ?? props.compute.publicDnsName;
+    const apiOrigin = new origins.HttpOrigin(originDomain, {
+      ...(protocol === 'https'
+        ? { protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY, originSslProtocols: [cloudfront.OriginSslPolicy.TLS_V1_2], httpsPort: 443 }
+        : { protocolPolicy: cloudfront.OriginProtocolPolicy.HTTP_ONLY, httpPort: 80 }),
       // x-origin-secret is deliberately NOT declared here: CloudFormation re-applies the whole distribution config
       // on every update, which would reset a rotated value. The OriginSecretSync custom resource below owns it.
       readTimeout: Duration.seconds(60),
@@ -109,7 +116,7 @@ export class EdgeStack extends Stack {
       handler: 'index.handler',
       code: lambda.Code.fromAsset(path.join(__dirname, '..', 'lambda', 'rotate-origin-secret')),
       timeout: Duration.seconds(60),
-      environment: { ORIGIN_SECRET_PARAM, DISTRIBUTION_ID: this.distribution.distributionId, ORIGIN_DOMAIN: config.originDomain },
+      environment: { ORIGIN_SECRET_PARAM, DISTRIBUTION_ID: this.distribution.distributionId, ORIGIN_DOMAIN: originDomain },
     });
     fn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['ssm:GetParameter', 'ssm:PutParameter'],
