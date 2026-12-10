@@ -86,7 +86,7 @@ describe('email.send job', () => {
     expect(sender.sent).toHaveLength(0);
     expect((await state(id)).status).toBe('failed');
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]).toMatchObject({ kind: 'email_send_failed', outboxId: id });
+    expect(alerts[0]).toMatchObject({ alert: 'email_send_failed', outboxId: id });
     expect(await sendEmail(deps(), id)).toBe('skipped'); // and stays quiet afterwards
     expect(sender.sent).toHaveLength(0);
   });

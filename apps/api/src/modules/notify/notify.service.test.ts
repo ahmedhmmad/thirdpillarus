@@ -7,6 +7,7 @@ import { bindDb, withTx, type RequestCtx } from '../../platform/tx';
 import { createDb } from '../../platform/db';
 import { EmailPolicyError, kyselyBossDb, NotifyService } from './notify.service';
 import { PgBoss } from 'pg-boss';
+import { HealthController } from '../../platform/health.controller';
 import { RatesService } from '../rates/rates.service';
 import { FinanceRateAlerts, OutboxInviteMailer } from './notify.adapters';
 
@@ -148,5 +149,14 @@ describe('NotifyService.queueStaffEmail', () => {
       const rows = await admin<{ recipient_user_id: string }>(`select recipient_user_id from outbox_messages where idempotency_key like '%:XAU:2032-02-10' order by 1`);
       expect(rows.map((r) => r.recipient_user_id)).toEqual([F1, F2]);
     });
+  });
+
+  it('/health reports a stale jobs.failed-watch heartbeat but stays 200-shaped otherwise', async () => {
+    const health = new HealthController(apiDb);
+    expect(await health.health()).toEqual({ status: 'ok' }); // no heartbeat yet
+    await admin(`insert into app.job_watch_heartbeat (id, last_run) values (true, now() - interval '20 minutes') on conflict (id) do update set last_run = excluded.last_run`);
+    expect(await health.health()).toEqual({ status: 'degraded', jobWatch: 'stale' });
+    await admin(`update app.job_watch_heartbeat set last_run = now()`);
+    expect(await health.health()).toEqual({ status: 'ok' });
   });
 });

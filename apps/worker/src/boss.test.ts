@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { startTestDb, type TestDb } from '@bms/test-db';
-import { createBoss, startBoss, watchFailedJobs } from './boss';
+import { sql } from 'kysely';
+import { checkWatchHeartbeat, createBoss, startBoss, watchFailedJobs } from './boss';
+import type { Alert } from './email-ports';
 import type { PgBoss } from 'pg-boss';
 
 describe('jobs.failed-watch', () => {
@@ -38,11 +40,38 @@ describe('jobs.failed-watch', () => {
       if (r[0]?.state === 'failed') break;
       await new Promise((res) => setTimeout(res, 500));
     }
-    const logged: Record<string, unknown>[] = [];
-    const logger = { error: (e: Record<string, unknown>) => void logged.push(e) };
-    expect(await watchFailedJobs(boss, ['test.fail'], logger)).toBe(1);
+    const logged: Alert[] = [];
+    const alert = (a: Alert) => void logged.push(a);
+    const db = tdb.asRole('app_worker');
+    expect(await watchFailedJobs(boss, db, alert)).toBe(1);
     expect(logged).toEqual([{ alert: 'job_failed', queue: 'test.fail', jobId: id }]);
-    expect(await watchFailedJobs(boss, ['test.fail'], logger)).toBe(0); // no duplicate
+    expect(await watchFailedJobs(boss, db, alert)).toBe(0); // no duplicate
     expect(logged).toHaveLength(1);
+  });
+
+  it('app_api cannot write the alert ledger or the heartbeat, so it cannot suppress alerts', async () => {
+    const api = tdb.asRole('app_api');
+    await expect(sql`insert into app.failed_job_alerts (job_id, queue) values (gen_random_uuid(), 'x')`.execute(api)).rejects.toThrow(/permission denied/i);
+    await expect(sql`select 1 from app.failed_job_alerts`.execute(api)).rejects.toThrow(/permission denied/i);
+    await expect(sql`update app.job_watch_heartbeat set last_run = now()`.execute(api)).rejects.toThrow(/permission denied/i);
+  });
+
+  it('every queue is watched, including a failed jobs.failed-watch job', async () => {
+    // Simulate a failed watch job directly in pg-boss's table.
+    const id = (await admin<{ id: string }>(
+      `insert into pgboss.job (name, state, completed_on) values ('jobs.failed-watch', 'failed', now()) returning id`))[0]!.id;
+    const logged: Alert[] = [];
+    await watchFailedJobs(boss, tdb.asRole('app_worker'), (a) => void logged.push(a));
+    expect(logged).toContainEqual({ alert: 'job_failed', queue: 'jobs.failed-watch', jobId: id });
+  });
+
+  it('heartbeat: fresh after a watch run; stale one is alerted on startup and reported by /health', async () => {
+    const db = tdb.asRole('app_worker');
+    const logged: Alert[] = [];
+    expect(await checkWatchHeartbeat(db, (a) => void logged.push(a))).toBe(false);
+    await admin(`update app.job_watch_heartbeat set last_run = now() - interval '20 minutes'`);
+    expect(await checkWatchHeartbeat(db, (a) => void logged.push(a))).toBe(true);
+    expect(logged.map((l) => l.alert)).toEqual(['watch_stale']);
+    expect(JSON.stringify(logged[0])).toMatch(/^\{"alert":"watch_stale"/);
   });
 });

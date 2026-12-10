@@ -1,6 +1,7 @@
 import { CompiledQuery, Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
-import { createBoss, registerJobs, startBoss, WORKER_POOL_SIZE } from './boss';
+import { checkWatchHeartbeat, createBoss, registerJobs, startBoss, WORKER_POOL_SIZE } from './boss';
+import { jsonAlert } from './email-ports';
 import { S3ObjectStore } from './s3-object-store';
 import { SesEmailSender } from './ses-email-sender';
 
@@ -27,12 +28,12 @@ async function main(): Promise<void> {
   const boss = createBoss(bossUrl);
   await startBoss(boss, bossUrl);
   const region = process.env.AWS_REGION;
+  await checkWatchHeartbeat(db, jsonAlert);
   await registerJobs(boss, {
     db,
     sender: new SesEmailSender(need('SES_FROM'), region),
     s3: new S3ObjectStore(need('AUDIT_BUCKET'), region),
-    // Alert hook: error-level log today; wire to SNS/PagerDuty here.
-    alert: (a) => console.error(`ALERT ${a.kind}: ${a.detail}`),
+    alert: jsonAlert,
   });
   const stop = async (): Promise<void> => {
     await boss.stop({ graceful: true });

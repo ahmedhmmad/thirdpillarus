@@ -10,5 +10,10 @@ export interface EmailSender {
   send(msg: OutgoingEmail): Promise<{ messageId: string }>;
 }
 
-/** Called when an email needs a human: a stuck/failed send, or a job that ran out of retries. */
-export type AlertHook = (alert: { kind: 'email_send_failed' | 'job_failed'; detail: string; outboxId?: string; jobId?: string }) => void | Promise<void>;
+export interface Alert {
+  alert: 'email_send_failed' | 'job_failed' | 'watch_stale';
+  [k: string]: unknown;
+}
+/** Every alert is one JSON log line {"alert":"<kind>", ...}; Task 14 alarms on that pattern. */
+export type AlertHook = (alert: Alert) => void | Promise<void>;
+export const jsonAlert: AlertHook = (a) => console.error(JSON.stringify(a));

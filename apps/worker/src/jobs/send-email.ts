@@ -48,7 +48,7 @@ export async function sendEmail(deps: SendEmailDeps, outboxId: string): Promise<
       await sql`update outbox_messages set status = 'failed', last_error = ${detail}, updated_at = now()
                 where id = ${outboxId}::uuid and status = 'sending'`.execute(db);
       log.error(detail);
-      await alert({ kind: 'email_send_failed', detail, outboxId });
+      await alert({ alert: 'email_send_failed', detail, outboxId });
       return 'failed';
     }
     if (status === undefined) throw new Error(`outbox row ${outboxId} not found`);
@@ -58,7 +58,7 @@ export async function sendEmail(deps: SendEmailDeps, outboxId: string): Promise<
   const fail = async (detail: string): Promise<SendOutcome> => {
     await sql`update outbox_messages set status = 'failed', last_error = ${detail}, updated_at = now() where id = ${row.id}::uuid`.execute(db);
     log.error(`outbox ${row.id}: ${detail}`);
-    await alert({ kind: 'email_send_failed', detail, outboxId: row.id });
+    await alert({ alert: 'email_send_failed', detail, outboxId: row.id });
     return 'failed';
   };
 

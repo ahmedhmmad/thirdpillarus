@@ -1,8 +1,8 @@
 import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, JOB_RETENTION_SECONDS } from '@bms/shared';
-import type { AlertHook, EmailSender } from './email-ports';
+import { jsonAlert, type AlertHook, type EmailSender } from './email-ports';
 import { exportAuditDay, type ObjectStore } from './jobs/audit-export';
 import { sendEmail } from './jobs/send-email';
 
@@ -36,7 +36,6 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   const c = new pg.Client({ connectionString });
   await c.connect();
   try {
-    await c.query(`create table if not exists pgboss.bms_failed_alerts (job_id uuid primary key, queue text not null, alerted_at timestamptz not null default now())`);
     await c.query(`
       do $$ begin
         if exists (select 1 from pg_roles where rolname = 'app_api') then
@@ -59,31 +58,44 @@ export interface WorkerDeps {
   now?: () => Date;
 }
 
-export interface AlertLogger {
-  error(entry: Record<string, unknown>): void;
-}
-export const jsonLogger: AlertLogger = { error: (e) => console.error(JSON.stringify(e)) };
+/** The watch runs every 5 minutes; older than this means it has stopped. */
+export const WATCH_STALE_MINUTES = 15;
 
 /**
- * Finds jobs pg-boss has marked `failed` (retries exhausted, including expiry and crashes, which
- * never reach a handler's catch) that have not been alerted yet, and alerts once per job.
- * Task 14 puts a CloudWatch alarm on the `"alert":"job_failed"` log pattern.
+ * Finds jobs pg-boss has marked `failed` in ANY queue (retries exhausted, including expiry and
+ * crashes, which never reach a handler's catch, and this watch's own job) that have not been
+ * alerted yet, and alerts once per job. The ledger is app.failed_job_alerts. Every successful
+ * run bumps the heartbeat so a dead watch is noticed (see checkWatchHeartbeat and /health).
  */
-export async function watchFailedJobs(
-  boss: PgBoss,
-  queues: string[] = [EMAIL_SEND_QUEUE, AUDIT_EXPORT_QUEUE],
-  logger: AlertLogger = jsonLogger,
-): Promise<number> {
-  const { rows } = await boss.getDb().executeSql(
-    `insert into pgboss.bms_failed_alerts (job_id, queue)
-     select j.id, j.name from pgboss.job j
-     where j.state = 'failed' and j.name = any($1::text[]) and j.completed_on > now() - interval '14 days'
-     on conflict (job_id) do nothing
-     returning job_id, queue`,
-    [queues],
-  );
-  for (const r of rows as Array<{ job_id: string; queue: string }>) logger.error({ alert: 'job_failed', queue: r.queue, jobId: r.job_id });
-  return rows.length;
+export async function watchFailedJobs(boss: PgBoss, db: Kysely<any>, alert: AlertHook = jsonAlert): Promise<number> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const failed = (
+    await boss.getDb().executeSql(
+      `select id, name from pgboss.job where state = 'failed' and completed_on > now() - interval '14 days'`,
+    )
+  ).rows as Array<{ id: string; name: string }>;
+  let fresh: Array<{ job_id: string; queue: string }> = [];
+  if (failed.length) {
+    fresh = (
+      await sql<{ job_id: string; queue: string }>`
+        insert into app.failed_job_alerts (job_id, queue)
+        select * from unnest(${failed.map((f) => f.id)}::uuid[], ${failed.map((f) => f.name)}::text[])
+        on conflict (job_id) do nothing
+        returning job_id, queue`.execute(db)
+    ).rows;
+  }
+  for (const r of fresh) await alert({ alert: 'job_failed', queue: r.queue, jobId: r.job_id });
+  await sql`insert into app.job_watch_heartbeat (id, last_run) values (true, now())
+           on conflict (id) do update set last_run = excluded.last_run`.execute(db);
+  return fresh.length;
+}
+
+/** On startup: if a heartbeat exists but is older than 15 minutes, the watch had stopped. */
+export async function checkWatchHeartbeat(db: Kysely<any>, alert: AlertHook = jsonAlert): Promise<boolean> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const r = await sql<{ stale: boolean }>`
+    select last_run < now() - make_interval(mins => ${WATCH_STALE_MINUTES}) as stale from app.job_watch_heartbeat`.execute(db);
+  const stale = r.rows[0]?.stale === true;
+  if (stale) await alert({ alert: 'watch_stale', detail: `jobs.failed-watch has not run for over ${WATCH_STALE_MINUTES} minutes` });
+  return stale;
 }
 
 export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void> {
@@ -100,7 +112,7 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   });
   await boss.schedule(FAILED_WATCH_QUEUE, '*/5 * * * *', null, { tz: 'UTC' });
   await boss.work(FAILED_WATCH_QUEUE, async () => {
-    await watchFailedJobs(boss);
+    await watchFailedJobs(boss, deps.db, deps.alert);
   });
 }
 
