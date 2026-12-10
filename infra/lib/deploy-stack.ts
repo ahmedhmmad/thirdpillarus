@@ -1,4 +1,4 @@
-import { CfnOutput, Stack, StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, Stack, StackProps } from 'aws-cdk-lib';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import { Construct } from 'constructs';
 import type { BmsConfig } from './config';
@@ -36,6 +36,8 @@ export class DeployStack extends Stack {
 
     this.role = new iam.Role(this, 'DeployRole', {
       roleName: `bms-${config.envName}-github-deploy`,
+      // Short-lived credentials only: one-hour sessions (also the IAM default, stated explicitly).
+      maxSessionDuration: Duration.hours(1),
       assumedBy: new iam.OpenIdConnectPrincipal(provider, {
         StringEquals: {
           'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',

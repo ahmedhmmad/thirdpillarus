@@ -6,17 +6,31 @@ import { Construct } from 'constructs';
 import { DR_REGION, type BmsConfig } from './config';
 import type { DataStack } from './data-stack';
 
+/**
+ * Prod: Vault Lock in governance for 3 days, then compliance (retention can never be shortened), 7-365 days.
+ * Staging: governance mode only (no ChangeableForDays, so the lock stays removable) with min 1 day and max 2 days (CDK requires max > min; 1 day is the AWS minimum), the
+ * smallest window allowed, so staging can be deleted at any time.
+ */
+export function vaultLock(config: BmsConfig): backup.LockConfiguration {
+  return config.envName === 'staging'
+    ? { minRetention: Duration.days(1), maxRetention: Duration.days(2) }
+    : { minRetention: Duration.days(7), maxRetention: Duration.days(365), changeableFor: Duration.days(3) };
+}
+const recoveryPointRetention = (config: BmsConfig) => Duration.days(config.envName === 'staging' ? 1 : 35);
+const removal = (config: BmsConfig) => (config.envName === 'staging' ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN);
+
 /** us-west-2 destination vault for the weekly copy. */
 export class BackupDrStack extends Stack {
   readonly vault: backup.BackupVault;
   constructor(scope: Construct, id: string, props: StackProps & { config: BmsConfig }) {
     super(scope, id, props);
-    const key = new kms.Key(this, 'DrKey', { enableKeyRotation: true, description: 'BMS DR backup vault', removalPolicy: RemovalPolicy.RETAIN });
+    const key = new kms.Key(this, 'DrKey', { enableKeyRotation: true, description: 'BMS DR backup vault', removalPolicy: removal(props.config) });
     this.vault = new backup.BackupVault(this, 'DrVault', {
       backupVaultName: `bms-${props.config.envName}-dr`,
       encryptionKey: key,
-      removalPolicy: RemovalPolicy.RETAIN,
-      lockConfiguration: { minRetention: Duration.days(7), maxRetention: Duration.days(365), changeableFor: Duration.days(3) },
+      // A vault is deleted only when empty: staging recovery points expire after 1 day.
+      removalPolicy: removal(props.config),
+      lockConfiguration: vaultLock(props.config),
     });
   }
   static vaultArn(config: BmsConfig): string {
@@ -37,10 +51,9 @@ export class BackupStack extends Stack {
     const { config, data } = props;
     this.vault = new backup.BackupVault(this, 'Vault', {
       backupVaultName: `bms-${config.envName}`,
-      encryptionKey: data.backupKey,
-      removalPolicy: RemovalPolicy.RETAIN,
-      // Governance for 3 days, then compliance-locked: retention can no longer be shortened.
-      lockConfiguration: { minRetention: Duration.days(7), maxRetention: Duration.days(365), changeableFor: Duration.days(3) },
+      encryptionKey: data.dataKey,
+      removalPolicy: removal(config),
+      lockConfiguration: vaultLock(config),
     });
 
     const copyTargets = [
@@ -56,8 +69,9 @@ export class BackupStack extends Stack {
         new backup.BackupPlanRule({
           ruleName: 'weekly-copy',
           scheduleExpression: events.Schedule.cron({ minute: '0', hour: '3', weekDay: 'SUN' }),
-          deleteAfter: Duration.days(35),
-          copyActions: copyTargets.map((c) => ({ ...c, deleteAfter: Duration.days(35) })),
+          // Must fit inside the vault lock's min/max retention.
+          deleteAfter: recoveryPointRetention(config),
+          copyActions: copyTargets.map((c) => ({ ...c, deleteAfter: recoveryPointRetention(config) })),
         }),
       ],
     });

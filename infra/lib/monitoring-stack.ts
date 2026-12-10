@@ -4,7 +4,6 @@ import * as cloudtrail from 'aws-cdk-lib/aws-cloudtrail';
 import * as cw from 'aws-cdk-lib/aws-cloudwatch';
 import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as guardduty from 'aws-cdk-lib/aws-guardduty';
-import * as kms from 'aws-cdk-lib/aws-kms';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
@@ -13,10 +12,12 @@ import * as subs from 'aws-cdk-lib/aws-sns-subscriptions';
 import { Construct } from 'constructs';
 import { MONTHLY_BUDGET_USD, type BmsConfig } from './config';
 import type { ComputeStack } from './compute-stack';
+import type { DataStack } from './data-stack';
 
 export interface MonitoringStackProps extends StackProps {
   config: BmsConfig;
   compute: ComputeStack;
+  data: DataStack;
 }
 
 export class MonitoringStack extends Stack {
@@ -100,28 +101,37 @@ export class MonitoringStack extends Stack {
       principals: [new iam.ServicePrincipal('budgets.amazonaws.com')],
       conditions: { StringEquals: { 'aws:SourceAccount': this.account } },
     }));
-    new budgets.CfnBudget(this, 'MonthlyBudget', {
-      budget: {
-        budgetName: `bms-${config.envName}-monthly`,
-        budgetType: 'COST',
-        timeUnit: 'MONTHLY',
-        budgetLimit: { amount: MONTHLY_BUDGET_USD, unit: 'USD' },
-      },
-      notificationsWithSubscribers: [50, 80, 100].map((threshold) => ({
-        notification: { notificationType: 'ACTUAL', comparisonOperator: 'GREATER_THAN', thresholdType: 'PERCENTAGE', threshold },
-        subscribers: [{ subscriptionType: 'SNS', address: this.topic.topicArn }],
-      })),
-    });
+    // Budgets cover the whole account (no filters), so exactly one env creates it (default prod; staging with
+    // -c accountBudget=true while prod is not in the account). Measured BEFORE credits and refunds: with nonprofit
+    // credits the net cost is ~0 and alerts would never fire.
+    if (config.accountBudget ?? config.envName === 'prod') {
+      new budgets.CfnBudget(this, 'MonthlyBudget', {
+        budget: {
+          budgetName: 'bms-account-monthly',
+          budgetType: 'COST',
+          timeUnit: 'MONTHLY',
+          budgetLimit: { amount: MONTHLY_BUDGET_USD, unit: 'USD' },
+          costTypes: { includeCredit: false, includeRefund: false },
+        },
+        notificationsWithSubscribers: [
+          ...[50, 80, 100].map((threshold) => ({ type: 'ACTUAL', threshold })),
+          { type: 'FORECASTED', threshold: 100 },
+        ].map(({ type, threshold }) => ({
+          notification: { notificationType: type, comparisonOperator: 'GREATER_THAN', thresholdType: 'PERCENTAGE', threshold },
+          subscribers: [{ subscriptionType: 'SNS', address: this.topic.topicArn }],
+        })),
+      });
+    }
 
-    // CloudTrail: management events (first trail per account is free).
-    const trailKey = new kms.Key(this, 'TrailKey', { enableKeyRotation: true, description: 'BMS CloudTrail logs', removalPolicy: RemovalPolicy.RETAIN });
+    // CloudTrail: management events (first trail per account is free). Encrypted with the env's data key.
+    const trailKey = props.data.dataKey;
     const trailBucket = new s3.Bucket(this, 'TrailBucket', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
       encryption: s3.BucketEncryption.KMS,
       encryptionKey: trailKey,
       bucketKeyEnabled: true,
-      removalPolicy: RemovalPolicy.RETAIN,
+      removalPolicy: config.envName === 'staging' ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN,
       lifecycleRules: [{ expiration: Duration.days(365 * 7) }],
     });
     new cloudtrail.Trail(this, 'Trail', {

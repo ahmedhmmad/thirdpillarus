@@ -89,7 +89,7 @@ describe('data', () => {
     t.compute.hasResourceProperties('AWS::EC2::Instance', {
       BlockDeviceMappings: Match.arrayWith([Match.objectLike({ Ebs: Match.objectLike({ Encrypted: true, KmsKeyId: Match.anyValue() }) })]),
     });
-    t.data.resourceCountIs('AWS::KMS::Key', 5); // rds, s3, ebs, backup, id-number
+    t.data.resourceCountIs('AWS::KMS::Key', 2); // data, id-number (+ DR key in us-west-2)
     t.data.allResourcesProperties('AWS::KMS::Key', { EnableKeyRotation: true });
   });
 
@@ -383,6 +383,15 @@ describe('CLI context (bin/bms.ts path)', () => {
   it('rejects env names other than prod/staging', () => {
     for (const env of ['Prod', 'production', 'PROD', 'dev']) expect(() => fromCtx({ env })).toThrow(/-c env must be one of/);
   });
+  it('sesCognito and accountBudget must be exactly true or false', () => {
+    expect(fromCtx({ sesCognito: 'false' }).sesCognito).toBe(false);
+    expect(fromCtx({ sesCognito: 'true' }).sesCognito).toBe(true);
+    expect(fromCtx({}).sesCognito).toBeUndefined();
+    for (const v of ['False', 'no', '0', 'yes', 'TRUE']) {
+      expect(() => fromCtx({ sesCognito: v })).toThrow(/-c sesCognito must be true or false/);
+      expect(() => fromCtx({ accountBudget: v })).toThrow(/-c accountBudget must be true or false/);
+    }
+  });
   it('rejects unknown origin protocols', () => {
     expect(() => fromCtx({ originProtocol: 'HTTP' })).toThrow(/originProtocol/);
   });
@@ -405,5 +414,121 @@ describe('SES identity before Cognito (sesCognito=false)', () => {
   });
   it('prod refuses sesCognito=false', () => {
     expect(() => buildApp({ ...base, envName: 'prod', originProtocol: 'https', originDomain: 'o.example.org', sesCognito: false })).toThrow(/sesCognito/);
+  });
+});
+
+describe('account hardening (brief 2)', () => {
+  const tplsOf = (st: BmsStacks) => Object.fromEntries(Object.entries(st).map(([k, v]) => [k, Template.fromStack(v)])) as Record<string, Template>;
+  let stg: Record<string, Template>;
+  beforeAll(() => {
+    stg = tplsOf(buildApp({ envName: 'staging', account: '479323463192', originProtocol: 'http', alertEmail: 'a@b.c' }));
+  });
+
+  it('3 KMS keys per env: data + id-number (primary) and the DR key', () => {
+    for (const set of [t, stg]) {
+      const total = Object.values(set).reduce((n, tpl) => n + Object.keys(tpl.findResources('AWS::KMS::Key')).length, 0);
+      expect(total).toBe(3);
+      set.data.resourceCountIs('AWS::KMS::Key', 2);
+      set.backupDr.resourceCountIs('AWS::KMS::Key', 1);
+    }
+  });
+
+  it('data key policy allows CloudTrail (account + trail ARN), logs, backup and CloudFront', () => {
+    const key = Object.values(t.data.findResources('AWS::KMS::Key', { Properties: { Description: Match.stringLikeRegexp('data at rest') } }))[0] as any;
+    const st = key.Properties.KeyPolicy.Statement as any[];
+    const bySid = (sid: string) => st.find((s) => s.Sid === sid);
+    expect(bySid('CloudTrailEncrypt').Principal.Service).toBe('cloudtrail.amazonaws.com');
+    expect(bySid('CloudTrailEncrypt').Condition.StringEquals['aws:SourceAccount']).toBe('000000000000');
+    expect(JSON.stringify(bySid('CloudTrailEncrypt').Condition.StringLike)).toContain('trail/*');
+    expect(bySid('CloudWatchLogs').Principal.Service).toBe('logs.us-east-1.amazonaws.com');
+    expect(bySid('AwsBackupGrants').Condition.StringEquals['kms:ViaService']).toBe('backup.us-east-1.amazonaws.com');
+    expect(bySid('CloudFrontOacRead').Condition.StringEquals['aws:SourceAccount']).toBe('000000000000');
+    // RDS, buckets, EBS, backup vault and trail all use it.
+    t.backup.hasResourceProperties('AWS::Backup::BackupVault', { EncryptionKeyArn: Match.anyValue() });
+    expect(JSON.stringify(t.monitoring.findResources('AWS::CloudTrail::Trail'))).toContain('DataKey');
+  });
+
+  it('staging: governance locks with short retention; deletable', () => {
+    stg.data.hasResourceProperties('AWS::S3::Bucket', {
+      ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'GOVERNANCE', Days: 1 } } },
+    });
+    for (const tpl of [stg.backup, stg.backupDr]) {
+      const v = Object.values(tpl.findResources('AWS::Backup::BackupVault'))[0] as any;
+      expect(v.Properties.LockConfiguration).toEqual({ MinRetentionDays: 1, MaxRetentionDays: 2 }); // no ChangeableForDays = governance
+      expect(v.DeletionPolicy).toBe('Delete');
+    }
+    const plan = (Object.values(stg.backup.findResources('AWS::Backup::BackupPlan'))[0] as any).Properties.BackupPlan.BackupPlanRule[0];
+    expect(plan.Lifecycle.DeleteAfterDays).toBe(1);
+    for (const r of Object.values(stg.data.findResources('AWS::S3::Bucket')) as any[]) expect(r.DeletionPolicy).toBe('Delete');
+    expect((Object.values(stg.data.findResources('AWS::RDS::DBInstance'))[0] as any).DeletionPolicy).not.toBe('Retain');
+  });
+
+  it('prod: compliance locks unchanged', () => {
+    t.data.hasResourceProperties('AWS::S3::Bucket', {
+      ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 2555 } } },
+    });
+    for (const tpl of [t.backup, t.backupDr]) {
+      tpl.hasResourceProperties('AWS::Backup::BackupVault', { LockConfiguration: { MinRetentionDays: 7, MaxRetentionDays: 365, ChangeableForDays: 3 } });
+    }
+  });
+
+  it('budget: one per account (prod by default), before credits, 50/80/100 actual + 100 forecast to SNS', () => {
+    t.monitoring.hasResourceProperties('AWS::Budgets::Budget', {
+      Budget: Match.objectLike({ BudgetName: 'bms-account-monthly', CostTypes: { IncludeCredit: false, IncludeRefund: false } }),
+    });
+    const b = Object.values(t.monitoring.findResources('AWS::Budgets::Budget'))[0] as any;
+    const n = b.Properties.NotificationsWithSubscribers.map((x: any) => `${x.Notification.NotificationType}:${x.Notification.Threshold}`);
+    expect(n).toEqual(['ACTUAL:50', 'ACTUAL:80', 'ACTUAL:100', 'FORECASTED:100']);
+    for (const x of b.Properties.NotificationsWithSubscribers) expect(x.Subscribers[0].SubscriptionType).toBe('SNS');
+    t.monitoring.hasResourceProperties('AWS::SNS::TopicPolicy', {
+      PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({ Principal: { Service: 'budgets.amazonaws.com' } })]) },
+    });
+    stg.monitoring.resourceCountIs('AWS::Budgets::Budget', 0);
+    const withFlag = buildApp({ envName: 'staging', account: '479323463192', originProtocol: 'http', alertEmail: 'a@b.c', accountBudget: true });
+    Template.fromStack(withFlag.monitoring).resourceCountIs('AWS::Budgets::Budget', 1);
+  });
+
+  it('no IAM users or access keys anywhere; deploy role sessions are 1 hour', () => {
+    const withBackup = tplsOf(buildApp({ envName: 'prod', account: '000000000000', originDomain: 'o.example.org', sesDomain: 'example.org', alertEmail: 'a@b.c', backupAccountId: '111111111111' }));
+    for (const set of [t, stg, withBackup]) {
+      for (const tpl of Object.values(set)) {
+        tpl.resourceCountIs('AWS::IAM::User', 0);
+        tpl.resourceCountIs('AWS::IAM::AccessKey', 0);
+      }
+    }
+    t.deploy.hasResourceProperties('AWS::IAM::Role', { RoleName: 'bms-prod-github-deploy', MaxSessionDuration: 3600 });
+  });
+
+  it('staging re-stops RDS daily when the host is stopped', () => {
+    stg.compute.hasResourceProperties('AWS::Events::Rule', { ScheduleExpression: 'cron(0 5 * * ? *)' });
+    t.compute.resourceCountIs('AWS::Events::Rule', 0);
+  });
+
+  it('backup account vault: compliance lock, own key, copy allowed from the source account only', () => {
+    const st = buildApp({ envName: 'prod', account: '000000000000', originDomain: 'o.example.org', sesDomain: 'example.org', alertEmail: 'a@b.c', backupAccountId: '111111111111' });
+    expect(st.backupAccount?.account).toBe('111111111111');
+    expect(st.backupAccount?.region).toBe('us-east-1');
+    const tpl = Template.fromStack(st.backupAccount!);
+    tpl.resourceCountIs('AWS::KMS::Key', 1);
+    tpl.hasResourceProperties('AWS::Backup::BackupVault', {
+      BackupVaultName: 'bms-prod-xacct',
+      LockConfiguration: { MinRetentionDays: 7, MaxRetentionDays: 365, ChangeableForDays: 3 },
+      AccessPolicy: { Statement: [Match.objectLike({ Action: 'backup:CopyIntoBackupVault' })] },
+    });
+    const v = Object.values(tpl.findResources('AWS::Backup::BackupVault'))[0] as any;
+    expect(JSON.stringify(v.Properties.AccessPolicy.Statement[0].Principal)).toContain(':iam::000000000000:root');
+    for (const tpl2 of Object.values(tplsOf(st))) tpl2.resourceCountIs('AWS::Organizations::Organization', 0);
+  });
+
+  it('cross-account copy: prod only, adds the copy target and lets the backup account use the data key', () => {
+    const arn = 'arn:aws:backup:us-east-1:111111111111:backup-vault:bms-prod-xacct';
+    expect(() => buildApp({ envName: 'staging', account: '0', originProtocol: 'http', alertEmail: 'a@b.c', crossAccountCopyVaultArn: arn })).toThrow(/prod-only/);
+    const st = tplsOf(buildApp({ envName: 'prod', account: '000000000000', originDomain: 'o.example.org', sesDomain: 'example.org', alertEmail: 'a@b.c', crossAccountCopyVaultArn: arn }));
+    const rule = (Object.values(st.backup.findResources('AWS::Backup::BackupPlan'))[0] as any).Properties.BackupPlan.BackupPlanRule[0];
+    expect(rule.CopyActions.map((c: any) => c.DestinationBackupVaultArn)).toContain(arn);
+    expect(JSON.stringify(st.data.findResources('AWS::KMS::Key'))).toContain('BackupAccountCopy');
+    // Default prod: no cross-account copy.
+    const def = (Object.values(t.backup.findResources('AWS::Backup::BackupPlan'))[0] as any).Properties.BackupPlan.BackupPlanRule[0];
+    expect(def.CopyActions).toHaveLength(1);
   });
 });

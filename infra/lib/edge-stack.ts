@@ -40,7 +40,7 @@ export class EdgeStack extends Stack {
     // Lives here (not in the data stack) so the OAC bucket policy does not create a cross-stack cycle.
     this.webBucket = new s3.Bucket(this, 'WebBucket', {
       encryption: s3.BucketEncryption.KMS,
-      encryptionKey: data.s3Key,
+      encryptionKey: data.dataKey,
       bucketKeyEnabled: true,
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,

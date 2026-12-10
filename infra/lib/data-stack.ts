@@ -15,10 +15,8 @@ export interface DataStackProps extends StackProps {
 }
 
 export class DataStack extends Stack {
-  readonly rdsKey: kms.Key;
-  readonly s3Key: kms.Key;
-  readonly ebsKey: kms.Key;
-  readonly backupKey: kms.Key;
+  /** One key for data at rest: RDS storage + secret, S3 buckets, EBS, the primary backup vault and CloudTrail. */
+  readonly dataKey: kms.Key;
   /** Envelope-encryption key for national ID numbers. Separate so access is auditable on its own. */
   readonly idNumberKey: kms.Key;
   readonly db: rds.DatabaseInstance;
@@ -28,23 +26,16 @@ export class DataStack extends Stack {
   constructor(scope: Construct, id: string, props: DataStackProps) {
     super(scope, id, props);
     const { config } = props;
+    const staging = config.envName === 'staging';
+    // Staging must be deletable at any time; prod keeps everything.
+    const removal = staging ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN;
     const key = (name: string, description: string) =>
-      new kms.Key(this, name, { description, enableKeyRotation: true, removalPolicy: RemovalPolicy.RETAIN });
-    this.rdsKey = key('RdsKey', 'BMS RDS storage and secrets');
-    this.s3Key = key('S3Key', 'BMS S3 buckets');
-    this.ebsKey = key('EbsKey', 'BMS EBS volumes');
-    this.backupKey = key('BackupKey', 'BMS AWS Backup vault');
+      new kms.Key(this, name, { description, enableKeyRotation: true, removalPolicy: removal, pendingWindow: staging ? Duration.days(7) : undefined });
+    // 2 keys here (+ the DR key in us-west-2) = 3 per env. Merging replaced 4 earlier keys: safe only because nothing
+    // had been deployed yet; on a live stack it would re-encrypt/replace RDS, buckets and volumes.
+    this.dataKey = key('DataKey', 'BMS data at rest: RDS, secrets, S3, EBS, backup vault, CloudTrail');
     this.idNumberKey = key('IdNumberKey', 'BMS ID-number envelope encryption');
-
-    // CloudFront (OAC) reads the web bucket (in the edge stack) which is encrypted with this key.
-    this.s3Key.addToResourcePolicy(
-      new iam.PolicyStatement({
-        actions: ['kms:Decrypt', 'kms:GenerateDataKey*'],
-        resources: ['*'],
-        principals: [new iam.ServicePrincipal('cloudfront.amazonaws.com')],
-        conditions: { StringEquals: { 'aws:SourceAccount': this.account } },
-      }),
-    );
+    addDataKeyServicePolicies(this, this.dataKey, config);
 
     const params = new rds.ParameterGroup(this, 'Pg', {
       engine: rds.DatabaseInstanceEngine.postgres({ version: rds.PostgresEngineVersion.VER_16 }),
@@ -59,15 +50,15 @@ export class DataStack extends Stack {
       multiAz: false,
       allocatedStorage: 20,
       storageEncrypted: true,
-      storageEncryptionKey: this.rdsKey,
+      storageEncryptionKey: this.dataKey,
       databaseName: 'bms',
       // Master credentials live in Secrets Manager (KMS: rds key). Used only by the one-off
       // infra/scripts/db-bootstrap.sql run; the app uses the bms_* login users.
-      credentials: rds.Credentials.fromGeneratedSecret('bms_master', { encryptionKey: this.rdsKey }),
+      credentials: rds.Credentials.fromGeneratedSecret('bms_master', { encryptionKey: this.dataKey }),
       parameterGroup: params,
       backupRetention: Duration.days(14),
       deletionProtection: config.envName === 'prod',
-      removalPolicy: RemovalPolicy.RETAIN,
+      removalPolicy: removal,
       enablePerformanceInsights: false,
       cloudwatchLogsExports: ['postgresql'],
       autoMinorVersionUpgrade: true,
@@ -76,21 +67,27 @@ export class DataStack extends Stack {
     const bucket = (name: string, extra: Partial<s3.BucketProps> = {}) =>
       new s3.Bucket(this, name, {
         encryption: s3.BucketEncryption.KMS,
-        encryptionKey: this.s3Key,
+        encryptionKey: this.dataKey,
         bucketKeyEnabled: true,
         blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
         enforceSSL: true,
-        removalPolicy: RemovalPolicy.RETAIN,
+        // Staging: CloudFormation deletes the bucket only once it is empty (see first-deploy.md, Deleting staging).
+        removalPolicy: removal,
         ...extra,
       });
     this.filesBucket = bucket('FilesBucket', { versioned: true });
     this.auditBucket = bucket('AuditBucket', {
       versioned: true,
       objectLockEnabled: true,
-      objectLockDefaultRetention: s3.ObjectLockRetention.compliance(Duration.days(365 * 7)),
+      // Prod: compliance for 7 years. Staging: governance for 1 day, so staging data can be removed at any time.
+      objectLockDefaultRetention: staging
+        ? s3.ObjectLockRetention.governance(Duration.days(1))
+        : s3.ObjectLockRetention.compliance(Duration.days(365 * 7)),
     });
     // Value for SSM /bms/audit-bucket (worker AUDIT_BUCKET).
     new CfnOutput(this, 'AuditBucketName', { value: this.auditBucket.bucketName });
+    // Used by infra/scripts/staging-{stop,start}.sh.
+    new CfnOutput(this, 'DbInstanceId', { value: this.db.instanceIdentifier });
 
     if (config.enableMalwareProtection) {
       const role = new iam.Role(this, 'MalwareProtectionRole', {
@@ -105,12 +102,70 @@ export class DataStack extends Stack {
         actions: ['events:PutRule', 'events:DeleteRule', 'events:PutTargets', 'events:RemoveTargets', 'events:DescribeRule', 'events:ListTargetsByRule'],
         resources: [`arn:${this.partition}:events:${this.region}:${this.account}:rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*`],
       }));
-      role.addToPolicy(new iam.PolicyStatement({ actions: ['kms:GenerateDataKey', 'kms:Decrypt'], resources: [this.s3Key.keyArn] }));
+      role.addToPolicy(new iam.PolicyStatement({ actions: ['kms:GenerateDataKey', 'kms:Decrypt'], resources: [this.dataKey.keyArn] }));
       new guardduty.CfnMalwareProtectionPlan(this, 'FilesMalwareProtection', {
         role: role.roleArn,
         protectedResource: { s3Bucket: { bucketName: this.filesBucket.bucketName } },
         actions: { tagging: { status: 'ENABLED' } },
       });
     }
+  }
+}
+
+/** Service access to the merged data key. Account-root delegation (CDK default) covers IAM principals (EBS, RDS, Secrets). */
+function addDataKeyServicePolicies(stack: Stack, key: kms.Key, config: BmsConfig): void {
+  const account = stack.account;
+  const sourceAccount = { 'aws:SourceAccount': account };
+  // CloudFront OAC reads the web bucket (edge stack). SourceArn is not used: the distribution lives in a later stack.
+  key.addToResourcePolicy(new iam.PolicyStatement({
+    sid: 'CloudFrontOacRead',
+    actions: ['kms:Decrypt', 'kms:GenerateDataKey*'],
+    resources: ['*'],
+    principals: [new iam.ServicePrincipal('cloudfront.amazonaws.com')],
+    conditions: { StringEquals: sourceAccount },
+  }));
+  // CloudTrail writes encrypted logs for this account's trails only.
+  key.addToResourcePolicy(new iam.PolicyStatement({
+    sid: 'CloudTrailEncrypt',
+    actions: ['kms:GenerateDataKey*'],
+    resources: ['*'],
+    principals: [new iam.ServicePrincipal('cloudtrail.amazonaws.com')],
+    conditions: {
+      StringEquals: sourceAccount,
+      StringLike: { 'kms:EncryptionContext:aws:cloudtrail:arn': `arn:${stack.partition}:cloudtrail:*:${account}:trail/*` },
+    },
+  }));
+  key.addToResourcePolicy(new iam.PolicyStatement({
+    sid: 'CloudTrailDescribe',
+    actions: ['kms:DescribeKey'],
+    resources: ['*'],
+    principals: [new iam.ServicePrincipal('cloudtrail.amazonaws.com')],
+    conditions: { StringEquals: sourceAccount },
+  }));
+  // CloudWatch Logs (log groups in this account and region, if encrypted with this key).
+  key.addToResourcePolicy(new iam.PolicyStatement({
+    sid: 'CloudWatchLogs',
+    actions: ['kms:Encrypt*', 'kms:Decrypt*', 'kms:ReEncrypt*', 'kms:GenerateDataKey*', 'kms:Describe*'],
+    resources: ['*'],
+    principals: [new iam.ServicePrincipal(`logs.${stack.region}.amazonaws.com`)],
+    conditions: { ArnLike: { 'kms:EncryptionContext:aws:logs:arn': `arn:${stack.partition}:logs:${stack.region}:${account}:log-group:*` } },
+  }));
+  // AWS Backup uses the key through grants created on behalf of this account's backup role.
+  key.addToResourcePolicy(new iam.PolicyStatement({
+    sid: 'AwsBackupGrants',
+    actions: ['kms:CreateGrant', 'kms:Decrypt', 'kms:GenerateDataKey*', 'kms:DescribeKey'],
+    resources: ['*'],
+    principals: [new iam.AccountRootPrincipal()],
+    conditions: { StringEquals: { 'kms:ViaService': `backup.${stack.region}.amazonaws.com` } },
+  }));
+  // Cross-account copy (prod, once the backup account exists): the destination account must read the source recovery point.
+  if (config.crossAccountCopyVaultArn) {
+    const destAccount = config.crossAccountCopyVaultArn.split(':')[4];
+    key.addToResourcePolicy(new iam.PolicyStatement({
+      sid: 'BackupAccountCopy',
+      actions: ['kms:Decrypt', 'kms:DescribeKey', 'kms:CreateGrant', 'kms:ReEncrypt*', 'kms:GenerateDataKey*'],
+      resources: ['*'],
+      principals: [new iam.AccountPrincipal(destAccount)],
+    }));
   }
 }

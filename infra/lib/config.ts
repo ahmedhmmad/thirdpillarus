@@ -37,8 +37,18 @@ export interface BmsConfig {
   googleClientId?: string;
   microsoftClientId?: string;
   microsoftTenantId?: string;
-  /** Optional cross-account copy target (vault ARN in another account). */
+  /**
+   * Optional cross-account copy target (vault ARN in the bms-backup account). Prod only; stays unset until the
+   * Organization and the backup account exist (docs/runbooks/backup-account.md).
+   */
   crossAccountCopyVaultArn?: string;
+  /**
+   * Create the account-wide monthly budget in this env. One budget per account: default true for prod, false for
+   * staging. Set true on staging while prod is not deployed in the account.
+   */
+  accountBudget?: boolean;
+  /** bms-backup member account id: when set, the BackupVaultAccountStack is synthesized for it (deploy separately). */
+  backupAccountId?: string;
   /** GitHub `owner/repo` allowed to assume the deploy role (via environment `<env>`). */
   githubRepo?: string;
   /** Existing GitHub OIDC provider ARN (one per account); created when omitted. */
@@ -62,6 +72,9 @@ export function resolveOriginProtocol(config: BmsConfig): OriginProtocol {
     throw new Error('Production must use originProtocol=https: the HTTP origin mode is a staging-only exception');
   }
   if (config.envName === 'prod' && !config.sesDomain) throw new Error('sesDomain is required for prod');
+  if (config.envName === 'staging' && config.crossAccountCopyVaultArn) {
+    throw new Error('crossAccountCopyVaultArn is prod-only: staging does not copy cross-account');
+  }
   if (config.envName === 'prod' && config.sesCognito === false) throw new Error('sesCognito=false is not allowed for prod');
   if (p === 'https' && !config.originDomain) {
     throw new Error('originDomain is required when originProtocol=https');

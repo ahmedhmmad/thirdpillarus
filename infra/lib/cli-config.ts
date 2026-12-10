@@ -18,6 +18,13 @@ export function configFromContext(ctx: (k: string) => string | undefined): BmsCo
   if (!(PROTOCOLS as readonly string[]).includes(originProtocol)) {
     throw new Error(`-c originProtocol must be http or https (got ${originProtocol})`);
   }
+  /** Optional boolean context: exactly 'true' or 'false'; anything else is rejected. */
+  const bool = (k: string): boolean | undefined => {
+    const v = ctx(k);
+    if (v === undefined) return undefined;
+    if (v !== 'true' && v !== 'false') throw new Error(`-c ${k} must be true or false (got ${v})`);
+    return v === 'true';
+  };
   const account = ctx('account') ?? DUMMY_ACCOUNT;
   // Placeholders only for offline synth against the dummy account, never for a real account (prod or staging):
   // a real deploy must state its domains, and the prod guards in config.ts then apply as written.
@@ -31,7 +38,9 @@ export function configFromContext(ctx: (k: string) => string | undefined): BmsCo
     appDomain: ctx('appDomain'),
     alertEmail: ctx('alertEmail') ?? 'alerts@example.org',
     sesDomain: ctx('sesDomain') ?? (dummy && https ? 'example.org' : undefined),
-    sesCognito: ctx('sesCognito') === undefined ? undefined : ctx('sesCognito') === 'true',
+    sesCognito: bool('sesCognito'),
+    accountBudget: bool('accountBudget'),
+    backupAccountId: ctx('backupAccountId'),
     emailFrom: ctx('emailFrom'),
     cognitoDomainPrefix: ctx('cognitoDomainPrefix'),
     googleClientId: ctx('googleClientId'),

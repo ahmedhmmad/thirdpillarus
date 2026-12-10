@@ -1,6 +1,9 @@
-import { CfnOutput, Fn, RemovalPolicy, Stack, StackProps, Tags } from 'aws-cdk-lib';
+import { CfnOutput, Duration, Fn, RemovalPolicy, Stack, StackProps, Tags } from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
+import * as events from 'aws-cdk-lib/aws-events';
+import * as targets from 'aws-cdk-lib/aws-events-targets';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
@@ -100,7 +103,7 @@ export class ComputeStack extends Stack {
     role.addToPolicy(new iam.PolicyStatement({ actions: ['s3:PutObject'], resources: [data.auditBucket.arnForObjects('*')] }));
     role.addToPolicy(new iam.PolicyStatement({
       actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:GenerateDataKey*', 'kms:DescribeKey'],
-      resources: [data.s3Key.keyArn, data.idNumberKey.keyArn],
+      resources: [data.dataKey.keyArn, data.idNumberKey.keyArn],
     }));
     // Deliberately no access to the RDS master secret: db-bootstrap.sql runs from the deploy pipeline/operator role, not the host.
 
@@ -135,7 +138,7 @@ export class ComputeStack extends Stack {
       userData,
       blockDevices: [{
         deviceName: '/dev/xvda',
-        volume: ec2.BlockDeviceVolume.ebs(30, { encrypted: true, kmsKey: data.ebsKey, volumeType: ec2.EbsDeviceVolumeType.GP3 }),
+        volume: ec2.BlockDeviceVolume.ebs(30, { encrypted: true, kmsKey: data.dataKey, volumeType: ec2.EbsDeviceVolumeType.GP3 }),
       }],
     });
     Tags.of(this.instance).add('bms:patch-group', props.config.envName);
@@ -149,12 +152,50 @@ export class ComputeStack extends Stack {
     // switching to https would be blocked by CloudFormation ("export in use") while edge still imports it.
     this.exportValue(this.publicIp);
 
+    new CfnOutput(this, 'HostInstanceId', { value: this.instance.instanceId });
+    if (props.config.envName === 'staging') this.addRdsRestop(data);
+
     new ssm.CfnAssociation(this, 'PatchBaseline', {
       associationName: 'bms-patch-baseline',
       name: 'AWS-RunPatchBaseline',
       scheduleExpression: 'cron(0 4 ? * SUN *)',
       parameters: { Operation: ['Install'], RebootOption: ['RebootIfNeeded'] },
       targets: [{ key: 'tag:bms:patch-group', values: [props.config.envName] }],
+    });
+  }
+
+  /**
+   * Staging housekeeping: a stopped RDS instance restarts itself after 7 days. Daily, stop it again if the host is
+   * stopped (staging-stop.sh state). Infra-only EventBridge rule + small Lambda (free tier); never for app jobs.
+   */
+  private addRdsRestop(data: DataStack): void {
+    const fn = new lambda.Function(this, 'RdsRestop', {
+      runtime: lambda.Runtime.NODEJS_24_X,
+      handler: 'index.handler',
+      timeout: Duration.seconds(30),
+      environment: { INSTANCE_ID: this.instance.instanceId, DB_ID: data.db.instanceIdentifier },
+      code: lambda.Code.fromInline(`
+const { EC2Client, DescribeInstancesCommand } = require('@aws-sdk/client-ec2');
+const { RDSClient, DescribeDBInstancesCommand, StopDBInstanceCommand } = require('@aws-sdk/client-rds');
+exports.handler = async () => {
+  const ec2 = new EC2Client({}), rds = new RDSClient({});
+  const r = await ec2.send(new DescribeInstancesCommand({ InstanceIds: [process.env.INSTANCE_ID] }));
+  const host = r.Reservations?.[0]?.Instances?.[0]?.State?.Name;
+  const d = await rds.send(new DescribeDBInstancesCommand({ DBInstanceIdentifier: process.env.DB_ID }));
+  const db = d.DBInstances?.[0]?.DBInstanceStatus;
+  console.log(JSON.stringify({ host, db }));
+  if (host === 'stopped' && db === 'available') {
+    await rds.send(new StopDBInstanceCommand({ DBInstanceIdentifier: process.env.DB_ID }));
+    return 'stopped-db';
+  }
+  return 'no-op';
+};`),
+    });
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['ec2:DescribeInstances'], resources: ['*'] })); // no resource-level support
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['rds:DescribeDBInstances', 'rds:StopDBInstance'], resources: [data.db.instanceArn] }));
+    new events.Rule(this, 'RdsRestopDaily', {
+      schedule: events.Schedule.cron({ minute: '0', hour: '5' }),
+      targets: [new targets.LambdaFunction(fn)],
     });
   }
 }

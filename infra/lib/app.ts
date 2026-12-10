@@ -1,4 +1,5 @@
 import { App } from 'aws-cdk-lib';
+import { BackupVaultAccountStack } from './backup-account-stack';
 import { BackupDrStack, BackupStack } from './backup-stack';
 import { ComputeStack } from './compute-stack';
 import { DataStack } from './data-stack';
@@ -19,6 +20,8 @@ export interface BmsStacks {
   backupDr: BackupDrStack;
   monitoring: MonitoringStack;
   deploy: DeployStack;
+  /** Only when config.backupAccountId is set; deployed into the bms-backup account. */
+  backupAccount?: BackupVaultAccountStack;
 }
 
 export function buildApp(config: BmsConfig, app: App = new App()): BmsStacks {
@@ -39,7 +42,13 @@ export function buildApp(config: BmsConfig, app: App = new App()): BmsStacks {
   const backupDr = new BackupDrStack(app, n('backup-dr'), { env: { account: config.account, region: DR_REGION }, config });
   const backup = new BackupStack(app, n('backup'), { env, config, data });
   backup.addDependency(backupDr);
-  const monitoring = new MonitoringStack(app, n('monitoring'), { env, config, compute });
+  const monitoring = new MonitoringStack(app, n('monitoring'), { env, config, compute, data });
   const deploy = new DeployStack(app, n('deploy'), { env, config, compute, edge });
-  return { network, data, compute, edge, identity, backup, backupDr, monitoring, deploy };
+  const backupAccount = config.backupAccountId
+    ? new BackupVaultAccountStack(app, 'bms-backup-account-vault', {
+        env: { account: config.backupAccountId, region: PRIMARY_REGION },
+        sourceAccount: config.account,
+      })
+    : undefined;
+  return { network, data, compute, edge, identity, backup, backupDr, monitoring, deploy, ...(backupAccount ? { backupAccount } : {}) };
 }
