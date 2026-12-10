@@ -3,7 +3,7 @@ import { reasonSchema } from './common';
 
 export const CountrySettingsPatchSchema = z.object({
   settings: z.record(z.string(), z.unknown()),
-  reason: reasonSchema.optional(),
+  reason: reasonSchema,
 });
 export type CountrySettingsPatch = z.output<typeof CountrySettingsPatchSchema>;
 

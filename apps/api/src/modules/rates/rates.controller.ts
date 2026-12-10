@@ -29,7 +29,7 @@ class ConfirmDayDoc {
   reasons?: Record<string, string>;
 }
 
-@Controller('rates')
+@Controller('api/rates')
 export class RatesController {
   constructor(@Inject(RatesService) private readonly rates: RatesService) {}
 

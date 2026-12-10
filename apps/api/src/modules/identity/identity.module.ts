@@ -1,4 +1,4 @@
-import { Module, type DynamicModule } from '@nestjs/common';
+import { Logger, Module, type DynamicModule } from '@nestjs/common';
 import type { AuthOptions } from '../auth/auth.config';
 import { CognitoIdentityProvider } from './cognito.identity-provider';
 import { IDENTITY_PROVIDER, INVITE_MAILER, type IdentityProvider, type InviteMailer } from './identity.ports';
@@ -23,7 +23,13 @@ export class IdentityModule {
       providers: [
         UsersService,
         { provide: IDENTITY_PROVIDER, useFactory: () => opts.identityProvider ?? new CognitoIdentityProvider(opts.auth.userPoolId, opts.auth.region) },
-        { provide: INVITE_MAILER, useValue: opts.inviteMailer ?? noopMailer },
+        {
+          provide: INVITE_MAILER,
+          useFactory: () => {
+            if (!opts.inviteMailer) new Logger('IdentityModule').warn('No InviteMailer configured: invitation emails are NOT sent');
+            return opts.inviteMailer ?? noopMailer;
+          },
+        },
       ],
     };
   }

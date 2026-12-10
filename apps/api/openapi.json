@@ -99,7 +99,7 @@
         ]
       }
     },
-    "/rates": {
+    "/api/rates": {
       "post": {
         "operationId": "RatesController_enter",
         "parameters": [],
@@ -120,7 +120,7 @@
         }
       }
     },
-    "/rates/confirm-day": {
+    "/api/rates/confirm-day": {
       "post": {
         "operationId": "RatesController_confirmDay",
         "parameters": [],
@@ -141,7 +141,7 @@
         }
       }
     },
-    "/rates/for": {
+    "/api/rates/for": {
       "get": {
         "operationId": "RatesController_rateFor",
         "parameters": [
@@ -170,6 +170,277 @@
         ],
         "responses": {
           "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/users": {
+      "get": {
+        "operationId": "UsersController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "UsersController_invite",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/users/{id}/roles": {
+      "post": {
+        "operationId": "UsersController_grant",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantRoleDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/users/{id}/roles/{countryId}/{role}": {
+      "delete": {
+        "operationId": "UsersController_revoke",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/users/{id}/overrides": {
+      "post": {
+        "operationId": "UsersController_override",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/users/{id}/deactivate": {
+      "post": {
+        "operationId": "UsersController_deactivate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/countries": {
+      "get": {
+        "operationId": "CountriesController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/countries/{countryId}/settings": {
+      "patch": {
+        "operationId": "CountriesController_settings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/countries/{countryId}/lock": {
+      "post": {
+        "operationId": "CountriesController_lock",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/countries/{countryId}/unlock": {
+      "post": {
+        "operationId": "CountriesController_unlock",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/programs": {
+      "get": {
+        "operationId": "ProgramsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "ProgramsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProgramDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/countries": {
+      "post": {
+        "operationId": "ProgramsController_attach",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
             "description": ""
           }
         }
@@ -294,6 +565,194 @@
         },
         "required": [
           "date"
+        ]
+      },
+      "InviteDoc": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "ar",
+              "en"
+            ],
+            "default": "ar"
+          }
+        },
+        "required": [
+          "email",
+          "nameEn"
+        ]
+      },
+      "GrantRoleDoc": {
+        "type": "object",
+        "properties": {
+          "countryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "system_admin",
+              "country_manager",
+              "finance",
+              "case_worker",
+              "intake_only",
+              "view_only",
+              "sharia_reviewer"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Recorded in the business audit log"
+          }
+        },
+        "required": [
+          "countryId",
+          "role",
+          "reason"
+        ]
+      },
+      "ReasonDoc": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Recorded in the business audit log"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "OverrideDoc": {
+        "type": "object",
+        "properties": {
+          "countryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "permission": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "intake",
+              "beneficiaries",
+              "records",
+              "medical",
+              "distributions",
+              "locations",
+              "messages",
+              "zakat_assessment",
+              "export",
+              "audit",
+              "form_editor",
+              "country_settings",
+              "programs",
+              "tags",
+              "document_types",
+              "zakat_settings",
+              "approve_applications",
+              "approve_overrides",
+              "rates",
+              "ledger_record_spend",
+              "ledger_payout_revoke",
+              "users",
+              "zakat_review"
+            ]
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "grant",
+              "revoke"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "countryId",
+          "permission",
+          "effect",
+          "reason"
+        ]
+      },
+      "SettingsDoc": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Merged into the existing settings"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Recorded in the business audit log"
+          }
+        },
+        "required": [
+          "settings",
+          "reason"
+        ]
+      },
+      "LockDoc": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "CreateProgramDoc": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "food_baskets"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "code",
+          "nameAr",
+          "nameEn"
+        ]
+      },
+      "AttachDoc": {
+        "type": "object",
+        "properties": {
+          "countryId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "countryId"
         ]
       }
     }

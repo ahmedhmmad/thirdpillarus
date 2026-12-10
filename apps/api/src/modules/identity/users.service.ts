@@ -7,6 +7,7 @@ import {
 import { pgCode } from '../../platform/errors';
 import { decodeCursor, toPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { countActiveAdmins, MIN_SYSTEM_ADMINS } from './admin-floor';
 import { IDENTITY_PROVIDER, INVITE_MAILER, type IdentityProvider, type InviteMailer } from './identity.ports';
 
 export interface UserRow {
@@ -24,6 +25,8 @@ interface RawUser { id: string; email: string; name_en: string; name_ar: string 
 const toUser = (r: RawUser): UserRow => ({
   id: r.id, email: r.email, nameEn: r.name_en, nameAr: r.name_ar, locale: r.locale, deactivatedAt: r.deactivated_at, createdAt: r.created_at,
 });
+
+const ADMIN_FLOOR_MSG = `at least ${MIN_SYSTEM_ADMINS} active system admins must remain`;
 
 @Injectable()
 export class UsersService {
@@ -103,6 +106,11 @@ export class UsersService {
 
   revokeRole(ctx: RequestCtx, userId: string, countryId: string, role: Role, input: RevokeRoleInput): Promise<{ ok: true }> {
     return withTx(ctx, async (tx) => {
+      if (role === 'system_admin') {
+        const before = await countActiveAdmins(tx);
+        const after = await countActiveAdmins(tx, { exceptRole: { userId, countryId } });
+        if (after < before && after < MIN_SYSTEM_ADMINS) throw new ConflictException(ADMIN_FLOOR_MSG);
+      }
       const del = await sql`delete from user_country_roles
         where user_id = ${userId} and country_id = ${countryId} and role = ${role} returning id`.execute(tx);
       if (!del.rows.length) throw new NotFoundException('role not found');
@@ -122,6 +130,9 @@ export class UsersService {
       if (input.effect === 'grant' && allowed && !held.some((r) => allowed.includes(r))) {
         throw new ConflictException(`'${input.permission}' is locked to ${allowed.join(', ')}`);
       }
+      const cur = await sql<{ effect: string }>`select effect from user_permission_overrides
+        where user_id = ${userId} and country_id = ${input.countryId} and permission = ${input.permission}`.execute(tx);
+      if (cur.rows[0]?.effect === input.effect) return { ok: true } as const; // unchanged: nothing to audit
       await sql`
         insert into user_permission_overrides (user_id, country_id, permission, effect, created_by)
         values (${userId}, ${input.countryId}, ${input.permission}, ${input.effect}, ${ctx.userId})
@@ -135,8 +146,13 @@ export class UsersService {
   deactivate(ctx: RequestCtx, userId: string, input: DeactivateInput): Promise<{ ok: true }> {
     if (userId === ctx.userId) throw new ConflictException('you cannot deactivate yourself');
     return withTx(ctx, async (tx) => {
-      await this.requireUser(tx, userId);
-      await sql`update users set deactivated_at = now() where id = ${userId} and deactivated_at is null`.execute(tx);
+      const cur = await sql<{ deactivated_at: Date | null }>`select deactivated_at from users where id = ${userId}`.execute(tx);
+      if (!cur.rows[0]) throw new NotFoundException('user not found');
+      if (cur.rows[0].deactivated_at) return { ok: true } as const; // already deactivated: nothing to audit
+      const before = await countActiveAdmins(tx);
+      const after = await countActiveAdmins(tx, { exceptUser: userId });
+      if (after < before && after < MIN_SYSTEM_ADMINS) throw new ConflictException(ADMIN_FLOOR_MSG);
+      await sql`update users set deactivated_at = now() where id = ${userId}`.execute(tx);
       await sql`update sessions set ended_at = now() where user_id = ${userId} and ended_at is null`.execute(tx);
       await sql`select app.audit_business('user_deactivation', ${input.reason}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
       return { ok: true } as const;

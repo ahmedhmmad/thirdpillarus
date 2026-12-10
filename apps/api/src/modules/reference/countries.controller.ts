@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Inject, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
-import { ApiBody, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
+import { ApiBody, ApiProperty, ApiQuery } from '@nestjs/swagger';
 import {
   CountryLockSchema, CountrySettingsPatchSchema, uuidSchema,
   type CountryLockInput, type CountrySettingsPatch, type Page, type PageQuery,
@@ -14,7 +14,7 @@ const uuidParam = new ZodPipe(uuidSchema);
 
 class SettingsDoc {
   @ApiProperty({ type: 'object', additionalProperties: true, description: 'Merged into the existing settings' }) settings!: Record<string, unknown>;
-  @ApiPropertyOptional({ type: String }) reason?: string;
+  @ApiProperty({ type: String, description: 'Recorded in the business audit log' }) reason!: string;
 }
 class LockDoc {
   @ApiProperty({ type: String }) reason!: string;

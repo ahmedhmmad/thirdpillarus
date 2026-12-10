@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { sql } from 'kysely';
 import type { CountryLockInput, CountrySettingsPatch, Page, PageQuery } from '@bms/shared';
 import { decodeCursor, toPage } from '../../platform/pagination';
+import { countActiveAdmins, MIN_SYSTEM_ADMINS } from '../identity/admin-floor';
 import { withTx, type RequestCtx } from '../../platform/tx';
 
 export interface CountryRow {
@@ -35,9 +36,7 @@ export class CountriesService {
       const r = await sql<Raw>`update countries set settings = settings || ${JSON.stringify(patch.settings)}::jsonb
         where id = ${id} returning ${COLS}`.execute(tx);
       if (!r.rows[0]) throw new NotFoundException('country not found');
-      if (patch.reason) {
-        await sql`select app.audit_business('country_settings', ${patch.reason}, ${JSON.stringify({ countryId: id })}::jsonb)`.execute(tx);
-      }
+      await sql`select app.audit_business('country_settings', ${patch.reason}, ${JSON.stringify({ countryId: id, keys: Object.keys(patch.settings) })}::jsonb)`.execute(tx);
       return toCountry(r.rows[0]);
     });
   }
@@ -47,6 +46,9 @@ export class CountriesService {
       const r = await sql<{ locked_at: Date | null }>`select locked_at from countries where id = ${id} for update`.execute(tx);
       if (!r.rows[0]) throw new NotFoundException('country not found');
       if (r.rows[0].locked_at) throw new ConflictException('country is already locked');
+      if ((await countActiveAdmins(tx)) < MIN_SYSTEM_ADMINS) {
+        throw new ConflictException(`locking needs at least ${MIN_SYSTEM_ADMINS} active system admins so the country can be unlocked`);
+      }
       await sql`update countries set locked_at = now() where id = ${id}`.execute(tx);
       await sql`update country_unlock_approvals set consumed_at = now() where country_id = ${id} and consumed_at is null`.execute(tx);
       // End sessions of non-admins left with no unlocked country, immediately (SessionGuard would
