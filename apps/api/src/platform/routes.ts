@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
-import { PERMISSION_KEY, PUBLIC_KEY } from './permission';
+import { AUTHENTICATED_KEY, PERMISSION_KEY, PUBLIC_KEY } from './permission';
 
 export interface RouteInfo {
   controller: string;
@@ -10,6 +10,7 @@ export interface RouteInfo {
   path: string;
   hasPermission: boolean;
   isPublic: boolean;
+  isAuthenticated: boolean;
 }
 
 /** Walks every controller handler registered in the Nest container. */
@@ -33,6 +34,7 @@ export function listRoutes(app: INestApplication): RouteInfo[] {
         path: `${base}/${String(Reflect.getMetadata(PATH_METADATA, fn) ?? '')}`,
         hasPermission: Reflect.getMetadata(PERMISSION_KEY, fn) !== undefined,
         isPublic: Reflect.getMetadata(PUBLIC_KEY, fn) === true,
+        isAuthenticated: Reflect.getMetadata(AUTHENTICATED_KEY, fn) === true,
       });
     }
   }
@@ -41,5 +43,5 @@ export function listRoutes(app: INestApplication): RouteInfo[] {
 
 
 export function findUnguardedRoutes(routes: RouteInfo[]): string[] {
-  return routes.filter((r) => !r.hasPermission && !r.isPublic).map((r) => `${r.controller}.${r.handler}`);
+  return routes.filter((r) => !r.hasPermission && !r.isPublic && !r.isAuthenticated).map((r) => `${r.controller}.${r.handler}`);
 }

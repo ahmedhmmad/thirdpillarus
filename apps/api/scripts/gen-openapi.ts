@@ -12,6 +12,7 @@ async function main(): Promise<void> {
     AppModule.register({
       db: { url: 'postgres://unused@localhost/unused' },
       secrets: { get: () => Promise.resolve([]) },
+      auth: { userPoolId: 'eu-west-1_unused', clientId: 'unused', region: 'eu-west-1' },
     }),
     { logger: false },
   );

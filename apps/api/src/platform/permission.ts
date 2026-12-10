@@ -6,7 +6,7 @@ export const PERMISSION_KEY = 'bms:permission';
 export const PUBLIC_KEY = 'bms:public';
 export const IDEMPOTENT_KEY = 'bms:idempotent';
 
-/** Declares the permission a route needs. Metadata only here; enforcement lands with the auth tasks. */
+/** Declares the permission a route needs. Enforced by PermissionGuard. */
 export const Permission = (permission: PermissionName, scope: 'country' | 'global') =>
   SetMetadata(PERMISSION_KEY, { permission, scope });
 
@@ -18,3 +18,7 @@ export const Idempotent = () =>
     SetMetadata(IDEMPOTENT_KEY, true),
     ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Unique per logical request; replays return the stored response.' }),
   );
+
+export const AUTHENTICATED_KEY = 'bms:authenticated';
+/** Route needs a valid session but no specific permission (e.g. logout). */
+export const Authenticated = () => SetMetadata(AUTHENTICATED_KEY, true);

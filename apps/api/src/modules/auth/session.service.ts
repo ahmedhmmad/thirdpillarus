@@ -1,0 +1,147 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { sql, type Kysely } from 'kysely';
+import { CognitoJwtVerifier } from 'aws-jwt-verify';
+import { DB_TOKEN, type DB } from '../../platform/db';
+import { withTxOn } from '../../platform/tx';
+import { AUTH_OPTIONS, CLOCK, IDLE_TIMEOUT_MS, RECHECK_MS, type AuthOptions, type Clock } from './auth.config';
+
+export type ExchangeResult =
+  | { kind: 'ok'; userId: string }
+  | { kind: 'invalid_token' }
+  | { kind: 'forbidden' };
+
+export interface AuthedSession {
+  sessionId: string;
+  userId: string;
+  countryIds: string[];
+}
+
+export const sha256Hex = (v: string): string => createHash('sha256').update(v).digest('hex');
+
+/** Constant-time string comparison (hashes first so lengths always match). */
+export function safeEqual(a: string, b: string): boolean {
+  return timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
+}
+
+/** The CSRF token is bound to the session: an attacker who cannot read the session cannot derive it. */
+export const csrfFor = (sessionToken: string): string =>
+  createHash('sha256').update(`bms-csrf:${sessionToken}`).digest('base64url');
+
+interface Verdict {
+  ok: boolean;
+  countryIds: string[];
+}
+
+@Injectable()
+export class SessionService {
+  private readonly verifier;
+  // Per-process: sessionId -> last deactivation/lock verdict, refreshed at most every RECHECK_MS.
+  private readonly checked = new Map<string, { at: number; countryIds: string[] }>();
+
+  constructor(
+    @Inject(DB_TOKEN) private readonly db: Kysely<DB>,
+    @Inject(AUTH_OPTIONS) opts: AuthOptions,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {
+    this.verifier = CognitoJwtVerifier.create({ userPoolId: opts.userPoolId, clientId: opts.clientId, tokenUse: 'id' });
+    if (opts.jwks) this.verifier.cacheJwks(opts.jwks);
+  }
+
+  /** Active countries for the user, and whether they may hold a session at all (spec lockdown rule). */
+  private async verdict(userId: string): Promise<Verdict> {
+    const [roles, locked] = await Promise.all([
+      sql<{ country_id: string; role: string }>`select country_id, role from app.user_roles(${userId}::uuid)`.execute(this.db),
+      sql<{ id: string }>`select id from countries where locked_at is not null`.execute(this.db),
+    ]);
+    const all = [...new Set(roles.rows.map((r) => r.country_id))];
+    if (roles.rows.some((r) => r.role === 'system_admin')) return { ok: true, countryIds: all };
+    const lockedIds = new Set(locked.rows.map((r) => r.id));
+    const open = all.filter((c) => !lockedIds.has(c));
+    return { ok: all.length === 0 || open.length > 0, countryIds: open };
+  }
+
+  /** Verify the Cognito ID token, find the invited/bound user, and open a session. */
+  async exchange(idToken: string): Promise<(ExchangeResult & { token?: string })> {
+    let claims: { sub: string; email?: unknown; email_verified?: unknown };
+    try {
+      claims = (await this.verifier.verify(idToken)) as typeof claims;
+    } catch {
+      return { kind: 'invalid_token' };
+    }
+    const userId = await this.resolveUser(claims);
+    if (!userId) return { kind: 'forbidden' };
+    if (!(await this.verdict(userId)).ok) return { kind: 'forbidden' };
+    const token = randomBytes(32).toString('base64url');
+    const now = this.clock.now();
+    await sql`insert into sessions (token_hash, user_id, created_at, last_seen_at)
+              values (${sha256Hex(token)}, ${userId}, ${now}, ${now})`.execute(this.db);
+    return { kind: 'ok', userId, token };
+  }
+
+  private async resolveUser(claims: { sub: string; email?: unknown; email_verified?: unknown }): Promise<string | null> {
+    const bySub = await sql<{ id: string; deactivated_at: Date | null }>`
+      select id, deactivated_at from users where cognito_sub = ${claims.sub}`.execute(this.db);
+    if (bySub.rows[0]) return bySub.rows[0].deactivated_at ? null : bySub.rows[0].id;
+
+    // First sign-in: match the invite by email, only when Cognito verified that email.
+    const verified = claims.email_verified === true || claims.email_verified === 'true';
+    if (typeof claims.email !== 'string' || !claims.email || !verified) return null;
+    const invited = await sql<{ id: string; cognito_sub: string | null; deactivated_at: Date | null }>`
+      select id, cognito_sub, deactivated_at from users where email = ${claims.email}`.execute(this.db);
+    const u = invited.rows[0];
+    if (!u || u.cognito_sub !== null || u.deactivated_at) return null;
+    try {
+      const bound = await withTxOn(this.db, { userId: u.id, countryIds: [], requestId: randomUUID() }, (tx) =>
+        sql<{ id: string }>`update users set cognito_sub = ${claims.sub}
+                            where id = ${u.id} and cognito_sub is null and deactivated_at is null
+                            returning id`.execute(tx),
+      );
+      return bound.rows[0]?.id ?? null;
+    } catch {
+      return null; // e.g. the sub is already bound to another user (unique violation)
+    }
+  }
+
+  /** Validate a session token: idle timeout (sliding), periodic deactivation/lock re-check. */
+  async authenticate(token: string): Promise<AuthedSession | null> {
+    const hash = sha256Hex(token);
+    const found = await sql<{ id: string; user_id: string; last_seen_at: Date; deactivated_at: Date | null }>`
+      select s.id, s.user_id, s.last_seen_at, u.deactivated_at
+      from sessions s join users u on u.id = s.user_id
+      where s.token_hash = ${hash} and s.ended_at is null`.execute(this.db);
+    const row = found.rows[0];
+    if (!row) return null;
+    const now = this.clock.now();
+    if (now.getTime() - row.last_seen_at.getTime() > IDLE_TIMEOUT_MS) {
+      await this.endById(row.id, now);
+      return null;
+    }
+    let cached = this.checked.get(row.id);
+    if (!cached || now.getTime() - cached.at >= RECHECK_MS) {
+      const v = row.deactivated_at ? { ok: false, countryIds: [] } : await this.verdict(row.user_id);
+      if (!v.ok) {
+        await this.endById(row.id, now);
+        return null;
+      }
+      cached = { at: now.getTime(), countryIds: v.countryIds };
+      this.checked.set(row.id, cached);
+    }
+    const touched = await sql`update sessions set last_seen_at = ${now}
+                              where id = ${row.id} and ended_at is null`.execute(this.db);
+    if (!touched.numAffectedRows) return null;
+    return { sessionId: row.id, userId: row.user_id, countryIds: cached.countryIds };
+  }
+
+  async end(token: string): Promise<void> {
+    const r = await sql<{ id: string }>`update sessions set ended_at = ${this.clock.now()}
+                                        where token_hash = ${sha256Hex(token)} and ended_at is null
+                                        returning id`.execute(this.db);
+    for (const x of r.rows) this.checked.delete(x.id);
+  }
+
+  private async endById(id: string, now: Date): Promise<void> {
+    this.checked.delete(id);
+    await sql`update sessions set ended_at = ${now} where id = ${id} and ended_at is null`.execute(this.db);
+  }
+}
