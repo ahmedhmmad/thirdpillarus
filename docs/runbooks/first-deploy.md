@@ -19,6 +19,7 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    `PGSSLMODE=verify-full PGSSLROOTCERT=infra/certs/rds-global-bundle.pem` and
    `host=<rds endpoint> hostaddr=127.0.0.1 port=15432` (libpq verifies the name, connects to the tunnel). Idempotent.
    Never use `sslmode=require` or `no-verify`.
+   The bootstrap hands `schema_migrations` to `app_owner`; to rerun migrations as the master later (for example in disaster recovery), first `grant app_owner to bms_master` or run them as `bms_migrator`.
 6. Point the origin domain A record at the host Elastic IP (`HostPublicIp` output of the compute stack).
 7. Tag or dispatch a deploy. Verify the web app loads through CloudFront and that hitting the EC2 IP directly times out.
 
