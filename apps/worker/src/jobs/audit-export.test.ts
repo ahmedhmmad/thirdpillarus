@@ -42,9 +42,10 @@ describe('audit export', () => {
 
     const l1 = gunzipSync(f1).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));
     const l2 = gunzipSync(f2).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));
-    expect(l1[0]).toEqual({ prev_sha256: null }); // genesis
+    expect(l1[0]).toMatchObject({ prev_sha256: null }); // genesis
     expect(l1.slice(1).map((r) => r.reason)).toEqual(['d1a', 'd1b']);
-    expect(l2[0]).toEqual({ prev_sha256: createHash('sha256').update(f1).digest('hex') });
+    expect(l2[0]).toMatchObject({ prev_sha256: createHash('sha256').update(f1).digest('hex') });
+    expect(BigInt(l2[0].max_id)).toBeGreaterThan(BigInt(l1[0].max_id));
     expect(l2.slice(1).map((r) => r.reason)).toEqual(['d2a']);
   });
 
@@ -65,8 +66,27 @@ describe('audit export', () => {
     const f2 = await s3.get('audit/2026-03-02.jsonl.gz');
     expect(f2).not.toBeNull();
     const first = (f: Buffer) => JSON.parse(gunzipSync(f).toString('utf8').split('\n')[0]!);
-    expect(first(f2!)).toEqual({ prev_sha256: d1.sha256 });
-    expect(first((await s3.get(d3.key))!)).toEqual({ prev_sha256: createHash('sha256').update(f2!).digest('hex') });
+    expect(first(f2!)).toMatchObject({ prev_sha256: d1.sha256 });
+    expect(first((await s3.get(d3.key))!)).toMatchObject({ prev_sha256: createHash('sha256').update(f2!).digest('hex') });
+  });
+
+  it('a row stamped with day D but committed after the D export is exported with D+1, not lost', async () => {
+    const s3 = new MemoryObjectStore();
+    const db = tdb.asRole('app_worker');
+    const reasons = async (key: string) =>
+      gunzipSync((await s3.get(key))!).toString('utf8').trim().split('\n').slice(1).map((l) => JSON.parse(l).reason);
+    await admin(tdb.url, `insert into audit_log (at, action, kind, reason) values ('2026-04-10T12:00:00Z', 'business', 'business', 'before-export')`);
+    const d1 = await exportAuditDay({ db, s3, date: '2026-04-10' });
+    // Transaction began on the 10th, committed only after that day's export ran.
+    await admin(tdb.url, `insert into audit_log (at, action, kind, reason) values ('2026-04-10T23:59:59Z', 'business', 'business', 'straddler')`);
+    await admin(tdb.url, `insert into audit_log (at, action, kind, reason) values ('2026-04-11T01:00:00Z', 'business', 'business', 'next-day')`);
+    const d2 = await exportAuditDay({ db, s3, date: '2026-04-11' });
+    expect(await reasons(d1.key)).toContain('before-export');
+    expect(await reasons(d1.key)).not.toContain('straddler');
+    expect(await reasons(d2.key)).toEqual(['straddler', 'next-day']);
+    // Nothing is exported twice either.
+    const all = [...(await reasons(d1.key)), ...(await reasons(d2.key))];
+    expect(new Set(all).size).toBe(all.length);
   });
 
   it('app_worker cannot insert, update or delete audit_log', async () => {
