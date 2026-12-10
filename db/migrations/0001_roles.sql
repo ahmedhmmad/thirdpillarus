@@ -35,3 +35,8 @@ create extension if not exists citext;
 
 grant create, usage on schema public to app_owner;
 grant usage on schema public to app_api, app_worker, app_hooks, app_public, app_migrator;
+
+-- app_owner creates the `app` schema (helper functions) in later migrations.
+do $$ begin
+  execute format('grant create on database %I to app_owner', current_database());
+end $$;

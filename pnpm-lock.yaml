@@ -48,6 +48,12 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11)(yaml@2.9.1))
 
+  apps/worker:
+    devDependencies:
+      '@bms/test-db':
+        specifier: workspace:*
+        version: link:../../packages/test-db
+
   db:
     devDependencies:
       '@bms/test-db':
