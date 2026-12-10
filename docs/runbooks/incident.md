@@ -35,3 +35,6 @@ Placeholder, to be completed with counsel before go-live: which regulator(s) per
 
 ## After
 Restore service (see `infra/scripts/restore-drill.md` if data restore is needed), write a blameless post-incident review within 5 working days, and file fixes as tasks.
+
+## Known residual: audit export window
+The nightly audit export reads rows by id high-water mark. A transaction that allocated audit ids before 00:15 and committed after it would be missed. db-bootstrap.sql caps idle-in-transaction time at 10 minutes and statements at 5 minutes for bms_api/bms_worker, so this needs a transaction both active and idle for more than ~15 minutes, which these limits prevent in practice. If the export verification ever reports a chain gap, re-export that day.
