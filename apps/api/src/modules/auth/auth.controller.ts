@@ -3,15 +3,16 @@ import { ApiBody, ApiCreatedResponse, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { Authenticated, Public } from '../../platform/permission';
 import { ZodPipe } from '../../platform/zod.pipe';
-import { CSRF_COOKIE, SESSION_COOKIE } from './auth.config';
+import { buildCookie, cookieDomainFromEnv, CSRF_COOKIE, SESSION_COOKIE } from './auth.config';
 import type { AuthedRequest } from './session.guard';
 import { csrfFor, SessionService } from './session.service';
 
 const ExchangeSchema = z.object({ idToken: z.string().min(1).max(8192) });
 type Res = { append(name: string, value: string): void };
 
+const domain = cookieDomainFromEnv();
 const cookie = (name: string, value: string, httpOnly: boolean, maxAge?: number): string =>
-  `${name}=${value}; Path=/; ${httpOnly ? 'HttpOnly; ' : ''}Secure; SameSite=Lax${maxAge === undefined ? '' : `; Max-Age=${maxAge}`}`;
+  buildCookie(name, value, { httpOnly, maxAge, domain });
 
 @ApiTags('auth')
 @Controller('api/auth')

@@ -16,8 +16,37 @@ export interface AuthOptions {
 }
 export const AUTH_OPTIONS = Symbol('BMS_AUTH_OPTIONS');
 
+// Names are fixed: the web client reads bms_csrf. They are not address-dependent.
 export const SESSION_COOKIE = 'bms_session';
 export const CSRF_COOKIE = 'bms_csrf';
+
+/**
+ * Optional cookie Domain attribute from COOKIE_DOMAIN. Unset (the default and recommended) means host-only cookies for
+ * whatever host the viewer used (the CloudFront domain today, the app domain later), so no address is baked in.
+ */
+export function cookieDomainFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const d = env.COOKIE_DOMAIN?.trim();
+  if (!d) return undefined;
+  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(d)) throw new Error(`Invalid COOKIE_DOMAIN: ${d}`);
+  return d;
+}
+
+/** Set-Cookie value. Always Secure: viewers reach the app over HTTPS through CloudFront in every origin mode. */
+export function buildCookie(
+  name: string,
+  value: string,
+  opts: { httpOnly: boolean; maxAge?: number; domain?: string },
+): string {
+  return [
+    `${name}=${value}`,
+    'Path=/',
+    ...(opts.domain ? [`Domain=${opts.domain}`] : []),
+    ...(opts.httpOnly ? ['HttpOnly'] : []),
+    'Secure',
+    'SameSite=Lax',
+    ...(opts.maxAge === undefined ? [] : [`Max-Age=${opts.maxAge}`]),
+  ].join('; ');
+}
 export const IDLE_TIMEOUT_MS = 30 * 60_000;
 /** Absolute session lifetime from creation, regardless of activity. */
 export const ABSOLUTE_LIFETIME_MS = 12 * 60 * 60_000;
