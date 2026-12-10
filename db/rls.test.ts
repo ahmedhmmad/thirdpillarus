@@ -99,6 +99,39 @@ describe('country RLS', () => {
     expect(none.rows[0]!.ids).toEqual([]);
   });
 
+  it('DELETE of another country row affects 0 rows; own country row is deleted', async () => {
+    // app_api has no DELETE grant by design; grant temporarily to exercise the policy.
+    await admin(db.url, `grant delete on user_permission_overrides to app_api`);
+    try {
+      const api = db.asRole('app_api', [gz]);
+      const other = await sql`delete from user_permission_overrides where country_id = ${eg}`.execute(api);
+      expect(Number(other.numAffectedRows)).toBe(0);
+      const own = await sql`delete from user_permission_overrides where country_id = ${gz}`.execute(api);
+      expect(Number(own.numAffectedRows)).toBe(1);
+    } finally {
+      await admin(db.url, `revoke delete on user_permission_overrides from app_api`);
+      await admin(db.url, `insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'x.y','grant')`, [U, gz]);
+    }
+  });
+
+  it('WITH CHECK on user_permission_overrides blocks other-country insert and move', async () => {
+    const api = db.asRole('app_api', [gz]);
+    await expect(
+      sql`insert into user_permission_overrides (user_id, country_id, permission, effect) values (${U2}, ${eg}, 'a.b', 'grant')`.execute(api),
+    ).rejects.toThrow(/row-level security/);
+    await expect(
+      sql`update user_permission_overrides set country_id = ${eg} where user_id = ${U} and country_id = ${gz}`.execute(api),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it('app_worker cannot read the scoped tables nor execute user_country_ids', async () => {
+    const w = db.asRole('app_worker', [gz, wb, eg]);
+    for (const t of ['user_country_roles', 'user_permission_overrides', 'program_countries']) {
+      await expect(sql`select 1 from ${sql.table(t)}`.execute(w)).rejects.toThrow(/permission denied/);
+    }
+    await expect(sql`select app.user_country_ids(${U})`.execute(w)).rejects.toThrow(/permission denied/);
+  });
+
   it('audit trigger still works with RLS on', async () => {
     const api = db.asRole('app_api', [gz]);
     await sql`insert into user_country_roles (user_id, country_id, role) values (${U2}, ${gz}, 'finance')`.execute(api);
