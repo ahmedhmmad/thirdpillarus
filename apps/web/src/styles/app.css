@@ -1,6 +1,7 @@
 :root {
   --font-latin-body: 'Source Sans 3', system-ui, sans-serif;
   --font-latin-head: 'League Spartan', 'Helvetica Neue', Arial, sans-serif;
+  --font-label: Oswald, 'Arial Narrow', sans-serif;
   --font-arabic: 'IBM Plex Sans Arabic', 'Noto Naskh Arabic', Tahoma, sans-serif;
   --line-height-body: 1.5;
   --line-height-head: 1.2;

@@ -4,14 +4,18 @@ import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { RouterProvider } from 'react-router-dom';
 import { createRouter } from './app/routes';
-import { createI18n } from './i18n';
+import { applyDocumentLang, createI18n } from './i18n';
 import './styles/fonts.css';
 import './styles/app.css';
+
+const i18n = createI18n();
+// Set dir/lang before first paint, not just in an effect.
+applyDocumentLang(i18n.language === 'ar' ? 'ar' : 'en');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={new QueryClient()}>
-      <I18nextProvider i18n={createI18n()}>
+      <I18nextProvider i18n={i18n}>
         <RouterProvider router={createRouter()} />
       </I18nextProvider>
     </QueryClientProvider>

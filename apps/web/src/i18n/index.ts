@@ -25,3 +25,8 @@ export function createI18n(lang: Lang = detectLang()) {
   });
   return i18n;
 }
+
+export function applyDocumentLang(lang: Lang, doc: Document = document) {
+  doc.documentElement.lang = lang;
+  doc.documentElement.dir = dirFor(lang);
+}

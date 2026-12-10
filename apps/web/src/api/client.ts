@@ -3,7 +3,7 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 export function readCookie(name: string, cookie = document.cookie): string | undefined {
   return cookie
     .split('; ')
-    .map((c) => c.split('='))
+    .map((c) => [c.slice(0, c.indexOf('=')), c.slice(c.indexOf('=') + 1)] as const)
     .find(([k]) => k === name)?.[1];
 }
 
@@ -30,7 +30,15 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
   });
   const text = await res.text();
-  const body = text ? JSON.parse(text) : undefined;
+  let body: unknown = undefined;
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      if (res.ok) throw new ApiError(res.status, text);
+      body = text;
+    }
+  }
   if (!res.ok) throw new ApiError(res.status, body);
   return body as T;
 }

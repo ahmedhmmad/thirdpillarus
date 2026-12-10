@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api } from './client';
+import { api, readCookie } from './client';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -15,5 +15,11 @@ describe('api client', () => {
     expect(new Headers(post.headers).get('x-csrf-token')).toBe('tok123');
     expect(post.credentials).toBe('include');
     expect(new Headers(get.headers).get('x-csrf-token')).toBeNull();
+  });
+
+  it('splits cookie on first = only and wraps non-JSON errors', async () => {
+    expect(readCookie('a', 'a=x=y==; b=2')).toBe('x=y==');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>bad gateway</html>', { status: 502 })));
+    await expect(api('/api/x')).rejects.toMatchObject({ status: 502, body: '<html>bad gateway</html>' });
   });
 });

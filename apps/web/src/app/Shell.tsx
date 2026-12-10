@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router-dom';
-import { dirFor, LANG_KEY } from '../i18n';
+import { applyDocumentLang, LANG_KEY } from '../i18n';
 import type { Lang } from '../i18n/format';
 
 export function Chevron() {
@@ -15,19 +15,16 @@ export function Chevron() {
 export function Shell() {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
-  const [, force] = useState(0);
 
   // The shell owns <html dir lang>, derived from the user's locale.
   useEffect(() => {
-    document.documentElement.lang = lang;
-    document.documentElement.dir = dirFor(lang);
+    applyDocumentLang(lang);
   }, [lang]);
 
   const toggle = async () => {
     const next: Lang = lang === 'ar' ? 'en' : 'ar';
     localStorage.setItem(LANG_KEY, next);
     await i18n.changeLanguage(next);
-    force((n) => n + 1);
   };
 
   return (
