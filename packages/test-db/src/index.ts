@@ -2,7 +2,8 @@ import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { Wait } from 'testcontainers';
 import { CompiledQuery, Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
-import { migrate } from './db/migrate';
+import { migrate } from '../../../db/migrate';
+import { applyContainerDefaults } from './container-env';
 
 export type DbRole = 'app_api' | 'app_worker' | 'app_hooks' | 'app_public' | 'app_migrator';
 
@@ -16,38 +17,6 @@ export interface TestDb {
   stop(): Promise<void>;
 }
 
-const ROLES: DbRole[] = ['app_api', 'app_worker', 'app_hooks', 'app_public', 'app_migrator'];
-
-// Podman on Windows; CI (Linux) uses its normal Docker. Also set in global-setup.
-function applyContainerDefaults(): void {
-  if (process.platform === 'win32') {
-    process.env.DOCKER_HOST ??= 'npipe:////./pipe/podman-machine-default';
-    process.env.TESTCONTAINERS_RYUK_DISABLED ??= 'true';
-  }
-}
-
-/**
- * Test bootstrap only: create the app roles if missing (NOLOGIN, no BYPASSRLS)
- * until Task 3's 0001_roles.sql owns them.
- */
-async function ensureRoles(url: string): Promise<void> {
-  const client = new pg.Client({ connectionString: url });
-  await client.connect();
-  try {
-    for (const role of ROLES) {
-      await client.query(
-        `do $$ begin
-           if not exists (select 1 from pg_roles where rolname = '${role}') then
-             create role ${role} nologin nobypassrls;
-           end if;
-         end $$`,
-      );
-    }
-  } finally {
-    await client.end();
-  }
-}
-
 export async function startTestDb(): Promise<TestDb> {
   applyContainerDefaults();
   const container = await new PostgreSqlContainer('postgres:16')
@@ -55,7 +24,6 @@ export async function startTestDb(): Promise<TestDb> {
     .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
     .start();
   const url = container.getConnectionUri();
-  await ensureRoles(url);
   const open: Kysely<DB>[] = [];
 
   return {

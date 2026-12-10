@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "noEmit": true, "types": ["node"] },
-  "include": ["packages/*/src/**/*.ts", "vitest.config.ts"]
+  "include": ["db/**/*.ts", "packages/*/src/**/*.ts", "vitest.config.ts"]
 }

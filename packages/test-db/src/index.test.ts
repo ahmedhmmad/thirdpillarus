@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'kysely';
-import { startTestDb } from './index';
+import { startTestDb, type DbRole } from './index';
 
 describe('startTestDb', () => {
   let db: Awaited<ReturnType<typeof startTestDb>>;
@@ -24,4 +24,18 @@ describe('startTestDb', () => {
       await k.destroy();
     }
   });
+
+  it.each(['app_api', 'app_worker', 'app_hooks', 'app_public', 'app_migrator'] as DbRole[])(
+    'asRole works for %s',
+    async (role) => {
+      await db.migrate();
+      const k = db.asRole(role, [], '');
+      try {
+        const who = await sql<{ current_user: string }>`select current_user`.execute(k);
+        expect(who.rows[0]?.current_user).toBe(role);
+      } finally {
+        await k.destroy();
+      }
+    },
+  );
 });
