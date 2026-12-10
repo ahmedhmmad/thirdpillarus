@@ -10,6 +10,7 @@ apps/web/**
 !apps/web/package.json
 infra/**
 !infra/package.json
+!infra/certs/rds-global-bundle.pem
 docs
 Third Pillar*
 **/*.test.ts
