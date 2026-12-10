@@ -91,7 +91,12 @@ jobs:
           fail=0
           for app in api worker; do
             repo="bms/${ENV_NAME}/${app}"
-            aws ecr wait image-scan-complete --repository-name "$repo" --image-id imageTag="$TAG"
+            # Right after a push the scan record may not exist yet (ScanNotFound): retry the waiter briefly.
+            for i in 1 2 3 4 5 6; do
+              aws ecr wait image-scan-complete --repository-name "$repo" --image-id imageTag="$TAG" && break
+              [ "$i" -eq 6 ] && { echo "${app}: scan never completed" >&2; exit 1; }
+              sleep 10
+            done
             crit="$(aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageTag="$TAG" \
               --query 'imageScanFindings.findingSeverityCounts.CRITICAL' --output text)"
             [ "$crit" = "None" ] && crit=0
