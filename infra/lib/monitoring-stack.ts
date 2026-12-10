@@ -28,7 +28,7 @@ export class MonitoringStack extends Stack {
     const { config, compute } = props;
 
     this.topic = new sns.Topic(this, 'Alerts', { displayName: 'BMS alerts' });
-    this.topic.addSubscription(new subs.EmailSubscription(config.alertEmail));
+    for (const email of alertEmails(config.alertEmail)) this.topic.addSubscription(new subs.EmailSubscription(email));
     const action = new cwActions.SnsAction(this.topic);
     const alarm = (name: string, a: cw.AlarmProps) => {
       const al = new cw.Alarm(this, name, { treatMissingData: cw.TreatMissingData.NOT_BREACHING, ...a });
@@ -148,4 +148,14 @@ export class MonitoringStack extends Stack {
       new guardduty.CfnDetector(this, 'GuardDuty', { enable: true, findingPublishingFrequency: 'SIX_HOURS' });
     }
   }
+}
+
+/** Comma-separated alert addresses; each must look like an email address. */
+export function alertEmails(value: string): string[] {
+  const list = value.split(',').map((e) => e.trim()).filter(Boolean);
+  if (list.length === 0) throw new Error('alertEmail: at least one address is required');
+  for (const e of list) {
+    if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(e)) throw new Error(`alertEmail: invalid address ${e}`);
+  }
+  return list;
 }
