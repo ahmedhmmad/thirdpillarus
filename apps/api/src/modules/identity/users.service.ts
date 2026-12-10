@@ -1,0 +1,150 @@
+import { BadGatewayException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { sql } from 'kysely';
+import {
+  LOCKED, type DeactivateInput, type GrantRoleInput, type InviteUserInput, type OverrideInput, type Page, type PageQuery,
+  type RevokeRoleInput, type Role,
+} from '@bms/shared';
+import { pgCode } from '../../platform/errors';
+import { decodeCursor, toPage } from '../../platform/pagination';
+import { withTx, type RequestCtx } from '../../platform/tx';
+import { IDENTITY_PROVIDER, INVITE_MAILER, type IdentityProvider, type InviteMailer } from './identity.ports';
+
+export interface UserRow {
+  id: string;
+  email: string;
+  nameEn: string;
+  nameAr: string | null;
+  locale: 'ar' | 'en';
+  deactivatedAt: Date | null;
+  createdAt: Date;
+  roles?: Array<{ countryId: string; role: string }>;
+}
+
+interface RawUser { id: string; email: string; name_en: string; name_ar: string | null; locale: 'ar' | 'en'; deactivated_at: Date | null; created_at: Date }
+const toUser = (r: RawUser): UserRow => ({
+  id: r.id, email: r.email, nameEn: r.name_en, nameAr: r.name_ar, locale: r.locale, deactivatedAt: r.deactivated_at, createdAt: r.created_at,
+});
+
+@Injectable()
+export class UsersService {
+  private readonly log = new Logger(UsersService.name);
+
+  constructor(
+    @Inject(IDENTITY_PROVIDER) private readonly idp: IdentityProvider,
+    @Inject(INVITE_MAILER) private readonly mailer: InviteMailer,
+  ) {}
+
+  list(ctx: RequestCtx, q: PageQuery & { cursor?: string }): Promise<Page<UserRow>> {
+    const after = decodeCursor(q.cursor);
+    return withTx(ctx, async (tx) => {
+      const rows = (await sql<RawUser>`
+        select id, email, name_en, name_ar, locale, deactivated_at, created_at from users
+        where (${after}::uuid is null or id > ${after}::uuid) order by id limit ${q.limit + 1}`.execute(tx)).rows;
+      const page = toPage(rows.map((r) => ({ ...toUser(r) })), q);
+      if (page.items.length) {
+        const roles = await sql<{ user_id: string; country_id: string; role: string }>`
+          select user_id, country_id, role from user_country_roles
+          where user_id = any(${page.items.map((u) => u.id)}::uuid[]) order by country_id, role`.execute(tx);
+        for (const u of page.items) {
+          u.roles = roles.rows.filter((r) => r.user_id === u.id).map((r) => ({ countryId: r.country_id, role: r.role }));
+        }
+      }
+      return page;
+    });
+  }
+
+  async invite(ctx: RequestCtx, input: InviteUserInput): Promise<UserRow> {
+    const taken = await withTx(ctx, (tx) => sql`select 1 from users where email = ${input.email}::citext`.execute(tx));
+    if (taken.rows.length) throw new ConflictException('a user with this email already exists');
+    let sub: string | undefined;
+    try {
+      sub = (await this.idp.createUser(input.email)).sub;
+    } catch (e) {
+      this.log.error(`identity provider failed: ${(e as Error).message}`);
+      throw new BadGatewayException('could not create the login identity');
+    }
+    let row: RawUser;
+    try {
+      row = await withTx(ctx, async (tx) =>
+        (await sql<RawUser>`
+          insert into users (email, name_en, name_ar, locale, cognito_sub, created_by)
+          values (${input.email}::citext, ${input.nameEn}, ${input.nameAr ?? null}, ${input.locale}, ${sub ?? null}, ${ctx.userId})
+          returning id, email, name_en, name_ar, locale, deactivated_at, created_at`.execute(tx)).rows[0]!);
+    } catch (e) {
+      if (pgCode(e) === '23505') throw new ConflictException('a user with this email already exists');
+      throw e;
+    }
+    try {
+      await this.mailer.sendInvite({ userId: row.id, email: input.email, locale: input.locale });
+    } catch (e) {
+      // The user exists; the invite can be resent. Do not fail the whole request.
+      this.log.error(`invite email failed for ${row.id}: ${(e as Error).message}`);
+    }
+    return toUser(row);
+  }
+
+  grantRole(ctx: RequestCtx, userId: string, input: GrantRoleInput): Promise<{ ok: true }> {
+    return withTx(ctx, async (tx) => {
+      await this.requireUser(tx, userId);
+      const ins = await sql`
+        insert into user_country_roles (user_id, country_id, role, created_by)
+        values (${userId}, ${input.countryId}, ${input.role}, ${ctx.userId})
+        on conflict (user_id, country_id, role) do nothing returning id`.execute(tx).catch((e) => {
+        if (pgCode(e) === '23503') throw new NotFoundException('unknown country');
+        throw e;
+      });
+      if (ins.rows.length) {
+        await sql`select app.audit_business('role_change', ${input.reason},
+          ${JSON.stringify({ action: 'grant', userId, countryId: input.countryId, role: input.role })}::jsonb)`.execute(tx);
+      }
+      return { ok: true } as const;
+    });
+  }
+
+  revokeRole(ctx: RequestCtx, userId: string, countryId: string, role: Role, input: RevokeRoleInput): Promise<{ ok: true }> {
+    return withTx(ctx, async (tx) => {
+      const del = await sql`delete from user_country_roles
+        where user_id = ${userId} and country_id = ${countryId} and role = ${role} returning id`.execute(tx);
+      if (!del.rows.length) throw new NotFoundException('role not found');
+      await sql`select app.audit_business('role_change', ${input.reason},
+        ${JSON.stringify({ action: 'revoke', userId, countryId, role })}::jsonb)`.execute(tx);
+      return { ok: true } as const;
+    });
+  }
+
+  setOverride(ctx: RequestCtx, userId: string, input: OverrideInput): Promise<{ ok: true }> {
+    return withTx(ctx, async (tx) => {
+      await this.requireUser(tx, userId);
+      const held = (await sql<{ role: Role }>`
+        select role from user_country_roles where user_id = ${userId} and country_id = ${input.countryId}`.execute(tx)).rows.map((r) => r.role);
+      if (!held.length) throw new ConflictException('the user holds no role in that country');
+      const allowed = LOCKED[input.permission];
+      if (input.effect === 'grant' && allowed && !held.some((r) => allowed.includes(r))) {
+        throw new ConflictException(`'${input.permission}' is locked to ${allowed.join(', ')}`);
+      }
+      await sql`
+        insert into user_permission_overrides (user_id, country_id, permission, effect, created_by)
+        values (${userId}, ${input.countryId}, ${input.permission}, ${input.effect}, ${ctx.userId})
+        on conflict (user_id, country_id, permission) do update set effect = excluded.effect`.execute(tx);
+      await sql`select app.audit_business('role_change', ${input.reason},
+        ${JSON.stringify({ action: 'override', userId, countryId: input.countryId, permission: input.permission, effect: input.effect })}::jsonb)`.execute(tx);
+      return { ok: true } as const;
+    });
+  }
+
+  deactivate(ctx: RequestCtx, userId: string, input: DeactivateInput): Promise<{ ok: true }> {
+    if (userId === ctx.userId) throw new ConflictException('you cannot deactivate yourself');
+    return withTx(ctx, async (tx) => {
+      await this.requireUser(tx, userId);
+      await sql`update users set deactivated_at = now() where id = ${userId} and deactivated_at is null`.execute(tx);
+      await sql`update sessions set ended_at = now() where user_id = ${userId} and ended_at is null`.execute(tx);
+      await sql`select app.audit_business('user_deactivation', ${input.reason}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
+      return { ok: true } as const;
+    });
+  }
+
+  private async requireUser(tx: Parameters<Parameters<typeof withTx>[1]>[0], userId: string): Promise<void> {
+    const r = await sql`select 1 from users where id = ${userId}`.execute(tx);
+    if (!r.rows.length) throw new NotFoundException('user not found');
+  }
+}

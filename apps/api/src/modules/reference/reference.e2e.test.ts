@@ -1,0 +1,88 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startHarness } from '../../../test/harness';
+
+describe('countries and programs', () => {
+  let h: Awaited<ReturnType<typeof startHarness>>;
+  let gz: string, eg: string, wb: string;
+  beforeAll(async () => {
+    h = await startHarness();
+    gz = h.country('GZ');
+    eg = h.country('EG');
+    wb = h.country('WB');
+  });
+  afterAll(() => h?.stop());
+
+  it('GET /countries works for any signed-in user, scoped to their countries', async () => {
+    const u = await h.login(await h.newUser([[gz, 'view_only']]));
+    const res = await h.get('/api/countries', u).expect(200);
+    expect(res.body.items.map((c: { code: string }) => c.code)).toEqual(['GZ']);
+    await h.withOrigin(h.http().get('/api/countries')).expect(401);
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    expect((await h.get('/api/countries', a).expect(200)).body.items).toHaveLength(3);
+  });
+
+  it('settings PATCH needs country_settings; merges settings', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const cm = await h.login(await h.newUser([[gz, 'country_manager']]));
+    await h.patch(`/api/countries/${gz}/settings`, cm, { settings: { a: 1 } }).expect(403);
+    await h.patch(`/api/countries/${gz}/settings`, a, { settings: { a: 1 } }).expect(200);
+    const res = await h.patch(`/api/countries/${gz}/settings`, a, { settings: { b: 2 } }).expect(200);
+    expect(res.body.settings).toEqual({ a: 1, b: 2 });
+    await h.patch(`/api/countries/${gz}/settings`, a, { settings: 'nope' }).expect(422);
+  });
+
+  it('programs: create, list, attach to a country', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const cm = await h.login(await h.newUser([[gz, 'country_manager']]));
+    await h.post('/api/programs', cm, { code: 'food', nameAr: 'غذاء', nameEn: 'Food' }).expect(403);
+    const p = await h.post('/api/programs', a, { code: 'food', nameAr: 'غذاء', nameEn: 'Food' }).expect(201);
+    await h.post('/api/programs', a, { code: 'food', nameAr: 'غذاء', nameEn: 'Food' }).expect(409);
+    await h.post(`/api/programs/${p.body.id}/countries`, a, { countryId: eg }).expect(201);
+    await h.post(`/api/programs/${p.body.id}/countries`, a, { countryId: eg }).expect(201); // idempotent
+    expect(await h.admin(`select 1 from program_countries where program_id=$1`, [p.body.id])).toHaveLength(1);
+    const list = await h.get('/api/programs?limit=1', a).expect(200);
+    expect(list.body.items).toHaveLength(1);
+    expect(list.body.items[0].countryIds).toEqual([eg]);
+  });
+
+  it("lock ends that country's sessions (non-admins whose countries are all locked)", async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const only = await h.login(await h.newUser([[wb, 'case_worker']]));
+    const both = await h.login(await h.newUser([[wb, 'case_worker'], [eg, 'case_worker']]));
+    const wbAdmin = await h.login(await h.newUser([[wb, 'system_admin']]));
+    await h.get('/api/countries', only).expect(200);
+    await h.post(`/api/countries/${wb}/lock`, a, {}).expect(422);
+    await h.post(`/api/countries/${wb}/lock`, a, { reason: 'incident' }).expect(201);
+    await h.get('/api/countries', only).expect(401); // immediate, not after the 60 s recheck
+    const b = await h.get('/api/countries', both).expect(200);
+    expect(b.body.items.map((c: { code: string }) => c.code)).toEqual(['EG']);
+    await h.get('/api/countries', wbAdmin).expect(200); // admins exempt
+    await h.post(`/api/countries/${wb}/lock`, a, { reason: 'again' }).expect(409);
+  });
+
+  it('unlock by same admin twice is refused; by a second admin succeeds', async () => {
+    const a1 = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const a2 = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const cm = await h.login(await h.newUser([[gz, 'country_manager']]));
+    await h.post(`/api/countries/${eg}/lock`, a1, { reason: 'drill' }).expect(201);
+    await h.post(`/api/countries/${eg}/unlock`, cm, {}).expect(403);
+    const first = await h.post(`/api/countries/${eg}/unlock`, a1, {}).expect(202);
+    expect(first.body).toMatchObject({ unlocked: false, approvals: 1 });
+    await h.post(`/api/countries/${eg}/unlock`, a1, {}).expect(409);
+    expect((await h.admin<{ locked_at: Date | null }>(`select locked_at from countries where id=$1`, [eg]))[0]!.locked_at).not.toBeNull();
+    const second = await h.post(`/api/countries/${eg}/unlock`, a2, {}).expect(201);
+    expect(second.body).toMatchObject({ unlocked: true, approvals: 2 });
+    expect((await h.admin<{ locked_at: Date | null }>(`select locked_at from countries where id=$1`, [eg]))[0]!.locked_at).toBeNull();
+    await h.post(`/api/countries/${eg}/unlock`, a2, {}).expect(409); // not locked
+  });
+
+  it('approvals older than 24 h do not count', async () => {
+    const a1 = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const a2 = await h.login(await h.newUser([[gz, 'system_admin']]));
+    await h.post(`/api/countries/${eg}/lock`, a1, { reason: 'stale test' }).expect(201);
+    await h.post(`/api/countries/${eg}/unlock`, a1, {}).expect(202);
+    await h.admin(`update country_unlock_approvals set approved_at = now() - interval '25 hours' where country_id=$1 and consumed_at is null`, [eg]);
+    const r = await h.post(`/api/countries/${eg}/unlock`, a2, {}).expect(202);
+    expect(r.body).toMatchObject({ unlocked: false, approvals: 1 });
+  });
+});

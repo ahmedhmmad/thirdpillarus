@@ -25,3 +25,6 @@ export class AppExceptionFilter implements ExceptionFilter {
     }
   }
 }
+
+/** Postgres SQLSTATE of a driver error (e.g. 23505 unique_violation, 23503 foreign_key_violation). */
+export const pgCode = (e: unknown): string | undefined => (e as { code?: string } | null)?.code;
