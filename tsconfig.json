@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "noEmit": true, "types": ["node"], "jsx": "react-jsx", "lib": ["ES2022", "DOM", "DOM.Iterable"] },
+  "compilerOptions": { "noEmit": true, "allowImportingTsExtensions": true, "types": ["node"], "jsx": "react-jsx", "lib": ["ES2022", "DOM", "DOM.Iterable"] },
   "include": [
     "db/**/*.ts",
     "packages/*/src/**/*.ts",

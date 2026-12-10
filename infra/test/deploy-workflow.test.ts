@@ -6,8 +6,10 @@ import { parse } from 'yaml';
 const path = join(__dirname, '..', '..', '.github', 'workflows', 'deploy.yml');
 const text = readFileSync(path, 'utf8');
 // `on` is a YAML 1.1 boolean key in some parsers; read it either way.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const wf = parse(text) as any;
 const on = wf.on ?? wf[true as unknown as string];
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const steps = Object.values<any>(wf.jobs).flatMap((j) => j.steps ?? []);
 
 describe('deploy.yml', () => {
