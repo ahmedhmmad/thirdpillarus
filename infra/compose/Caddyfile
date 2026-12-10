@@ -1,9 +1,23 @@
+# Origin proxy for CloudFront -> EC2. The mode is configuration only (caddy.env, written by render-env.sh from SSM):
+#   http  (staging before a domain): CADDY_SITE_ADDRESS=:80, CADDY_TLS=tls_none  (no certificate files needed)
+#   https (domain):                  CADDY_SITE_ADDRESS=https://<ORIGIN_DOMAIN>, CADDY_TLS=tls_files
+# In both modes the API rejects any request without the current/previous x-origin-secret (origin.guard), and the
+# host SG only admits the CloudFront origin-facing prefix list on the single origin port.
 {
+	# Certificates come from SSM (tls_files); Caddy never runs ACME itself. See docs/runbooks/switch-to-domain.md.
 	auto_https off
 }
 
-https://{$ORIGIN_DOMAIN} {
+(tls_none) {
+	# http mode: no TLS directive.
+}
+
+(tls_files) {
 	tls /etc/caddy/tls/cert.pem /etc/caddy/tls/key.pem
+}
+
+{$CADDY_SITE_ADDRESS} {
+	import {$CADDY_TLS}
 	# Only the API paths are exposed; /health stays instance-local. The API itself verifies x-origin-secret.
 	@public path /api/* /hooks/*
 	handle @public {

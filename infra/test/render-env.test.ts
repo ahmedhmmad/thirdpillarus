@@ -1,0 +1,87 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const script = join(__dirname, '..', 'scripts', 'render-env.sh');
+const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
+const posix = (p: string) => p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1');
+
+/** Runs render-env.sh against a fake `aws` that serves the given SSM params (missing ones fail like ParameterNotFound). */
+function render(params: Record<string, string>) {
+  const dir = mkdtempSync(join(tmpdir(), 'bms-render-'));
+  const out = join(dir, 'bms');
+  const bin = join(dir, 'bin');
+  mkdirSync(out);
+  mkdirSync(bin);
+  const store = join(dir, 'params');
+  writeFileSync(store, Object.entries(params).map(([k, v]) => `${k}\t${v}`).join('\n') + '\n');
+  writeFileSync(join(bin, 'aws'), `#!/usr/bin/env bash
+name=""; while [ $# -gt 0 ]; do [ "$1" = --name ] && name="$2"; shift; done
+awk -F'\t' -v n="$name" '$1 == n { print $2; found = 1 } END { exit !found }' "$PARAMS" || { echo "ParameterNotFound $name" >&2; exit 254; }
+`);
+  writeFileSync(join(bin, 'python3'), '#!/usr/bin/env bash\necho encoded\n');
+  chmodSync(join(bin, 'aws'), 0o755);
+  chmodSync(join(bin, 'python3'), 0o755);
+  const r = spawnSync('bash', [posix(script)], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${posix(bin)}:${process.env.PATH}`, BMS_DIR: posix(out), PARAMS: posix(store) },
+  });
+  const read = (f: string) => (existsSync(join(out, f)) ? readFileSync(join(out, f), 'utf8') : undefined);
+  return { r, read };
+}
+
+const base = {
+  '/bms/db/host': 'db.internal',
+  '/bms/db/api-password': 'a', '/bms/db/worker-password': 'w', '/bms/db/boss-password': 'b',
+  '/bms/id-hmac-key': 'k', '/bms/cognito/user-pool-id': 'us-east-1_x', '/bms/cognito/client-id': 'c',
+  '/bms/app-base-url': 'https://d111.cloudfront.net', '/bms/email-from': 'no-reply@example.org', '/bms/audit-bucket': 'audit',
+};
+
+describe.skipIf(!hasBash)('render-env.sh', () => {
+  it('http mode: port 80, :80 site, no certificate needed', () => {
+    const { r, read } = render({ ...base, '/bms/origin-protocol': 'http' });
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+    expect(read('.env')).toBe('ORIGIN_PORT=80\n');
+    expect(read('caddy.env')).toContain('CADDY_SITE_ADDRESS=:80\n');
+    expect(read('caddy.env')).toContain('CADDY_TLS=tls_none\n');
+    expect(read('tls/cert.pem')).toBeUndefined();
+    expect(read('api.env')).toContain('APP_BASE_URL=https://d111.cloudfront.net\n');
+    expect(read('api.env')).not.toContain('COOKIE_DOMAIN');
+    expect(read('worker.env')).toContain('SES_FROM=no-reply@example.org\n');
+    expect(read('worker.env')).toContain('AUDIT_BUCKET=audit\n');
+  });
+
+  it('https mode: port 443, domain site, certificate files from SSM', () => {
+    const { r, read } = render({
+      ...base, '/bms/origin-protocol': 'https', '/bms/origin-domain': 'origin.example.org',
+      '/bms/origin-tls/cert': 'CERT', '/bms/origin-tls/key': 'KEY', '/bms/cookie-domain': 'app.example.org',
+    });
+    expect(r.status).toBe(0);
+    expect(read('.env')).toBe('ORIGIN_PORT=443\n');
+    expect(read('caddy.env')).toContain('CADDY_SITE_ADDRESS=https://origin.example.org\n');
+    expect(read('caddy.env')).toContain('CADDY_TLS=tls_files\n');
+    expect(read('tls/cert.pem')).toBe('CERT\n');
+    expect(read('api.env')).toContain('COOKIE_DOMAIN=app.example.org\n');
+  });
+
+  it('https mode without an origin domain fails', () => {
+    const { r } = render({ ...base, '/bms/origin-protocol': 'https' });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/origin-domain is required/);
+  });
+
+  it('defaults to https when the mode parameter is absent', () => {
+    const { r } = render({ ...base });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/origin-domain is required/);
+  });
+
+  it('rejects a non-https app base URL', () => {
+    const { r } = render({ ...base, '/bms/origin-protocol': 'http', '/bms/app-base-url': 'http://x' });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/app-base-url/);
+  });
+});
