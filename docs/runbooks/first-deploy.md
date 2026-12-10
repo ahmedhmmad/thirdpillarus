@@ -4,6 +4,9 @@
 user confirms that the nonprofit credit is redeemed and active on account 479323463192.**
 
 The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps happen once per environment, in this order, by an operator. See also `infra/README.md`.
+0. Account access, once the credit is confirmed: root creates the Organization and enables Identity Center
+   (`access.md`, "Order"; `backup-account.md`, gated section steps 1-1a). All steps below run as `BmsAdmin` via
+   `aws sso login`, starting with `npx cdk bootstrap aws://479323463192/us-east-1 aws://479323463192/us-west-2`.
 1. `cdk deploy` the stacks (network, data, compute, edge, identity, backup, monitoring) for `-c env=staging|prod`.
 2. The `bms-<env>-deploy` stack creates the GitHub OIDC deploy role (`bms-<env>-github-deploy`) and prints the stack outputs the pipeline needs. Deploy it with `-c githubRepo=ahmedhmmad/thirdpillarus` (the SHA-1 repo; never the archived `thirdpillarus-sha256-old`) (trust is `repo:<owner>/<repo>:environment:<env>`; if staging and prod share an account, pass `-c githubOidcProviderArn=<arn>` to the second one). In GitHub Settings > Environments create `staging` and `prod`, and **require reviewers on `prod`** (it is also the only gate on the role, since the trust condition is the environment name). Set environment variables from the stack outputs: `AWS_DEPLOY_ROLE_ARN` (DeployRoleArn), `INSTANCE_ID`, `WEB_BUCKET`, `DISTRIBUTION_ID`, and `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REGION` (identity stack outputs). The role is scoped to this environment's ECR repos, `ssm:SendCommand` on this instance and AWS-RunShellScript, the web bucket and one distribution. Prod can be dispatched manually only from `main`.
 3. `infra/scripts/seed-params.sh`, then set `/bms/db/host`, `/bms/cognito/*`, `/bms/audit-bucket` (data stack output `AuditBucketName`), `/bms/app-base-url` (`https://` + the app or CloudFront domain), `/bms/email-from`, `/bms/origin-protocol` (`https`), `/bms/origin-domain`, `/bms/origin-tls/{cert,key}`.
@@ -83,9 +86,27 @@ not), KMS keys (1 USD/month each), CloudWatch log storage, the S3 buckets and th
 
 ## Deleting staging
 
-Staging is built to be removable: buckets, vaults, keys and RDS use `RemovalPolicy.DESTROY`, the audit bucket uses
-governance-mode Object Lock (1 day), and the backup vaults use governance-mode Vault Lock (1-2 days). `cdk destroy`
-still cannot delete a non-empty bucket or vault. Before destroying, wait one day after the last write/backup (or remove
-locked versions with `--bypass-governance-retention` using an admin role), empty the buckets and delete the recovery
-points, then `npx cdk destroy --all -c env=staging ...`. KMS keys enter a 7-day pending-deletion window. The SES
-identity, SSM parameters and CloudWatch log groups (`RETAIN`) remain and are deleted by hand.
+Staging is built to be removable: on staging, the data and web buckets, the CloudTrail bucket, ECR repos (emptied on
+delete), log groups, backup vaults, KMS keys and RDS are all `DESTROY`. The web bucket is emptied automatically; the
+audit bucket uses governance-mode Object Lock (1 day) and the backup vaults governance-mode Vault Lock (1-2 days).
+
+Recovery points on staging expire after 1 day, so most of the week there is no AWS Backup copy; RDS point-in-time
+recovery (1-day retention on staging, 14 on prod) covers that window.
+
+Order:
+
+1. Stop the trail so nothing new lands in its bucket:
+   `aws cloudtrail stop-logging --region us-east-1 --name <trail ARN from bms-staging-monitoring>`.
+2. Wait one day after the last write/backup (or remove locked versions with `--bypass-governance-retention` as
+   `BmsAdmin`). Empty the files, audit and trail buckets (all versions) and delete the recovery points in
+   `bms-staging` and `bms-staging-dr`.
+3. `npx cdk destroy --all -c env=staging -c originProtocol=http -c account=479323463192 ...`.
+
+What remains afterwards, to delete by hand if wanted:
+
+- KMS keys: in a 7-day pending-deletion window, then gone.
+- The RDS final snapshot is not taken (DESTROY); RDS automated backups are deleted with the instance.
+- The RDS log group `/aws/rds/instance/<id>/postgresql` and the Lambda log groups CDK does not own (custom-resource
+  provider and OriginSecretSync, created by Lambda itself).
+- SSM parameters under `/bms/*` (created by scripts, not CDK) and the SES identities verified by hand.
+- The CDK bootstrap stack `CDKToolkit` (shared with prod; keep it).

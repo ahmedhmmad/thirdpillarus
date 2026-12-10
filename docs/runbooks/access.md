@@ -7,11 +7,16 @@ No IAM users and no access keys exist anywhere in this system (CDK tests assert 
 - **Operators:** IAM Identity Center (SSO). This is set up by hand, not in CDK: it is a one-time, account-level setup
   that depends on AWS Organizations.
 
-## Prerequisite
+## Order (nothing happens before the credit is confirmed)
 
-Identity Center needs AWS Organizations. **Do not create the Organization until the user confirms that the nonprofit
-credit is redeemed and active on 479323463192** (see `backup-account.md`). Until then, operators use the root user
-for break-glass only (below) plus a temporary admin role in the account. Do not create an IAM user.
+Identity Center needs AWS Organizations, and there is no IAM user to work with in the meantime (root cannot assume
+roles, and IAM users are forbidden). So, **only after the user confirms the nonprofit credit is redeemed and active on
+479323463192**, the first actions in the account are, in this order:
+
+1. **Root** (with MFA) creates the Organization: `backup-account.md`, gated section, step 1.
+2. **Root** enables Identity Center and creates `BmsAdmin` (1 h, MFA required) and the operator users: the steps below.
+3. Root signs out and is not used again except for break-glass. **Everything after this** (`cdk bootstrap`, `cdk deploy`,
+   SSM parameters, the bms-backup account) is done through `aws sso login` with `BmsAdmin`.
 
 ## Identity Center setup (management account 479323463192, us-east-1)
 
