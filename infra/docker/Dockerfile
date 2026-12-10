@@ -25,4 +25,6 @@ COPY packages/shared packages/shared
 COPY db db
 COPY apps/${APP} apps/${APP}
 USER node
-CMD ["sh", "-c", "exec /srv/apps/${APP}/node_modules/.bin/tsx apps/${APP}/src/main.ts"]
+WORKDIR /srv/apps/${APP}
+# Run from the app dir so tsx picks up the app tsconfig (the API needs experimentalDecorators).
+CMD ["sh", "-c", "exec node_modules/.bin/tsx src/main.ts"]

@@ -53,6 +53,13 @@ case "$cmd" in
     ecr_login
     ./scripts/render-env.sh
     prev="$(cat current-tag 2>/dev/null || true)"
+    if [ "$prev" = "$TAG" ]; then
+      # Image tags are immutable, so redeploying the running tag changes nothing; and a failed attempt would have no
+      # distinct tag to roll back to. Refuse rather than risk the last good state.
+      if health >/dev/null 2>&1; then echo "$TAG is already running and healthy; nothing to do"; exit 0; fi
+      echo "$TAG is the recorded current tag but is NOT healthy. Refusing a same-tag redeploy: deploy a new tag, or investigate on the host." >&2
+      exit 1
+    fi
     if up "$TAG" && wait_healthy; then
       echo "$TAG" > current-tag
       echo "released $TAG (previous: ${prev:-none})"

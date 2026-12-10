@@ -72,6 +72,17 @@ describe.skipIf(!hasBash)('deploy.sh', () => {
     expect(s.log()).not.toMatch(/compose (up|pull|down|stop)/);
     expect(s.current()).toBe('v1');
   });
+  it('same-tag redeploy: healthy is a no-op success; unhealthy is refused without touching containers', () => {
+    const ok = sandbox({ healthyTag: 'v1', currentTag: 'v1' });
+    expect(ok.run('release', 'v1').status).toBe(0);
+    expect(ok.log()).not.toMatch(/compose up/);
+    const bad = sandbox({ healthyTag: 'other', currentTag: 'v1' });
+    const r = bad.run('release', 'v1');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('Refusing a same-tag redeploy');
+    expect(bad.log()).not.toMatch(/compose up/);
+    expect(bad.current()).toBe('v1');
+  });
   it('rejects a malformed tag', () => {
     const s = sandbox({ healthyTag: 'v1' });
     expect(s.run('release', 'v2; rm -rf /').status).toBe(2);
