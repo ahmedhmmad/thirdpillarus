@@ -1,3 +1,5 @@
+import type { Kysely } from 'kysely';
+import type { DB } from '../../platform/db';
 /** Creates the login identity (Cognito user) for an invited person. */
 export interface IdentityProvider {
   /** Must not send any email itself: the invite mail comes from InviteMailer. `sub` is returned when known. */
@@ -7,6 +9,7 @@ export const IDENTITY_PROVIDER = Symbol('BMS_IDENTITY_PROVIDER');
 
 /** Sends the invitation email. Real implementation: OutboxInviteMailer (notify module). */
 export interface InviteMailer {
-  sendInvite(invite: { userId: string; email: string; locale: 'ar' | 'en' }): Promise<void>;
+  /** Runs inside the transaction that creates the users row, so the email is queued iff the user is created. */
+  sendInvite(tx: Kysely<DB>, invite: { userId: string; email: string; locale: 'ar' | 'en' }): Promise<void>;
 }
 export const INVITE_MAILER = Symbol('BMS_INVITE_MAILER');

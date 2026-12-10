@@ -9,7 +9,7 @@ import { RateCheckError, RatesService, type RateAlerts } from './rates.service';
 
 class FakeAlerts implements RateAlerts {
   calls: { currency: string; date: string; rateDate: string }[] = [];
-  staleRate(a: { currency: string; date: string; rateDate: string }): void {
+  staleRate(_ctx: RequestCtx, a: { currency: string; date: string; rateDate: string }): void {
     this.calls.push(a);
   }
 }

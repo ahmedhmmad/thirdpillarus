@@ -14,6 +14,8 @@ export function createBoss(connectionString: string): PgBoss {
   return new PgBoss({ connectionString, max: BOSS_POOL_SIZE });
 }
 
+export const FAILED_WATCH_QUEUE = 'jobs.failed-watch';
+
 export function previousUtcDay(now: Date): string {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
   return d.toISOString().slice(0, 10);
@@ -30,9 +32,11 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
     retryLimit: 5, retryDelay: 30, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS,
   });
   await boss.createQueue(AUDIT_EXPORT_QUEUE, { retryLimit: 3, retryDelay: 300, expireInSeconds: 900, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(FAILED_WATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   const c = new pg.Client({ connectionString });
   await c.connect();
   try {
+    await c.query(`create table if not exists pgboss.bms_failed_alerts (job_id uuid primary key, queue text not null, alerted_at timestamptz not null default now())`);
     await c.query(`
       do $$ begin
         if exists (select 1 from pg_roles where rolname = 'app_api') then
@@ -55,38 +59,48 @@ export interface WorkerDeps {
   now?: () => Date;
 }
 
-/** Last-retry failure: log at error level and fire the alert hook, then let pg-boss mark it failed. */
-async function onFailure(job: JobWithMetadata<unknown>, e: unknown, alert: AlertHook): Promise<void> {
-  if (job.retryCount < job.retryLimit) return; // will be retried
-  const detail = `job ${job.name}/${job.id} failed after its last retry: ${(e as Error).message}`;
-  console.error(detail);
-  await alert({ kind: 'job_failed', detail, jobId: job.id });
+export interface AlertLogger {
+  error(entry: Record<string, unknown>): void;
+}
+export const jsonLogger: AlertLogger = { error: (e) => console.error(JSON.stringify(e)) };
+
+/**
+ * Finds jobs pg-boss has marked `failed` (retries exhausted, including expiry and crashes, which
+ * never reach a handler's catch) that have not been alerted yet, and alerts once per job.
+ * Task 14 puts a CloudWatch alarm on the `"alert":"job_failed"` log pattern.
+ */
+export async function watchFailedJobs(
+  boss: PgBoss,
+  queues: string[] = [EMAIL_SEND_QUEUE, AUDIT_EXPORT_QUEUE],
+  logger: AlertLogger = jsonLogger,
+): Promise<number> {
+  const { rows } = await boss.getDb().executeSql(
+    `insert into pgboss.bms_failed_alerts (job_id, queue)
+     select j.id, j.name from pgboss.job j
+     where j.state = 'failed' and j.name = any($1::text[]) and j.completed_on > now() - interval '14 days'
+     on conflict (job_id) do nothing
+     returning job_id, queue`,
+    [queues],
+  );
+  for (const r of rows as Array<{ job_id: string; queue: string }>) logger.error({ alert: 'job_failed', queue: r.queue, jobId: r.job_id });
+  return rows.length;
 }
 
 export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void> {
   const now = deps.now ?? (() => new Date());
-  await boss.work<{ outboxId: string }>(EMAIL_SEND_QUEUE, { includeMetadata: true }, async (batch) => {
-    const jobs = batch as JobWithMetadata<{ outboxId: string }>[];
-    for (const job of jobs) {
-      try {
-        await sendEmail(deps, job.data.outboxId);
-      } catch (e) {
-        await onFailure(job, e, deps.alert);
-        throw e;
-      }
-    }
+  await boss.work<{ outboxId: string }>(EMAIL_SEND_QUEUE, async (jobs) => {
+    for (const job of jobs) await sendEmail(deps, job.data.outboxId);
   });
   await boss.schedule(AUDIT_EXPORT_QUEUE, '15 0 * * *', null, { tz: 'UTC' });
   await boss.work(AUDIT_EXPORT_QUEUE, { includeMetadata: true }, async (batch) => {
-    const jobs = batch as JobWithMetadata[];
-    for (const job of jobs) {
-      try {
-        await exportAuditDay({ db: deps.db, s3: deps.s3, date: previousUtcDay(now()) });
-      } catch (e) {
-        await onFailure(job, e, deps.alert);
-        throw e;
-      }
+    for (const job of batch as JobWithMetadata[]) {
+      // The day comes from when the job was scheduled to run, so a late or retried run exports the same day.
+      await exportAuditDay({ db: deps.db, s3: deps.s3, date: previousUtcDay(new Date(job.startAfter ?? job.createdOn ?? now())) });
     }
+  });
+  await boss.schedule(FAILED_WATCH_QUEUE, '*/5 * * * *', null, { tz: 'UTC' });
+  await boss.work(FAILED_WATCH_QUEUE, async () => {
+    await watchFailedJobs(boss);
   });
 }
 

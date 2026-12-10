@@ -8,7 +8,7 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 export const RATE_ALERTS = Symbol('BMS_RATE_ALERTS');
 /** Wired to Finance email by NotifyModule (FinanceRateAlerts); tests use a recording fake. */
 export interface RateAlerts {
-  staleRate(a: { currency: string; date: string; rateDate: string; countryId?: string }): void | Promise<void>;
+  staleRate(ctx: RequestCtx, a: { currency: string; date: string; rateDate: string; countryId?: string }): void | Promise<void>;
 }
 
 export interface RateRow {
@@ -210,7 +210,7 @@ export class RatesService {
     if (!found) return null;
     if (found.stale) {
       try {
-        await this.alerts.staleRate({ currency, date, rateDate: found.row.rate_date, ...(countryId ? { countryId } : {}) });
+        await this.alerts.staleRate(ctx, { currency, date, rateDate: found.row.rate_date, ...(countryId ? { countryId } : {}) });
       } catch (e) {
         this.log.error(`stale-rate alert failed: ${(e as Error).message}`);
       }

@@ -68,20 +68,18 @@ export class UsersService {
     }
     let row: RawUser;
     try {
-      row = await withTx(ctx, async (tx) =>
-        (await sql<RawUser>`
+      row = await withTx(ctx, async (tx) => {
+        const u = (await sql<RawUser>`
           insert into users (email, name_en, name_ar, locale, cognito_sub, created_by)
           values (${input.email}::citext, ${input.nameEn}, ${input.nameAr ?? null}, ${input.locale}, ${sub ?? null}, ${ctx.userId})
-          returning id, email, name_en, name_ar, locale, deactivated_at, created_at`.execute(tx)).rows[0]!);
+          returning id, email, name_en, name_ar, locale, deactivated_at, created_at`.execute(tx)).rows[0]!;
+        // Same transaction as the users row: the invite email is queued iff the user is created.
+        await this.mailer.sendInvite(tx, { userId: u.id, email: input.email, locale: input.locale });
+        return u;
+      });
     } catch (e) {
       if (pgCode(e) === '23505') throw new ConflictException('a user with this email already exists');
       throw e;
-    }
-    try {
-      await this.mailer.sendInvite({ userId: row.id, email: input.email, locale: input.locale });
-    } catch (e) {
-      // The user exists; the invite can be resent. Do not fail the whole request.
-      this.log.error(`invite email failed for ${row.id}: ${(e as Error).message}`);
     }
     return toUser(row);
   }

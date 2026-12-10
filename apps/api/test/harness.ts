@@ -26,7 +26,7 @@ export class FakeIdentityProvider implements IdentityProvider {
 }
 export class RecordingMailer implements InviteMailer {
   sent: Array<{ userId: string; email: string; locale: string }> = [];
-  sendInvite(i: { userId: string; email: string; locale: 'ar' | 'en' }): Promise<void> {
+  sendInvite(_tx: unknown, i: { userId: string; email: string; locale: 'ar' | 'en' }): Promise<void> {
     this.sent.push(i);
     return Promise.resolve();
   }
