@@ -30,7 +30,10 @@ function sandbox(opts: { healthyTag: string; currentTag?: string; migrateFails?:
 echo "docker TAG=\${TAG:-} $*" >> "$CALLS"
 if [ "$1" = login ]; then cat >/dev/null; fi
 if [ "$1" = compose ] && [ "$2" = exec ]; then [ "\${TAG:-}" = "$HEALTHY_TAG" ]; exit $?; fi
-if [ "$1" = run ]; then [ "$MIGRATE_FAILS" = 1 ] && exit 1; fi
+if [ "$1" = run ]; then
+  prev=""; for a in "$@"; do [ "$prev" = --env-file ] && sed 's/^/ENVFILE /' "$a" >> "$CALLS"; prev="$a"; done
+  [ "$MIGRATE_FAILS" = 1 ] && exit 1
+fi
 exit 0`);
   const run = (sub: string, tag: string) =>
     spawnSync('bash', [posix(script), sub], {
@@ -64,6 +67,11 @@ describe.skipIf(!hasBash)('deploy.sh', () => {
     const s = sandbox({ healthyTag: 'v2', currentTag: 'v1' });
     expect(s.run('release', 'v2').status).toBe(0);
     expect(s.current()).toBe('v2');
+  });
+  it('migrate connects with full TLS verification against the baked-in RDS CA', () => {
+    const s = sandbox({ healthyTag: 'v1', currentTag: 'v1' });
+    expect(s.run('migrate', 'v2').status).toBe(0);
+    expect(s.log()).toContain('ENVFILE DATABASE_URL=postgres://bms_migrator:encoded@stub-value:5432/bms?sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem');
   });
   it('migrate failure does not touch containers or current-tag', () => {
     const s = sandbox({ healthyTag: 'v1', currentTag: 'v1', migrateFails: true });

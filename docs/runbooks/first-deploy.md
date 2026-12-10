@@ -10,8 +10,15 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
 1. `cdk deploy` the stacks (network, data, compute, edge, identity, backup, monitoring) for `-c env=staging|prod`.
 2. The `bms-<env>-deploy` stack creates the GitHub OIDC deploy role (`bms-<env>-github-deploy`) and prints the stack outputs the pipeline needs. Deploy it with `-c githubRepo=ahmedhmmad/thirdpillarus` (the SHA-1 repo; never the archived `thirdpillarus-sha256-old`) (trust is `repo:<owner>/<repo>:environment:<env>`; if staging and prod share an account, pass `-c githubOidcProviderArn=<arn>` to the second one). In GitHub Settings > Environments create `staging` and `prod`, and **require reviewers on `prod`** (it is also the only gate on the role, since the trust condition is the environment name). Set environment variables from the stack outputs: `AWS_DEPLOY_ROLE_ARN` (DeployRoleArn), `INSTANCE_ID`, `WEB_BUCKET`, `DISTRIBUTION_ID`, and `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REGION` (identity stack outputs). The role is scoped to this environment's ECR repos, `ssm:SendCommand` on this instance and AWS-RunShellScript, the web bucket and one distribution. Prod can be dispatched manually only from `main`.
 3. `infra/scripts/seed-params.sh`, then set `/bms/db/host`, `/bms/cognito/*`, `/bms/audit-bucket` (data stack output `AuditBucketName`), `/bms/app-base-url` (`https://` + the app or CloudFront domain), `/bms/email-from`, `/bms/origin-protocol` (`https`), `/bms/origin-domain`, `/bms/origin-tls/{cert,key}`.
-4. First-ever migration must run as the RDS master (0001 creates the roles): through an SSM port-forward to RDS via the host, run `DATABASE_URL=<master url> pnpm tsx db/run-migrate.ts`.
-5. Run `db-bootstrap.sql` as the master with `psql -v` passwords from SSM (see its header). Idempotent.
+4. First-ever migration must run as the RDS master (0001 creates the roles), through an SSM port-forward to RDS via the
+   host (`AWS-StartPortForwardingSessionToRemoteHost`, remote host = the RDS endpoint, local port e.g. 15432). TLS is
+   always fully verified against the RDS CA bundle in the repo, so the client must use the **RDS endpoint name**, not
+   `localhost`: add `127.0.0.1 <rds endpoint>` to your hosts file for the session, then
+   `DATABASE_URL="postgres://bms_master:<pw>@<rds endpoint>:15432/bms?sslmode=verify-full&sslrootcert=infra/certs/rds-global-bundle.pem" pnpm tsx db/run-migrate.ts`.
+5. Run `db-bootstrap.sql` as the master with `psql -v` passwords from SSM (see its header), with
+   `PGSSLMODE=verify-full PGSSLROOTCERT=infra/certs/rds-global-bundle.pem` and
+   `host=<rds endpoint> hostaddr=127.0.0.1 port=15432` (libpq verifies the name, connects to the tunnel). Idempotent.
+   Never use `sslmode=require` or `no-verify`.
 6. Point the origin domain A record at the host Elastic IP (`HostPublicIp` output of the compute stack).
 7. Tag or dispatch a deploy. Verify the web app loads through CloudFront and that hitting the EC2 IP directly times out.
 

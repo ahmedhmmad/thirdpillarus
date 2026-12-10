@@ -44,6 +44,8 @@ COOKIE_DOMAIN="$(opt /bms/cookie-domain)"
 DB_HOST="$(get /bms/db/host)"
 APP_BASE_URL="$(get /bms/app-base-url)"
 case "$APP_BASE_URL" in https://*) ;; *) echo "/bms/app-base-url must be an https:// URL (viewers are always HTTPS)" >&2; exit 2 ;; esac
+# Full TLS verification against the RDS CA baked into the images (infra/certs, infra/docker/Dockerfile).
+DB_TLS="sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem"
 enc() { python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1"; }
 API_PW="$(get /bms/db/api-password)";       API_PW_ENC="$(enc "$API_PW")"
 WORKER_PW="$(get /bms/db/worker-password)"; WORKER_PW_ENC="$(enc "$WORKER_PW")"
@@ -62,7 +64,7 @@ fi
 
 # One env file per container: a secret is only present in the container that needs it.
 {
-  echo "DATABASE_URL=postgres://bms_api:${API_PW_ENC}@${DB_HOST}:5432/bms?sslmode=require"
+  echo "DATABASE_URL=postgres://bms_api:${API_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
   echo "ID_HMAC_KEY=$ID_HMAC_KEY"
   echo "COGNITO_USER_POOL_ID=$POOL_ID"
   echo "COGNITO_CLIENT_ID=$CLIENT_ID"
@@ -72,8 +74,8 @@ fi
   echo "AWS_REGION=$REGION"
 } > "$OUT/api.env"
 {
-  echo "DATABASE_URL=postgres://bms_worker:${WORKER_PW_ENC}@${DB_HOST}:5432/bms?sslmode=require"
-  echo "BOSS_DATABASE_URL=postgres://bms_boss:${BOSS_PW_ENC}@${DB_HOST}:5432/bms?sslmode=require"
+  echo "DATABASE_URL=postgres://bms_worker:${WORKER_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
+  echo "BOSS_DATABASE_URL=postgres://bms_boss:${BOSS_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
   echo "APP_BASE_URL=$APP_BASE_URL"
   echo "SES_FROM=$SES_FROM"
   echo "AUDIT_BUCKET=$AUDIT_BUCKET"

@@ -53,6 +53,12 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(read('api.env')).not.toContain('COOKIE_DOMAIN');
     expect(read('worker.env')).toContain('SES_FROM=no-reply@example.org\n');
     expect(read('worker.env')).toContain('AUDIT_BUCKET=audit\n');
+    // Full TLS verification against the baked-in RDS CA, for every Postgres URL.
+    const tls = '@db.internal:5432/bms?sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem\n';
+    expect(read('api.env')).toContain(`DATABASE_URL=postgres://bms_api:encoded${tls}`);
+    expect(read('worker.env')).toContain(`DATABASE_URL=postgres://bms_worker:encoded${tls}`);
+    expect(read('worker.env')).toContain(`BOSS_DATABASE_URL=postgres://bms_boss:encoded${tls}`);
+    for (const f of ['api.env', 'worker.env']) expect(read(f)).not.toMatch(/sslmode=(require|no-verify|disable|prefer)/);
   });
 
   it('https mode: port 443, domain site, certificate files from SSM', () => {

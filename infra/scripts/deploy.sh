@@ -46,7 +46,7 @@ case "$cmd" in
     # during this, so every migration must be backward-compatible.
     envfile="$(umask 077 && mktemp)"
     trap 'rm -f "$envfile"' EXIT
-    echo "DATABASE_URL=postgres://bms_migrator:${enc}@${host}:5432/bms?sslmode=require" > "$envfile"
+    echo "DATABASE_URL=postgres://bms_migrator:${enc}@${host}:5432/bms?sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem" > "$envfile"
     docker run --rm --env-file "$envfile" --entrypoint /srv/apps/api/node_modules/.bin/tsx "$REGISTRY/api:$TAG" /srv/db/run-migrate.ts
     ;;
   release)

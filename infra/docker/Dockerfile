@@ -24,6 +24,9 @@ COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY db db
 COPY apps/${APP} apps/${APP}
+# Amazon RDS CA bundle: every DATABASE_URL uses sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem (Node does not
+# trust the RDS CA by default). Baked in so the api image also covers deploy.sh migrate. See infra/certs/README.md.
+COPY --chmod=0444 infra/certs/rds-global-bundle.pem /etc/bms/rds-ca.pem
 USER node
 WORKDIR /srv/apps/${APP}
 # Run from the app dir so tsx picks up the app tsconfig (the API needs experimentalDecorators).

@@ -5,6 +5,11 @@
 -- Task 15 (deploy pipeline) runs it with psql -v, passing passwords read from SSM:
 --   psql "$MASTER_URL" -v ON_ERROR_STOP=1 -v api_pw="$API_PW" -v worker_pw="$WORKER_PW" \
 --        -v migrator_pw="$MIGRATOR_PW" -v boss_pw="$BOSS_PW" -f infra/scripts/db-bootstrap.sql
+-- TLS: always verify the server certificate against the Amazon RDS CA bundle (infra/certs/rds-global-bundle.pem):
+--   export PGSSLMODE=verify-full PGSSLROOTCERT=infra/certs/rds-global-bundle.pem
+-- Through an SSM port-forward, keep the RDS endpoint as the host name (verify-full checks it) and point libpq at the
+-- tunnel: MASTER_URL="host=<rds endpoint> hostaddr=127.0.0.1 port=<local port> dbname=bms user=bms_master".
+-- Never use sslmode=require/no-verify.
 -- Idempotent: re-running resets the passwords and memberships.
 \set ON_ERROR_STOP on
 
