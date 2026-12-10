@@ -30,3 +30,10 @@ Each line: what was decided — why — what it costs if wrong. Review and overt
 - migrations append-only from the final fix wave on.
 - no default-privileges revoke for pgboss — old boss.ts never ran in a deployed env — cost: one revoke statement if some env did run it.
 - worker has no statement_timeout (exports may be long); api 5 min — cost: a runaway worker query is not auto-killed.
+
+## Temporary exception to design §2 (user-approved 2026-12-10)
+- Staging only, until the organization's domain exists. Viewers use CloudFront's default *.cloudfront.net address over HTTPS. CloudFront reaches the EC2 origin over HTTP:80, using its public AWS DNS name.
+- What stays the same: the security group allows inbound only from the CloudFront origin-facing prefix list; the secret origin header is still required; SES stays in sandbox (verified test addresses only); only test accounts and test data are used.
+- Production can never use it: CDK refuses prod with an HTTP origin.
+- Exit: docs/runbooks/switch-to-domain.md, which rotates the origin secret twice right after the switch.
+- Accepted risk: the origin secret and API traffic between CloudFront and EC2 travel unencrypted on the AWS network while the exception lasts.
