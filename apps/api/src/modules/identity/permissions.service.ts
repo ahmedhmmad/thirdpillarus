@@ -1,6 +1,6 @@
-import { Inject, Injectable, Scope } from '@nestjs/common';
+import { Inject, Injectable, Logger, Scope } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import { LOCKED, ROLE_PERMISSIONS, type PermissionName, type Role } from '@bms/shared';
+import { LOCKED, PERMISSIONS, ROLE_PERMISSIONS, type PermissionName, type Role } from '@bms/shared';
 import { DB_TOKEN, type DB } from '../../platform/db';
 
 interface Grants {
@@ -18,6 +18,7 @@ interface Grants {
 export class PermissionsService {
   private readonly cache = new Map<string, Promise<Grants>>();
   private allCountries?: Promise<string[]>;
+  private readonly log = new Logger(PermissionsService.name);
 
   constructor(@Inject(DB_TOKEN) private readonly db: Kysely<DB>) {}
 
@@ -45,13 +46,21 @@ export class PermissionsService {
     }
     const overrides = new Map<string, Map<string, 'grant' | 'revoke'>>();
     for (const o of overrideRows.rows) {
+      if (!(PERMISSIONS as readonly string[]).includes(o.permission)) {
+        this.log.warn(`Ignoring override with unknown permission '${o.permission}' for user ${userId}`);
+        continue;
+      }
       (overrides.get(o.country_id) ?? overrides.set(o.country_id, new Map()).get(o.country_id)!).set(o.permission, o.effect);
     }
     return { admin, roles, overrides };
   }
 
   private countries(): Promise<string[]> {
-    this.allCountries ??= sql<{ id: string }>`select id from countries`.execute(this.db).then((r) => r.rows.map((x) => x.id));
+    if (!this.allCountries) {
+      const p = sql<{ id: string }>`select id from countries`.execute(this.db).then((r) => r.rows.map((x) => x.id));
+      this.allCountries = p;
+      p.catch(() => { if (this.allCountries === p) this.allCountries = undefined; });
+    }
     return this.allCountries;
   }
 
@@ -59,6 +68,8 @@ export class PermissionsService {
     // system_admin in any country is system_admin everywhere.
     const roles = new Set<Role>(g.roles.get(countryId) ?? []);
     if (g.admin) roles.add('system_admin');
+    // Spec §3: a role in the country is required; overrides only adjust an existing role.
+    if (roles.size === 0) return false;
     const locked = LOCKED[p];
     // A role confers p only if p is not locked, or the role is on the locked list.
     const byRole = [...roles].some((r) => ROLE_PERMISSIONS[r].includes(p) && (!locked || locked.includes(r)));
@@ -78,7 +89,7 @@ export class PermissionsService {
 
   async countriesWith(userId: string, p: PermissionName): Promise<string[]> {
     const g = await this.load(userId);
-    const candidates = g.admin ? await this.countries() : [...new Set([...g.roles.keys(), ...g.overrides.keys()])];
+    const candidates = g.admin ? await this.countries() : [...g.roles.keys()];
     return candidates.filter((c) => PermissionsService.decide(g, c, p));
   }
 }

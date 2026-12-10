@@ -24,7 +24,7 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionName[]> = {
     'dashboard', 'intake', 'beneficiaries', 'records', 'distributions', 'locations', 'messages', 'export',
     'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides',
   ],
-  finance: ['dashboard', 'beneficiaries', 'records', 'distributions', 'rates', 'ledger_record_spend', 'ledger_payout_revoke'],
+  finance: ['dashboard', 'rates', 'ledger_record_spend', 'ledger_payout_revoke'],
   case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'zakat_assessment', 'distributions'],
   intake_only: ['intake'],
   view_only: ['dashboard', 'beneficiaries', 'records'],

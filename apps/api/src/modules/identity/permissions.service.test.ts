@@ -94,6 +94,22 @@ describe('PermissionsService', () => {
     expect(await svc().can(granted, eg, 'medical')).toBe(false);
   });
 
+  it('override grant without a role in that country has no effect', async () => {
+    const u = await mkUser([[gz, 'case_worker']], [[eg, 'medical', 'grant']]);
+    expect(await svc().can(u, eg, 'medical')).toBe(false);
+    expect(await svc().countriesWith(u, 'medical')).toEqual([]);
+  });
+
+  it('unknown override permission names grant nothing', async () => {
+    const u = await mkUser([[gz, 'case_worker']], [[gz, 'bogus_perm', 'grant']]);
+    expect(await svc().can(u, gz, 'bogus_perm' as never)).toBe(false);
+    expect(await svc().can(u, gz, 'intake')).toBe(true);
+  });
+
+  it('finance holds only dashboard, rates and the ledger permissions', () => {
+    expect([...ROLE_PERMISSIONS.finance].sort()).toEqual(['dashboard', 'ledger_payout_revoke', 'ledger_record_spend', 'rates']);
+  });
+
   it('sharia_reviewer holds only zakat_settings plus the zakat read permissions', async () => {
     expect([...ROLE_PERMISSIONS.sharia_reviewer].sort()).toEqual(['zakat_review', 'zakat_settings']);
     const u = await mkUser([[gz, 'sharia_reviewer']]);
