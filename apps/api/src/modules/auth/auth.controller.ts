@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, Inject, Post, Req, Res, UnauthorizedException, ForbiddenException } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiCreatedResponse, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { Authenticated, Public } from '../../platform/permission';
 import { ZodPipe } from '../../platform/zod.pipe';
@@ -22,7 +22,7 @@ export class AuthController {
   @HttpCode(201)
   @Public()
   @ApiBody({ schema: { type: 'object', required: ['idToken'], properties: { idToken: { type: 'string' } } } })
-  @ApiOkResponse({ schema: { type: 'object', properties: { userId: { type: 'string', format: 'uuid' } } } })
+  @ApiCreatedResponse({ schema: { type: 'object', properties: { userId: { type: 'string', format: 'uuid' } } } })
   async exchange(
     @Body(new ZodPipe(ExchangeSchema)) body: z.infer<typeof ExchangeSchema>,
     @Res({ passthrough: true }) res: Res,
@@ -38,7 +38,7 @@ export class AuthController {
   @Post('logout')
   @HttpCode(201)
   @Authenticated()
-  @ApiOkResponse({ schema: { type: 'object', properties: { ok: { type: 'boolean' } } } })
+  @ApiCreatedResponse({ schema: { type: 'object', properties: { ok: { type: 'boolean' } } } })
   async logout(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Res): Promise<{ ok: true }> {
     if (req.sessionToken) await this.sessions.end(req.sessionToken);
     res.append('Set-Cookie', cookie(SESSION_COOKIE, '', true, 0));

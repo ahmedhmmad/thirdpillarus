@@ -34,6 +34,18 @@ class ProbeController {
     return { ok: true };
   }
 
+  @Get('c/:countryId/dash')
+  @Permission('dashboard', 'country')
+  dashByParam(@Param('countryId') id: string): { id: string } {
+    return { id };
+  }
+
+  @Get('rates-only')
+  @Permission('rates', 'global')
+  ratesOnly(): { ok: true } {
+    return { ok: true };
+  }
+
   @Get('users-only')
   @Permission('users', 'global')
   usersOnly(): { ok: true } {
@@ -184,6 +196,11 @@ describe('auth and sessions', () => {
       expect((await exchange({ email: 'renamed@example.org', sub: u.sub })).status).toBe(201);
     });
 
+    it('invite email match is case-insensitive', async () => {
+      const u = await newUser([[gz, 'case_worker']]);
+      expect((await exchange({ email: u.email.toUpperCase(), sub: u.sub })).status).toBe(201);
+    });
+
     it('deactivated user -> 403', async () => {
       const u = await newUser([[gz, 'case_worker']], { withSub: true });
       await admin(`update users set deactivated_at = now() where email = $1`, [u.email]);
@@ -284,7 +301,7 @@ describe('auth and sessions', () => {
         expect(p.body.countryIds).toEqual([gz]);
         await get('/x/whoami', full).expect(401);
         const a = await get('/x/whoami', adm).expect(200);
-        expect(a.body.countryIds).toEqual([wb]);
+        expect([...a.body.countryIds].sort()).toEqual([gz, eg, wb].sort());
       } finally {
         await admin(`update countries set locked_at = null where id = $1`, [wb]);
       }
@@ -316,6 +333,25 @@ describe('auth and sessions', () => {
   });
 
   describe('permission guard', () => {
+    it('admin without a role row in a country still passes country scope there', async () => {
+      const adm = await login(await newUser([[eg, 'system_admin']]));
+      await get(`/x/c/${gz}/dash`, adm).expect(200);
+      const res = await get('/x/whoami', adm).expect(200);
+      expect(res.body.countryIds).toContain(gz);
+    });
+
+    it('global permission held only via a locked country does not pass', async () => {
+      const u = await login(await newUser([[wb, 'finance'], [gz, 'case_worker']]));
+      await get('/x/rates-only', u).expect(200);
+      await admin(`update countries set locked_at = now() where id = $1`, [wb]);
+      try {
+        nowMs += 61_000;
+        await get('/x/rates-only', u).expect(403);
+      } finally {
+        await admin(`update countries set locked_at = null where id = $1`, [wb]);
+      }
+    });
+
     it('global scope needs the permission in at least one country', async () => {
       const cw = await login(await newUser([[gz, 'case_worker']]));
       await get('/x/users-only', cw).expect(403);

@@ -55,7 +55,11 @@ export class SessionService {
       sql<{ id: string }>`select id from countries where locked_at is not null`.execute(this.db),
     ]);
     const all = [...new Set(roles.rows.map((r) => r.country_id))];
-    if (roles.rows.some((r) => r.role === 'system_admin')) return { ok: true, countryIds: all };
+    // System admins are global and exempt from lockdown: every country, locked ones included.
+    if (roles.rows.some((r) => r.role === 'system_admin')) {
+      const every = await sql<{ id: string }>`select id from countries`.execute(this.db);
+      return { ok: true, countryIds: every.rows.map((r) => r.id) };
+    }
     const lockedIds = new Set(locked.rows.map((r) => r.id));
     const open = all.filter((c) => !lockedIds.has(c));
     return { ok: all.length === 0 || open.length > 0, countryIds: open };
@@ -88,7 +92,7 @@ export class SessionService {
     const verified = claims.email_verified === true || claims.email_verified === 'true';
     if (typeof claims.email !== 'string' || !claims.email || !verified) return null;
     const invited = await sql<{ id: string; cognito_sub: string | null; deactivated_at: Date | null }>`
-      select id, cognito_sub, deactivated_at from users where email = ${claims.email}`.execute(this.db);
+      select id, cognito_sub, deactivated_at from users where email = ${claims.email}::citext`.execute(this.db);
     const u = invited.rows[0];
     if (!u || u.cognito_sub !== null || u.deactivated_at) return null;
     try {
@@ -126,6 +130,9 @@ export class SessionService {
       }
       cached = { at: now.getTime(), countryIds: v.countryIds };
       this.checked.set(row.id, cached);
+      if (this.checked.size > 500) {
+        for (const [k, v] of this.checked) if (now.getTime() - v.at > IDLE_TIMEOUT_MS) this.checked.delete(k);
+      }
     }
     const touched = await sql`update sessions set last_seen_at = ${now}
                               where id = ${row.id} and ended_at is null`.execute(this.db);

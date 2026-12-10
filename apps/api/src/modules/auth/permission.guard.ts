@@ -40,7 +40,10 @@ export class PermissionGuard implements CanActivate {
     const perms = await this.moduleRef.resolve(PermissionsService, contextId, { strict: false });
 
     if (meta.scope === 'global') {
-      if ((await perms.countriesWith(ctx.userId, meta.permission)).length > 0) return true;
+      // Locked countries are absent from ctx.countryIds (admins keep all), so a permission held
+      // only through a locked country does not count.
+      const open = new Set(ctx.countryIds);
+      if ((await perms.countriesWith(ctx.userId, meta.permission)).some((c) => open.has(c))) return true;
       throw new ForbiddenException();
     }
 
