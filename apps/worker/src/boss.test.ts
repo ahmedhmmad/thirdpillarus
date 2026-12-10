@@ -56,6 +56,24 @@ describe('jobs.failed-watch', () => {
     await expect(sql`update app.job_watch_heartbeat set last_run = now()`.execute(api)).rejects.toThrow(/permission denied/i);
   });
 
+  it('app_api can only INSERT into pgboss.job_common (plus SELECT id) and nothing else in the pgboss schema', async () => {
+    const grants = await admin<{ table_name: string; privilege_type: string }>(
+      `select table_name, privilege_type from information_schema.role_table_grants
+       where grantee = 'app_api' and table_schema = 'pgboss' order by 1, 2`);
+    expect(grants).toEqual([
+      { table_name: 'job_common', privilege_type: 'INSERT' },
+      { table_name: 'queue', privilege_type: 'SELECT' },
+    ]); // job_common.id SELECT is column-level, so it is not listed here
+    const api = tdb.asRole('app_api');
+    await expect(sql`insert into pgboss.queue (name, policy) values ('evil', 'standard')`.execute(api)).rejects.toThrow(/permission denied/i);
+    await expect(sql`insert into pgboss.schedule (name, cron) values ('evil', '* * * * *')`.execute(api)).rejects.toThrow(/permission denied/i);
+    await expect(sql`update pgboss.queue set retry_limit = 99`.execute(api)).rejects.toThrow(/permission denied/i);
+    await expect(sql`select * from pgboss.schedule`.execute(api)).rejects.toThrow(/permission denied/i);
+    await expect(sql`select data from pgboss.job_common`.execute(api)).rejects.toThrow(/permission denied/i);
+    await expect(sql`update pgboss.job set state = 'completed'`.execute(api)).rejects.toThrow(/permission denied/i);
+    await expect(sql`delete from pgboss.job`.execute(api)).rejects.toThrow(/permission denied/i);
+  });
+
   it('every queue is watched, including a failed jobs.failed-watch job', async () => {
     // Simulate a failed watch job directly in pg-boss's table.
     const id = (await admin<{ id: string }>(

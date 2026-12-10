@@ -24,6 +24,13 @@ export function previousUtcDay(now: Date): string {
 /**
  * Starts pg-boss (creating or migrating its schema, so the connection needs schema rights),
  * creates the queues with 14-day retention, and lets app_api enqueue inside its own transactions.
+ *
+ * Why the grant lives here and not in a db/migrations file: the pgboss schema is created and
+ * versioned by pg-boss itself on boss.start(), after migrations have run, so it does not exist
+ * at migration time. The grant is idempotent and deliberately minimal: what pg-boss's send()
+ * needs to insert a job on the caller's connection (INSERT on job_common, the table every non-partitioned queue's jobs live in, SELECT on its id
+ * for RETURNING, and read-only SELECT on the queue table, which its insert statement joins for
+ * the queue's retry/expiry defaults) and nothing on any other pgboss table. Verified by tests.
  */
 export async function startBoss(boss: PgBoss, connectionString: string): Promise<void> {
   boss.on('error', (e: Error) => console.error(`pg-boss error: ${e.message}`));
@@ -40,8 +47,10 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
       do $$ begin
         if exists (select 1 from pg_roles where rolname = 'app_api') then
           grant usage on schema pgboss to app_api;
-          grant select, insert on all tables in schema pgboss to app_api;
-          alter default privileges in schema pgboss grant select, insert on tables to app_api;
+          revoke all on all tables in schema pgboss from app_api;
+          grant insert on pgboss.job_common to app_api;
+          grant select (id) on pgboss.job_common to app_api;
+          grant select on pgboss.queue to app_api;
         end if;
       end $$`);
   } finally {
