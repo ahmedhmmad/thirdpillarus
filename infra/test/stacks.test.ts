@@ -245,3 +245,46 @@ describe('monitoring', () => {
     t.monitoring.hasResourceProperties('AWS::CloudTrail::Trail', { IsLogging: true, IncludeGlobalServiceEvents: true, EnableLogFileValidation: true });
   });
 });
+
+describe('deploy role', () => {
+  const stmts = () => {
+    const pol = Object.values(t.deploy.findResources('AWS::IAM::Policy'))[0] as any;
+    return pol.Properties.PolicyDocument.Statement as any[];
+  };
+  it('trusts only the GitHub environment for this env', () => {
+    t.deploy.hasResourceProperties('AWS::IAM::Role', {
+      RoleName: 'bms-prod-github-deploy',
+      AssumeRolePolicyDocument: {
+        Statement: [Match.objectLike({
+          Action: 'sts:AssumeRoleWithWebIdentity',
+          Condition: { StringEquals: Match.objectLike({
+            'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+            'token.actions.githubusercontent.com:sub': 'repo:OWNER/REPO:environment:prod',
+          }) },
+        })],
+      },
+    });
+  });
+  it('scopes SendCommand to the instance and AWS-RunShellScript', () => {
+    const s = stmts().find((x) => x.Action === 'ssm:SendCommand');
+    expect(s.Resource).toHaveLength(2);
+    expect(JSON.stringify(s.Resource)).toContain(':instance/');
+    expect(JSON.stringify(s.Resource)).toContain('document/AWS-RunShellScript');
+  });
+  it('has no wildcard resources except ECR auth token and GetCommandInvocation', () => {
+    for (const x of stmts()) {
+      const wild = [x.Resource].flat().includes('*');
+      if (wild) expect([x.Action].flat().every((a: string) => ['ecr:GetAuthorizationToken', 'ssm:GetCommandInvocation'].includes(a))).toBe(true);
+    }
+  });
+  it('scopes invalidation to the distribution and ECR push to the two repos', () => {
+    const inv = stmts().find((x) => x.Action === 'cloudfront:CreateInvalidation');
+    expect(JSON.stringify(inv.Resource)).toContain('distribution/');
+    const ecr = stmts().find((x) => [x.Action].flat().includes('ecr:PutImage'));
+    expect(ecr.Resource).toHaveLength(2);
+  });
+  it('outputs what the pipeline needs', () => {
+    const keys = Object.keys(t.deploy.toJSON().Outputs);
+    for (const k of ['ApiRepoUri', 'WorkerRepoUri', 'InstanceId', 'WebBucket', 'DistributionId', 'DeployRoleArn']) expect(keys).toContain(k);
+  });
+});

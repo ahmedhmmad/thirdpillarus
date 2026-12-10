@@ -3,6 +3,7 @@ import { BackupDrStack, BackupStack } from './backup-stack';
 import { ComputeStack } from './compute-stack';
 import { DataStack } from './data-stack';
 import { DR_REGION, PRIMARY_REGION, type BmsConfig } from './config';
+import { DeployStack } from './deploy-stack';
 import { EdgeStack } from './edge-stack';
 import { IdentityStack } from './identity-stack';
 import { MonitoringStack } from './monitoring-stack';
@@ -17,6 +18,7 @@ export interface BmsStacks {
   backup: BackupStack;
   backupDr: BackupDrStack;
   monitoring: MonitoringStack;
+  deploy: DeployStack;
 }
 
 export function buildApp(config: BmsConfig, app: App = new App()): BmsStacks {
@@ -36,5 +38,6 @@ export function buildApp(config: BmsConfig, app: App = new App()): BmsStacks {
   const backup = new BackupStack(app, n('backup'), { env, config, data });
   backup.addDependency(backupDr);
   const monitoring = new MonitoringStack(app, n('monitoring'), { env, config, compute });
-  return { network, data, compute, edge, identity, backup, backupDr, monitoring };
+  const deploy = new DeployStack(app, n('deploy'), { env, config, compute, edge });
+  return { network, data, compute, edge, identity, backup, backupDr, monitoring, deploy };
 }

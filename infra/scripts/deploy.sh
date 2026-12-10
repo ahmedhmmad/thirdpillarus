@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Runs ON THE HOST (via SSM Run Command, see ssm-run.sh), from /opt/bms. Subcommands: migrate | release | rollback.
-# Required env: REGISTRY (ECR repo prefix, e.g. <acct>.dkr.ecr.us-east-1.amazonaws.com/bms/prod), ENV_NAME (prod|staging).
-# migrate/release also need TAG (the image tag to deploy).
+# Runs ON THE HOST (via SSM Run Command, see ssm-run.sh), from /opt/bms. Subcommands: migrate | release.
+# Required env: REGISTRY (ECR repo prefix, e.g. <acct>.dkr.ecr.us-east-1.amazonaws.com/bms/prod), ENV_NAME (prod|staging), TAG.
+# ONE rollback path: `release` remembers the tag that was running before it started and, if the new tag is not
+# healthy, brings that tag back up and exits non-zero. `migrate` never touches running containers.
 set -euo pipefail
-cd /opt/bms
+BMS_DIR="${BMS_DIR:-/opt/bms}"
+cd "$BMS_DIR"
 export AWS_REGION="${AWS_REGION:-us-east-1}"
-: "${REGISTRY:?}" "${ENV_NAME:?}"
+: "${REGISTRY:?}" "${ENV_NAME:?}" "${TAG:?}"
+[[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid TAG" >&2; exit 2; }
 export REGISTRY LOG_GROUP="/bms/${ENV_NAME}/containers"
-cmd="${1:?usage: deploy.sh migrate|release|rollback}"
+cmd="${1:?usage: deploy.sh migrate|release}"
+HEALTH_TRIES="${HEALTH_TRIES:-24}"
 
 ecr_login() {
   aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "${REGISTRY%%/*}"
@@ -18,7 +22,8 @@ health() { # instance-local /health (not routed by CloudFront/Caddy): probe from
 }
 
 wait_healthy() {
-  for _ in $(seq 1 24); do
+  local i
+  for ((i = 0; i < HEALTH_TRIES; i++)); do
     if health >/dev/null 2>&1; then return 0; fi
     sleep 5
   done
@@ -26,48 +31,40 @@ wait_healthy() {
 }
 
 up() { # $1 = tag
-  export TAG="$1"
-  docker compose pull
-  docker compose up -d --remove-orphans
+  TAG="$1" docker compose pull
+  TAG="$1" docker compose up -d --remove-orphans
 }
 
 case "$cmd" in
   migrate)
-    : "${TAG:?}"
     ecr_login
     docker pull "$REGISTRY/api:$TAG"
     pw="$(aws ssm get-parameter --region "$AWS_REGION" --with-decryption --name /bms/db/migrator-password --query Parameter.Value --output text)"
     host="$(aws ssm get-parameter --region "$AWS_REGION" --name /bms/db/host --query Parameter.Value --output text)"
     enc="$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$pw")"
-    # Runs as bms_migrator. The old release keeps serving during this, so every migration must be backward-compatible.
-    docker run --rm -e DATABASE_URL="postgres://bms_migrator:${enc}@${host}:5432/bms?sslmode=require" \
-      --entrypoint node_modules/.bin/tsx "$REGISTRY/api:$TAG" db/run-migrate.ts
+    # The URL goes in a 0600 env file, never on a command line. Runs as bms_migrator. The old release keeps serving
+    # during this, so every migration must be backward-compatible.
+    envfile="$(umask 077 && mktemp)"
+    trap 'rm -f "$envfile"' EXIT
+    echo "DATABASE_URL=postgres://bms_migrator:${enc}@${host}:5432/bms?sslmode=require" > "$envfile"
+    docker run --rm --env-file "$envfile" --entrypoint /srv/apps/api/node_modules/.bin/tsx "$REGISTRY/api:$TAG" /srv/db/run-migrate.ts
     ;;
   release)
-    : "${TAG:?}"
     ecr_login
     ./scripts/render-env.sh
     prev="$(cat current-tag 2>/dev/null || true)"
     if up "$TAG" && wait_healthy; then
-      [ -n "$prev" ] && [ "$prev" != "$TAG" ] && echo "$prev" > previous-tag
       echo "$TAG" > current-tag
       echo "released $TAG (previous: ${prev:-none})"
     else
-      echo "release of $TAG failed health check; rolling back to ${prev:-<none>}" >&2
-      if [ -n "$prev" ]; then up "$prev" && wait_healthy || echo "ROLLBACK ALSO UNHEALTHY" >&2; fi
+      echo "release of $TAG failed; restoring ${prev:-<none>}" >&2
+      if [ -n "$prev" ] && [ "$prev" != "$TAG" ]; then
+        if up "$prev" && wait_healthy; then echo "restored $prev" >&2; else echo "RESTORE OF $prev ALSO UNHEALTHY" >&2; fi
+      else
+        echo "no previous tag to restore (first deploy?)" >&2
+      fi
       exit 1
     fi
-    ;;
-  rollback)
-    prev="$(cat previous-tag 2>/dev/null || true)"
-    cur="$(cat current-tag 2>/dev/null || true)"
-    if [ -z "$prev" ]; then echo "no previous tag recorded (first deploy?); nothing to roll back to" >&2; exit 1; fi
-    ecr_login
-    ./scripts/render-env.sh
-    up "$prev"
-    wait_healthy
-    echo "$prev" > current-tag
-    echo "rolled back ${cur:-?} -> $prev"
     ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

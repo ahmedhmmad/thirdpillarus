@@ -7,5 +7,12 @@ if (!url) {
   console.error('DATABASE_URL is required');
   process.exit(1);
 }
-await migrate(url);
-console.log('migrations up to date');
+try {
+  await migrate(url);
+  console.log('migrations up to date');
+} catch (err) {
+  // Never echo the connection string (it contains the password).
+  const msg = String((err as Error).message ?? err).split(url).join('<redacted>');
+  console.error(`migration failed: ${msg}`);
+  process.exit(1);
+}

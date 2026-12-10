@@ -12,11 +12,12 @@ Needs: an operator role with RDS, EC2/SSM, Route 53 and SSM-parameter access in 
 ```sh
 aws rds restore-db-instance-to-point-in-time \
   --source-db-instance-identifier "$SRC" --target-db-instance-identifier bms-staging-restore \
-  --use-latest-restorable-time        # or: --restore-time 2026-01-01T10:00:00Z
+  --use-latest-restorable-time \
   --db-subnet-group-name <same subnet group as source> --vpc-security-group-ids <same db SG> \
   --no-publicly-accessible --deletion-protection
 aws rds wait db-instance-available --db-instance-identifier bms-staging-restore
 ```
+To restore to a specific moment, replace `--use-latest-restorable-time` with `--restore-time 2026-01-01T10:00:00Z` (UTC).
 The restored instance keeps the source's master credentials and KMS key. Typical time: 15 to 30 minutes. If restoring from an AWS Backup recovery point instead (cross-region/DR vault), use `aws backup start-restore-job` and record that in the notes.
 Do NOT delete or modify the source instance.
 

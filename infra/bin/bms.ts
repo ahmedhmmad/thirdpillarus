@@ -22,6 +22,8 @@ buildApp(
     microsoftClientId: ctx('microsoftClientId'),
     microsoftTenantId: ctx('microsoftTenantId'),
     crossAccountCopyVaultArn: ctx('crossAccountCopyVaultArn'),
+    githubRepo: ctx('githubRepo'),
+    githubOidcProviderArn: ctx('githubOidcProviderArn'),
     enableGuardDuty: ctx('enableGuardDuty') === 'true',
     enableMalwareProtection: ctx('enableMalwareProtection') === 'true',
   },

@@ -29,16 +29,21 @@ describe('deploy.yml', () => {
   it('builds linux/arm64 images', () => {
     expect(text).toContain('--platform linux/arm64');
   });
-  it('runs migrations before the release, and rolls back on failure', () => {
+  it('runs migrations before the release; rollback is only in deploy.sh (single path)', () => {
     const names = steps.map((x) => x.name ?? '');
     const mig = names.findIndex((n) => /migrations/i.test(n));
     const rel = names.findIndex((n) => /^Release/i.test(n));
-    const rb = steps.find((x) => /roll back/i.test(x.name ?? ''));
     expect(mig).toBeGreaterThanOrEqual(0);
     expect(rel).toBeGreaterThan(mig);
-    expect(rb).toBeDefined();
-    expect(rb.if).toContain('failure()');
-    expect(rb.run).toContain('rollback');
+    expect(steps.find((x) => /roll back/i.test(x.name ?? ''))).toBeUndefined();
+    expect(text).not.toMatch(/ssm-run\.sh[^\n]* rollback/);
+    expect(readFileSync(join(__dirname, '..', 'scripts', 'deploy.sh'), 'utf8')).toMatch(/restoring/);
+  });
+  it('does not interpolate github context inside run scripts (inputs go through env)', () => {
+    for (const s of steps) if (s.run) expect(s.run).not.toMatch(/\$\{\{/);
+  });
+  it('restricts prod dispatch to main', () => {
+    expect(text).toContain('prod can only be dispatched from main');
   });
   it('invalidates only /index.html after a release build with check:dist', () => {
     expect(text).toContain('--paths /index.html');

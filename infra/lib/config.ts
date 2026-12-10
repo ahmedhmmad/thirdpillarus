@@ -18,6 +18,10 @@ export interface BmsConfig {
   microsoftTenantId?: string;
   /** Optional cross-account copy target (vault ARN in another account). */
   crossAccountCopyVaultArn?: string;
+  /** GitHub `owner/repo` allowed to assume the deploy role (via environment `<env>`). */
+  githubRepo?: string;
+  /** Existing GitHub OIDC provider ARN (one per account); created when omitted. */
+  githubOidcProviderArn?: string;
   enableGuardDuty?: boolean;
   /** Enable once the files bucket receives uploads (Phase 2). */
   enableMalwareProtection?: boolean;

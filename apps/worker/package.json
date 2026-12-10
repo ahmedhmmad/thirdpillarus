@@ -10,7 +10,8 @@
     "kysely": "^0.29.9",
     "mjml": "^5.4.1",
     "pg": "^8.23.1",
-    "pg-boss": "^12.41.0"
+    "pg-boss": "^12.41.0",
+    "tsx": "4.19.0"
   },
   "devDependencies": {
     "@bms/test-db": "workspace:*",

@@ -1,0 +1,79 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const script = join(__dirname, '..', 'scripts', 'deploy.sh');
+const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
+const posix = (p: string) => p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1');
+
+function sandbox(opts: { healthyTag: string; currentTag?: string; migrateFails?: boolean }) {
+  const dir = mkdtempSync(join(tmpdir(), 'bms-deploy-'));
+  const bms = join(dir, 'bms');
+  const bin = join(dir, 'bin');
+  mkdirSync(join(bms, 'scripts'), { recursive: true });
+  mkdirSync(bin);
+  const log = join(dir, 'calls.log');
+  writeFileSync(log, '');
+  const stub = (name: string, body: string) => {
+    writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  };
+  writeFileSync(join(bms, 'scripts', 'render-env.sh'), '#!/usr/bin/env bash\nexit 0\n');
+  chmodSync(join(bms, 'scripts', 'render-env.sh'), 0o755);
+  if (opts.currentTag) writeFileSync(join(bms, 'current-tag'), opts.currentTag + '\n');
+  stub('sleep', 'exit 0');
+  stub('aws', 'echo "aws $*" >> "$CALLS"; echo stub-value');
+  stub('python3', 'echo encoded');
+  stub('docker', `
+echo "docker TAG=\${TAG:-} $*" >> "$CALLS"
+if [ "$1" = login ]; then cat >/dev/null; fi
+if [ "$1" = compose ] && [ "$2" = exec ]; then [ "\${TAG:-}" = "$HEALTHY_TAG" ]; exit $?; fi
+if [ "$1" = run ]; then [ "$MIGRATE_FAILS" = 1 ] && exit 1; fi
+exit 0`);
+  const run = (sub: string, tag: string) =>
+    spawnSync('bash', [posix(script), sub], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${posix(bin)}:${process.env.PATH}`,
+        BMS_DIR: posix(bms),
+        CALLS: posix(log),
+        REGISTRY: '123456789012.dkr.ecr.us-east-1.amazonaws.com/bms/prod',
+        ENV_NAME: 'prod',
+        TAG: tag,
+        HEALTHY_TAG: opts.healthyTag,
+        MIGRATE_FAILS: opts.migrateFails ? '1' : '0',
+        HEALTH_TRIES: '2',
+      },
+    });
+  return { run, log: () => readFileSync(log, 'utf8'), current: () => (existsSync(join(bms, 'current-tag')) ? readFileSync(join(bms, 'current-tag'), 'utf8').trim() : null) };
+}
+
+describe.skipIf(!hasBash)('deploy.sh', () => {
+  it('failed health check: previous tag restored once, current-tag unchanged, exit non-zero', () => {
+    const s = sandbox({ healthyTag: 'v1', currentTag: 'v1' });
+    const r = s.run('release', 'v2');
+    expect(r.status).not.toBe(0);
+    const ups = s.log().split('\n').filter((l) => l.includes('compose up'));
+    expect(ups.map((l) => /TAG=(\S+)/.exec(l)![1])).toEqual(['v2', 'v1']);
+    expect(s.current()).toBe('v1');
+  });
+  it('healthy release records the new tag', () => {
+    const s = sandbox({ healthyTag: 'v2', currentTag: 'v1' });
+    expect(s.run('release', 'v2').status).toBe(0);
+    expect(s.current()).toBe('v2');
+  });
+  it('migrate failure does not touch containers or current-tag', () => {
+    const s = sandbox({ healthyTag: 'v1', currentTag: 'v1', migrateFails: true });
+    const r = s.run('migrate', 'v2');
+    expect(r.status).not.toBe(0);
+    expect(s.log()).not.toMatch(/compose (up|pull|down|stop)/);
+    expect(s.current()).toBe('v1');
+  });
+  it('rejects a malformed tag', () => {
+    const s = sandbox({ healthyTag: 'v1' });
+    expect(s.run('release', 'v2; rm -rf /').status).toBe(2);
+  });
+});
