@@ -284,6 +284,15 @@ describe('deploy role', () => {
     const ecr = stmts().find((x) => [x.Action].flat().includes('ecr:PutImage'));
     expect(ecr.Resource).toHaveLength(2);
   });
+  it('can use the data key only through S3 and only for the web bucket (uploads to the KMS-encrypted bucket)', () => {
+    const k = stmts().find((x) => [x.Action].flat().includes('kms:GenerateDataKey*'));
+    expect(k).toBeDefined();
+    expect([k.Action].flat().sort()).toEqual(['kms:Decrypt', 'kms:GenerateDataKey*']);
+    expect(k.Condition.StringEquals['kms:ViaService']).toMatch(/^s3\./);
+    const ctx = JSON.stringify(k.Condition.StringLike['kms:EncryptionContext:aws:s3:arn']);
+    expect(ctx).toContain('WebBucket');
+    expect(ctx).not.toMatch(/FilesBucket|AuditBucket/);
+  });
   it('outputs what the pipeline needs', () => {
     const keys = Object.keys(t.deploy.toJSON().Outputs);
     for (const k of ['ApiRepoUri', 'WorkerRepoUri', 'InstanceId', 'WebBucket', 'DistributionId', 'DeployRoleArn']) expect(keys).toContain(k);

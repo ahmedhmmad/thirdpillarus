@@ -65,6 +65,16 @@ export class DeployStack extends Stack {
     p(new iam.PolicyStatement({ actions: ['ssm:GetCommandInvocation'], resources: ['*'] }));
     p(new iam.PolicyStatement({ actions: ['s3:PutObject'], resources: [edge.webBucket.arnForObjects('*')] }));
     p(new iam.PolicyStatement({ actions: ['s3:ListBucket'], resources: [edge.webBucket.bucketArn] }));
+    // The web bucket is encrypted with the data key: uploads need it, but only through S3 and only for this bucket
+    // (bucket keys: the context is the bucket ARN). Decrypt covers multipart uploads.
+    p(new iam.PolicyStatement({
+      actions: ['kms:Decrypt', 'kms:GenerateDataKey*'],
+      resources: [edge.webBucket.encryptionKey!.keyArn],
+      conditions: {
+        StringEquals: { 'kms:ViaService': `s3.${this.region}.amazonaws.com` },
+        StringLike: { 'kms:EncryptionContext:aws:s3:arn': [edge.webBucket.bucketArn, `${edge.webBucket.bucketArn}/*`] },
+      },
+    }));
     p(new iam.PolicyStatement({
       actions: ['cloudfront:CreateInvalidation'],
       resources: [`arn:${this.partition}:cloudfront::${this.account}:distribution/${edge.distribution.distributionId}`],
