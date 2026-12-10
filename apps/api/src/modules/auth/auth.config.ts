@@ -19,6 +19,8 @@ export const AUTH_OPTIONS = Symbol('BMS_AUTH_OPTIONS');
 export const SESSION_COOKIE = 'bms_session';
 export const CSRF_COOKIE = 'bms_csrf';
 export const IDLE_TIMEOUT_MS = 30 * 60_000;
+/** Absolute session lifetime from creation, regardless of activity. */
+export const ABSOLUTE_LIFETIME_MS = 12 * 60 * 60_000;
 export const RECHECK_MS = 60_000;
 
 export function authOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): AuthOptions {

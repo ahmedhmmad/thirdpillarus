@@ -4,7 +4,7 @@ import { sql, type Kysely } from 'kysely';
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { withTxOn } from '../../platform/tx';
-import { AUTH_OPTIONS, CLOCK, IDLE_TIMEOUT_MS, RECHECK_MS, type AuthOptions, type Clock } from './auth.config';
+import { ABSOLUTE_LIFETIME_MS, AUTH_OPTIONS, CLOCK, IDLE_TIMEOUT_MS, RECHECK_MS, type AuthOptions, type Clock } from './auth.config';
 
 export type ExchangeResult =
   | { kind: 'ok'; userId: string }
@@ -107,17 +107,17 @@ export class SessionService {
     }
   }
 
-  /** Validate a session token: idle timeout (sliding), periodic deactivation/lock re-check. */
+  /** Validate a session token: idle timeout (sliding), absolute 12 h lifetime from creation, periodic deactivation/lock re-check. */
   async authenticate(token: string): Promise<AuthedSession | null> {
     const hash = sha256Hex(token);
-    const found = await sql<{ id: string; user_id: string; last_seen_at: Date; deactivated_at: Date | null }>`
-      select s.id, s.user_id, s.last_seen_at, u.deactivated_at
+    const found = await sql<{ id: string; user_id: string; created_at: Date; last_seen_at: Date; deactivated_at: Date | null }>`
+      select s.id, s.user_id, s.created_at, s.last_seen_at, u.deactivated_at
       from sessions s join users u on u.id = s.user_id
       where s.token_hash = ${hash} and s.ended_at is null`.execute(this.db);
     const row = found.rows[0];
     if (!row) return null;
     const now = this.clock.now();
-    if (now.getTime() - row.last_seen_at.getTime() > IDLE_TIMEOUT_MS) {
+    if (now.getTime() - row.created_at.getTime() > ABSOLUTE_LIFETIME_MS || now.getTime() - row.last_seen_at.getTime() > IDLE_TIMEOUT_MS) {
       await this.endById(row.id, now);
       return null;
     }

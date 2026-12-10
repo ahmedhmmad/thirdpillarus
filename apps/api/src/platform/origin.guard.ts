@@ -21,7 +21,7 @@ export class SsmSecretSource implements SecretSource {
 
 export const ORIGIN_SECRET_PARAM = '/bms/origin-secret';
 const TTL_MS = 5 * 60_000;
-const LOOPBACK = new Set(['127.0.0.1', '::ffff:127.0.0.1']);
+const LOOPBACK = new Set(['127.0.0.1', '::ffff:127.0.0.1', '::1']);
 
 function safeEq(a: string, b: string): boolean {
   const x = Buffer.from(a);

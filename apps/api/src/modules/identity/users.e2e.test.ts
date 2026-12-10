@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LOCKED } from '@bms/shared';
 import { startHarness } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
 
@@ -100,6 +101,16 @@ describe('users, roles and overrides', () => {
     await h.post(`/api/users/${target.id}/overrides`, a, { ...body, effect: 'revoke', reason: 'withdrawn' }).expect(201);
     const o = await h.admin<{ effect: string }>(`select effect from user_permission_overrides where user_id=$1`, [target.id]);
     expect(o.map((r) => r.effect)).toEqual(['revoke']);
+  });
+
+  it('every LOCKED permission refuses a grant override for a role outside its allowed roles', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const target = await h.newUser([[gz, 'view_only']]);
+    for (const permission of Object.keys(LOCKED)) {
+      await h.post(`/api/users/${target.id}/overrides`, a, { countryId: gz, permission, effect: 'grant', reason: `try ${permission}` }).expect(409);
+    }
+    const o = await h.admin(`select 1 from user_permission_overrides where user_id=$1`, [target.id]);
+    expect(o).toHaveLength(0);
   });
 
   it('deactivate ends sessions and blocks the user', async () => {

@@ -152,6 +152,7 @@ describe('API platform', () => {
         ({ switchToHttp: () => ({ getRequest: () => ({ path, url: path, headers, socket: { remoteAddress: remote } }) }) }) as never;
       await expect(guard.canActivate(ctx('127.0.0.1', '/health'))).resolves.toBe(true);
       await expect(guard.canActivate(ctx('::ffff:127.0.0.1', '/health'))).resolves.toBe(true);
+      await expect(guard.canActivate(ctx('::1', '/health'))).resolves.toBe(true);
       await expect(guard.canActivate(ctx('10.0.0.5', '/health', { 'x-forwarded-for': '127.0.0.1' }))).rejects.toThrow();
       await expect(guard.canActivate(ctx('127.0.0.1', '/t/scope'))).rejects.toThrow(); // exemption is /health only
       const viaSecret = await authed(http().get('/health')).expect(200);

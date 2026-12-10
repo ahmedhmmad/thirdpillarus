@@ -270,6 +270,17 @@ describe('auth and sessions', () => {
       await get('/x/whoami', idle).expect(401); // stays ended
     });
 
+    it('absolute lifetime: an always-active session still ends 12 h after creation', async () => {
+      const c = await login(await newUser([[gz, 'case_worker']]));
+      for (let i = 0; i < 24; i++) { // 24 x 29 min = 11 h 36 min, never idle
+        nowMs += 29 * MIN;
+        await get('/x/whoami', c).expect(200);
+      }
+      nowMs += 29 * MIN; // 12 h 5 min since creation, last seen only 29 min ago
+      await get('/x/whoami', c).expect(401);
+      await get('/x/whoami', c).expect(401); // stays ended
+    });
+
     it('deactivated user session ends within 60 s', async () => {
       const u = await newUser([[gz, 'case_worker']]);
       const c = await login(u);
