@@ -27,6 +27,82 @@
           "health"
         ]
       }
+    },
+    "/rates": {
+      "post": {
+        "operationId": "RatesController_enter",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnterRateDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/rates/confirm-day": {
+      "post": {
+        "operationId": "RatesController_confirmDay",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmDayDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/rates/for": {
+      "get": {
+        "operationId": "RatesController_rateFor",
+        "parameters": [
+          {
+            "name": "countryId",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-10"
+            }
+          },
+          {
+            "name": "currency",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "XAU"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "info": {
@@ -45,6 +121,110 @@
         "name": "x-origin-secret"
       }
     },
-    "schemas": {}
+    "schemas": {
+      "MetalQuoteDoc": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "type": "string",
+            "description": "Decimal text; Arabic-Indic digits accepted"
+          },
+          "priceCurrency": {
+            "type": "string",
+            "example": "EGP"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "gram",
+              "troy_ounce"
+            ]
+          },
+          "karat": {
+            "type": "number",
+            "enum": [
+              24,
+              21,
+              18
+            ]
+          },
+          "fxUsdPerUnit": {
+            "type": "string",
+            "description": "USD per unit of priceCurrency; defaults to the latest confirmed rate"
+          }
+        },
+        "required": [
+          "price",
+          "priceCurrency",
+          "unit",
+          "karat"
+        ]
+      },
+      "EnterRateDoc": {
+        "type": "object",
+        "properties": {
+          "rateDate": {
+            "type": "string",
+            "example": "2026-12-10"
+          },
+          "currency": {
+            "type": "string",
+            "example": "XAU"
+          },
+          "countryId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "usdPerUnit": {
+            "type": "string",
+            "description": "USD per unit (decimal text)"
+          },
+          "metal": {
+            "$ref": "#/components/schemas/MetalQuoteDoc"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "feed"
+            ],
+            "default": "manual"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rateDate",
+          "currency",
+          "source"
+        ]
+      },
+      "ConfirmDayDoc": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "example": "2026-12-10"
+          },
+          "countryId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reasons": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Acknowledgements: \"ratio\" or a currency code"
+          }
+        },
+        "required": [
+          "date"
+        ]
+      }
+    }
   }
 }
