@@ -5,7 +5,7 @@ import { sql } from 'kysely';
 import { startTestDb, type TestDb } from '@bms/test-db';
 import { bindDb, type RequestCtx } from '../../platform/tx';
 import { createDb } from '../../platform/db';
-import { RatesService, type RateAlerts } from './rates.service';
+import { RateCheckError, RatesService, type RateAlerts } from './rates.service';
 
 class FakeAlerts implements RateAlerts {
   calls: { currency: string; date: string; rateDate: string }[] = [];
@@ -81,6 +81,60 @@ describe('RatesService', () => {
     await svc.confirmDay(ctxFor(eg), d, null, { XAG: 'market move' });
   });
 
+  it('ratio band: 105 passes without a reason, 112 needs one', async () => {
+    const ack = { XAU: 'move', XAG: 'move' }; // day-over-day acknowledgements only
+    let d = nextDay();
+    await gold(d, '105');
+    await silver(d, '1'); // ratio 105
+    await svc.confirmDay(ctxFor(eg), d, null, ack);
+    d = nextDay();
+    await gold(d, '112');
+    await silver(d, '1'); // ratio 112
+    await expect(svc.confirmDay(ctxFor(eg), d, null, ack)).rejects.toThrow(/ratio/i);
+    await svc.confirmDay(ctxFor(eg), d, null, { ...ack, ratio: 'unusual market' });
+  });
+
+  it('an FX-only day (no metals) confirms', async () => {
+    const d = nextDay();
+    await svc.enter(ctxFor(eg), { rateDate: d, currency: 'ILS', usdPerUnit: '0.2700000000', source: 'manual' });
+    await svc.confirmDay(ctxFor(eg), d, null, { ILS: 'n/a' });
+    expect((await svc.rateFor(ctxFor(eg), 'ILS', d))?.usdPerUnit).toBe('0.2700000000');
+  });
+
+  it('rateFor takes the latest date across scopes; local wins only on the same date', async () => {
+    const d1 = nextDay();
+    const d2 = nextDay();
+    const mk = async (d: string, country: string | null, usd: string, ack: Record<string, string>) => {
+      await svc.enter(ctxFor(eg), { rateDate: d, currency: 'XAU', countryId: country, usdPerUnit: usd, source: 'manual' });
+      await svc.enter(ctxFor(eg), { rateDate: d, currency: 'XAG', countryId: country, usdPerUnit: '1', source: 'manual' });
+      await svc.confirmDay(ctxFor(eg), d, country, { ...ack, ratio: 'x' });
+    };
+    await mk(d1, eg, '60', { XAU: 'a', XAG: 'a' });
+    await mk(d2, null, '70', { XAU: 'a', XAG: 'a' });
+    expect((await svc.rateFor(ctxFor(eg), 'XAU', d2, eg))?.usdPerUnit).toBe('70.0000000000'); // newer global beats older local
+    await mk(d2, eg, '65', { XAU: 'a', XAG: 'a' });
+    expect((await svc.rateFor(ctxFor(eg), 'XAU', d2, eg))?.usdPerUnit).toBe('65.0000000000'); // same date: local wins
+    expect((await svc.rateFor(ctxFor(eg), 'XAU', d2))?.usdPerUnit).toBe('70.0000000000');
+  });
+
+  it('a failing stale alert does not fail rateFor', async () => {
+    const failing = new RatesService({ staleRate: () => Promise.reject(new Error('mail down')) });
+    const d = nextDay();
+    await svc.enter(ctxFor(eg), { rateDate: d, currency: 'USD', usdPerUnit: '1', source: 'manual' });
+    await svc.confirmDay(ctxFor(eg), d, null, {});
+    const r = await failing.rateFor(ctxFor(eg), 'USD', '2031-01-01');
+    expect(r?.stale).toBe(true);
+  });
+
+  it('invalid calendar dates and zero-rounding metal quotes are 422 validation errors', async () => {
+    await expect(svc.enter(ctxFor(eg), { rateDate: '2026-02-30', currency: 'EGP', usdPerUnit: '0.02', source: 'manual' })).rejects.toBeInstanceOf(RateCheckError);
+    await expect(svc.confirmDay(ctxFor(eg), '2026-13-01', null, {})).rejects.toBeInstanceOf(RateCheckError);
+    await expect(svc.rateFor(ctxFor(eg), 'USD', '2026-02-30')).rejects.toBeInstanceOf(RateCheckError);
+    await expect(
+      svc.enter(ctxFor(eg), { rateDate: nextDay(), currency: 'XAU', source: 'manual', metal: { price: '0.00000000001', priceCurrency: 'USD', unit: 'gram', karat: 24 } }),
+    ).rejects.toBeInstanceOf(RateCheckError);
+  });
+
   it('metal outside the plausible range is blocked, country settings override defaults', async () => {
     let d = nextDay();
     await gold(d, '600');
@@ -90,7 +144,7 @@ describe('RatesService', () => {
     d = nextDay();
     await svc.enter(ctxFor(eg), { rateDate: d, currency: 'XAU', countryId: eg, usdPerUnit: '600', source: 'manual' });
     await svc.enter(ctxFor(eg), { rateDate: d, currency: 'XAG', countryId: eg, usdPerUnit: '8', source: 'manual' });
-    await svc.confirmDay(ctxFor(eg), d, eg, {});
+    await svc.confirmDay(ctxFor(eg), d, eg, { XAU: 'a', XAG: 'a' });
   });
 
   it('>10% change without reason is refused; with reason passes', async () => {

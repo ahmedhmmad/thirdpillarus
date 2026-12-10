@@ -1,4 +1,4 @@
-import { Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { Inject, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { sql, type Kysely } from 'kysely';
 import { metalToUsdPerGram24k, normalizeDigits, type CurrencyCode } from '@bms/shared';
@@ -43,8 +43,8 @@ export class RateCheckError extends UnprocessableEntityException {
 const D = Decimal.clone({ precision: 30, rounding: Decimal.ROUND_HALF_EVEN });
 const STALE_DAYS = 3;
 const DEFAULT_RANGES = { XAU: { min: '20', max: '500' }, XAG: { min: '0.2', max: '10' } } as const;
-// Gold/silver ratio: outside 30..150 is blocked; 30..50 and 100..150 need an acknowledged reason.
-const RATIO = { blockLow: 30, warnLow: 50, warnHigh: 100, blockHigh: 150 };
+// Gold/silver ratio: outside 30..150 is blocked; 30..50 and 110..150 need an acknowledged reason.
+const RATIO = { blockLow: 30, warnLow: 50, warnHigh: 110, blockHigh: 150 };
 const CHANGE_LIMIT = new D('0.10');
 
 interface DbRate {
@@ -59,6 +59,12 @@ const toRow = (r: DbRate): RateRow => ({
 // "effective" = not superseded by a later correction.
 const NOT_SUPERSEDED = sql`not exists (select 1 from rates s where s.supersedes_id = rates.id)`;
 
+function checkDate(d: string): void {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  const ok = m && (() => { const t = new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!)); return t.getUTCFullYear() === +m[1]! && t.getUTCMonth() === +m[2]! - 1 && t.getUTCDate() === +m[3]!; })();
+  if (!ok) throw new RateCheckError('invalid_date', `Invalid calendar date: ${JSON.stringify(d)}`);
+}
+
 function positive(s: string, what: string): string {
   const t = normalizeDigits(s).trim();
   if (!/^\d+(\.\d+)?$/.test(t)) throw new RateCheckError('invalid_rate', `Invalid ${what}`);
@@ -70,10 +76,12 @@ function positive(s: string, what: string): string {
 
 @Injectable()
 export class RatesService {
+  private readonly log = new Logger('RatesService');
   constructor(@Inject(RATE_ALERTS) private readonly alerts: RateAlerts) {}
 
   async enter(ctx: RequestCtx, input: EnterInput): Promise<RateRow> {
     const countryId = input.countryId ?? null;
+    checkDate(input.rateDate);
     return withTx(ctx, async (tx) => {
       let usd: string;
       if (input.metal) {
@@ -84,10 +92,15 @@ export class RatesService {
           fx = (await this.latestConfirmed(tx, m.priceCurrency, input.rateDate, null))?.usd_per_unit;
           if (fx === undefined) throw new RateCheckError('missing_fx', `No confirmed ${m.priceCurrency} rate to convert from`);
         }
-        usd = metalToUsdPerGram24k({
-          price: normalizeDigits(m.price).trim(), currency: m.priceCurrency as CurrencyCode | 'USD', unit: m.unit, karat: m.karat,
-          ...(fx !== undefined ? { usdPerUnit: fx } : {}),
-        });
+        try {
+          usd = metalToUsdPerGram24k({
+            price: normalizeDigits(m.price).trim(), currency: m.priceCurrency as CurrencyCode | 'USD', unit: m.unit, karat: m.karat,
+            ...(fx !== undefined ? { usdPerUnit: fx } : {}),
+          });
+        } catch (e) {
+          throw new RateCheckError('invalid_rate', (e as Error).message);
+        }
+        if (new D(usd).isZero()) throw new RateCheckError('invalid_rate', 'Metal price rounds to zero');
       } else if (input.usdPerUnit !== undefined) {
         usd = positive(input.usdPerUnit, 'usdPerUnit');
       } else {
@@ -122,6 +135,7 @@ export class RatesService {
    * `reasons` acknowledges warnings: key 'ratio' for the gold/silver ratio, or a currency code for a >10% move.
    */
   async confirmDay(ctx: RequestCtx, date: string, countryId: string | null, reasons: Record<string, string>): Promise<void> {
+    checkDate(date);
     await withTx(ctx, async (tx) => {
       const eff = (
         await sql<DbRate>`
@@ -184,29 +198,34 @@ export class RatesService {
     });
   }
 
-  /** Latest confirmed rate on or before `date` (corrections win); local rate first, then global. */
+  /** Latest confirmed rate on or before `date` across local and global scope (corrections win; local wins only on the same date). */
   async rateFor(ctx: RequestCtx, currency: string, date: string, countryId?: string): Promise<{ id: string; usdPerUnit: string; stale: boolean } | null> {
+    checkDate(date);
     const found = await withTx(ctx, async (tx) => {
-      const row =
-        (countryId ? await this.latestConfirmed(tx, currency, date, countryId) : undefined) ??
-        (await this.latestConfirmed(tx, currency, date, null));
+      const row = await this.latestConfirmed(tx, currency, date, countryId ?? null, false, Boolean(countryId));
       if (!row) return null;
       const age = await sql<{ days: number }>`select (${date}::date - ${row.rate_date}::date)::int as days`.execute(tx);
       return { row, stale: age.rows[0]!.days > STALE_DAYS };
     });
     if (!found) return null;
-    if (found.stale) await this.alerts.staleRate({ currency, date, rateDate: found.row.rate_date });
+    if (found.stale) {
+      try {
+        await this.alerts.staleRate({ currency, date, rateDate: found.row.rate_date });
+      } catch (e) {
+        this.log.error(`stale-rate alert failed: ${(e as Error).message}`);
+      }
+    }
     return { id: found.row.id, usdPerUnit: found.row.usd_per_unit, stale: found.stale };
   }
 
-  private async latestConfirmed(tx: Kysely<DB>, currency: string, date: string, countryId: string | null, strictlyBefore = false): Promise<DbRate | undefined> {
+  private async latestConfirmed(tx: Kysely<DB>, currency: string, date: string, countryId: string | null, strictlyBefore = false, withGlobal = false): Promise<DbRate | undefined> {
     const cmp = strictlyBefore ? sql`<` : sql`<=`;
     const r = await sql<DbRate>`
       select ${COLS} from rates
-      where currency = ${currency} and country_id is not distinct from ${countryId}::uuid
+      where currency = ${currency} and ${withGlobal ? sql`(country_id is null or country_id = ${countryId}::uuid)` : sql`country_id is not distinct from ${countryId}::uuid`}
         and rate_date ${cmp} ${date}::date and status = 'confirmed'
         and not exists (select 1 from rates s where s.supersedes_id = rates.id and s.status = 'confirmed')
-      order by rate_date desc, created_at desc limit 1`.execute(tx);
+      order by rate_date desc, (country_id is not null) desc, created_at desc limit 1`.execute(tx);
     return r.rows[0];
   }
 }
