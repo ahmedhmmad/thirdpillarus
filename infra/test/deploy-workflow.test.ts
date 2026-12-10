@@ -28,6 +28,11 @@ describe('deploy.yml', () => {
     expect(s.run).toContain('image-scan-complete');
     expect(s.run).toContain('CRITICAL');
   });
+  it('pushes plain image manifests (no provenance/SBOM index), so ECR basic scanning can scan the tag', () => {
+    const s = steps.find((x) => /build and push/i.test(x.name ?? ''));
+    expect(s.run).toContain('--provenance=false');
+    expect(s.run).toContain('--sbom=false');
+  });
   it('builds linux/arm64 images', () => {
     expect(text).toContain('--platform linux/arm64');
   });

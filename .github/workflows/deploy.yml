@@ -80,7 +80,8 @@ jobs:
               echo "${app}:${TAG} already in ECR; skipping push"; continue
             fi
             docker buildx build --platform linux/arm64 --build-arg APP="$app" \
-              -f infra/docker/Dockerfile -t "$REG/${app}:${TAG}" --push .
+              -f infra/docker/Dockerfile -t "$REG/${app}:${TAG}" --push \
+              --provenance=false --sbom=false .  # a plain image manifest: ECR basic scanning skips image indexes
           done
       - name: Scan gate - wait for ECR scan, fail on CRITICAL findings
         env:

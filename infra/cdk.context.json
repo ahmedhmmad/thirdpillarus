@@ -1,0 +1,3 @@
+{
+  "ssm:account=479323463192:parameterName=/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-6.1-arm64:region=us-east-1": "ami-00ad02f433e362b34"
+}
