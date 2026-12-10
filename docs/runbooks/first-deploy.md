@@ -22,7 +22,8 @@ Staging may deploy before the organization's domain exists. Production cannot: s
 - Deploy with `-c env=staging -c originProtocol=http` and no `originDomain`. CloudFront then reaches the Elastic IP's AWS
   DNS name (`ec2-a-b-c-d.compute-1.amazonaws.com`, compute output `HostPublicDnsName`) over HTTP on port 80; the host SG
   admits port 80 from the CloudFront origin-facing prefix list only. Viewers still use HTTPS on the `*.cloudfront.net`
-  address. `sesDomain` must still name a domain for the SES identity; it stays unverified until DNS exists.
+  address. Omit `sesDomain`: Cognito then uses its own default sender (an unverified SES domain would make the user pool
+  fail to deploy). Adding `sesDomain` later switches Cognito to SES in place (`switch-to-domain.md`).
 - Step 3 SSM values: `/bms/origin-protocol=http`, `/bms/app-base-url=https://<dxxxx>.cloudfront.net`. Skip
   `/bms/origin-domain` and `/bms/origin-tls/*` (Caddy listens on :80 with no certificate). `/bms/email-from` must be an
   address SES accepts: while the domain is unverified, use a **verified email identity** you control.

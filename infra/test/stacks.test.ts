@@ -292,7 +292,7 @@ describe('deploy role', () => {
 describe('staging without a domain (originProtocol=http)', () => {
   let h: Record<keyof BmsStacks, Template>;
   beforeAll(() => {
-    const st = buildApp({ envName: 'staging', account: '000000000000', originProtocol: 'http', alertEmail: 'a@b.c', sesDomain: 'example.org' });
+    const st = buildApp({ envName: 'staging', account: '000000000000', originProtocol: 'http', alertEmail: 'a@b.c' });
     h = Object.fromEntries(Object.entries(st).map(([k, v]) => [k, Template.fromStack(v)])) as typeof h;
   });
 
@@ -335,12 +335,11 @@ describe('staging without a domain (originProtocol=http)', () => {
     expect(exportsOf(Template.fromStack(https.compute))).toEqual(httpExports);
   });
 
-  it('Cognito URLs follow the CloudFront domain and mail comes from the SES domain', () => {
+  it('Cognito URLs follow the CloudFront domain; no SES domain yet means the Cognito default sender', () => {
     const client = Object.values(h.identity.findResources('AWS::Cognito::UserPoolClient'))[0] as any;
     expect(JSON.stringify(client.Properties.CallbackURLs)).toContain('Fn::ImportValue');
-    h.identity.hasResourceProperties('AWS::Cognito::UserPool', {
-      EmailConfiguration: Match.objectLike({ From: Match.stringLikeRegexp('no-reply@example.org') }),
-    });
+    h.identity.resourceCountIs('AWS::SES::EmailIdentity', 0);
+    h.identity.hasResourceProperties('AWS::Cognito::UserPool', { EmailConfiguration: { EmailSendingAccount: 'COGNITO_DEFAULT' } });
   });
 });
 
@@ -354,6 +353,9 @@ describe('origin mode guards', () => {
   });
   it('staging https without an origin domain throws', () => {
     expect(() => buildApp({ ...base, envName: 'staging', originProtocol: 'https' })).toThrow(/originDomain is required/);
+  });
+  it('prod throws without an SES domain', () => {
+    expect(() => buildApp({ ...base, envName: 'prod', originDomain: 'o.example.org', sesDomain: undefined })).toThrow(/sesDomain is required/);
   });
   it('rejects a sender outside the SES domain', () => {
     expect(() => buildApp({ ...base, envName: 'staging', originDomain: 'o.example.org', emailFrom: 'x@other.org' })).toThrow(/sesDomain/);

@@ -20,8 +20,11 @@ export interface BmsConfig {
   /** Public app domain; defaults to the CloudFront domain when omitted. */
   appDomain?: string;
   alertEmail: string;
-  /** SES sending domain (Cognito email). */
-  sesDomain: string;
+  /**
+   * SES sending domain (Cognito email). Required for prod. Staging may omit it before the domain exists: Cognito then
+   * sends with its own default sender (no SES identity is created; Cognito would reject an unverified one).
+   */
+  sesDomain?: string;
   /** Sender address for Cognito mail; defaults to no-reply@<sesDomain>. Must belong to the verified sesDomain. */
   emailFrom?: string;
   cognitoDomainPrefix?: string;
@@ -52,13 +55,19 @@ export function resolveOriginProtocol(config: BmsConfig): OriginProtocol {
   if (config.envName === 'prod' && p !== 'https') {
     throw new Error('Production must use originProtocol=https: the HTTP origin mode is a staging-only exception');
   }
+  if (config.envName === 'prod' && !config.sesDomain) throw new Error('sesDomain is required for prod');
   if (p === 'https' && !config.originDomain) {
     throw new Error('originDomain is required when originProtocol=https');
   }
   return p;
 }
 
-export function resolveEmailFrom(config: BmsConfig): string {
+/** Cognito sender on the SES domain, or undefined when no sesDomain is configured (Cognito default sender). */
+export function resolveEmailFrom(config: BmsConfig): string | undefined {
+  if (!config.sesDomain) {
+    if (config.emailFrom) throw new Error('emailFrom requires sesDomain');
+    return undefined;
+  }
   const from = config.emailFrom ?? `no-reply@${config.sesDomain}`;
   if (!from.toLowerCase().endsWith(`@${config.sesDomain.toLowerCase()}`)) {
     throw new Error(`emailFrom (${from}) must be an address on sesDomain (${config.sesDomain})`);

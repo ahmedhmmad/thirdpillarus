@@ -20,7 +20,10 @@ export class IdentityStack extends Stack {
     const appDomain = config.appDomain ?? props.cloudFrontDomain;
 
     // Verified sending domain with Easy DKIM: publish the three DKIM CNAMEs from the console/outputs.
-    const identity = new ses.EmailIdentity(this, 'SesDomain', { identity: ses.Identity.domain(config.sesDomain) });
+    const fromEmail = resolveEmailFrom(config);
+    const identity = config.sesDomain
+      ? new ses.EmailIdentity(this, 'SesDomain', { identity: ses.Identity.domain(config.sesDomain) })
+      : undefined;
 
     this.userPool = new cognito.UserPool(this, 'Pool', {
       selfSignUpEnabled: false,
@@ -30,11 +33,14 @@ export class IdentityStack extends Stack {
       mfaSecondFactor: { otp: true, sms: false },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       passwordPolicy: { minLength: 12, requireDigits: true, requireLowercase: true, requireUppercase: true, requireSymbols: true, tempPasswordValidity: Duration.days(3) },
-      email: cognito.UserPoolEmail.withSES({ fromEmail: resolveEmailFrom(config), fromName: 'Third Pillar', sesVerifiedDomain: config.sesDomain }),
+      // No sesDomain (staging before the domain exists): Cognito's default sender, sandbox-limited volume.
+      email: config.sesDomain && fromEmail
+        ? cognito.UserPoolEmail.withSES({ fromEmail, fromName: 'Third Pillar', sesVerifiedDomain: config.sesDomain })
+        : cognito.UserPoolEmail.withCognito(),
       deletionProtection: config.envName === 'prod',
       removalPolicy: RemovalPolicy.RETAIN,
     });
-    this.userPool.node.addDependency(identity);
+    if (identity) this.userPool.node.addDependency(identity);
 
     const providers: cognito.UserPoolClientIdentityProvider[] = [cognito.UserPoolClientIdentityProvider.COGNITO];
     const idpDeps: Construct[] = [];

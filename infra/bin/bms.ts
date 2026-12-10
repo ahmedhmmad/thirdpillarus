@@ -18,7 +18,8 @@ buildApp(
     originDomain: ctx('originDomain') ?? (ctx('originProtocol') === 'http' ? undefined : 'origin.example.org'),
     appDomain: ctx('appDomain'),
     alertEmail: ctx('alertEmail') ?? 'alerts@example.org',
-    sesDomain: ctx('sesDomain') ?? 'example.org',
+    // Staging in http mode may omit sesDomain (Cognito default sender) until the domain exists.
+    sesDomain: ctx('sesDomain') ?? (ctx('originProtocol') === 'http' ? undefined : 'example.org'),
     emailFrom: ctx('emailFrom'),
     cognitoDomainPrefix: ctx('cognitoDomainPrefix'),
     googleClientId: ctx('googleClientId'),
