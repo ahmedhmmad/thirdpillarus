@@ -1,0 +1,143 @@
+name: Deploy
+# Tag v* deploys to prod. workflow_dispatch deploys the selected ref to staging (or prod, if chosen).
+# First-deploy-only steps (seed params, db-bootstrap) are NOT here: see docs/runbooks/first-deploy.md.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [staging, prod]
+        default: staging
+
+permissions:
+  id-token: write # OIDC role assumption; no long-lived AWS keys exist anywhere
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment || 'prod' }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      env: ${{ steps.p.outputs.env }}
+      tag: ${{ steps.p.outputs.tag }}
+    steps:
+      - id: p
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            echo "env=prod" >> "$GITHUB_OUTPUT"
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "env=${{ github.event.inputs.environment }}" >> "$GITHUB_OUTPUT"
+            echo "tag=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          fi
+
+  images:
+    needs: plan
+    runs-on: ubuntu-latest
+    # Environment-scoped repo variables: AWS_DEPLOY_ROLE_ARN, INSTANCE_ID, WEB_BUCKET, DISTRIBUTION_ID, VITE_COGNITO_*.
+    environment: ${{ needs.plan.outputs.env }}
+    outputs:
+      registry: ${{ steps.login.outputs.registry }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+      - id: login
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-qemu-action@v3
+        with: { platforms: arm64 }
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push images (linux/arm64, t4g host)
+        env:
+          REG: ${{ steps.login.outputs.registry }}/bms/${{ needs.plan.outputs.env }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          for app in api worker; do
+            # Tags are immutable in ECR: a re-run of the same tag reuses the existing image.
+            if aws ecr describe-images --repository-name "bms/${{ needs.plan.outputs.env }}/${app}" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+              echo "${app}:${TAG} already in ECR; skipping push"; continue
+            fi
+            docker buildx build --platform linux/arm64 --build-arg APP="$app" \
+              -f infra/docker/Dockerfile -t "$REG/${app}:${TAG}" --push .
+          done
+      - name: Scan gate - wait for ECR scan, fail on CRITICAL findings
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          fail=0
+          for app in api worker; do
+            repo="bms/${{ needs.plan.outputs.env }}/${app}"
+            aws ecr wait image-scan-complete --repository-name "$repo" --image-id imageTag="$TAG"
+            crit="$(aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageTag="$TAG" \
+              --query 'imageScanFindings.findingSeverityCounts.CRITICAL' --output text)"
+            [ "$crit" = "None" ] && crit=0
+            echo "${app}: ${crit} CRITICAL findings"
+            [ "$crit" -eq 0 ] || fail=1
+          done
+          [ "$fail" -eq 0 ] || { echo "CRITICAL vulnerabilities found; refusing to deploy" >&2; exit 1; }
+
+  deploy:
+    needs: [plan, images]
+    runs-on: ubuntu-latest
+    environment: ${{ needs.plan.outputs.env }}
+    env:
+      REGISTRY: ${{ needs.images.outputs.registry }}/bms/${{ needs.plan.outputs.env }}
+      ENV_NAME: ${{ needs.plan.outputs.env }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Run migrations (SSM Run Command, as bms_migrator)
+        id: migrate
+        run: infra/scripts/ssm-run.sh "${{ vars.INSTANCE_ID }}" migrate
+      - name: Release (docker compose pull and up -d, health check against local /health)
+        id: release
+        run: infra/scripts/ssm-run.sh "${{ vars.INSTANCE_ID }}" release
+      - name: Roll back to previous tag
+        if: failure() && steps.migrate.outcome != 'skipped'
+        run: infra/scripts/ssm-run.sh "${{ vars.INSTANCE_ID }}" rollback
+
+  web:
+    needs: [plan, deploy]
+    runs-on: ubuntu-latest
+    environment: ${{ needs.plan.outputs.env }}
+    env:
+      VITE_COGNITO_USER_POOL_ID: ${{ vars.VITE_COGNITO_USER_POOL_ID }}
+      VITE_COGNITO_CLIENT_ID: ${{ vars.VITE_COGNITO_CLIENT_ID }}
+      VITE_COGNITO_DOMAIN: ${{ vars.VITE_COGNITO_DOMAIN }}
+      VITE_COGNITO_REGION: ${{ vars.VITE_COGNITO_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @bms/web build # release build; refuses VITE_E2E
+      - run: pnpm --filter @bms/web check:dist
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Upload web build
+        run: |
+          # Hashed assets first (immutable; never deleted so open tabs on the old index.html keep working), then index.html.
+          aws s3 sync apps/web/dist "s3://${{ vars.WEB_BUCKET }}" --exclude index.html \
+            --cache-control "public,max-age=31536000,immutable"
+          aws s3 cp apps/web/dist/index.html "s3://${{ vars.WEB_BUCKET }}/index.html" \
+            --cache-control "no-cache" --content-type "text/html; charset=utf-8"
+      - name: Invalidate /index.html
+        run: aws cloudfront create-invalidation --distribution-id "${{ vars.DISTRIBUTION_ID }}" --paths /index.html

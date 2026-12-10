@@ -11,6 +11,7 @@
     "constructs": "^10.4.2"
   },
   "devDependencies": {
-    "aws-cdk": "^2.1000.0"
+    "aws-cdk": "^2.1000.0",
+    "yaml": "2.9.1"
   }
 }

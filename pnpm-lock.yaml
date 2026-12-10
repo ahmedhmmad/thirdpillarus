@@ -249,6 +249,9 @@ importers:
       aws-cdk:
         specifier: ^2.1000.0
         version: 2.1149.0
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   packages/shared:
     dependencies:
