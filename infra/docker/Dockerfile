@@ -1,0 +1,33 @@
+# One recipe for both services: docker build --build-arg APP=api|worker -f infra/docker/Dockerfile .
+# Runs TypeScript through tsx (no compile step in Phase 1). Includes db/ so the pipeline can run migrations from the api image.
+FROM node:22-bookworm-slim AS deps
+ARG APP
+RUN corepack enable
+WORKDIR /srv
+# Manifests first so the install layer is cached until dependencies change.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/
+COPY apps/worker/package.json apps/worker/
+COPY apps/web/package.json apps/web/
+COPY packages/shared/package.json packages/shared/
+COPY packages/test-db/package.json packages/test-db/
+COPY db/package.json db/
+COPY infra/package.json infra/
+RUN pnpm install --frozen-lockfile --prod --filter "@bms/${APP}..." --filter "@bms/db..."
+
+FROM node:22-bookworm-slim
+ARG APP
+ENV NODE_ENV=production APP=${APP}
+WORKDIR /srv
+COPY --from=deps /srv/ ./
+COPY tsconfig.base.json ./
+COPY packages/shared packages/shared
+COPY db db
+COPY apps/${APP} apps/${APP}
+# Amazon RDS CA bundle: every DATABASE_URL uses sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem (Node does not
+# trust the RDS CA by default). Baked in so the api image also covers deploy.sh migrate. See infra/certs/README.md.
+COPY --chmod=0444 infra/certs/rds-global-bundle.pem /etc/bms/rds-ca.pem
+USER node
+WORKDIR /srv/apps/${APP}
+# Run from the app dir so tsx picks up the app tsconfig (the API needs experimentalDecorators).
+CMD ["sh", "-c", "exec node_modules/.bin/tsx src/main.ts"]

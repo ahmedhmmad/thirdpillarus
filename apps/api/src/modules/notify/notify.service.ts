@@ -1,0 +1,66 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { CompiledQuery, sql, type Kysely } from 'kysely';
+import { PgBoss } from 'pg-boss';
+import {
+  EMAIL_SEND_QUEUE, JOB_RETENTION_SECONDS, STAFF_EMAIL_TEMPLATES, STAFF_EMAIL_VARS, type StaffEmailTemplate, type StaffEmailVars,
+} from '@bms/shared';
+import type { DB } from '../../platform/db';
+
+export const PG_BOSS = Symbol('BMS_PG_BOSS');
+
+export interface QueueStaffEmail {
+  userId: string;
+  template: StaffEmailTemplate;
+  vars: StaffEmailVars;
+  idempotencyKey: string;
+}
+
+/** Lets pg-boss run its statements on a Kysely connection (a pool or an open transaction). */
+export interface BossDb {
+  executeSql(text: string, values?: unknown[]): Promise<{ rows: any[] }>; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+export function kyselyBossDb(k: Kysely<DB>): BossDb {
+  return {
+    async executeSql(text: string, values: unknown[] = []) {
+      const r = await k.executeQuery<Record<string, unknown>>(CompiledQuery.raw(text, values));
+      return { rows: r.rows };
+    },
+  };
+}
+
+export class EmailPolicyError extends Error {}
+
+@Injectable()
+export class NotifyService {
+  constructor(@Inject(PG_BOSS) private readonly boss: PgBoss) {}
+
+  /**
+   * Inserts the outbox row AND the pg-boss job in `tx`, so both commit or neither does.
+   * The same idempotencyKey queued again is a no-op (one row, one job, one email).
+   */
+  async queueStaffEmail(tx: Kysely<DB>, input: QueueStaffEmail): Promise<void> {
+    if (!(STAFF_EMAIL_TEMPLATES as readonly string[]).includes(input.template)) throw new EmailPolicyError(`unknown template '${input.template}'`);
+    for (const [k, v] of Object.entries(input.vars)) {
+      if (!(STAFF_EMAIL_VARS as readonly string[]).includes(k)) throw new EmailPolicyError(`variable '${k}' is not allowed in staff email`);
+      if (typeof v !== 'string' && typeof v !== 'number') throw new EmailPolicyError(`variable '${k}' must be a string or number`);
+    }
+    if (input.vars.link !== undefined && !/^https?:\/\//i.test(String(input.vars.link))) throw new EmailPolicyError('link must be an http(s) URL');
+
+    const ins = await sql<{ id: string }>`
+      insert into outbox_messages (idempotency_key, channel, recipient_kind, recipient_user_id, template, vars)
+      values (${input.idempotencyKey}, 'email', 'staff', ${input.userId}::uuid, ${input.template}, ${JSON.stringify(input.vars)}::jsonb)
+      on conflict (idempotency_key) do nothing
+      returning id`.execute(tx);
+    const row = ins.rows[0];
+    if (!row) return; // already queued under this key
+
+    const jobId = await this.boss.send(EMAIL_SEND_QUEUE, { outboxId: row.id }, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
+    if (!jobId) throw new Error('pg-boss did not accept the email job'); // rolls the outbox row back too
+  }
+
+  /** Ids of active Finance users in a country (any country when none is given). */
+  async financeUserIds(tx: Kysely<DB>, countryId?: string): Promise<string[]> {
+    const r = await sql<{ id: string }>`select app.finance_user_ids(${countryId ?? null}::uuid) as id`.execute(tx);
+    return r.rows.map((x) => x.id);
+  }
+}

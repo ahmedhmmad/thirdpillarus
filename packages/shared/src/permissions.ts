@@ -1,0 +1,50 @@
+export const PERMISSIONS = [
+  'dashboard', 'intake', 'beneficiaries', 'records', 'medical', 'distributions', 'locations',
+  'messages', 'zakat_assessment', 'export', 'audit', 'form_editor', 'country_settings',
+  'programs', 'tags', 'document_types', 'zakat_settings',
+  'approve_applications', 'approve_overrides', 'rates', 'ledger_record_spend', 'ledger_payout_revoke',
+  // Added in Phase 1: user administration, and read-only zakat review for the Sharia reviewer.
+  'users', 'zakat_review',
+] as const;
+export type PermissionName = (typeof PERMISSIONS)[number];
+
+export const ROLES = [
+  'system_admin', 'country_manager', 'finance', 'case_worker', 'intake_only', 'view_only', 'sharia_reviewer',
+] as const;
+export type Role = (typeof ROLES)[number];
+
+export const ROLE_PERMISSIONS: Record<Role, PermissionName[]> = {
+  // Global admin: settings and users, but NOT rates or ledger.
+  system_admin: [
+    'dashboard', 'beneficiaries', 'records', 'locations', 'messages', 'export', 'audit', 'form_editor',
+    'country_settings', 'programs', 'tags', 'document_types', 'zakat_settings', 'users',
+    'approve_applications', 'approve_overrides',
+  ],
+  country_manager: [
+    'dashboard', 'intake', 'beneficiaries', 'records', 'distributions', 'locations', 'messages', 'export',
+    'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides',
+  ],
+  finance: ['dashboard', 'rates', 'ledger_record_spend', 'ledger_payout_revoke'],
+  case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'zakat_assessment', 'distributions'],
+  intake_only: ['intake'],
+  view_only: ['dashboard', 'beneficiaries', 'records'],
+  sharia_reviewer: ['zakat_settings', 'zakat_review'],
+};
+
+/**
+ * Locked permissions: only these roles may ever hold them. A per-person override cannot grant
+ * one to anyone outside the listed roles. `medical` is deliberately not locked: no role holds it,
+ * it is granted only by override.
+ */
+export const LOCKED: Partial<Record<PermissionName, Role[]>> = {
+  document_types: ['system_admin'],
+  country_settings: ['system_admin'],
+  programs: ['system_admin'],
+  users: ['system_admin'],
+  zakat_settings: ['system_admin', 'sharia_reviewer'],
+  rates: ['finance'],
+  ledger_record_spend: ['finance'],
+  ledger_payout_revoke: ['finance'],
+  approve_applications: ['country_manager', 'system_admin'],
+  approve_overrides: ['country_manager', 'system_admin'],
+};

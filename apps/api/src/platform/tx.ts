@@ -1,0 +1,40 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { sql, type Kysely } from 'kysely';
+import type { DB } from './db';
+
+export type RequestCtx = { userId: string; countryIds: string[]; requestId: string };
+
+/**
+ * Run fn in a transaction with the session scope (user, request, countries) set
+ * transaction-locally, so RLS and the audit trigger see it and nothing leaks across
+ * pooled connections.
+ */
+export async function withTxOn<T>(db: Kysely<DB>, ctx: RequestCtx, fn: (tx: Kysely<DB>) => Promise<T>): Promise<T> {
+  return db.transaction().execute(async (tx) => {
+    await sql`select set_config('app.user_id', ${ctx.userId}, true),
+                     set_config('app.request_id', ${ctx.requestId}, true),
+                     set_config('app.country_ids', ${ctx.countryIds.join(',')}, true)`.execute(tx);
+    return fn(tx);
+  });
+}
+
+let bound: Kysely<DB> | undefined;
+/** Called by PlatformModule so feature code can use the two-argument withTx. */
+export function bindDb(db: Kysely<DB>): void {
+  bound = db;
+}
+
+export function withTx<T>(ctx: RequestCtx, fn: (tx: Kysely<DB>) => Promise<T>): Promise<T> {
+  const open = requestTx.getStore();
+  if (open) return fn(open); // inside an @Idempotent request: reuse its transaction
+  if (!bound) throw new Error('Database not bound; PlatformModule not initialised');
+  return withTxOn(bound, ctx, fn);
+}
+
+// The transaction opened by IdempotencyInterceptor, visible to withTx() calls made while the
+// handler runs, so the business write and the stored response commit (or roll back) together.
+const requestTx = new AsyncLocalStorage<Kysely<DB>>();
+
+export function runInRequestTx<T>(db: Kysely<DB>, ctx: RequestCtx, fn: (tx: Kysely<DB>) => Promise<T>): Promise<T> {
+  return withTxOn(db, ctx, (tx) => requestTx.run(tx, () => fn(tx)));
+}

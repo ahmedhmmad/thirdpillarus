@@ -1,0 +1,65 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { applyDocumentLang } from '../../i18n';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { api, ApiError } from '../../api/client';
+import { getSignInAdapter, NotConfiguredError } from './signin';
+
+export function Login() {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language === 'ar' ? 'ar' : 'en';
+  useEffect(() => { applyDocumentLang(lang); }, [lang]); // no shell on /login, so set dir/lang here
+  const nav = useNavigate();
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const resumed = useRef(false);
+
+  const finish = async (idToken: string | null) => {
+    if (!idToken) return;
+    await api('/api/auth/exchange', { json: { idToken } });
+    qc.removeQueries({ queryKey: ['me'] }); // drop the cached 401 so the shell refetches
+    nav(from && from.startsWith('/') && !from.startsWith('//') ? from : '/', { replace: true });
+  };
+
+  const run = async (fn: () => Promise<string | null>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await finish(await fn());
+    } catch (e) {
+      setError(
+        e instanceof NotConfiguredError ? t('auth.notConfigured')
+        : e instanceof ApiError && e.status === 403 ? t('auth.notAllowed')
+        : t('auth.failed'),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Returning from the Hosted UI redirect.
+  useEffect(() => {
+    if (resumed.current || !new URLSearchParams(window.location.search).has('code')) return;
+    resumed.current = true;
+    void run(() => getSignInAdapter().resume());
+  }, []);
+
+  return (
+    <div className="login">
+      <section className="login-brand" aria-hidden="true">
+        <span className="brand">{t('app.name')}</span>
+      </section>
+      <section className="login-form">
+        <span className="label">{t('auth.eyebrow')}</span>
+        <h1>{t('auth.title')}</h1>
+        {error && <p role="alert" className="error">{error}</p>}
+        <button type="button" className="primary" disabled={busy} onClick={() => void run(() => getSignInAdapter().signIn())}>
+          {busy ? t('auth.signingIn') : t('auth.signIn')}
+        </button>
+      </section>
+    </div>
+  );
+}

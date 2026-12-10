@@ -1,0 +1,161 @@
+import { Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
+import * as budgets from 'aws-cdk-lib/aws-budgets';
+import * as cloudtrail from 'aws-cdk-lib/aws-cloudtrail';
+import * as cw from 'aws-cdk-lib/aws-cloudwatch';
+import * as cwActions from 'aws-cdk-lib/aws-cloudwatch-actions';
+import * as guardduty from 'aws-cdk-lib/aws-guardduty';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import * as logs from 'aws-cdk-lib/aws-logs';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as sns from 'aws-cdk-lib/aws-sns';
+import * as subs from 'aws-cdk-lib/aws-sns-subscriptions';
+import { Construct } from 'constructs';
+import { MONTHLY_BUDGET_USD, type BmsConfig } from './config';
+import type { ComputeStack } from './compute-stack';
+import type { DataStack } from './data-stack';
+
+export interface MonitoringStackProps extends StackProps {
+  config: BmsConfig;
+  compute: ComputeStack;
+  data: DataStack;
+}
+
+export class MonitoringStack extends Stack {
+  readonly topic: sns.Topic;
+
+  constructor(scope: Construct, id: string, props: MonitoringStackProps) {
+    super(scope, id, props);
+    const { config, compute } = props;
+
+    this.topic = new sns.Topic(this, 'Alerts', { displayName: 'BMS alerts' });
+    for (const email of alertEmails(config.alertEmail)) this.topic.addSubscription(new subs.EmailSubscription(email));
+    const action = new cwActions.SnsAction(this.topic);
+    const alarm = (name: string, a: cw.AlarmProps) => {
+      const al = new cw.Alarm(this, name, { treatMissingData: cw.TreatMissingData.NOT_BREACHING, ...a });
+      al.addAlarmAction(action);
+      return al;
+    };
+
+    // Every alert is one JSON log line {"alert":"<kind>",...}.
+    const alertMetric = new logs.MetricFilter(this, 'AlertFilter', {
+      logGroup: compute.containerLogGroup,
+      filterPattern: logs.FilterPattern.exists('$.alert'),
+      metricNamespace: 'BMS',
+      metricName: 'AlertLines',
+      metricValue: '1',
+    });
+    alarm('AlertLinesAlarm', {
+      metric: alertMetric.metric({ statistic: 'Sum', period: Duration.minutes(5) }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      alarmDescription: 'An application alert line was logged',
+    });
+
+    const instanceId = compute.instance.instanceId;
+    alarm('HealthAlarm', {
+      metric: new cw.Metric({
+        namespace: 'AWS/EC2',
+        metricName: 'StatusCheckFailed',
+        dimensionsMap: { InstanceId: instanceId },
+        statistic: 'Maximum',
+        period: Duration.minutes(1),
+      }),
+      threshold: 1,
+      evaluationPeriods: 3,
+      comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      alarmDescription: 'Host health: EC2 status checks failing',
+    });
+    alarm('MemoryAlarm', {
+      metric: new cw.Metric({
+        namespace: 'CWAgent',
+        metricName: 'mem_used_percent',
+        dimensionsMap: { InstanceId: instanceId },
+        statistic: 'Average',
+        period: Duration.minutes(5),
+      }),
+      threshold: 80,
+      evaluationPeriods: 2,
+      comparisonOperator: cw.ComparisonOperator.GREATER_THAN_THRESHOLD,
+      alarmDescription: 'Host memory above 80%',
+    });
+    const oom = new logs.MetricFilter(this, 'OomFilter', {
+      logGroup: compute.systemLogGroup,
+      filterPattern: logs.FilterPattern.anyTerm('Out of memory', 'oom-kill', 'oom_reaper'),
+      metricNamespace: 'BMS',
+      metricName: 'OomKills',
+      metricValue: '1',
+    });
+    alarm('OomAlarm', {
+      metric: oom.metric({ statistic: 'Sum', period: Duration.minutes(5) }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      alarmDescription: 'Kernel OOM kill on the host',
+    });
+
+    // Budgets publishes to the same topic.
+    this.topic.addToResourcePolicy(new iam.PolicyStatement({
+      actions: ['sns:Publish'],
+      resources: [this.topic.topicArn],
+      principals: [new iam.ServicePrincipal('budgets.amazonaws.com')],
+      conditions: { StringEquals: { 'aws:SourceAccount': this.account } },
+    }));
+    // Budgets cover the whole account (no filters), so exactly one env creates it (default prod; staging with
+    // -c accountBudget=true while prod is not in the account). Measured BEFORE credits and refunds: with nonprofit
+    // credits the net cost is ~0 and alerts would never fire.
+    if (config.accountBudget ?? config.envName === 'prod') {
+      new budgets.CfnBudget(this, 'MonthlyBudget', {
+        budget: {
+          budgetName: 'bms-account-monthly',
+          budgetType: 'COST',
+          timeUnit: 'MONTHLY',
+          budgetLimit: { amount: MONTHLY_BUDGET_USD, unit: 'USD' },
+          costTypes: { includeCredit: false, includeRefund: false },
+        },
+        notificationsWithSubscribers: [
+          ...[50, 80, 100].map((threshold) => ({ type: 'ACTUAL', threshold })),
+          { type: 'FORECASTED', threshold: 100 },
+        ].map(({ type, threshold }) => ({
+          notification: { notificationType: type, comparisonOperator: 'GREATER_THAN', thresholdType: 'PERCENTAGE', threshold },
+          subscribers: [{ subscriptionType: 'SNS', address: this.topic.topicArn }],
+        })),
+      });
+    }
+
+    // CloudTrail: management events (first trail per account is free). Encrypted with the env's data key.
+    const trailKey = props.data.dataKey;
+    const trailBucket = new s3.Bucket(this, 'TrailBucket', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      enforceSSL: true,
+      encryption: s3.BucketEncryption.KMS,
+      encryptionKey: trailKey,
+      bucketKeyEnabled: true,
+      removalPolicy: config.envName === 'staging' ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN,
+      // Staging keeps 30 days of trail logs (cost, deletability); prod 7 years.
+      lifecycleRules: [{ expiration: Duration.days(config.envName === 'staging' ? 30 : 365 * 7) }],
+    });
+    new cloudtrail.Trail(this, 'Trail', {
+      bucket: trailBucket,
+      encryptionKey: trailKey,
+      isMultiRegionTrail: true,
+      includeGlobalServiceEvents: true,
+      enableFileValidation: true,
+      managementEvents: cloudtrail.ReadWriteType.ALL,
+    });
+
+    if (config.enableGuardDuty) {
+      new guardduty.CfnDetector(this, 'GuardDuty', { enable: true, findingPublishingFrequency: 'SIX_HOURS' });
+    }
+  }
+}
+
+/** Comma-separated alert addresses; each must look like an email address. */
+export function alertEmails(value: string): string[] {
+  const list = value.split(',').map((e) => e.trim()).filter(Boolean);
+  if (list.length === 0) throw new Error('alertEmail: at least one address is required');
+  for (const e of list) {
+    if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(e)) throw new Error(`alertEmail: invalid address ${e}`);
+  }
+  return list;
+}

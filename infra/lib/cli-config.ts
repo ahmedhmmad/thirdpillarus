@@ -1,0 +1,56 @@
+import type { BmsConfig, EnvName, OriginProtocol } from './config';
+
+/** Dummy account for offline synth. Placeholder addresses are filled in only for this account. */
+export const DUMMY_ACCOUNT = '000000000000';
+const ENV_NAMES: readonly EnvName[] = ['prod', 'staging'];
+const PROTOCOLS: readonly OriginProtocol[] = ['http', 'https'];
+
+/**
+ * Builds BmsConfig from CDK context (`cdk synth -c key=value`); bin/bms.ts is a thin wrapper around this so tests run
+ * the exact CLI path. `ctx` returns undefined for unset or empty keys.
+ */
+export function configFromContext(ctx: (k: string) => string | undefined): BmsConfig {
+  const envName = ctx('env') ?? 'staging';
+  if (!(ENV_NAMES as readonly string[]).includes(envName)) {
+    throw new Error(`-c env must be one of ${ENV_NAMES.join(', ')} (got ${envName})`);
+  }
+  const originProtocol = ctx('originProtocol') ?? 'https';
+  if (!(PROTOCOLS as readonly string[]).includes(originProtocol)) {
+    throw new Error(`-c originProtocol must be http or https (got ${originProtocol})`);
+  }
+  /** Optional boolean context: exactly 'true' or 'false'; anything else is rejected. */
+  const bool = (k: string): boolean | undefined => {
+    const v = ctx(k);
+    if (v === undefined) return undefined;
+    if (v !== 'true' && v !== 'false') throw new Error(`-c ${k} must be true or false (got ${v})`);
+    return v === 'true';
+  };
+  const account = ctx('account') ?? DUMMY_ACCOUNT;
+  // Placeholders only for offline synth against the dummy account, never for a real account (prod or staging):
+  // a real deploy must state its domains, and the prod guards in config.ts then apply as written.
+  const dummy = account === DUMMY_ACCOUNT;
+  const https = originProtocol === 'https';
+  return {
+    envName: envName as EnvName,
+    account,
+    originProtocol: originProtocol as OriginProtocol,
+    originDomain: ctx('originDomain') ?? (dummy && https ? 'origin.example.org' : undefined),
+    appDomain: ctx('appDomain'),
+    alertEmail: ctx('alertEmail') ?? 'alerts@example.org',
+    sesDomain: ctx('sesDomain') ?? (dummy && https ? 'example.org' : undefined),
+    sesCognito: bool('sesCognito'),
+    accountBudget: bool('accountBudget'),
+    backupAccountId: ctx('backupAccountId'),
+    organizationId: ctx('organizationId'),
+    emailFrom: ctx('emailFrom'),
+    cognitoDomainPrefix: ctx('cognitoDomainPrefix'),
+    googleClientId: ctx('googleClientId'),
+    microsoftClientId: ctx('microsoftClientId'),
+    microsoftTenantId: ctx('microsoftTenantId'),
+    crossAccountCopyVaultArn: ctx('crossAccountCopyVaultArn'),
+    githubRepo: ctx('githubRepo'),
+    githubOidcProviderArn: ctx('githubOidcProviderArn'),
+    enableGuardDuty: ctx('enableGuardDuty') === 'true',
+    enableMalwareProtection: ctx('enableMalwareProtection') === 'true',
+  };
+}

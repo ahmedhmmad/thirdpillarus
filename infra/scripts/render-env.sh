@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Run on the host by the deploy pipeline (Task 15). Renders /opt/bms/{api,worker,caddy}.env, /opt/bms/.env and TLS files
+# from SSM. Every address is configuration: /bms/app-base-url, /bms/origin-protocol, /bms/origin-domain, /bms/email-from.
+# Every value is read into a variable before any file is written, so a failed read stops the script (set -e).
+set -euo pipefail
+REGION="${AWS_REGION:-us-east-1}"
+OUT="${BMS_DIR:-/opt/bms}"
+get() { aws ssm get-parameter --region "$REGION" --with-decryption --name "$1" --query Parameter.Value --output text; }
+# Optional parameter: empty ONLY when SSM says ParameterNotFound; any other error (AccessDenied, throttling, network) fails.
+opt() {
+  local out err rc=0
+  err="$(mktemp)"
+  out="$(aws ssm get-parameter --region "$REGION" --with-decryption --name "$1" --query Parameter.Value --output text 2>"$err")" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if grep -q ParameterNotFound "$err"; then rm -f "$err"; return 0; fi
+    cat "$err" >&2; rm -f "$err"
+    echo "failed to read $1" >&2
+    return "$rc"
+  fi
+  rm -f "$err"
+  printf '%s\n' "$out"
+}
+# Hostname check (also rejects newlines and anything that could inject env lines).
+HOST_RE='^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'
+hostname_ok() { [[ "$2" != *$'\n'* && "$2" =~ $HOST_RE ]] || { echo "$1 is not a valid hostname" >&2; exit 2; }; }
+single_line() { [[ "$2" != *$'\n'* ]] || { echo "$1 must be a single line" >&2; exit 2; }; }
+umask 077
+
+# Origin mode. http is the staging-only exception (CDK refuses it for prod); https is the default and the target.
+ORIGIN_PROTOCOL="$(opt /bms/origin-protocol)"
+ORIGIN_PROTOCOL="${ORIGIN_PROTOCOL:-https}"
+ORIGIN_DOMAIN="$(opt /bms/origin-domain)"
+case "$ORIGIN_PROTOCOL" in
+  http)  ORIGIN_PORT=80;  SITE=":80"; TLS=tls_none ;;
+  https) ORIGIN_PORT=443; TLS=tls_files
+         [ -n "$ORIGIN_DOMAIN" ] || { echo "/bms/origin-domain is required when /bms/origin-protocol=https" >&2; exit 2; }
+         SITE="https://${ORIGIN_DOMAIN}" ;;
+  *) echo "/bms/origin-protocol must be http or https (got: $ORIGIN_PROTOCOL)" >&2; exit 2 ;;
+esac
+[ -z "$ORIGIN_DOMAIN" ] || hostname_ok /bms/origin-domain "$ORIGIN_DOMAIN"
+COOKIE_DOMAIN="$(opt /bms/cookie-domain)"
+[ -z "$COOKIE_DOMAIN" ] || hostname_ok /bms/cookie-domain "$COOKIE_DOMAIN"
+
+DB_HOST="$(get /bms/db/host)"
+APP_BASE_URL="$(get /bms/app-base-url)"
+case "$APP_BASE_URL" in https://*) ;; *) echo "/bms/app-base-url must be an https:// URL (viewers are always HTTPS)" >&2; exit 2 ;; esac
+# Full TLS verification against the RDS CA baked into the images (infra/certs, infra/docker/Dockerfile).
+DB_TLS="sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem"
+enc() { python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1"; }
+API_PW="$(get /bms/db/api-password)";       API_PW_ENC="$(enc "$API_PW")"
+WORKER_PW="$(get /bms/db/worker-password)"; WORKER_PW_ENC="$(enc "$WORKER_PW")"
+BOSS_PW="$(get /bms/db/boss-password)";     BOSS_PW_ENC="$(enc "$BOSS_PW")"
+ID_HMAC_KEY="$(get /bms/id-hmac-key)"
+POOL_ID="$(get /bms/cognito/user-pool-id)"
+CLIENT_ID="$(get /bms/cognito/client-id)"
+# SES sandbox while staging: only verified recipient addresses receive mail.
+SES_FROM="$(get /bms/email-from)"
+AUDIT_BUCKET="$(get /bms/audit-bucket)"
+for v in DB_HOST APP_BASE_URL ID_HMAC_KEY POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET; do single_line "$v" "${!v}"; done
+if [ "$ORIGIN_PROTOCOL" = https ]; then
+  TLS_CERT="$(get /bms/origin-tls/cert)"
+  TLS_KEY="$(get /bms/origin-tls/key)"
+fi
+
+# One env file per container: a secret is only present in the container that needs it.
+{
+  echo "DATABASE_URL=postgres://bms_api:${API_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
+  echo "ID_HMAC_KEY=$ID_HMAC_KEY"
+  echo "COGNITO_USER_POOL_ID=$POOL_ID"
+  echo "COGNITO_CLIENT_ID=$CLIENT_ID"
+  echo "APP_BASE_URL=$APP_BASE_URL"
+  # Optional cookie Domain (default: host-only cookies; always Secure).
+  [ -z "$COOKIE_DOMAIN" ] || echo "COOKIE_DOMAIN=$COOKIE_DOMAIN"
+  echo "AWS_REGION=$REGION"
+} > "$OUT/api.env"
+{
+  echo "DATABASE_URL=postgres://bms_worker:${WORKER_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
+  echo "BOSS_DATABASE_URL=postgres://bms_boss:${BOSS_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
+  echo "APP_BASE_URL=$APP_BASE_URL"
+  echo "SES_FROM=$SES_FROM"
+  echo "AUDIT_BUCKET=$AUDIT_BUCKET"
+  echo "AWS_REGION=$REGION"
+} > "$OUT/worker.env"
+{
+  echo "ORIGIN_PROTOCOL=$ORIGIN_PROTOCOL"
+  echo "ORIGIN_DOMAIN=$ORIGIN_DOMAIN"
+  echo "CADDY_SITE_ADDRESS=$SITE"
+  echo "CADDY_TLS=$TLS"
+} > "$OUT/caddy.env"
+# Compose project env file: interpolates the single published port.
+echo "ORIGIN_PORT=$ORIGIN_PORT" > "$OUT/.env"
+mkdir -p "$OUT/tls"
+if [ "$ORIGIN_PROTOCOL" = https ]; then
+  printf '%s\n' "$TLS_CERT" > "$OUT/tls/cert.pem"
+  printf '%s\n' "$TLS_KEY" > "$OUT/tls/key.pem"
+else
+  # http mode needs no certificate; drop any stale one so a mode switch is explicit.
+  rm -f "$OUT/tls/cert.pem" "$OUT/tls/key.pem"
+fi

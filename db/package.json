@@ -1,0 +1,13 @@
+{
+  "name": "@bms/db",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "migrate.ts",
+  "devDependencies": {
+    "@bms/test-db": "workspace:*"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  }
+}

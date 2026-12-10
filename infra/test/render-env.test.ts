@@ -1,0 +1,113 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const script = join(__dirname, '..', 'scripts', 'render-env.sh');
+const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
+const posix = (p: string) => p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1');
+
+/** Runs render-env.sh against a fake `aws` that serves the given SSM params (missing ones fail like ParameterNotFound). */
+function render(params: Record<string, string>, denied = '') {
+  const dir = mkdtempSync(join(tmpdir(), 'bms-render-'));
+  const out = join(dir, 'bms');
+  const bin = join(dir, 'bin');
+  mkdirSync(out);
+  mkdirSync(bin);
+  const store = join(dir, 'params');
+  writeFileSync(store, Object.entries(params).map(([k, v]) => `${k}\t${v}`).join('\n') + '\n');
+  writeFileSync(join(bin, 'aws'), `#!/usr/bin/env bash
+name=""; while [ $# -gt 0 ]; do [ "$1" = --name ] && name="$2"; shift; done
+[ "$name" = "$DENIED" ] && { echo "An error occurred (AccessDeniedException) when calling GetParameter" >&2; exit 254; }
+awk -F'\t' -v n="$name" '$1 == n { print $2; found = 1 } END { exit !found }' "$PARAMS" || { echo "ParameterNotFound $name" >&2; exit 254; }
+`);
+  writeFileSync(join(bin, 'python3'), '#!/usr/bin/env bash\necho encoded\n');
+  chmodSync(join(bin, 'aws'), 0o755);
+  chmodSync(join(bin, 'python3'), 0o755);
+  const r = spawnSync('bash', [posix(script)], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${posix(bin)}:${process.env.PATH}`, BMS_DIR: posix(out), PARAMS: posix(store), DENIED: denied },
+  });
+  const read = (f: string) => (existsSync(join(out, f)) ? readFileSync(join(out, f), 'utf8') : undefined);
+  return { r, read };
+}
+
+const base = {
+  '/bms/db/host': 'db.internal',
+  '/bms/db/api-password': 'a', '/bms/db/worker-password': 'w', '/bms/db/boss-password': 'b',
+  '/bms/id-hmac-key': 'k', '/bms/cognito/user-pool-id': 'us-east-1_x', '/bms/cognito/client-id': 'c',
+  '/bms/app-base-url': 'https://d111.cloudfront.net', '/bms/email-from': 'no-reply@example.org', '/bms/audit-bucket': 'audit',
+};
+
+describe.skipIf(!hasBash)('render-env.sh', () => {
+  it('http mode: port 80, :80 site, no certificate needed', () => {
+    const { r, read } = render({ ...base, '/bms/origin-protocol': 'http' });
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+    expect(read('.env')).toBe('ORIGIN_PORT=80\n');
+    expect(read('caddy.env')).toContain('CADDY_SITE_ADDRESS=:80\n');
+    expect(read('caddy.env')).toContain('CADDY_TLS=tls_none\n');
+    expect(read('tls/cert.pem')).toBeUndefined();
+    expect(read('api.env')).toContain('APP_BASE_URL=https://d111.cloudfront.net\n');
+    expect(read('api.env')).not.toContain('COOKIE_DOMAIN');
+    expect(read('worker.env')).toContain('SES_FROM=no-reply@example.org\n');
+    expect(read('worker.env')).toContain('AUDIT_BUCKET=audit\n');
+    // Full TLS verification against the baked-in RDS CA, for every Postgres URL.
+    const tls = '@db.internal:5432/bms?sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem\n';
+    expect(read('api.env')).toContain(`DATABASE_URL=postgres://bms_api:encoded${tls}`);
+    expect(read('worker.env')).toContain(`DATABASE_URL=postgres://bms_worker:encoded${tls}`);
+    expect(read('worker.env')).toContain(`BOSS_DATABASE_URL=postgres://bms_boss:encoded${tls}`);
+    for (const f of ['api.env', 'worker.env']) expect(read(f)).not.toMatch(/sslmode=(require|no-verify|disable|prefer)/);
+  });
+
+  it('https mode: port 443, domain site, certificate files from SSM', () => {
+    const { r, read } = render({
+      ...base, '/bms/origin-protocol': 'https', '/bms/origin-domain': 'origin.example.org',
+      '/bms/origin-tls/cert': 'CERT', '/bms/origin-tls/key': 'KEY', '/bms/cookie-domain': 'app.example.org',
+    });
+    expect(r.status).toBe(0);
+    expect(read('.env')).toBe('ORIGIN_PORT=443\n');
+    expect(read('caddy.env')).toContain('CADDY_SITE_ADDRESS=https://origin.example.org\n');
+    expect(read('caddy.env')).toContain('CADDY_TLS=tls_files\n');
+    expect(read('tls/cert.pem')).toBe('CERT\n');
+    expect(read('api.env')).toContain('COOKIE_DOMAIN=app.example.org\n');
+  });
+
+  it('https mode without an origin domain fails', () => {
+    const { r } = render({ ...base, '/bms/origin-protocol': 'https' });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/origin-domain is required/);
+  });
+
+  it('defaults to https when the mode parameter is absent', () => {
+    const { r } = render({ ...base });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/origin-domain is required/);
+  });
+
+  it('an optional parameter that errors (not ParameterNotFound) fails instead of defaulting', () => {
+    const { r, read } = render({ ...base, '/bms/origin-protocol': 'http' }, '/bms/origin-protocol');
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/AccessDenied/);
+    expect(read('api.env')).toBeUndefined();
+  });
+
+  it('a failed required read stops the script before any env file is written', () => {
+    const { r, read } = render({ ...base, '/bms/origin-protocol': 'http' }, '/bms/email-from');
+    expect(r.status).not.toBe(0);
+    expect(read('api.env')).toBeUndefined();
+    expect(read('worker.env')).toBeUndefined();
+  });
+
+  it('rejects invalid origin and cookie domains', () => {
+    expect(render({ ...base, '/bms/origin-protocol': 'https', '/bms/origin-domain': 'bad host;x' }).r.stderr).toMatch(/origin-domain is not a valid hostname/);
+    expect(render({ ...base, '/bms/origin-protocol': 'http', '/bms/cookie-domain': 'a b' }).r.stderr).toMatch(/cookie-domain is not a valid hostname/);
+  });
+
+  it('rejects a non-https app base URL', () => {
+    const { r } = render({ ...base, '/bms/origin-protocol': 'http', '/bms/app-base-url': 'http://x' });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/app-base-url/);
+  });
+});

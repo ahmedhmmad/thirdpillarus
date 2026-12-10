@@ -2,3 +2,7 @@
 node_modules/
 dist/
 .env*
+test-results/
+playwright-report/
+infra/cdk.out/
+infra/cdk.context.json

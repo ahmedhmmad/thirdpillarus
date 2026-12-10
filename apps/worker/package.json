@@ -1,0 +1,20 @@
+{
+  "name": "@bms/worker",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1188.0",
+    "@aws-sdk/client-sesv2": "^3.1188.0",
+    "@bms/shared": "workspace:^",
+    "kysely": "^0.29.9",
+    "mjml": "^5.4.1",
+    "pg": "^8.23.1",
+    "pg-boss": "^12.41.0",
+    "tsx": "4.19.0"
+  },
+  "devDependencies": {
+    "@bms/test-db": "workspace:*",
+    "@types/mjml": "^5.4.2"
+  }
+}

@@ -1,0 +1,73 @@
+:root {
+  --font-latin-body: 'Source Sans 3', system-ui, sans-serif;
+  --font-latin-head: 'League Spartan', 'Helvetica Neue', Arial, sans-serif;
+  --font-label: Oswald, 'Arial Narrow', sans-serif;
+  --font-arabic: 'IBM Plex Sans Arabic', 'Noto Naskh Arabic', Tahoma, sans-serif;
+  --line-height-body: 1.5;
+  --line-height-head: 1.2;
+}
+
+/* Per-language tokens: Arabic needs taller lines for diacritics and tall ascenders. */
+:root[lang='ar'] {
+  --line-height-body: 1.8;
+  --line-height-head: 1.5;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-latin-body);
+  line-height: var(--line-height-body);
+}
+
+:root[lang='ar'] body {
+  font-family: var(--font-arabic), var(--font-latin-body);
+}
+
+h1, h2, h3, .brand {
+  font-family: var(--font-latin-head);
+  line-height: var(--line-height-head);
+}
+
+:root[lang='ar'] h1, :root[lang='ar'] h2, :root[lang='ar'] h3, :root[lang='ar'] .brand {
+  font-family: var(--font-arabic), var(--font-latin-head);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-inline: 1rem;
+  padding-block: 0.5rem;
+  border-block-end: 1px solid #ddd;
+}
+
+.topbar nav { display: flex; gap: 1rem; margin-inline-start: auto; }
+main { padding: 1rem; }
+.ltr { unicode-bidi: isolate; direction: ltr; }
+
+/* Directional icons flip in RTL. */
+[dir='rtl'] .chevron { transform: scaleX(-1); }
+
+/* Admin screens. Colours follow the mockup: navy, cream, brass. Logical properties only. */
+:root { --navy: #02155a; --cream: #fdf5e8; --brass: #8a5a1f; --rule: #d9cfbd; }
+.label { font-family: var(--font-label); font-size: 0.8125rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brass); }
+:root[lang='ar'] .label { letter-spacing: 0; text-transform: none; font-family: var(--font-arabic); }
+.card { border: 1px solid var(--rule); border-radius: 8px; padding: 1rem; margin-block: 1rem; background: #fff; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; margin-block-end: 0.75rem; }
+.field { display: flex; flex-direction: column; gap: 0.25rem; }
+.field input, .field select, td select { min-block-size: 2.5rem; padding-inline: 0.5rem; border: 1px solid var(--rule); border-radius: 6px; font: inherit; }
+button { min-block-size: 2.5rem; padding-inline: 1rem; border: 1px solid var(--navy); border-radius: 6px; background: #fff; color: var(--navy); font: inherit; cursor: pointer; }
+button.primary { background: var(--navy); color: var(--cream); }
+button.danger { border-color: #9b1c1c; color: #9b1c1c; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.table { inline-size: 100%; border-collapse: collapse; margin-block: 1rem; }
+.table th { text-align: start; font-family: var(--font-label); font-weight: 500; color: var(--brass); }
+.table th, .table td { padding-block: 0.5rem; padding-inline: 0.5rem; border-block-end: 1px solid var(--rule); vertical-align: top; }
+.error { color: #9b1c1c; }
+.ok { color: #1d6b3a; }
+.chips { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.preview { border-inline-start: 3px solid var(--brass); padding-inline-start: 0.75rem; margin-block: 0.75rem; }
+.login { display: flex; flex-wrap: wrap; min-block-size: 100vh; }
+.login-brand { flex: 1 1 420px; background: var(--navy); color: var(--cream); display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; font-size: 2rem; }
+.login-form { flex: 1 1 420px; background: var(--cream); display: flex; flex-direction: column; justify-content: center; gap: 1rem; padding: 3rem 2rem; max-inline-size: 36rem; }
+.login-form h1 { margin: 0; color: var(--navy); }

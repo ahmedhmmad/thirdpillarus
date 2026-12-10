@@ -1,0 +1,52 @@
+import { useTranslation } from 'react-i18next';
+import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { Audit } from '../features/audit/Audit';
+import { Login } from '../features/auth/Login';
+import { RequirePermission } from '../features/auth/RequirePermission';
+import { RequireAuth } from '../features/auth/RequireAuth';
+import { Countries } from '../features/countries/Countries';
+import { Programs } from '../features/programs/Programs';
+import { Rates } from '../features/rates/Rates';
+import { Users } from '../features/users/Users';
+import { formatNumber, type Lang } from '../i18n/format';
+import { Shell } from './Shell';
+
+function Home() {
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
+  return (
+    <section>
+      <h1>{t('home.welcome', { name: t('app.name') })}</h1>
+      <p>{t('home.count', { count: 1234 })}</p>
+      <p>{formatNumber(1234567, lang)}</p>
+    </section>
+  );
+}
+
+function Placeholder({ k }: { k: string }) {
+  const { t } = useTranslation();
+  return <h1>{t(k)}</h1>;
+}
+
+export const routes: RouteObject[] = [
+  { path: '/login', element: <Login /> },
+  {
+    element: <RequireAuth />,
+    children: [
+      {
+        element: <Shell />,
+        children: [
+          { path: '/', element: <Home /> },
+          { path: '/beneficiaries', element: <Placeholder k="nav.beneficiaries" /> },
+          { path: '/users', element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
+          { path: '/countries', element: <Countries /> },
+          { path: '/programs', element: <RequirePermission permission="programs" title="programs.title"><Programs /></RequirePermission> },
+          { path: '/rates', element: <Rates /> },
+          { path: '/audit', element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
+        ],
+      },
+    ],
+  },
+];
+
+export const createRouter = () => createBrowserRouter(routes);

@@ -1,0 +1,17 @@
+.env*
+**/.env*
+.git
+.github
+.superpowers
+node_modules
+**/node_modules
+**/dist
+apps/web/**
+!apps/web/package.json
+infra/**
+!infra/package.json
+!infra/certs/rds-global-bundle.pem
+docs
+Third Pillar*
+**/*.test.ts
+**/test-results
