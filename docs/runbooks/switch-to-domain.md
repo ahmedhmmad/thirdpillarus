@@ -1,0 +1,151 @@
+# Switch staging from the no-domain mode to HTTPS on the real domain
+
+Staging can run before the organization's domain exists (see `first-deploy.md`, "Staging without a domain"). In that
+mode viewers use the CloudFront `*.cloudfront.net` address over HTTPS, CloudFront reaches the EC2 host over **HTTP on
+port 80** at the Elastic IP's AWS DNS name (`ec2-a-b-c-d.compute-1.amazonaws.com`), and the host SG admits port 80
+from the CloudFront origin-facing prefix list only. This runbook moves staging to the target shape: HTTPS to an origin
+domain, optional custom app domain, and SES on the real domain. It is configuration only (CDK context and SSM values);
+no code changes.
+
+Production never runs the HTTP mode: `cdk synth` throws for `env=prod` with `originProtocol=http` or without
+`originDomain`.
+
+## Rules while staging has no domain
+
+- **Test accounts and test data only.** Origin traffic between CloudFront and EC2 is unencrypted in this mode. Do not
+  create real beneficiaries, staff accounts or any personal data.
+- **SES stays in the sandbox.** Do not request SES production access. Only verified recipient addresses (SES console,
+  Verified identities) receive mail; invites to anyone else fail. Verify each tester's address first.
+- The origin secret header is still required by the API in both modes and keeps rotating every 30 days.
+
+Placeholders below: `example.org` = the organization's domain, `origin.example.org` = origin name,
+`app.example.org` = optional app name, `<EIP>` = `HostPublicIp` output of `bms-staging-compute`.
+
+## 1. DNS records
+
+Create these at the domain's DNS provider. Values for SES come from the SES console (Verified identities > the domain >
+"Publish DNS records") once step 3 has deployed the identity; the origin A record can be created now.
+
+| Purpose | Type | Name | Value |
+|---|---|---|---|
+| Origin | A | `origin.example.org` | `<EIP>` (TTL 300) |
+| SES DKIM (Easy DKIM, 3 records) | CNAME | `<token1>._domainkey.example.org` | `<token1>.dkim.amazonses.com` |
+| | CNAME | `<token2>._domainkey.example.org` | `<token2>.dkim.amazonses.com` |
+| | CNAME | `<token3>._domainkey.example.org` | `<token3>.dkim.amazonses.com` |
+| SES MAIL FROM (optional, recommended) | MX | `mail.example.org` | `10 feedback-smtp.us-east-1.amazonses.com` |
+| | TXT | `mail.example.org` | `"v=spf1 include:amazonses.com ~all"` |
+| DMARC | TXT | `_dmarc.example.org` | `"v=DMARC1; p=none; rua=mailto:dmarc@example.org"` (tighten to `quarantine` later) |
+| App domain (optional) | CNAME | `app.example.org` | the distribution's `dxxxx.cloudfront.net` |
+| ACM validation (optional, app domain only) | CNAME | from ACM (`_xxxx.app.example.org`) | from ACM (`_yyyy.acm-validations.aws.`) |
+
+MAIL FROM: set the custom MAIL FROM domain `mail.example.org` on the SES identity (console, "Custom MAIL FROM domain")
+after the identity exists.
+
+App domain (optional): request an ACM certificate **in us-east-1** for `app.example.org` (DNS validation) and add it,
+with `app.example.org` as an alternate domain name, to the distribution. The CDK edge stack does not yet manage an
+alternate domain or certificate; until it does, keep using the CloudFront address as the app address (skip
+`appDomain`), or treat the alias as a follow-up code change. Everything else in this runbook works without it.
+
+Check: `dig +short origin.example.org` returns `<EIP>`; SES shows the domain "Verified" with DKIM "Successful".
+
+## 2. Origin certificate (SSM)
+
+CloudFront requires a publicly trusted certificate on the origin for `origin.example.org`.
+
+**Decision: the operator issues it with ACME DNS-01 and stores it in SSM; Caddy loads it from files (`auto_https off`).**
+Why not Caddy's automatic HTTPS: HTTP-01 needs Let's Encrypt to reach port 80 and TLS-ALPN-01 needs 443, but the host SG
+admits only CloudFront's origin-facing prefix list, and opening either port to the internet (even during issuance)
+would break the "CloudFront only" rule. DNS-01 inside Caddy would need a custom Caddy build with a DNS-provider module
+and DNS API credentials living on the host, a larger blast radius than an operator-held credential. If that trade-off is
+later accepted, it is a Caddyfile snippet change (a `tls { dns <provider> ... }` block) plus a custom image.
+
+```bash
+# On an operator machine with DNS API access, e.g. lego (any ACME DNS-01 client works):
+lego --email ops@example.org --dns <provider> --domains origin.example.org run
+aws ssm put-parameter --region us-east-1 --type SecureString --overwrite --name /bms/origin-tls/cert --value "$(cat .lego/certificates/origin.example.org.crt)"
+aws ssm put-parameter --region us-east-1 --type SecureString --overwrite --name /bms/origin-tls/key  --value "$(cat .lego/certificates/origin.example.org.key)"
+```
+
+Renew before 90 days (same commands with `renew`, then step 5's Caddy refresh).
+
+## 3. CDK context changes (redeploy)
+
+Set the context for staging (in `cdk.json` `context`, or on the command line):
+
+- `originProtocol=https` (or remove it: https is the default)
+- `originDomain=origin.example.org`
+- `sesDomain=example.org` (and `emailFrom=no-reply@example.org` if a different sender on that domain is wanted)
+- `appDomain=app.example.org` only if step 1's alias is live; Cognito callback and sign-out URLs come from it (or from
+  the CloudFront domain when absent). No manual Cognito edits.
+
+Order, with the SSM values of step 4 already written (they are read only at the next render):
+
+```bash
+cd infra
+CTX="-c env=staging -c account=<acct> -c originProtocol=https -c originDomain=origin.example.org -c sesDomain=example.org -c alertEmail=<ops>"
+npx cdk diff  --all $CTX      # expect: SG ingress 80 -> 443; CloudFront origin domain + https-only; Lambda ORIGIN_DOMAIN; SES identity / Cognito From
+npx cdk deploy bms-staging-network bms-staging-compute bms-staging-edge bms-staging-identity $CTX
+```
+
+`cdk deploy` of the edge stack re-runs OriginSecretSync, which writes the current secret onto the new origin.
+
+**Expected outage**: from the network-stack update (port 80 closed) until step 5 restarts Caddy on 443, `/api` fails.
+Run step 5 immediately after the deploy. Staging only; acceptable.
+
+## 4. SSM updates
+
+```bash
+R=--region=us-east-1
+aws ssm put-parameter $R --type String --overwrite --name /bms/origin-protocol --value https
+aws ssm put-parameter $R --type String --overwrite --name /bms/origin-domain   --value origin.example.org
+aws ssm put-parameter $R --type String --overwrite --name /bms/email-from      --value no-reply@example.org
+# Only if the app domain alias is live:
+aws ssm put-parameter $R --type String --overwrite --name /bms/app-base-url    --value https://app.example.org
+# /bms/cookie-domain: leave unset (host-only cookies).
+```
+
+## 5. Re-render the host config and restart Caddy
+
+Either dispatch a normal deploy of a **new** tag (any new commit: `release` runs `render-env.sh`), or refresh in place
+via SSM Run Command:
+
+```bash
+aws ssm send-command --region us-east-1 --instance-ids <instance-id> --document-name AWS-RunShellScript \
+  --parameters 'commands=["set -euo pipefail","cd /opt/bms","./scripts/render-env.sh","export REGISTRY=<acct>.dkr.ecr.us-east-1.amazonaws.com/bms/staging TAG=$(cat current-tag) LOG_GROUP=/bms/staging/containers","docker compose up -d"]'
+```
+
+`render-env.sh` now writes `ORIGIN_PORT=443`, `CADDY_SITE_ADDRESS=https://origin.example.org`, `CADDY_TLS=tls_files`
+and the certificate files; compose re-creates Caddy publishing 443 only (and the api/worker for the new env values).
+
+## 6. Rotate the origin secret immediately
+
+The secret was sent in cleartext between CloudFront and EC2 while in HTTP mode. The API accepts the current and the
+previous SSM version, so rotate **twice**, waiting for CloudFront to finish deploying in between, so neither accepted
+value was ever sent over HTTP:
+
+```bash
+FN=$(aws lambda list-functions --region us-east-1 --query "Functions[?contains(FunctionName,'bms-staging-edge-RotateOriginSecret')].FunctionName | [0]" --output text)
+DIST=<DISTRIBUTION_ID>
+aws lambda invoke --region us-east-1 --function-name "$FN" --cli-binary-format raw-in-base64-out --payload '{}' /dev/stdout
+aws cloudfront wait distribution-deployed --id "$DIST"
+aws lambda invoke --region us-east-1 --function-name "$FN" --cli-binary-format raw-in-base64-out --payload '{}' /dev/stdout
+aws cloudfront wait distribution-deployed --id "$DIST"
+```
+
+(The payload `{}` is what the 30-day schedule sends: the handler rotates. Each call repairs any SSM/CloudFront mismatch
+first.)
+
+## 7. Verify
+
+- `curl -m 5 http://<EIP>/api/me` and `curl -m 5 -k https://<EIP>/api/me` both time out (SG: CloudFront only).
+- `aws ec2 describe-security-groups` for the host SG: exactly one ingress, tcp 443, source `pl-3b927c52`.
+- `https://<app address>/` loads; sign-in through the Cognito hosted UI returns to `/login` and lands in the app.
+- `curl -s -o /dev/null -w '%{http_code}' https://<app address>/api/me` returns 401 (reached the API), not 502/403.
+- An invite to a verified test address arrives from `no-reply@example.org` with DKIM pass.
+
+## Rollback
+
+Reverse the configuration: `aws ssm put-parameter ... /bms/origin-protocol --value http`, deploy with
+`-c originProtocol=http` (drop `originDomain` to use the EIP DNS name again), run step 5, and rotate the secret once.
+The Elastic IP export exists in both modes, so stacks switch in either direction without export errors. SES and DNS
+records can stay. Re-apply the "Rules while staging has no domain" above.
