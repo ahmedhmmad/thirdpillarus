@@ -19,6 +19,12 @@ module.exports = {
               "Property[key.name=/^(margin|padding)(Left|Right)$|^(left|right)$|^border(Left|Right)(Width|Style|Color)?$/]",
             message: 'Use logical properties (marginInlineStart, insetInlineEnd, ...) for RTL support.',
           },
+          {
+            // Quoted keys (Literal), camelCase or kebab-case: { 'margin-left': 1 }
+            selector:
+              "Property[key.value=/^(margin|padding)(Left|Right|-left|-right)$|^(left|right)$|^border(Left|Right|-left|-right)((-?(Width|Style|Color))|-width|-style|-color)?$/]",
+            message: 'Use logical properties (marginInlineStart, insetInlineEnd, ...) for RTL support.',
+          },
         ],
       },
     },

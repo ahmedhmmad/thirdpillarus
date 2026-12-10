@@ -1,0 +1,48 @@
+:root {
+  --font-latin-body: 'Source Sans 3', system-ui, sans-serif;
+  --font-latin-head: 'League Spartan', 'Helvetica Neue', Arial, sans-serif;
+  --font-arabic: 'IBM Plex Sans Arabic', 'Noto Naskh Arabic', Tahoma, sans-serif;
+  --line-height-body: 1.5;
+  --line-height-head: 1.2;
+}
+
+/* Per-language tokens: Arabic needs taller lines for diacritics and tall ascenders. */
+:root[lang='ar'] {
+  --line-height-body: 1.8;
+  --line-height-head: 1.5;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-latin-body);
+  line-height: var(--line-height-body);
+}
+
+:root[lang='ar'] body {
+  font-family: var(--font-arabic), var(--font-latin-body);
+}
+
+h1, h2, h3, .brand {
+  font-family: var(--font-latin-head);
+  line-height: var(--line-height-head);
+}
+
+:root[lang='ar'] h1, :root[lang='ar'] h2, :root[lang='ar'] h3, :root[lang='ar'] .brand {
+  font-family: var(--font-arabic), var(--font-latin-head);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-inline: 1rem;
+  padding-block: 0.5rem;
+  border-block-end: 1px solid #ddd;
+}
+
+.topbar nav { display: flex; gap: 1rem; margin-inline-start: auto; }
+main { padding: 1rem; }
+.ltr { unicode-bidi: isolate; direction: ltr; }
+
+/* Directional icons flip in RTL. */
+[dir='rtl'] .chevron { transform: scaleX(-1); }

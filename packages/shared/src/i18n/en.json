@@ -1,0 +1,13 @@
+{
+  "app": { "name": "Third Pillar BMS", "loading": "Loading..." },
+  "nav": {
+    "home": "Home",
+    "beneficiaries": "Beneficiaries",
+    "distributions": "Distributions",
+    "settings": "Settings",
+    "next": "Next",
+    "back": "Back"
+  },
+  "lang": { "switch": "العربية" },
+  "home": { "welcome": "Welcome, {name}", "count": "{count, plural, one {# beneficiary} other {# beneficiaries}}" }
+}

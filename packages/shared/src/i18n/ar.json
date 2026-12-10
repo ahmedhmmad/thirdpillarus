@@ -1,0 +1,13 @@
+{
+  "app": { "name": "الركيزة الثالثة", "loading": "جارٍ التحميل..." },
+  "nav": {
+    "home": "الرئيسية",
+    "beneficiaries": "المستفيدون",
+    "distributions": "التوزيعات",
+    "settings": "الإعدادات",
+    "next": "التالي",
+    "back": "رجوع"
+  },
+  "lang": { "switch": "English" },
+  "home": { "welcome": "مرحبًا، {name}", "count": "{count, plural, zero {لا مستفيدين} one {مستفيد واحد} two {مستفيدان} few {# مستفيدين} many {# مستفيدًا} other {# مستفيد}}" }
+}
