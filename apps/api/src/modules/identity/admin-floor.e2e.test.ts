@@ -38,6 +38,44 @@ describe('system admin floor', () => {
     await h.del(`/api/users/${a2u.id}/roles/${gz}/system_admin`, a1, { reason: 'x' }).expect(409);
   });
 
+  it('concurrent revokes/deactivates cannot drop below 2 admins', async () => {
+    const active = () => h.admin<{ n: string }>(
+      `select count(distinct r.user_id)::text n from user_country_roles r join users u on u.id=r.user_id where r.role='system_admin' and u.deactivated_at is null`)
+      .then((r) => Number(r[0]!.n));
+    const [row] = await h.admin<{ email: string; cognito_sub: string }>(
+      `select u.email, u.cognito_sub from users u join user_country_roles r on r.user_id=u.id
+       where r.role='system_admin' and u.deactivated_at is null limit 1`);
+    const a = await h.login({ email: row!.email, sub: row!.cognito_sub });
+    const mk = async () => {
+      const u = await h.newUser([[gz, 'system_admin']]);
+      return u;
+    };
+    while ((await active()) < 4) await mk();
+    const admins = await h.admin<{ id: string }>(
+      `select distinct r.user_id id from user_country_roles r join users u on u.id=r.user_id
+       where r.role='system_admin' and u.deactivated_at is null and u.email <> $1`, [row!.email]);
+    // 4 active: take it down to exactly 3 first, then race two removals
+    await h.post(`/api/users/${admins[0]!.id}/deactivate`, a, { reason: 'trim' }).expect(201);
+    expect(await active()).toBe(3);
+    const [x, y] = [admins[1]!.id, admins[2]!.id];
+    const res = await Promise.all([
+      h.del(`/api/users/${x}/roles/${gz}/system_admin`, a, { reason: 'race' }),
+      h.del(`/api/users/${y}/roles/${gz}/system_admin`, a, { reason: 'race' }),
+    ]);
+    expect(res.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await active()).toBe(2);
+
+    // same for deactivate: restore to 3, race two deactivations
+    await mk();
+    expect(await active()).toBe(3);
+    const rest = await h.admin<{ id: string }>(
+      `select distinct r.user_id id from user_country_roles r join users u on u.id=r.user_id
+       where r.role='system_admin' and u.deactivated_at is null and u.email <> $1`, [row!.email]);
+    const dres = await Promise.all(rest.map((u) => h.post(`/api/users/${u.id}/deactivate`, a, { reason: 'race' })));
+    expect(dres.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await active()).toBe(2);
+  });
+
   it('no audit entry for deactivating an already-deactivated user or an unchanged override', async () => {
     const [row] = await h.admin<{ id: string; email: string; cognito_sub: string }>(
       `select u.id, u.email, u.cognito_sub from users u join user_country_roles r on r.user_id=u.id
