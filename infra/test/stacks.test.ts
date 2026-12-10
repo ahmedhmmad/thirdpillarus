@@ -1,0 +1,245 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { describe, it, expect, beforeAll } from 'vitest';
+import { Template, Match } from 'aws-cdk-lib/assertions';
+import { buildApp, type BmsStacks } from '../lib/app';
+
+let s: BmsStacks;
+let t: Record<keyof BmsStacks, Template>;
+
+beforeAll(() => {
+  s = buildApp({
+    envName: 'prod',
+    account: '000000000000',
+    originDomain: 'origin.example.org',
+    alertEmail: 'ops@example.org',
+    sesDomain: 'example.org',
+    googleClientId: 'g-client',
+    microsoftClientId: 'm-client',
+    microsoftTenantId: 'tenant-id',
+    appDomain: 'app.example.org',
+  });
+  t = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Template.fromStack(v)])) as typeof t;
+});
+
+const allTemplates = () => Object.values(t);
+
+describe('network', () => {
+  it('EC2 SG has exactly one ingress: CloudFront prefix list on 443', () => {
+    const sgs = t.network.findResources('AWS::EC2::SecurityGroup', {
+      Properties: { GroupDescription: Match.stringLikeRegexp('BMS API host') },
+    });
+    const list = Object.values(sgs);
+    expect(list).toHaveLength(1);
+    const hostId = Object.keys(sgs)[0];
+    expect((list[0] as { Properties: Record<string, unknown> }).Properties.SecurityGroupIngress).toBeUndefined();
+    const rules = Object.values(t.network.findResources('AWS::EC2::SecurityGroupIngress')) as { Properties: Record<string, any> }[];
+    const onHost = rules.filter((r) => r.Properties.GroupId?.['Fn::GetAtt']?.[0] === hostId);
+    expect(onHost).toHaveLength(1);
+    expect(onHost[0].Properties).toMatchObject({ IpProtocol: 'tcp', FromPort: 443, ToPort: 443, SourcePrefixListId: 'pl-3b927c52' });
+  });
+
+  it('no NatGateway resource', () => {
+    for (const tpl of allTemplates()) tpl.resourceCountIs('AWS::EC2::NatGateway', 0);
+  });
+});
+
+describe('data', () => {
+  it('audit bucket ObjectLock COMPLIANCE', () => {
+    t.data.hasResourceProperties('AWS::S3::Bucket', {
+      ObjectLockEnabled: true,
+      ObjectLockConfiguration: {
+        ObjectLockEnabled: 'Enabled',
+        Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 2555 } },
+      },
+    });
+  });
+
+  it('RDS engine version 16 and BackupRetentionPeriod 14', () => {
+    t.data.hasResourceProperties('AWS::RDS::DBInstance', {
+      Engine: 'postgres',
+      EngineVersion: Match.stringLikeRegexp('^16'),
+      DBInstanceClass: 'db.t4g.micro',
+      AllocatedStorage: '20',
+      MultiAZ: false,
+      BackupRetentionPeriod: 14,
+      StorageEncrypted: true,
+    });
+  });
+
+  it('enables pg_stat_statements', () => {
+    t.data.hasResourceProperties('AWS::RDS::DBParameterGroup', {
+      Parameters: Match.objectLike({ shared_preload_libraries: 'pg_stat_statements' }),
+    });
+  });
+
+  it('RDS, S3 and EBS use customer-managed KMS keys', () => {
+    const keyRefs = (v: unknown) => JSON.stringify(v);
+    const rds = Object.values(t.data.findResources('AWS::RDS::DBInstance'))[0] as { Properties: { KmsKeyId: unknown } };
+    expect(keyRefs(rds.Properties.KmsKeyId)).toContain('Arn');
+    for (const tpl of [t.data, t.edge]) {
+      const buckets = Object.values(tpl.findResources('AWS::S3::Bucket')) as {
+        Properties: { BucketEncryption: { ServerSideEncryptionConfiguration: { ServerSideEncryptionByDefault: { SSEAlgorithm: string } }[] } };
+      }[];
+      expect(buckets.length).toBeGreaterThan(0);
+      for (const b of buckets) {
+        expect(b.Properties.BucketEncryption.ServerSideEncryptionConfiguration[0].ServerSideEncryptionByDefault.SSEAlgorithm).toBe('aws:kms');
+      }
+    }
+    t.compute.hasResourceProperties('AWS::EC2::Instance', {
+      BlockDeviceMappings: Match.arrayWith([Match.objectLike({ Ebs: Match.objectLike({ Encrypted: true, KmsKeyId: Match.anyValue() }) })]),
+    });
+    t.data.resourceCountIs('AWS::KMS::Key', 5); // rds, s3, ebs, backup, id-number
+    t.data.allResourcesProperties('AWS::KMS::Key', { EnableKeyRotation: true });
+  });
+
+  it('has an optional GuardDuty construct, off by default', () => {
+    t.data.resourceCountIs('AWS::GuardDuty::MalwareProtectionPlan', 0);
+    t.monitoring.resourceCountIs('AWS::GuardDuty::Detector', 0);
+  });
+});
+
+describe('compute', () => {
+  it('EC2 instance has no key pair and IMDSv2 is required', () => {
+    const inst = Object.values(t.compute.findResources('AWS::EC2::Instance'));
+    expect(inst).toHaveLength(1);
+    const props = (inst[0] as { Properties: Record<string, unknown> }).Properties;
+    expect(props.KeyName).toBeUndefined();
+    expect(props.InstanceType).toBe('t4g.small');
+    // CDK models requireImdsv2 as a launch template with HttpTokens required.
+    t.compute.hasResourceProperties('AWS::EC2::LaunchTemplate', {
+      LaunchTemplateData: Match.objectLike({ MetadataOptions: Match.objectLike({ HttpTokens: 'required' }) }),
+    });
+  });
+
+  it('creates 2 GB swap, ECR scanning and a Patch Manager association', () => {
+    expect(JSON.stringify(t.compute.toJSON())).toContain('fallocate -l 2G /swapfile');
+    t.compute.hasResourceProperties('AWS::ECR::Repository', { ImageScanningConfiguration: { ScanOnPush: true } });
+    t.compute.hasResourceProperties('AWS::SSM::Association', { Name: 'AWS-RunPatchBaseline' });
+  });
+});
+
+describe('edge', () => {
+  const dist = () => Object.values(t.edge.findResources('AWS::CloudFront::Distribution'))[0] as {
+    Properties: { DistributionConfig: Record<string, any> };
+  };
+
+  it('routes /api/* and /hooks/* to the HTTPS origin with the origin secret header, uncached', () => {
+    const cfg = dist().Properties.DistributionConfig;
+    for (const p of ['/api/*', '/hooks/*']) {
+      const b = cfg.CacheBehaviors.find((x: any) => x.PathPattern === p);
+      expect(b).toBeDefined();
+      expect(b.AllowedMethods).toHaveLength(7);
+    }
+    const ec2 = cfg.Origins.find((o: any) => o.DomainName === 'origin.example.org');
+    expect(ec2.CustomOriginConfig.OriginProtocolPolicy).toBe('https-only');
+    expect(ec2.OriginCustomHeaders[0].HeaderName).toBe('x-origin-secret');
+    t.edge.hasResourceProperties('AWS::CloudFront::OriginRequestPolicy', {
+      OriginRequestPolicyConfig: Match.objectLike({
+        CookiesConfig: { CookieBehavior: 'all' },
+        HeadersConfig: {
+          HeaderBehavior: 'whitelist',
+          Headers: ['x-csrf-token', 'Idempotency-Key', 'x-country-id', 'Content-Type'],
+        },
+      }),
+    });
+    expect(cfg.HttpVersion).toBe('http2and3');
+    expect(JSON.stringify(cfg)).not.toContain('/health');
+  });
+
+  it('serves the SPA from S3 via OAC and does not rewrite API errors', () => {
+    const cfg = dist().Properties.DistributionConfig;
+    expect(cfg.CustomErrorResponses).toBeUndefined();
+    expect(cfg.DefaultCacheBehavior.FunctionAssociations[0].EventType).toBe('viewer-request');
+    t.edge.resourceCountIs('AWS::CloudFront::OriginAccessControl', 1);
+    t.edge.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+      ResponseHeadersPolicyConfig: Match.objectLike({
+        CustomHeadersConfig: { Items: [{ Header: 'Cache-Control', Value: 'public, max-age=31536000, immutable', Override: true }] },
+      }),
+    });
+    t.edge.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+      ResponseHeadersPolicyConfig: Match.objectLike({
+        CustomHeadersConfig: { Items: [{ Header: 'Cache-Control', Value: 'no-cache', Override: true }] },
+      }),
+    });
+  });
+
+  it('rotates the origin secret every 30 days with a scoped Lambda', () => {
+    t.edge.hasResourceProperties('AWS::Events::Rule', { ScheduleExpression: 'rate(30 days)' });
+    t.edge.hasResourceProperties('AWS::Lambda::Function', {
+      Runtime: 'nodejs24.x',
+      Environment: { Variables: Match.objectLike({ ORIGIN_SECRET_PARAM: '/bms/origin-secret' }) },
+    });
+  });
+});
+
+describe('identity', () => {
+  it('Cognito MfaConfiguration ON with TOTP only', () => {
+    t.identity.hasResourceProperties('AWS::Cognito::UserPool', {
+      MfaConfiguration: 'ON',
+      EnabledMfas: ['SOFTWARE_TOKEN_MFA'],
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+    });
+  });
+
+  it('app client is a public PKCE-capable code-flow client', () => {
+    t.identity.hasResourceProperties('AWS::Cognito::UserPoolClient', {
+      GenerateSecret: false,
+      AllowedOAuthFlows: ['code'],
+      CallbackURLs: ['https://app.example.org/login'],
+    });
+    t.identity.resourceCountIs('AWS::Cognito::UserPoolIdentityProvider', 2);
+    const outs = Object.keys(t.identity.toJSON().Outputs);
+    expect(outs).toEqual(expect.arrayContaining(['VITECOGNITOCLIENTID', 'VITECOGNITODOMAIN', 'VITECOGNITOUSERPOOLID', 'VITECOGNITOREGION']));
+  });
+
+  it('IdPs are skipped when client ids are absent', () => {
+    const bare = buildApp({ envName: 'staging', account: '000000000000', originDomain: 'o.example.org', alertEmail: 'a@b.c', sesDomain: 'example.org' });
+    Template.fromStack(bare.identity).resourceCountIs('AWS::Cognito::UserPoolIdentityProvider', 0);
+  });
+
+  it('SES domain identity with DKIM', () => {
+    t.identity.hasResourceProperties('AWS::SES::EmailIdentity', { EmailIdentity: 'example.org' });
+  });
+});
+
+describe('backup', () => {
+  it('has a locked vault, weekly copy to us-west-2 and a DR vault', () => {
+    t.backup.hasResourceProperties('AWS::Backup::BackupVault', { LockConfiguration: Match.objectLike({ MinRetentionDays: Match.anyValue() }) });
+    t.backup.hasResourceProperties('AWS::Backup::BackupPlan', {
+      BackupPlan: Match.objectLike({
+        BackupPlanRule: Match.arrayWith([
+          Match.objectLike({
+            ScheduleExpression: Match.stringLikeRegexp('SUN'),
+            CopyActions: [Match.objectLike({ DestinationBackupVaultArn: Match.stringLikeRegexp('us-west-2') })],
+          }),
+        ]),
+      }),
+    });
+    t.backupDr.hasResourceProperties('AWS::Backup::BackupVault', {});
+    expect(s.backupDr.region).toBe('us-west-2');
+  });
+});
+
+describe('monitoring', () => {
+  it('alerts: metric filter on $.alert, health, memory and OOM alarms to SNS', () => {
+    t.monitoring.hasResourceProperties('AWS::Logs::MetricFilter', { FilterPattern: '{ $.alert = "*" }' });
+    t.monitoring.resourceCountIs('AWS::CloudWatch::Alarm', 4); // alert lines, health, memory, oom
+    t.monitoring.hasResourceProperties('AWS::CloudWatch::Alarm', { MetricName: 'mem_used_percent', Threshold: 80 });
+    t.monitoring.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email', Endpoint: 'ops@example.org' });
+  });
+
+  it('budgets at 50/80/100% of 83 USD to SNS', () => {
+    t.monitoring.hasResourceProperties('AWS::Budgets::Budget', {
+      Budget: Match.objectLike({ BudgetLimit: { Amount: 83, Unit: 'USD' }, TimeUnit: 'MONTHLY' }),
+      NotificationsWithSubscribers: Match.arrayWith([
+        Match.objectLike({ Notification: Match.objectLike({ Threshold: 50 }) }),
+        Match.objectLike({ Notification: Match.objectLike({ Threshold: 80 }) }),
+        Match.objectLike({ Notification: Match.objectLike({ Threshold: 100 }) }),
+      ]),
+    });
+  });
+
+  it('CloudTrail management events on', () => {
+    t.monitoring.hasResourceProperties('AWS::CloudTrail::Trail', { IsLogging: true, IncludeGlobalServiceEvents: true, EnableLogFileValidation: true });
+  });
+});

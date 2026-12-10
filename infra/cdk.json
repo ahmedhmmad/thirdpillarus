@@ -1,0 +1,4 @@
+{
+  "app": "npx tsx bin/bms.ts",
+  "context": { "@aws-cdk/core:newStyleStackSynthesis": true }
+}

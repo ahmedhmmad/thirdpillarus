@@ -1,0 +1,94 @@
+import { CfnOutput, Duration, RemovalPolicy, SecretValue, Stack, StackProps } from 'aws-cdk-lib';
+import * as cognito from 'aws-cdk-lib/aws-cognito';
+import * as ses from 'aws-cdk-lib/aws-ses';
+import { Construct } from 'constructs';
+import type { BmsConfig } from './config';
+
+export interface IdentityStackProps extends StackProps {
+  config: BmsConfig;
+  /** CloudFront domain name (used when no custom appDomain is configured). */
+  cloudFrontDomain: string;
+}
+
+export class IdentityStack extends Stack {
+  readonly userPool: cognito.UserPool;
+  readonly client: cognito.UserPoolClient;
+
+  constructor(scope: Construct, id: string, props: IdentityStackProps) {
+    super(scope, id, props);
+    const { config } = props;
+    const appDomain = config.appDomain ?? props.cloudFrontDomain;
+
+    // Verified sending domain with Easy DKIM: publish the three DKIM CNAMEs from the console/outputs.
+    const identity = new ses.EmailIdentity(this, 'SesDomain', { identity: ses.Identity.domain(config.sesDomain) });
+
+    this.userPool = new cognito.UserPool(this, 'Pool', {
+      selfSignUpEnabled: false,
+      signInAliases: { email: true },
+      autoVerify: { email: true },
+      mfa: cognito.Mfa.REQUIRED,
+      mfaSecondFactor: { otp: true, sms: false },
+      accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
+      passwordPolicy: { minLength: 12, requireDigits: true, requireLowercase: true, requireUppercase: true, requireSymbols: true, tempPasswordValidity: Duration.days(3) },
+      email: cognito.UserPoolEmail.withSES({ fromEmail: `no-reply@${config.sesDomain}`, fromName: 'Third Pillar', sesVerifiedDomain: config.sesDomain }),
+      deletionProtection: config.envName === 'prod',
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    this.userPool.node.addDependency(identity);
+
+    const providers: cognito.UserPoolClientIdentityProvider[] = [cognito.UserPoolClientIdentityProvider.COGNITO];
+    const idpDeps: Construct[] = [];
+    if (config.googleClientId) {
+      const google = new cognito.UserPoolIdentityProviderGoogle(this, 'Google', {
+        userPool: this.userPool,
+        clientId: config.googleClientId,
+        // Secret created out-of-band in Secrets Manager (never in the template or repo).
+        clientSecretValue: SecretValue.secretsManager('/bms/idp/google-client-secret'),
+        scopes: ['openid', 'email', 'profile'],
+        attributeMapping: { email: cognito.ProviderAttribute.GOOGLE_EMAIL },
+      });
+      providers.push(cognito.UserPoolClientIdentityProvider.GOOGLE);
+      idpDeps.push(google);
+    }
+    if (config.microsoftClientId) {
+      if (!config.microsoftTenantId) throw new Error('microsoftTenantId is required with microsoftClientId');
+      const ms = new cognito.UserPoolIdentityProviderOidc(this, 'Microsoft', {
+        userPool: this.userPool,
+        name: 'Microsoft',
+        clientId: config.microsoftClientId,
+        clientSecret: SecretValue.secretsManager('/bms/idp/microsoft-client-secret').unsafeUnwrap(),
+        issuerUrl: `https://login.microsoftonline.com/${config.microsoftTenantId}/v2.0`,
+        scopes: ['openid', 'email', 'profile'],
+        attributeMapping: { email: cognito.ProviderAttribute.other('email') },
+      });
+      providers.push(cognito.UserPoolClientIdentityProvider.custom('Microsoft'));
+      idpDeps.push(ms);
+    }
+
+    this.client = this.userPool.addClient('WebClient', {
+      generateSecret: false, // public client: Authorization Code + PKCE
+      supportedIdentityProviders: providers,
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
+        callbackUrls: [`https://${appDomain}/login`],
+        logoutUrls: [`https://${appDomain}/login`],
+      },
+      preventUserExistenceErrors: true,
+      accessTokenValidity: Duration.minutes(60),
+      idTokenValidity: Duration.minutes(60),
+      refreshTokenValidity: Duration.days(30),
+    });
+    for (const d of idpDeps) this.client.node.addDependency(d);
+
+    const prefix = config.cognitoDomainPrefix ?? `bms-${config.envName}-${this.account}`;
+    const domain = this.userPool.addDomain('HostedUi', { cognitoDomain: { domainPrefix: prefix } });
+
+    // Values for the web build (apps/web reads VITE_COGNITO_DOMAIN and VITE_COGNITO_CLIENT_ID).
+    // Logical ids drop the underscores: VITECOGNITOUSERPOOLID etc.
+    new CfnOutput(this, 'VITE_COGNITO_USER_POOL_ID', { value: this.userPool.userPoolId });
+    new CfnOutput(this, 'VITE_COGNITO_CLIENT_ID', { value: this.client.userPoolClientId });
+    new CfnOutput(this, 'VITE_COGNITO_DOMAIN', { value: domain.baseUrl().replace('https://', '') });
+    new CfnOutput(this, 'VITE_COGNITO_REGION', { value: this.region });
+  }
+}

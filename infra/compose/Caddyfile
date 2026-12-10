@@ -1,0 +1,15 @@
+{
+	auto_https off
+}
+
+https://{$ORIGIN_DOMAIN} {
+	tls /etc/caddy/tls/cert.pem /etc/caddy/tls/key.pem
+	# Only the API paths are exposed; /health stays instance-local. The API itself verifies x-origin-secret.
+	@public path /api/* /hooks/*
+	handle @public {
+		reverse_proxy api:3000
+	}
+	handle {
+		respond 404
+	}
+}

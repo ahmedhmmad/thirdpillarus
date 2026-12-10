@@ -8,6 +8,7 @@
     "apps/web/e2e/**/*.ts",
     "apps/web/*.ts",
     "scripts/**/*.ts",
+    "infra/{bin,lib,test,lambda}/**/*.ts",
     "vitest.config.ts"
   ]
 }

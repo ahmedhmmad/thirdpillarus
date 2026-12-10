@@ -1,0 +1,145 @@
+import { RemovalPolicy, Stack, StackProps, Tags } from 'aws-cdk-lib';
+import * as ec2 from 'aws-cdk-lib/aws-ec2';
+import * as ecr from 'aws-cdk-lib/aws-ecr';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import * as logs from 'aws-cdk-lib/aws-logs';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
+import { Construct } from 'constructs';
+import { SSM_PREFIX, type BmsConfig } from './config';
+import type { DataStack } from './data-stack';
+import type { NetworkStack } from './network-stack';
+
+export interface ComputeStackProps extends StackProps {
+  config: BmsConfig;
+  network: NetworkStack;
+  data: DataStack;
+}
+
+// Container logs use the Docker awslogs driver (see compose); the agent ships memory metrics and /var/log/messages (OOM kills).
+const CW_AGENT_CONFIG = (systemGroup: string) =>
+  JSON.stringify({
+    metrics: {
+      append_dimensions: { InstanceId: '${aws:InstanceId}' },
+      metrics_collected: { mem: { measurement: ['mem_used_percent'] }, swap: { measurement: ['swap_used_percent'] } },
+    },
+    logs: {
+      logs_collected: {
+        files: {
+          collect_list: [{ file_path: '/var/log/messages', log_group_name: systemGroup, log_stream_name: '{instance_id}' }],
+        },
+      },
+    },
+  });
+
+export class ComputeStack extends Stack {
+  readonly instance: ec2.Instance;
+  readonly containerLogGroup: logs.LogGroup;
+  readonly systemLogGroup: logs.LogGroup;
+  readonly apiRepo: ecr.Repository;
+  readonly workerRepo: ecr.Repository;
+
+  constructor(scope: Construct, id: string, props: ComputeStackProps) {
+    super(scope, id, props);
+    const { network, data } = props;
+
+    this.containerLogGroup = new logs.LogGroup(this, 'ContainerLogs', {
+      logGroupName: `/bms/${props.config.envName}/containers`,
+      retention: logs.RetentionDays.THREE_MONTHS,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    this.systemLogGroup = new logs.LogGroup(this, 'SystemLogs', {
+      logGroupName: `/bms/${props.config.envName}/system`,
+      retention: logs.RetentionDays.THREE_MONTHS,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
+    const repo = (name: string) =>
+      new ecr.Repository(this, name, {
+        repositoryName: `bms/${props.config.envName}/${name.toLowerCase()}`,
+        imageScanOnPush: true,
+        imageTagMutability: ecr.TagMutability.IMMUTABLE,
+        removalPolicy: RemovalPolicy.RETAIN,
+        lifecycleRules: [{ maxImageCount: 15 }],
+      });
+    this.apiRepo = repo('Api');
+    this.workerRepo = repo('Worker');
+
+    const role = new iam.Role(this, 'HostRole', {
+      assumedBy: new iam.ServicePrincipal('ec2.amazonaws.com'),
+      managedPolicies: [
+        iam.ManagedPolicy.fromAwsManagedPolicyName('AmazonSSMManagedInstanceCore'),
+        iam.ManagedPolicy.fromAwsManagedPolicyName('CloudWatchAgentServerPolicy'),
+      ],
+    });
+    this.apiRepo.grantPull(role);
+    this.workerRepo.grantPull(role);
+    this.containerLogGroup.grantWrite(role);
+    // Secrets and params (SecureString, default aws/ssm key): the host renders them into an env file at deploy.
+    role.addToPolicy(new iam.PolicyStatement({
+      actions: ['ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath', 'ssm:GetParameterHistory'],
+      resources: [`arn:${this.partition}:ssm:${this.region}:${this.account}:parameter${SSM_PREFIX}/*`],
+    }));
+    // Explicit identity-policy statements (not bucket/key .grant*): grants on cross-stack keys would
+    // write the role ARN into the key policy and create a data <-> compute dependency cycle.
+    role.addToPolicy(new iam.PolicyStatement({
+      actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject', 's3:AbortMultipartUpload'],
+      resources: [data.filesBucket.arnForObjects('*')],
+    }));
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['s3:ListBucket'], resources: [data.filesBucket.bucketArn] }));
+    // Audit bucket: write-only from the host (Object Lock COMPLIANCE makes objects immutable anyway).
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['s3:PutObject'], resources: [data.auditBucket.arnForObjects('*')] }));
+    role.addToPolicy(new iam.PolicyStatement({
+      actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:GenerateDataKey*', 'kms:DescribeKey'],
+      resources: [data.s3Key.keyArn, data.idNumberKey.keyArn],
+    }));
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['secretsmanager:GetSecretValue'], resources: [data.db.secret!.secretArn] }));
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['kms:Decrypt'], resources: [data.rdsKey.keyArn] }));
+
+    const userData = ec2.UserData.forLinux();
+    userData.addCommands(
+      'set -euxo pipefail',
+      '# 2 GB swap (t4g.small has 2 GB RAM)',
+      'fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile',
+      "echo '/swapfile none swap sw 0 0' >> /etc/fstab",
+      'dnf install -y docker amazon-cloudwatch-agent',
+      'systemctl enable --now docker',
+      'mkdir -p /usr/local/lib/docker/cli-plugins',
+      'curl -fsSL https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-aarch64 -o /usr/local/lib/docker/cli-plugins/docker-compose',
+      'chmod +x /usr/local/lib/docker/cli-plugins/docker-compose',
+      'mkdir -p /opt/bms /opt/bms/tls && chmod 700 /opt/bms/tls',
+      `cat > /opt/cw-agent.json <<'EOF'\n${CW_AGENT_CONFIG(this.systemLogGroup.logGroupName)}\nEOF`,
+      '/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:/opt/cw-agent.json',
+    );
+
+    this.instance = new ec2.Instance(this, 'Host', {
+      vpc: network.vpc,
+      vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
+      instanceType: ec2.InstanceType.of(ec2.InstanceClass.T4G, ec2.InstanceSize.SMALL),
+      machineImage: ec2.MachineImage.latestAmazonLinux2023({ cpuType: ec2.AmazonLinuxCpuType.ARM_64 }),
+      securityGroup: network.hostSg,
+      role,
+      // No key pair and port 22 closed: access is SSM Session Manager only.
+      requireImdsv2: true,
+      associatePublicIpAddress: true,
+      userData,
+      blockDevices: [{
+        deviceName: '/dev/xvda',
+        volume: ec2.BlockDeviceVolume.ebs(30, { encrypted: true, kmsKey: data.ebsKey, volumeType: ec2.EbsDeviceVolumeType.GP3 }),
+      }],
+    });
+    Tags.of(this.instance).add('bms:patch-group', props.config.envName);
+    // Point the origin domain's A record at this address.
+    new ec2.CfnEIPAssociation(this, 'HostEipAssoc', {
+      allocationId: new ec2.CfnEIP(this, 'HostEip', { domain: 'vpc' }).attrAllocationId,
+      instanceId: this.instance.instanceId,
+    });
+
+    new ssm.CfnAssociation(this, 'PatchBaseline', {
+      associationName: 'bms-patch-baseline',
+      name: 'AWS-RunPatchBaseline',
+      scheduleExpression: 'cron(0 4 ? * SUN *)',
+      parameters: { Operation: ['Install'], RebootOption: ['RebootIfNeeded'] },
+      targets: [{ key: 'tag:bms:patch-group', values: [props.config.envName] }],
+    });
+  }
+}

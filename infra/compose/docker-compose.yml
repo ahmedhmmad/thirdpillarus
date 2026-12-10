@@ -1,0 +1,54 @@
+# Runs on the EC2 host under /opt/bms. Deployed by the pipeline (Task 15):
+#   infra/scripts/render-env.sh   -> writes /opt/bms/.env (0600) from SSM Parameter Store; nothing secret is baked into images or this file
+#   REGISTRY=<acct>.dkr.ecr.us-east-1.amazonaws.com/bms/<env> TAG=<git sha> AWS_REGION=us-east-1 LOG_GROUP=/bms/<env>/containers docker compose up -d
+# Blue/green API (2 replicas during a deploy): `docker compose up -d --scale api=2 --no-recreate`, then scale back to 1.
+x-logging: &logging
+  driver: awslogs
+  options:
+    awslogs-region: ${AWS_REGION:-us-east-1}
+    awslogs-group: ${LOG_GROUP:?set LOG_GROUP}
+    awslogs-create-group: "false"
+    tag: "{{.Name}}"
+
+services:
+  api:
+    image: ${REGISTRY:?}/api:${TAG:?}
+    mem_limit: 512m
+    env_file: .env
+    environment:
+      PORT: "3000"
+      DB_ROLE: app_api
+    # Instance-local only: /health is not routed by CloudFront.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    logging: *logging
+
+  worker:
+    image: ${REGISTRY:?}/worker:${TAG:?}
+    mem_limit: 512m
+    env_file: .env
+    environment:
+      DB_ROLE: app_worker
+      PDF_CONCURRENCY: "1"
+    restart: unless-stopped
+    logging: *logging
+
+  # TLS terminator for CloudFront -> origin (HTTPS only). ACM certs cannot be attached to EC2, so Caddy
+  # serves a publicly trusted certificate for ORIGIN_DOMAIN that the operator issues (DNS-01) and stores in
+  # SSM (/bms/origin-tls/cert, /bms/origin-tls/key); render-env.sh writes them to /opt/bms/tls.
+  caddy:
+    image: caddy:2-alpine
+    mem_limit: 64m
+    ports: ["443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/bms/tls:/etc/caddy/tls:ro
+    environment:
+      ORIGIN_DOMAIN: ${ORIGIN_DOMAIN:?}
+    depends_on: [api]
+    restart: unless-stopped
+    logging: *logging

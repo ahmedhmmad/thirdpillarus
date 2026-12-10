@@ -1,0 +1,23 @@
+-- Run ONCE per environment as the RDS master user (secret: bms_master in Secrets Manager), after the first
+-- migration run has created the NOLOGIN roles app_api / app_worker / app_migrator (db/migrations/0001_roles.sql).
+-- Task 15 (deploy pipeline) runs it with psql -v, passing passwords read from SSM:
+--   psql "$MASTER_URL" -v ON_ERROR_STOP=1 -v api_pw="$API_PW" -v worker_pw="$WORKER_PW" \
+--        -v migrator_pw="$MIGRATOR_PW" -v boss_pw="$BOSS_PW" -f infra/scripts/db-bootstrap.sql
+-- Idempotent: re-running resets the passwords and memberships.
+\set ON_ERROR_STOP on
+
+select format('create role %I login nobypassrls', r) from unnest(array['bms_api','bms_worker','bms_migrator','bms_boss']) r
+ where not exists (select 1 from pg_roles where rolname = r) \gexec
+
+select format('alter role bms_api password %L', :'api_pw') \gexec
+select format('alter role bms_worker password %L', :'worker_pw') \gexec
+select format('alter role bms_migrator password %L', :'migrator_pw') \gexec
+select format('alter role bms_boss password %L', :'boss_pw') \gexec
+
+grant app_api to bms_api;
+grant app_worker to bms_worker;
+grant app_migrator to bms_migrator;
+
+-- pg-boss connection (BOSS_DATABASE_URL, Task 11): creates/migrates schema pgboss, then grants app_api enqueue rights.
+-- It deliberately has no app_* membership and no access to application tables.
+grant connect, create on database bms to bms_boss;

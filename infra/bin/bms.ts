@@ -1,0 +1,29 @@
+import { App } from 'aws-cdk-lib';
+import { buildApp } from '../lib/app';
+import type { EnvName } from '../lib/config';
+
+const app = new App();
+const ctx = (k: string): string | undefined => {
+  const v = app.node.tryGetContext(k);
+  return v === undefined || v === '' ? undefined : String(v);
+};
+
+// Context keys (cdk synth -c key=value). Synth works with the dummy defaults and makes no AWS calls.
+buildApp(
+  {
+    envName: (ctx('env') ?? 'staging') as EnvName,
+    account: ctx('account') ?? '000000000000',
+    originDomain: ctx('originDomain') ?? 'origin.example.org',
+    appDomain: ctx('appDomain'),
+    alertEmail: ctx('alertEmail') ?? 'alerts@example.org',
+    sesDomain: ctx('sesDomain') ?? 'example.org',
+    cognitoDomainPrefix: ctx('cognitoDomainPrefix'),
+    googleClientId: ctx('googleClientId'),
+    microsoftClientId: ctx('microsoftClientId'),
+    microsoftTenantId: ctx('microsoftTenantId'),
+    crossAccountCopyVaultArn: ctx('crossAccountCopyVaultArn'),
+    enableGuardDuty: ctx('enableGuardDuty') === 'true',
+    enableMalwareProtection: ctx('enableMalwareProtection') === 'true',
+  },
+  app,
+);
