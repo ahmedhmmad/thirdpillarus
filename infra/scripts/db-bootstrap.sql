@@ -25,6 +25,10 @@ grant app_api to bms_api;
 grant app_worker to bms_worker;
 grant app_migrator to bms_migrator;
 
+-- The first migration runs as the master, so the master owns the tracking table. Every later run is bms_migrator
+-- (member of app_owner via app_migrator), which must read and insert into it.
+alter table public.schema_migrations owner to app_owner;
+
 -- pg-boss connection (BOSS_DATABASE_URL, Task 11): creates/migrates schema pgboss, then grants app_api enqueue rights.
 -- It deliberately has no app_* membership and no access to application tables.
 grant connect, create on database bms to bms_boss;
