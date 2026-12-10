@@ -44,7 +44,9 @@ export class EdgeStack extends Stack {
       bucketKeyEnabled: true,
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
-      removalPolicy: RemovalPolicy.RETAIN,
+      // Staging: deleted with the stack (and its data key); prod keeps it.
+      removalPolicy: config.envName === 'staging' ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN,
+      autoDeleteObjects: config.envName === 'staging',
     });
 
     const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(this.webBucket);

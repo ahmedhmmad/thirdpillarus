@@ -41,6 +41,7 @@ export function configFromContext(ctx: (k: string) => string | undefined): BmsCo
     sesCognito: bool('sesCognito'),
     accountBudget: bool('accountBudget'),
     backupAccountId: ctx('backupAccountId'),
+    organizationId: ctx('organizationId'),
     emailFrom: ctx('emailFrom'),
     cognitoDomainPrefix: ctx('cognitoDomainPrefix'),
     googleClientId: ctx('googleClientId'),

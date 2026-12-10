@@ -47,6 +47,8 @@ export interface BmsConfig {
    * staging. Set true on staging while prod is not deployed in the account.
    */
   accountBudget?: boolean;
+  /** AWS Organizations id (o-xxxx), once the Organization exists: scopes cross-account policies with aws:PrincipalOrgID. */
+  organizationId?: string;
   /** bms-backup member account id: when set, the BackupVaultAccountStack is synthesized for it (deploy separately). */
   backupAccountId?: string;
   /** GitHub `owner/repo` allowed to assume the deploy role (via environment `<env>`). */

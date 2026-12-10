@@ -441,7 +441,6 @@ describe('account hardening (brief 2)', () => {
     expect(bySid('CloudTrailEncrypt').Condition.StringEquals['aws:SourceAccount']).toBe('000000000000');
     expect(JSON.stringify(bySid('CloudTrailEncrypt').Condition.StringLike)).toContain('trail/*');
     expect(bySid('CloudWatchLogs').Principal.Service).toBe('logs.us-east-1.amazonaws.com');
-    expect(bySid('AwsBackupGrants').Condition.StringEquals['kms:ViaService']).toBe('backup.us-east-1.amazonaws.com');
     expect(bySid('CloudFrontOacRead').Condition.StringEquals['aws:SourceAccount']).toBe('000000000000');
     // RDS, buckets, EBS, backup vault and trail all use it.
     t.backup.hasResourceProperties('AWS::Backup::BackupVault', { EncryptionKeyArn: Match.anyValue() });
@@ -530,5 +529,77 @@ describe('account hardening (brief 2)', () => {
     // Default prod: no cross-account copy.
     const def = (Object.values(t.backup.findResources('AWS::Backup::BackupPlan'))[0] as any).Properties.BackupPlan.BackupPlanRule[0];
     expect(def.CopyActions).toHaveLength(1);
+  });
+});
+
+describe('fix round (brief 2)', () => {
+  const stgApp = () => buildApp({ envName: 'staging', account: '479323463192', originProtocol: 'http', alertEmail: 'a@b.c' });
+  const hostStatements = (tpl: Template) =>
+    (Object.values(tpl.findResources('AWS::IAM::Policy')) as any[]).flatMap((p) => p.Properties.PolicyDocument.Statement as any[]);
+
+  it('host role reaches the data key only via S3 for the files and audit buckets', () => {
+    const kms = hostStatements(t.compute).filter((s) => JSON.stringify(s.Action).includes('kms:'));
+    const data = kms.filter((s) => JSON.stringify(s.Resource).includes('DataKey'));
+    expect(data).toHaveLength(1);
+    expect(data[0].Action).toEqual(['kms:Decrypt', 'kms:GenerateDataKey*']);
+    expect(data[0].Condition.StringEquals['kms:ViaService']).toBe('s3.us-east-1.amazonaws.com');
+    const ctx = JSON.stringify(data[0].Condition.StringLike['kms:EncryptionContext:aws:s3:arn']);
+    expect(ctx).toContain('FilesBucket');
+    expect(ctx).toContain('AuditBucket');
+    // The ID-number key statement does not touch the data key.
+    const idn = kms.filter((s) => JSON.stringify(s.Resource).includes('IdNumberKey'));
+    expect(idn).toHaveLength(1);
+    expect(JSON.stringify(idn[0].Resource)).not.toContain('DataKey');
+  });
+
+  it('CloudFront OAC statement is limited to distributions in this account', () => {
+    const key = Object.values(t.data.findResources('AWS::KMS::Key', { Properties: { Description: Match.stringLikeRegexp('data at rest') } }))[0] as any;
+    const st = (key.Properties.KeyPolicy.Statement as any[]).find((s) => s.Sid === 'CloudFrontOacRead');
+    expect(JSON.stringify(st.Condition.ArnLike['aws:SourceArn'])).toContain(':distribution/*');
+    expect((key.Properties.KeyPolicy.Statement as any[]).find((s) => s.Sid === 'AwsBackupGrants')).toBeUndefined();
+  });
+
+  it('BackupAccountCopy is limited to AWS Backup / RDS and the Organization', () => {
+    const st = buildApp({
+      envName: 'prod', account: '000000000000', originDomain: 'o.example.org', sesDomain: 'example.org', alertEmail: 'a@b.c',
+      crossAccountCopyVaultArn: 'arn:aws:backup:us-east-1:111111111111:backup-vault:bms-prod-xacct', organizationId: 'o-abc123',
+      backupAccountId: '111111111111',
+    });
+    const key = Object.values(Template.fromStack(st.data).findResources('AWS::KMS::Key', { Properties: { Description: Match.stringLikeRegexp('data at rest') } }))[0] as any;
+    const s = (key.Properties.KeyPolicy.Statement as any[]).find((x) => x.Sid === 'BackupAccountCopy');
+    expect(s.Condition.StringEquals['kms:ViaService']).toEqual(['backup.us-east-1.amazonaws.com', 'rds.us-east-1.amazonaws.com']);
+    expect(s.Condition.StringEquals['aws:PrincipalOrgID']).toBe('o-abc123');
+    expect(JSON.stringify(s.Principal)).toContain('111111111111');
+    const v = Object.values(Template.fromStack(st.backupAccount!).findResources('AWS::Backup::BackupVault'))[0] as any;
+    expect(v.Properties.AccessPolicy.Statement[0].Condition.StringEquals['aws:PrincipalOrgID']).toBe('o-abc123');
+  });
+
+  it('staging: web bucket, ECR repos and log groups are deleted with the stack; prod retains them', () => {
+    const stg = stgApp();
+    const e = Template.fromStack(stg.edge), c = Template.fromStack(stg.compute);
+    const web = (tpl: Template) => (Object.values(tpl.findResources('AWS::S3::Bucket')) as any[])[0];
+    expect(web(e).DeletionPolicy).toBe('Delete');
+    e.hasResourceProperties('AWS::S3::BucketPolicy', Match.anyValue());
+    expect(Object.keys(e.findResources('Custom::S3AutoDeleteObjects'))).toHaveLength(1);
+    for (const r of Object.values(c.findResources('AWS::ECR::Repository')) as any[]) {
+      expect(r.DeletionPolicy).toBe('Delete');
+      expect(r.Properties.EmptyOnDelete).toBe(true);
+    }
+    for (const r of Object.values(c.findResources('AWS::Logs::LogGroup')) as any[]) expect(r.DeletionPolicy).toBe('Delete');
+    expect(web(t.edge).DeletionPolicy).toBe('Retain');
+    for (const r of Object.values(t.compute.findResources('AWS::ECR::Repository')) as any[]) expect(r.DeletionPolicy).toBe('Retain');
+    for (const r of Object.values(t.compute.findResources('AWS::Logs::LogGroup')) as any[]) expect(r.DeletionPolicy).toBe('Retain');
+  });
+
+  it('staging: 1-day RDS backups, 30-day trail logs, re-stop Lambda logs kept 1 month', () => {
+    const stg = stgApp();
+    Template.fromStack(stg.data).hasResourceProperties('AWS::RDS::DBInstance', { BackupRetentionPeriod: 1 });
+    t.data.hasResourceProperties('AWS::RDS::DBInstance', { BackupRetentionPeriod: 14 });
+    Template.fromStack(stg.monitoring).hasResourceProperties('AWS::S3::Bucket', {
+      LifecycleConfiguration: { Rules: [Match.objectLike({ ExpirationInDays: 30 })] },
+    });
+    const c = Template.fromStack(stg.compute);
+    c.hasResourceProperties('AWS::Logs::LogGroup', { RetentionInDays: 30 });
+    c.hasResourceProperties('AWS::Lambda::Function', { LoggingConfig: { LogGroup: Match.anyValue() } });
   });
 });

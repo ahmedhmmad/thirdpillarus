@@ -56,7 +56,8 @@ export class DataStack extends Stack {
       // infra/scripts/db-bootstrap.sql run; the app uses the bms_* login users.
       credentials: rds.Credentials.fromGeneratedSecret('bms_master', { encryptionKey: this.dataKey }),
       parameterGroup: params,
-      backupRetention: Duration.days(14),
+      // Staging: 1 day of point-in-time recovery (cost); prod 14.
+      backupRetention: Duration.days(staging ? 1 : 14),
       deletionProtection: config.envName === 'prod',
       removalPolicy: removal,
       enablePerformanceInsights: false,
@@ -122,7 +123,10 @@ function addDataKeyServicePolicies(stack: Stack, key: kms.Key, config: BmsConfig
     actions: ['kms:Decrypt', 'kms:GenerateDataKey*'],
     resources: ['*'],
     principals: [new iam.ServicePrincipal('cloudfront.amazonaws.com')],
-    conditions: { StringEquals: sourceAccount },
+    conditions: {
+      StringEquals: sourceAccount,
+      ArnLike: { 'aws:SourceArn': `arn:${stack.partition}:cloudfront::${account}:distribution/*` },
+    },
   }));
   // CloudTrail writes encrypted logs for this account's trails only.
   key.addToResourcePolicy(new iam.PolicyStatement({
@@ -150,22 +154,25 @@ function addDataKeyServicePolicies(stack: Stack, key: kms.Key, config: BmsConfig
     principals: [new iam.ServicePrincipal(`logs.${stack.region}.amazonaws.com`)],
     conditions: { ArnLike: { 'kms:EncryptionContext:aws:logs:arn': `arn:${stack.partition}:logs:${stack.region}:${account}:log-group:*` } },
   }));
-  // AWS Backup uses the key through grants created on behalf of this account's backup role.
-  key.addToResourcePolicy(new iam.PolicyStatement({
-    sid: 'AwsBackupGrants',
-    actions: ['kms:CreateGrant', 'kms:Decrypt', 'kms:GenerateDataKey*', 'kms:DescribeKey'],
-    resources: ['*'],
-    principals: [new iam.AccountRootPrincipal()],
-    conditions: { StringEquals: { 'kms:ViaService': `backup.${stack.region}.amazonaws.com` } },
-  }));
+  // AWS Backup needs no statement of its own: its role in this account uses the key via the account-root delegation
+  // (CDK's default key policy) plus the role's IAM policy.
   // Cross-account copy (prod, once the backup account exists): the destination account must read the source recovery point.
   if (config.crossAccountCopyVaultArn) {
     const destAccount = config.crossAccountCopyVaultArn.split(':')[4];
+    // Only through AWS Backup or RDS (the RDS snapshot copy that AWS Backup performs), and only for principals in the
+    // same Organization. The copy job runs as the destination account's AWS Backup role, so the principal stays the
+    // account (role names there are chosen per job).
     key.addToResourcePolicy(new iam.PolicyStatement({
       sid: 'BackupAccountCopy',
       actions: ['kms:Decrypt', 'kms:DescribeKey', 'kms:CreateGrant', 'kms:ReEncrypt*', 'kms:GenerateDataKey*'],
       resources: ['*'],
       principals: [new iam.AccountPrincipal(destAccount)],
+      conditions: {
+        StringEquals: {
+          'kms:ViaService': [`backup.${stack.region}.amazonaws.com`, `rds.${stack.region}.amazonaws.com`],
+          ...(config.organizationId ? { 'aws:PrincipalOrgID': config.organizationId } : {}),
+        },
+      },
     }));
   }
 }

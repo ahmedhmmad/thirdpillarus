@@ -24,7 +24,8 @@ echo "aws $1 $2" >> "$CALLS"
 case "$1 $2" in
   "cloudformation describe-stacks") case "$*" in *HostInstanceId*) echo i-0abc123;; *) echo bms-staging-db;; esac ;;
   "ec2 describe-instances") echo "\${TAG_VALUE:-staging}" ;;
-  "rds describe-db-instances") echo "\${DB_STATUS:-available}" ;;
+  "rds describe-db-instances")
+    if [ -n "\${DB_SEQ:-}" ]; then n=$(grep -c 'rds describe-db-instances' "$CALLS"); set -- $DB_SEQ; shift $((n - 1)); echo "\${1:-stopped}"; else echo "\${DB_STATUS:-available}"; fi ;;
   "ssm send-command") echo cmd-1 ;;
   "ssm get-command-invocation") echo Success ;;
 esac
@@ -53,6 +54,15 @@ describe.skipIf(!hasBash)('staging stop/start', () => {
     expect(i('aws rds start-db-instance')).toBeLessThan(i('aws rds wait'));
     expect(i('aws rds wait')).toBeLessThan(i('aws ec2 start-instances'));
     expect(i('aws ec2 start-instances')).toBeLessThan(i('aws ssm send-command'));
+  });
+
+  it('start: RDS stopping -> waits for stopped, then starts and waits for available', () => {
+    const { r, calls } = run('staging-start.sh', { DB_SEQ: 'stopping stopping stopped' });
+    expect(r.status, r.stderr).toBe(0);
+    expect(calls.filter((c) => c === 'aws rds describe-db-instances')).toHaveLength(3);
+    const i = (c: string) => calls.indexOf(c);
+    expect(calls.lastIndexOf('aws rds describe-db-instances')).toBeLessThan(i('aws rds start-db-instance'));
+    expect(i('aws rds start-db-instance')).toBeLessThan(i('aws rds wait'));
   });
 
   it('refuses prod', () => {

@@ -132,7 +132,8 @@ export class MonitoringStack extends Stack {
       encryptionKey: trailKey,
       bucketKeyEnabled: true,
       removalPolicy: config.envName === 'staging' ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN,
-      lifecycleRules: [{ expiration: Duration.days(365 * 7) }],
+      // Staging keeps 30 days of trail logs (cost, deletability); prod 7 years.
+      lifecycleRules: [{ expiration: Duration.days(config.envName === 'staging' ? 30 : 365 * 7) }],
     });
     new cloudtrail.Trail(this, 'Trail', {
       bucket: trailBucket,

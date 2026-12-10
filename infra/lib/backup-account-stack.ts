@@ -7,6 +7,8 @@ import { Construct } from 'constructs';
 export interface BackupVaultAccountStackProps extends StackProps {
   /** The main (source, management) account that copies into this vault. */
   sourceAccount: string;
+  /** Organization id; when set the copy is also limited to principals in the Organization. */
+  organizationId?: string;
 }
 
 export const BACKUP_ACCOUNT_VAULT_NAME = 'bms-prod-xacct';
@@ -40,6 +42,7 @@ export class BackupVaultAccountStack extends Stack {
             actions: ['backup:CopyIntoBackupVault'],
             resources: ['*'],
             principals: [new iam.AccountPrincipal(props.sourceAccount)],
+            ...(props.organizationId ? { conditions: { StringEquals: { 'aws:PrincipalOrgID': props.organizationId } } } : {}),
           }),
         ],
       }),

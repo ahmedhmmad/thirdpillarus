@@ -48,6 +48,7 @@ export function buildApp(config: BmsConfig, app: App = new App()): BmsStacks {
     ? new BackupVaultAccountStack(app, 'bms-backup-account-vault', {
         env: { account: config.backupAccountId, region: PRIMARY_REGION },
         sourceAccount: config.account,
+        organizationId: config.organizationId,
       })
     : undefined;
   return { network, data, compute, edge, identity, backup, backupDr, monitoring, deploy, ...(backupAccount ? { backupAccount } : {}) };

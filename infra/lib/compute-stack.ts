@@ -54,16 +54,19 @@ export class ComputeStack extends Stack {
   constructor(scope: Construct, id: string, props: ComputeStackProps) {
     super(scope, id, props);
     const { network, data } = props;
+    const staging = props.config.envName === 'staging';
+    // Staging is deletable; prod keeps logs and images.
+    const removal = staging ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN;
 
     this.containerLogGroup = new logs.LogGroup(this, 'ContainerLogs', {
       logGroupName: `/bms/${props.config.envName}/containers`,
       retention: logs.RetentionDays.THREE_MONTHS,
-      removalPolicy: RemovalPolicy.RETAIN,
+      removalPolicy: removal,
     });
     this.systemLogGroup = new logs.LogGroup(this, 'SystemLogs', {
       logGroupName: `/bms/${props.config.envName}/system`,
       retention: logs.RetentionDays.THREE_MONTHS,
-      removalPolicy: RemovalPolicy.RETAIN,
+      removalPolicy: removal,
     });
 
     const repo = (name: string) =>
@@ -71,7 +74,8 @@ export class ComputeStack extends Stack {
         repositoryName: `bms/${props.config.envName}/${name.toLowerCase()}`,
         imageScanOnPush: true,
         imageTagMutability: ecr.TagMutability.IMMUTABLE,
-        removalPolicy: RemovalPolicy.RETAIN,
+        removalPolicy: removal,
+        emptyOnDelete: staging,
         lifecycleRules: [{ maxImageCount: 15 }],
       });
     this.apiRepo = repo('Api');
@@ -101,9 +105,26 @@ export class ComputeStack extends Stack {
     role.addToPolicy(new iam.PolicyStatement({ actions: ['s3:ListBucket'], resources: [data.filesBucket.bucketArn] }));
     // Audit bucket: write-only from the host (Object Lock COMPLIANCE makes objects immutable anyway).
     role.addToPolicy(new iam.PolicyStatement({ actions: ['s3:PutObject'], resources: [data.auditBucket.arnForObjects('*')] }));
+    // Data key: only through S3, and only for the files and audit buckets (bucket keys: the context is the bucket ARN).
+    // The same key protects the RDS secret, CloudTrail, EBS and backups; none of those are reachable this way.
+    // Nothing else is needed from it: SSM SecureStrings use the aws/ssm key, and EBS attachment is done by EC2 at launch.
+    role.addToPolicy(new iam.PolicyStatement({
+      actions: ['kms:Decrypt', 'kms:GenerateDataKey*'],
+      resources: [data.dataKey.keyArn],
+      conditions: {
+        StringEquals: { 'kms:ViaService': `s3.${this.region}.amazonaws.com` },
+        StringLike: {
+          'kms:EncryptionContext:aws:s3:arn': [
+            data.filesBucket.bucketArn, `${data.filesBucket.bucketArn}/*`,
+            data.auditBucket.bucketArn, `${data.auditBucket.bucketArn}/*`,
+          ],
+        },
+      },
+    }));
+    // ID-number key: the API calls KMS directly (envelope encryption of national IDs).
     role.addToPolicy(new iam.PolicyStatement({
       actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:GenerateDataKey*', 'kms:DescribeKey'],
-      resources: [data.dataKey.keyArn, data.idNumberKey.keyArn],
+      resources: [data.idNumberKey.keyArn],
     }));
     // Deliberately no access to the RDS master secret: db-bootstrap.sql runs from the deploy pipeline/operator role, not the host.
 
@@ -169,8 +190,13 @@ export class ComputeStack extends Stack {
    * stopped (staging-stop.sh state). Infra-only EventBridge rule + small Lambda (free tier); never for app jobs.
    */
   private addRdsRestop(data: DataStack): void {
+    const logGroup = new logs.LogGroup(this, 'RdsRestopLogs', {
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
     const fn = new lambda.Function(this, 'RdsRestop', {
       runtime: lambda.Runtime.NODEJS_24_X,
+      logGroup,
       handler: 'index.handler',
       timeout: Duration.seconds(30),
       environment: { INSTANCE_ID: this.instance.instanceId, DB_ID: data.db.instanceIdentifier },

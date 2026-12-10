@@ -3,7 +3,14 @@
 set -euo pipefail
 . "$(dirname "$0")/staging-lib.sh"
 HEALTH_TRIES="${HEALTH_TRIES:-40}"
-status="$(aws rds describe-db-instances --region "$REGION" --db-instance-identifier "$DB_ID" --query 'DBInstances[0].DBInstanceStatus' --output text)"
+db_status() { aws rds describe-db-instances --region "$REGION" --db-instance-identifier "$DB_ID" --query 'DBInstances[0].DBInstanceStatus' --output text; }
+status="$(db_status)"
+if [ "$status" = stopping ]; then
+  # start-db-instance fails while stopping: wait until stopped first (the CLI has no db-instance-stopped waiter).
+  echo "RDS $DB_ID is stopping; waiting for stopped"
+  for ((i = 0; i < 120; i++)); do status="$(db_status)"; [ "$status" = stopping ] || break; sleep 10; done
+  [ "$status" = stopped ] || { echo "RDS $DB_ID did not reach stopped (status: $status)" >&2; exit 1; }
+fi
 if [ "$status" = stopped ]; then
   echo "starting RDS $DB_ID"
   aws rds start-db-instance --region "$REGION" --db-instance-identifier "$DB_ID" >/dev/null
