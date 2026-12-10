@@ -1,0 +1,14 @@
+<mjml lang="ar" dir="rtl">
+  <mj-head>
+    <mj-attributes><mj-all font-family="Arial, Tahoma, sans-serif" /></mj-attributes>
+  </mj-head>
+  <mj-body>
+    <mj-section>
+      <mj-column>
+        <mj-text align="right" font-size="16px">مرحباً {{recipientName}}،</mj-text>
+        <mj-text align="right" font-size="16px">لم يتم تحديث سعر الصرف أو سعر المعدن مؤخراً ({{count}}). يرجى المراجعة.</mj-text>
+        <mj-button href="{{link}}" align="right">مراجعة الأسعار</mj-button>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

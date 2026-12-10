@@ -1,0 +1,14 @@
+<mjml lang="en" dir="ltr">
+  <mj-head>
+    <mj-attributes><mj-all font-family="Arial, Tahoma, sans-serif" /></mj-attributes>
+  </mj-head>
+  <mj-body>
+    <mj-section>
+      <mj-column>
+        <mj-text align="left" font-size="16px">Hello {{recipientName}},</mj-text>
+        <mj-text align="left" font-size="16px">You have been invited to the BMS. Use the button below to sign in.</mj-text>
+        <mj-button href="{{link}}" align="left">Open the BMS</mj-button>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

@@ -1,0 +1,49 @@
+import { CompiledQuery, Kysely, PostgresDialect } from 'kysely';
+import pg from 'pg';
+import { createBoss, registerJobs, startBoss, WORKER_POOL_SIZE } from './boss';
+import { S3ObjectStore } from './s3-object-store';
+import { SesEmailSender } from './ses-email-sender';
+
+function need(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`${name} is required`);
+  return v;
+}
+
+async function main(): Promise<void> {
+  const url = need('DATABASE_URL');
+  const role = process.env.DB_ROLE ?? 'app_worker';
+  if (!/^[a-z_][a-z0-9_]*$/.test(role)) throw new Error(`Invalid role name: ${role}`);
+  const db = new Kysely({
+    dialect: new PostgresDialect({
+      pool: new pg.Pool({ connectionString: url, max: WORKER_POOL_SIZE }),
+      onCreateConnection: async (c) => {
+        await c.executeQuery(CompiledQuery.raw(`set role ${role}`));
+      },
+    }),
+  });
+  // pg-boss manages its own schema, so it connects as the migration-capable owner role.
+  const bossUrl = process.env.BOSS_DATABASE_URL ?? url;
+  const boss = createBoss(bossUrl);
+  await startBoss(boss, bossUrl);
+  const region = process.env.AWS_REGION;
+  await registerJobs(boss, {
+    db,
+    sender: new SesEmailSender(need('SES_FROM'), region),
+    s3: new S3ObjectStore(need('AUDIT_BUCKET'), region),
+    // Alert hook: error-level log today; wire to SNS/PagerDuty here.
+    alert: (a) => console.error(`ALERT ${a.kind}: ${a.detail}`),
+  });
+  const stop = async (): Promise<void> => {
+    await boss.stop({ graceful: true });
+    await db.destroy();
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => void stop());
+  process.on('SIGINT', () => void stop());
+}
+
+void main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

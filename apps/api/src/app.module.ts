@@ -4,6 +4,7 @@ import type { AuthOptions } from './modules/auth/auth.config';
 import { IdentityModule } from './modules/identity/identity.module';
 import type { IdentityProvider, InviteMailer } from './modules/identity/identity.ports';
 import { RatesModule } from './modules/rates/rates.module';
+import { NotifyModule } from './modules/notify/notify.module';
 import { ReferenceModule } from './modules/reference/reference.module';
 import { PlatformModule, type PlatformOptions } from './platform/platform.module';
 
@@ -11,8 +12,10 @@ export type AppOptions = PlatformOptions & {
   auth: AuthOptions;
   /** Defaults to Cognito AdminCreateUser; tests pass a fake. */
   identityProvider?: IdentityProvider;
-  /** Defaults to a no-op until Task 11 provides the real mailer. */
+  /** Defaults to the outbox mailer (queues the invite staff email). */
   inviteMailer?: InviteMailer;
+  /** Public web URL for links in emails. */
+  appBaseUrl?: string;
 };
 
 @Module({})
@@ -24,6 +27,7 @@ export class AppModule {
       imports: [
         PlatformModule.register(opts),
         AuthModule.register(opts.auth),
+        NotifyModule.register({ baseUrl: opts.appBaseUrl ?? process.env.APP_BASE_URL ?? 'http://localhost:5173' }),
         RatesModule,
         IdentityModule.register({ auth: opts.auth, identityProvider: opts.identityProvider, inviteMailer: opts.inviteMailer }),
         ReferenceModule,

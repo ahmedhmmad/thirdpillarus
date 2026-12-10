@@ -5,7 +5,7 @@ export interface IdentityProvider {
 }
 export const IDENTITY_PROVIDER = Symbol('BMS_IDENTITY_PROVIDER');
 
-/** Sends the invitation email. The real implementation arrives with Task 11. */
+/** Sends the invitation email. Real implementation: OutboxInviteMailer (notify module). */
 export interface InviteMailer {
   sendInvite(invite: { userId: string; email: string; locale: 'ar' | 'en' }): Promise<void>;
 }
