@@ -4,6 +4,17 @@ import type { DB } from '../../platform/db';
 export interface IdentityProvider {
   /** Must not send any email itself: the invite mail comes from InviteMailer. `sub` is returned when known. */
   createUser(email: string): Promise<{ sub?: string }>;
+  /** Looks up an existing identity; null when there is none. */
+  getUser(email: string): Promise<{ sub?: string } | null>;
+  /** Removes an identity (compensation for a failed invite). */
+  deleteUser(email: string): Promise<void>;
+}
+/** Thrown by createUser when the identity already exists (e.g. left over from an earlier failed invite). */
+export class IdentityExistsError extends Error {
+  constructor(email: string) {
+    super(`identity already exists: ${email}`);
+    this.name = 'IdentityExistsError';
+  }
 }
 export const IDENTITY_PROVIDER = Symbol('BMS_IDENTITY_PROVIDER');
 

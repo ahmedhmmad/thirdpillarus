@@ -8,7 +8,7 @@ import { pgCode } from '../../platform/errors';
 import { decodeCursor, toPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { countActiveAdmins, MIN_SYSTEM_ADMINS } from './admin-floor';
-import { IDENTITY_PROVIDER, INVITE_MAILER, type IdentityProvider, type InviteMailer } from './identity.ports';
+import { IDENTITY_PROVIDER, IdentityExistsError, INVITE_MAILER, type IdentityProvider, type InviteMailer } from './identity.ports';
 
 export interface UserRow {
   id: string;
@@ -60,8 +60,18 @@ export class UsersService {
     const taken = await withTx(ctx, (tx) => sql`select 1 from users where email = ${input.email}::citext`.execute(tx));
     if (taken.rows.length) throw new ConflictException('a user with this email already exists');
     let sub: string | undefined;
+    let createdHere = false;
     try {
-      sub = (await this.idp.createUser(input.email)).sub;
+      try {
+        sub = (await this.idp.createUser(input.email)).sub;
+        createdHere = true;
+      } catch (e) {
+        if (!(e instanceof IdentityExistsError)) throw e;
+        // Left over from an earlier invite whose database step failed: reuse it.
+        const existing = await this.idp.getUser(input.email);
+        if (!existing) throw e;
+        sub = existing.sub;
+      }
     } catch (e) {
       this.log.error(`identity provider failed: ${(e as Error).message}`);
       throw new BadGatewayException('could not create the login identity');
@@ -78,6 +88,13 @@ export class UsersService {
         return u;
       });
     } catch (e) {
+      if (createdHere) {
+        try {
+          await this.idp.deleteUser(input.email);
+        } catch (d) {
+          this.log.error(`could not remove orphaned identity: ${(d as Error).message}`);
+        }
+      }
       if (pgCode(e) === '23505') throw new ConflictException('a user with this email already exists');
       throw e;
     }

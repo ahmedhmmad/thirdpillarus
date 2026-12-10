@@ -34,6 +34,29 @@ describe('users, roles and overrides', () => {
     await h.post('/api/users', a, { email: 'not-an-email', nameEn: 'X' }).expect(422);
   });
 
+  it('re-invite after an orphaned identity reuses the existing sub', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    h.idp.users.set('orphan@example.org', 'sub-orphan');
+    const res = await h.post('/api/users', a, { email: 'orphan@example.org', nameEn: 'Orphan' }).expect(201);
+    const [row] = await h.admin<{ cognito_sub: string }>(`select cognito_sub from users where id=$1`, [res.body.id]);
+    expect(row!.cognito_sub).toBe('sub-orphan');
+    expect(h.idp.deleted).not.toContain('orphan@example.org');
+  });
+
+  it('a failed database step deletes the identity created in this call', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const orig = h.mailer.sendInvite.bind(h.mailer);
+    h.mailer.sendInvite = () => Promise.reject(new Error('outbox down'));
+    try {
+      await h.post('/api/users', a, { email: 'rollback@example.org', nameEn: 'Rb' }).expect(500);
+    } finally {
+      h.mailer.sendInvite = orig;
+    }
+    expect(h.idp.deleted).toContain('rollback@example.org');
+    expect(h.idp.users.has('rollback@example.org')).toBe(false);
+    await h.post('/api/users', a, { email: 'rollback@example.org', nameEn: 'Rb' }).expect(201);
+  });
+
   it('granting a role writes a business audit entry with reason', async () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const target = await h.newUser([[gz, 'view_only']]);

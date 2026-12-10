@@ -7,7 +7,7 @@ import pg from 'pg';
 import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
 import { startTestDb, type TestDb } from '@bms/test-db';
 import { AppModule } from '../src/app.module';
-import type { IdentityProvider, InviteMailer } from '../src/modules/identity/identity.ports';
+import { IdentityExistsError, type IdentityProvider, type InviteMailer } from '../src/modules/identity/identity.ports';
 import type { SecretSource } from '../src/platform/origin.guard';
 
 const SECRET = 'origin-secret';
@@ -17,11 +17,26 @@ const ISS = `https://cognito-idp.eu-west-1.amazonaws.com/${POOL}`;
 
 export class FakeIdentityProvider implements IdentityProvider {
   created: string[] = [];
+  deleted: string[] = [];
+  /** email -> sub of identities that exist in the fake pool */
+  users = new Map<string, string>();
   fail = false;
   createUser(email: string): Promise<{ sub?: string }> {
     if (this.fail) return Promise.reject(new Error('idp down'));
+    if (this.users.has(email)) return Promise.reject(new IdentityExistsError(email));
+    const sub = `idp-sub-${email}`;
+    this.users.set(email, sub);
     this.created.push(email);
-    return Promise.resolve({});
+    return Promise.resolve({ sub });
+  }
+  getUser(email: string): Promise<{ sub?: string } | null> {
+    const sub = this.users.get(email);
+    return Promise.resolve(sub ? { sub } : null);
+  }
+  deleteUser(email: string): Promise<void> {
+    this.users.delete(email);
+    this.deleted.push(email);
+    return Promise.resolve();
   }
 }
 export class RecordingMailer implements InviteMailer {
