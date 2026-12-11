@@ -636,7 +636,7 @@
     },
     "/api/households": {
       "get": {
-        "operationId": "FamiliesStubsController_listHouseholds",
+        "operationId": "HouseholdsController_list",
         "parameters": [
           {
             "name": "limit",
@@ -655,6 +655,7 @@
             "name": "q",
             "required": false,
             "in": "query",
+            "description": "Name, phone, reference code or full ID number",
             "schema": {}
           },
           {
@@ -667,12 +668,14 @@
             "name": "programId",
             "required": false,
             "in": "query",
+            "description": "Matches nothing until programs exist",
             "schema": {}
           },
           {
             "name": "zakat",
             "required": false,
             "in": "query",
+            "description": "Matches nothing until Task 9",
             "schema": {}
           },
           {
@@ -691,7 +694,7 @@
     },
     "/api/households/{id}": {
       "get": {
-        "operationId": "FamiliesStubsController_getHousehold",
+        "operationId": "HouseholdsController_get",
         "parameters": [],
         "responses": {
           "200": {
@@ -702,15 +705,14 @@
     },
     "/api/persons/{id}": {
       "patch": {
-        "operationId": "FamiliesStubsController_patchPerson",
+        "operationId": "HouseholdsController_patchPerson",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": true
+                "$ref": "#/components/schemas/PersonDoc"
               }
             }
           }
@@ -724,15 +726,14 @@
     },
     "/api/households/{id}/members": {
       "post": {
-        "operationId": "FamiliesStubsController_addMember",
+        "operationId": "HouseholdsController_addMember",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": true
+                "$ref": "#/components/schemas/MemberDoc"
               }
             }
           }
@@ -746,27 +747,14 @@
     },
     "/api/households/{id}/head": {
       "post": {
-        "operationId": "FamiliesStubsController_changeHead",
+        "operationId": "HouseholdsController_changeHead",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "personId": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "reason": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "personId",
-                  "reason"
-                ]
+                "$ref": "#/components/schemas/HeadDoc"
               }
             }
           }
@@ -780,22 +768,14 @@
     },
     "/api/households/{id}/notes": {
       "post": {
-        "operationId": "FamiliesStubsController_addNote",
+        "operationId": "HouseholdsController_addNote",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "body": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "body"
-                ]
+                "$ref": "#/components/schemas/NoteDoc"
               }
             }
           }
@@ -809,7 +789,7 @@
     },
     "/api/persons/{id}/id-number": {
       "post": {
-        "operationId": "FamiliesStubsController_revealIdNumber",
+        "operationId": "HouseholdsController_revealIdNumber",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -1931,6 +1911,166 @@
             "description": "Submit although 409 possible_duplicate listed matches"
           }
         }
+      },
+      "PersonDoc": {
+        "type": "object",
+        "properties": {
+          "nameAr": {
+            "type": "string",
+            "nullable": true
+          },
+          "nameEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "dob": {
+            "type": "string",
+            "example": "1980-01-31"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "male",
+              "female"
+            ]
+          },
+          "maritalStatus": {
+            "type": "string",
+            "enum": [
+              "single",
+              "married",
+              "divorced",
+              "widowed"
+            ],
+            "nullable": true
+          },
+          "idNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Sealed on write and never returned. null or empty clears it."
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "description": "Own phone; null or empty clears it."
+          },
+          "deceased": {
+            "type": "boolean"
+          },
+          "confirmDuplicates": {
+            "type": "boolean",
+            "description": "Save although 409 possible_duplicate listed an ID match"
+          }
+        }
+      },
+      "MemberDoc": {
+        "type": "object",
+        "properties": {
+          "nameAr": {
+            "type": "string",
+            "nullable": true
+          },
+          "nameEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "dob": {
+            "type": "string",
+            "example": "1980-01-31"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "male",
+              "female"
+            ]
+          },
+          "maritalStatus": {
+            "type": "string",
+            "enum": [
+              "single",
+              "married",
+              "divorced",
+              "widowed"
+            ],
+            "nullable": true
+          },
+          "idNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Sealed on write and never returned. null or empty clears it."
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "description": "Own phone; null or empty clears it."
+          },
+          "deceased": {
+            "type": "boolean"
+          },
+          "confirmDuplicates": {
+            "type": "boolean",
+            "description": "Save although 409 possible_duplicate listed an ID match"
+          },
+          "roleInHousehold": {
+            "type": "string",
+            "enum": [
+              "spouse",
+              "child",
+              "other_child",
+              "parent",
+              "sibling",
+              "other_adult"
+            ]
+          },
+          "relationToHead": {
+            "type": "string"
+          },
+          "schooling": {
+            "type": "string",
+            "enum": [
+              "in_school",
+              "not_in_school",
+              "too_young",
+              "university"
+            ]
+          }
+        },
+        "required": [
+          "roleInHousehold"
+        ]
+      },
+      "HeadDoc": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId",
+          "reason"
+        ]
+      },
+      "NoteDoc": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "personId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A member this note is about"
+          }
+        },
+        "required": [
+          "body"
+        ]
       }
     }
   }

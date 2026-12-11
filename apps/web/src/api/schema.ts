@@ -363,7 +363,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["FamiliesStubsController_listHouseholds"];
+        get: operations["HouseholdsController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -379,7 +379,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["FamiliesStubsController_getHousehold"];
+        get: operations["HouseholdsController_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -401,7 +401,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch: operations["FamiliesStubsController_patchPerson"];
+        patch: operations["HouseholdsController_patchPerson"];
         trace?: never;
     };
     "/api/households/{id}/members": {
@@ -413,7 +413,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_addMember"];
+        post: operations["HouseholdsController_addMember"];
         delete?: never;
         options?: never;
         head?: never;
@@ -429,7 +429,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_changeHead"];
+        post: operations["HouseholdsController_changeHead"];
         delete?: never;
         options?: never;
         head?: never;
@@ -445,7 +445,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_addNote"];
+        post: operations["HouseholdsController_addNote"];
         delete?: never;
         options?: never;
         head?: never;
@@ -461,7 +461,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_revealIdNumber"];
+        post: operations["HouseholdsController_revealIdNumber"];
         delete?: never;
         options?: never;
         head?: never;
@@ -917,6 +917,58 @@ export interface components {
         SubmitDoc: {
             /** @description Submit although 409 possible_duplicate listed matches */
             confirmDuplicates?: boolean;
+        };
+        PersonDoc: {
+            nameAr?: string | null;
+            nameEn?: string | null;
+            /** @example 1980-01-31 */
+            dob?: string;
+            /** @enum {string} */
+            gender?: "male" | "female";
+            /** @enum {string|null} */
+            maritalStatus?: "single" | "married" | "divorced" | "widowed" | null;
+            /** @description Sealed on write and never returned. null or empty clears it. */
+            idNumber?: string | null;
+            /** @description Own phone; null or empty clears it. */
+            phone?: string | null;
+            deceased?: boolean;
+            /** @description Save although 409 possible_duplicate listed an ID match */
+            confirmDuplicates?: boolean;
+        };
+        MemberDoc: {
+            nameAr?: string | null;
+            nameEn?: string | null;
+            /** @example 1980-01-31 */
+            dob?: string;
+            /** @enum {string} */
+            gender?: "male" | "female";
+            /** @enum {string|null} */
+            maritalStatus?: "single" | "married" | "divorced" | "widowed" | null;
+            /** @description Sealed on write and never returned. null or empty clears it. */
+            idNumber?: string | null;
+            /** @description Own phone; null or empty clears it. */
+            phone?: string | null;
+            deceased?: boolean;
+            /** @description Save although 409 possible_duplicate listed an ID match */
+            confirmDuplicates?: boolean;
+            /** @enum {string} */
+            roleInHousehold: "spouse" | "child" | "other_child" | "parent" | "sibling" | "other_adult";
+            relationToHead?: string;
+            /** @enum {string} */
+            schooling?: "in_school" | "not_in_school" | "too_young" | "university";
+        };
+        HeadDoc: {
+            /** Format: uuid */
+            personId: string;
+            reason: string;
+        };
+        NoteDoc: {
+            body: string;
+            /**
+             * Format: uuid
+             * @description A member this note is about
+             */
+            personId?: string;
         };
     };
     responses: never;
@@ -1454,15 +1506,18 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_listHouseholds: {
+    HouseholdsController_list: {
         parameters: {
             query?: {
                 /** @description Default 50, max 200 */
                 limit?: unknown;
                 cursor?: unknown;
+                /** @description Name, phone, reference code or full ID number */
                 q?: unknown;
                 source?: unknown;
+                /** @description Matches nothing until programs exist */
                 programId?: unknown;
+                /** @description Matches nothing until Task 9 */
                 zakat?: unknown;
                 status?: unknown;
             };
@@ -1480,7 +1535,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_getHousehold: {
+    HouseholdsController_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -1497,7 +1552,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_patchPerson: {
+    HouseholdsController_patchPerson: {
         parameters: {
             query?: never;
             header?: never;
@@ -1506,9 +1561,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["PersonDoc"];
             };
         };
         responses: {
@@ -1520,7 +1573,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_addMember: {
+    HouseholdsController_addMember: {
         parameters: {
             query?: never;
             header?: never;
@@ -1529,9 +1582,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["MemberDoc"];
             };
         };
         responses: {
@@ -1543,7 +1594,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_changeHead: {
+    HouseholdsController_changeHead: {
         parameters: {
             query?: never;
             header?: never;
@@ -1552,11 +1603,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /** Format: uuid */
-                    personId: string;
-                    reason: string;
-                };
+                "application/json": components["schemas"]["HeadDoc"];
             };
         };
         responses: {
@@ -1568,7 +1615,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_addNote: {
+    HouseholdsController_addNote: {
         parameters: {
             query?: never;
             header?: never;
@@ -1577,9 +1624,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    body: string;
-                };
+                "application/json": components["schemas"]["NoteDoc"];
             };
         };
         responses: {
@@ -1591,7 +1636,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_revealIdNumber: {
+    HouseholdsController_revealIdNumber: {
         parameters: {
             query?: never;
             header: {

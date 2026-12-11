@@ -3,6 +3,7 @@ export * from './users';
 export * from './countries';
 export * from './programs';
 export * from './families';
+export * from './households';
 export * from './zakat';
 export * from './documents';
 export * from './review';

@@ -22,7 +22,7 @@ import { Authenticated, Idempotent, Permission } from '../../platform/permission
 import { ZodPipe } from '../../platform/zod.pipe';
 
 /**
- * TEMPORARY (Task 1, shrinks as tasks 8 to 15 land; the intake routes moved to IntakeController in Task 7): publishes every Phase 2 route in OpenAPI with its real
+ * TEMPORARY (Task 1, shrinks as tasks 9 to 15 land; the intake routes moved to IntakeController in Task 7): publishes every Phase 2 route in OpenAPI with its real
  * permission and request schema so web work can start. Each handler answers 501 until its task lands.
  * Routes are removed from here as the real controllers take them over.
  */
@@ -63,61 +63,6 @@ const decisionBody = {
 
 @Controller('api')
 export class FamiliesStubsController {
-  // ---- households and persons (Task 8)
-  @Get('households')
-  @Permission('beneficiaries', 'country')
-  @ApiQuery({ name: 'status', required: false })
-  @ApiQuery({ name: 'zakat', required: false })
-  @ApiQuery({ name: 'programId', required: false })
-  @ApiQuery({ name: 'source', required: false })
-  @ApiQuery({ name: 'q', required: false })
-  @ApiQuery({ name: 'cursor', required: false })
-  @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
-  listHouseholds(@Query() _q: Record<string, string>): never {
-    return todo();
-  }
-
-  @Get('households/:id')
-  @Permission('records', 'country')
-  getHousehold(@Param('id', uuidParam) _id: string): never {
-    return todo();
-  }
-
-  @Patch('persons/:id')
-  @Permission('records', 'country')
-  @ApiBody({ schema: anyObject })
-  patchPerson(@Param('id', uuidParam) _id: string, @Body(looseBody) _body: Record<string, unknown>): never {
-    return todo();
-  }
-
-  @Post('households/:id/members')
-  @Permission('records', 'country')
-  @ApiBody({ schema: anyObject })
-  addMember(@Param('id', uuidParam) _id: string, @Body(looseBody) _body: Record<string, unknown>): never {
-    return todo();
-  }
-
-  @Post('households/:id/head')
-  @Permission('records', 'country')
-  @ApiBody({ schema: obj({ personId: uuid, reason: str }, ['personId', 'reason']) })
-  changeHead(@Param('id', uuidParam) _id: string, @Body(looseBody) _body: Record<string, unknown>): never {
-    return todo();
-  }
-
-  @Post('households/:id/notes')
-  @Permission('records', 'country')
-  @ApiBody({ schema: obj({ body: str }, ['body']) })
-  addNote(@Param('id', uuidParam) _id: string, @Body(looseBody) _body: Record<string, unknown>): never {
-    return todo();
-  }
-
-  @Post('persons/:id/id-number')
-  @Permission('records', 'country')
-  @Idempotent()
-  revealIdNumber(@Param('id', uuidParam) _id: string): never {
-    return todo();
-  }
-
   // ---- zakat settings and assessments (Task 9)
   @Post('zakat/settings')
   @Permission('zakat_settings', 'global')
