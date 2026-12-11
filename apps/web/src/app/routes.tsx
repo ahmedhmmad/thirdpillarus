@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
 import { Audit } from '../features/audit/Audit';
@@ -10,6 +11,14 @@ import { Rates } from '../features/rates/Rates';
 import { Users } from '../features/users/Users';
 import { formatNumber, type Lang } from '../i18n/format';
 import { Shell } from './Shell';
+
+// The intake form (and the zod schemas and zakat engine it pulls in) stays out of the starting bundle.
+const Intake = lazy(() => import('../features/intake/Intake').then((m) => ({ default: m.Intake })));
+
+function Loading() {
+  const { t } = useTranslation();
+  return <p>{t('common.loading')}</p>;
+}
 
 function Home() {
   const { t, i18n } = useTranslation();
@@ -38,6 +47,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/', element: <Home /> },
           { path: '/beneficiaries', element: <Placeholder k="nav.beneficiaries" /> },
+          { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
           { path: '/users', element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
           { path: '/countries', element: <Countries /> },
           { path: '/programs', element: <RequirePermission permission="programs" title="programs.title"><Programs /></RequirePermission> },
