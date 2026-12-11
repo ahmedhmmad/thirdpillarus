@@ -16,8 +16,8 @@ export interface FileStore {
   presignPut(key: string, contentType: string, size: number): Promise<string>;
   /** A URL that downloads the file as `filename`. */
   presignGet(key: string, filename: string): Promise<string>;
-  /** The stored object's SHA-256 (hex) and size, or null when no object exists. */
-  head(key: string): Promise<{ sha256: string; size: number } | null>;
+  /** The stored object's SHA-256 (hex), size and content type, or null when no object exists. */
+  head(key: string): Promise<{ sha256: string; size: number; contentType?: string } | null>;
 }
 
 // ---- in-memory fake (tests)
@@ -25,6 +25,8 @@ export interface FileStore {
 export class MemoryFileStore implements FileStore {
   readonly objects = new Map<string, Buffer>();
   readonly puts: Array<{ key: string; contentType: string; size: number }> = [];
+  /** Content type the stored object was uploaded with, by key (test helper: defaults to the last presigned PUT's). */
+  readonly types = new Map<string, string>();
   readonly gets: Array<{ key: string; filename: string }> = [];
 
   presignPut(key: string, contentType: string, size: number): Promise<string> {
@@ -35,13 +37,16 @@ export class MemoryFileStore implements FileStore {
     this.gets.push({ key, filename });
     return Promise.resolve(`memory://get/${encodeURIComponent(key)}?filename=${encodeURIComponent(filename)}`);
   }
-  head(key: string): Promise<{ sha256: string; size: number } | null> {
+  head(key: string): Promise<{ sha256: string; size: number; contentType?: string } | null> {
     const b = this.objects.get(key);
-    return Promise.resolve(b ? { sha256: createHash('sha256').update(b).digest('hex'), size: b.length } : null);
+    if (!b) return Promise.resolve(null);
+    const contentType = this.types.get(key) ?? this.puts.findLast((p) => p.key === key)?.contentType;
+    return Promise.resolve({ sha256: createHash('sha256').update(b).digest('hex'), size: b.length, ...(contentType ? { contentType } : {}) });
   }
   /** Test helper: what the browser's PUT would do. */
-  put(key: string, body: Buffer): void {
+  put(key: string, body: Buffer, contentType?: string): void {
     this.objects.set(key, body);
+    if (contentType) this.types.set(key, contentType);
   }
 }
 
@@ -140,7 +145,7 @@ export class S3FileStore implements FileStore {
     return this.sign('GET', key, undefined, { 'response-content-disposition': `attachment; filename="${safe}"` });
   }
 
-  async head(key: string): Promise<{ sha256: string; size: number } | null> {
+  async head(key: string): Promise<{ sha256: string; size: number; contentType?: string } | null> {
     let head;
     try {
       head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key, ChecksumMode: 'ENABLED' }));
@@ -150,14 +155,15 @@ export class S3FileStore implements FileStore {
       throw e;
     }
     const size = head.ContentLength ?? 0;
+    const contentType = head.ContentType;
     // S3 only has a SHA-256 when the uploader supplied one; otherwise hash the stored bytes (10 MB at most).
     if (head.ChecksumSHA256 && head.ChecksumType !== 'COMPOSITE') {
-      return { sha256: Buffer.from(head.ChecksumSHA256, 'base64').toString('hex'), size };
+      return { sha256: Buffer.from(head.ChecksumSHA256, 'base64').toString('hex'), size, ...(contentType ? { contentType } : {}) };
     }
     const obj = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
     const h = createHash('sha256');
     for await (const chunk of obj.Body as Readable) h.update(chunk as Buffer);
-    return { sha256: h.digest('hex'), size };
+    return { sha256: h.digest('hex'), size, ...(contentType ? { contentType } : {}) };
   }
 }
 

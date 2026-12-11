@@ -318,4 +318,44 @@ describe('document types, documents and restricted medical records', () => {
       await h.patch(`/api/document-types/${t}`, admin, { active: false }).expect(200);
     });
   });
+
+  describe('audit log and upload details', () => {
+    it('GET /api/audit shows no medical rows to a reader without medical, and shows them with it', async () => {
+      const medDoc = await seedDoc({ type: medicalType, area: 'medical', key: `medical/${gz}/audit-med` });
+      await inGz(h.get(`/api/documents/${medDoc}/url`, medic)).expect(200); // business row, area medical
+      await h.admin(`update medical_needs set mobility = 'crutches' where person_id = $1`, [personId]); // no user: row audit still written
+      const cmUser = await h.newUser([[gz, 'country_manager']]);
+      const plain = await h.login(cmUser);
+      const boss = await h.newUser([[gz, 'country_manager']]);
+      await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [boss.id, gz]);
+      const withMed = await h.login(boss);
+      const sysAdmin = admin; // system admin holds no medical either
+      type Row = { tableName: string | null; action: string; context: { area?: string } | null; after: { area?: string } | null };
+      const medicalRows = (rows: Row[]) => rows.filter((r) => r.tableName === 'medical_needs' || r.context?.area === 'medical' || (r.tableName === 'documents' && r.after?.area === 'medical'));
+      for (const s of [plain, sysAdmin]) {
+        const res = await h.get('/api/audit?limit=200', s).expect(200);
+        expect(medicalRows(res.body.items)).toEqual([]);
+        expect(JSON.stringify(res.body)).not.toContain('audit-med');
+      }
+      const seen = await h.get('/api/audit?limit=200', withMed).expect(200);
+      expect(medicalRows(seen.body.items).length).toBeGreaterThan(0);
+      expect(seen.body.items.some((r: Row) => r.action === 'document_view' && r.context?.area === 'medical')).toBe(true);
+    });
+
+    it('confirm refuses a stored object whose content type differs from the declared one (409)', async () => {
+      const up = await inGz(h.post(`/api/persons/${personId}/documents`, worker, { documentTypeId: generalType, contentType: 'image/png', size: 8 })).expect(201);
+      h.files.put(`docs/${gz}/${personId}/${up.body.documentId}`, Buffer.alloc(8), 'text/html');
+      const res = await inGz(h.post(`/api/documents/${up.body.documentId}/confirm`, worker)).expect(409);
+      expect(res.body.error).toBe('content_type_mismatch');
+    });
+
+    it('a second upload request for the same person and type reuses the pending row', async () => {
+      const t = await typeId('Death Certificate');
+      const a = await inGz(h.post(`/api/persons/${personId}/documents`, worker, { documentTypeId: t, contentType: 'image/png', size: 8 })).expect(201);
+      const b = await inGz(h.post(`/api/persons/${personId}/documents`, worker, { documentTypeId: t, contentType: 'application/pdf', size: 9 })).expect(201);
+      expect(b.body.documentId).toBe(a.body.documentId);
+      const rows = await h.admin<{ content_type: string; size_bytes: string }>(`select content_type, size_bytes::text from documents where person_id = $1 and document_type_id = $2`, [personId, t]);
+      expect(rows).toEqual([{ content_type: 'application/pdf', size_bytes: '9' }]);
+    });
+  });
 });

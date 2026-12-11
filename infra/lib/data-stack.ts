@@ -79,7 +79,13 @@ export class DataStack extends Stack {
         removalPolicy: removal,
         ...extra,
       });
-    this.filesBucket = bucket('FilesBucket', { versioned: true });
+    // Browsers PUT straight to presigned URLs, so the bucket answers CORS for the web app's origin: the custom app domain
+    // when configured, otherwise any CloudFront domain (the distribution lives in a later stack, so its name is not known here).
+    const webOrigin = config.appDomain ? `https://${config.appDomain}` : 'https://*.cloudfront.net';
+    this.filesBucket = bucket('FilesBucket', {
+      versioned: true,
+      cors: [{ allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET], allowedOrigins: [webOrigin], allowedHeaders: ['content-type', 'content-length'], exposedHeaders: ['ETag'], maxAge: 300 }],
+    });
     // Not secret: the API reads it into FILES_BUCKET (infra/scripts/render-env.sh) to presign document uploads and downloads.
     new ssm.StringParameter(this, 'FilesBucketParam', { parameterName: `${SSM_PREFIX}/files-bucket`, stringValue: this.filesBucket.bucketName });
     this.auditBucket = bucket('AuditBucket', {

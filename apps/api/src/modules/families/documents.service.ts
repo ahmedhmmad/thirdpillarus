@@ -143,9 +143,10 @@ export class DocumentsService {
   async requestUpload(ctx: RequestCtx, countryId: string, personId: string, input: UploadDocumentInput): Promise<{ documentId: string; uploadUrl: string }> {
     return withTx(ctx, async (tx) => {
       const { household, type } = await this.personAndType(tx, ctx, countryId, personId, input.documentTypeId, true);
-      // An upload fills the person's missing/requested slot for this type when there is one.
+      // An upload fills the person's missing/requested slot for this type, or reuses a still-pending request, when there is one.
       const slot = await sql<{ id: string }>`
-        select id from documents where person_id = ${personId}::uuid and document_type_id = ${type.id}::uuid and status in ('missing', 'requested') for update`.execute(tx);
+        select id from documents where person_id = ${personId}::uuid and document_type_id = ${type.id}::uuid and status in ('missing', 'requested', 'pending_upload')
+        order by (status = 'pending_upload') desc, created_at limit 1 for update`.execute(tx);
       const documentId = slot.rows[0]?.id ?? randomUUID();
       const key = `${type.area === 'medical' ? 'medical' : 'docs'}/${countryId}/${personId}/${documentId}`;
       if (slot.rows[0]) {
@@ -162,8 +163,8 @@ export class DocumentsService {
   async confirm(ctx: RequestCtx, countryId: string, id: string): Promise<{ documentId: string; status: string; sha256: string; size: number }> {
     return withTx(ctx, async (tx) => {
       // RLS hides a medical document from a caller without `medical`: the same 404 as an unknown id.
-      const r = await sql<{ id: string; status: string; s3_key: string | null; size_bytes: string | null; sha256: string | null }>`
-        select id, status, s3_key, size_bytes::text, sha256 from documents where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
+      const r = await sql<{ id: string; status: string; s3_key: string | null; size_bytes: string | null; sha256: string | null; content_type: string | null }>`
+        select id, status, s3_key, size_bytes::text, sha256, content_type from documents where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
       const d = r.rows[0];
       if (!d) throw new NotFoundException('document not found');
       if (d.status === 'uploaded') return { documentId: d.id, status: 'uploaded', sha256: d.sha256!, size: Number(d.size_bytes) };
@@ -171,6 +172,7 @@ export class DocumentsService {
       const head = await this.files.head(d.s3_key);
       if (!head) throw new ConflictException({ error: 'not_uploaded', message: 'The file has not reached storage yet' });
       if (head.size !== Number(d.size_bytes)) throw new ConflictException({ error: 'size_mismatch' });
+      if (head.contentType !== undefined && head.contentType !== d.content_type) throw new ConflictException({ error: 'content_type_mismatch' });
       await sql`update documents set status = 'uploaded', sha256 = ${head.sha256}, uploaded_at = now() where id = ${id}::uuid`.execute(tx);
       return { documentId: d.id, status: 'uploaded', sha256: head.sha256, size: head.size };
     });
@@ -211,7 +213,7 @@ export class DocumentsService {
       const d = r.rows[0];
       if (!d) throw new NotFoundException('document not found');
       if (d.status !== 'uploaded' || !d.s3_key) throw new ConflictException({ error: 'not_uploaded' });
-      await sql`select app.audit_business('document_view', null, ${JSON.stringify({ documentId: d.id, personId: d.person_id, householdId: d.household_id, countryId })}::jsonb)`.execute(tx);
+      await sql`select app.audit_business('document_view', null, ${JSON.stringify({ documentId: d.id, personId: d.person_id, householdId: d.household_id, countryId, area: d.area })}::jsonb)`.execute(tx);
       const ext = EXT[d.content_type ?? ''] ?? 'bin';
       return { url: await this.files.presignGet(d.s3_key, `${d.id}.${ext}`), expiresInSeconds: PRESIGN_SECONDS };
     });

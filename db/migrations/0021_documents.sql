@@ -136,6 +136,38 @@ grant select, insert, update on documents, medical_needs to app_api;
 
 select app.attach_audit('document_types');
 select app.attach_audit('upload_field_defaults');
--- The audit log is readable without `medical`: it must not say what kind of document a row is.
-select app.attach_audit('documents', array['document_type_id', 'area', 's3_key', 'sha256', 'missing_reason']);
 select app.attach_audit('medical_needs', array['conditions', 'diagnosis', 'treatment', 'urgency', 'mobility', 'evacuated', 'monthly_cost_minor', 'monthly_cost_currency', 'details']);
+
+-- ---- the audit log must not say who has medical records.
+-- `area` is left unmasked on documents so a row stays classifiable after it is changed or deleted
+-- (a reader without `medical` never sees those rows). Business audit rows of medical documents carry context.area.
+select app.attach_audit('documents', array['document_type_id', 's3_key', 'sha256', 'missing_reason']);
+
+-- Same function as 0013 (a deployed migration, left as is) plus one rule: rows about medical data are visible only
+-- where app.can_medical() holds for the row's country, whatever the reader's audit scope (system admins included).
+create or replace function app.audit_read(p_all boolean, p_countries uuid[], p_before bigint, p_limit integer)
+returns table (
+  id bigint, at timestamptz, table_name text, row_id text, action text, before jsonb, after jsonb,
+  changed_fields text[], user_id uuid, request_id text, kind text, reason text, context jsonb
+)
+language sql stable security definer
+set search_path = pg_catalog, public
+as $$
+  select a.id, a.at, a.table_name, a.row_id, a.action, a.before, a.after, a.changed_fields,
+         a.user_id, a.request_id, a.kind, a.reason, a.context
+  from public.audit_log a
+  cross join lateral (select coalesce(
+      case when a.table_name = 'countries' and a.row_id ~* '^[0-9a-f-]{36}$' then a.row_id::uuid end,
+      case when coalesce(a.after ->> 'country_id', a.before ->> 'country_id') ~* '^[0-9a-f-]{36}$'
+           then coalesce(a.after ->> 'country_id', a.before ->> 'country_id')::uuid end,
+      case when a.context ->> 'countryId' ~* '^[0-9a-f-]{36}$' then (a.context ->> 'countryId')::uuid end
+    ) as cid) c
+  where (p_before is null or a.id < p_before)
+    and (p_all or c.cid = any (p_countries))
+    and (not (coalesce(a.table_name = 'medical_needs', false)
+              or (coalesce(a.table_name = 'documents', false) and coalesce(coalesce(a.after ->> 'area', a.before ->> 'area') = 'medical', false))
+              or coalesce(a.context ->> 'area' = 'medical', false))
+         or app.can_medical(c.cid))
+  order by a.id desc
+  limit least(greatest(p_limit, 1), 201)
+$$;

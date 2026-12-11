@@ -96,6 +96,15 @@ describe('data', () => {
     t.data.resourceCountIs('AWS::SSM::Parameter', 2);
   });
 
+  it('the files bucket answers CORS for the app origin only: PUT and GET, content-type and content-length', () => {
+    const rule = { AllowedMethods: ['PUT', 'GET'], AllowedOrigins: ['https://app.example.org'], AllowedHeaders: ['content-type', 'content-length'] };
+    const buckets = Object.values(t.data.findResources('AWS::S3::Bucket')) as any[];
+    const withCors = buckets.filter((b) => b.Properties.CorsConfiguration);
+    expect(withCors).toHaveLength(1); // only the files bucket
+    expect(withCors[0].Properties.CorsConfiguration.CorsRules).toEqual([expect.objectContaining(rule)]);
+    expect(JSON.stringify(withCors[0].Properties.CorsConfiguration)).not.toContain('"*"');
+  });
+
   it('has an optional GuardDuty construct, off by default', () => {
     t.data.resourceCountIs('AWS::GuardDuty::MalwareProtectionPlan', 0);
     t.monitoring.resourceCountIs('AWS::GuardDuty::Detector', 0);

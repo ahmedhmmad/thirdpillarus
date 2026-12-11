@@ -111,6 +111,39 @@ describe('document types, documents and medical needs', () => {
     expect(text).not.toContain(medicalType);
   });
 
+  it('audit_read hides medical_needs and medical-document rows from a reader without medical, whatever the audit scope', async () => {
+    // a general document, a medical document and a medical need, all changed by U
+    const w = db.asRole('app_api', [gz], U);
+    await medical(w, gz);
+    await sql`update medical_needs set mobility = 'cane' where person_id = ${person}`.execute(w);
+    await sql`update documents set size_bytes = 11 where s3_key = 'medical/b'`.execute(w);
+    await sql`update documents set size_bytes = 12 where s3_key = 'docs/a'`.execute(w);
+    await sql`select app.audit_business('document_view', null, ${JSON.stringify({ documentId: person, countryId: gz, area: 'medical' })}::jsonb)`.execute(w);
+    await sql`select app.audit_business('document_view', null, ${JSON.stringify({ documentId: person, countryId: gz, area: 'general' })}::jsonb)`.execute(w);
+    const read = async (api: Kysely<any>, all: boolean) => // eslint-disable-line @typescript-eslint/no-explicit-any
+      (await sql<Row>`select table_name, action, context, after from app.audit_read(${all}, ${[gz]}::uuid[], null, 200)`.execute(api)).rows;
+    const kinds = (rows: Row[]) => ({
+      needs: rows.filter((r) => r.table_name === 'medical_needs').length,
+      medDocs: rows.filter((r) => r.table_name === 'documents' && r.after?.area === 'medical').length + rows.filter((r) => r.context?.area === 'medical').length,
+      general: rows.filter((r) => r.table_name === 'documents' && r.after?.area === 'general').length + rows.filter((r) => r.context?.area === 'general').length,
+    });
+    for (const all of [true, false]) {
+      const plain = db.asRole('app_api', [gz], U);
+      const none = kinds(await read(plain, all));
+      expect(none.needs).toBe(0);
+      expect(none.medDocs).toBe(0);
+      expect(none.general).toBeGreaterThan(0);
+      const other = db.asRole('app_api', [gz, eg], U);
+      await medical(other, eg); // medical elsewhere does not help
+      expect(kinds(await read(other, all))).toEqual(none);
+      const withMedical = db.asRole('app_api', [gz], U);
+      await medical(withMedical, gz);
+      const seen = kinds(await read(withMedical, all));
+      expect(seen.needs).toBeGreaterThan(0);
+      expect(seen.medDocs).toBeGreaterThan(1);
+    }
+  });
+
   it('app_api cannot delete documents or medical needs; app_worker has no access', async () => {
     const api = db.asRole('app_api', [gz]);
     await expect(sql`delete from documents`.execute(api)).rejects.toThrow(/permission denied/);

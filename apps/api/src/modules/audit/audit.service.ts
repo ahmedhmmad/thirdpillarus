@@ -3,6 +3,7 @@ import { sql, type Kysely } from 'kysely';
 import type { Page, PageQuery } from '@bms/shared';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { HttpException } from '@nestjs/common';
+import { withTx, type RequestCtx } from '../../platform/tx';
 
 export interface AuditEntry {
   id: string;
@@ -71,10 +72,11 @@ function decode(cursor: string | undefined): string | null {
 export class AuditService {
   constructor(@Inject(DB_TOKEN) private readonly db: Kysely<DB>) {}
 
-  async list(scope: AuditScope, q: PageQuery & { cursor?: string }): Promise<Page<AuditEntry>> {
+  async list(ctx: RequestCtx, scope: AuditScope, q: PageQuery & { cursor?: string }): Promise<Page<AuditEntry>> {
     const before = decode(q.cursor);
-    const r = await sql<Raw>`
-      select * from app.audit_read(${scope.all}, ${scope.countryIds}::uuid[], ${before}::bigint, ${q.limit + 1})`.execute(this.db);
+    // withTx sets app.medical_country_ids: audit_read hides medical rows from readers without `medical`.
+    const r = await withTx(ctx, (tx) => sql<Raw>`
+      select * from app.audit_read(${scope.all}, ${scope.countryIds}::uuid[], ${before}::bigint, ${q.limit + 1})`.execute(tx));
     const items = r.rows.slice(0, q.limit).map((x): AuditEntry => maskEntry({
       id: String(x.id), at: x.at, tableName: x.table_name, rowId: x.row_id, action: x.action, before: x.before, after: x.after,
       changedFields: x.changed_fields, userId: x.user_id, requestId: x.request_id, kind: x.kind, reason: x.reason, context: x.context,
