@@ -27,6 +27,27 @@ describe('composite keyset cursors', () => {
     }
   });
 
+  it('rejects NUL, oversize and hostile shapes with 422', () => {
+    const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const bad = [
+      enc({ v: ['a\u0000b'], id: ID }),
+      encodeKeyCursor(['x'.repeat(3000)], ID),
+      enc([]),
+      enc(null),
+      enc({ v: ['a'], id: 5 }),
+      enc({ id: ID }),
+    ];
+    for (const c of bad) {
+      let err: unknown;
+      try {
+        decodeKeyCursor(c, 1);
+      } catch (e) {
+        err = e;
+      }
+      expect((err as HttpException)?.getStatus?.()).toBe(422);
+    }
+  });
+
   it('keeps the id-only helpers working', () => {
     expect(decodeCursor(encodeCursor(ID))).toBe(ID);
     expect(toPage([{ id: ID }], { limit: 1 }).nextCursor).toBeNull();
@@ -48,6 +69,30 @@ describe('composite keyset cursors', () => {
     afterAll(async () => {
       await client.end();
       await db.stop();
+    });
+
+    it('walks pages across null names (nulls last) returning every row once', async () => {
+      await client.query('create temp table kn (id uuid primary key default gen_random_uuid(), name text)');
+      await client.query(`insert into kn (name) select case when g % 4 = 0 then null else 'اسم ' || (g % 10) end from generate_series(1, 120) g`);
+      const q = { limit: 25 };
+      const seen: { id: string; name: string | null }[] = [];
+      let cursor: string | undefined;
+      do {
+        const after = decodeKeyCursor(cursor, 1);
+        const { rows } = await client.query(
+          `select id, name from kn
+           where ($1::boolean or case when $2::text is null then (name is null and id > $3::uuid)
+                  else (name is null or (name collate "ar-x-icu", id) > ($2::text collate "ar-x-icu", $3::uuid)) end)
+           order by name collate "ar-x-icu" asc nulls last, id limit $4`,
+          [after === null, after?.values[0] ?? null, after?.id ?? ID, q.limit + 1],
+        );
+        const page = toKeyPage(rows as { id: string; name: string | null }[], q, (r) => [r.name]);
+        seen.push(...page.items);
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      const { rows: all } = await client.query(`select id, name from kn order by name collate "ar-x-icu" asc nulls last, id`);
+      expect(seen).toEqual(all);
+      expect(seen.filter((r) => r.name === null)).toHaveLength(30);
     });
 
     it('walks 3 pages and returns every row once, in order', async () => {
