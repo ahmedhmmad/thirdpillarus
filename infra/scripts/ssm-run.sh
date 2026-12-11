@@ -17,7 +17,7 @@ mkdir -p /opt/bms && cd /opt/bms
 echo '${BUNDLE}' | base64 -d | tar -xzf - -C /opt/bms
 chmod 0755 scripts/*.sh
 REGISTRY='${REGISTRY}' ENV_NAME='${ENV_NAME}' TAG='${TAG}' ./scripts/deploy.sh ${SUB}"
-PARAMS="$(python3 -c 'import json,sys;print(json.dumps({"commands":[sys.argv[1]],"executionTimeout":["900"]}))' "$SCRIPT")"
+PARAMS="$(SCRIPT="$SCRIPT" node -e 'console.log(JSON.stringify({commands:[process.env.SCRIPT],executionTimeout:["900"]}))')"
 CMD_ID="$(aws ssm send-command --region "$REGION" --instance-ids "$INSTANCE" --document-name AWS-RunShellScript \
   --comment "bms deploy ${SUB} ${TAG}" --parameters "$PARAMS" --query Command.CommandId --output text)"
 echo "SSM command $CMD_ID"
