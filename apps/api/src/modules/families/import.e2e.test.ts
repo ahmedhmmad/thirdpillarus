@@ -332,6 +332,42 @@ describe('spreadsheet import', () => {
     expect((await h.admin(`select 1 from persons where name_ar = 'Twin Person'`)).length).toBe(1);
   });
 
+  it('checks the ID number again at commit: a person created after validate is caught (an intake in between)', async () => {
+    const id = 'COMMIT-77001';
+    const { id: batchId, view } = await prepared(mgr, csv(`K1,yes,Late Dup,,1971-01-01,male,,${id},,,current`, `K2,yes,Fine Person,,1972-02-02,male,,,,,current`));
+    expect(view.progress).toMatchObject({ ok: 2, duplicate: 0 });
+    const [hh] = await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'pending_review','staff','ar') returning id`, [gz]);
+    await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en, id_hmac) values ($1,$2,'head','Intake Between', decode($3,'hex'))`, [gz, hh!.id, ids.hmac(id).toString('hex')]);
+    const c = await commit(mgr, batchId);
+    expect(c.status).toBe(201);
+    expect(c.body.report.duplicates).toEqual([{ row: 2, matchedOn: 'id', householdId: hh!.id }]);
+    await commitImport({ db: workerDb() }, batchId);
+    const done = (await getBatch(mgr, batchId)).body as View;
+    expect(done.progress).toMatchObject({ imported: 1, skipped: 1 });
+    expect((await h.admin(`select 1 from persons where name_ar = 'Late Dup'`)).length).toBe(0);
+  });
+
+  it('two batches with the same ID, both validated and then both committed, create one person', async () => {
+    const body = (n: string) => csv(`Z${n},yes,Twice Imported,,1969-09-09,male,,TWICE-5544,,,current`);
+    const a = await prepared(mgr, body('1'));
+    const b = await prepared(mgr, body('2'));
+    expect(a.view.progress.ok).toBe(1);
+    expect(b.view.progress.ok).toBe(1);
+    await commit(mgr, a.id).expect(201);
+    await commit(mgr, b.id).expect(201);
+    await Promise.all([commitImport({ db: workerDb() }, a.id), commitImport({ db: workerDb() }, b.id)]);
+    expect((await h.admin(`select 1 from persons where name_ar = 'Twice Imported'`)).length).toBe(1);
+    const states = await h.admin<{ status: string; messages: string[] }>(`select status, messages from import_rows where batch_id = any($1::uuid[]) order by status`, [[a.id, b.id]]);
+    expect(states.map((r) => r.status).sort()).toEqual(['imported', 'skipped']);
+  });
+
+  it('matches an Arabic-only row to an existing person who has both an Arabic and an English name', async () => {
+    const [hh] = await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [gz]);
+    await h.admin(`insert into persons (country_id, household_id, role_in_household, name_ar, name_en, dob) values ($1,$2,'head','محمد عبد الرحمن','Mohammed Abdelrahman','1955-05-05')`, [gz, hh!.id]);
+    const { view } = await prepared(mgr, csv(`M1,yes,مُحَمَّد عبدالرحمن,,1955-05-05,male,,,,,`, `M2,yes,مُحَمَّد عبدالرحمن,,1956-05-05,male,,,,,`));
+    expect(view.report.duplicates).toEqual([{ row: 2, matchedOn: 'name_dob', householdId: hh!.id }]);
+  });
+
   it('refuses a commit job that was never requested through the API, and cannot be pointed at another batch\'s data', async () => {
     const up = await upload(mgr, csv(`Q1,yes,Never Requested,,1980-01-01,male,,,,,current`));
     await validate(mgr, up.body.id).expect(201);

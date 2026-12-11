@@ -11,6 +11,7 @@ import { ImportFileError, parseImport, type ParsedFields } from './import-parse'
 const ID_TYPE = 'national_id';
 const CHUNK = 500;
 const MAX_MATCHES_PER_ROW = 5;
+const SEAL_CONCURRENCY = 20;
 
 export type ImportMatchedOn = 'id' | 'phone' | 'name_dob';
 export interface ImportDuplicate {
@@ -91,14 +92,20 @@ export class ImportService {
     }
 
     // Each row's person id is chosen now, so the sealed ID is bound to it (AAD `person:<uuid>:national_id`) and the worker can copy it as is.
-    const sealed = await Promise.all(
-      parsed.map(async (r) => {
-        const personId = randomUUID();
-        if (!r.idNumber) return { personId, enc: null as string | null, last4: null as string | null, hmac: null as string | null };
-        const s = await this.ids.seal(r.idNumber, `person:${personId}:${ID_TYPE}`);
-        return { personId, enc: s.enc.toString('hex'), last4: s.last4, hmac: s.hmac.toString('hex') };
-      }),
-    );
+    // at most SEAL_CONCURRENCY seals in flight at a time (a 5,000-row file must not fire 5,000 KMS calls at once if the data key is not cached)
+    const sealed: Array<{ personId: string; enc: string | null; last4: string | null; hmac: string | null }> = [];
+    for (let at = 0; at < parsed.length; at += SEAL_CONCURRENCY) {
+      sealed.push(
+        ...(await Promise.all(
+          parsed.slice(at, at + SEAL_CONCURRENCY).map(async (r) => {
+            const personId = randomUUID();
+            if (!r.idNumber) return { personId, enc: null, last4: null, hmac: null };
+            const s = await this.ids.seal(r.idNumber, `person:${personId}:${ID_TYPE}`);
+            return { personId, enc: s.enc.toString('hex'), last4: s.last4, hmac: s.hmac.toString('hex') };
+          }),
+        )),
+      );
+    }
 
     return withTx(ctx, async (tx) => {
       const b = await sql<{ id: string }>`
@@ -157,12 +164,13 @@ export class ImportService {
       }
 
       const nameOf = (r: RowRecord) => `${r.raw.nameAr ?? ''} ${r.raw.nameEn ?? ''}`;
-      const norm = new Map(
-        (
-          await sql<{ n: number; norm: string }>`
-            select t.n, app.normalize_name(t.name) as norm from unnest(${rows.map((r) => r.row_number)}::int[], ${rows.map(nameOf)}::text[]) as t (n, name)`.execute(tx)
-        ).rows.map((x) => [x.n, x.norm]),
-      );
+      const normRows = (
+        await sql<{ n: number; norm: string; norm_ar: string | null }>`
+          select t.n, app.normalize_name(t.name) as norm, case when t.ar <> '' then app.normalize_name(t.ar) end as norm_ar
+          from unnest(${rows.map((r) => r.row_number)}::int[], ${rows.map(nameOf)}::text[], ${rows.map((r) => r.raw.nameAr ?? '')}::text[]) as t (n, name, ar)`.execute(tx)
+      ).rows;
+      const norm = new Map(normRows.map((x) => [x.n, x.norm]));
+      const normAr = new Map(normRows.map((x) => [x.n, x.norm_ar]));
 
       // within the file: a repeat of an earlier row. A phone shared inside one household is a family phone, not a duplicate.
       const firstById = new Map<string, number>();
@@ -192,7 +200,8 @@ export class ImportService {
       const existing = await sql<{ n: number; matched_on: ImportMatchedOn; household_id: string }>`
         with q as (
           select * from unnest(${rows.map((r) => r.row_number)}::int[], ${rows.map((r) => r.hmac)}::text[], ${rows.map((r) => r.raw.phone ?? null)}::text[],
-                               ${rows.map((r) => norm.get(r.row_number) ?? null)}::text[], ${rows.map((r) => r.raw.dob ?? null)}::text[]) as q (n, hmac, phone, name, dob)
+                               ${rows.map((r) => norm.get(r.row_number) ?? null)}::text[], ${rows.map((r) => r.raw.dob ?? null)}::text[],
+                               ${rows.map((r) => normAr.get(r.row_number) ?? null)}::text[]) as q (n, hmac, phone, name, dob, name_ar)
         )
         select n, matched_on, household_id from (
           select q.n, 'id' as matched_on, p.household_id, p.created_at, p.id from q join persons p on p.id_hmac = decode(q.hmac, 'hex') where q.hmac is not null
@@ -204,7 +213,10 @@ export class ImportService {
           where q.phone is not null
           union all
           select q.n, 'name_dob', p.household_id, p.created_at, p.id
-          from q join persons p on p.country_id = ${countryId}::uuid and p.dob = q.dob::date and p.name_search = q.name
+          from q join persons p on p.country_id = ${countryId}::uuid and p.dob = q.dob::date
+            and (p.name_search = q.name
+                 -- an Arabic-only row also matches a person who has the same Arabic name plus an English one (name_search = <arabic> <english>)
+                 or (q.name_ar is not null and p.name_search like replace(replace(replace(q.name_ar, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || ' %'))
           where q.dob is not null and q.name is not null
         ) m order by n, matched_on, created_at, id`.execute(tx);
       const byRow = new Map(rows.map((r, i) => [r.row_number, i]));
@@ -243,6 +255,7 @@ export class ImportService {
       const batch = await this.lock(tx, countryId, id);
       if (batch.status === 'committed' || (batch.status === 'validated' && batch.commit_requested_at)) return this.view(tx, countryId, id);
       if (batch.status !== 'validated' && batch.status !== 'failed') throw new ConflictException({ error: 'not_validated' });
+      await this.recheckIds(tx, id);
       await sql`
         update import_batches set status = 'validated', commit_requested_at = now(), commit_requested_by = ${ctx.userId}::uuid, updated_at = now()
         where id = ${id}::uuid`.execute(tx);
@@ -260,6 +273,23 @@ export class ImportService {
   }
 
   // ---- internals
+
+  /**
+   * The dry run is advisory, so at commit the id_hmac check runs again, here under the committer's RLS (every country they hold):
+   * a row that now matches an existing person becomes `duplicate`, and unless includeDuplicates is set its household is skipped.
+   * The worker repeats the check for the batch's country (`duplicate_at_commit`) right before it creates anything.
+   */
+  private async recheckIds(tx: Kysely<DB>, id: string): Promise<void> {
+    await sql`
+      with hit as (
+        select r.id, (array_agg(p.household_id order by p.created_at, p.id))[1] as household_id
+        from import_rows r join persons p on p.id_hmac = r.id_hmac
+        where r.batch_id = ${id}::uuid and r.status = 'ok' and r.id_hmac is not null
+        group by r.id
+      )
+      update import_rows r set status = 'duplicate', messages = r.messages || array['duplicate:id:household:' || hit.household_id::text]
+      from hit where r.id = hit.id`.execute(tx);
+  }
 
   private async lock(tx: Kysely<DB>, countryId: string, id: string, forUpdate = true): Promise<BatchRow> {
     const r = await sql<BatchRow>`

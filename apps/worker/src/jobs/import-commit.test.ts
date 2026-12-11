@@ -117,6 +117,25 @@ describe('import commit job', () => {
     expect((await admin<{ status: string }>(`select status from import_rows where batch_id = $1`, [incl]))[0]!.status).toBe('imported');
   });
 
+  it('skips a household whose ID number already belongs to a person in the country (duplicate_at_commit), unless includeDuplicates', async () => {
+    const [hh] = await admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [gz]);
+    await admin(`insert into persons (country_id, household_id, role_in_household, name_en, id_hmac) values ($1,$2,'head','Existing', 'hmac-same')`.replace("'hmac-same'", "'\\x686d61632d73616d65'"), [gz, hh!.id]);
+    const rows = [
+      { key: 'Q', raw: person(true, 'Q Head', { householdKey: 'Q' }), sealed: true },
+      { key: 'Q', raw: person(false, 'Q Kid', { householdKey: 'Q' }) },
+    ];
+    const b1 = await batch(gz, rows);
+    await admin(`update import_rows set id_hmac = '\\x686d61632d73616d65' where batch_id = $1 and row_number = 2`, [b1]);
+    await commitImport({ db }, b1);
+    const st = await admin<{ status: string; messages: string[] }>(`select status, messages from import_rows where batch_id = $1 order by row_number`, [b1]);
+    expect(st).toEqual([{ status: 'skipped', messages: ['duplicate_at_commit'] }, { status: 'skipped', messages: ['duplicate_at_commit'] }]);
+    expect((await admin(`select 1 from persons where name_en = 'Q Head'`)).length).toBe(0);
+    const b2 = await batch(gz, [rows[0]!], { mapping: { columns: {}, includeDuplicates: true } });
+    await admin(`update import_rows set id_hmac = '\\x686d61632d73616d65' where batch_id = $1`, [b2]);
+    await commitImport({ db }, b2);
+    expect((await admin(`select 1 from persons where name_en = 'Q Head'`)).length).toBe(1);
+  });
+
   it('keeps ref codes sequential per country and rolls a failed chunk back whole', async () => {
     // an unknown program code at commit time skips the household before anything is created
     const id = await batch(gz, [{ key: 'P', raw: person(true, 'Program Head', { householdKey: 'P', programCodes: ['GONE'] }) }]);
