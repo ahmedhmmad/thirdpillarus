@@ -266,6 +266,13 @@ describe('staff intake API', () => {
     expect(await h.admin(`select 1 from wakalah_authorizations w join persons p on p.id = w.person_id where p.household_id = any($1)`, [none.body.householdIds])).toHaveLength(0);
   });
 
+  it('refuses an intake wakalah that ends in the past with 422 and creates nothing', async () => {
+    const f = form({ husbandId: '400009103' });
+    (f.consent.perPerson[0] as Record<string, unknown>).wakalah = { scopes: ['rent'], consentMethod: 'signature', validUntil: '2020-01-01' };
+    await submit(intake, await draftWith(intake, f)).expect(422);
+    expect(await h.admin(`select 1 from persons where id_hmac is not null and id_last4 = '9103'`)).toHaveLength(0);
+  });
+
   it('refuses a wakalah with other and no project, or verbal consent without witnesses, with 422', async () => {
     const f = form({ husbandId: '400009102' });
     (f.consent.perPerson[0] as Record<string, unknown>).wakalah = { scopes: ['other'], consentMethod: 'signature' };

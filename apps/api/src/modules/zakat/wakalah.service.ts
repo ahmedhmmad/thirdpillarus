@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { sql, type Kysely } from 'kysely';
+import { sql, type Kysely, type RawBuilder } from 'kysely';
 import type { RecordWakalahInput, WakalahScope, WakalahTerms } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
@@ -37,6 +37,9 @@ const toRow = (r: DbRow): WakalahRow => ({
   createdAt: r.created_at.toISOString(),
 });
 const day = (d: Date) => d.toISOString().slice(0, 10);
+/** The one definition of "in force on a day": not revoked, started, not ended (valid_until is inclusive). */
+const activeOn = (on: string): RawBuilder<boolean> =>
+  sql<boolean>`(revoked_at is null and valid_from <= ${on}::date and (valid_until is null or valid_until >= ${on}::date))`;
 
 /** One wakalah row to write. `signedByPersonId` is the principal themselves, or the guardian for a minor. */
 export interface WakalahWrite extends WakalahTerms {
@@ -57,7 +60,7 @@ export class WakalahService {
                                           witness_name, witness_name_2, staff_user_id, valid_from, valid_until)
       values (${w.countryId}::uuid, ${w.personId}::uuid, ${w.signedByPersonId}::uuid, ${w.onBehalfOfMinor}, ${w.scopes}::text[], ${w.scopes.includes('other') ? w.otherProject ?? null : null},
               ${w.wordingVersion}, ${w.consentMethod}, ${w.witnessName ?? null}, ${w.witnessName2 ?? null}, ${ctx.userId}::uuid,
-              coalesce(${w.validFrom ?? null}::date, current_date), ${w.validUntil ?? null}::date)
+              ${w.validFrom ?? day(new Date())}::date, ${w.validUntil ?? null}::date)
       returning ${COLS}`.execute(tx);
     return toRow(r.rows[0]!);
   }
@@ -66,7 +69,7 @@ export class WakalahService {
   async activeFor(tx: Kysely<DB>, personId: string, on: Date): Promise<WakalahRow[]> {
     const r = await sql<DbRow>`
       select ${COLS} from wakalah_authorizations
-      where person_id = ${personId}::uuid and revoked_at is null and valid_from <= ${day(on)}::date and (valid_until is null or valid_until >= ${day(on)}::date)
+      where person_id = ${personId}::uuid and ${activeOn(day(on))}
       order by created_at, id`.execute(tx);
     return r.rows.map(toRow);
   }
@@ -78,7 +81,7 @@ export class WakalahService {
     const r = await sql<{ person_id: string; scopes: WakalahScope[] }>`
       select w.person_id, array_agg(distinct s order by s) as scopes
       from wakalah_authorizations w, unnest(w.scopes) as s
-      where w.person_id = any (${personIds}::uuid[]) and w.revoked_at is null and w.valid_from <= ${day(on)}::date and (w.valid_until is null or w.valid_until >= ${day(on)}::date)
+      where w.person_id = any (${personIds}::uuid[]) and ${activeOn(day(on))}
       group by w.person_id`.execute(tx);
     for (const row of r.rows) out.set(row.person_id, row.scopes);
     return out;
@@ -133,10 +136,9 @@ export class WakalahService {
     return withTx(ctx, async (tx) => {
       const p = await sql`select 1 from persons where id = ${personId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
       if (!p.rows[0]) throw new NotFoundException('person not found');
-      const r = await sql<DbRow>`
-        select ${COLS} from wakalah_authorizations where person_id = ${personId}::uuid and country_id = ${countryId}::uuid order by created_at desc, id desc`.execute(tx);
-      const today = day(new Date());
-      return r.rows.map(toRow).map((w) => ({ ...w, active: w.revokedAt === null && w.validFrom <= today && (w.validUntil === null || w.validUntil >= today) }));
+      const r = await sql<DbRow & { active: boolean }>`
+        select ${COLS}, ${activeOn(day(new Date()))} as active from wakalah_authorizations where person_id = ${personId}::uuid and country_id = ${countryId}::uuid order by created_at desc, id desc`.execute(tx);
+      return r.rows.map((row) => ({ ...toRow(row), active: row.active }));
     });
   }
 }

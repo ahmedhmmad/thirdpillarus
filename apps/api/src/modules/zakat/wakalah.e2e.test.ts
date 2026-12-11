@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startHarness, type Session } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
+import { withTx } from '../../platform/tx';
+import { WakalahService } from './wakalah.service';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 
@@ -95,6 +97,64 @@ describe('wakalah authorizations', () => {
     await post(worker, f.mother, { ...terms, validFrom: '2999-01-01' }).expect(201);
     const list = (await inGz(h.get(`/api/persons/${f.mother}/wakalah`, worker)).expect(200)).body as Array<{ active: boolean }>;
     expect(list.map((r) => r.active)).toEqual([false, false]);
+  });
+
+  it('a validUntil in the past without a validFrom is 422, not a 500', async () => {
+    const f = await family(0);
+    await post(worker, f.mother, { ...terms, validUntil: '2020-01-01' }).expect(422);
+    expect(await rows(f.mother)).toHaveLength(0);
+  });
+
+  it('a non-head parent covers a child through person_relations; a non-parent non-head is refused', async () => {
+    const f = await family(1);
+    const mk = async (name: string) =>
+      (await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,'spouse',$3,'1983-01-01','male') returning id`, [gz, f.household, name]))[0]!.id;
+    const father = await mk('Father');
+    const stranger = await mk('Stranger');
+    await h.admin(`insert into person_relations (country_id, person_id, related_person_id, relation) values ($1,$2,$3,'father')`, [gz, f.children[0], father]);
+    await post(worker, stranger, { ...terms, onBehalfOf: f.children }).expect(422);
+    expect(await rows(f.children[0]!)).toHaveLength(0);
+    await post(worker, father, { ...terms, onBehalfOf: f.children }).expect(201);
+    expect((await rows(f.children[0]!))[0]).toMatchObject({ signed_by_person_id: father, on_behalf_of_minor: true });
+  });
+
+  describe('activeFor', () => {
+    const svc = new WakalahService();
+    const ins = (personId: string, from: string, until: string | null, revoked = false) =>
+      h.admin(
+        `insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, scopes, wording_version, consent_method, staff_user_id, valid_from, valid_until, revoked_at, revoked_by, revoke_reason)
+         values ($1,$2,$2,array['rent'],'v1','signature',gen_random_uuid(), current_date + $3::int, case when $4::int is null then null else current_date + $4::int end,
+                 case when $5 then now() end, case when $5 then gen_random_uuid() end, case when $5 then 'x' end)`,
+        [gz, personId, Number(from), until === null ? null : Number(until), revoked],
+      );
+    const active = async (personId: string) => {
+      const ctx = { userId: '00000000-0000-0000-0000-000000000001', countryIds: [gz], requestId: 'r' };
+      return withTx(ctx, (tx) => svc.activeFor(tx, personId, new Date()));
+    };
+
+    it('valid_until yesterday is inactive, today is active (inclusive), open-ended is active', async () => {
+      const a = await family(0);
+      await ins(a.mother, '-10', '-1');
+      expect(await active(a.mother)).toHaveLength(0);
+      const b = await family(0);
+      await ins(b.mother, '-10', '0');
+      expect(await active(b.mother)).toHaveLength(1);
+      const c = await family(0);
+      await ins(c.mother, '-10', null);
+      expect(await active(c.mother)).toHaveLength(1);
+    });
+
+    it('a revoked row and a row starting tomorrow are inactive; one starting today is active', async () => {
+      const a = await family(0);
+      await ins(a.mother, '-1', null, true);
+      expect(await active(a.mother)).toHaveLength(0);
+      const b = await family(0);
+      await ins(b.mother, '1', null);
+      expect(await active(b.mother)).toHaveLength(0);
+      const c = await family(0);
+      await ins(c.mother, '0', null);
+      expect(await active(c.mother)).toHaveLength(1);
+    });
   });
 
   it('View Only reads but cannot record or revoke; another country is refused', async () => {

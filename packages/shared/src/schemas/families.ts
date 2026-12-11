@@ -54,7 +54,12 @@ export function refineWakalahTerms(v: z.output<typeof WakalahBaseSchema>, ctx: z
     if (!v.witnessName2) bad(['witnessName2'], 'verbal consent needs two witness names');
   }
 }
-export const WakalahTermsSchema = WakalahBaseSchema.superRefine(refineWakalahTerms);
+/** Today as YYYY-MM-DD in UTC; the day a wakalah without a validFrom starts. */
+export const todayUtc = (): string => new Date().toISOString().slice(0, 10);
+/** Intake terms start today, so an end date before today could never be in force. */
+export const WakalahTermsSchema = WakalahBaseSchema.superRefine(refineWakalahTerms).superRefine((v, ctx) => {
+  if (v.validUntil && v.validUntil < todayUtc()) ctx.addIssue({ code: 'custom', path: ['validUntil'], message: 'validUntil is in the past' });
+});
 export type WakalahTerms = z.output<typeof WakalahTermsSchema>;
 
 const nameText = z.string().trim().min(1).max(200);
