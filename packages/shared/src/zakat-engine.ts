@@ -42,6 +42,8 @@ export function nisabUsdMinor(grams: string, usdPerGram: string): bigint {
   return q;
 }
 
+const ZERO_WEALTH: WealthAnswers = { currency: 'USD', monthlyIncome: '0', cash: '0', gold: '0', silver: '0', otherAssets: '0', owedToThem: '0', debts: '0' };
+
 function review(reason: string): Assessment {
   return { outcome: 'needs_review', reasons: [reason], netWealthUsdMinor: null, nisabUsdMinor: null, closeToNisab: false };
 }
@@ -63,8 +65,9 @@ export function assessAdult(a: Answers, s: ZakatSettings | null, p: Prices | nul
   if (a.sayyid === 'yes' && !s.banuHashimMayReceive) return { ...review('banu_hashim'), outcome: 'not_eligible_banu_hashim' };
   const unsure = a.muslim === 'unsure' || a.sayyid === 'unsure';
   if (unsure || !a.wealth) return review(unsure ? 'unsure_answer' : 'wealth_missing');
-  const net = netUsdMinor(a.wealth, p.usdPerUnit);
   const nisab = nisabFor(s, p);
+  if (nisab <= 0n) return review('no_rate');
+  const net = netUsdMinor(a.wealth, p.usdPerUnit);
   if (net >= nisab) return { outcome: 'not_eligible_nisab', reasons: ['above_nisab'], netWealthUsdMinor: net, nisabUsdMinor: nisab, closeToNisab: false };
   return { outcome: 'eligible', reasons: ['below_nisab'], netWealthUsdMinor: net, nisabUsdMinor: nisab, closeToNisab: net * 10n >= nisab * 8n };
 }
@@ -79,9 +82,10 @@ export function assessChild(
 ): Assessment {
   if (!s) return review('no_settings');
   if (!p) return review('no_rate');
+  const nisab = nisabFor(s, p);
+  if (nisab <= 0n) return review('no_rate');
   if (own.wealth) {
     const net = netUsdMinor(own.wealth, p.usdPerUnit);
-    const nisab = nisabFor(s, p);
     if (net >= nisab) return { outcome: 'not_eligible_nisab', reasons: ['own_wealth_above_nisab'], netWealthUsdMinor: net, nisabUsdMinor: nisab, closeToNisab: false };
   }
   if (own.muslim === 'no') return { ...review('non_muslim'), outcome: 'not_eligible_non_muslim' };
@@ -89,7 +93,11 @@ export function assessChild(
   if (fatherSayyid === 'unsure' || own.muslim === 'unsure') return review('unsure_answer');
   if (s.childRule === 'follow_guardian' && caretakerRelated) {
     if (!guardian) return review('guardian_missing');
-    return { ...guardian, reasons: ['follows_guardian', ...guardian.reasons] };
+    // Only the guardian's wealth decision passes on; religion and lineage are personal.
+    if (guardian.outcome === 'eligible' || guardian.outcome === 'not_eligible_nisab') return { ...guardian, reasons: ['follows_guardian'] };
+    if (guardian.outcome === 'needs_review') return { ...guardian, reasons: ['follows_guardian', ...guardian.reasons] };
+    return review('guardian_wealth_unknown');
   }
-  return assessAdult({ ...own, sayyid: fatherSayyid }, s, p);
+  // A child with no recorded wealth of their own counts as having none.
+  return assessAdult({ ...own, sayyid: fatherSayyid, wealth: own.wealth ?? ZERO_WEALTH }, s, p);
 }

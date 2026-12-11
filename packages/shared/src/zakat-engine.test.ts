@@ -18,8 +18,8 @@ describe('assessAdult', () => {
     expect(assessAdult(a('1000.00'), s, p).closeToNisab).toBe(false);
   });
   it('uses silver as threshold metal and half-even rounding', () => {
-    const r = assessAdult(a('1.00'), { ...s, thresholdMetal: 'silver', silverNisabGrams: '0.5' }, { ...p, silverUsdPerGram: '0.01' });
-    expect(r.nisabUsdMinor).toBe(0n); // 0.005 USD -> 0.5 cents -> half-even to 0
+    const r = assessAdult(a('1.00'), { ...s, thresholdMetal: 'silver', silverNisabGrams: '2.5' }, { ...p, silverUsdPerGram: '0.01' });
+    expect(r.nisabUsdMinor).toBe(2n); // 2.5 cents -> half-even 2
     const r2 = assessAdult(a('1.00'), { ...s, thresholdMetal: 'silver', silverNisabGrams: '1.5' }, { ...p, silverUsdPerGram: '0.01' });
     expect(r2.nisabUsdMinor).toBe(2n); // 1.5 cents -> 2
   });
@@ -72,6 +72,41 @@ describe('assessChild', () => {
   });
   it('needs review without settings, or without guardian when following', () => {
     expect(assessChild(a('0'), mother, 'no', true, null, p).reasons).toEqual(['no_settings']);
-    expect(assessChild(a('0'), null, 'no', true, s, p).outcome).toBe('needs_review');
+    expect(assessChild(a('0'), null, 'no', true, s, p)).toMatchObject({ outcome: 'needs_review', reasons: ['guardian_missing'] });
+  });
+});
+
+describe('assessChild fixes', () => {
+  it('passes on only the guardian wealth decision', () => {
+    const nonMuslim = assessAdult(a('1.00', { muslim: 'no' }), s, p);
+    expect(assessChild(a('0'), nonMuslim, 'no', true, s, p)).toMatchObject({ outcome: 'needs_review', reasons: ['guardian_wealth_unknown'] });
+    const sayyid = assessAdult(a('1.00', { sayyid: 'yes' }), s, p);
+    expect(assessChild(a('0'), sayyid, 'no', true, s, p)).toMatchObject({ outcome: 'needs_review', reasons: ['guardian_wealth_unknown'] });
+    const rich = assessAdult(a('33000.00'), s, p);
+    expect(assessChild(a('0'), rich, 'no', true, s, p)).toMatchObject({ outcome: 'not_eligible_nisab', reasons: ['follows_guardian'], nisabUsdMinor: 874800n });
+    const review = assessAdult(a('1.00', { muslim: 'unsure' }), s, p);
+    expect(assessChild(a('0'), review, 'no', true, s, p)).toMatchObject({ outcome: 'needs_review', reasons: ['follows_guardian', 'unsure_answer'] });
+  });
+  it('treats null child wealth as zero', () => {
+    const own: Answers = { muslim: 'yes', sayyid: 'no', wealth: null };
+    expect(assessChild(own, null, 'no', false, s, p).outcome).toBe('eligible');
+    expect(assessChild(own, null, 'no', true, { ...s, childRule: 'own_wealth_only' }, p).outcome).toBe('eligible');
+  });
+});
+
+describe('boundaries', () => {
+  const usd = (cash: string, debts = '0'): Answers => ({ muslim: 'yes', sayyid: 'no', wealth: { ...w(cash, { debts }), currency: 'USD' } });
+  const one: Prices = { ...p, usdPerUnit: '1' };
+  it('net == nisab is not eligible', () => expect(assessAdult(usd('8748.00'), s, one).outcome).toBe('not_eligible_nisab'));
+  it('80% boundary', () => {
+    expect(assessAdult(usd('6998.40'), s, one).closeToNisab).toBe(true);
+    expect(assessAdult(usd('6998.39'), s, one).closeToNisab).toBe(false);
+  });
+  it('debts above assets is eligible, not close', () => {
+    expect(assessAdult(usd('10.00', '50.00'), s, one)).toMatchObject({ outcome: 'eligible', netWealthUsdMinor: -4000n, closeToNisab: false });
+  });
+  it('zero nisab needs review', () => {
+    expect(assessAdult(a('1.00'), s, { ...p, goldUsdPerGram: '0' })).toMatchObject({ outcome: 'needs_review', reasons: ['no_rate'] });
+    expect(assessChild(a('1.00'), null, 'no', false, { ...s, goldNisabGrams: '0' }, p).reasons).toEqual(['no_rate']);
   });
 });
