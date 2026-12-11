@@ -1,0 +1,251 @@
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { sql, type Kysely } from 'kysely';
+import type { Page, PageQuery, ReviewDecisionInput, ReviewKind, ReviewListQuery, SafeguardingInput, ZakatOutcome, ZakatReviewInput } from '@bms/shared';
+import type { DB } from '../../platform/db';
+import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
+import { withTx, type RequestCtx } from '../../platform/tx';
+import { ZakatService } from '../zakat/zakat.service';
+import { currentDeterminationOf } from '../zakat/zakat.sql';
+import { openReviewItem, type ReviewRefs } from './review-items';
+
+const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents'];
+
+export interface ReviewItemDto {
+  id: string;
+  kind: ReviewKind;
+  status: 'open' | 'done';
+  household: { id: string; refCode: string | null; status: string; familyType: string | null; head: { nameAr: string | null; nameEn: string | null } | null };
+  /** Set on zakat_review items. */
+  person: { id: string; nameAr: string | null; nameEn: string | null } | null;
+  /** The person's current zakat standing, on zakat_review items only (an expired determination reads needs_review / expired). */
+  zakat: { status: string; reason: string | null } | null;
+  assignedTo: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decision: unknown;
+}
+
+class ReviewError extends UnprocessableEntityException {
+  constructor(code: string, message?: string) {
+    super({ error: code, ...(message ? { message } : {}) });
+  }
+}
+
+interface ItemRow {
+  id: string;
+  kind: ReviewKind;
+  status: 'open' | 'done';
+  household_id: string;
+  person_id: string | null;
+  assessment_id: string | null;
+  decision: Record<string, unknown> | null;
+  decided_by: string | null;
+  decided_at: Date | null;
+  decided_today: boolean;
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+@Injectable()
+export class ReviewService {
+  constructor(@Inject(ZakatService) private readonly zakat: ZakatService) {}
+
+  /** Opens a review item inside the caller's transaction, or reuses the open one that already covers it (Tasks 7, 9, 11 and 12 use it). */
+  open(tx: Kysely<DB>, kind: ReviewKind, refs: ReviewRefs): Promise<{ id: string; created: boolean }> {
+    return openReviewItem(tx, kind, refs);
+  }
+
+  // ---- list
+
+  async list(ctx: RequestCtx, countryId: string, q: ReviewListQuery, page: PageQuery & { cursor?: string }): Promise<Page<ReviewItemDto>> {
+    const after = decodeKeyCursor(page.cursor, 1);
+    // The household kinds need `beneficiaries`, zakat_review items need `zakat_review`; a Sharia Reviewer holds only the second.
+    const kinds: ReviewKind[] = [
+      ...(ctx.beneficiariesCountryIds?.includes(countryId) ? HOUSEHOLD_KINDS : []),
+      ...(ctx.zakatReviewCountryIds?.includes(countryId) ? (['zakat_review'] as ReviewKind[]) : []),
+    ].filter((k) => q.kind === undefined || k === q.kind);
+    if (kinds.length === 0) return { items: [], nextCursor: null };
+    const open = q.view === 'open';
+    return withTx(ctx, async (tx) => {
+      // oldest first while open, newest first once done; both are unique with the id and never null
+      const stamp = open ? sql`r.created_at` : sql`r.decided_at`;
+      const cursor = after
+        ? open
+          ? sql`(r.created_at, r.id) > (${after.values[0]}::timestamptz, ${after.id}::uuid)`
+          : sql`(r.decided_at, r.id) < (${after.values[0]}::timestamptz, ${after.id}::uuid)`
+        : sql`true`;
+      const rows = await sql<{
+        id: string; kind: ReviewKind; status: 'open' | 'done'; household_id: string; person_id: string | null; assigned_to: string | null; stamp: string; created_at: Date; decided_at: Date | null;
+        decided_by: string | null; decision: unknown; ref_code: string | null; h_status: string; family_type: string | null; head_ar: string | null; head_en: string | null;
+        p_ar: string | null; p_en: string | null; z_status: string | null; z_reason: string | null;
+      }>`
+        select r.id, r.kind, r.status, r.household_id, r.person_id, r.assigned_to, ${stamp}::text as stamp, r.created_at, r.decided_at, r.decided_by, r.decision,
+               h.ref_code, h.status as h_status, h.family_type, hd.name_ar as head_ar, hd.name_en as head_en,
+               pp.name_ar as p_ar, pp.name_en as p_en, zd.status as z_status, zd.reason as z_reason
+        from review_items r
+        join households h on h.id = r.household_id
+        left join lateral (select p.name_ar, p.name_en from persons p
+                            where p.household_id = h.id and p.country_id = h.country_id and p.role_in_household = 'head'
+                            order by p.created_at, p.id limit 1) hd on true
+        left join persons pp on pp.id = r.person_id
+        left join lateral (select cd.status, cd.reason from (${currentDeterminationOf(sql`r.person_id`)}) cd) zd on r.kind = 'zakat_review'
+        where r.country_id = ${countryId}::uuid and r.status = ${q.view} and r.kind = any (${kinds}::text[])
+          and (${q.mine !== 'true'}::boolean or r.assigned_to = ${ctx.userId}::uuid or h.case_worker_id = ${ctx.userId}::uuid)
+          and (${q.since ?? null}::timestamptz is null or ${stamp} >= ${q.since ?? null}::timestamptz)
+          and ${cursor}
+        order by ${open ? sql`r.created_at asc, r.id asc` : sql`r.decided_at desc, r.id desc`}
+        limit ${page.limit + 1}`.execute(tx);
+      const mapped = rows.rows.map((r) => ({
+        id: r.id,
+        stamp: r.stamp,
+        dto: {
+          id: r.id,
+          kind: r.kind,
+          status: r.status,
+          household: { id: r.household_id, refCode: r.ref_code, status: r.h_status, familyType: r.family_type, head: r.head_ar !== null || r.head_en !== null ? { nameAr: r.head_ar, nameEn: r.head_en } : null },
+          person: r.person_id ? { id: r.person_id, nameAr: r.p_ar, nameEn: r.p_en } : null,
+          zakat: r.kind === 'zakat_review' && r.z_status !== null ? { status: r.z_status, reason: r.z_reason } : null,
+          assignedTo: r.assigned_to,
+          createdAt: r.created_at.toISOString(),
+          decidedAt: r.decided_at ? r.decided_at.toISOString() : null,
+          decidedBy: r.decided_by,
+          decision: r.decision,
+        } satisfies ReviewItemDto,
+      }));
+      const out = toKeyPage(mapped, page, (r) => [r.stamp]);
+      return { items: out.items.map((r) => r.dto), nextCursor: out.nextCursor };
+    });
+  }
+
+  // ---- decisions
+
+  private async lockItem(tx: Kysely<DB>, countryId: string, id: string, kind: ReviewKind): Promise<ItemRow> {
+    const r = await sql<ItemRow>`
+      select id, kind, status, household_id, person_id, assessment_id, decision, decided_by, decided_at,
+             (decided_at at time zone 'utc')::date = (now() at time zone 'utc')::date as decided_today
+      from review_items where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
+    const item = r.rows[0];
+    if (!item) throw new NotFoundException('review item not found');
+    if (item.kind !== kind) throw new ReviewError('wrong_kind', `This route decides ${kind} items`);
+    return item;
+  }
+
+  /** Separation of duties: whoever created the intake never decides it, whatever else they hold in the country. */
+  private async household(tx: Kysely<DB>, countryId: string, householdId: string, ctx: RequestCtx, checkOwn: boolean) {
+    const h = await sql<{ id: string; status: string; ref_code: string | null; created_by: string | null; approved_by: string | null }>`
+      select id, status, ref_code, created_by, approved_by from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
+    const row = h.rows[0];
+    if (!row) throw new NotFoundException('household not found');
+    if (checkOwn && row.created_by === ctx.userId) throw new ForbiddenException({ error: 'own_intake', message: 'You cannot decide an application you created' });
+    return row;
+  }
+
+  async decide(ctx: RequestCtx, countryId: string, id: string, input: ReviewDecisionInput): Promise<{ id: string; status: 'done'; household: { id: string; status: string; refCode: string | null } }> {
+    return withTx(ctx, async (tx) => {
+      const item = await this.lockItem(tx, countryId, id, 'application');
+      const hh = await this.household(tx, countryId, item.household_id, ctx, true);
+      if (item.status !== 'open') throw new ConflictException({ error: 'already_decided' });
+      if (hh.status !== 'pending_review') throw new ConflictException({ error: 'not_pending_review', message: `The household is ${hh.status}` });
+
+      let status: string;
+      let refCode: string | null = null;
+      if (input.decision === 'deny') {
+        status = 'denied';
+        await sql`update households set status = 'denied' where id = ${hh.id}::uuid`.execute(tx);
+      } else {
+        const open = await sql`select 1 from review_items where household_id = ${hh.id}::uuid and kind = 'safeguarding_visit' and status = 'open'`.execute(tx);
+        if (open.rows.length > 0) throw new ReviewError('safeguarding_pending', 'The safeguarding visit is not done yet');
+        const programIds = [...new Set(input.programIds)];
+        const ok = await sql<{ id: string }>`
+          select p.id from programs p join program_countries pc on pc.program_id = p.id and pc.country_id = ${countryId}::uuid
+          where p.id = any (${programIds}::uuid[]) and p.active`.execute(tx);
+        if (ok.rows.length !== programIds.length) throw new ReviewError('program_unavailable', 'Every program must be active in this country');
+        const approve = input.decision === 'approve';
+        status = approve ? 'active' : 'waiting_list';
+        if (approve) {
+          refCode = (await sql<{ c: string }>`select app.next_ref_code(${countryId}::uuid) as c`.execute(tx)).rows[0]!.c;
+          await sql`update households set status = 'active', ref_code = ${refCode}, approved_at = now(), approved_by = ${ctx.userId}::uuid where id = ${hh.id}::uuid`.execute(tx);
+        } else {
+          await sql`update households set status = 'waiting_list' where id = ${hh.id}::uuid`.execute(tx);
+        }
+        for (const programId of programIds) {
+          await sql`
+            insert into enrollments (country_id, household_id, program_id, status, review_item_id)
+            values (${countryId}::uuid, ${hh.id}::uuid, ${programId}::uuid, ${approve ? 'active' : 'waiting_list'}, ${id}::uuid)`.execute(tx);
+        }
+      }
+      // What undo checks against: the status and code this decision set.
+      const decision = { ...input, result: { householdStatus: status, refCode } };
+      await sql`
+        update review_items set status = 'done', decision = ${JSON.stringify(decision)}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
+      return { id, status: 'done', household: { id: hh.id, status, refCode } };
+    });
+  }
+
+  /**
+   * Takes a decision back: the same UTC day, by the same decider, and only while nothing built on it has changed (the household still has the
+   * status and code the decision gave it, its enrollments from this decision are untouched and no others were added). The ref-code counter is
+   * never decremented: a later approval gets a new code.
+   */
+  async undo(ctx: RequestCtx, countryId: string, id: string): Promise<{ id: string; status: 'open'; household: { id: string; status: string } }> {
+    return withTx(ctx, async (tx) => {
+      const item = await this.lockItem(tx, countryId, id, 'application');
+      if (item.status !== 'done' || !item.decision) throw new ConflictException({ error: 'not_decided' });
+      if (item.decided_by !== ctx.userId) throw new ForbiddenException({ error: 'not_decider', message: 'Only the person who decided can undo' });
+      if (!item.decided_today) throw new ReviewError('undo_window_closed', 'A decision can be undone on the day it was made');
+      const hh = await this.household(tx, countryId, item.household_id, ctx, false);
+      const result = (item.decision.result ?? {}) as { householdStatus?: string; refCode?: string | null };
+      if (hh.status !== result.householdStatus || hh.ref_code !== (result.refCode ?? null)) throw new ConflictException({ error: 'changed_since' });
+      const wantStatus = result.householdStatus === 'active' ? 'active' : result.householdStatus === 'waiting_list' ? 'waiting_list' : null;
+      const mine = await sql<{ n: number; changed: number }>`
+        select count(*)::int as n, count(*) filter (where status is distinct from ${wantStatus})::int as changed
+        from enrollments where review_item_id = ${id}::uuid`.execute(tx);
+      const others = await sql`select 1 from enrollments where household_id = ${hh.id}::uuid and review_item_id is distinct from ${id}::uuid and created_at >= ${item.decided_at}::timestamptz`.execute(tx);
+      // The narrowing is deliberate: "changed since" covers the household status/ref_code and the decision's enrollments only, not every later edit to the record.
+      const decided = item.decision as { programIds?: string[] };
+      if (mine.rows[0]!.changed > 0 || others.rows.length > 0 || mine.rows[0]!.n !== new Set(decided.programIds ?? []).size) throw new ConflictException({ error: 'changed_since' });
+
+      await sql`delete from enrollments where review_item_id = ${id}::uuid`.execute(tx);
+      await sql`update households set status = 'pending_review', ref_code = null, approved_at = null, approved_by = null where id = ${hh.id}::uuid`.execute(tx);
+      await sql`update review_items set status = 'open', decision = null, decided_by = null, decided_at = null where id = ${id}::uuid`.execute(tx);
+      return { id, status: 'open', household: { id: hh.id, status: 'pending_review' } };
+    });
+  }
+
+  async safeguarding(ctx: RequestCtx, countryId: string, id: string, input: SafeguardingInput): Promise<{ id: string; status: 'done' }> {
+    return withTx(ctx, async (tx) => {
+      const item = await this.lockItem(tx, countryId, id, 'safeguarding_visit');
+      if (item.status !== 'open') throw new ConflictException({ error: 'already_decided' });
+      if (input.visitedOn > today()) throw new ReviewError('visit_in_future', 'The visit date cannot be in the future');
+      await sql`
+        update review_items set status = 'done', decision = ${JSON.stringify(input)}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
+      if (input.comment) {
+        const body = `Safeguarding visit ${input.visitedOn} (${input.outcome === 'concerns' ? 'concerns' : 'no concerns'}): ${input.comment}`;
+        await sql`insert into case_notes (country_id, household_id, body) values (${countryId}::uuid, ${item.household_id}::uuid, ${body})`.execute(tx);
+      }
+      return { id, status: 'done' };
+    });
+  }
+
+  async zakatReview(ctx: RequestCtx, countryId: string, id: string, input: ZakatReviewInput) {
+    return withTx(ctx, async (tx) => {
+      const item = await this.lockItem(tx, countryId, id, 'zakat_review');
+      if (item.status !== 'open') throw new ConflictException({ error: 'already_decided' });
+      await this.household(tx, countryId, item.household_id, ctx, true);
+      // The item was raised by an assessment that a newer one has since replaced: the reviewer would be deciding on old answers.
+      if (item.assessment_id) {
+        const latest = await sql<{ id: string }>`select id from zakat_assessments where person_id = ${item.person_id}::uuid order by created_at desc, id desc limit 1`.execute(tx);
+        if (latest.rows[0]?.id !== item.assessment_id) throw new ConflictException({ error: 'stale_assessment' });
+      }
+      const outcome: Exclude<ZakatOutcome, 'needs_review'> = input.outcome;
+      const { assessmentId, determination } = await this.zakat.decideReview(tx, ctx, item.person_id!, outcome, input.reason);
+      await sql`
+        insert into assessment_reviews (country_id, review_item_id, person_id, assessment_id, decision_assessment_id, decision, reason, decided_by)
+        values (${countryId}::uuid, ${id}::uuid, ${item.person_id}::uuid, ${item.assessment_id}::uuid, ${assessmentId}::uuid, ${outcome}, ${input.reason}, ${ctx.userId}::uuid)`.execute(tx);
+      await sql`
+        update review_items set status = 'done', decision = ${JSON.stringify(input)}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
+      return { id, status: 'done' as const, determination };
+    });
+  }
+}

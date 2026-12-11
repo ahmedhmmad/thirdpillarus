@@ -34,6 +34,7 @@ export class AuditController {
       this.perms.countriesWith(userId, 'country_settings'),
     ]);
     return this.audit.list(
+      req.ctx,
       {
         all: admin,
         countryIds: auditIn.filter((c) => open.has(c)),

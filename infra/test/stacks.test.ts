@@ -91,6 +91,18 @@ describe('data', () => {
     });
     t.data.resourceCountIs('AWS::KMS::Key', 2); // data, id-number (+ DR key in us-west-2)
     t.data.allResourcesProperties('AWS::KMS::Key', { EnableKeyRotation: true });
+    t.data.hasResourceProperties('AWS::SSM::Parameter', { Name: '/bms/id-number-key-id', Type: 'String' });
+    t.data.hasResourceProperties('AWS::SSM::Parameter', { Name: '/bms/files-bucket', Type: 'String' });
+    t.data.resourceCountIs('AWS::SSM::Parameter', 2);
+  });
+
+  it('the files bucket answers CORS for the app origin only: PUT and GET, content-type and content-length', () => {
+    const rule = { AllowedMethods: ['PUT', 'GET'], AllowedOrigins: ['https://app.example.org'], AllowedHeaders: ['content-type', 'content-length'] };
+    const buckets = Object.values(t.data.findResources('AWS::S3::Bucket')) as any[];
+    const withCors = buckets.filter((b) => b.Properties.CorsConfiguration);
+    expect(withCors).toHaveLength(1); // only the files bucket
+    expect(withCors[0].Properties.CorsConfiguration.CorsRules).toEqual([expect.objectContaining(rule)]);
+    expect(JSON.stringify(withCors[0].Properties.CorsConfiguration)).not.toContain('"*"');
   });
 
   it('has an optional GuardDuty construct, off by default', () => {

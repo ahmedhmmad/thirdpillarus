@@ -15,7 +15,8 @@
     "programs": "Programs",
     "rates": "Rates",
     "audit": "Audit log",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "intake": "New intake"
   },
   "lang": {
     "switch": "العربية"
@@ -163,5 +164,308 @@
     "row": "Row change",
     "business": "Business action",
     "system": "System"
+  },
+  "intake": {
+    "title": "New beneficiary intake",
+    "sub": "Full intake · everyone living in this home. The ID is assigned on approval.",
+    "country": "Country workspace",
+    "choose": "Choose...",
+    "chooseOne": "Choose one",
+    "remove": "Remove",
+    "submit": "Submit intake",
+    "submitted": "{count, plural, one {Intake submitted. # family unit was created.} other {Intake submitted. # family units were created.}}",
+    "draft": {
+      "note": "Draft saved automatically",
+      "saving": "saving...",
+      "saved": "saved",
+      "error": "could not save the draft"
+    },
+    "s": {
+      "familyType": "Which describes this family?",
+      "adults": "Adults in this family",
+      "address": "Address and housing",
+      "children": "Children living with you",
+      "childrenCare": "Children in your care",
+      "medical": "Medical needs",
+      "documents": "Missing documents",
+      "notes": "Case worker notes",
+      "consent": "Consent and wakalah (required)"
+    },
+    "familyType": {
+      "two_parents": "Two parents with children",
+      "single_mother": "Single mother with children",
+      "single_father": "Single father with children",
+      "kin": "Related caretaker",
+      "nonkin": "Non-related caretaker",
+      "no_children": "Adult or couple without children",
+      "elderly": "Elderly person alone"
+    },
+    "adult": {
+      "n": "Adult {n}",
+      "add": "Add an adult"
+    },
+    "child": {
+      "n": "Dependent {n}",
+      "add": "Add a child or dependent",
+      "none": "No dependents added. Add each child in the household.",
+      "kind": "This child is",
+      "own": "A child of the family",
+      "other": "Another child living with the family",
+      "schooling": "Schooling",
+      "hasChildren": "Has children living with them"
+    },
+    "person": {
+      "nameAr": "Name (Arabic)",
+      "nameEn": "Name (English)",
+      "dob": "Date of birth",
+      "gender": "Sex",
+      "idNumber": "National ID / passport no.",
+      "phone": "Phone number",
+      "marital": "Marital status",
+      "muslim": "Is this person Muslim?",
+      "muslimChild": "Is this child Muslim?",
+      "sayyid": "Is this person Sayyid / Sharif (descendant of the Prophet)?",
+      "relation": "Relationship to the main applicant",
+      "ownUnit": "This person forms their own family unit",
+      "attachedTo": "Belongs to the family of",
+      "attachedNone": "The main family"
+    },
+    "gender": {
+      "female": "Female",
+      "male": "Male"
+    },
+    "tri": {
+      "yes": "Yes",
+      "no": "No",
+      "unsure": "Not sure"
+    },
+    "marital": {
+      "single": "Single",
+      "married": "Married",
+      "divorced": "Divorced",
+      "widowed": "Widowed"
+    },
+    "schooling": {
+      "in_school": "In school",
+      "not_in_school": "Not in school",
+      "too_young": "Too young",
+      "university": "University"
+    },
+    "relation": {
+      "wife": "Applicant's wife",
+      "co_wife": "Co-wife",
+      "father": "Applicant's father",
+      "mother": "Applicant's mother",
+      "brother": "Applicant's brother",
+      "sister": "Applicant's sister",
+      "father_in_law": "Father-in-law",
+      "mother_in_law": "Mother-in-law",
+      "other_male_relative": "Other male relative",
+      "other_female_relative": "Other female relative"
+    },
+    "wealth": {
+      "ask": "Does this person have any income or assets?",
+      "askChild": "Does this child have any income or assets?",
+      "monthlyIncome": "Monthly income",
+      "cash": "Cash on hand and in bank",
+      "gold": "Total value of gold",
+      "silver": "Total value of silver",
+      "otherAssets": "Other wealth and assets",
+      "owedToThem": "Money owed to them",
+      "debts": "Debts they owe"
+    },
+    "zakat": {
+      "label": "Zakat",
+      "afterSubmit": "assessed after submit",
+      "close": "close to nisab",
+      "outcome": {
+        "eligible": "eligible",
+        "not_eligible_nisab": "not eligible (owns nisab)",
+        "not_eligible_banu_hashim": "not eligible (Banu Hashim)",
+        "not_eligible_non_muslim": "not eligible (sadaqah only)",
+        "needs_review": "needs review"
+      },
+      "reason": {
+        "no_settings": "no zakat settings yet",
+        "no_rate": "no confirmed rates",
+        "unsure_answer": "an answer is not sure",
+        "wealth_missing": "wealth not answered",
+        "guardian_missing": "guardian not known",
+        "guardian_wealth_unknown": "guardian wealth unknown",
+        "incomplete": "answers incomplete",
+        "expired": "expired"
+      }
+    },
+    "address": {
+      "governorate": "Governorate / city",
+      "area": "Area / neighbourhood",
+      "details": "Street, building, floor, apartment",
+      "housing": "Current living situation"
+    },
+    "housing": {
+      "renting": "Renting an apartment",
+      "sharing": "Sharing accommodation",
+      "homeless": "Homeless / no fixed place",
+      "hospital": "Living in a hospital or medical facility",
+      "owned": "Owns home",
+      "damaged": "Owns home, damaged",
+      "displaced": "Displaced, shelter or tent",
+      "other": "Other"
+    },
+    "father": {
+      "title": "Father's details",
+      "sayyid": "Is the children's father Sayyid / Sharif (Banu Hashim)?",
+      "status": "Other parent's current status"
+    },
+    "mother": {
+      "title": "Mother's details"
+    },
+    "parentStatus": {
+      "deceased": "Deceased",
+      "missing": "Missing",
+      "detention": "In detention",
+      "separated_here": "Separated from the children (still here)",
+      "separated_elsewhere": "Separated from the children (elsewhere)",
+      "unable": "Alive but unable to care for them",
+      "remarried": "Remarried and not caring for them",
+      "abandoned": "Left the children, no contact",
+      "unknown": "Unknown",
+      "other": "Other",
+      "explain": "Please explain"
+    },
+    "caretaker": {
+      "title": "Parents' status and care arrangement",
+      "relationship": "Your relationship to the children",
+      "careSince": "Caring for them since",
+      "expectedLength": "Expected length of care",
+      "temporary": "Temporary",
+      "longTerm": "Long term",
+      "description": "How the children came into your care",
+      "fatherStatus": "Father's status",
+      "motherStatus": "Mother's status",
+      "safeguarding": "A home visit and safeguarding check are required before approval."
+    },
+    "medical": {
+      "note": "Medical details are visible only to staff who hold the medical permission.",
+      "needs": "{name} needs medical support",
+      "condition": "Condition / diagnosis",
+      "urgency": "Urgency",
+      "urgencies": {
+        "routine": "Routine",
+        "urgent": "Urgent, within weeks",
+        "critical": "Critical, needs help now"
+      }
+    },
+    "docs": {
+      "help": "Mark a required document the family cannot supply now. A reviewer will follow it up.",
+      "add": "Mark a document as missing",
+      "person": "Person",
+      "type": "Document",
+      "reason": "Why it is missing",
+      "unavailable": "The document list is not available to you.",
+      "reasons": {
+        "lost": "Lost or destroyed",
+        "elsewhere": "With a relative or elsewhere",
+        "being_issued": "Being issued or replaced",
+        "never_had": "Never had one",
+        "other": "Other"
+      }
+    },
+    "notes": {
+      "label": "Case worker notes"
+    },
+    "consent": {
+      "wakalahText": "I appoint Third Pillar as my authorized agent (wakil) to take possession (qabd) of zakat funds on my behalf and on behalf of the minor children under my guardianship, across any eligible assistance programs. On receipt, ownership (tamlik) passes to me and my children. I authorize Third Pillar, as my agent, to hold these funds in trust (amanah) and spend them on my behalf on living, medical, housing and education needs, and I may ask for my unspent funds at any time.",
+      "wakalahAck": "I have read the wakalah and agree to it (wording {version})",
+      "privacyTitle": "How we use your information",
+      "privacyText": "We collect information about your household to assess and deliver assistance. It is stored securely and seen only by Third Pillar staff in your country who need it.",
+      "noticeVersion": "notice wording {version}",
+      "privacyAck": "I have read the privacy notice",
+      "perPerson": "Consent for each person on this form",
+      "perPersonHelp": "Every adult agrees for themselves. The head of each family unit agrees for the children of that unit, as their guardian.",
+      "agrees": "agrees to the wakalah and the privacy notice",
+      "guardian": "consent given by the head of the unit as guardian"
+    },
+    "wakalah": {
+      "record": "Record wakalah terms for this person",
+      "scopes": "Scope",
+      "scope": {
+        "orphan": "Orphan sponsorship",
+        "rent": "Rent and housing",
+        "school": "School and education",
+        "other": "Another project"
+      },
+      "otherProject": "Which project",
+      "method": "How consent was given",
+      "methods": {
+        "signature": "Signature",
+        "thumbprint": "Thumbprint",
+        "verbal_witness": "Verbal agreement with witnesses"
+      },
+      "witness1": "First witness name",
+      "witness2": "Second witness name",
+      "validUntil": "Valid until (empty: until revoked)"
+    },
+    "unit": {
+      "main": "Main family",
+      "split_at_intake": "Separate family unit",
+      "married_child": "Married child's family",
+      "parents": "Applicant's parents",
+      "in_laws": "Applicant's in-laws",
+      "relative": "Relative's own unit"
+    },
+    "units": {
+      "title": "Family units this form will create",
+      "head": "head: {name}"
+    },
+    "dup": {
+      "title": "This family may already be recorded",
+      "help": "These records look the same. Check them, then cancel or submit anyway.",
+      "anyway": "Submit anyway",
+      "noRef": "not yet approved",
+      "on": {
+        "id": "same ID number",
+        "phone": "same phone number",
+        "name_dob": "same name and date of birth"
+      }
+    },
+    "blocked": {
+      "consent": "Tick consent for every person to continue.",
+      "ack": "Tick the privacy notice and the wakalah to continue.",
+      "fix": "Fix these before submitting:"
+    },
+    "api": {
+      "consentMissing": "Consent is missing for: {names}",
+      "alreadySubmitted": "This intake was already submitted.",
+      "draftNotFound": "The draft was not found. Reload the page.",
+      "invalidDocumentType": "A document type is not valid."
+    },
+    "err": {
+      "required": "Required",
+      "name": "Enter a name in Arabic or English",
+      "date": "Enter a valid date",
+      "phone": "Enter a valid phone number",
+      "idRange": "The ID number must have 5 to 32 digits or letters",
+      "amount": "Enter a number, 0 or more",
+      "invalid": "This answer is not valid",
+      "consent": "A person has no consent entry",
+      "wakalahAck": "The wakalah must be acknowledged",
+      "privacyAck": "The privacy notice must be acknowledged",
+      "oneHead": "Exactly one adult must be the applicant",
+      "elderlyAlone": "An elderly person lives alone: no other people",
+      "childRequired": "Add at least one child",
+      "noChildren": "This family type has no children",
+      "twoParentHead": "The applicant of a two-parent family is a married man",
+      "needWife": "A two-parent family needs the wife",
+      "motherHead": "The applicant of a single-mother family is a woman",
+      "fatherHead": "The applicant of a single-father family is a man",
+      "parentStatus": "The other parent's status is required",
+      "explain": "Explain the status",
+      "caretakerKind": "Check the caretaker type",
+      "otherProject": "Say which project",
+      "witnesses": "Verbal consent needs two witness names",
+      "validUntilPast": "The end date is in the past",
+      "scopes": "Choose at least one scope"
+    }
   }
 }

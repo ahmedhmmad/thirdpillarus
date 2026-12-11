@@ -7,11 +7,22 @@ export const STAFF_EMAIL_VARS = ['recipientName', 'link', 'count'] as const;
 export type StaffEmailVar = (typeof STAFF_EMAIL_VARS)[number];
 export type StaffEmailVars = Partial<Record<StaffEmailVar, string | number>>;
 
-export const STAFF_EMAIL_TEMPLATES = ['invite', 'status_changes', 'rate_stale'] as const;
+export const STAFF_EMAIL_TEMPLATES = ['invite', 'status_changes', 'rate_stale', 'zakat_changes'] as const;
 export type StaffEmailTemplate = (typeof STAFF_EMAIL_TEMPLATES)[number];
+
+/** Name-free staff email sent once per case worker after the daily zakat recheck changed something. */
+export const STAFF_EMAIL_ZAKAT_CHANGES = 'zakat_changes' as const satisfies StaffEmailTemplate;
 
 export const EMAIL_SEND_QUEUE = 'email.send';
 export const AUDIT_EXPORT_QUEUE = 'audit.export-daily';
+export const ZAKAT_RECHECK_QUEUE = 'zakat.recheck';
+/** Commits a validated import batch. The payload carries only the batch id: the worker takes the country and user from the batch row. */
+export const IMPORT_COMMIT_QUEUE = 'import.commit';
+export type ImportCommitJob = { batchId: string };
+/** `daily` is the 03:30 UTC cron over every country. */
+export type ZakatRecheckReason = 'rates' | 'settings' | 'daily';
+/** Job payload of `zakat.recheck`: countryId null = every country. */
+export type ZakatRecheckJob = { countryId: string | null; reason: ZakatRecheckReason };
 /** Completed jobs stay queryable for this long (pg-boss 12 has no separate archive). */
 export const JOB_RETENTION_SECONDS = 14 * 24 * 60 * 60;
 
@@ -19,6 +30,7 @@ export const EMAIL_SUBJECTS: Record<StaffEmailTemplate, Record<'ar' | 'en', stri
   invite: { en: 'You have been invited to the BMS', ar: 'تمت دعوتك إلى نظام إدارة المستفيدين' },
   status_changes: { en: 'Updates are waiting for you in the BMS', ar: 'توجد تحديثات بانتظارك في النظام' },
   rate_stale: { en: 'An exchange or metal rate needs updating', ar: 'يلزم تحديث سعر الصرف أو سعر المعدن' },
+  zakat_changes: { en: 'Changes are waiting for your review in the BMS', ar: 'توجد تغييرات بانتظار مراجعتك في النظام' },
 };
 
 /** The template file name for a template id (underscores become dashes). */

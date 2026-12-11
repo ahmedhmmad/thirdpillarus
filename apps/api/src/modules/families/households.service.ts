@@ -1,0 +1,439 @@
+import { randomUUID } from 'node:crypto';
+import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { sql, type Kysely, type RawBuilder } from 'kysely';
+import {
+  makeAddMemberSchema,
+  makePersonPatchSchema,
+  normalizePhone,
+  type AddMemberInput,
+  type AddNoteInput,
+  type ChangeHeadInput,
+  type HouseholdListQuery,
+  type Page,
+  type PageQuery,
+  type PersonPatchInput,
+} from '@bms/shared';
+import type { DB } from '../../platform/db';
+import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
+import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
+import { withTx, type RequestCtx } from '../../platform/tx';
+import { WakalahService } from '../zakat/wakalah.service';
+import { DocumentsService } from './documents.service';
+import { currentDeterminationOf } from '../zakat/zakat.sql';
+
+const ID_TYPE = 'national_id';
+const MAX_MATCHES = 20;
+const idContext = (personId: string) => `person:${personId}:${ID_TYPE}`;
+
+export interface HouseholdRow {
+  id: string;
+  refCode: string | null;
+  head: { nameAr: string | null; nameEn: string | null } | null;
+  familyType: string | null;
+  dependents: number;
+  /** Current enrollments (active or on the waiting list). */
+  programs: Array<{ id: string; status: string }>;
+  /** The head's current zakat outcome (an expired determination reads needs_review); null when the head has none. */
+  zakat: string | null;
+  status: string;
+  approvedAt: string | null;
+}
+
+export type IdDuplicateMatch = { personId: string; householdId: string; refCode: string | null; personName: string; countryId: string };
+
+class PossibleDuplicateError extends ConflictException {
+  constructor(matches: IdDuplicateMatch[]) {
+    super({ error: 'possible_duplicate', matches });
+  }
+}
+
+/** One input: the query text, already trimmed and non-empty. */
+export interface ListQueryArgs {
+  countryId: string;
+  filter: HouseholdListQuery;
+  /** E.164 of q, when it normalizes to a phone number. */
+  phone: string | null;
+  /** id_hmac of q, when q is a valid ID number (5 to 32 digits or letters). */
+  idHmac: Buffer | null;
+  after: { values: (string | null)[]; id: string } | null;
+  limit: number;
+}
+
+/**
+ * The list query, exported so the test can EXPLAIN exactly what runs.
+ * Every match branch leads with country_id so its index can be used; the branches are one IN (... union all ...)
+ * so the planner drives from the matching persons into households by primary key.
+ */
+export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unknown>> {
+  const f = a.filter;
+  const where: RawBuilder<unknown>[] = [sql`h.country_id = ${a.countryId}::uuid`];
+  if (f.status) where.push(sql`h.status = ${f.status}`);
+  if (f.source) where.push(sql`h.intake_source = ${f.source}`);
+  // Current enrollments only (an ended or completed one no longer counts).
+  if (f.programId !== undefined) {
+    where.push(sql`exists (select 1 from enrollments en where en.household_id = h.id and en.country_id = h.country_id and en.program_id = ${f.programId}::uuid and en.status in ('active', 'waiting_list'))`);
+  }
+  if (f.zakat !== undefined) where.push(sql`zd.status = ${f.zakat}`);
+  const q = f.q;
+  if (q) {
+    const branches: RawBuilder<unknown>[] = [
+      sql`select p.household_id from persons p
+          where p.country_id = ${a.countryId}::uuid
+            and p.name_search % app.normalize_name(${q}::text)`,
+      sql`select h2.id from households h2 where h2.country_id = ${a.countryId}::uuid and h2.ref_code = upper(${q}::text)`,
+    ];
+    if (a.phone) {
+      branches.push(sql`select p.household_id from persons p
+          join person_contacts c on c.person_id = p.id and c.country_id = p.country_id
+          join phone_numbers n on n.id = c.phone_number_id
+          where p.country_id = ${a.countryId}::uuid and n.e164 = ${a.phone}`);
+    }
+    if (a.idHmac) {
+      branches.push(sql`select p.household_id from persons p where p.country_id = ${a.countryId}::uuid and p.id_hmac = ${a.idHmac}`);
+    }
+    where.push(sql`h.id in (${sql.join(branches, sql` union all `)})`);
+  }
+
+  // NULL RULE (platform/pagination.ts): nulls last; the first page is decided by `after === null`.
+  const cursor = a.after
+    ? (() => {
+        const v = a.after.values[0] ?? null;
+        return sql`(case when ${v}::text is null then (sort_name is null and id > ${a.after.id}::uuid)
+                    else (sort_name is null or (sort_name collate "ar-x-icu", id) > (${v}::text collate "ar-x-icu", ${a.after.id}::uuid)) end)`;
+      })()
+    : sql`true`;
+
+  return sql`
+    select * from (
+      select h.id, h.ref_code, h.family_type, h.status, h.approved_at, hd.name_ar, hd.name_en, zd.status as zakat,
+             coalesce(hd.name_ar, hd.name_en) as sort_name,
+             coalesce((select jsonb_agg(jsonb_build_object('id', en.program_id, 'status', en.status) order by en.created_at, en.id) from enrollments en
+                        where en.household_id = h.id and en.country_id = h.country_id and en.status in ('active', 'waiting_list')), '[]'::jsonb) as programs,
+             (select count(*)::int from persons d
+               where d.household_id = h.id and d.country_id = h.country_id and d.role_in_household in ('child', 'other_child') and not d.deceased) as dependents
+      from households h
+      left join lateral (
+        select p.id, p.name_ar, p.name_en from persons p
+        where p.household_id = h.id and p.country_id = h.country_id and p.role_in_household = 'head'
+        order by p.created_at, p.id limit 1) hd on true
+      left join lateral (select cd.status from (${currentDeterminationOf(sql`hd.id`)}) cd) zd on true
+      where ${sql.join(where, sql` and `)}
+    ) x
+    where ${cursor}
+    order by sort_name collate "ar-x-icu" asc nulls last, id
+    limit ${a.limit + 1}`;
+}
+
+interface DbPerson {
+  id: string;
+  household_id: string;
+  country_id: string;
+  role_in_household: string;
+  name_ar: string | null;
+  name_en: string | null;
+  dob: string | null;
+  gender: string | null;
+  marital_status: string | null;
+  id_number_enc: Buffer | null;
+  id_last4: string | null;
+  deceased: boolean;
+}
+
+@Injectable()
+export class HouseholdsService {
+  constructor(
+    @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
+    @Inject(WakalahService) private readonly wakalah: WakalahService,
+    @Inject(DocumentsService) private readonly documents: DocumentsService,
+  ) {}
+
+  async list(ctx: RequestCtx, countryId: string, filter: HouseholdListQuery, page: PageQuery & { cursor?: string }): Promise<Page<HouseholdRow>> {
+    const after = decodeKeyCursor(page.cursor, 1);
+    return withTx(ctx, async (tx) => {
+      let phone: string | null = null;
+      let idHmac: Buffer | null = null;
+      if (filter.q) {
+        const c = await sql<{ phone_code: string }>`select phone_code from countries where id = ${countryId}::uuid`.execute(tx);
+        phone = normalizePhone(filter.q, c.rows[0]?.phone_code);
+        try {
+          idHmac = this.ids.hmac(canonicalIdNumber(filter.q)); // throws outside 5 to 32 characters: then there is no ID branch
+        } catch {
+          idHmac = null;
+        }
+      }
+      const rows = await buildListQuery({ countryId, filter, phone, idHmac, after, limit: page.limit }).execute(tx);
+      type R = { id: string; ref_code: string | null; family_type: string | null; status: string; approved_at: Date | null; name_ar: string | null; name_en: string | null; sort_name: string | null; dependents: number; zakat: string | null; programs: Array<{ id: string; status: string }> };
+      const mapped = (rows.rows as R[]).map((r) => ({
+        id: r.id,
+        refCode: r.ref_code,
+        head: r.name_ar !== null || r.name_en !== null ? { nameAr: r.name_ar, nameEn: r.name_en } : null,
+        familyType: r.family_type,
+        dependents: r.dependents,
+        programs: r.programs,
+        zakat: r.zakat,
+        status: r.status,
+        approvedAt: r.approved_at ? r.approved_at.toISOString() : null,
+        sortName: r.sort_name,
+      }));
+      const out = toKeyPage(mapped, page, (r) => [r.sortName]);
+      const items: HouseholdRow[] = out.items.map((r) => ({
+        id: r.id, refCode: r.refCode, head: r.head, familyType: r.familyType, dependents: r.dependents, programs: r.programs, zakat: r.zakat, status: r.status, approvedAt: r.approvedAt,
+      }));
+      return { items, nextCursor: out.nextCursor };
+    });
+  }
+
+  async get(ctx: RequestCtx, countryId: string, id: string) {
+    return withTx(ctx, async (tx) => {
+      const h = await sql<{
+        id: string; ref_code: string | null; status: string; family_type: string | null; intake_source: string; preferred_language: string;
+        case_worker_id: string | null; address: unknown; housing: unknown; collected_twice: boolean; approved_at: Date | null; created_at: Date;
+      }>`select id, ref_code, status, family_type, intake_source, preferred_language, case_worker_id, address, housing, collected_twice, approved_at, created_at
+         from households where id = ${id}::uuid and country_id = ${countryId}::uuid`.execute(tx);
+      const hh = h.rows[0];
+      if (!hh) throw new NotFoundException('household not found');
+
+      const members = await sql<DbPerson & { details: { relationToHead?: string; schooling?: string } | null; phones: string[]; d_status: string | null; d_reason: string | null; d_valid_from: Date | null; d_valid_to: Date | null; d_expired: boolean | null }>`
+        select p.id, p.role_in_household, p.name_ar, p.name_en, p.dob::text as dob, p.gender, p.marital_status, p.id_last4, p.deceased, p.details,
+               coalesce((select array_agg(n.e164 order by n.e164) from person_contacts c join phone_numbers n on n.id = c.phone_number_id
+                         where c.person_id = p.id and c.country_id = p.country_id), '{}') as phones,
+               cd.status as d_status, cd.reason as d_reason, cd.valid_from as d_valid_from, cd.valid_to as d_valid_to, cd.expired as d_expired
+        from persons p
+        left join lateral (${currentDeterminationOf(sql`p.id`)}) cd on true
+        where p.household_id = ${id}::uuid and p.country_id = ${countryId}::uuid
+        order by (p.role_in_household = 'head') desc, p.created_at, p.id`.execute(tx);
+      const scopes = await this.wakalah.activeScopesFor(tx, members.rows.map((m) => m.id), new Date());
+      const relations = await sql<{ id: string; person_id: string; related_person_id: string | null; relation: string; status: string | null; details: unknown }>`
+        select r.id, r.person_id, r.related_person_id, r.relation, r.status, r.details
+        from person_relations r join persons p on p.id = r.person_id
+        where p.household_id = ${id}::uuid and r.country_id = ${countryId}::uuid
+        order by r.created_at, r.id`.execute(tx);
+      const links = await sql<{ id: string; household_id: string; ref_code: string | null; name_ar: string | null; name_en: string | null; reason: string; direction: string }>`
+        select l.id, o.id as household_id, o.ref_code, hd.name_ar, hd.name_en, l.reason,
+               case when l.household_id = ${id}::uuid then 'linked_to' else 'linked_from' end as direction
+        from household_links l
+        join households o on o.id = case when l.household_id = ${id}::uuid then l.linked_household_id else l.household_id end
+        left join lateral (select p.name_ar, p.name_en from persons p where p.household_id = o.id and p.country_id = o.country_id and p.role_in_household = 'head'
+                           order by p.created_at, p.id limit 1) hd on true
+        where l.household_id = ${id}::uuid or l.linked_household_id = ${id}::uuid
+        order by l.created_at, l.id`.execute(tx);
+      const notes = await sql<{ id: string; person_id: string | null; body: string; created_by: string | null; created_at: Date }>`
+        select id, person_id, body, created_by, created_at from case_notes
+        where household_id = ${id}::uuid and country_id = ${countryId}::uuid order by created_at desc, id desc`.execute(tx);
+
+      // Medical rows are filtered by RLS (app.can_medical) and again here: without `medical` the documents list has no
+      // medical documents and the medicalNeeds key is absent altogether.
+      const documents = await this.documents.forHousehold(tx, ctx, countryId, id);
+      const medicalNeeds = await this.documents.medicalNeedsForHousehold(tx, ctx, countryId, id);
+
+      return {
+        id: hh.id,
+        refCode: hh.ref_code,
+        status: hh.status,
+        familyType: hh.family_type,
+        intakeSource: hh.intake_source,
+        preferredLanguage: hh.preferred_language,
+        caseWorkerId: hh.case_worker_id,
+        address: hh.address,
+        housing: hh.housing,
+        collectedTwice: hh.collected_twice,
+        approvedAt: hh.approved_at ? hh.approved_at.toISOString() : null,
+        createdAt: hh.created_at.toISOString(),
+        members: members.rows.map((m) => ({
+          id: m.id,
+          roleInHousehold: m.role_in_household,
+          nameAr: m.name_ar,
+          nameEn: m.name_en,
+          dob: m.dob,
+          gender: m.gender,
+          maritalStatus: m.marital_status,
+          idLast4: m.id_last4,
+          deceased: m.deceased,
+          relationToHead: m.details?.relationToHead ?? null,
+          schooling: m.details?.schooling ?? null,
+          phones: m.phones,
+          determination: m.d_status ? { status: m.d_status, reason: m.d_reason, validFrom: m.d_valid_from!.toISOString(), validTo: m.d_valid_to ? m.d_valid_to.toISOString() : null, expired: m.d_expired === true } : null,
+          wakalahScopes: scopes.get(m.id) ?? [],
+        })),
+        relations: relations.rows.map((r) => ({ id: r.id, personId: r.person_id, relatedPersonId: r.related_person_id, relation: r.relation, status: r.status, details: r.details })),
+        links: links.rows.map((l) => ({
+          id: l.id,
+          direction: l.direction,
+          householdId: l.household_id,
+          refCode: l.ref_code,
+          head: l.name_ar !== null || l.name_en !== null ? { nameAr: l.name_ar, nameEn: l.name_en } : null,
+          reason: l.reason,
+        })),
+        notes: notes.rows.map((n) => ({ id: n.id, personId: n.person_id, body: n.body, createdBy: n.created_by, createdAt: n.created_at.toISOString() })),
+        documents,
+        ...(medicalNeeds ? { medicalNeeds } : {}),
+      };
+    });
+  }
+
+  async patchPerson(ctx: RequestCtx, countryId: string, id: string, raw: unknown): Promise<{ id: string }> {
+    return withTx(ctx, async (tx) => {
+      const body = await this.parse(tx, countryId, raw, makePersonPatchSchema);
+      const r = await sql<DbPerson>`
+        select id, household_id, country_id, role_in_household, name_ar, name_en, dob::text as dob, gender, marital_status, id_number_enc, id_last4, deceased
+        from persons where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
+      const cur = r.rows[0];
+      if (!cur) throw new NotFoundException('person not found');
+
+      const has = (k: keyof PersonPatchInput) => Object.prototype.hasOwnProperty.call(body, k);
+      const nameAr = has('nameAr') ? body.nameAr ?? null : cur.name_ar;
+      const nameEn = has('nameEn') ? body.nameEn ?? null : cur.name_en;
+      if (!nameAr && !nameEn) throw new UnprocessableEntityException({ error: 'name_required' });
+
+      let idCols: { touch: boolean; enc: Buffer | null; last4: string | null; hmac: Buffer | null } = { touch: false, enc: null, last4: null, hmac: null };
+      if (has('idNumber')) {
+        const plain = body.idNumber;
+        if (plain === null || plain === undefined || plain.trim() === '') {
+          idCols = { touch: true, enc: null, last4: null, hmac: null };
+        } else {
+          this.validId(plain);
+          if (body.confirmDuplicates !== true) await this.assertNoDuplicate(tx, plain, id);
+          const s = await this.ids.seal(plain, idContext(id));
+          idCols = { touch: true, enc: s.enc, last4: s.last4, hmac: s.hmac };
+        }
+      }
+
+      await sql`
+        update persons set
+          name_ar = ${nameAr}, name_en = ${nameEn},
+          dob = ${has('dob') ? body.dob ?? null : cur.dob}::date,
+          gender = ${has('gender') ? body.gender ?? null : cur.gender},
+          marital_status = ${has('maritalStatus') ? body.maritalStatus ?? null : cur.marital_status},
+          deceased = ${has('deceased') ? body.deceased === true : cur.deceased},
+          id_number_enc = case when ${idCols.touch}::boolean then ${idCols.enc} else id_number_enc end,
+          id_last4 = case when ${idCols.touch}::boolean then ${idCols.last4} else id_last4 end,
+          id_hmac = case when ${idCols.touch}::boolean then ${idCols.hmac} else id_hmac end
+        where id = ${id}::uuid`.execute(tx);
+
+      if (has('phone')) await this.setOwnPhone(tx, countryId, id, body.phone ?? null);
+      return { id };
+    });
+  }
+
+  async addMember(ctx: RequestCtx, countryId: string, householdId: string, raw: unknown): Promise<{ id: string }> {
+    return withTx(ctx, async (tx) => {
+      const body: AddMemberInput = await this.parse(tx, countryId, raw, makeAddMemberSchema);
+      const h = await sql`select 1 from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid for share`.execute(tx);
+      if (h.rows.length === 0) throw new NotFoundException('household not found');
+
+      const personId = randomUUID();
+      let enc: Buffer | null = null;
+      let last4: string | null = null;
+      let hmac: Buffer | null = null;
+      if (body.idNumber && body.idNumber.trim() !== '') {
+        this.validId(body.idNumber);
+        if (body.confirmDuplicates !== true) await this.assertNoDuplicate(tx, body.idNumber, personId);
+        const s = await this.ids.seal(body.idNumber, idContext(personId));
+        ({ enc, last4, hmac } = s);
+      }
+      const details = { ...(body.relationToHead ? { relationToHead: body.relationToHead } : {}), ...(body.schooling ? { schooling: body.schooling } : {}) };
+      await sql`
+        insert into persons (id, country_id, household_id, role_in_household, name_ar, name_en, dob, gender, marital_status, id_number_enc, id_last4, id_hmac, details)
+        values (${personId}::uuid, ${countryId}::uuid, ${householdId}::uuid, ${body.roleInHousehold}, ${body.nameAr ?? null}, ${body.nameEn ?? null}, ${body.dob}::date,
+                ${body.gender}, ${body.maritalStatus ?? null}, ${enc}, ${last4}, ${hmac}, ${JSON.stringify(details)}::jsonb)`.execute(tx);
+      if (body.phone) await this.setOwnPhone(tx, countryId, personId, body.phone);
+      return { id: personId };
+    });
+  }
+
+  async changeHead(ctx: RequestCtx, countryId: string, householdId: string, body: ChangeHeadInput): Promise<{ headId: string }> {
+    return withTx(ctx, async (tx) => {
+      const rows = await sql<{ id: string; role_in_household: string; deceased: boolean }>`
+        select id, role_in_household, deceased from persons
+        where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
+      if (rows.rows.length === 0) throw new NotFoundException('household not found');
+      const next = rows.rows.find((p) => p.id === body.personId);
+      if (!next) throw new NotFoundException('person not found in this household');
+      if (next.deceased) throw new UnprocessableEntityException({ error: 'head_deceased' });
+      const olds = rows.rows.filter((p) => p.role_in_household === 'head' && p.id !== next.id);
+      if (next.role_in_household === 'head' && olds.length === 0) return { headId: next.id };
+
+      // The old head takes the new head's previous role when it is an adult role, otherwise other_adult.
+      const adultRole = ['spouse', 'parent', 'sibling', 'other_adult'].includes(next.role_in_household) ? next.role_in_household : 'other_adult';
+      for (const o of olds) await sql`update persons set role_in_household = ${adultRole} where id = ${o.id}::uuid`.execute(tx);
+      await sql`update persons set role_in_household = 'head' where id = ${next.id}::uuid`.execute(tx);
+      await sql`select app.audit_business('head_change', ${body.reason}, ${JSON.stringify({ householdId, personId: next.id, previousHeadIds: olds.map((o) => o.id), countryId })}::jsonb)`.execute(tx);
+      return { headId: next.id };
+    });
+  }
+
+  async addNote(ctx: RequestCtx, countryId: string, householdId: string, body: AddNoteInput): Promise<{ id: string }> {
+    return withTx(ctx, async (tx) => {
+      const h = await sql`select 1 from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
+      if (h.rows.length === 0) throw new NotFoundException('household not found');
+      if (body.personId) {
+        const p = await sql`select 1 from persons where id = ${body.personId}::uuid and household_id = ${householdId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
+        if (p.rows.length === 0) throw new NotFoundException('person not found in this household');
+      }
+      const r = await sql<{ id: string }>`
+        insert into case_notes (country_id, household_id, person_id, body) values (${countryId}::uuid, ${householdId}::uuid, ${body.personId ?? null}::uuid, ${body.body})
+        returning id`.execute(tx);
+      return { id: r.rows[0]!.id };
+    });
+  }
+
+  /** Returns the full number and writes the id_decrypt audit row in the same transaction. The plain value is never logged. */
+  async revealIdNumber(ctx: RequestCtx, countryId: string, personId: string): Promise<{ idNumber: string }> {
+    return withTx(ctx, async (tx) => {
+      const r = await sql<{ id_number_enc: Buffer | null }>`
+        select id_number_enc from persons where id = ${personId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
+      if (r.rows.length === 0) throw new NotFoundException('person not found');
+      const enc = r.rows[0]!.id_number_enc;
+      if (!enc) throw new NotFoundException('no id number on file');
+      const idNumber = await this.ids.open(enc, idContext(personId));
+      await sql`select app.audit_business('id_decrypt', null, ${JSON.stringify({ personId, countryId })}::jsonb)`.execute(tx);
+      return { idNumber };
+    });
+  }
+
+  // ---- helpers
+
+  private async parse<S extends { parse(v: unknown): unknown }>(tx: Kysely<DB>, countryId: string, raw: unknown, make: (code?: string) => S): Promise<ReturnType<S['parse']>> {
+    const c = await sql<{ phone_code: string }>`select phone_code from countries where id = ${countryId}::uuid`.execute(tx);
+    return make(c.rows[0]?.phone_code).parse(raw) as ReturnType<S['parse']>;
+  }
+
+  private validId(plain: string): void {
+    try {
+      canonicalIdNumber(plain);
+    } catch {
+      throw new UnprocessableEntityException({ error: 'invalid_id_number' });
+    }
+  }
+
+  /** id_hmac match across every country in the session scope (RLS bounds it), never comparing plaintext. */
+  private async assertNoDuplicate(tx: Kysely<DB>, plain: string, selfId: string): Promise<void> {
+    const hmac = this.ids.hmac(plain);
+    const rows = await sql<{ person_id: string; household_id: string; ref_code: string | null; person_name: string; country_id: string }>`
+      select p.id as person_id, p.household_id, h.ref_code, coalesce(p.name_ar, p.name_en) as person_name, p.country_id
+      from persons p join households h on h.id = p.household_id
+      where p.country_id = any (app.staff_country_ids()) and p.id_hmac = ${hmac} and p.id <> ${selfId}::uuid
+      order by p.created_at, p.id limit ${MAX_MATCHES}`.execute(tx);
+    if (rows.rows.length > 0) {
+      throw new PossibleDuplicateError(
+        rows.rows.map((r) => ({ personId: r.person_id, householdId: r.household_id, refCode: r.ref_code, personName: r.person_name, countryId: r.country_id })),
+      );
+    }
+  }
+
+  /** Sets (or with null clears) the person's own phone contact. */
+  private async setOwnPhone(tx: Kysely<DB>, countryId: string, personId: string, e164: string | null): Promise<void> {
+    let phoneId: string | null = null;
+    if (e164) {
+      await sql`insert into phone_numbers (e164) values (${e164}) on conflict (e164) do nothing`.execute(tx);
+      const n = await sql<{ id: string }>`select id from phone_numbers where e164 = ${e164}`.execute(tx);
+      phoneId = n.rows[0]!.id;
+    }
+    const upd = await sql`
+      update person_contacts set phone_number_id = ${phoneId}::uuid
+      where person_id = ${personId}::uuid and country_id = ${countryId}::uuid and contact_role = 'own'`.execute(tx);
+    if (Number(upd.numAffectedRows ?? 0) === 0 && phoneId) {
+      await sql`insert into person_contacts (country_id, person_id, phone_number_id, contact_role) values (${countryId}::uuid, ${personId}::uuid, ${phoneId}::uuid, 'own')`.execute(tx);
+    }
+  }
+}

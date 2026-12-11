@@ -1,0 +1,50 @@
+import { z } from 'zod';
+import { IsoDateSchema } from './families';
+import { reasonSchema, uuidSchema } from './common';
+import { ZAKAT_OUTCOMES } from './zakat';
+
+export const DENY_REASONS = ['criteria', 'duplicate', 'unverified', 'moved', 'other'] as const;
+export const REVIEW_KINDS = ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review'] as const;
+export type DenyReason = (typeof DENY_REASONS)[number];
+export type ReviewKind = (typeof REVIEW_KINDS)[number];
+
+const MeetingSchema = z.object({ date: IsoDateSchema, method: z.enum(['in_person', 'video']) });
+const programIds = z.array(uuidSchema).min(1);
+const comment = z.string().trim().max(2000).optional();
+
+export const ReviewDecisionSchema = z
+  .discriminatedUnion('decision', [
+    z.object({ decision: z.literal('approve'), programIds, meeting: MeetingSchema, comment }),
+    z.object({ decision: z.literal('waiting_list'), programIds, meeting: MeetingSchema, comment }),
+    z.object({ decision: z.literal('deny'), reason: z.enum(DENY_REASONS), comment }),
+  ])
+  .superRefine((v, ctx) => {
+    if (v.decision === 'deny' && v.reason === 'other' && !v.comment) {
+      ctx.addIssue({ code: 'custom', path: ['comment'], message: 'a comment is required when the reason is other' });
+    }
+  });
+export type ReviewDecisionInput = z.output<typeof ReviewDecisionSchema>;
+
+export const SafeguardingSchema = z
+  .object({ visitedOn: IsoDateSchema, outcome: z.enum(['no_concerns', 'concerns']), comment })
+  .refine((v) => v.outcome !== 'concerns' || (v.comment !== undefined && v.comment.length > 0), {
+    path: ['comment'],
+    message: 'a comment is required when there are concerns',
+  });
+export type SafeguardingInput = z.output<typeof SafeguardingSchema>;
+
+export const ZakatReviewSchema = z.object({
+  outcome: z.enum(ZAKAT_OUTCOMES).exclude(['needs_review']),
+  reason: reasonSchema,
+});
+export type ZakatReviewInput = z.output<typeof ZakatReviewSchema>;
+
+/** Query of GET /api/review. `view` defaults to open; `mine` keeps the items assigned to me or on households I am case worker of. */
+export const ReviewListQuerySchema = z.object({
+  view: z.enum(['open', 'done']).default('open'),
+  kind: z.enum(REVIEW_KINDS).optional(),
+  mine: z.enum(['true', 'false']).optional(),
+  /** ISO timestamp: open items created at or after it, done items decided at or after it. */
+  since: z.string().datetime({ offset: true }).optional(),
+});
+export type ReviewListQuery = z.output<typeof ReviewListQuerySchema>;

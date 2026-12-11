@@ -1,0 +1,61 @@
+import { Body, Controller, Get, Headers, Inject, Param, Post, Req } from '@nestjs/common';
+import { ApiBody } from '@nestjs/swagger';
+import { RecordWakalahSchema, RevokeWakalahSchema, uuidSchema, type RecordWakalahInput, type RevokeWakalahInput } from '@bms/shared';
+import { Permission } from '../../platform/permission';
+import type { RequestCtx } from '../../platform/tx';
+import { ZodPipe } from '../../platform/zod.pipe';
+import { WakalahService } from './wakalah.service';
+
+const uuidParam = new ZodPipe(uuidSchema);
+const str = { type: 'string' };
+const recordBody = {
+  type: 'object' as const,
+  required: ['scopes', 'consentMethod', 'wordingVersion'],
+  properties: {
+    scopes: { type: 'array', minItems: 1, items: { type: 'string', enum: ['orphan', 'rent', 'school', 'other'] } },
+    otherProject: { ...str, description: 'Required when scopes include other' },
+    consentMethod: { type: 'string', enum: ['signature', 'thumbprint', 'verbal_witness'] },
+    witnessName: { ...str, description: 'Required with verbal_witness, together with witnessName2' },
+    witnessName2: str,
+    wordingVersion: str,
+    validFrom: { ...str, example: '2026-12-11', description: 'Default today' },
+    validUntil: { ...str, example: '2027-12-11', description: 'Omitted = until revoked' },
+    onBehalfOf: { type: 'array', items: { type: 'string', format: 'uuid' }, description: 'Minors of the signer\'s household to cover as their guardian' },
+  },
+};
+
+/** The country comes from x-country-id (checked by the permission guard); a record of another country answers 404. */
+@Controller('api')
+export class WakalahController {
+  constructor(@Inject(WakalahService) private readonly wakalah: WakalahService) {}
+
+  @Post('persons/:id/wakalah')
+  @Permission('records_edit', 'country')
+  @ApiBody({ schema: recordBody })
+  record(
+    @Param('id', uuidParam) id: string,
+    @Body(new ZodPipe(RecordWakalahSchema)) body: RecordWakalahInput,
+    @Headers('x-country-id') countryId: string,
+    @Req() req: { ctx: RequestCtx },
+  ) {
+    return this.wakalah.recordFor(req.ctx, countryId.toLowerCase(), id, body);
+  }
+
+  @Post('wakalah/:id/revoke')
+  @Permission('records_edit', 'country')
+  @ApiBody({ schema: { type: 'object', required: ['reason'], properties: { reason: str } } })
+  revoke(
+    @Param('id', uuidParam) id: string,
+    @Body(new ZodPipe(RevokeWakalahSchema)) body: RevokeWakalahInput,
+    @Headers('x-country-id') countryId: string,
+    @Req() req: { ctx: RequestCtx },
+  ) {
+    return this.wakalah.revoke(req.ctx, countryId.toLowerCase(), id, body.reason);
+  }
+
+  @Get('persons/:id/wakalah')
+  @Permission('records', 'country')
+  list(@Param('id', uuidParam) id: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.wakalah.list(req.ctx, countryId.toLowerCase(), id);
+  }
+}

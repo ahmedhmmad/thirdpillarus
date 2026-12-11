@@ -189,6 +189,28 @@
         }
       }
     },
+    "/api/notifications": {
+      "get": {
+        "operationId": "NotificationsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/notifications/{id}/read": {
+      "post": {
+        "operationId": "NotificationsController_read",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/rates": {
       "post": {
         "operationId": "RatesController_enter",
@@ -560,6 +582,1138 @@
           }
         }
       }
+    },
+    "/api/zakat/settings": {
+      "post": {
+        "operationId": "SettingsController_post",
+        "parameters": [
+          {
+            "name": "preview",
+            "required": false,
+            "in": "query",
+            "description": "true = counts only, nothing is written",
+            "schema": {}
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "countryId",
+                  "goldNisabGrams",
+                  "silverNisabGrams",
+                  "thresholdMetal",
+                  "priceSource",
+                  "banuHashimMayReceive",
+                  "reassessMonths",
+                  "childRule",
+                  "reason",
+                  "reference"
+                ],
+                "properties": {
+                  "countryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "nullable": true,
+                    "description": "null = global"
+                  },
+                  "goldNisabGrams": {
+                    "type": "string"
+                  },
+                  "silverNisabGrams": {
+                    "type": "string"
+                  },
+                  "thresholdMetal": {
+                    "type": "string",
+                    "enum": [
+                      "gold",
+                      "silver"
+                    ]
+                  },
+                  "priceSource": {
+                    "type": "string",
+                    "enum": [
+                      "global",
+                      "local"
+                    ]
+                  },
+                  "banuHashimMayReceive": {
+                    "type": "boolean"
+                  },
+                  "reassessMonths": {
+                    "type": "integer",
+                    "enum": [
+                      6,
+                      12,
+                      24
+                    ],
+                    "nullable": true,
+                    "description": "null = ad hoc; the key is required"
+                  },
+                  "childRule": {
+                    "type": "string",
+                    "enum": [
+                      "follow_guardian",
+                      "own_wealth_only"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "reference": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      },
+      "get": {
+        "operationId": "SettingsController_get",
+        "parameters": [
+          {
+            "name": "countryId",
+            "required": false,
+            "in": "query",
+            "description": "Omit for the global version history",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/assessments": {
+      "post": {
+        "operationId": "AssessmentsController_record",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "answers",
+                  "kind"
+                ],
+                "properties": {
+                  "answers": {
+                    "type": "object",
+                    "required": [
+                      "muslim",
+                      "sayyid"
+                    ],
+                    "properties": {
+                      "muslim": {
+                        "type": "string",
+                        "enum": [
+                          "yes",
+                          "no",
+                          "unsure"
+                        ]
+                      },
+                      "sayyid": {
+                        "type": "string",
+                        "enum": [
+                          "yes",
+                          "no",
+                          "unsure"
+                        ]
+                      },
+                      "wealth": {
+                        "type": "object",
+                        "nullable": true,
+                        "description": "Amounts are decimal text in the stated currency",
+                        "required": [
+                          "currency",
+                          "monthlyIncome",
+                          "cash",
+                          "gold",
+                          "silver",
+                          "otherAssets",
+                          "owedToThem",
+                          "debts"
+                        ],
+                        "properties": {
+                          "currency": {
+                            "type": "string"
+                          },
+                          "monthlyIncome": {
+                            "type": "string"
+                          },
+                          "cash": {
+                            "type": "string"
+                          },
+                          "gold": {
+                            "type": "string"
+                          },
+                          "silver": {
+                            "type": "string"
+                          },
+                          "otherAssets": {
+                            "type": "string"
+                          },
+                          "owedToThem": {
+                            "type": "string"
+                          },
+                          "debts": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "intake",
+                      "change",
+                      "correction"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      },
+      "get": {
+        "operationId": "AssessmentsController_history",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/wakalah": {
+      "post": {
+        "operationId": "WakalahController_record",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scopes",
+                  "consentMethod",
+                  "wordingVersion"
+                ],
+                "properties": {
+                  "scopes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "orphan",
+                        "rent",
+                        "school",
+                        "other"
+                      ]
+                    }
+                  },
+                  "otherProject": {
+                    "type": "string",
+                    "description": "Required when scopes include other"
+                  },
+                  "consentMethod": {
+                    "type": "string",
+                    "enum": [
+                      "signature",
+                      "thumbprint",
+                      "verbal_witness"
+                    ]
+                  },
+                  "witnessName": {
+                    "type": "string",
+                    "description": "Required with verbal_witness, together with witnessName2"
+                  },
+                  "witnessName2": {
+                    "type": "string"
+                  },
+                  "wordingVersion": {
+                    "type": "string"
+                  },
+                  "validFrom": {
+                    "type": "string",
+                    "example": "2026-12-11",
+                    "description": "Default today"
+                  },
+                  "validUntil": {
+                    "type": "string",
+                    "example": "2027-12-11",
+                    "description": "Omitted = until revoked"
+                  },
+                  "onBehalfOf": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Minors of the signer's household to cover as their guardian"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      },
+      "get": {
+        "operationId": "WakalahController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/wakalah/{id}/revoke": {
+      "post": {
+        "operationId": "WakalahController_revoke",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/intake/drafts": {
+      "post": {
+        "operationId": "IntakeController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftCreateDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/intake/drafts/{id}": {
+      "put": {
+        "operationId": "IntakeController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftSaveDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/intake/drafts/{id}/submit": {
+      "post": {
+        "operationId": "IntakeController_submit",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households": {
+      "get": {
+        "operationId": "HouseholdsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, phone, reference code or full ID number",
+            "schema": {}
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "programId",
+            "required": false,
+            "in": "query",
+            "description": "Households with a current enrollment (active or waiting list) in this program",
+            "schema": {}
+          },
+          {
+            "name": "zakat",
+            "required": false,
+            "in": "query",
+            "description": "The head's current zakat outcome (an expired determination counts as needs_review)",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}": {
+      "get": {
+        "operationId": "HouseholdsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}": {
+      "patch": {
+        "operationId": "HouseholdsController_patchPerson",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/members": {
+      "post": {
+        "operationId": "HouseholdsController_addMember",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/head": {
+      "post": {
+        "operationId": "HouseholdsController_changeHead",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeadDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/notes": {
+      "post": {
+        "operationId": "HouseholdsController_addNote",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/id-number": {
+      "post": {
+        "operationId": "HouseholdsController_revealIdNumber",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/document-types": {
+      "get": {
+        "operationId": "DocumentsController_listTypes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "DocumentsController_createType",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nameAr": {
+                    "type": "string"
+                  },
+                  "nameEn": {
+                    "type": "string"
+                  },
+                  "area": {
+                    "type": "string",
+                    "enum": [
+                      "general",
+                      "medical"
+                    ]
+                  }
+                },
+                "required": [
+                  "nameAr",
+                  "nameEn",
+                  "area"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/document-types/{id}": {
+      "patch": {
+        "operationId": "DocumentsController_patchType",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nameAr": {
+                    "type": "string"
+                  },
+                  "nameEn": {
+                    "type": "string"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "defaultFor": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Upload fields that default to this type"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "operationId": "DocumentsController_deleteType",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/documents": {
+      "post": {
+        "operationId": "DocumentsController_requestUpload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "documentTypeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "enum": [
+                      "image/jpeg",
+                      "image/png",
+                      "image/webp",
+                      "application/pdf"
+                    ]
+                  },
+                  "size": {
+                    "type": "integer",
+                    "maximum": 10485760
+                  }
+                },
+                "required": [
+                  "documentTypeId",
+                  "contentType",
+                  "size"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/confirm": {
+      "post": {
+        "operationId": "DocumentsController_confirm",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/documents/missing": {
+      "post": {
+        "operationId": "DocumentsController_markMissing",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "documentTypeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "lost",
+                      "elsewhere",
+                      "being_issued",
+                      "never_had",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "documentTypeId",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/url": {
+      "get": {
+        "operationId": "DocumentsController_url",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review": {
+      "get": {
+        "operationId": "ReviewController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "since",
+            "required": false,
+            "in": "query",
+            "description": "ISO timestamp",
+            "schema": {}
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "'true': assigned to me or on a household I am case worker of",
+            "schema": {}
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "application",
+                "safeguarding_visit",
+                "missing_documents",
+                "zakat_review"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "description": "open (default): oldest first; done: newest first",
+            "schema": {
+              "enum": [
+                "open",
+                "done"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/decision": {
+      "post": {
+        "operationId": "ReviewController_decide",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "approve",
+                          "waiting_list"
+                        ]
+                      },
+                      "programIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "minItems": 1
+                      },
+                      "meeting": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": "string",
+                            "example": "2026-12-11"
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "in_person",
+                              "video"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "date",
+                          "method"
+                        ]
+                      },
+                      "comment": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "decision",
+                      "programIds",
+                      "meeting"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "deny"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "criteria",
+                          "duplicate",
+                          "unverified",
+                          "moved",
+                          "other"
+                        ]
+                      },
+                      "comment": {
+                        "type": "string",
+                        "description": "Required when reason is other"
+                      }
+                    },
+                    "required": [
+                      "decision",
+                      "reason"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/safeguarding": {
+      "post": {
+        "operationId": "ReviewController_safeguarding",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "visitedOn": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "no_concerns",
+                      "concerns"
+                    ]
+                  },
+                  "comment": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "visitedOn",
+                  "outcome"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/zakat": {
+      "post": {
+        "operationId": "ReviewController_zakatReview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "eligible",
+                      "not_eligible_nisab",
+                      "not_eligible_banu_hashim",
+                      "not_eligible_non_muslim"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "outcome",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/undo": {
+      "post": {
+        "operationId": "ReviewController_undo",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/imports": {
+      "post": {
+        "operationId": "ImportController_create",
+        "parameters": [
+          {
+            "name": "mapping",
+            "required": true,
+            "in": "query",
+            "description": "JSON ImportMapping: { columns: { <field>: <CSV header> }, includeDuplicates? }",
+            "schema": {}
+          },
+          {
+            "name": "fileName",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The CSV file itself (UTF-8, at most 5 MB and 5,000 rows)",
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/imports/{id}/validate": {
+      "post": {
+        "operationId": "ImportController_validate",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/imports/{id}/commit": {
+      "post": {
+        "operationId": "ImportController_commit",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/imports/{id}": {
+      "get": {
+        "operationId": "ImportController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "info": {
@@ -765,6 +1919,7 @@
               "intake",
               "beneficiaries",
               "records",
+              "records_edit",
               "medical",
               "distributions",
               "locations",
@@ -868,6 +2023,198 @@
         },
         "required": [
           "countryId"
+        ]
+      },
+      "DraftCreateDoc": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The intake form so far. Any idNumber is sealed and removed before storage."
+          }
+        }
+      },
+      "DraftSaveDoc": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The whole intake form (replaces the draft). Any idNumber is sealed and removed before storage."
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      },
+      "SubmitDoc": {
+        "type": "object",
+        "properties": {
+          "confirmDuplicates": {
+            "type": "boolean",
+            "description": "Submit although 409 possible_duplicate listed matches"
+          }
+        }
+      },
+      "PersonDoc": {
+        "type": "object",
+        "properties": {
+          "nameAr": {
+            "type": "string",
+            "nullable": true
+          },
+          "nameEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "dob": {
+            "type": "string",
+            "example": "1980-01-31"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "male",
+              "female"
+            ]
+          },
+          "maritalStatus": {
+            "type": "string",
+            "enum": [
+              "single",
+              "married",
+              "divorced",
+              "widowed"
+            ],
+            "nullable": true
+          },
+          "idNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Sealed on write and never returned. null or empty clears it."
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "description": "Own phone; null or empty clears it."
+          },
+          "deceased": {
+            "type": "boolean"
+          },
+          "confirmDuplicates": {
+            "type": "boolean",
+            "description": "Save although 409 possible_duplicate listed an ID match"
+          }
+        }
+      },
+      "MemberDoc": {
+        "type": "object",
+        "properties": {
+          "nameAr": {
+            "type": "string",
+            "nullable": true
+          },
+          "nameEn": {
+            "type": "string",
+            "nullable": true
+          },
+          "dob": {
+            "type": "string",
+            "example": "1980-01-31"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "male",
+              "female"
+            ]
+          },
+          "maritalStatus": {
+            "type": "string",
+            "enum": [
+              "single",
+              "married",
+              "divorced",
+              "widowed"
+            ],
+            "nullable": true
+          },
+          "idNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "Sealed on write and never returned. null or empty clears it."
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "description": "Own phone; null or empty clears it."
+          },
+          "deceased": {
+            "type": "boolean"
+          },
+          "confirmDuplicates": {
+            "type": "boolean",
+            "description": "Save although 409 possible_duplicate listed an ID match"
+          },
+          "roleInHousehold": {
+            "type": "string",
+            "enum": [
+              "spouse",
+              "child",
+              "other_child",
+              "parent",
+              "sibling",
+              "other_adult"
+            ]
+          },
+          "relationToHead": {
+            "type": "string"
+          },
+          "schooling": {
+            "type": "string",
+            "enum": [
+              "in_school",
+              "not_in_school",
+              "too_young",
+              "university"
+            ]
+          }
+        },
+        "required": [
+          "roleInHousehold"
+        ]
+      },
+      "HeadDoc": {
+        "type": "object",
+        "properties": {
+          "personId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "personId",
+          "reason"
+        ]
+      },
+      "NoteDoc": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "personId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A member this note is about"
+          }
+        },
+        "required": [
+          "body"
         ]
       }
     }

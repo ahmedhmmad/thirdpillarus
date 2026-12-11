@@ -1,0 +1,323 @@
+import { z } from 'zod';
+import { CURRENCY_CODES } from '../currencies';
+import { normalizeDigits } from '../digits';
+import { Money } from '../money';
+import { normalizePhone } from '../phone';
+import { uuidSchema } from './common';
+
+export const FAMILY_TYPES = ['two_parents', 'single_mother', 'single_father', 'kin', 'nonkin', 'no_children', 'elderly'] as const;
+export const HOUSEHOLD_STATUSES = ['draft', 'pending_review', 'active', 'active_imported', 'waiting_list', 'denied', 'inactive'] as const;
+export const ROLE_IN_HOUSEHOLD = ['head', 'spouse', 'child', 'other_child', 'parent', 'sibling', 'other_adult'] as const;
+export const TRI = ['yes', 'no', 'unsure'] as const;
+export const HOUSING = ['renting', 'sharing', 'homeless', 'hospital', 'owned', 'damaged', 'displaced', 'other'] as const;
+export const SCHOOLING = ['in_school', 'not_in_school', 'too_young', 'university'] as const;
+export const PARENT_STATUS = ['deceased', 'missing', 'detention', 'separated_here', 'separated_elsewhere', 'unable', 'remarried', 'abandoned', 'unknown', 'other'] as const;
+export const WAKALAH_SCOPES = ['orphan', 'rent', 'school', 'other'] as const;
+export const CONSENT_METHODS = ['signature', 'thumbprint', 'verbal_witness'] as const;
+export const DOC_MISSING_REASONS = ['lost', 'elsewhere', 'being_issued', 'never_had', 'other'] as const;
+
+export type FamilyType = (typeof FAMILY_TYPES)[number];
+export type HouseholdStatus = (typeof HOUSEHOLD_STATUSES)[number];
+export type RoleInHousehold = (typeof ROLE_IN_HOUSEHOLD)[number];
+export type Tri = (typeof TRI)[number];
+export type ParentStatus = (typeof PARENT_STATUS)[number];
+export type WakalahScope = (typeof WAKALAH_SCOPES)[number];
+export type ConsentMethod = (typeof CONSENT_METHODS)[number];
+
+export const TriSchema = z.enum(TRI);
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD')
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+  }, 'not a calendar date');
+export const IsoDateSchema = isoDate;
+
+/** The scope and consent terms of one wakalah (Task 10). Shared by the intake form and POST /persons/:id/wakalah. */
+export const WakalahBaseSchema = z.object({
+  scopes: z.array(z.enum(WAKALAH_SCOPES)).min(1).refine((a) => new Set(a).size === a.length, 'scopes must not repeat'),
+  /** Required when `other` is one of the scopes. */
+  otherProject: z.string().trim().min(1).max(300).optional(),
+  consentMethod: z.enum(CONSENT_METHODS),
+  /** verbal_witness needs two witness names. */
+  witnessName: z.string().trim().min(1).max(200).optional(),
+  witnessName2: z.string().trim().min(1).max(200).optional(),
+  /** Last day the wakalah is valid; omitted = until revoked. */
+  validUntil: isoDate.optional(),
+});
+export function refineWakalahTerms(v: z.output<typeof WakalahBaseSchema>, ctx: z.RefinementCtx): void {
+  const bad = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
+  if (v.scopes.includes('other') && !v.otherProject) bad(['otherProject'], 'otherProject is required when the scope other is chosen');
+  if (v.consentMethod === 'verbal_witness') {
+    if (!v.witnessName) bad(['witnessName'], 'verbal consent needs two witness names');
+    if (!v.witnessName2) bad(['witnessName2'], 'verbal consent needs two witness names');
+  }
+}
+/** Today as YYYY-MM-DD in UTC; the day a wakalah without a validFrom starts. */
+export const todayUtc = (): string => new Date().toISOString().slice(0, 10);
+/** Intake terms start today, so an end date before today could never be in force. */
+export const WakalahTermsSchema = WakalahBaseSchema.superRefine(refineWakalahTerms).superRefine((v, ctx) => {
+  if (v.validUntil && v.validUntil < todayUtc()) ctx.addIssue({ code: 'custom', path: ['validUntil'], message: 'validUntil is in the past' });
+});
+export type WakalahTerms = z.output<typeof WakalahTermsSchema>;
+
+/**
+ * An ID number as the server canonicalizes it before sealing: Arabic-Indic digits to Latin, separators dropped, letters uppercased.
+ * Valid when 5 to 32 characters of [0-9A-Z] remain (passports included).
+ */
+export const canonicalId = (plain: string): string => normalizeDigits(plain).replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+export const ID_NUMBER_RE = /^[0-9A-Z]{5,32}$/;
+export const isValidIdNumber = (plain: string): boolean => ID_NUMBER_RE.test(canonicalId(plain));
+
+const nameText = z.string().trim().min(1).max(200);
+
+/** Money amount as ASCII decimal text, >= 0; Arabic-Indic digits accepted. */
+const nonNegativeAmount = z.preprocess(
+  (v) => (typeof v === 'string' ? normalizeDigits(v.trim()) : v),
+  z.string().superRefine((s, ctx) => {
+    if (!/^\d+(\.\d+)?$/.test(s)) ctx.addIssue({ code: 'custom', message: 'expected a non-negative decimal amount' });
+  }),
+);
+
+export const WealthAnswersSchema = z
+  .object({
+    currency: z.enum(CURRENCY_CODES),
+    monthlyIncome: nonNegativeAmount,
+    cash: nonNegativeAmount,
+    gold: nonNegativeAmount,
+    silver: nonNegativeAmount,
+    otherAssets: nonNegativeAmount,
+    owedToThem: nonNegativeAmount,
+    debts: nonNegativeAmount,
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    for (const k of ['monthlyIncome', 'cash', 'gold', 'silver', 'otherAssets', 'owedToThem', 'debts'] as const) {
+      try {
+        Money.parse(v[k], v.currency);
+      } catch (e) {
+        ctx.addIssue({ code: 'custom', path: [k], message: (e as Error).message });
+      }
+    }
+  });
+export type WealthAnswers = z.output<typeof WealthAnswersSchema>;
+
+/** `countryPhoneCode` (e.g. "+970") lets a national-format number such as "0599 123 456" normalize to E.164. */
+export function makePersonInputSchema(countryPhoneCode?: string) {
+  return z
+    .object({
+      nameAr: nameText.optional(),
+      nameEn: nameText.optional(),
+      dob: isoDate,
+      gender: z.enum(['male', 'female']),
+      idNumber: z
+        .preprocess((v) => (typeof v === 'string' ? canonicalId(v) || undefined : v), z.string().regex(ID_NUMBER_RE, 'invalid id number').optional())
+        .optional(),
+      // '' means absent (an empty form field).
+      phone: z
+        .preprocess(
+          (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+          z
+            .string()
+            .trim()
+            .transform((raw, ctx) => {
+              const p = normalizePhone(raw, countryPhoneCode);
+              if (!p) ctx.addIssue({ code: 'custom', message: 'invalid phone number' });
+              return p ?? z.NEVER;
+            })
+            .optional(),
+        )
+        .optional(),
+      maritalStatus: z.enum(['single', 'married', 'divorced', 'widowed']).optional(),
+      muslim: TriSchema,
+      sayyid: TriSchema,
+      wealth: WealthAnswersSchema.optional(),
+      roleInHousehold: z.enum(ROLE_IN_HOUSEHOLD),
+      /** husband, wife, co_wife, father, mother, brother, sister, father_in_law, mother_in_law, other_male_relative, other_female_relative, ... */
+      relationToHead: z.string().trim().min(1).max(100).optional(),
+      /** A relative adult (or the parents or in-laws) who should get their own family unit. */
+      ownUnit: z.boolean().optional(),
+      /** Key of the person whose family unit this person belongs to (a married child's spouse or child). */
+      attachedTo: z.string().trim().min(1).max(64).optional(),
+      /** A divorced or widowed child aged 15+ with children living with them. */
+      hasChildrenWithThem: z.boolean().optional(),
+    })
+    .superRefine((v, ctx) => {
+      if (!v.nameAr && !v.nameEn) ctx.addIssue({ code: 'custom', path: ['nameAr'], message: 'name_ar or name_en is required' });
+    });
+}
+export const PersonInputSchema = makePersonInputSchema();
+export type PersonInput = z.output<typeof PersonInputSchema>;
+
+const keySchema = z.string().trim().min(1).max(64);
+
+export function makeFamilyUnitInputSchema(countryPhoneCode?: string) {
+  const person = makePersonInputSchema(countryPhoneCode);
+  // PersonInput is a ZodEffects, so merge the key in through an intersection of outputs.
+  const member = z.intersection(person, z.object({ key: keySchema }));
+  return z.object({ key: keySchema, headKey: keySchema, members: z.array(member).min(1) });
+}
+export const FamilyUnitInputSchema = makeFamilyUnitInputSchema();
+export type FamilyUnitInput = z.output<typeof FamilyUnitInputSchema>;
+
+export const AddressSchema = z.object({
+  governorate: z.string().trim().min(1).max(200).optional(),
+  area: z.string().trim().min(1).max(200).optional(),
+  details: z.string().trim().max(500).optional(),
+});
+
+export const ParentStatusSchema = z.object({
+  status: z.enum(PARENT_STATUS),
+  explanation: z.string().trim().max(1000).optional(),
+});
+
+export function makeIntakeInputSchema(countryPhoneCode?: string) {
+  return z.object({
+    familyType: z.enum(FAMILY_TYPES),
+    units: z.array(makeFamilyUnitInputSchema(countryPhoneCode)).min(1),
+    address: AddressSchema,
+    housing: z.enum(HOUSING),
+    children: z
+      .array(z.object({ personKey: keySchema, schooling: z.enum(SCHOOLING).optional() }))
+      .default([]),
+    fatherDetails: z.object({ sayyid: TriSchema.optional(), status: ParentStatusSchema.optional() }).optional(),
+    caretaker: z
+      .object({
+        related: z.boolean(),
+        relationship: z.string().trim().max(100).optional(),
+        fatherStatus: ParentStatusSchema.optional(),
+        motherStatus: ParentStatusSchema.optional(),
+        careSince: isoDate.optional(),
+        expectedLength: z.enum(['temporary', 'long_term']).optional(),
+        description: z.string().trim().max(2000).optional(),
+      })
+      .optional(),
+    medical: z.record(z.unknown()).optional(),
+    caseWorkerNotes: z.string().trim().max(5000).optional(),
+    /** Required documents the family cannot supply now (general document types only). Opens a missing_documents review item. */
+    missingDocuments: z
+      .array(z.object({ personKey: keySchema, documentTypeId: uuidSchema, reason: z.enum(DOC_MISSING_REASONS) }))
+      .default([]),
+    preferredLanguage: z.enum(['ar', 'en']).default('ar'),
+    consent: z.object({
+      privacyNoticeVersion: z.string().trim().min(1).max(50),
+      wakalahWordingVersion: z.string().trim().min(1).max(50),
+      /** The wakalah text and the privacy notice were both read and accepted (mockup section 8). */
+      wakalahAcknowledged: z.boolean(),
+      privacyAcknowledged: z.boolean(),
+      perPerson: z.array(
+        z.object({
+          personKey: keySchema,
+          agreed: z.boolean(),
+          /** The wakalah this person gave (a minor's is signed by the unit head). Omitted = none recorded. */
+          wakalah: WakalahTermsSchema.optional(),
+        }),
+      ),
+    }),
+  });
+}
+export const IntakeInputSchema = makeIntakeInputSchema();
+export type IntakeInput = z.output<typeof IntakeInputSchema>;
+
+const CHILD_ROLES: readonly string[] = ['child', 'other_child'];
+
+/**
+ * Cross-field checks for an intake form (use with `.superRefine(refineIntake)` or makeValidatedIntakeSchema).
+ * A person who exists but has `agreed: false` is NOT an issue here: the API answers that with 422 consent_missing.
+ */
+export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx): void {
+  const bad = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
+  const members = v.units.flatMap((u) => u.members);
+  const keys = new Set<string>();
+  const unitKeys = new Set<string>();
+  v.units.forEach((u, ui) => {
+    if (unitKeys.has(u.key)) bad(['units', ui, 'key'], 'duplicate unit key');
+    unitKeys.add(u.key);
+    u.members.forEach((m, mi) => {
+      if (keys.has(m.key)) bad(['units', ui, 'members', mi, 'key'], 'duplicate member key');
+      keys.add(m.key);
+    });
+    if (!u.members.some((m) => m.key === u.headKey)) bad(['units', ui, 'headKey'], 'headKey must be one of the unit members');
+  });
+  members.forEach((m) => {
+    if (m.attachedTo && (m.attachedTo === m.key || !keys.has(m.attachedTo))) {
+      bad(['units'], `attachedTo of ${m.key} must be another member of the form`);
+    }
+  });
+  const attached = new Map(members.flatMap((m) => (m.attachedTo ? [[m.key, m.attachedTo] as const] : [])));
+  for (const start of attached.keys()) {
+    const trail = new Set<string>([start]);
+    for (let k = attached.get(start); k !== undefined; k = attached.get(k)) {
+      if (trail.has(k)) {
+        bad(['units'], `attachedTo cycle at ${start}`);
+        break;
+      }
+      trail.add(k);
+    }
+  }
+  v.missingDocuments.forEach((d, i) => {
+    if (!keys.has(d.personKey)) bad(['missingDocuments', i, 'personKey'], 'unknown person');
+  });
+  v.children.forEach((c, i) => {
+    if (!keys.has(c.personKey)) bad(['children', i, 'personKey'], 'unknown person');
+  });
+
+  // consent: one entry per person, no unknown or repeated entries, both acknowledgements
+  const seen = new Set<string>();
+  v.consent.perPerson.forEach((c, i) => {
+    if (!keys.has(c.personKey)) bad(['consent', 'perPerson', i, 'personKey'], 'unknown person');
+    if (seen.has(c.personKey)) bad(['consent', 'perPerson', i, 'personKey'], 'duplicate consent entry');
+    seen.add(c.personKey);
+  });
+  for (const m of members) if (!seen.has(m.key)) bad(['consent', 'perPerson'], `consent entry missing for ${m.key}`);
+  if (!v.consent.wakalahAcknowledged) bad(['consent', 'wakalahAcknowledged'], 'the wakalah must be acknowledged');
+  if (!v.consent.privacyAcknowledged) bad(['consent', 'privacyAcknowledged'], 'the privacy notice must be acknowledged');
+
+  // required fields per family type
+  if (!v.address.governorate) bad(['address', 'governorate'], 'required');
+  if (!v.address.area) bad(['address', 'area'], 'required');
+  const heads = members.filter((m) => m.roleInHousehold === 'head');
+  if (heads.length !== 1) bad(['units'], 'exactly one member must have the role head');
+  const head = heads[0];
+  const kids = members.filter((m) => CHILD_ROLES.includes(m.roleInHousehold));
+  const adults = members.filter((m) => !CHILD_ROLES.includes(m.roleInHousehold));
+  const t = v.familyType;
+  if ((t === 'no_children' || t === 'elderly') && kids.length > 0) bad(['units'], `${t} has no children`);
+  if (t === 'elderly' && members.length !== 1) bad(['units'], 'elderly is one person living alone');
+  if (t !== 'no_children' && t !== 'elderly' && kids.length === 0) bad(['units'], 'at least one child is required');
+  if (t === 'two_parents') {
+    if (!head || head.gender !== 'male' || head.maritalStatus !== 'married') bad(['units'], 'the head of a two-parent family is a married man');
+    if (!adults.some((m) => m.roleInHousehold === 'spouse' && m.gender === 'female')) bad(['units'], 'a two-parent family needs the wife');
+  }
+  if (t === 'single_mother' && head && head.gender !== 'female') bad(['units'], 'the head of a single-mother family is a woman');
+  if (t === 'single_father' && head && head.gender !== 'male') bad(['units'], 'the head of a single-father family is a man');
+  if ((t === 'single_mother' || t === 'single_father') && !v.fatherDetails?.status) {
+    bad(['fatherDetails', 'status'], 'the other parent status is required');
+  }
+  if (t === 'kin' || t === 'nonkin') {
+    const c = v.caretaker;
+    if (!c) bad(['caretaker'], 'required for caretaker families');
+    else {
+      if (c.related !== (t === 'kin')) bad(['caretaker', 'related'], `must be ${t === 'kin'} for ${t}`);
+      if (t === 'kin' && !c.relationship) bad(['caretaker', 'relationship'], 'required');
+      if (t === 'nonkin' && !c.description) bad(['caretaker', 'description'], 'required');
+      if (!c.fatherStatus) bad(['caretaker', 'fatherStatus'], 'required');
+      if (!c.motherStatus) bad(['caretaker', 'motherStatus'], 'required');
+      if (!c.careSince) bad(['caretaker', 'careSince'], 'required');
+      if (!c.expectedLength) bad(['caretaker', 'expectedLength'], 'required');
+    }
+  }
+  const statuses: Array<[(string | number)[], { status: string; explanation?: string | undefined } | undefined]> = [
+    [['fatherDetails', 'status'], v.fatherDetails?.status],
+    [['caretaker', 'fatherStatus'], v.caretaker?.fatherStatus],
+    [['caretaker', 'motherStatus'], v.caretaker?.motherStatus],
+  ];
+  for (const [path, s] of statuses) if (s?.status === 'other' && !s.explanation) bad([...path, 'explanation'], 'explain the status');
+}
+
+/** makeIntakeInputSchema plus the cross-field checks of refineIntake; what the API validates a submit with. */
+export function makeValidatedIntakeSchema(countryPhoneCode?: string) {
+  return makeIntakeInputSchema(countryPhoneCode).superRefine(refineIntake);
+}

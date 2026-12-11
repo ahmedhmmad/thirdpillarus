@@ -1,0 +1,366 @@
+import { randomUUID } from 'node:crypto';
+import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { sql, type Kysely } from 'kysely';
+import {
+  ageOn,
+  makeValidatedIntakeSchema,
+  roleInUnit,
+  splitFamilyUnits,
+  unitFamilyType,
+  type IntakeInput,
+  type PlannedUnit,
+  type UnitMember,
+} from '@bms/shared';
+import type { DB } from '../../platform/db';
+import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
+import { WakalahService } from '../zakat/wakalah.service';
+import { ZakatService } from '../zakat/zakat.service';
+import { withTx, type RequestCtx } from '../../platform/tx';
+import { openReviewItem } from './review-items';
+
+const ID_TYPE = 'national_id';
+const MAX_MATCHES = 20;
+
+/** An ID number sealed at draft-save time; the plain value is never stored. Kept in payload._ids by member key. */
+interface SealedId {
+  personId: string;
+  enc: string; // base64
+  last4: string;
+  hmac: string; // base64
+}
+type SealedIds = Record<string, SealedId>;
+
+export type DuplicateMatch = { householdId: string; refCode: string | null; personName: string; matchedOn: 'id' | 'phone' | 'name_dob' };
+
+/** What submit created, by form key, for the services that attach to it after the units exist (assessments, wakalah, review items). */
+export interface CreatedIntake {
+  input: IntakeInput;
+  units: Array<{ planned: PlannedUnit; householdId: string }>;
+  /** member key -> person id */
+  personIds: Map<string, string>;
+}
+
+class PossibleDuplicateError extends ConflictException {
+  constructor(matches: DuplicateMatch[]) {
+    super({ error: 'possible_duplicate', matches });
+  }
+}
+
+/** Removes every `idNumber` key at any depth. */
+function stripIdNumbers(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(stripIdNumbers);
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => k !== 'idNumber').map(([k, x]) => [k, stripIdNumbers(x)]));
+  }
+  return v;
+}
+
+@Injectable()
+export class IntakeService {
+  constructor(
+    @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
+    @Inject(ZakatService) private readonly zakat: ZakatService,
+    @Inject(WakalahService) private readonly wakalah: WakalahService,
+  ) {}
+
+  async createDraft(ctx: RequestCtx, countryId: string, payload: Record<string, unknown> = {}): Promise<{ id: string }> {
+    const stored = await this.storable(payload);
+    return withTx(ctx, async (tx) => {
+      const rows = await sql<{ id: string }>`
+        insert into intake_submissions (country_id, status, payload) values (${countryId}::uuid, 'draft', ${JSON.stringify(stored)}::jsonb)
+        returning id`.execute(tx);
+      return { id: rows.rows[0]!.id };
+    });
+  }
+
+  async saveDraft(ctx: RequestCtx, countryId: string, id: string, payload: Record<string, unknown>): Promise<{ id: string }> {
+    return withTx(ctx, async (tx) => {
+      const draft = await this.lockDraft(tx, ctx, countryId, id);
+      if (draft.status !== 'draft') throw new ConflictException({ error: 'already_submitted' });
+      const stored = await this.storable(payload, (draft.payload._ids ?? {}) as SealedIds);
+      await sql`update intake_submissions set payload = ${JSON.stringify(stored)}::jsonb, updated_at = now() where id = ${id}::uuid`.execute(tx);
+      return { id };
+    });
+  }
+
+  async submit(ctx: RequestCtx, countryId: string, id: string, confirmDuplicates: boolean): Promise<{ householdIds: string[] }> {
+    return withTx(ctx, async (tx) => {
+      const draft = await this.lockDraft(tx, ctx, countryId, id);
+      if (draft.status !== 'draft') throw new ConflictException({ error: 'already_submitted' });
+      const { _ids, ...rest } = draft.payload;
+      const sealed = (_ids ?? {}) as SealedIds;
+
+      const phone = await sql<{ phone_code: string }>`select phone_code from countries where id = ${countryId}::uuid`.execute(tx);
+      const input = makeValidatedIntakeSchema(phone.rows[0]?.phone_code).parse(rest);
+
+      const unticked = input.consent.perPerson.filter((c) => !c.agreed).map((c) => c.personKey);
+      if (unticked.length > 0) throw new UnprocessableEntityException({ error: 'consent_missing', personKeys: unticked });
+
+      const planned = splitFamilyUnits(input);
+      if (!confirmDuplicates) {
+        const matches = await this.findDuplicates(tx, countryId, input, sealed);
+        if (matches.length > 0) throw new PossibleDuplicateError(matches);
+      }
+
+      const created = await this.createUnits(tx, countryId, ctx.userId, input, planned, sealed);
+      await this.afterUnitsCreated(tx, ctx, countryId, created);
+
+      const householdIds = created.units.map((u) => u.householdId);
+      await sql`
+        update intake_submissions set status = 'submitted', submitted_at = now(), updated_at = now(), household_ids = ${householdIds}::uuid[]
+        where id = ${id}::uuid`.execute(tx);
+      return { householdIds };
+    });
+  }
+
+  /**
+   * Seam for the tasks that hang more records on a submitted intake. Each runs inside the submit transaction
+   * after the households and persons exist:
+   *  - Task 9 (done below): a zakat assessment of kind 'intake' for every person
+   *  - Task 10 (done below): the wakalah each person gave, per person; a minor's is signed by the unit head with on_behalf_of_minor
+   *  - Task 13 (done below): review items (`application` per unit, `safeguarding_visit` for nonkin, `missing_documents` when a required document is marked missing)
+   */
+  private async afterUnitsCreated(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake): Promise<void> {
+    await this.assessEveryone(tx, ctx, created);
+    await this.recordWakalah(tx, ctx, countryId, created);
+    await this.openReviews(tx, countryId, created);
+  }
+
+  /**
+   * One `application` item per unit, a `safeguarding_visit` item for a non-related caretaker unit, and a `missing_documents` item for each unit
+   * whose members have a required document marked missing (the document rows are written as 'missing' slots, general types only).
+   */
+  private async openReviews(tx: Kysely<DB>, countryId: string, created: CreatedIntake): Promise<void> {
+    const missing = created.input.missingDocuments;
+    const unitOf = new Map(created.units.flatMap((u) => u.planned.members.map((m) => [m.key, u.householdId] as const)));
+    const withMissing = new Set<string>();
+    for (const d of missing) {
+      const type = await sql<{ id: string; area: string }>`select id, area from document_types where id = ${d.documentTypeId}::uuid and active`.execute(tx);
+      if (type.rows[0]?.area !== 'general') throw new UnprocessableEntityException({ error: 'invalid_document_type', personKey: d.personKey });
+      const householdId = unitOf.get(d.personKey)!;
+      await sql`
+        insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason)
+        values (${countryId}::uuid, ${householdId}::uuid, ${created.personIds.get(d.personKey)!}::uuid, ${d.documentTypeId}::uuid, 'general', 'missing', ${d.reason})
+        on conflict do nothing`.execute(tx);
+      withMissing.add(householdId);
+    }
+    for (const u of created.units) {
+      const refs = { countryId, householdId: u.householdId };
+      await openReviewItem(tx, 'application', refs);
+      if (unitFamilyType(u.planned, created.input.familyType) === 'nonkin') await openReviewItem(tx, 'safeguarding_visit', refs);
+      if (withMissing.has(u.householdId)) await openReviewItem(tx, 'missing_documents', refs);
+    }
+  }
+
+  /** One row per person whose consent entry carries a wakalah; the unit head signs for the minors of the unit. */
+  private async recordWakalah(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake): Promise<void> {
+    const today = new Date();
+    const given = new Map(created.input.consent.perPerson.flatMap((c) => (c.agreed && c.wakalah ? [[c.personKey, c.wakalah] as const] : [])));
+    for (const u of created.units) {
+      const headId = created.personIds.get(u.planned.headKey)!;
+      for (const m of u.planned.members) {
+        const terms = given.get(m.key);
+        if (!terms) continue;
+        const personId = created.personIds.get(m.key)!;
+        const minor = ageOn(m.dob, today) < 18 && m.key !== u.planned.headKey;
+        await this.wakalah.record(tx, ctx, {
+          ...terms,
+          countryId,
+          personId,
+          signedByPersonId: minor ? headId : personId,
+          onBehalfOfMinor: minor,
+          wordingVersion: created.input.consent.wakalahWordingVersion,
+        });
+      }
+    }
+  }
+
+  /** Adults first so each child can follow a guardian who already has a determination. */
+  private async assessEveryone(tx: Kysely<DB>, ctx: RequestCtx, created: CreatedIntake): Promise<void> {
+    const today = new Date();
+    const entries = created.units.flatMap((u) =>
+      u.planned.members.map((m) => {
+        const role = roleInUnit(u.planned, m);
+        return { m, personId: created.personIds.get(m.key)!, child: (role === 'child' || role === 'other_child') && ageOn(m.dob, today) < 18 };
+      }),
+    );
+    for (const e of [...entries.filter((x) => !x.child), ...entries.filter((x) => x.child)]) {
+      await this.zakat.assess(tx, ctx, e.personId, { muslim: e.m.muslim, sayyid: e.m.sayyid, wealth: e.m.wealth ?? null }, 'intake');
+    }
+  }
+
+  private async lockDraft(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string) {
+    const r = await sql<{ status: 'draft' | 'submitted'; payload: Record<string, unknown> }>`
+      select status, payload from intake_submissions
+      where id = ${id}::uuid and country_id = ${countryId}::uuid and created_by = ${ctx.userId}::uuid
+      for update`.execute(tx);
+    if (!r.rows[0]) throw new NotFoundException('draft not found');
+    return r.rows[0];
+  }
+
+  /** Seals each member's ID number and drops every plain `idNumber`, so the draft never holds one. */
+  private async storable(payload: Record<string, unknown>, previous: SealedIds = {}): Promise<Record<string, unknown>> {
+    const rest = { ...payload };
+    delete rest._ids; // never trust a client-supplied sidecar
+    const sealed: SealedIds = {};
+    const units = Array.isArray(rest.units) ? rest.units : [];
+    const present = new Set<string>();
+    const cleared = new Set<string>();
+    for (const u of units as Array<{ members?: unknown }>) {
+      for (const m of Array.isArray(u?.members) ? (u.members as Array<Record<string, unknown>>) : []) {
+        if (typeof m?.key !== 'string') continue;
+        present.add(m.key);
+        if (!('idNumber' in m) || m.idNumber === undefined) continue; // omitted: keep the sealed one
+        if (m.idNumber === null || (typeof m.idNumber === 'string' && m.idNumber.trim() === '')) {
+          cleared.add(m.key); // '' clears it
+          continue;
+        }
+        try {
+          if (typeof m.idNumber !== 'string') throw new Error('not a string');
+          canonicalIdNumber(m.idNumber);
+        } catch {
+          throw new UnprocessableEntityException({ error: 'invalid_id_number', memberKey: m.key });
+        }
+        const personId = randomUUID();
+        const s = await this.ids.seal(m.idNumber as string, `person:${personId}:${ID_TYPE}`);
+        sealed[m.key] = { personId, enc: s.enc.toString('base64'), last4: s.last4, hmac: s.hmac.toString('base64') };
+      }
+    }
+    // A member still on the form that sent no idNumber keeps its sealed one; removed members lose theirs.
+    for (const [k, v] of Object.entries(previous)) if (present.has(k) && !cleared.has(k) && !sealed[k]) sealed[k] = v;
+    return { ...(stripIdNumbers(rest) as Record<string, unknown>), _ids: sealed };
+  }
+
+  private async findDuplicates(tx: Kysely<DB>, countryId: string, input: IntakeInput, sealed: SealedIds): Promise<DuplicateMatch[]> {
+    // id_hmac matches across every country in the session scope (RLS bounds the rows to the user's countries);
+    // phone and name+dob stay within the submit country.
+    const members = input.units.flatMap((u) => u.members);
+    const hmacs = members.flatMap((m) => (sealed[m.key] ? [Buffer.from(sealed[m.key]!.hmac, 'base64').toString('hex')] : []));
+    const phones = members.flatMap((m) => (m.phone ? [m.phone] : []));
+    const names = members.map((m) => `${m.nameAr ?? ''} ${m.nameEn ?? ''}`);
+    const dobs = members.map((m) => m.dob);
+
+    const rows = await sql<{ household_id: string; ref_code: string | null; person_name: string; matched_on: DuplicateMatch['matchedOn'] }>`
+      select household_id, ref_code, person_name, matched_on from (
+        select p.household_id, h.ref_code, coalesce(p.name_ar, p.name_en) as person_name, 'id' as matched_on, 1 as rank, p.created_at, p.id
+        from persons p join households h on h.id = p.household_id
+        where p.id_hmac = any (select decode(x, 'hex') from unnest(${hmacs}::text[]) as x)
+        union all
+        select p.household_id, h.ref_code, coalesce(p.name_ar, p.name_en), 'phone', 2, p.created_at, p.id
+        from persons p join households h on h.id = p.household_id
+          join person_contacts c on c.person_id = p.id join phone_numbers n on n.id = c.phone_number_id
+        where p.country_id = ${countryId}::uuid and n.e164 = any (${phones}::text[])
+        union all
+        select p.household_id, h.ref_code, coalesce(p.name_ar, p.name_en), 'name_dob', 3, p.created_at, p.id
+        from persons p join households h on h.id = p.household_id
+          join unnest(${names}::text[], ${dobs}::date[]) as q (name, dob) on p.dob = q.dob and p.name_search = app.normalize_name(q.name)
+        where p.country_id = ${countryId}::uuid
+      ) m order by rank, created_at, id`.execute(tx);
+
+    const seen = new Set<string>();
+    const out: DuplicateMatch[] = [];
+    for (const r of rows.rows) {
+      const k = `${r.household_id}:${r.person_name}:${r.matched_on}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ householdId: r.household_id, refCode: r.ref_code, personName: r.person_name, matchedOn: r.matched_on });
+      if (out.length >= MAX_MATCHES) break;
+    }
+    return out;
+  }
+
+  private async createUnits(
+    tx: Kysely<DB>,
+    countryId: string,
+    userId: string,
+    input: IntakeInput,
+    planned: PlannedUnit[],
+    sealed: SealedIds,
+  ): Promise<CreatedIntake> {
+    const schooling = new Map(input.children.map((c) => [c.personKey, c.schooling]));
+    const personIds = new Map<string, string>();
+    const units: CreatedIntake['units'] = [];
+
+    for (const unit of planned) {
+      const h = await sql<{ id: string }>`
+        insert into households (country_id, status, family_type, intake_source, preferred_language, case_worker_id, address, housing)
+        values (${countryId}::uuid, 'pending_review', ${unitFamilyType(unit, input.familyType)}, 'staff', ${input.preferredLanguage}, ${userId}::uuid,
+                ${JSON.stringify(input.address)}::jsonb, ${JSON.stringify({ type: input.housing })}::jsonb)
+        returning id`.execute(tx);
+      const householdId = h.rows[0]!.id;
+      units.push({ planned: unit, householdId });
+
+      for (const m of unit.members) {
+        const s = sealed[m.key];
+        const personId = s?.personId ?? randomUUID();
+        personIds.set(m.key, personId);
+        const consent = input.consent.perPerson.find((c) => c.personKey === m.key);
+        const details = {
+          ...(m.relationToHead ? { relationToHead: m.relationToHead } : {}),
+          ...(schooling.get(m.key) ? { schooling: schooling.get(m.key) } : {}),
+          consent: { agreed: consent?.agreed === true, privacyNoticeVersion: input.consent.privacyNoticeVersion, wakalahWordingVersion: input.consent.wakalahWordingVersion },
+        };
+        await sql`
+          insert into persons (id, country_id, household_id, role_in_household, name_ar, name_en, dob, gender, marital_status, id_number_enc, id_last4, id_hmac, details)
+          values (${personId}::uuid, ${countryId}::uuid, ${householdId}::uuid, ${roleInUnit(unit, m)}, ${m.nameAr ?? null}, ${m.nameEn ?? null}, ${m.dob}::date, ${m.gender},
+                  ${m.maritalStatus ?? null}, ${s ? Buffer.from(s.enc, 'base64') : null}, ${s?.last4 ?? null}, ${s ? Buffer.from(s.hmac, 'base64') : null}, ${JSON.stringify(details)}::jsonb)`.execute(tx);
+        if (m.phone) await this.addContact(tx, countryId, personId, m.phone, details.consent);
+      }
+    }
+
+    const main = units[0]!;
+    for (const u of units.slice(1)) {
+      await sql`
+        insert into household_links (country_id, household_id, linked_household_id, reason)
+        values (${countryId}::uuid, ${u.householdId}::uuid, ${main.householdId}::uuid, ${u.planned.linkReason})`.execute(tx);
+    }
+    for (const u of units) await this.addRelations(tx, countryId, input, u.planned, personIds);
+
+    if (input.caseWorkerNotes) {
+      await sql`insert into case_notes (country_id, household_id, body) values (${countryId}::uuid, ${main.householdId}::uuid, ${input.caseWorkerNotes})`.execute(tx);
+    }
+    return { input, units, personIds };
+  }
+
+  private async addContact(tx: Kysely<DB>, countryId: string, personId: string, e164: string, consent: object): Promise<void> {
+    await sql`insert into phone_numbers (e164) values (${e164}) on conflict (e164) do nothing`.execute(tx);
+    await sql`
+      insert into person_contacts (country_id, person_id, phone_number_id, contact_role, consent)
+      select ${countryId}::uuid, ${personId}::uuid, id, 'own', ${JSON.stringify(consent)}::jsonb from phone_numbers where e164 = ${e164}`.execute(tx);
+  }
+
+  /** Parent and guardian relations of each child in the unit; a parent who is not in the form is a row with status only. */
+  private async addRelations(tx: Kysely<DB>, countryId: string, input: IntakeInput, unit: PlannedUnit, personIds: Map<string, string>): Promise<void> {
+    const byKey = new Map(unit.members.map((m) => [m.key, m]));
+    const head = byKey.get(unit.headKey)!;
+    const spouse = unit.members.find((m) => m.key !== head.key && roleInUnit(unit, m) === 'spouse');
+    const kids = unit.members.filter((m) => {
+      const r = roleInUnit(unit, m);
+      return r === 'child' || r === 'other_child';
+    });
+    const add = (personKey: string, relation: 'father' | 'mother' | 'guardian', related: UnitMember | null, status: string | null, details?: object) =>
+      sql`
+        insert into person_relations (country_id, person_id, related_person_id, relation, status, details)
+        values (${countryId}::uuid, ${personIds.get(personKey)}::uuid, ${related ? personIds.get(related.key)! : null}::uuid, ${relation}, ${status}, ${details ? JSON.stringify(details) : null}::jsonb)`.execute(tx);
+    const parentRelation = (m: UnitMember) => (m.gender === 'male' ? 'father' : 'mother') as 'father' | 'mother';
+    const caretaker = unit.kind === 'main' ? input.caretaker : undefined;
+
+    for (const kid of kids) {
+      if (caretaker) {
+        await add(kid.key, 'guardian', head, null, { relationship: caretaker.relationship ?? null, related: caretaker.related });
+        await add(kid.key, 'father', null, caretaker.fatherStatus?.status ?? null, caretaker.fatherStatus?.explanation ? { explanation: caretaker.fatherStatus.explanation } : undefined);
+        await add(kid.key, 'mother', null, caretaker.motherStatus?.status ?? null, caretaker.motherStatus?.explanation ? { explanation: caretaker.motherStatus.explanation } : undefined);
+      } else if (roleInUnit(unit, kid) === 'other_child') {
+        await add(kid.key, 'guardian', head, null);
+      } else {
+        await add(kid.key, parentRelation(head), head, null);
+        if (spouse && parentRelation(spouse) !== parentRelation(head)) await add(kid.key, parentRelation(spouse), spouse, null);
+        else if (unit.kind === 'main' && input.fatherDetails?.status) {
+          const other = parentRelation(head) === 'mother' ? 'father' : 'mother';
+          const d = input.fatherDetails;
+          await add(kid.key, other, null, d.status!.status, { ...(d.sayyid ? { sayyid: d.sayyid } : {}), ...(d.status!.explanation ? { explanation: d.status!.explanation } : {}) });
+        }
+      }
+    }
+  }
+}

@@ -51,6 +51,7 @@ export function Shell() {
           <NavLink to="/beneficiaries">
             {t('nav.beneficiaries')} <Chevron />
           </NavLink>
+          {hasPermission(me, 'intake') && <NavLink to="/intake">{t('nav.intake')}</NavLink>}
           {hasPermission(me, 'users') && <NavLink to="/users">{t('nav.users')}</NavLink>}
           <NavLink to="/countries">{t('nav.countries')}</NavLink>
           {hasPermission(me, 'programs') && <NavLink to="/programs">{t('nav.programs')}</NavLink>}

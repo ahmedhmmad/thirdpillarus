@@ -21,7 +21,7 @@ aws ec2 start-instances --region "$REGION" --instance-ids "$INSTANCE_ID" >/dev/n
 aws ec2 wait instance-status-ok --region "$REGION" --instance-ids "$INSTANCE_ID"
 # /health is instance-local (not routed by CloudFront): probe it inside the api container through SSM.
 PROBE='docker exec "$(docker ps -qf name=api | head -n1)" node -e "fetch(\"http://127.0.0.1:3000/health\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
-PARAMS="$(python3 -c 'import json,sys;print(json.dumps({"commands":[sys.argv[1]]}))' "$PROBE")"
+PARAMS="$(PROBE="$PROBE" node -e 'console.log(JSON.stringify({commands:[process.env.PROBE]}))')"
 for ((i = 0; i < HEALTH_TRIES; i++)); do
   cmd="$(aws ssm send-command --region "$REGION" --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
     --parameters "$PARAMS" --query Command.CommandId --output text 2>/dev/null || true)"
