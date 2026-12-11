@@ -34,6 +34,7 @@ async function main(): Promise<void> {
     sender: new SesEmailSender(need('SES_FROM'), region),
     s3: new S3ObjectStore(need('AUDIT_BUCKET'), region),
     alert: jsonAlert,
+    baseUrl: process.env.APP_BASE_URL,
   });
   const stop = async (): Promise<void> => {
     await boss.stop({ graceful: true });

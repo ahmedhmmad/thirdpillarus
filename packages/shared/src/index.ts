@@ -8,3 +8,4 @@ export * from './schemas';
 export * from './email';
 export * from './zakat-engine';
 export * from './family-units';
+export * from './zakat-resolve';

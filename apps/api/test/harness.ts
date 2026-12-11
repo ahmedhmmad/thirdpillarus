@@ -10,6 +10,7 @@ import { AppModule } from '../src/app.module';
 import { IdentityExistsError, type IdentityProvider, type InviteMailer } from '../src/modules/identity/identity.ports';
 import type { SecretSource } from '../src/platform/origin.guard';
 import { FakeIdNumbers } from '../src/platform/id-number.fake';
+import { createBoss, startBoss } from '../../worker/src/boss';
 
 const SECRET = 'origin-secret';
 const POOL = 'eu-west-1_TESTPOOL1';
@@ -54,6 +55,9 @@ export interface Session { session: string; csrf: string }
 export async function startHarness() {
   const db: TestDb = await startTestDb();
   await db.migrate();
+  // The API only enqueues (rate confirmation and settings versions queue a zakat recheck): the queues must exist, as the worker creates them in production.
+  const boss = createBoss(db.url);
+  await startBoss(boss, db.url);
   const idp = new FakeIdentityProvider();
   const mailer = new RecordingMailer();
   let seq = 0;
@@ -132,6 +136,7 @@ export async function startHarness() {
     del: (p: string, c: Session, b?: object) => send('delete', p, c, b),
     stop: async () => {
       await app.close();
+      await boss.stop({ graceful: false });
       await db.stop();
     },
   };

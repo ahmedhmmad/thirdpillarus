@@ -46,19 +46,6 @@ const decisionBody = {
 
 @Controller('api')
 export class FamiliesStubsController {
-  // ---- notifications (Task 11)
-  @Get('notifications')
-  @Authenticated()
-  listNotifications(): never {
-    return todo();
-  }
-
-  @Post('notifications/:id/read')
-  @Authenticated()
-  readNotification(@Param('id', uuidParam) _id: string): never {
-    return todo();
-  }
-
   // ---- document types and documents (Task 12)
   @Get('document-types')
   @Permission('document_types', 'global')

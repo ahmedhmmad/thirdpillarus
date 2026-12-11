@@ -189,6 +189,28 @@
         }
       }
     },
+    "/api/notifications": {
+      "get": {
+        "operationId": "NotificationsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/notifications/{id}/read": {
+      "post": {
+        "operationId": "NotificationsController_read",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/rates": {
       "post": {
         "operationId": "RatesController_enter",
@@ -1134,28 +1156,6 @@
     "/api/persons/{id}/id-number": {
       "post": {
         "operationId": "HouseholdsController_revealIdNumber",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/notifications": {
-      "get": {
-        "operationId": "FamiliesStubsController_listNotifications",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/notifications/{id}/read": {
-      "post": {
-        "operationId": "FamiliesStubsController_readNotification",
         "parameters": [],
         "responses": {
           "201": {

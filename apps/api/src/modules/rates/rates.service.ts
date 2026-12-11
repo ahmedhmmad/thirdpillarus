@@ -1,10 +1,11 @@
-import { Inject, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, UnprocessableEntityException } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { sql, type Kysely } from 'kysely';
 import { metalToUsdPerGram24k, normalizeDigits, type CurrencyCode } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { RECHECK_ENQUEUE, type RecheckEnqueue } from '../notify/recheck.port';
 
 export const RATE_ALERTS = Symbol('BMS_RATE_ALERTS');
 /** Wired to Finance email by NotifyModule (FinanceRateAlerts); tests use a recording fake. */
@@ -74,7 +75,10 @@ function positive(s: string, what: string): string {
 @Injectable()
 export class RatesService {
   private readonly log = new Logger('RatesService');
-  constructor(@Inject(RATE_ALERTS) private readonly alerts: RateAlerts) {}
+  constructor(
+    @Inject(RATE_ALERTS) private readonly alerts: RateAlerts,
+    @Optional() @Inject(RECHECK_ENQUEUE) private readonly recheck?: RecheckEnqueue,
+  ) {}
 
   async enter(ctx: RequestCtx, input: EnterInput): Promise<RateRow> {
     const countryId = input.countryId ?? null;
@@ -137,6 +141,8 @@ export class RatesService {
     try {
       await withTx(ctx, async (tx) => {
         await sql`select app.confirm_day(${date}::date, ${countryId}::uuid, ${JSON.stringify(reasons)}::jsonb)`.execute(tx);
+        // New confirmed rates can move people across the nisab: the worker rechecks, queued in this same transaction.
+        await this.recheck?.enqueue(tx, { countryId, reason: 'rates' });
       });
     } catch (e) {
       if (pgCode(e) === 'BR422') {

@@ -1,8 +1,9 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Optional } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import type { ZakatSettings, ZakatSettingsInput } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { RECHECK_ENQUEUE, type RecheckEnqueue } from '../notify/recheck.port';
 
 export interface SettingsRow extends ZakatSettings {
   id: string;
@@ -53,12 +54,12 @@ const toRow = (r: DbSettings): SettingsRow => ({
 
 @Injectable()
 export class SettingsService {
+  constructor(@Optional() @Inject(RECHECK_ENQUEUE) private readonly recheck?: RecheckEnqueue) {}
+
   /** The country's own newest version if it has one, else the newest global version; null when neither exists (nothing is assumed). */
   async currentSettings(tx: Kysely<DB>, countryId: string | null): Promise<SettingsRow | null> {
     const r = await sql<DbSettings>`
-      select ${COLS} from zakat_settings_versions
-      where effective_from <= now() and (country_id is null or country_id = ${countryId}::uuid)
-      order by (country_id is not null) desc, effective_from desc, created_at desc, id desc limit 1`.execute(tx);
+      select ${COLS} from app.current_zakat_settings(${countryId}::uuid)`.execute(tx);
     return r.rows[0] ? toRow(r.rows[0]) : null;
   }
 
@@ -74,7 +75,7 @@ export class SettingsService {
     });
   }
 
-  /** Writes a new version. Nothing is reassessed here: people move to the new rules at their next assessment or the daily recheck. */
+  /** Writes a new version. Nothing is reassessed here: the worker's recheck (queued in this transaction) and the daily one move people to the new rules. */
   async create(ctx: RequestCtx, input: ZakatSettingsInput): Promise<SettingsRow> {
     if (input.countryId && !ctx.countryIds.includes(input.countryId)) throw new ForbiddenException();
     return withTx(ctx, async (tx) => {
@@ -86,6 +87,8 @@ export class SettingsService {
         returning ${COLS}`.execute(tx);
       const row = toRow(r.rows[0]!);
       await sql`select app.audit_business('zakat_settings', ${input.reason}, ${JSON.stringify({ settingsVersionId: row.id, reference: input.reference, ...(input.countryId ? { countryId: input.countryId } : {}) })}::jsonb)`.execute(tx);
+      // The people under the new rules are rechecked by the worker, queued in this same transaction.
+      await this.recheck?.enqueue(tx, { countryId: input.countryId, reason: 'settings' });
       return row;
     });
   }

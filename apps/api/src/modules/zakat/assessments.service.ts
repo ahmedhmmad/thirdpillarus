@@ -4,6 +4,10 @@ import {
   MoneyParseError,
   assessAdult,
   assessChild,
+  isChildPerson,
+  resolveGuardian,
+  type Guardian,
+  type RelationRow,
   type Answers,
   type Assessment,
   type Prices,
@@ -50,7 +54,7 @@ interface PersonRow {
   age: number | null;
   family_type: string | null;
 }
-const isChildRow = (p: PersonRow) => (p.role_in_household === 'child' || p.role_in_household === 'other_child') && (p.age === null || p.age < 18);
+const isChildRow = (p: PersonRow) => isChildPerson(p.role_in_household, p.age);
 
 interface Guardian {
   id: string;
@@ -256,40 +260,22 @@ export class AssessmentsService {
     return r.rows[0]?.answers ?? null;
   }
 
-  /** The parent the child lives with, else the guardian relation's person, else the unit's head as caretaker. */
+  /** Loads the child's relations and hands them to the shared guardian rules (the worker's recheck uses the same ones). */
   private async resolveGuardian(tx: Kysely<DB>, child: PersonRow): Promise<Guardian | null> {
-    const rels = await sql<{ relation: string; related_person_id: string | null; details: { related?: boolean; sayyid?: Tri } | null; rp_household: string | null; rp_role: string | null; rp_deceased: boolean | null }>`
+    const rels = await sql<{ relation: RelationRow['relation']; related_person_id: string | null; details: RelationRow['details']; rp_household: string | null; rp_role: string | null; rp_deceased: boolean | null }>`
       select r.relation, r.related_person_id, r.details, rp.household_id as rp_household, rp.role_in_household as rp_role, rp.deceased as rp_deceased
       from person_relations r left join persons rp on rp.id = r.related_person_id
       where r.person_id = ${child.id}::uuid and r.country_id = ${child.country_id}::uuid
       order by r.created_at, r.id`.execute(tx);
-    const livesWith = (r: (typeof rels.rows)[number]) => r.related_person_id !== null && r.rp_household === child.household_id && r.rp_deceased !== true;
-    const parents = rels.rows.filter((r) => (r.relation === 'father' || r.relation === 'mother') && livesWith(r));
-    const guardianRel = rels.rows.find((r) => r.relation === 'guardian' && livesWith(r));
-    const fatherRel = rels.rows.find((r) => r.relation === 'father');
-
-    let id: string | null = null;
-    let related = child.family_type !== 'nonkin';
-    const head = parents.find((r) => r.rp_role === 'head') ?? parents[0];
-    if (head) {
-      id = head.related_person_id;
-      related = true;
-    } else if (guardianRel) {
-      id = guardianRel.related_person_id;
-      if (typeof guardianRel.details?.related === 'boolean') related = guardianRel.details.related;
-    } else {
-      const h = await sql<{ id: string }>`
-        select id from persons where household_id = ${child.household_id}::uuid and country_id = ${child.country_id}::uuid and role_in_household = 'head' and not deceased and id <> ${child.id}::uuid
-        order by created_at, id limit 1`.execute(tx);
-      id = h.rows[0]?.id ?? null;
-    }
-    if (!id) return null;
-
-    // The father's Sayyid answer: his own latest answers when he is on file, else what the form recorded about him, else the child's own answer.
-    let fatherSayyid: Tri | null = null;
-    if (fatherRel?.related_person_id) fatherSayyid = (await this.latestAnswers(tx, fatherRel.related_person_id))?.sayyid ?? null;
-    fatherSayyid ??= fatherRel?.details?.sayyid ?? null;
-    return { id, related, fatherSayyid };
+    const relations: RelationRow[] = rels.rows.map((r) => ({
+      relation: r.relation, relatedPersonId: r.related_person_id, details: r.details, relatedHouseholdId: r.rp_household, relatedRole: r.rp_role, relatedDeceased: r.rp_deceased,
+    }));
+    const h = await sql<{ id: string }>`
+      select id from persons where household_id = ${child.household_id}::uuid and country_id = ${child.country_id}::uuid and role_in_household = 'head' and not deceased and id <> ${child.id}::uuid
+      order by created_at, id limit 1`.execute(tx);
+    const fatherRel = relations.find((r) => r.relation === 'father');
+    const fatherSayyid = fatherRel?.relatedPersonId ? ((await this.latestAnswers(tx, fatherRel.relatedPersonId))?.sayyid ?? null) : null;
+    return resolveGuardian({ id: child.id, householdId: child.household_id, familyType: child.family_type }, relations, h.rows[0]?.id ?? null, fatherSayyid);
   }
 
   /** The guardian's standing as the engine reads it: expired reads needs_review. */
@@ -319,36 +305,16 @@ export class AssessmentsService {
   }
 
   /**
-   * Latest confirmed (not superseded) rates on or before today (UTC): XAU and XAG USD per gram, and the answers' currency
-   * (1 for USD; null answers need none). Metal rates come strictly from the settings' price source (global = country_id null,
-   * local = the country's own rows; no fallback). No usable threshold metal rate, or a missing currency rate, gives prices null (the engine then answers no_rate).
+   * Prices from app.zakat_prices, the one copy of the rate rules (the worker's recheck calls it too): latest confirmed, not superseded rates
+   * on or before today (UTC), metals STRICTLY from the settings' price source with no fallback, the answers' currency from the global rates.
+   * No usable threshold metal rate, or a missing currency rate, gives prices null (the engine then answers no_rate).
    */
   private async prices(tx: Kysely<DB>, s: SettingsRow, countryId: string, currency: string | null): Promise<{ prices: Prices | null; rateIds: string[] }> {
-    const latest = async (code: string, local: boolean) => {
-      const r = await sql<{ id: string; usd: string }>`
-        select id, usd_per_unit::text as usd from rates
-        where currency = ${code} and status = 'confirmed' and rate_date <= (now() at time zone 'utc')::date
-          and ${local ? sql`country_id = ${countryId}::uuid` : sql`country_id is null`}
-          and not exists (select 1 from rates x where x.supersedes_id = rates.id and x.status = 'confirmed')
-        order by rate_date desc, created_at desc limit 1`.execute(tx);
-      return r.rows[0] ?? null;
-    };
-    // Strictly the settings' price source: global = country_id null, local = this country's own rows. No fallback to the other.
-    const local = s.priceSource === 'local';
-    const gold = await latest('XAU', local);
-    const silver = await latest('XAG', local);
-    const threshold = s.thresholdMetal === 'gold' ? gold : silver;
-    if (!threshold) return { prices: null, rateIds: [...(gold ? [gold.id] : []), ...(silver ? [silver.id] : [])] };
-    const rateIds = [gold?.id, silver?.id].filter((x): x is string => Boolean(x));
-    let usdPerUnit = '1';
-    if (currency && currency !== 'USD') {
-      const fx = await latest(currency, false);
-      if (!fx) return { prices: null, rateIds };
-      usdPerUnit = fx.usd;
-      rateIds.push(fx.id);
-    }
-    // The metal that is not the threshold is never read by the engine; '0' stands in when it has no rate.
-    return { prices: { goldUsdPerGram: gold?.usd ?? '0', silverUsdPerGram: silver?.usd ?? '0', usdPerUnit }, rateIds };
+    const r = await sql<{ ok: boolean; gold_usd: string | null; silver_usd: string | null; usd_per_unit: string | null; rate_ids: string[] }>`
+      select * from app.zakat_prices(${countryId}::uuid, ${s.priceSource}, ${s.thresholdMetal}, ${currency})`.execute(tx);
+    const x = r.rows[0]!;
+    if (!x.ok) return { prices: null, rateIds: x.rate_ids };
+    return { prices: { goldUsdPerGram: x.gold_usd!, silverUsdPerGram: x.silver_usd!, usdPerUnit: x.usd_per_unit! }, rateIds: x.rate_ids };
   }
 
   private async currentView(tx: Kysely<DB>, personId: string): Promise<DeterminationView | null> {

@@ -1,10 +1,11 @@
 import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
-import { AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, JOB_RETENTION_SECONDS } from '@bms/shared';
+import { AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, JOB_RETENTION_SECONDS, ZAKAT_RECHECK_QUEUE, type ZakatRecheckJob } from '@bms/shared';
 import { jsonAlert, type AlertHook, type EmailSender } from './email-ports';
 import { exportAuditDay, type ObjectStore } from './jobs/audit-export';
 import { sendEmail } from './jobs/send-email';
+import { markExpiredForReview, recheck } from './jobs/zakat-recheck';
 
 /** Connection budget: pg-boss gets 4 connections, the worker's own pool gets 4. */
 export const BOSS_POOL_SIZE = 4;
@@ -39,6 +40,7 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
     retryLimit: 5, retryDelay: 30, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS,
   });
   await boss.createQueue(AUDIT_EXPORT_QUEUE, { retryLimit: 3, retryDelay: 300, expireInSeconds: 900, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(ZAKAT_RECHECK_QUEUE, { retryLimit: 3, retryDelay: 300, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FAILED_WATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   const c = new pg.Client({ connectionString });
   await c.connect();
@@ -117,6 +119,22 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
     for (const job of batch as JobWithMetadata[]) {
       // The day comes from when the job was scheduled to run, so a late or retried run exports the same day.
       await exportAuditDay({ db: deps.db, s3: deps.s3, date: previousUtcDay(new Date(job.startAfter ?? job.createdOn ?? now())) });
+    }
+  });
+  await boss.schedule(ZAKAT_RECHECK_QUEUE, '30 3 * * *', { countryId: null, reason: 'daily' } satisfies ZakatRecheckJob, { tz: 'UTC' });
+  await boss.work<ZakatRecheckJob>(ZAKAT_RECHECK_QUEUE, async (batch) => {
+    for (const job of batch) {
+      await recheck(
+        {
+          db: deps.db,
+          baseUrl: deps.baseUrl ?? 'http://localhost:5173',
+          enqueueEmail: async (outboxId) => {
+            await boss.send(EMAIL_SEND_QUEUE, { outboxId }, { deleteAfterSeconds: JOB_RETENTION_SECONDS });
+          },
+        },
+        job.data,
+      );
+      if (job.data.reason === 'daily') await markExpiredForReview(deps);
     }
   });
   await boss.schedule(FAILED_WATCH_QUEUE, '*/5 * * * *', null, { tz: 'UTC' });

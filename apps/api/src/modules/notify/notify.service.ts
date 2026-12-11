@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CompiledQuery, sql, type Kysely } from 'kysely';
 import { PgBoss } from 'pg-boss';
 import {
-  EMAIL_SEND_QUEUE, JOB_RETENTION_SECONDS, STAFF_EMAIL_TEMPLATES, STAFF_EMAIL_VARS, type StaffEmailTemplate, type StaffEmailVars,
+  EMAIL_SEND_QUEUE, JOB_RETENTION_SECONDS, STAFF_EMAIL_TEMPLATES, STAFF_EMAIL_VARS, ZAKAT_RECHECK_QUEUE, type StaffEmailTemplate, type StaffEmailVars, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 
@@ -56,6 +56,12 @@ export class NotifyService {
 
     const jobId = await this.boss.send(EMAIL_SEND_QUEUE, { outboxId: row.id }, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
     if (!jobId) throw new Error('pg-boss did not accept the email job'); // rolls the outbox row back too
+  }
+
+  /** Queues a zakat recheck in the caller's transaction: it commits with the rate confirmation or settings version, or not at all. */
+  async queueZakatRecheck(tx: Kysely<DB>, job: ZakatRecheckJob): Promise<void> {
+    const jobId = await this.boss.send(ZAKAT_RECHECK_QUEUE, job, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
+    if (!jobId) throw new Error('pg-boss did not accept the zakat recheck job');
   }
 
   /** Ids of active Finance users in a country (any country when none is given). */
