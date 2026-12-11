@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from '../../i18n';
 import { initialForm, applyFamilyType, newPerson, setRelation, toPayload, type IntakeForm } from './model';
+import { AUTOSAVE_MS } from './useIntakeDraft';
 import { Intake } from './Intake';
 import { issueKey, validateForm } from './validate';
 import { adultBadge } from './zakat';
@@ -16,7 +17,14 @@ const settings = {
   banuHashimMayReceive: false, reassessMonths: 12, childRule: 'follow_guardian', reason: 'r', reference: 'r', effectiveFrom: '2026-01-01T00:00:00Z', createdAt: '2026-01-01T00:00:00Z',
 };
 
-type Handler = (body: unknown, url: URL) => { status?: number; body?: unknown };
+type Reply = { status?: number; body?: unknown };
+type Handler = (body: unknown, url: URL) => Reply | Promise<Reply>;
+
+function deferred<T = void>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
 interface Opts { permissions?: string[]; routes?: Record<string, Handler>; lang?: 'en' | 'ar' }
 interface Call { method: string; path: string; body: unknown; headers: Headers }
 
@@ -40,7 +48,7 @@ function setup(opts: Opts = {}) {
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : null;
     calls.push({ method, path: url.pathname, body, headers: new Headers(init.headers) });
     const h = routes[`${method} ${url.pathname}`];
-    const r = h ? h(body, url) : { status: 404, body: { message: 'no route' } };
+    const r = h ? await h(body, url) : { status: 404, body: { message: 'no route' } };
     return new Response(JSON.stringify(r.body ?? {}), { status: r.status ?? 200 });
   }));
   const i18n = createI18n(opts.lang ?? 'en');
@@ -56,7 +64,7 @@ function setup(opts: Opts = {}) {
 
 const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const adult1 = () => within(screen.getByRole('group', { name: 'Adult 1' }));
-const choose = async (label: string) => fireEvent.click(await screen.findByLabelText(label));
+const choose = async (label: string) => fireEvent.click(vi.isFakeTimers() ? screen.getByLabelText(label) : await screen.findByLabelText(label));
 const draftBodies = (calls: Call[]) => calls.filter((c) => c.path.startsWith('/api/intake/drafts') && c.method !== 'GET' && !c.path.endsWith('/submit'));
 const memberOf = (c: Call) => (c.body as { payload: { units: Array<{ members: Array<Record<string, unknown>> }> } }).payload.units[0]!.members[0]!;
 
@@ -234,6 +242,94 @@ describe('intake form', () => {
   });
 });
 
+describe('autosave races', () => {
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const puts = (calls: Call[]) => calls.filter((c) => c.method === 'PUT');
+  const nameOf = (c: Call) => (memberOf(c) as { nameEn?: string }).nameEn;
+
+  it('sends saves one at a time, so the newest state is the last the server receives, and ends saved', async () => {
+    const gates = [deferred(), deferred()];
+    let n = 0;
+    const { calls } = setup({ routes: { 'PUT /api/intake/drafts/d1': async () => { await gates[n++]!.promise; return { body: { id: 'd1' } }; } } });
+    const radio = await screen.findByLabelText('Single mother with children');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(radio);
+    await tick(AUTOSAVE_MS + 100); // POST creates the draft
+    change(adult1().getByLabelText('Name (English)'), 'A');
+    await tick(AUTOSAVE_MS + 100); // PUT 1 is now in flight
+    change(adult1().getByLabelText('Name (English)'), 'AB');
+    await tick(AUTOSAVE_MS + 100); // the newer state must wait for PUT 1
+    expect(puts(calls)).toHaveLength(1);
+    expect(screen.getByTestId('draft-status').getAttribute('data-state')).toBe('saving');
+    await act(async () => { gates[0]!.resolve(); await vi.advanceTimersByTimeAsync(0); });
+    expect(puts(calls)).toHaveLength(2);
+    expect(nameOf(puts(calls)[1]!)).toBe('AB');
+    expect(screen.getByTestId('draft-status').getAttribute('data-state')).toBe('saving'); // PUT 1 finishing does not claim "saved"
+    await act(async () => { gates[1]!.resolve(); await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByTestId('draft-status').getAttribute('data-state')).toBe('saved');
+  });
+
+  it('still sends a pending edit when the form unmounts before the timer', async () => {
+    const { calls, view } = setup();
+    await choose('Single mother with children');
+    change(adult1().getByLabelText('Name (English)'), 'Fatima');
+    expect(draftBodies(calls)).toHaveLength(0);
+    view.unmount();
+    await waitFor(() => expect(draftBodies(calls)).toHaveLength(1));
+    expect(nameOf(draftBodies(calls)[0]!)).toBe('Fatima');
+  });
+
+  it('warns before the tab closes while edits are unsaved, and stops once saved', async () => {
+    setup();
+    const radio = await screen.findByLabelText('Single mother with children');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fireEvent.click(radio);
+    const ev = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+    expect(ev()).toBe(true);
+    await tick(AUTOSAVE_MS + 100);
+    expect(ev()).toBe(false);
+  });
+
+  it('submit waits for a save in flight, then sends', async () => {
+    const gate = deferred();
+    const { calls } = setup({ routes: { 'POST /api/intake/drafts': async () => { await gate.promise; return { status: 201, body: { id: 'd1' } }; } } });
+    await screen.findByLabelText('Single mother with children');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await fillSingleMother();
+    await tick(AUTOSAVE_MS + 100); // the draft POST is in flight
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/intake/drafts')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    await tick(0);
+    expect(calls.some((c) => c.path.endsWith('/submit'))).toBe(false);
+    await act(async () => { gate.resolve(); await vi.advanceTimersByTimeAsync(0); });
+    await tick(50);
+    expect(calls.some((c) => c.path === '/api/intake/drafts/d1/submit')).toBe(true);
+    expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/intake/drafts')).toHaveLength(1);
+  });
+});
+
+describe('error association', () => {
+  it('gives every field with a problem aria-invalid and aria-describedby pointing at its message', async () => {
+    setup();
+    await choose('Single mother with children');
+    change(adult1().getByLabelText('National ID / passport no.'), '12');
+    fireEvent.click(screen.getByLabelText(/I have read the wakalah/));
+    fireEvent.click(screen.getByLabelText('I have read the privacy notice'));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    await screen.findByTestId('problems');
+    const invalid = Array.from(document.querySelectorAll('[aria-invalid="true"]'));
+    expect(invalid.length).toBeGreaterThan(3);
+    for (const el of invalid) {
+      const target = document.getElementById(el.getAttribute('aria-describedby') ?? '');
+      expect(target, el.outerHTML).not.toBeNull();
+      expect(target!.textContent!.length).toBeGreaterThan(0);
+    }
+    const idField = adult1().getByLabelText('National ID / passport no.');
+    expect(document.getElementById(idField.getAttribute('aria-describedby')!)!.textContent).toMatch(/5 to 32/);
+    expect(adult1().getByLabelText('Date of birth').getAttribute('aria-invalid')).toBe('true');
+  });
+});
+
 describe('zakat badge rules', () => {
   const p = (over = {}) => newPerson('a', { muslim: 'yes', sayyid: 'no', hasWealth: 'no', ...over });
   const ready = { status: 'ready' as const, settings: { goldNisabGrams: '87.48', silverNisabGrams: '612.36', thresholdMetal: 'gold' as const, banuHashimMayReceive: false, childRule: 'follow_guardian' as const }, prices: { goldUsdPerGram: '100', silverUsdPerGram: '0', usdPerUnit: '1' } };
@@ -250,6 +346,24 @@ describe('zakat badge rules', () => {
     expect(state(adultBadge(p({ hasWealth: '' }), ready, 'USD'))).toBe('needs_review');
     expect(state(adultBadge(p({ hasWealth: 'yes' }), ready, 'USD'))).toBe('needs_review'); // income and cash blank
     expect(state(adultBadge(p(), ready, 'USD'))).toBe('eligible');
+  });
+});
+
+describe('ownUnit defaults', () => {
+  it('follow the family type and relation until the user toggles the box', () => {
+    let f = applyFamilyType(initialForm(), 'single_mother');
+    f = { ...f, adults: [...f.adults, newPerson('a')] };
+    const k = f.adults[1]!.key;
+    f = setRelation(f, k, 'father');
+    expect(f.adults[1]!.ownUnit).toBe(false); // a single mother's father stays in her household
+    f = applyFamilyType(f, 'two_parents');
+    expect(f.adults.find((a) => a.key === k)!.ownUnit).toBe(true);
+    f = applyFamilyType(f, 'single_father');
+    expect(f.adults.find((a) => a.key === k)!.ownUnit).toBe(false);
+    // an explicit choice sticks
+    f = { ...f, adults: f.adults.map((a) => (a.key === k ? { ...a, ownUnit: true, ownUnitSet: true } : a)) };
+    f = applyFamilyType(setRelation(f, k, 'mother'), 'single_mother');
+    expect(f.adults.find((a) => a.key === k)!.ownUnit).toBe(true);
   });
 });
 

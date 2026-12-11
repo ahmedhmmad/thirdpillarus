@@ -63,6 +63,14 @@ export const WakalahTermsSchema = WakalahBaseSchema.superRefine(refineWakalahTer
 });
 export type WakalahTerms = z.output<typeof WakalahTermsSchema>;
 
+/**
+ * An ID number as the server canonicalizes it before sealing: Arabic-Indic digits to Latin, separators dropped, letters uppercased.
+ * Valid when 5 to 32 characters of [0-9A-Z] remain (passports included).
+ */
+export const canonicalId = (plain: string): string => normalizeDigits(plain).replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+export const ID_NUMBER_RE = /^[0-9A-Z]{5,32}$/;
+export const isValidIdNumber = (plain: string): boolean => ID_NUMBER_RE.test(canonicalId(plain));
+
 const nameText = z.string().trim().min(1).max(200);
 
 /** Money amount as ASCII decimal text, >= 0; Arabic-Indic digits accepted. */
@@ -105,7 +113,7 @@ export function makePersonInputSchema(countryPhoneCode?: string) {
       dob: isoDate,
       gender: z.enum(['male', 'female']),
       idNumber: z
-        .preprocess((v) => (typeof v === 'string' ? normalizeDigits(v).replace(/[\s-]/g, '') || undefined : v), z.string().regex(/^\d{5,20}$/, 'digits only').optional())
+        .preprocess((v) => (typeof v === 'string' ? canonicalId(v) || undefined : v), z.string().regex(ID_NUMBER_RE, 'invalid id number').optional())
         .optional(),
       // '' means absent (an empty form field).
       phone: z

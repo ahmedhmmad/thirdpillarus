@@ -14,7 +14,7 @@ import { MissingDocuments } from './MissingDocuments';
 import { Medical } from './Medical';
 import {
   ADULT_RELATIONS, allPeople, applyFamilyType, consentComplete, initialForm, newPerson, planUnits, relationGender, setRelation, toPayload,
-  type IntakeForm, type PersonForm,
+  type FormPatch, type IntakeForm, type PersonForm,
 } from './model';
 import { Err, PersonFields } from './PersonFields';
 import { useIntakeDraft } from './useIntakeDraft';
@@ -50,9 +50,9 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState<string[] | null>(null);
 
-  const update = (patch: Partial<IntakeForm>) => {
+  const update = (patch: FormPatch) => {
     setTouched(true);
-    setForm((f) => ({ ...f, ...patch }));
+    setForm((f) => ({ ...f, ...(typeof patch === 'function' ? patch(f) : patch) }));
   };
   const people = useMemo(() => allPeople(form), [form]);
   const payload = useMemo(() => toPayload(form, { currency, includeMedical, withIds: true }), [form, currency, includeMedical]);
@@ -193,12 +193,12 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
               badge={adultBadges[i]!}
               others={labelled}
               relations={relations}
-              onChange={(patch) => update({ adults: form.adults.map((x) => (x.key === a.key ? { ...x, ...patch } : x)) })}
+              onChange={(patch) => update((f) => ({ adults: f.adults.map((x) => (x.key === a.key ? { ...x, ...(typeof patch === 'function' ? patch(x) : patch) } : x)) }))}
               onRelation={(rel) => { setTouched(true); setForm((f) => setRelation(f, a.key, rel)); }}
-              {...(i > 0 ? { onRemove: () => update({ adults: form.adults.filter((x) => x.key !== a.key), unticked: form.unticked.filter((k) => k !== a.key) }) } : {})}
+              {...(i > 0 ? { onRemove: () => update((f) => ({ adults: f.adults.filter((x) => x.key !== a.key), unticked: f.unticked.filter((k) => k !== a.key) })) } : {})}
             />
           ))}
-          {type !== 'elderly' && <button type="button" onClick={() => update({ adults: [...form.adults, newPerson('a')] })}>{t('intake.adult.add')}</button>}
+          {type !== 'elderly' && <button type="button" onClick={() => update((f) => ({ adults: [...f.adults, newPerson('a')] }))}>{t('intake.adult.add')}</button>}
           <Err k={errors['units']} />
         </Section>
       )}
@@ -217,13 +217,13 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 
       {type !== '' && includeMedical && (
         <Section n={sec()} title={t('intake.s.medical')}>
-          <Medical form={form} people={labelled} onChange={(medical) => update({ medical })} />
+          <Medical form={form} people={labelled} onChange={(fn) => update((f) => ({ medical: fn(f.medical) }))} />
         </Section>
       )}
 
       {type !== '' && (
         <Section n={sec()} title={t('intake.s.documents')}>
-          <MissingDocuments form={form} people={labelled} onChange={(missing) => update({ missing })} />
+          <MissingDocuments form={form} people={labelled} onChange={(fn) => update((f) => ({ missing: fn(f.missing) }))} />
         </Section>
       )}
 

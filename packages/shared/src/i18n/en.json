@@ -445,7 +445,6 @@
       "name": "Enter a name in Arabic or English",
       "date": "Enter a valid date",
       "phone": "Enter a valid phone number",
-      "id": "Enter digits only (5 to 20)",
       "idRange": "The ID number must have 5 to 32 digits or letters",
       "amount": "Enter a number, 0 or more",
       "invalid": "This answer is not valid",

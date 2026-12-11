@@ -13,13 +13,13 @@ interface DocType { id: string; nameAr: string | null; nameEn: string; area: 'ge
  * Required documents the family cannot supply now. The document types are fetched only when staff start marking one
  * (one call, general area only; medical types never appear here). A user who may not read the list sees a short note instead.
  */
-export function MissingDocuments({ form, people, onChange }: { form: IntakeForm; people: Array<{ key: string; label: string }>; onChange: (missing: IntakeForm['missing']) => void }) {
+export function MissingDocuments({ form, people, onChange }: { form: IntakeForm; people: Array<{ key: string; label: string }>; onChange: (update: (prev: IntakeForm['missing']) => IntakeForm['missing']) => void }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(form.missing.length > 0);
   const types = useQuery({ queryKey: ['document-types'], queryFn: () => api<Page<DocType>>('/api/document-types'), enabled: open, retry: false, staleTime: 30 * 60_000 });
   const general = (types.data?.items ?? []).filter((d) => d.area === 'general' && d.active);
   const nameOf = (d: DocType) => (i18n.language === 'ar' && d.nameAr) || d.nameEn;
-  const patch = (i: number, p: Partial<IntakeForm['missing'][number]>) => onChange(form.missing.map((m, j) => (j === i ? { ...m, ...p } : m)));
+  const patch = (i: number, p: Partial<IntakeForm['missing'][number]>) => onChange((prev) => prev.map((m, j) => (j === i ? { ...m, ...p } : m)));
   return (
     <>
       <p>{t('intake.docs.help')}</p>
@@ -49,7 +49,7 @@ export function MissingDocuments({ form, people, onChange }: { form: IntakeForm;
               </select>
             )}
           </Field>
-          <button type="button" className="danger" onClick={() => onChange(form.missing.filter((_, j) => j !== i))}>{t('intake.remove')}</button>
+          <button type="button" className="danger" onClick={() => onChange((prev) => prev.filter((_, j) => j !== i))}>{t('intake.remove')}</button>
         </div>
       ))}
       <button
@@ -57,7 +57,7 @@ export function MissingDocuments({ form, people, onChange }: { form: IntakeForm;
         disabled={types.isError || people.length === 0}
         onClick={() => {
           setOpen(true);
-          onChange([...form.missing, { personKey: people[0]!.key, documentTypeId: '', reason: '' }]);
+          onChange((prev) => [...prev, { personKey: people[0]!.key, documentTypeId: '', reason: '' }]);
         }}
       >
         {t('intake.docs.add')}

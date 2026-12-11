@@ -1,9 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { CONSENT_METHODS, WAKALAH_SCOPES, type PlannedUnit } from '@bms/shared';
-import { Field } from '../../ui/Field';
 import { TextInput } from '../../ui/inputs';
-import { emptyWakalah, PRIVACY_VERSION, WAKALAH_VERSION, type IntakeForm, type WakalahForm } from './model';
-import { Err } from './PersonFields';
+import { emptyWakalah, PRIVACY_VERSION, WAKALAH_VERSION, type FormPatch, type IntakeForm, type WakalahForm } from './model';
+import { Err, EField } from './PersonFields';
 
 interface Props {
   form: IntakeForm;
@@ -14,55 +13,60 @@ interface Props {
   indexOf: (key: string) => number;
   isMinor: (key: string) => boolean;
   errors: Record<string, string>;
-  onChange: (patch: Partial<IntakeForm>) => void;
+  onChange: (patch: FormPatch) => void;
 }
 
-function WakalahTerms({ k, w, base, errors, onChange }: { k: string; w: WakalahForm; base: string; errors: Record<string, string>; onChange: (w: WakalahForm) => void }) {
+const bad = (err: string | undefined, id: string) => (err ? { 'aria-invalid': true as const, 'aria-describedby': id } : {});
+
+function WakalahTerms({ k, w, base, errors, onChange }: { k: string; w: WakalahForm; base: string; errors: Record<string, string>; onChange: (patch: (w: WakalahForm) => Partial<WakalahForm>) => void }) {
   const { t } = useTranslation();
-  const set = (patch: Partial<WakalahForm>) => onChange({ ...w, ...patch });
+  const set = (patch: Partial<WakalahForm>) => onChange(() => patch);
+  const scopesId = `${k}-wk-scopes-err`;
   return (
     <div className="preview">
       <label><input type="checkbox" checked={w.on} onChange={(e) => set({ on: e.target.checked })} /> {t('intake.wakalah.record')}</label>
       {w.on && (
         <>
-          <fieldset>
+          <fieldset {...bad(errors[`${base}.scopes`], scopesId)}>
             <legend>{t('intake.wakalah.scopes')}</legend>
             {WAKALAH_SCOPES.map((s) => (
               <label key={s}>
-                <input type="checkbox" checked={w.scopes.includes(s)} onChange={(e) => set({ scopes: e.target.checked ? [...w.scopes, s] : w.scopes.filter((x) => x !== s) })} /> {t(`intake.wakalah.scope.${s}`)}{' '}
+                <input
+                  type="checkbox"
+                  checked={w.scopes.includes(s)}
+                  onChange={(e) => onChange((prev) => ({ scopes: e.target.checked ? [...prev.scopes.filter((x) => x !== s), s] : prev.scopes.filter((x) => x !== s) }))}
+                />{' '}
+                {t(`intake.wakalah.scope.${s}`)}{' '}
               </label>
             ))}
-            <Err k={errors[`${base}.scopes`]} />
+            <Err id={scopesId} k={errors[`${base}.scopes`]} />
           </fieldset>
           {w.scopes.includes('other') && (
-            <Field id={`${k}-wk-other`} label={t('intake.wakalah.otherProject')}>
-              {(id) => (<><TextInput id={id} value={w.otherProject} onValueChange={(v) => set({ otherProject: v })} /><Err k={errors[`${base}.otherProject`]} /></>)}
-            </Field>
+            <EField id={`${k}-wk-other`} label={t('intake.wakalah.otherProject')} err={errors[`${base}.otherProject`]}>
+              {(id, a) => <TextInput id={id} {...a} value={w.otherProject} onValueChange={(v) => set({ otherProject: v })} />}
+            </EField>
           )}
-          <Field id={`${k}-wk-method`} label={t('intake.wakalah.method')}>
-            {(id) => (
-              <>
-                <select id={id} value={w.consentMethod} onChange={(e) => set({ consentMethod: e.target.value as WakalahForm['consentMethod'] })}>
-                  <option value="">{t('intake.choose')}</option>
-                  {CONSENT_METHODS.map((m) => <option key={m} value={m}>{t(`intake.wakalah.methods.${m}`)}</option>)}
-                </select>
-                <Err k={errors[`${base}.consentMethod`]} />
-              </>
+          <EField id={`${k}-wk-method`} label={t('intake.wakalah.method')} err={errors[`${base}.consentMethod`]}>
+            {(id, a) => (
+              <select id={id} {...a} value={w.consentMethod} onChange={(e) => set({ consentMethod: e.target.value as WakalahForm['consentMethod'] })}>
+                <option value="">{t('intake.choose')}</option>
+                {CONSENT_METHODS.map((m) => <option key={m} value={m}>{t(`intake.wakalah.methods.${m}`)}</option>)}
+              </select>
             )}
-          </Field>
+          </EField>
           {w.consentMethod === 'verbal_witness' && (
             <div className="grid">
-              <Field id={`${k}-wk-w1`} label={t('intake.wakalah.witness1')}>
-                {(id) => (<><TextInput id={id} value={w.witnessName} onValueChange={(v) => set({ witnessName: v })} /><Err k={errors[`${base}.witnessName`]} /></>)}
-              </Field>
-              <Field id={`${k}-wk-w2`} label={t('intake.wakalah.witness2')}>
-                {(id) => (<><TextInput id={id} value={w.witnessName2} onValueChange={(v) => set({ witnessName2: v })} /><Err k={errors[`${base}.witnessName2`]} /></>)}
-              </Field>
+              <EField id={`${k}-wk-w1`} label={t('intake.wakalah.witness1')} err={errors[`${base}.witnessName`]}>
+                {(id, a) => <TextInput id={id} {...a} value={w.witnessName} onValueChange={(v) => set({ witnessName: v })} />}
+              </EField>
+              <EField id={`${k}-wk-w2`} label={t('intake.wakalah.witness2')} err={errors[`${base}.witnessName2`]}>
+                {(id, a) => <TextInput id={id} {...a} value={w.witnessName2} onValueChange={(v) => set({ witnessName2: v })} />}
+              </EField>
             </div>
           )}
-          <Field id={`${k}-wk-until`} label={t('intake.wakalah.validUntil')}>
-            {(id) => (<><input id={id} type="date" dir="ltr" value={w.validUntil} onChange={(e) => set({ validUntil: e.target.value })} /><Err k={errors[`${base}.validUntil`]} /></>)}
-          </Field>
+          <EField id={`${k}-wk-until`} label={t('intake.wakalah.validUntil')} err={errors[`${base}.validUntil`]}>
+            {(id, a) => <input id={id} {...a} type="date" dir="ltr" value={w.validUntil} onChange={(e) => set({ validUntil: e.target.value })} />}
+          </EField>
         </>
       )}
     </div>
@@ -72,17 +76,21 @@ function WakalahTerms({ k, w, base, errors, onChange }: { k: string; w: WakalahF
 /** Section "Consent and wakalah": the wording, the privacy notice, one consent per person (by family unit) and each person's wakalah terms. */
 export function Consent({ form, units, labelOf, indexOf, isMinor, errors, onChange }: Props) {
   const { t } = useTranslation();
-  const toggle = (key: string, agreed: boolean) => onChange({ unticked: agreed ? form.unticked.filter((k) => k !== key) : [...form.unticked, key] });
+  const toggle = (key: string, agreed: boolean) => onChange((f) => ({ unticked: agreed ? f.unticked.filter((k) => k !== key) : [...f.unticked.filter((k) => k !== key), key] }));
   return (
     <>
       <div className="card">
         <p>{t('intake.consent.wakalahText')}</p>
-        <label><input type="checkbox" checked={form.wakalahAck} onChange={(e) => onChange({ wakalahAck: e.target.checked })} /> {t('intake.consent.wakalahAck', { version: WAKALAH_VERSION })}</label>
-        <Err k={errors['consent.wakalahAcknowledged']} />
+        <label>
+          <input type="checkbox" checked={form.wakalahAck} {...bad(errors['consent.wakalahAcknowledged'], 'wakalah-ack-err')} onChange={(e) => onChange({ wakalahAck: e.target.checked })} /> {t('intake.consent.wakalahAck', { version: WAKALAH_VERSION })}
+        </label>
+        <Err id="wakalah-ack-err" k={errors['consent.wakalahAcknowledged']} />
         <p className="label">{t('intake.consent.privacyTitle')}</p>
         <p>{t('intake.consent.privacyText')} ({t('intake.consent.noticeVersion', { version: PRIVACY_VERSION })})</p>
-        <label><input type="checkbox" checked={form.privacyAck} onChange={(e) => onChange({ privacyAck: e.target.checked })} /> {t('intake.consent.privacyAck')}</label>
-        <Err k={errors['consent.privacyAcknowledged']} />
+        <label>
+          <input type="checkbox" checked={form.privacyAck} {...bad(errors['consent.privacyAcknowledged'], 'privacy-ack-err')} onChange={(e) => onChange({ privacyAck: e.target.checked })} /> {t('intake.consent.privacyAck')}
+        </label>
+        <Err id="privacy-ack-err" k={errors['consent.privacyAcknowledged']} />
       </div>
       <h3>{t('intake.consent.perPerson')}</h3>
       <p>{t('intake.consent.perPersonHelp')}</p>
@@ -98,7 +106,15 @@ export function Consent({ form, units, labelOf, indexOf, isMinor, errors, onChan
                   <input type="checkbox" data-consent={k} checked={agreed} onChange={(e) => toggle(k, e.target.checked)} />{' '}
                   {labelOf(k)} {isMinor(k) ? `· ${t('intake.consent.guardian')}` : `· ${t('intake.consent.agrees')}`}
                 </label>
-                {agreed && <WakalahTerms k={k} w={form.wakalah[k] ?? emptyWakalah()} base={base} errors={errors} onChange={(w) => onChange({ wakalah: { ...form.wakalah, [k]: w } })} />}
+                {agreed && (
+                  <WakalahTerms
+                    k={k}
+                    w={form.wakalah[k] ?? emptyWakalah()}
+                    base={base}
+                    errors={errors}
+                    onChange={(patch) => onChange((f) => ({ wakalah: { ...f.wakalah, [k]: { ...(f.wakalah[k] ?? emptyWakalah()), ...patch(f.wakalah[k] ?? emptyWakalah()) } } }))}
+                  />
+                )}
               </div>
             );
           })}

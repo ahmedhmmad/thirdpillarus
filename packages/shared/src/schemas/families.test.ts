@@ -13,6 +13,12 @@ describe('PersonInputSchema', () => {
   it('normalizes Arabic-Indic digits in idNumber', () => {
     expect(PersonInputSchema.parse({ ...base, idNumber: '٢٩٨٠١٠١' }).idNumber).toBe('2980101');
   });
+  it('accepts the server rule for ID numbers: 5 to 32 letters or digits after canonicalization', () => {
+    expect(PersonInputSchema.parse({ ...base, idNumber: 'ab-123 456' }).idNumber).toBe('AB123456');
+    expect(PersonInputSchema.safeParse({ ...base, idNumber: '1234' }).success).toBe(false);
+    expect(PersonInputSchema.safeParse({ ...base, idNumber: '1'.repeat(32) }).success).toBe(true);
+    expect(PersonInputSchema.safeParse({ ...base, idNumber: '1'.repeat(33) }).success).toBe(false);
+  });
   it('normalizes a national phone with the country code to E.164', () => {
     const s = makePersonInputSchema('+970');
     expect(s.parse({ ...base, phone: '٠٥٩٩ ١٢٣ ٤٥٦' }).phone).toBe('+970599123456');

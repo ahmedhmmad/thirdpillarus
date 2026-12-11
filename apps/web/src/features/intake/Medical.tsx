@@ -6,7 +6,7 @@ import type { IntakeForm } from './model';
 const URGENCY = ['routine', 'urgent', 'critical'] as const;
 
 /** Section 5. Only mounted for a user who holds `medical`. */
-export function Medical({ form, people, onChange }: { form: IntakeForm; people: Array<{ key: string; label: string }>; onChange: (medical: IntakeForm['medical']) => void }) {
+export function Medical({ form, people, onChange }: { form: IntakeForm; people: Array<{ key: string; label: string }>; onChange: (update: (prev: IntakeForm['medical']) => IntakeForm['medical']) => void }) {
   const { t } = useTranslation();
   return (
     <>
@@ -20,10 +20,13 @@ export function Medical({ form, people, onChange }: { form: IntakeForm; people: 
                 type="checkbox"
                 checked={Boolean(m)}
                 onChange={(e) => {
-                  const next = { ...form.medical };
-                  if (e.target.checked) next[p.key] = { condition: '', urgency: 'routine' };
-                  else delete next[p.key];
-                  onChange(next);
+                  const on = e.target.checked;
+                  onChange((prev) => {
+                    const next = { ...prev };
+                    if (on) next[p.key] = { condition: '', urgency: 'routine' };
+                    else delete next[p.key];
+                    return next;
+                  });
                 }}
               />{' '}
               {t('intake.medical.needs', { name: p.label })}
@@ -31,11 +34,11 @@ export function Medical({ form, people, onChange }: { form: IntakeForm; people: 
             {m && (
               <div className="grid">
                 <Field id={`med-${p.key}-c`} label={t('intake.medical.condition')}>
-                  {(id) => <TextInput id={id} value={m.condition} onValueChange={(v) => onChange({ ...form.medical, [p.key]: { ...m, condition: v } })} />}
+                  {(id) => <TextInput id={id} value={m.condition} onValueChange={(v) => onChange((prev) => ({ ...prev, [p.key]: { ...(prev[p.key] ?? m), condition: v } }))} />}
                 </Field>
                 <Field id={`med-${p.key}-u`} label={t('intake.medical.urgency')}>
                   {(id) => (
-                    <select id={id} value={m.urgency} onChange={(e) => onChange({ ...form.medical, [p.key]: { ...m, urgency: e.target.value } })}>
+                    <select id={id} value={m.urgency} onChange={(e) => onChange((prev) => ({ ...prev, [p.key]: { ...(prev[p.key] ?? m), urgency: e.target.value } }))}>
                       {URGENCY.map((u) => <option key={u} value={u}>{t(`intake.medical.urgencies.${u}`)}</option>)}
                     </select>
                   )}

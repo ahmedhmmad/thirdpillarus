@@ -14,7 +14,7 @@ const EXACT: Record<string, string> = {
   'expected YYYY-MM-DD': 'intake.err.date',
   'not a calendar date': 'intake.err.date',
   'invalid phone number': 'intake.err.phone',
-  'digits only': 'intake.err.id',
+  'invalid id number': 'intake.err.idRange',
   required: 'intake.err.required',
   'required for caretaker families': 'intake.err.required',
   'the wakalah must be acknowledged': 'intake.err.wakalahAck',
@@ -55,7 +55,7 @@ export function validateForm(f: IntakeForm, ctx: { phoneCode: string | undefined
   if (!r.success) for (const i of r.error.issues) out.push({ path: i.path, key: issueKey(i.path, i.message) });
   const members = [...f.adults, ...f.children];
   members.forEach((p, idx) => {
-    if (idState(p.idNumber) === 'invalid') out.push({ path: ['units', 0, 'members', idx, 'idNumber'], key: 'intake.err.id' });
+    if (idState(p.idNumber) === 'invalid') out.push({ path: ['units', 0, 'members', idx, 'idNumber'], key: 'intake.err.idRange' });
   });
   const seen = new Set<string>();
   return out.filter((p) => {

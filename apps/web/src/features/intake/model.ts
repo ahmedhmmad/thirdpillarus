@@ -1,4 +1,5 @@
 import {
+  isValidIdNumber,
   normalizeDigits,
   splitFamilyUnits,
   type ConsentMethod,
@@ -57,6 +58,8 @@ export interface PersonForm {
   kind: 'own' | 'other';
   schooling: '' | 'in_school' | 'not_in_school' | 'too_young' | 'university';
   ownUnit: boolean;
+  /** The user toggled ownUnit themselves: the default is no longer recomputed. */
+  ownUnitSet: boolean;
   hasChildrenWithThem: boolean;
   attachedTo: string;
 }
@@ -97,7 +100,7 @@ export const newKey = (prefix: string): string => `${prefix}${(counter += 1)}-${
 export function newPerson(prefix: string, over: Partial<PersonForm> = {}): PersonForm {
   return {
     key: newKey(prefix), nameAr: '', nameEn: '', dob: '', gender: '', idNumber: '', phone: '', maritalStatus: '', muslim: '', sayyid: '',
-    hasWealth: '', wealth: emptyWealth(), relation: '', kind: 'own', schooling: '', ownUnit: false, hasChildrenWithThem: false, attachedTo: '', ...over,
+    hasWealth: '', wealth: emptyWealth(), relation: '', kind: 'own', schooling: '', ownUnit: false, ownUnitSet: false, hasChildrenWithThem: false, attachedTo: '', ...over,
   };
 }
 
@@ -130,7 +133,7 @@ export function setRelation(form: IntakeForm, key: string, relation: string): In
     adults: form.adults.map((a) =>
       a.key !== key
         ? a
-        : { ...a, relation, ...(gender ? { gender } : {}), ownUnit: defaultOwnUnit(form.familyType, relation), ...(relation === 'wife' && form.familyType === 'two_parents' ? { maritalStatus: 'married' as const } : {}) },
+        : { ...a, relation, ...(gender ? { gender } : {}), ...(a.ownUnitSet ? {} : { ownUnit: defaultOwnUnit(form.familyType, relation) }), ...(relation === 'wife' && form.familyType === 'two_parents' ? { maritalStatus: 'married' as const } : {}) },
     ),
   };
 }
@@ -150,6 +153,8 @@ export function applyFamilyType(form: IntakeForm, familyType: FamilyType): Intak
   }
   if (familyType === 'elderly') adults = [];
   const children = familyType === 'no_children' || familyType === 'elderly' ? [] : form.children;
+  // ownUnit defaults follow the family type, except for people whose box the user ticked or unticked.
+  adults = adults.map((a) => (a.ownUnitSet ? a : { ...a, ownUnit: defaultOwnUnit(familyType, a.relation) }));
   return { ...form, familyType, adults: [applicant, ...adults], children };
 }
 
@@ -157,12 +162,11 @@ export const allPeople = (f: IntakeForm): PersonForm[] => [...f.adults, ...f.chi
 
 // ---- ID numbers -------------------------------------------------------------------------------------------------
 
-/** Mirrors the server's canonicalIdNumber: digits and letters only, 5 to 32 characters. */
+/** The shared rule (same as the server's canonicalIdNumber): 5 to 32 digits or letters. */
 export function idState(raw: string): 'empty' | 'valid' | 'invalid' {
   const typed = raw.trim();
   if (typed === '') return 'empty';
-  const canon = normalizeDigits(typed).replace(/[^0-9A-Za-z]/g, '');
-  return canon.length >= 5 && canon.length <= 32 ? 'valid' : 'invalid';
+  return isValidIdNumber(typed) ? 'valid' : 'invalid';
 }
 
 // ---- payload ----------------------------------------------------------------------------------------------------
@@ -284,3 +288,6 @@ export function planUnits(f: IntakeForm, currency: string): PlannedUnit[] {
 
 /** Whether every person's consent is ticked, and both acknowledgements. */
 export const consentComplete = (f: IntakeForm): boolean => f.unticked.length === 0 && f.privacyAck && f.wakalahAck;
+
+/** An edit of the whole form: a patch, or a function of the latest form (so quick successive edits never use a stale copy). */
+export type FormPatch = Partial<IntakeForm> | ((f: IntakeForm) => Partial<IntakeForm>);
