@@ -5,6 +5,7 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 export interface NotificationView {
   id: string;
   kind: 'zakat_changes';
+  countryId: string;
   /** Ids only: never names or outcome values. */
   payload: { householdId?: string; runId?: string };
   readAt: string | null;
@@ -19,12 +20,12 @@ export class NotificationsService {
   /** Newest 50 and the unread count, capped at 100 (the bell shows "99+"). */
   async list(ctx: RequestCtx): Promise<{ items: NotificationView[]; unread: number }> {
     return withTx(ctx, async (tx) => {
-      const rows = await sql<{ id: string; kind: 'zakat_changes'; payload: NotificationView['payload']; read_at: Date | null; created_at: Date }>`
-        select id, kind, payload, read_at, created_at from staff_notifications
+      const rows = await sql<{ id: string; country_id: string; kind: 'zakat_changes'; payload: NotificationView['payload']; read_at: Date | null; created_at: Date }>`
+        select id, country_id, kind, payload, read_at, created_at from staff_notifications
         order by created_at desc, id desc limit 50`.execute(tx);
       const n = await sql<{ n: string }>`select count(*)::text as n from (select 1 from staff_notifications where read_at is null limit ${UNREAD_CAP}) u`.execute(tx);
       return {
-        items: rows.rows.map((r) => ({ id: r.id, kind: r.kind, payload: r.payload, readAt: r.read_at ? r.read_at.toISOString() : null, createdAt: r.created_at.toISOString() })),
+        items: rows.rows.map((r) => ({ id: r.id, countryId: r.country_id, kind: r.kind, payload: r.payload, readAt: r.read_at ? r.read_at.toISOString() : null, createdAt: r.created_at.toISOString() })),
         unread: Number(n.rows[0]!.n),
       };
     });

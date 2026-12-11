@@ -619,7 +619,8 @@
       "alreadyRevoked": "This wakalah was already revoked.",
       "noId": "No ID number on file.",
       "notFound": "This record was not found."
-    }
+    },
+    "program": "Program"
   },
   "notifications": {
     "title": "Notifications",

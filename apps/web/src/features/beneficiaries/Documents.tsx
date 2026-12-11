@@ -27,7 +27,7 @@ export function fileProblem(file: { type: string; size: number }): string | null
  */
 export async function uploadDocument(countryId: string, personId: string, documentTypeId: string, file: File): Promise<void> {
   const headers = { 'x-country-id': countryId };
-  const r = await api<{ documentId: string; uploadUrl: string }>(`/api/persons/${personId}/documents`, { headers, json: { documentTypeId, contentType: file.type, size: file.size } });
+  const r = await api<{ documentId: string; uploadUrl: string }>(`/api/persons/${encodeURIComponent(personId)}/documents`, { headers, json: { documentTypeId, contentType: file.type, size: file.size } });
   let put: Response;
   try {
     put = await fetch(r.uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file, credentials: 'omit' });
@@ -35,7 +35,7 @@ export async function uploadDocument(countryId: string, personId: string, docume
     throw new ApiError(0, { error: 'upload_failed' });
   }
   if (!put.ok) throw new ApiError(put.status, { error: 'upload_failed' });
-  await api(`/api/documents/${r.documentId}/confirm`, { headers, json: {} });
+  await api(`/api/documents/${encodeURIComponent(r.documentId)}/confirm`, { headers, json: {} });
 }
 
 export function Documents({ household, countryId, canEdit, onChanged }: { household: Household; countryId: string; canEdit: boolean; onChanged: () => void }) {
@@ -70,12 +70,12 @@ export function Documents({ household, countryId, canEdit, onChanged }: { househ
   };
   const markMissing = () => {
     if (!typeId || !reason) { setProblem('beneficiaries.err.required'); return; }
-    void run(async () => { await api(`/api/persons/${personId}/documents/missing`, { headers: { 'x-country-id': countryId }, json: { documentTypeId: typeId, reason } }); });
+    void run(async () => { await api(`/api/persons/${encodeURIComponent(personId)}/documents/missing`, { headers: { 'x-country-id': countryId }, json: { documentTypeId: typeId, reason } }); });
   };
   const view = async (id: string) => {
     setProblem(null);
     try {
-      const r = await api<{ url: string }>(`/api/documents/${id}/url`, { headers: { 'x-country-id': countryId }, cache: 'no-store' });
+      const r = await api<{ url: string }>(`/api/documents/${encodeURIComponent(id)}/url`, { headers: { 'x-country-id': countryId }, cache: 'no-store' });
       window.open(r.url, '_blank', 'noopener,noreferrer');
     } catch (e) { setProblem(errorKey(e)); }
   };

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AddNoteSchema, ChangeHeadSchema } from '@bms/shared';
+import { AddNoteSchema, ChangeHeadSchema, uuidSchema } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { useCountries } from '../../api/hooks';
 import { Notice } from '../../ui/Field';
@@ -25,7 +25,7 @@ async function loadHousehold(id: string, countryIds: string[]): Promise<{ countr
   let last: unknown = new ApiError(404, {});
   for (const countryId of countryIds) {
     try {
-      return { countryId, household: await api<HouseholdData>(`/api/households/${id}`, { headers: { 'x-country-id': countryId } }) };
+      return { countryId, household: await api<HouseholdData>(`/api/households/${encodeURIComponent(id)}`, { headers: { 'x-country-id': countryId } }) };
     } catch (e) {
       last = e;
       if (!(e instanceof ApiError) || e.status !== 404) throw e;
@@ -47,7 +47,7 @@ function Notes({ household, countryId, canEdit, onChanged }: { household: Househ
     if (!r.ok) { setErr(r.errors.body ?? 'beneficiaries.err.invalid'); return; }
     setErr(undefined);
     try {
-      await api(`/api/households/${household.id}/notes`, { headers: { 'x-country-id': countryId }, json: r.data });
+      await api(`/api/households/${encodeURIComponent(household.id)}/notes`, { headers: { 'x-country-id': countryId }, json: r.data });
       setBody('');
       onChanged();
     } catch (e) { setFailure(errorKey(e)); }
@@ -97,7 +97,7 @@ function ChangeHead({ household, countryId, onChanged }: { household: HouseholdD
     if (!r.ok) { setErrors(r.errors); return; }
     setErrors({});
     try {
-      await api(`/api/households/${household.id}/head`, { headers: { 'x-country-id': countryId }, json: r.data });
+      await api(`/api/households/${encodeURIComponent(household.id)}/head`, { headers: { 'x-country-id': countryId }, json: r.data });
       setPersonId(''); setReason('');
       onChanged();
     } catch (e) { setFailure(errorKey(e)); }
@@ -131,10 +131,11 @@ export function Household() {
   const countries = useCountries().data?.items;
   const qc = useQueryClient();
   const param = sp.get('country');
+  const validId = uuidSchema.safeParse(id).success;
   const candidates = param ? [param] : countriesWith(me, 'records').map((c) => c.countryId);
   const q = useQuery({
     queryKey: ['household', id, param],
-    enabled: Boolean(me),
+    enabled: Boolean(me) && validId,
     queryFn: () => loadHousehold(id, candidates),
     retry: false,
   });
@@ -142,6 +143,15 @@ export function Household() {
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
+  if (!validId) {
+    return (
+      <section>
+        <h1>{t('beneficiaries.household')}</h1>
+        <Notice kind="error">{t('beneficiaries.err.notFound')}</Notice>
+        <Link to="/beneficiaries">{t('nav.beneficiaries')}</Link>
+      </section>
+    );
+  }
   if (q.isError) {
     return (
       <section>

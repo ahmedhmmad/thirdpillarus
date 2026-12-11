@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { HOUSEHOLD_STATUSES } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, useCountries, type Page } from '../../api/hooks';
@@ -14,8 +14,9 @@ import { nameOf, type HouseholdRow } from './types';
 import { ZakatStatus } from './zakat';
 
 const ZAKAT_FILTERS = ['eligible', 'not_eligible_nisab', 'not_eligible_banu_hashim', 'not_eligible_non_muslim', 'needs_review'] as const;
+interface ProgramRow { id: string; nameAr: string; nameEn: string }
 const SOURCES = ['staff', 'import'] as const;
-const FILTERS = ['q', 'status', 'zakat', 'source'] as const;
+const FILTERS = ['q', 'status', 'zakat', 'source', 'programId'] as const;
 export const SEARCH_DEBOUNCE_MS = 300;
 
 export function Beneficiaries() {
@@ -45,6 +46,11 @@ export function Beneficiaries() {
   }, [text]);
 
   const countryId = country?.countryId;
+  // Program names need the global `programs` permission; without it the list shows only a count.
+  const canPrograms = hasPermission(me, 'programs');
+  const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<ProgramRow>>('/api/programs?limit=200'), enabled: canPrograms, staleTime: 30 * 60_000, retry: false });
+  const programList = programs.data?.items ?? [];
+  const programNames = (r: HouseholdRow) => r.programs.map((p) => programList.find((x) => x.id === p.id)).filter((x): x is ProgramRow => Boolean(x)).map((x) => nameFor(x, lang)).join(', ');
   const list = useInfiniteQuery({
     queryKey: ['households', countryId, filter],
     enabled: Boolean(countryId),
@@ -102,6 +108,15 @@ export function Beneficiaries() {
             {ZAKAT_FILTERS.map((z) => <option key={z} value={z}>{t(`intake.zakat.outcome.${z}`)}</option>)}
           </select>
         </div>
+        {canPrograms && programList.length > 0 && (
+          <div className="field">
+            <label className="label" htmlFor="bn-program">{t('beneficiaries.program')}</label>
+            <select id="bn-program" value={filter.programId} onChange={(e) => setParam('programId', e.target.value)}>
+              <option value="">{t('beneficiaries.any')}</option>
+              {programList.map((p) => <option key={p.id} value={p.id}>{nameFor(p, lang)}</option>)}
+            </select>
+          </div>
+        )}
         <div className="field">
           <label className="label" htmlFor="bn-source">{t('beneficiaries.source')}</label>
           <select id="bn-source" value={filter.source} onChange={(e) => setParam('source', e.target.value)}>
@@ -134,7 +149,7 @@ export function Beneficiaries() {
                 <td dir="auto"><Link to={`/beneficiaries/${r.id}?country=${country.countryId}`}>{nameOf(r.head, lang) || t('beneficiaries.noHead')}</Link></td>
                 <td>{r.familyType ? t(`intake.familyType.${r.familyType}`, { defaultValue: t('beneficiaries.other') }) : ''}</td>
                 <td>{formatNumber(r.dependents, lang)}</td>
-                <td>{formatNumber(r.programs.length, lang)}</td>
+                <td data-testid="programs-cell">{canPrograms && programs.data ? programNames(r) || '-' : formatNumber(r.programs.length, lang)}</td>
                 <td><ZakatStatus status={r.zakat} /></td>
                 <td>{t(`beneficiaries.statuses.${r.status}`, { defaultValue: t('beneficiaries.other') })}</td>
               </tr>

@@ -33,7 +33,7 @@ function RevealId({ personId, countryId, hasId }: { personId: string; countryId:
     setErr(null);
     setBusy(true);
     try {
-      const r = await api<{ idNumber: string }>(`/api/persons/${personId}/id-number`, { method: 'POST', headers: { 'x-country-id': countryId }, cache: 'no-store' });
+      const r = await api<{ idNumber: string }>(`/api/persons/${encodeURIComponent(personId)}/id-number`, { method: 'POST', headers: { 'x-country-id': countryId }, cache: 'no-store' });
       if (!alive.current) return;
       setNum(r.idNumber);
       clearTimeout(timer.current);
@@ -109,7 +109,7 @@ export function PersonEditor({ mode, countryId, phoneCode, member, householdId, 
     setErrors({});
     setBusy(true);
     try {
-      const path = mode === 'add' ? `/api/households/${householdId}/members` : `/api/persons/${m!.id}`;
+      const path = mode === 'add' ? `/api/households/${encodeURIComponent(householdId)}/members` : `/api/persons/${encodeURIComponent(m!.id)}`;
       await api(path, { method: mode === 'add' ? 'POST' : 'PATCH', headers: { 'x-country-id': countryId }, json: confirmDuplicates ? { ...body, confirmDuplicates: true } : body });
       setDups(null);
       onDone();
@@ -195,7 +195,7 @@ const isActive = (w: WakalahRow) => !w.revokedAt && w.validFrom <= today() && (!
 function WakalahPanel({ member, minors, countryId, canEdit, onChanged }: { member: Member; minors: Member[]; countryId: string; canEdit: boolean; onChanged: () => void }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
-  const rows = useQuery({ queryKey: ['wakalah', member.id], queryFn: () => api<WakalahRow[]>(`/api/persons/${member.id}/wakalah`, { headers: { 'x-country-id': countryId } }), retry: false });
+  const rows = useQuery({ queryKey: ['wakalah', member.id], queryFn: () => api<WakalahRow[]>(`/api/persons/${encodeURIComponent(member.id)}/wakalah`, { headers: { 'x-country-id': countryId } }), retry: false });
   const [scopes, setScopes] = useState<string[]>([]);
   const [other, setOther] = useState('');
   const [method, setMethod] = useState('');
@@ -223,7 +223,7 @@ function WakalahPanel({ member, minors, countryId, canEdit, onChanged }: { membe
     if (!r.ok) { setErrors(r.errors); return; }
     setErrors({});
     try {
-      await api(`/api/persons/${member.id}/wakalah`, { method: 'POST', headers: { 'x-country-id': countryId }, json: body });
+      await api(`/api/persons/${encodeURIComponent(member.id)}/wakalah`, { method: 'POST', headers: { 'x-country-id': countryId }, json: body });
       setScopes([]); setOther(''); setMethod(''); setW1(''); setW2(''); setUntil(''); setKids([]);
       await done();
     } catch (e) { setFailure(errorKey(e)); }
@@ -234,7 +234,7 @@ function WakalahPanel({ member, minors, countryId, canEdit, onChanged }: { membe
     if (!r.ok) { setReasonErr(r.errors.reason); return; }
     setReasonErr(undefined);
     try {
-      await api(`/api/wakalah/${id}/revoke`, { method: 'POST', headers: { 'x-country-id': countryId }, json: { reason: reason.trim() } });
+      await api(`/api/wakalah/${encodeURIComponent(id)}/revoke`, { method: 'POST', headers: { 'x-country-id': countryId }, json: { reason: reason.trim() } });
       setRevoking(null); setReason('');
       await done();
     } catch (e) { setFailure(errorKey(e)); }

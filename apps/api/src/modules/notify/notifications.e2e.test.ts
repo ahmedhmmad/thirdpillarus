@@ -35,7 +35,7 @@ describe('staff notifications and the recheck enqueue', () => {
     const mine = await h.get('/api/notifications', aSession).expect(200);
     expect(mine.body.unread).toBe(1);
     expect(mine.body.items).toHaveLength(1);
-    expect(mine.body.items[0]).toMatchObject({ id: aNoteId, kind: 'zakat_changes', readAt: null });
+    expect(mine.body.items[0]).toMatchObject({ id: aNoteId, countryId: gz, kind: 'zakat_changes', readAt: null });
     expect(Object.keys(mine.body.items[0].payload).sort()).toEqual(['householdId', 'runId']);
     expect((await h.get('/api/notifications', bSession).expect(200)).body).toEqual({ items: [], unread: 0 });
 

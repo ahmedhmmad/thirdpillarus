@@ -195,3 +195,85 @@ test('the bell shows the unread count, marks a notification read, and links to i
   // no country in the link: the page found the household with one call for the user's one country
   expect(seen.filter((r) => r.path === `/api/households/${H1}`)).toHaveLength(1);
 });
+
+const PROGRAMS = { items: [{ id: 'c1111111-1111-4111-8111-111111111111', code: 'food', nameAr: 'غذاء', nameEn: 'Food', active: true, countryIds: [EG] }], nextCursor: null };
+const withProgram = { ...row(1, 'First'), programs: [{ id: 'c1111111-1111-4111-8111-111111111111', status: 'active' }] };
+
+test('with the programs permission the list shows program names and a programId filter (2 calls); without it, only the count', async ({ page }) => {
+  const seen = await mockApi(page, meWith([...STAFF, 'programs'], 'en'), { 'GET /api/households': { items: [withProgram], nextCursor: null }, 'GET /api/programs': PROGRAMS });
+  await page.goto('/beneficiaries');
+  await expect(page.getByTestId('programs-cell')).toHaveText('Food');
+  expect(screenCalls(seen).map((r) => r.path.split('?')[0]).sort()).toEqual(['/api/households', '/api/programs']);
+  await page.getByLabel('Program').selectOption('c1111111-1111-4111-8111-111111111111');
+  await expect(page).toHaveURL(/programId=c1111111/);
+  await expect.poll(() => seen.some((r) => r.path.includes('/api/households') && r.path.includes('programId=c1111111-1111-4111-8111-111111111111'))).toBe(true);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+  const seen2 = await mockApi(page, meWith(STAFF, 'en'), { 'GET /api/households': { items: [withProgram], nextCursor: null }, 'GET /api/programs': PROGRAMS });
+  await page.goto('/beneficiaries');
+  await expect(page.getByTestId('programs-cell')).toHaveText('1');
+  await expect(page.getByLabel('Program')).toHaveCount(0);
+  expect(seen2.some((r) => r.path.startsWith('/api/programs'))).toBe(false);
+});
+
+test('a notification with a countryId opens the household with ?country= and makes no failed lookups for a multi-country user', async ({ page }) => {
+  const GZ_ID = '11111111-1111-4111-8111-111111111111';
+  const me = { ...meWith(STAFF, 'en'), countries: [{ countryId: GZ_ID, code: 'GZ', roles: ['case_worker'], permissions: STAFF }, { countryId: EG, code: 'EG', roles: ['case_worker'], permissions: STAFF }] };
+  const statuses: number[] = [];
+  await mockApi(page, me, {
+    'GET /api/notifications': { items: [{ id: 'nn1', countryId: EG, kind: 'zakat_changes', payload: { householdId: H1 }, readAt: null, createdAt: '2026-12-10T00:00:00Z' }], unread: 1 },
+  });
+  await page.route(`**/api/households/${H1}`, (route) => {
+    const ok = route.request().headers()['x-country-id'] === EG;
+    statuses.push(ok ? 200 : 404);
+    return ok ? route.fulfill({ json: household() }) : route.fulfill({ status: 404, json: { error: 'household not found' } });
+  });
+  await page.goto('/');
+  await page.getByTestId('bell').click();
+  await page.getByRole('link', { name: 'Zakat status changes need a look' }).click();
+  await expect(page).toHaveURL(new RegExp(`/beneficiaries/${H1}\\?country=${EG}$`));
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fatima');
+  expect(statuses).toEqual([200]);
+});
+
+test('without a country in the link, the page tries each country until one has the household', async ({ page }) => {
+  const GZ_ID = '11111111-1111-4111-8111-111111111111';
+  await mockApi(page, { ...meWith(STAFF, 'en'), countries: [{ countryId: GZ_ID, code: 'GZ', roles: ['case_worker'], permissions: STAFF }, { countryId: EG, code: 'EG', roles: ['case_worker'], permissions: STAFF }] });
+  await page.route(`**/api/households/${H1}`, (route) => (route.request().headers()['x-country-id'] === EG ? route.fulfill({ json: household() }) : route.fulfill({ status: 404, json: { error: 'household not found' } })));
+  await page.goto(`/beneficiaries/${H1}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fatima');
+});
+
+test('a route id that is not a UUID shows not-found and makes no household call', async ({ page }) => {
+  const seen = await mockApi(page, meWith(STAFF, 'en'));
+  await page.goto('/beneficiaries/not-a-uuid');
+  await expect(page.getByRole('alert')).toHaveText('This record was not found.');
+  await page.waitForLoadState('networkidle');
+  expect(screenCalls(seen)).toEqual([]);
+});
+
+test('editing a person sends only the changed fields', async ({ page }) => {
+  const seen = await openHousehold(page, meWith(STAFF, 'en'), { [`PATCH /api/persons/${P1}`]: { id: P1 } });
+  await page.getByRole('row').nth(1).getByRole('button', { name: 'Details' }).click();
+  await page.getByRole('button', { name: 'Edit details' }).click();
+  await page.getByLabel('Name (English)').fill('Fatimah');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => seen.some((r) => r.method === 'PATCH')).toBe(true);
+  const patch = seen.find((r) => r.method === 'PATCH')!;
+  expect(patch.path).toBe(`/api/persons/${P1}`);
+  expect(patch.body).toEqual({ nameEn: 'Fatimah' });
+  expect(patch.headers['x-country-id']).toBe(EG);
+});
+
+test('recording a wakalah sends scopes, consent method, wording version and onBehalfOf', async ({ page }) => {
+  const seen = await openHousehold(page, meWith(STAFF, 'en'), { [`POST /api/persons/${P1}/wakalah`]: [] });
+  await page.getByRole('row').nth(1).getByRole('button', { name: 'Details' }).click();
+  const form = page.getByRole('form', { name: 'Record wakalah terms for this person' });
+  await form.getByLabel('Rent and housing').check();
+  await form.getByLabel('How consent was given').selectOption('signature');
+  await form.getByLabel('Omar').check();
+  await form.getByRole('button', { name: 'Record wakalah' }).click();
+  await expect.poll(() => seen.some((r) => r.method === 'POST' && r.path === `/api/persons/${P1}/wakalah`)).toBe(true);
+  const post = seen.find((r) => r.method === 'POST' && r.path === `/api/persons/${P1}/wakalah`)!;
+  expect(post.body).toEqual({ scopes: ['rent'], consentMethod: 'signature', wordingVersion: 'v0.1', onBehalfOf: [P2] });
+});
