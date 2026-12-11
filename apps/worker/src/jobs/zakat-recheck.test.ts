@@ -333,4 +333,23 @@ describe('zakat recheck job', () => {
       await fresh.stop();
     }
   });
+
+  it('a recheck keeps the open zakat_review item in step: a changed needs_review reason moves its assessment, a definite outcome settles it', async () => {
+    const settled = await seedPerson({ country: eg, answers: answers('1000'), name: 'Settles' });
+    const moved = await seedPerson({ country: eg, answers: answers('1000', { muslim: 'unsure' }), name: 'Moves' });
+    const item = async (personId: string) => (await admin<{ id: string; status: string; assessment_id: string; decision: unknown }>(`select id, status, assessment_id, decision from review_items where person_id = $1`, [personId]))[0]!;
+    for (const x of [settled, moved]) {
+      await admin(`insert into review_items (country_id, kind, household_id, person_id, assessment_id) select $1, 'zakat_review', $2, $3, id from zakat_assessments where person_id = $3`, [eg, x.householdId, x.personId]);
+    }
+    const movedBefore = await item(moved.personId);
+    await recheck(deps(), { countryId: eg, reason: 'settings' });
+    const latest = async (personId: string) => (await admin<{ id: string }>(`select id from zakat_assessments where person_id = $1 order by created_at desc, id desc limit 1`, [personId]))[0]!.id;
+    expect((await current(settled.personId)).status).not.toBe('needs_review'); // whichever definite outcome the rates in force give
+    expect(await item(settled.personId)).toMatchObject({ status: 'done', decision: { auto: 'superseded', assessmentId: await latest(settled.personId) } });
+    expect((await current(moved.personId)).status).toBe('needs_review');
+    const after = await item(moved.personId);
+    expect(after.status).toBe('open');
+    expect(after.assessment_id).toBe(await latest(moved.personId));
+    expect(after.assessment_id).not.toBe(movedBefore.assessment_id);
+  });
 });

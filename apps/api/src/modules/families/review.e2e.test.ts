@@ -387,10 +387,11 @@ describe('review queue', () => {
       const assess = () => inGz(h.post(`/api/persons/${s.personId}/assessments`, intakeW, { answers: unsure, kind: 'change' })).expect(201);
       const res = await assess();
       expect(res.body.outcome).toBe('needs_review');
-      await assess();
+      const second = await assess();
       const items = await h.admin<{ kind: string; status: string; person_id: string; assessment_id: string }>(`select kind, status, person_id, assessment_id from review_items where household_id = $1`, [s.householdId]);
       expect(items).toEqual([{ kind: 'zakat_review', status: 'open', person_id: s.personId, assessment_id: expect.any(String) }]);
-      expect(items[0]!.assessment_id).toBe(res.body.assessmentId);
+      expect(items[0]!.assessment_id).toBe(second.body.assessmentId); // the reused item follows the newest assessment
+      expect(res.body.assessmentId).not.toBe(second.body.assessmentId);
     });
 
     it('the households list shows current enrollments as programs and filters by programId', async () => {
@@ -440,7 +441,12 @@ describe('review queue', () => {
                      values ($1, 87.48, 612.36, 'gold', 'global', false, null, 'follow_guardian', 'r', 'adhoc')`, [gz]);
       const ids = await submitIntake(intakeW, form());
       const [one, two] = (await itemsOf(ids[0]!)).filter((i) => i.kind === 'zakat_review');
-      await inGz(h.post(`/api/persons/${two!.person_id}/assessments`, intakeW, { answers: { muslim: 'unsure', sayyid: 'no' }, kind: 'change' })).expect(201);
+      // a staff reassessment that is still needs_review: the item is reused and follows it, so it can still be decided
+      const re = await inGz(h.post(`/api/persons/${two!.person_id}/assessments`, intakeW, { answers: { muslim: 'unsure', sayyid: 'no' }, kind: 'change' })).expect(201);
+      expect(re.body.outcome).toBe('needs_review');
+      expect((await h.admin<{ assessment_id: string; status: string }>(`select assessment_id, status from review_items where id = $1`, [two!.id]))[0]).toEqual({ assessment_id: re.body.assessmentId, status: 'open' });
+      // an assessment written behind the item's back (not through the service) makes a decision on it stale
+      await h.admin(`insert into zakat_assessments (country_id, person_id, answers, outcome, reasons, change_reason_kind) values ($1,$2,'{"muslim":"unsure","sayyid":"no"}'::jsonb,'needs_review','{x}','change')`, [gz, two!.person_id]);
       expect((await inGz(h.post(`/api/review/${two!.id}/zakat`, sharia, { outcome: 'eligible', reason: 'x' })).expect(409)).body.error).toBe('stale_assessment');
       await inGz(h.post(`/api/review/${one!.id}/zakat`, sharia, { outcome: 'eligible', reason: 'x' })).expect(201);
       const [d] = await h.admin<{ ok: boolean }>(`select (valid_to between now() + interval '364 days' and now() + interval '367 days') as ok from zakat_eligibility_determinations where person_id = $1 order by valid_from desc limit 1`, [one!.person_id]);
@@ -475,6 +481,28 @@ describe('review queue', () => {
       expect((await inGz(h.post(`/api/review/${item.id}/zakat`, sharia, body)).expect(409)).body.error).toBe('already_decided');
       const done = (await list(sharia, '?view=done&limit=200').expect(200)).body.items as Item[];
       expect(done.find((x) => x.id === item.id)).toMatchObject({ kind: 'zakat_review', status: 'done' });
+    });
+
+    it('an open zakat_review item is closed (superseded) when a later assessment is not needs_review, and can be decided after a reused reassessment', async () => {
+      const ids = await submitIntake(intakeW, form());
+      // the two adults (a child follows its guardian, so a direct answer would not decide its outcome)
+      const items = await h.admin<{ id: string; person_id: string }>(
+        `select r.id, r.person_id from review_items r join persons p on p.id = r.person_id where r.household_id = $1 and r.kind = 'zakat_review' and p.role_in_household <> 'child' order by p.created_at, p.id`, [ids[0]]);
+      const target = items[0]!;
+      // reused item still decidable after a reassessment (still needs_review)
+      const again = await inGz(h.post(`/api/persons/${target.person_id}/assessments`, intakeW, { answers: { muslim: 'unsure', sayyid: 'no' }, kind: 'change' })).expect(201);
+      expect(again.body.outcome).toBe('needs_review');
+      // a later definite assessment settles the item of the other person
+      // (the engine needs a gold price in force before it gives any definite outcome)
+      await h.admin(`insert into rates (rate_date, currency, country_id, usd_per_unit, source, status) values (((now() at time zone 'utc')::date - 1), 'XAU', null, 60, 'feed', 'confirmed')`);
+      const other = items[1]!;
+      const def = await inGz(h.post(`/api/persons/${other.person_id}/assessments`, intakeW, { answers: { muslim: 'no', sayyid: 'no' }, kind: 'change' })).expect(201);
+      expect(def.body.outcome).toBe('not_eligible_non_muslim');
+      const [row] = await h.admin<{ status: string; decision: unknown; decided_at: Date | null }>(`select status, decision, decided_at from review_items where id = $1`, [other.id]);
+      expect(row).toMatchObject({ status: 'done', decision: { auto: 'superseded', assessmentId: def.body.assessmentId } });
+      expect(row!.decided_at).toBeTruthy();
+      expect((await inGz(h.post(`/api/review/${other.id}/zakat`, sharia, { outcome: 'eligible', reason: 'x' })).expect(409)).body.error).toBe('already_decided');
+      await inGz(h.post(`/api/review/${target.id}/zakat`, sharia, { outcome: 'not_eligible_nisab', reason: 'checked' })).expect(201);
     });
 
     it('the person who created the intake does not decide its zakat review either (own_intake)', async () => {

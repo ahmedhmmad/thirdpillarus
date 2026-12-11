@@ -89,10 +89,10 @@ describe('zakat settings, assessments and determinations', () => {
       const p = await seedPerson();
       const first = await assess(worker, p.personId).expect(201);
       expect(first.body.outcome).toBe('needs_review');
-      await assess(worker, p.personId).expect(201);
+      const second = await assess(worker, p.personId).expect(201);
       const items = await h.admin<{ kind: string; status: string; household_id: string; person_id: string; assessment_id: string }>(
         `select kind, status, household_id, person_id, assessment_id from review_items where person_id = $1`, [p.personId]);
-      expect(items).toEqual([{ kind: 'zakat_review', status: 'open', household_id: p.householdId, person_id: p.personId, assessment_id: first.body.assessmentId }]);
+      expect(items).toEqual([{ kind: 'zakat_review', status: 'open', household_id: p.householdId, person_id: p.personId, assessment_id: second.body.assessmentId }]); // the reused item follows the newest assessment
     });
 
     it('GET settings is null before any version exists', async () => {

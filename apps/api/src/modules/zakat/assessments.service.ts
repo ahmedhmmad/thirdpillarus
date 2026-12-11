@@ -18,7 +18,7 @@ import {
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { SettingsService, type SettingsRow } from './settings.service';
-import { openReviewItem } from '../families/review-items';
+import { closeSupersededZakatReview, openReviewItem } from '../families/review-items';
 import { currentDeterminationOf } from './zakat.sql';
 
 /** valid_to of a reviewer's eligible decision when the settings have no reassessment interval. */
@@ -213,6 +213,7 @@ export class AssessmentsService {
               ${settings?.id ?? null}::uuid)`.execute(tx);
 
     if (a.outcome === 'needs_review') await this.createReviewItem(tx, person, assessmentId);
+    else await closeSupersededZakatReview(tx, personId, assessmentId);
 
     // Children who follow this adult move with them (only when the adult's determination actually changed).
     if (!isChildRow(person) && (!before || before.status !== a.outcome || (before.reason ?? '') !== reason)) {
