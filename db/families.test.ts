@@ -89,6 +89,19 @@ describe('families schema', () => {
     await expect(sql`select app.next_ref_code(${gz}::uuid)`.execute(db.asRole('app_worker'))).rejects.toThrow(/permission denied/);
   });
 
+  it('next_ref_code refuses a country outside the session scope and leaves the counter alone', async () => {
+    const counter = async () =>
+      (await admin<Row>(db.url, `select next from ref_code_counters where country_id = $1`, [eg])).map((r) => r.next);
+    const before = await counter();
+    const gzOnly = db.asRole('app_api', [gz]);
+    await expect(sql`select app.next_ref_code(${eg}::uuid)`.execute(gzOnly)).rejects.toMatchObject({
+      code: '42501',
+      message: expect.stringContaining('country not in session scope'),
+    });
+    await expect(sql`select app.next_ref_code(${eg}::uuid)`.execute(db.asRole('app_api'))).rejects.toMatchObject({ code: '42501' });
+    expect(await counter()).toEqual(before);
+  });
+
   it('audit of a person insert hides id_number_enc and id_hmac values', async () => {
     const api = db.asRole('app_api', [gz]);
     const p = await sql<Row>`insert into persons (country_id, household_id, role_in_household, name_en, id_number_enc, id_last4, id_hmac)

@@ -20,6 +20,9 @@ declare
   v_code text;
   v_n int;
 begin
+  if not (p_country = any (app.staff_country_ids())) then
+    raise exception 'country not in session scope' using errcode = '42501';
+  end if;
   select code into v_code from public.countries where id = p_country;
   if v_code is null then
     raise exception 'unknown country %', p_country using errcode = 'P0002';
