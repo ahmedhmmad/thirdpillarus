@@ -18,6 +18,7 @@ import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { WakalahService } from '../zakat/wakalah.service';
+import { DocumentsService } from './documents.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
 
 const ID_TYPE = 'national_id';
@@ -139,6 +140,7 @@ export class HouseholdsService {
   constructor(
     @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
     @Inject(WakalahService) private readonly wakalah: WakalahService,
+    @Inject(DocumentsService) private readonly documents: DocumentsService,
   ) {}
 
   async list(ctx: RequestCtx, countryId: string, filter: HouseholdListQuery, page: PageQuery & { cursor?: string }): Promise<Page<HouseholdRow>> {
@@ -215,6 +217,11 @@ export class HouseholdsService {
         select id, person_id, body, created_by, created_at from case_notes
         where household_id = ${id}::uuid and country_id = ${countryId}::uuid order by created_at desc, id desc`.execute(tx);
 
+      // Medical rows are filtered by RLS (app.can_medical) and again here: without `medical` the documents list has no
+      // medical documents and the medicalNeeds key is absent altogether.
+      const documents = await this.documents.forHousehold(tx, ctx, countryId, id);
+      const medicalNeeds = await this.documents.medicalNeedsForHousehold(tx, ctx, countryId, id);
+
       return {
         id: hh.id,
         refCode: hh.ref_code,
@@ -228,7 +235,6 @@ export class HouseholdsService {
         collectedTwice: hh.collected_twice,
         approvedAt: hh.approved_at ? hh.approved_at.toISOString() : null,
         createdAt: hh.created_at.toISOString(),
-        // Medical fields join here only for callers holding `medical` (Task 12).
         members: members.rows.map((m) => ({
           id: m.id,
           roleInHousehold: m.role_in_household,
@@ -255,6 +261,8 @@ export class HouseholdsService {
           reason: l.reason,
         })),
         notes: notes.rows.map((n) => ({ id: n.id, personId: n.person_id, body: n.body, createdBy: n.created_by, createdAt: n.created_at.toISOString() })),
+        documents,
+        ...(medicalNeeds ? { medicalNeeds } : {}),
       };
     });
   }

@@ -40,10 +40,14 @@ export class PermissionGuard implements CanActivate {
     const contextId = ContextIdFactory.getByRequest(req);
     const perms = await this.moduleRef.resolve(PermissionsService, contextId, { strict: false });
 
+    // Second RLS check for medical rows (app.can_medical): the open countries where `medical` is held,
+    // set transaction-locally by withTx. Overrides count; a revoked or never-granted one leaves it empty.
+    const open = new Set(ctx.countryIds);
+    ctx.medicalCountryIds = (await perms.countriesWith(ctx.userId, 'medical')).filter((c) => open.has(c));
+
     if (meta.scope === 'global') {
       // Locked countries are absent from ctx.countryIds (admins keep all), so a permission held
       // only through a locked country does not count.
-      const open = new Set(ctx.countryIds);
       const held = await Promise.all(required.map(async (p) => new Set((await perms.countriesWith(ctx.userId, p)).filter((c) => open.has(c)))));
       // any-of: a country where any one is held; all-of: one country where every one is held.
       const ok = meta.anyOf ? held.some((s) => s.size > 0) : [...held[0]!].some((c) => held.every((s) => s.has(c)));

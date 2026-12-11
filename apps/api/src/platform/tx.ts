@@ -2,7 +2,13 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { sql, type Kysely } from 'kysely';
 import type { DB } from './db';
 
-export type RequestCtx = { userId: string; countryIds: string[]; requestId: string };
+export type RequestCtx = {
+  userId: string;
+  countryIds: string[];
+  requestId: string;
+  /** Countries (within countryIds) where the user effectively holds `medical`, overrides included. Absent means none. */
+  medicalCountryIds?: string[];
+};
 
 /**
  * Run fn in a transaction with the session scope (user, request, countries) set
@@ -13,7 +19,8 @@ export async function withTxOn<T>(db: Kysely<DB>, ctx: RequestCtx, fn: (tx: Kyse
   return db.transaction().execute(async (tx) => {
     await sql`select set_config('app.user_id', ${ctx.userId}, true),
                      set_config('app.request_id', ${ctx.requestId}, true),
-                     set_config('app.country_ids', ${ctx.countryIds.join(',')}, true)`.execute(tx);
+                     set_config('app.country_ids', ${ctx.countryIds.join(',')}, true),
+                     set_config('app.medical_country_ids', ${(ctx.medicalCountryIds ?? []).filter((c) => ctx.countryIds.includes(c)).join(',')}, true)`.execute(tx);
     return fn(tx);
   });
 }

@@ -92,7 +92,8 @@ describe('data', () => {
     t.data.resourceCountIs('AWS::KMS::Key', 2); // data, id-number (+ DR key in us-west-2)
     t.data.allResourcesProperties('AWS::KMS::Key', { EnableKeyRotation: true });
     t.data.hasResourceProperties('AWS::SSM::Parameter', { Name: '/bms/id-number-key-id', Type: 'String' });
-    t.data.resourceCountIs('AWS::SSM::Parameter', 1);
+    t.data.hasResourceProperties('AWS::SSM::Parameter', { Name: '/bms/files-bucket', Type: 'String' });
+    t.data.resourceCountIs('AWS::SSM::Parameter', 2);
   });
 
   it('has an optional GuardDuty construct, off by default', () => {

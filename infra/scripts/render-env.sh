@@ -57,7 +57,8 @@ CLIENT_ID="$(get /bms/cognito/client-id)"
 # SES sandbox while staging: only verified recipient addresses receive mail.
 SES_FROM="$(get /bms/email-from)"
 AUDIT_BUCKET="$(get /bms/audit-bucket)"
-for v in DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET; do single_line "$v" "${!v}"; done
+FILES_BUCKET="$(get /bms/files-bucket)"
+for v in DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET; do single_line "$v" "${!v}"; done
 if [ "$ORIGIN_PROTOCOL" = https ]; then
   TLS_CERT="$(get /bms/origin-tls/cert)"
   TLS_KEY="$(get /bms/origin-tls/key)"
@@ -68,6 +69,7 @@ fi
   echo "DATABASE_URL=postgres://bms_api:${API_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
   echo "ID_HMAC_KEY=$ID_HMAC_KEY"
   echo "ID_NUMBER_KEY_ID=$ID_NUMBER_KEY_ID"
+  echo "FILES_BUCKET=$FILES_BUCKET"
   echo "COGNITO_USER_POOL_ID=$POOL_ID"
   echo "COGNITO_CLIENT_ID=$CLIENT_ID"
   echo "APP_BASE_URL=$APP_BASE_URL"

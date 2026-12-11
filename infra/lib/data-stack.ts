@@ -80,6 +80,8 @@ export class DataStack extends Stack {
         ...extra,
       });
     this.filesBucket = bucket('FilesBucket', { versioned: true });
+    // Not secret: the API reads it into FILES_BUCKET (infra/scripts/render-env.sh) to presign document uploads and downloads.
+    new ssm.StringParameter(this, 'FilesBucketParam', { parameterName: `${SSM_PREFIX}/files-bucket`, stringValue: this.filesBucket.bucketName });
     this.auditBucket = bucket('AuditBucket', {
       versioned: true,
       objectLockEnabled: true,

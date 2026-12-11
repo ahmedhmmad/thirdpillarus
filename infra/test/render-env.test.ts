@@ -37,7 +37,7 @@ const base = {
   '/bms/db/host': 'db.internal',
   '/bms/db/api-password': 'a', '/bms/db/worker-password': 'w', '/bms/db/boss-password': 'b',
   '/bms/id-hmac-key': 'k', '/bms/id-number-key-id': 'arn:aws:kms:us-east-1:111:key/abc', '/bms/cognito/user-pool-id': 'us-east-1_x', '/bms/cognito/client-id': 'c',
-  '/bms/app-base-url': 'https://d111.cloudfront.net', '/bms/email-from': 'no-reply@example.org', '/bms/audit-bucket': 'audit',
+  '/bms/app-base-url': 'https://d111.cloudfront.net', '/bms/email-from': 'no-reply@example.org', '/bms/audit-bucket': 'audit', '/bms/files-bucket': 'files-bkt',
 };
 
 describe.skipIf(!hasBash)('render-env.sh', () => {
@@ -55,6 +55,8 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(read('worker.env')).toContain('AUDIT_BUCKET=audit\n');
     expect(read('api.env')).toContain('ID_NUMBER_KEY_ID=arn:aws:kms:us-east-1:111:key/abc\n');
     expect(read('worker.env')).not.toContain('ID_NUMBER_KEY_ID');
+    expect(read('api.env')).toContain('FILES_BUCKET=files-bkt\n');
+    expect(read('worker.env')).not.toContain('FILES_BUCKET');
     // Full TLS verification against the baked-in RDS CA, for every Postgres URL.
     const tls = '@db.internal:5432/bms?sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem\n';
     expect(read('api.env')).toContain(`DATABASE_URL=postgres://bms_api:encoded${tls}`);
@@ -111,6 +113,16 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     const { r } = render({ ...base, '/bms/origin-protocol': 'http', '/bms/app-base-url': 'http://x' });
     expect(r.status).not.toBe(0);
     expect(r.stderr).toMatch(/app-base-url/);
+  });
+});
+
+describe.skipIf(!hasBash)('render-env.sh files bucket', () => {
+  it('a missing /bms/files-bucket fails before any env file is written', () => {
+    const without: Record<string, string> = { ...base };
+    delete without['/bms/files-bucket'];
+    const { r, read } = render({ ...without, '/bms/origin-protocol': 'http' });
+    expect(r.status).not.toBe(0);
+    expect(read('api.env')).toBeUndefined();
   });
 });
 

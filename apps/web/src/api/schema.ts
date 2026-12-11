@@ -571,9 +571,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["FamiliesStubsController_listDocumentTypes"];
+        get: operations["DocumentsController_listTypes"];
         put?: never;
-        post: operations["FamiliesStubsController_createDocumentType"];
+        post: operations["DocumentsController_createType"];
         delete?: never;
         options?: never;
         head?: never;
@@ -590,10 +590,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["FamiliesStubsController_deleteDocumentType"];
+        delete: operations["DocumentsController_deleteType"];
         options?: never;
         head?: never;
-        patch: operations["FamiliesStubsController_patchDocumentType"];
+        patch: operations["DocumentsController_patchType"];
         trace?: never;
     };
     "/api/persons/{id}/documents": {
@@ -605,7 +605,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_requestUpload"];
+        post: operations["DocumentsController_requestUpload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -621,7 +621,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_confirmDocument"];
+        post: operations["DocumentsController_confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -637,7 +637,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_markMissing"];
+        post: operations["DocumentsController_markMissing"];
         delete?: never;
         options?: never;
         head?: never;
@@ -651,7 +651,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["FamiliesStubsController_documentUrl"];
+        get: operations["DocumentsController_url"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1895,7 +1895,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_listDocumentTypes: {
+    DocumentsController_listTypes: {
         parameters: {
             query?: never;
             header?: never;
@@ -1912,7 +1912,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_createDocumentType: {
+    DocumentsController_createType: {
         parameters: {
             query?: never;
             header?: never;
@@ -1938,7 +1938,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_deleteDocumentType: {
+    DocumentsController_deleteType: {
         parameters: {
             query?: never;
             header?: never;
@@ -1955,7 +1955,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_patchDocumentType: {
+    DocumentsController_patchType: {
         parameters: {
             query?: never;
             header?: never;
@@ -1965,7 +1965,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    [key: string]: unknown;
+                    nameAr?: string;
+                    nameEn?: string;
+                    active?: boolean;
+                    /** @description Upload fields that default to this type */
+                    defaultFor?: string[];
                 };
             };
         };
@@ -1978,7 +1982,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_requestUpload: {
+    DocumentsController_requestUpload: {
         parameters: {
             query?: never;
             header?: never;
@@ -2005,7 +2009,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_confirmDocument: {
+    DocumentsController_confirm: {
         parameters: {
             query?: never;
             header?: never;
@@ -2022,7 +2026,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_markMissing: {
+    DocumentsController_markMissing: {
         parameters: {
             query?: never;
             header?: never;
@@ -2048,7 +2052,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_documentUrl: {
+    DocumentsController_url: {
         parameters: {
             query?: never;
             header?: never;

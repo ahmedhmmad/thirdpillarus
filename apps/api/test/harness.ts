@@ -10,6 +10,7 @@ import { AppModule } from '../src/app.module';
 import { IdentityExistsError, type IdentityProvider, type InviteMailer } from '../src/modules/identity/identity.ports';
 import type { SecretSource } from '../src/platform/origin.guard';
 import { FakeIdNumbers } from '../src/platform/id-number.fake';
+import { MemoryFileStore } from '../src/modules/families/file-store';
 import { createBoss, startBoss } from '../../worker/src/boss';
 
 const SECRET = 'origin-secret';
@@ -60,6 +61,7 @@ export async function startHarness() {
   await startBoss(boss, db.url);
   const idp = new FakeIdentityProvider();
   const mailer = new RecordingMailer();
+  const files = new MemoryFileStore();
   let seq = 0;
 
   const admin = async <T extends pg.QueryResultRow>(text: string, params: unknown[] = []) => {
@@ -83,6 +85,7 @@ export async function startHarness() {
         db: { url: db.url, role: 'app_api', max: 8 },
         secrets,
         idNumbers: new FakeIdNumbers(),
+        fileStore: files,
         auth: { userPoolId: POOL, clientId: CLIENT, region: 'eu-west-1', jwks: { keys: [jwk] } as never },
         identityProvider: idp,
         inviteMailer: mailer,
@@ -129,7 +132,7 @@ export async function startHarness() {
     withOrigin(http()[method](path)).set('Cookie', `bms_session=${c.session}; bms_csrf=${c.csrf}`).set('x-csrf-token', c.csrf).send(body);
 
   return {
-    db, app, admin, idp, mailer, country, newUser, login, get, http, withOrigin,
+    db, app, admin, idp, mailer, files, country, newUser, login, get, http, withOrigin,
     post: (p: string, c: Session, b?: object) => send('post', p, c, b),
     put: (p: string, c: Session, b?: object) => send('put', p, c, b),
     patch: (p: string, c: Session, b?: object) => send('patch', p, c, b),

@@ -1166,7 +1166,7 @@
     },
     "/api/document-types": {
       "get": {
-        "operationId": "FamiliesStubsController_listDocumentTypes",
+        "operationId": "DocumentsController_listTypes",
         "parameters": [],
         "responses": {
           "200": {
@@ -1175,7 +1175,7 @@
         }
       },
       "post": {
-        "operationId": "FamiliesStubsController_createDocumentType",
+        "operationId": "DocumentsController_createType",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -1216,7 +1216,7 @@
     },
     "/api/document-types/{id}": {
       "patch": {
-        "operationId": "FamiliesStubsController_patchDocumentType",
+        "operationId": "DocumentsController_patchType",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -1224,7 +1224,25 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": true
+                "properties": {
+                  "nameAr": {
+                    "type": "string"
+                  },
+                  "nameEn": {
+                    "type": "string"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "defaultFor": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Upload fields that default to this type"
+                  }
+                },
+                "required": []
               }
             }
           }
@@ -1236,7 +1254,7 @@
         }
       },
       "delete": {
-        "operationId": "FamiliesStubsController_deleteDocumentType",
+        "operationId": "DocumentsController_deleteType",
         "parameters": [],
         "responses": {
           "200": {
@@ -1247,7 +1265,7 @@
     },
     "/api/persons/{id}/documents": {
       "post": {
-        "operationId": "FamiliesStubsController_requestUpload",
+        "operationId": "DocumentsController_requestUpload",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -1292,7 +1310,7 @@
     },
     "/api/documents/{id}/confirm": {
       "post": {
-        "operationId": "FamiliesStubsController_confirmDocument",
+        "operationId": "DocumentsController_confirm",
         "parameters": [],
         "responses": {
           "201": {
@@ -1303,7 +1321,7 @@
     },
     "/api/persons/{id}/documents/missing": {
       "post": {
-        "operationId": "FamiliesStubsController_markMissing",
+        "operationId": "DocumentsController_markMissing",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -1344,7 +1362,7 @@
     },
     "/api/documents/{id}/url": {
       "get": {
-        "operationId": "FamiliesStubsController_documentUrl",
+        "operationId": "DocumentsController_url",
         "parameters": [],
         "responses": {
           "200": {

@@ -1,18 +1,14 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- stub handlers only declare params so pipes and OpenAPI see them */
-import { Body, Controller, Delete, Get, NotImplementedException, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, NotImplementedException, Param, Post, Query } from '@nestjs/common';
 import { ApiBody, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import {
-  MissingDocumentSchema,
   ReviewDecisionSchema,
   SafeguardingSchema,
-  UploadDocumentSchema,
   ZakatReviewSchema,
   reasonSchema,
   uuidSchema,
-  type MissingDocumentInput,
   type ReviewDecisionInput,
   type SafeguardingInput,
-  type UploadDocumentInput,
   type ZakatReviewInput,
 } from '@bms/shared';
 import { z } from 'zod';
@@ -20,7 +16,7 @@ import { Authenticated, Idempotent, Permission } from '../../platform/permission
 import { ZodPipe } from '../../platform/zod.pipe';
 
 /**
- * TEMPORARY (Task 1, shrinks as tasks 9 to 15 land; the intake routes moved to IntakeController in Task 7): publishes every Phase 2 route in OpenAPI with its real
+ * TEMPORARY (Task 1, shrinks as tasks 9 to 15 land; the document routes moved to DocumentsController in Task 12; the intake routes moved to IntakeController in Task 7): publishes every Phase 2 route in OpenAPI with its real
  * permission and request schema so web work can start. Each handler answers 501 until its task lands.
  * Routes are removed from here as the real controllers take them over.
  */
@@ -29,11 +25,9 @@ const todo = (): never => {
 };
 const uuidParam = new ZodPipe(uuidSchema);
 const reasonBody = new ZodPipe(z.object({ reason: reasonSchema }));
-const looseBody = new ZodPipe(z.record(z.unknown()));
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object' as const, properties, required });
 const str = { type: 'string' };
 const uuid = { type: 'string', format: 'uuid' };
-const anyObject = { type: 'object', additionalProperties: true };
 
 const reasonOnly = obj({ reason: str }, ['reason']);
 const meeting = obj({ date: { type: 'string', example: '2026-12-11' }, method: { type: 'string', enum: ['in_person', 'video'] } }, ['date', 'method']);
@@ -46,59 +40,6 @@ const decisionBody = {
 
 @Controller('api')
 export class FamiliesStubsController {
-  // ---- document types and documents (Task 12)
-  @Get('document-types')
-  @Permission('document_types', 'global')
-  listDocumentTypes(): never {
-    return todo();
-  }
-
-  @Post('document-types')
-  @Permission('document_types', 'global')
-  @ApiBody({ schema: obj({ nameAr: str, nameEn: str, area: { type: 'string', enum: ['general', 'medical'] } }, ['nameAr', 'nameEn', 'area']) })
-  createDocumentType(@Body(looseBody) _body: Record<string, unknown>): never {
-    return todo();
-  }
-
-  @Patch('document-types/:id')
-  @Permission('document_types', 'global')
-  @ApiBody({ schema: anyObject })
-  patchDocumentType(@Param('id', uuidParam) _id: string, @Body(looseBody) _body: Record<string, unknown>): never {
-    return todo();
-  }
-
-  @Delete('document-types/:id')
-  @Permission('document_types', 'global')
-  deleteDocumentType(@Param('id', uuidParam) _id: string): never {
-    return todo();
-  }
-
-  @Post('persons/:id/documents')
-  @Permission('records', 'country')
-  @ApiBody({ schema: obj({ documentTypeId: uuid, contentType: { type: 'string', enum: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] }, size: { type: 'integer', maximum: 10485760 } }, ['documentTypeId', 'contentType', 'size']) })
-  requestUpload(@Param('id', uuidParam) _id: string, @Body(new ZodPipe(UploadDocumentSchema)) _body: UploadDocumentInput): never {
-    return todo();
-  }
-
-  @Post('documents/:id/confirm')
-  @Permission('records', 'country')
-  confirmDocument(@Param('id', uuidParam) _id: string): never {
-    return todo();
-  }
-
-  @Post('persons/:id/documents/missing')
-  @Permission('records', 'country')
-  @ApiBody({ schema: obj({ documentTypeId: uuid, reason: { type: 'string', enum: ['lost', 'elsewhere', 'being_issued', 'never_had', 'other'] } }, ['documentTypeId', 'reason']) })
-  markMissing(@Param('id', uuidParam) _id: string, @Body(new ZodPipe(MissingDocumentSchema)) _body: MissingDocumentInput): never {
-    return todo();
-  }
-
-  @Get('documents/:id/url')
-  @Permission('records', 'country')
-  documentUrl(@Param('id', uuidParam) _id: string): never {
-    return todo();
-  }
-
   // ---- review queue (Task 13)
   @Get('review')
   @Permission('beneficiaries', 'country')
