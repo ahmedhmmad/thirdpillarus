@@ -13,6 +13,9 @@ const MESSAGES: Record<string, string> = {
   'validUntil is before validFrom': 'beneficiaries.err.validUntil',
   'validUntil is in the past': 'beneficiaries.err.validUntil',
   'scopes must not repeat': 'beneficiaries.err.scopes',
+  'expected a decimal': 'beneficiaries.err.decimal',
+  'must be > 0': 'beneficiaries.err.decimal',
+  'expected a non-negative decimal amount': 'intake.err.amount',
   Required: 'beneficiaries.err.required',
 };
 
@@ -20,7 +23,7 @@ const MESSAGES: Record<string, string> = {
 export function issueKey(path: ReadonlyArray<string | number>, message: string): string {
   if (MESSAGES[message]) return MESSAGES[message]!;
   if (message.startsWith('otherProject is required')) return 'beneficiaries.err.otherProject';
-  if (path.includes('reason') || path.includes('body')) return 'beneficiaries.err.text';
+  if (path.includes('reason') || path.includes('body') || path.includes('reference') || path.includes('detail')) return 'beneficiaries.err.text';
   if (path.includes('scopes')) return 'beneficiaries.err.scopes';
   if (message.startsWith('Invalid enum value') || message.includes('must contain at least')) return 'beneficiaries.err.required';
   return 'beneficiaries.err.invalid';
@@ -52,6 +55,11 @@ const CODES: Record<string, string> = {
   possible_duplicate: 'beneficiaries.err.duplicate',
   'wakalah already revoked': 'beneficiaries.err.alreadyRevoked',
   'no id number on file': 'beneficiaries.err.noId',
+  no_assessment: 'beneficiaries.err.noAssessment',
+  no_settings: 'beneficiaries.err.noSettings',
+  invalid_answers: 'beneficiaries.err.invalidAnswers',
+  'person not found': 'beneficiaries.err.notFound',
+  'wakalah not found': 'beneficiaries.err.notFound',
 };
 
 export const bodyOf = (e: unknown): Record<string, unknown> => {

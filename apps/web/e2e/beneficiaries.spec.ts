@@ -270,6 +270,7 @@ test('recording a wakalah sends scopes, consent method, wording version and onBe
   await page.getByRole('row').nth(1).getByRole('button', { name: 'Details' }).click();
   const form = page.getByRole('form', { name: 'Record wakalah terms for this person' });
   await form.getByLabel('Rent and housing').check();
+  await form.getByLabel('For themselves and their minor children').check();
   await form.getByLabel('How consent was given').selectOption('signature');
   await form.getByLabel('Omar').check();
   await form.getByRole('button', { name: 'Record wakalah' }).click();

@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ageOn, CONSENT_METHODS, makeAddMemberSchema, makePersonPatchSchema, RecordWakalahSchema, RevokeWakalahSchema, ROLE_IN_HOUSEHOLD, SCHOOLING, WAKALAH_SCOPES } from '@bms/shared';
+import { ageOn, makeAddMemberSchema, makePersonPatchSchema, ROLE_IN_HOUSEHOLD, SCHOOLING } from '@bms/shared';
 import { api } from '../../api/client';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { NumberInput, TextInput } from '../../ui/inputs';
-import { WAKALAH_VERSION } from '../intake/model';
+import { Assessment } from '../zakat/Assessment';
+import { Wakalah } from '../zakat/Wakalah';
 import { check, duplicatesOf, EField, errorKey, Problem, type DuplicateMatch } from './errors';
-import { nameOf, type Member, type WakalahRow } from './types';
+import { nameOf, type Member } from './types';
 import { ZakatStatus } from './zakat';
 
 export const ID_VISIBLE_MS = 30_000;
@@ -189,126 +189,9 @@ export function PersonEditor({ mode, countryId, phoneCode, member, householdId, 
   );
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-const isActive = (w: WakalahRow) => !w.revokedAt && w.validFrom <= today() && (!w.validUntil || w.validUntil >= today());
-
-function WakalahPanel({ member, minors, countryId, canEdit, onChanged }: { member: Member; minors: Member[]; countryId: string; canEdit: boolean; onChanged: () => void }) {
-  const { t, i18n } = useTranslation();
-  const qc = useQueryClient();
-  const rows = useQuery({ queryKey: ['wakalah', member.id], queryFn: () => api<WakalahRow[]>(`/api/persons/${encodeURIComponent(member.id)}/wakalah`, { headers: { 'x-country-id': countryId } }), retry: false });
-  const [scopes, setScopes] = useState<string[]>([]);
-  const [other, setOther] = useState('');
-  const [method, setMethod] = useState('');
-  const [w1, setW1] = useState('');
-  const [w2, setW2] = useState('');
-  const [until, setUntil] = useState('');
-  const [kids, setKids] = useState<string[]>([]);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [failure, setFailure] = useState<string | null>(null);
-  const [revoking, setRevoking] = useState<string | null>(null);
-  const [reason, setReason] = useState('');
-  const [reasonErr, setReasonErr] = useState<string | undefined>();
-  const adult = !member.dob || ageOn(member.dob, new Date()) >= 18;
-  const pre = `wk-${member.id}`;
-  const done = async () => { await qc.invalidateQueries({ queryKey: ['wakalah', member.id] }); onChanged(); };
-
-  const record = async () => {
-    setFailure(null);
-    const body: Record<string, unknown> = { scopes, consentMethod: method, wordingVersion: WAKALAH_VERSION, onBehalfOf: kids };
-    if (other.trim()) body.otherProject = other.trim();
-    if (w1.trim()) body.witnessName = w1.trim();
-    if (w2.trim()) body.witnessName2 = w2.trim();
-    if (until) body.validUntil = until;
-    const r = check(RecordWakalahSchema, body);
-    if (!r.ok) { setErrors(r.errors); return; }
-    setErrors({});
-    try {
-      await api(`/api/persons/${encodeURIComponent(member.id)}/wakalah`, { method: 'POST', headers: { 'x-country-id': countryId }, json: body });
-      setScopes([]); setOther(''); setMethod(''); setW1(''); setW2(''); setUntil(''); setKids([]);
-      await done();
-    } catch (e) { setFailure(errorKey(e)); }
-  };
-  const revoke = async (id: string) => {
-    setFailure(null);
-    const r = check(RevokeWakalahSchema, { reason });
-    if (!r.ok) { setReasonErr(r.errors.reason); return; }
-    setReasonErr(undefined);
-    try {
-      await api(`/api/wakalah/${encodeURIComponent(id)}/revoke`, { method: 'POST', headers: { 'x-country-id': countryId }, json: { reason: reason.trim() } });
-      setRevoking(null); setReason('');
-      await done();
-    } catch (e) { setFailure(errorKey(e)); }
-  };
-  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-
-  const active = (Array.isArray(rows.data) ? rows.data : []).filter(isActive);
-  return (
-    <div data-testid="wakalah">
-      <h4>{t('beneficiaries.wakalah.title')}</h4>
-      {rows.isError && <Notice kind="error">{t(errorKey(rows.error))}</Notice>}
-      {active.length === 0 && rows.data && <p>{t('beneficiaries.wakalah.none')}</p>}
-      <ul>
-        {active.map((w) => (
-          <li key={w.id}>
-            {w.scopes.map((s) => t(`intake.wakalah.scope.${s}`, { defaultValue: t('beneficiaries.other') })).join(', ')} · {t(`intake.wakalah.methods.${w.consentMethod}`, { defaultValue: t('beneficiaries.other') })} · <Ltr>{w.validFrom}</Ltr>{w.validUntil ? <> – <Ltr>{w.validUntil}</Ltr></> : ` · ${t('beneficiaries.wakalah.untilRevoked')}`}
-            {w.onBehalfOfMinor && ` · ${t('beneficiaries.wakalah.guardian')}`}
-            {canEdit && (revoking === w.id ? (
-              <span>
-                {' '}
-                <EField id={`${pre}-rv`} label={t('common.reason')} err={reasonErr}>{(i, a) => <TextInput id={i} {...a} value={reason} onValueChange={setReason} />}</EField>
-                <button type="button" className="danger" onClick={() => void revoke(w.id)}>{t('beneficiaries.wakalah.revoke')}</button>{' '}
-                <button type="button" onClick={() => { setRevoking(null); setReasonErr(undefined); }}>{t('common.cancel')}</button>
-              </span>
-            ) : (
-              <>{' '}<button type="button" className="danger" onClick={() => { setRevoking(w.id); setReason(''); }}>{t('beneficiaries.wakalah.revoke')}</button></>
-            ))}
-          </li>
-        ))}
-      </ul>
-      <Problem k={failure} />
-      {canEdit && adult && (
-        <form noValidate aria-label={t('intake.wakalah.record')} onSubmit={(e) => { e.preventDefault(); void record(); }}>
-          <fieldset>
-            <legend>{t('intake.wakalah.record')}</legend>
-            {WAKALAH_SCOPES.map((s) => (
-              <label key={s} style={{ display: 'block' }}><input type="checkbox" checked={scopes.includes(s)} onChange={() => setScopes(toggle(scopes, s))} /> {t(`intake.wakalah.scope.${s}`)}</label>
-            ))}
-            <Problem k={errors.scopes} />
-            {scopes.includes('other') && <EField id={`${pre}-other`} label={t('intake.wakalah.otherProject')} err={errors.otherProject}>{(i, a) => <TextInput id={i} {...a} value={other} onValueChange={setOther} />}</EField>}
-            <EField id={`${pre}-method`} label={t('intake.wakalah.method')} err={errors.consentMethod}>
-              {(i, a) => (
-                <select id={i} {...a} value={method} onChange={(e) => setMethod(e.target.value)}>
-                  <option value="">{t('intake.choose')}</option>
-                  {CONSENT_METHODS.map((c) => <option key={c} value={c}>{t(`intake.wakalah.methods.${c}`)}</option>)}
-                </select>
-              )}
-            </EField>
-            {method === 'verbal_witness' && (
-              <>
-                <EField id={`${pre}-w1`} label={t('intake.wakalah.witness1')} err={errors.witnessName}>{(i, a) => <TextInput id={i} {...a} value={w1} onValueChange={setW1} />}</EField>
-                <EField id={`${pre}-w2`} label={t('intake.wakalah.witness2')} err={errors.witnessName2}>{(i, a) => <TextInput id={i} {...a} value={w2} onValueChange={setW2} />}</EField>
-              </>
-            )}
-            <EField id={`${pre}-until`} label={t('intake.wakalah.validUntil')} err={errors.validUntil}>{(i, a) => <input id={i} {...a} type="date" dir="ltr" value={until} onChange={(e) => setUntil(e.target.value)} />}</EField>
-            {minors.length > 0 && (
-              <fieldset>
-                <legend>{t('beneficiaries.wakalah.onBehalf')}</legend>
-                {minors.map((k) => (
-                  <label key={k.id} style={{ display: 'block' }}><input type="checkbox" checked={kids.includes(k.id)} onChange={() => setKids(toggle(kids, k.id))} /> <span dir="auto">{nameOf(k, i18n.language)}</span></label>
-                ))}
-              </fieldset>
-            )}
-            <button type="submit" className="primary">{t('beneficiaries.wakalah.record')}</button>
-          </fieldset>
-        </form>
-      )}
-    </div>
-  );
-}
-
-/** One member's detail: ID number (on request), edit form, and wakalah. Edit controls need `records_edit`. */
-export function PersonPanel({ member, members, countryId, phoneCode, canEdit, onChanged, onClose }: {
-  member: Member; members: Member[]; countryId: string; phoneCode: string | undefined; canEdit: boolean; onChanged: () => void; onClose: () => void;
+/** One member's detail: ID number (on request), edit form, wakalah and zakat assessments. Edit controls need `records_edit`. */
+export function PersonPanel({ member, members, countryId, phoneCode, currency, canEdit, canAssess, canReadAssessments, onChanged, onClose }: {
+  member: Member; members: Member[]; countryId: string; phoneCode: string | undefined; currency: string; canEdit: boolean; canAssess: boolean; canReadAssessments: boolean; onChanged: () => void; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [editing, setEditing] = useState(false);
@@ -320,7 +203,8 @@ export function PersonPanel({ member, members, countryId, phoneCode, canEdit, on
       <RevealId key={member.id} personId={member.id} countryId={countryId} hasId={member.idLast4 !== null} />
       {canEdit && !editing && <button type="button" onClick={() => setEditing(true)}>{t('beneficiaries.person.edit')}</button>}
       {canEdit && editing && <PersonEditor mode="edit" countryId={countryId} phoneCode={phoneCode} member={member} onDone={() => { setEditing(false); onChanged(); }} onCancel={() => setEditing(false)} />}
-      <WakalahPanel member={member} minors={minors} countryId={countryId} canEdit={canEdit} onChanged={onChanged} />
+      <Wakalah member={member} minors={minors} countryId={countryId} canEdit={canEdit} onChanged={onChanged} />
+      {(canAssess || canReadAssessments) && <Assessment member={member} countryId={countryId} currency={currency} canAssess={canAssess} onChanged={onChanged} />}
       <p><button type="button" onClick={onClose}>{t('beneficiaries.person.close')}</button></p>
     </section>
   );

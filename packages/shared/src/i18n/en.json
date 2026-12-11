@@ -16,7 +16,8 @@
     "rates": "Rates",
     "audit": "Audit log",
     "signOut": "Sign out",
-    "intake": "New intake"
+    "intake": "New intake",
+    "zakatSettings": "Zakat settings"
   },
   "lang": {
     "switch": "العربية"
@@ -618,7 +619,12 @@
       "duplicate": "This ID number belongs to another person.",
       "alreadyRevoked": "This wakalah was already revoked.",
       "noId": "No ID number on file.",
-      "notFound": "This record was not found."
+      "notFound": "This record was not found.",
+      "decimal": "Enter a number greater than 0, such as 87.48.",
+      "pickChildren": "Choose at least one child, or sign for yourself only.",
+      "noAssessment": "This person has no assessment yet.",
+      "noSettings": "No zakat settings are in force for this country yet.",
+      "invalidAnswers": "These answers cannot be assessed. Check the amounts."
     },
     "program": "Program"
   },
@@ -628,5 +634,126 @@
     "none": "No notifications.",
     "new": "new",
     "zakat_changes": "Zakat status changes need a look"
+  },
+  "zakat": {
+    "settings": {
+      "title": "Zakat settings",
+      "help": "These rules decide each person's zakat status. There are no defaults: fill in every field. Every change is logged and starts a recheck of the people it affects.",
+      "scope": "Applies to",
+      "scopeGlobal": "All countries without their own version",
+      "none": "No version exists for this scope yet. Until one is saved, every person is shown as needs review.",
+      "goldGrams": "Gold nisab (grams)",
+      "silverGrams": "Silver nisab (grams)",
+      "metal": "Threshold metal",
+      "metals": {
+        "gold": "Gold",
+        "silver": "Silver"
+      },
+      "priceSource": "Metal price source",
+      "sources": {
+        "global": "Global rates",
+        "local": "This country's local rates"
+      },
+      "localHelp": "Local needs the country's own confirmed metal rates. Without them the result is needs review, never eligible.",
+      "banu": "May Banu Hashim (Sayyid) receive zakat?",
+      "banuYes": "Yes, they may receive zakat",
+      "banuNo": "No, they may not receive zakat",
+      "reassess": "Reassess every",
+      "adhoc": "Only when needed (ad hoc)",
+      "months": "{n, plural, one {# month} other {# months}}",
+      "childRule": "Children rule",
+      "childRules": {
+        "follow_guardian": "Children follow their guardian's status",
+        "own_wealth_only": "Children are assessed on their own wealth only"
+      },
+      "reason": "Reason for this version",
+      "reference": "Reference (scholar or fatwa)",
+      "preview": "Preview the effect",
+      "previewing": "Checking...",
+      "previewTitle": "What this version would change",
+      "becomeEligible": "{count, plural, one {# person would become eligible} other {# people would become eligible}}",
+      "becomeIneligible": "{count, plural, one {# person would stop being eligible} other {# people would stop being eligible}}",
+      "withBalance": "{count, plural, one {# of them holds a balance} other {# of them hold a balance}}",
+      "previewFirst": "Fill in every field and preview the effect before saving. Any edit after the preview needs a new preview.",
+      "previewStale": "You changed a field after the preview. Preview again before saving.",
+      "save": "Save zakat settings",
+      "saved": "Saved. The people affected will be rechecked.",
+      "history": "Version history",
+      "historyEmpty": "No versions yet.",
+      "col": {
+        "date": "Effective",
+        "gold": "Gold g",
+        "silver": "Silver g",
+        "metal": "Metal",
+        "source": "Prices",
+        "banu": "Banu Hashim",
+        "reassess": "Reassess",
+        "childRule": "Children",
+        "reason": "Reason",
+        "reference": "Reference"
+      },
+      "yes": "May receive",
+      "no": "May not receive",
+      "current": "In force now"
+    },
+    "assess": {
+      "title": "Zakat assessment",
+      "help": "Record new answers when something changes or an earlier answer was wrong. The saved outcome is decided by the server.",
+      "muslim": "Is this person Muslim?",
+      "sayyid": "Is this person Sayyid / Sharif (Banu Hashim)?",
+      "currency": "Currency of the amounts",
+      "kind": "Reason for this assessment",
+      "kinds": {
+        "change": "Change in circumstances",
+        "correction": "Correction to earlier data"
+      },
+      "detail": "What changed?",
+      "save": "Save assessment",
+      "saved": "Assessment saved.",
+      "live": "Outcome if saved now",
+      "childNote": "A child's outcome follows the guardian under the settings. It is shown after saving.",
+      "history": "Assessment history",
+      "historyEmpty": "No assessments yet.",
+      "col": {
+        "date": "Assessed on",
+        "outcome": "Outcome",
+        "kind": "Reason",
+        "detail": "Details"
+      },
+      "kindsAll": {
+        "intake": "Intake",
+        "change": "Change",
+        "correction": "Correction",
+        "recheck": "Recheck",
+        "import": "Import",
+        "review": "Review"
+      }
+    },
+    "wakalah": {
+      "signingAs": "Signing as",
+      "self": "For themselves only",
+      "guardian": "For themselves and their minor children",
+      "children": "Minor children covered",
+      "validFrom": "Valid from",
+      "validFor": "Valid for",
+      "untilRevoked": "Until revoked",
+      "twelve": "12 months, renewable",
+      "untilDate": "Until a date",
+      "version": "Wording {version}",
+      "draft": "Draft wording: the sharia reviewer must approve it before it is final.",
+      "wordingTitle": "Authorization text (read aloud to the person)",
+      "unlocks": "Scopes"
+    },
+    "wording": {
+      "intro": "I, {name}, {guardian, select, yes {for myself and as guardian of my minor children named above} other {for myself}}, appoint Third Pillar as my agent (wakil) to receive zakat given to me{guardian, select, yes { and to my minor children} other {}}. Its receipt counts as {guardian, select, yes {our receipt} other {my receipt}}, and the money becomes {guardian, select, yes {our property} other {my property}}. I authorize Third Pillar to hold this money in trust (amanah) and spend it on my behalf on:",
+      "clause": {
+        "orphan": "a monthly sponsorship stipend for my children",
+        "rent": "rent paid directly to my landlord",
+        "school": "school fees and supplies for my children",
+        "other": "the project named in my file: {project}"
+      },
+      "none": "[no purposes selected]",
+      "outro": "I may cancel this authorization at any time and receive any balance held for me."
+    }
   }
 }

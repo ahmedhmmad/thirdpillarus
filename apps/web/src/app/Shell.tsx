@@ -55,6 +55,7 @@ export function Shell() {
             </NavLink>
           )}
           {hasPermission(me, 'intake') && <NavLink to="/intake">{t('nav.intake')}</NavLink>}
+          {hasPermission(me, 'zakat_settings') && <NavLink to="/zakat-settings">{t('nav.zakatSettings')}</NavLink>}
           {hasPermission(me, 'users') && <NavLink to="/users">{t('nav.users')}</NavLink>}
           <NavLink to="/countries">{t('nav.countries')}</NavLink>
           {hasPermission(me, 'programs') && <NavLink to="/programs">{t('nav.programs')}</NavLink>}

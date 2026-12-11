@@ -166,6 +166,9 @@ export function Household() {
   const { countryId, household: h } = q.data;
   const perms = me?.countries.find((c) => c.countryId === countryId)?.permissions ?? [];
   const canEdit = perms.includes('records_edit');
+  const canAssess = perms.includes('zakat_assessment');
+  const canReadAssessments = canAssess || perms.includes('zakat_review');
+  const currency = countries?.find((c) => c.id === countryId)?.currency ?? 'USD';
   const phoneCode = countries?.find((c) => c.id === countryId)?.phoneCode;
   const changed = () => void qc.invalidateQueries({ queryKey: ['household', id] });
   const head = h.members.find((m) => m.roleInHousehold === 'head');
@@ -212,7 +215,7 @@ export function Household() {
                 ))}
               </tbody>
             </table>
-            {sel && <PersonPanel key={sel.id} member={sel} members={h.members} countryId={countryId} phoneCode={phoneCode} canEdit={canEdit} onChanged={changed} onClose={() => setSelected(null)} />}
+            {sel && <PersonPanel key={sel.id} member={sel} members={h.members} countryId={countryId} phoneCode={phoneCode} currency={currency} canEdit={canEdit} canAssess={canAssess} canReadAssessments={canReadAssessments} onChanged={changed} onClose={() => setSelected(null)} />}
             {canEdit && !adding && <button type="button" onClick={() => setAdding(true)}>{t('beneficiaries.member.add')}</button>}
             {canEdit && adding && <PersonEditor mode="add" countryId={countryId} phoneCode={phoneCode} householdId={h.id} onDone={() => { setAdding(false); changed(); }} onCancel={() => setAdding(false)} />}
             {canEdit && <ChangeHead household={h} countryId={countryId} onChanged={changed} />}

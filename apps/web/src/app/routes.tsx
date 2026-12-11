@@ -18,6 +18,9 @@ const Intake = lazy(() => import('../features/intake/Intake').then((m) => ({ def
 const Beneficiaries = lazy(() => import('../features/beneficiaries/Beneficiaries').then((m) => ({ default: m.Beneficiaries })));
 const Household = lazy(() => import('../features/beneficiaries/Household').then((m) => ({ default: m.Household })));
 
+// Zakat settings are for the two locked roles only; the page stays out of the starting bundle.
+const ZakatSettings = lazy(() => import('../features/zakat/ZakatSettings').then((m) => ({ default: m.ZakatSettings })));
+
 function Loading() {
   const { t } = useTranslation();
   return <p>{t('common.loading')}</p>;
@@ -47,6 +50,7 @@ export const routes: RouteObject[] = [
           { path: '/beneficiaries', element: <RequirePermission permission="beneficiaries" title="beneficiaries.title"><Suspense fallback={<Loading />}><Beneficiaries /></Suspense></RequirePermission> },
           { path: '/beneficiaries/:id', element: <RequirePermission permission="records" title="beneficiaries.household"><Suspense fallback={<Loading />}><Household /></Suspense></RequirePermission> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
+          { path: '/zakat-settings', element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
           { path: '/users', element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
           { path: '/countries', element: <Countries /> },
           { path: '/programs', element: <RequirePermission permission="programs" title="programs.title"><Programs /></RequirePermission> },
