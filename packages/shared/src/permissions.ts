@@ -1,5 +1,5 @@
 export const PERMISSIONS = [
-  'dashboard', 'intake', 'beneficiaries', 'records', 'medical', 'distributions', 'locations',
+  'dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'medical', 'distributions', 'locations',
   'messages', 'zakat_assessment', 'export', 'audit', 'form_editor', 'country_settings',
   'programs', 'tags', 'document_types', 'zakat_settings',
   'approve_applications', 'approve_overrides', 'rates', 'ledger_record_spend', 'ledger_payout_revoke',
@@ -16,16 +16,16 @@ export type Role = (typeof ROLES)[number];
 export const ROLE_PERMISSIONS: Record<Role, PermissionName[]> = {
   // Global admin: settings and users, but NOT rates or ledger.
   system_admin: [
-    'dashboard', 'beneficiaries', 'records', 'locations', 'messages', 'export', 'audit', 'form_editor',
+    'dashboard', 'beneficiaries', 'records', 'records_edit', 'locations', 'messages', 'export', 'audit', 'form_editor',
     'country_settings', 'programs', 'tags', 'document_types', 'zakat_settings', 'users',
     'approve_applications', 'approve_overrides',
   ],
   country_manager: [
-    'dashboard', 'intake', 'beneficiaries', 'records', 'distributions', 'locations', 'messages', 'export',
+    'dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'distributions', 'locations', 'messages', 'export',
     'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides',
   ],
   finance: ['dashboard', 'rates', 'ledger_record_spend', 'ledger_payout_revoke'],
-  case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'zakat_assessment', 'distributions'],
+  case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'zakat_assessment', 'distributions'],
   intake_only: ['intake'],
   view_only: ['dashboard', 'beneficiaries', 'records'],
   sharia_reviewer: ['zakat_settings', 'zakat_review'],

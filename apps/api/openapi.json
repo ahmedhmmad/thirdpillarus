@@ -790,17 +790,7 @@
     "/api/persons/{id}/id-number": {
       "post": {
         "operationId": "HouseholdsController_revealIdNumber",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Unique per logical request; replays return the stored response.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
           "201": {
             "description": ""
@@ -1775,6 +1765,7 @@
               "intake",
               "beneficiaries",
               "records",
+              "records_edit",
               "medical",
               "distributions",
               "locations",

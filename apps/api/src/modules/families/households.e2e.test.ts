@@ -17,6 +17,7 @@ describe('beneficiaries list, search and household records', () => {
   let eg: string;
   let worker: Session;
   let intakeOnly: Session;
+  let viewer: Session;
   let workerUser: { id: string };
   const inGz = <T extends { set(k: string, v: string): T }>(r: T) => r.set('x-country-id', gz);
 
@@ -50,6 +51,7 @@ describe('beneficiaries list, search and household records', () => {
     workerUser = await h.newUser([[gz, 'case_worker']]);
     worker = await h.login(workerUser);
     intakeOnly = await h.login(await h.newUser([[gz, 'intake_only']]));
+    viewer = await h.login(await h.newUser([[gz, 'view_only']]));
   });
   afterAll(() => h?.stop());
 
@@ -193,11 +195,21 @@ describe('beneficiaries list, search and household records', () => {
   });
 
   describe('person edits', () => {
-    it('refuses a user without records with 403', async () => {
+    it('View Only is read-only: it reads the record but gets 403 on every edit', async () => {
+      const p = await seedHousehold({ nameEn: 'View Target', idNumber: '400222111' });
+      await inGz(h.get(`/api/households/${p.householdId}`, viewer)).expect(200);
+      await inGz(h.patch(`/api/persons/${p.personId}`, viewer, { nameEn: 'X' })).expect(403);
+      await inGz(h.post(`/api/households/${p.householdId}/members`, viewer, { nameEn: 'N', dob: '2000-01-01', gender: 'male', roleInHousehold: 'sibling' })).expect(403);
+      await inGz(h.post(`/api/households/${p.householdId}/head`, viewer, { personId: p.personId, reason: 'x' })).expect(403);
+      await inGz(h.post(`/api/households/${p.householdId}/notes`, viewer, { body: 'x' })).expect(403);
+      await inGz(h.post(`/api/persons/${p.personId}/id-number`, viewer)).expect(201); // decrypt stays on records (audited)
+    });
+
+    it('refuses a user without records or records_edit (Intake Only) with 403', async () => {
       const p = await seedHousehold({ nameEn: 'Edit Target' });
       await inGz(h.patch(`/api/persons/${p.personId}`, intakeOnly, { nameEn: 'X' })).expect(403);
       await inGz(h.post(`/api/households/${p.householdId}/notes`, intakeOnly, { body: 'x' })).expect(403);
-      await inGz(h.post(`/api/persons/${p.personId}/id-number`, intakeOnly)).set('Idempotency-Key', randomUUID()).expect(403);
+      await inGz(h.post(`/api/persons/${p.personId}/id-number`, intakeOnly)).expect(403);
     });
 
     it('patches name, dob, phone and ID number; the ID is sealed and clears with an empty value', async () => {
@@ -277,36 +289,35 @@ describe('beneficiaries list, search and household records', () => {
   });
 
   describe('ID number decrypt', () => {
-    it('returns the plain number, writes exactly one id_decrypt audit row without the number, and a replay adds none', async () => {
+    it('returns the plain number and writes one id_decrypt audit row per call, without the number; idempotency_keys never holds it', async () => {
       const p = await seedHousehold({ nameEn: 'Decrypt Me', idNumber: '400246810' });
-      const key = randomUUID();
-      const before = await h.admin<{ n: string }>(`select count(*)::text as n from audit_log where action = 'id_decrypt'`);
-      const res = await inGz(h.post(`/api/persons/${p.personId}/id-number`, worker)).set('Idempotency-Key', key).expect(201);
+      const count = async () => Number((await h.admin<{ n: string }>(`select count(*)::text as n from audit_log where action = 'id_decrypt' and context->>'personId' = $1`, [p.personId]))[0]!.n);
+      const res = await inGz(h.post(`/api/persons/${p.personId}/id-number`, worker)).expect(201);
       expect(res.body).toEqual({ idNumber: '400246810' });
       const rows = await h.admin<{ user_id: string; kind: string; reason: string | null; context: object; text: string }>(
         `select user_id, kind, reason, context, audit_log::text as text from audit_log where action = 'id_decrypt' and context->>'personId' = $1`, [p.personId]);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ user_id: workerUser.id, kind: 'business', reason: null, context: { personId: p.personId, countryId: gz } });
       expect(rows[0]!.text).not.toContain('400246810');
-      const replay = await inGz(h.post(`/api/persons/${p.personId}/id-number`, worker)).set('Idempotency-Key', key).expect(201);
-      expect(replay.body).toEqual({ idNumber: '400246810' });
-      const after = await h.admin<{ n: string }>(`select count(*)::text as n from audit_log where action = 'id_decrypt'`);
-      expect(Number(after[0]!.n) - Number(before[0]!.n)).toBe(1);
+      // an Idempotency-Key header changes nothing: the route is not idempotent, so each call is audited
+      await inGz(h.post(`/api/persons/${p.personId}/id-number`, worker)).set('Idempotency-Key', randomUUID()).expect(201);
+      expect(await count()).toBe(2);
+      const stored = await h.admin(`select 1 from idempotency_keys where response::text like '%400246810%'`);
+      expect(stored).toHaveLength(0);
     });
 
-    it('needs an Idempotency-Key, answers 404 without an ID or for another country, and audits nothing then', async () => {
+    it('answers 404 without an ID or for another country, and audits nothing then', async () => {
       const none = await seedHousehold({ nameEn: 'No Id' });
       const eg1 = await seedHousehold({ country: eg, nameEn: 'Egypt Id', idNumber: '400135791' });
-      await inGz(h.post(`/api/persons/${none.personId}/id-number`, worker)).expect(400);
-      await inGz(h.post(`/api/persons/${none.personId}/id-number`, worker)).set('Idempotency-Key', randomUUID()).expect(404);
-      await inGz(h.post(`/api/persons/${eg1.personId}/id-number`, worker)).set('Idempotency-Key', randomUUID()).expect(404);
+      await inGz(h.post(`/api/persons/${none.personId}/id-number`, worker)).expect(404);
+      await inGz(h.post(`/api/persons/${eg1.personId}/id-number`, worker)).expect(404);
       const rows = await h.admin(`select 1 from audit_log where action = 'id_decrypt' and context->>'personId' = any($1)`, [[none.personId, eg1.personId]]);
       expect(rows).toHaveLength(0);
     });
 
     it('does not decrypt for a user whose role lacks records', async () => {
       const p = await seedHousehold({ nameEn: 'Guarded', idNumber: '400864209' });
-      await inGz(h.post(`/api/persons/${p.personId}/id-number`, intakeOnly)).set('Idempotency-Key', randomUUID()).expect(403);
+      await inGz(h.post(`/api/persons/${p.personId}/id-number`, intakeOnly)).expect(403);
     });
   });
 

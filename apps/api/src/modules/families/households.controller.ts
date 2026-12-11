@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, Inject, Param, Patch, Post, Query, Req 
 import { ApiBody, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
 import { AddNoteSchema, ChangeHeadSchema, HouseholdListQuerySchema, PageQuerySchema, uuidSchema, type AddNoteInput, type ChangeHeadInput, type HouseholdListQuery, type PageQuery } from '@bms/shared';
 import { z } from 'zod';
-import { Idempotent, Permission } from '../../platform/permission';
+import { Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { HouseholdsService } from './households.service';
@@ -63,28 +63,28 @@ export class HouseholdsController {
   }
 
   @Patch('persons/:id')
-  @Permission('records', 'country')
+  @Permission('records_edit', 'country')
   @ApiBody({ type: PersonDoc })
   patchPerson(@Param('id', uuidParam) id: string, @Body(looseBody) body: Record<string, unknown>, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.households.patchPerson(req.ctx, countryId, id, body);
   }
 
   @Post('households/:id/members')
-  @Permission('records', 'country')
+  @Permission('records_edit', 'country')
   @ApiBody({ type: MemberDoc })
   addMember(@Param('id', uuidParam) id: string, @Body(looseBody) body: Record<string, unknown>, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.households.addMember(req.ctx, countryId, id, body);
   }
 
   @Post('households/:id/head')
-  @Permission('records', 'country')
+  @Permission('records_edit', 'country')
   @ApiBody({ type: HeadDoc })
   changeHead(@Param('id', uuidParam) id: string, @Body(new ZodPipe(ChangeHeadSchema)) body: ChangeHeadInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.households.changeHead(req.ctx, countryId, id, body);
   }
 
   @Post('households/:id/notes')
-  @Permission('records', 'country')
+  @Permission('records_edit', 'country')
   @ApiBody({ type: NoteDoc })
   addNote(@Param('id', uuidParam) id: string, @Body(new ZodPipe(AddNoteSchema)) body: AddNoteInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.households.addNote(req.ctx, countryId, id, body);
@@ -92,7 +92,6 @@ export class HouseholdsController {
 
   @Post('persons/:id/id-number')
   @Permission('records', 'country')
-  @Idempotent()
   revealIdNumber(@Param('id', uuidParam) id: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.households.revealIdNumber(req.ctx, countryId, id);
   }
