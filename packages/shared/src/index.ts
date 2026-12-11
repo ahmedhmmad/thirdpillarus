@@ -6,3 +6,4 @@ export * from './permissions';
 export * from './metals';
 export * from './schemas';
 export * from './email';
+export * from './zakat-engine';
