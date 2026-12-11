@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CompiledQuery, sql, type Kysely } from 'kysely';
 import { PgBoss } from 'pg-boss';
 import {
-  EMAIL_SEND_QUEUE, JOB_RETENTION_SECONDS, STAFF_EMAIL_TEMPLATES, STAFF_EMAIL_VARS, ZAKAT_RECHECK_QUEUE, type StaffEmailTemplate, type StaffEmailVars, type ZakatRecheckJob,
+  EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, STAFF_EMAIL_TEMPLATES, STAFF_EMAIL_VARS, ZAKAT_RECHECK_QUEUE, type ImportCommitJob, type StaffEmailTemplate, type StaffEmailVars, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 
@@ -62,6 +62,12 @@ export class NotifyService {
   async queueZakatRecheck(tx: Kysely<DB>, job: ZakatRecheckJob): Promise<void> {
     const jobId = await this.boss.send(ZAKAT_RECHECK_QUEUE, job, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
     if (!jobId) throw new Error('pg-boss did not accept the zakat recheck job');
+  }
+
+  /** Queues the commit of a validated import batch in the caller's transaction: the request flag and the job commit together, or neither does. */
+  async queueImportCommit(tx: Kysely<DB>, job: ImportCommitJob): Promise<void> {
+    const jobId = await this.boss.send(IMPORT_COMMIT_QUEUE, job, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
+    if (!jobId) throw new Error('pg-boss did not accept the import commit job');
   }
 
   /** Ids of active Finance users in a country (any country when none is given). */

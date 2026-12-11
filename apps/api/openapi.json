@@ -1638,27 +1638,29 @@
     },
     "/api/imports": {
       "post": {
-        "operationId": "FamiliesStubsController_createImport",
-        "parameters": [],
+        "operationId": "ImportController_create",
+        "parameters": [
+          {
+            "name": "mapping",
+            "required": true,
+            "in": "query",
+            "description": "JSON ImportMapping: { columns: { <field>: <CSV header> }, includeDuplicates? }",
+            "schema": {}
+          },
+          {
+            "name": "fileName",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
         "requestBody": {
           "required": true,
+          "description": "The CSV file itself (UTF-8, at most 5 MB and 5,000 rows)",
           "content": {
-            "multipart/form-data": {
+            "text/csv": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  },
-                  "mapping": {
-                    "type": "string",
-                    "description": "JSON ImportMapping"
-                  }
-                },
-                "required": [
-                  "file"
-                ]
+                "type": "string"
               }
             }
           }
@@ -1672,7 +1674,7 @@
     },
     "/api/imports/{id}/validate": {
       "post": {
-        "operationId": "FamiliesStubsController_validateImport",
+        "operationId": "ImportController_validate",
         "parameters": [],
         "responses": {
           "201": {
@@ -1683,7 +1685,7 @@
     },
     "/api/imports/{id}/commit": {
       "post": {
-        "operationId": "FamiliesStubsController_commitImport",
+        "operationId": "ImportController_commit",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -1704,7 +1706,7 @@
     },
     "/api/imports/{id}": {
       "get": {
-        "operationId": "FamiliesStubsController_getImport",
+        "operationId": "ImportController_get",
         "parameters": [],
         "responses": {
           "200": {

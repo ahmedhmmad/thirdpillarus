@@ -16,6 +16,9 @@ export const STAFF_EMAIL_ZAKAT_CHANGES = 'zakat_changes' as const satisfies Staf
 export const EMAIL_SEND_QUEUE = 'email.send';
 export const AUDIT_EXPORT_QUEUE = 'audit.export-daily';
 export const ZAKAT_RECHECK_QUEUE = 'zakat.recheck';
+/** Commits a validated import batch. The payload carries only the batch id: the worker takes the country and user from the batch row. */
+export const IMPORT_COMMIT_QUEUE = 'import.commit';
+export type ImportCommitJob = { batchId: string };
 /** `daily` is the 03:30 UTC cron over every country. */
 export type ZakatRecheckReason = 'rates' | 'settings' | 'daily';
 /** Job payload of `zakat.recheck`: countryId null = every country. */

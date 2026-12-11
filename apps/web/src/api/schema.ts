@@ -749,7 +749,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_createImport"];
+        post: operations["ImportController_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -765,7 +765,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_validateImport"];
+        post: operations["ImportController_validate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -781,7 +781,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_commitImport"];
+        post: operations["ImportController_commit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -795,7 +795,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["FamiliesStubsController_getImport"];
+        get: operations["ImportController_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2207,21 +2207,21 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_createImport: {
+    ImportController_create: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description JSON ImportMapping: { columns: { <field>: <CSV header> }, includeDuplicates? } */
+                mapping: unknown;
+                fileName?: unknown;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
+        /** @description The CSV file itself (UTF-8, at most 5 MB and 5,000 rows) */
         requestBody: {
             content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                    /** @description JSON ImportMapping */
-                    mapping?: string;
-                };
+                "text/csv": string;
             };
         };
         responses: {
@@ -2233,7 +2233,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_validateImport: {
+    ImportController_validate: {
         parameters: {
             query?: never;
             header?: never;
@@ -2250,7 +2250,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_commitImport: {
+    ImportController_commit: {
         parameters: {
             query?: never;
             header: {
@@ -2270,7 +2270,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_getImport: {
+    ImportController_get: {
         parameters: {
             query?: never;
             header?: never;
