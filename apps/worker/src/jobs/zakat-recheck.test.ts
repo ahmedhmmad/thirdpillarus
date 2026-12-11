@@ -271,7 +271,45 @@ describe('zakat recheck job', () => {
     await expect(sql`select * from staff_notifications`.execute(db)).rejects.toThrow(/permission denied/i);
   });
 
-  it('the expired-determination review step is a no-op until review_items exists (Task 13 seam)', async () => {
+  it('markExpiredForReview opens one zakat_review item per person with an expired determination, once each across runs', async () => {
+    const mk = async (expiredDays: number | null, o: { deceased?: boolean } = {}) => {
+      const hid = (await admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [gz]))[0]!.id;
+      const pid = (await admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, deceased) values ($1,$2,'head','Exp',$3) returning id`, [gz, hid, o.deceased ?? false]))[0]!.id;
+      const aid = (await admin<{ id: string }>(`insert into zakat_assessments (country_id, person_id, answers, outcome, reasons, change_reason_kind) values ($1,$2,$3::jsonb,'eligible','{below_nisab}','intake') returning id`, [gz, pid, JSON.stringify(answers('1'))]))[0]!.id;
+      await admin(
+        `insert into zakat_eligibility_determinations (country_id, person_id, status, reason, valid_from, valid_to, assessment_id)
+         values ($1,$2,'eligible','below_nisab', now() - interval '400 days', case when $4::int is null then null else now() - ($4::int || ' days')::interval end, $3)`,
+        [gz, pid, aid, expiredDays],
+      );
+      return { hid, pid };
+    };
+    const expired = await mk(5);
+    const current = await mk(-30); // valid for another 30 days
+    const adHoc = await mk(null);
+    const dead = await mk(5, { deceased: true });
+    const count = (pid: string) => admin<{ kind: string; status: string; household_id: string }>(`select kind, status, household_id from review_items where person_id = $1`, [pid]);
+
+    expect(await markExpiredForReview({ db })).toBeGreaterThanOrEqual(1);
+    expect(await count(expired.pid)).toEqual([{ kind: 'zakat_review', status: 'open', household_id: expired.hid }]);
+    for (const x of [current, adHoc, dead]) expect(await count(x.pid)).toEqual([]);
+    // idempotent: a second run, and a third, add nothing for anyone
     expect(await markExpiredForReview({ db })).toBe(0);
+    expect(await markExpiredForReview({ db })).toBe(0);
+    expect(await count(expired.pid)).toHaveLength(1);
+    // once the item is done and the person is still expired, they are marked again
+    await admin(`update review_items set status = 'done', decided_at = now() where person_id = $1`, [expired.pid]);
+    expect(await markExpiredForReview({ db })).toBe(1);
+    expect(await count(expired.pid)).toHaveLength(2);
+  });
+
+  it('a determination a Sharia reviewer wrote stands through the daily recheck, and its children follow it', async () => {
+    const hid = (await admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language, family_type) values ($1,'active','staff','ar','two_parents') returning id`, [gz]))[0]!.id;
+    const pid = (await admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, dob) values ($1,$2,'head','Reviewed','1980-01-01') returning id`, [gz, hid]))[0]!.id;
+    const unsure = { muslim: 'unsure', sayyid: 'no', wealth: wealth('1') };
+    const aid = (await admin<{ id: string }>(`insert into zakat_assessments (country_id, person_id, answers, outcome, reasons, change_reason_kind, change_detail) values ($1,$2,$3::jsonb,'eligible','{sharia_review}','change','ok') returning id`, [gz, pid, JSON.stringify(unsure)]))[0]!.id;
+    await admin(`insert into zakat_eligibility_determinations (country_id, person_id, status, reason, valid_to, assessment_id) values ($1,$2,'eligible','sharia_review', now() + interval '300 days', $3)`, [gz, pid, aid]);
+    await recheck(deps(), { countryId: gz, reason: 'daily' });
+    const d = await admin<{ status: string; reason: string }>(`select status, reason from zakat_eligibility_determinations where person_id = $1 order by valid_from desc`, [pid]);
+    expect(d).toEqual([{ status: 'eligible', reason: 'sharia_review' }]); // the unsure answer is not recomputed over the reviewer's decision
   });
 });

@@ -6,11 +6,13 @@ import { HouseholdsController } from './households.controller';
 import { HouseholdsService } from './households.service';
 import { IntakeController } from './intake.controller';
 import { IntakeService } from './intake.service';
+import { ReviewController } from './review.controller';
+import { ReviewService } from './review.service';
 
 @Module({
   imports: [ZakatModule],
-  controllers: [IntakeController, HouseholdsController, DocumentsController],
-  providers: [IntakeService, HouseholdsService, DocumentsService],
-  exports: [IntakeService, HouseholdsService, DocumentsService],
+  controllers: [IntakeController, HouseholdsController, DocumentsController, ReviewController],
+  providers: [IntakeService, HouseholdsService, DocumentsService, ReviewService],
+  exports: [IntakeService, HouseholdsService, DocumentsService, ReviewService],
 })
 export class FamiliesModule {}

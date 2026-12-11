@@ -31,7 +31,7 @@ export interface HouseholdRow {
   head: { nameAr: string | null; nameEn: string | null } | null;
   familyType: string | null;
   dependents: number;
-  /** A later phase fills programs; nothing feeds them yet. */
+  /** Current enrollments (active or on the waiting list). */
   programs: Array<{ id: string; status: string }>;
   /** The head's current zakat outcome (an expired determination reads needs_review); null when the head has none. */
   zakat: string | null;
@@ -69,8 +69,10 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
   const where: RawBuilder<unknown>[] = [sql`h.country_id = ${a.countryId}::uuid`];
   if (f.status) where.push(sql`h.status = ${f.status}`);
   if (f.source) where.push(sql`h.intake_source = ${f.source}`);
-  // The programs filter matches nothing until programs exist (a later phase).
-  if (f.programId !== undefined) where.push(sql`false`);
+  // Current enrollments only (an ended or completed one no longer counts).
+  if (f.programId !== undefined) {
+    where.push(sql`exists (select 1 from enrollments en where en.household_id = h.id and en.country_id = h.country_id and en.program_id = ${f.programId}::uuid and en.status in ('active', 'waiting_list'))`);
+  }
   if (f.zakat !== undefined) where.push(sql`zd.status = ${f.zakat}`);
   const q = f.q;
   if (q) {
@@ -105,6 +107,8 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
     select * from (
       select h.id, h.ref_code, h.family_type, h.status, h.approved_at, hd.name_ar, hd.name_en, zd.status as zakat,
              coalesce(hd.name_ar, hd.name_en) as sort_name,
+             coalesce((select jsonb_agg(jsonb_build_object('id', en.program_id, 'status', en.status) order by en.created_at, en.id) from enrollments en
+                        where en.household_id = h.id and en.country_id = h.country_id and en.status in ('active', 'waiting_list')), '[]'::jsonb) as programs,
              (select count(*)::int from persons d
                where d.household_id = h.id and d.country_id = h.country_id and d.role_in_household in ('child', 'other_child') and not d.deceased) as dependents
       from households h
@@ -158,14 +162,14 @@ export class HouseholdsService {
         }
       }
       const rows = await buildListQuery({ countryId, filter, phone, idHmac, after, limit: page.limit }).execute(tx);
-      type R = { id: string; ref_code: string | null; family_type: string | null; status: string; approved_at: Date | null; name_ar: string | null; name_en: string | null; sort_name: string | null; dependents: number; zakat: string | null };
+      type R = { id: string; ref_code: string | null; family_type: string | null; status: string; approved_at: Date | null; name_ar: string | null; name_en: string | null; sort_name: string | null; dependents: number; zakat: string | null; programs: Array<{ id: string; status: string }> };
       const mapped = (rows.rows as R[]).map((r) => ({
         id: r.id,
         refCode: r.ref_code,
         head: r.name_ar !== null || r.name_en !== null ? { nameAr: r.name_ar, nameEn: r.name_en } : null,
         familyType: r.family_type,
         dependents: r.dependents,
-        programs: [],
+        programs: r.programs,
         zakat: r.zakat,
         status: r.status,
         approvedAt: r.approved_at ? r.approved_at.toISOString() : null,

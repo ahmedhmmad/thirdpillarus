@@ -16,6 +16,7 @@ import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id
 import { WakalahService } from '../zakat/wakalah.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { openReviewItem } from './review-items';
 
 const ID_TYPE = 'national_id';
 const MAX_MATCHES = 20;
@@ -117,11 +118,38 @@ export class IntakeService {
    * after the households and persons exist:
    *  - Task 9 (done below): a zakat assessment of kind 'intake' for every person
    *  - Task 10 (done below): the wakalah each person gave, per person; a minor's is signed by the unit head with on_behalf_of_minor
-   *  - Task 13: review items (`application` per unit, `safeguarding_visit` for nonkin, `missing_documents`)
+   *  - Task 13 (done below): review items (`application` per unit, `safeguarding_visit` for nonkin, `missing_documents` when a required document is marked missing)
    */
   private async afterUnitsCreated(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake): Promise<void> {
     await this.assessEveryone(tx, ctx, created);
     await this.recordWakalah(tx, ctx, countryId, created);
+    await this.openReviews(tx, countryId, created);
+  }
+
+  /**
+   * One `application` item per unit, a `safeguarding_visit` item for a non-related caretaker unit, and a `missing_documents` item for each unit
+   * whose members have a required document marked missing (the document rows are written as 'missing' slots, general types only).
+   */
+  private async openReviews(tx: Kysely<DB>, countryId: string, created: CreatedIntake): Promise<void> {
+    const missing = created.input.missingDocuments;
+    const unitOf = new Map(created.units.flatMap((u) => u.planned.members.map((m) => [m.key, u.householdId] as const)));
+    const withMissing = new Set<string>();
+    for (const d of missing) {
+      const type = await sql<{ id: string; area: string }>`select id, area from document_types where id = ${d.documentTypeId}::uuid and active`.execute(tx);
+      if (type.rows[0]?.area !== 'general') throw new UnprocessableEntityException({ error: 'invalid_document_type', personKey: d.personKey });
+      const householdId = unitOf.get(d.personKey)!;
+      await sql`
+        insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason)
+        values (${countryId}::uuid, ${householdId}::uuid, ${created.personIds.get(d.personKey)!}::uuid, ${d.documentTypeId}::uuid, 'general', 'missing', ${d.reason})
+        on conflict do nothing`.execute(tx);
+      withMissing.add(householdId);
+    }
+    for (const u of created.units) {
+      const refs = { countryId, householdId: u.householdId };
+      await openReviewItem(tx, 'application', refs);
+      if (unitFamilyType(u.planned, created.input.familyType) === 'nonkin') await openReviewItem(tx, 'safeguarding_visit', refs);
+      if (withMissing.has(u.householdId)) await openReviewItem(tx, 'missing_documents', refs);
+    }
   }
 
   /** One row per person whose consent entry carries a wakalah; the unit head signs for the minors of the unit. */

@@ -38,3 +38,13 @@ export const ZakatReviewSchema = z.object({
   reason: reasonSchema,
 });
 export type ZakatReviewInput = z.output<typeof ZakatReviewSchema>;
+
+/** Query of GET /api/review. `view` defaults to open; `mine` keeps the items assigned to me or on households I am case worker of. */
+export const ReviewListQuerySchema = z.object({
+  view: z.enum(['open', 'done']).default('open'),
+  kind: z.enum(REVIEW_KINDS).optional(),
+  mine: z.enum(['true', 'false']).optional(),
+  /** ISO timestamp: open items created at or after it, done items decided at or after it. */
+  since: z.string().datetime({ offset: true }).optional(),
+});
+export type ReviewListQuery = z.output<typeof ReviewListQuerySchema>;

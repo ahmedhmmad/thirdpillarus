@@ -13,6 +13,7 @@ const form = (familyType: IntakeInput['familyType'], members: Member[], extra: P
   address: { governorate: 'Gaza', area: 'Rimal' },
   housing: 'renting',
   children: [],
+  missingDocuments: [],
   preferredLanguage: 'ar',
   consent: { privacyNoticeVersion: 'v1', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true, perPerson: members.map((m) => ({ personKey: m.key, agreed: true })) },
   ...extra,

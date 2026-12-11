@@ -11,6 +11,7 @@ import type {
 import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { openReviewItem } from './review-items';
 import { FILE_STORE, PRESIGN_SECONDS, type FileStore } from './file-store';
 
 export interface DocumentTypeDto {
@@ -163,8 +164,8 @@ export class DocumentsService {
   async confirm(ctx: RequestCtx, countryId: string, id: string): Promise<{ documentId: string; status: string; sha256: string; size: number }> {
     return withTx(ctx, async (tx) => {
       // RLS hides a medical document from a caller without `medical`: the same 404 as an unknown id.
-      const r = await sql<{ id: string; status: string; s3_key: string | null; size_bytes: string | null; sha256: string | null; content_type: string | null }>`
-        select id, status, s3_key, size_bytes::text, sha256, content_type from documents where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
+      const r = await sql<{ id: string; household_id: string; status: string; s3_key: string | null; size_bytes: string | null; sha256: string | null; content_type: string | null }>`
+        select id, household_id, status, s3_key, size_bytes::text, sha256, content_type from documents where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
       const d = r.rows[0];
       if (!d) throw new NotFoundException('document not found');
       if (d.status === 'uploaded') return { documentId: d.id, status: 'uploaded', sha256: d.sha256!, size: Number(d.size_bytes) };
@@ -174,6 +175,7 @@ export class DocumentsService {
       if (head.size !== Number(d.size_bytes)) throw new ConflictException({ error: 'size_mismatch' });
       if (head.contentType !== undefined && head.contentType !== d.content_type) throw new ConflictException({ error: 'content_type_mismatch' });
       await sql`update documents set status = 'uploaded', sha256 = ${head.sha256}, uploaded_at = now() where id = ${id}::uuid`.execute(tx);
+      await this.closeMissingDocumentsItem(tx, d.household_id);
       return { documentId: d.id, status: 'uploaded', sha256: head.sha256, size: head.size };
     });
   }
@@ -192,18 +194,26 @@ export class DocumentsService {
           values (${countryId}::uuid, ${household}::uuid, ${personId}::uuid, ${type.id}::uuid, ${type.area}, 'missing', ${input.reason}) returning id`.execute(tx);
         documentId = ins.rows[0]!.id;
       }
-      await this.afterMarkedMissing(tx, { documentId, personId, householdId: household, countryId, documentTypeId: type.id });
+      await this.afterMarkedMissing(tx, { documentId, personId, householdId: household, countryId, documentTypeId: type.id, area: type.area });
       return { documentId, status: 'missing' };
     });
   }
 
   /**
-   * SEAM (Task 13): the review queue creates its `missing_documents` item here, in this transaction, when a required
-   * document is marked missing. review_items do not exist yet, so nothing happens until Task 13 fills this in.
+   * Opens the household's `missing_documents` review item, or reuses the open one. A MEDICAL document marked missing opens nothing:
+   * the queue is read without `medical`, so an item would show that the household has medical records.
    */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the seam keeps its final signature
-  protected afterMarkedMissing(_tx: Kysely<DB>, _doc: { documentId: string; personId: string; householdId: string; countryId: string; documentTypeId: string }): Promise<void> {
-    return Promise.resolve();
+  protected async afterMarkedMissing(tx: Kysely<DB>, doc: { documentId: string; personId: string; householdId: string; countryId: string; documentTypeId: string; area: 'general' | 'medical' }): Promise<void> {
+    if (doc.area !== 'general') return;
+    await openReviewItem(tx, 'missing_documents', { countryId: doc.countryId, householdId: doc.householdId });
+  }
+
+  /** When the last missing or requested slot of a household is filled, its open `missing_documents` item is done (decided by the uploader). */
+  private async closeMissingDocumentsItem(tx: Kysely<DB>, householdId: string): Promise<void> {
+    await sql`
+      update review_items set status = 'done', decision = '{"auto":"documents_complete"}'::jsonb, decided_by = app.setting_uuid('app.user_id'), decided_at = now()
+      where household_id = ${householdId}::uuid and kind = 'missing_documents' and status = 'open'
+        and not exists (select 1 from documents d where d.household_id = ${householdId}::uuid and d.area = 'general' and d.status in ('missing', 'requested'))`.execute(tx);
   }
 
   async url(ctx: RequestCtx, countryId: string, id: string): Promise<{ url: string; expiresInSeconds: number }> {

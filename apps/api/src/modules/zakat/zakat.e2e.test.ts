@@ -84,8 +84,16 @@ describe('zakat settings, assessments and determinations', () => {
       expect(row).toEqual({ nisab_usd_minor: null, net_wealth_usd_minor: null, settings_version_id: null, rate_ids: [] });
     });
 
-    // R4: review_items is created in Task 13, which wires the zakat_review item in at the createReviewItem seam.
-    it.skip('creates a zakat_review item (Task 13: review_items table)', () => undefined);
+    // R4 (Task 13): a needs_review assessment opens a zakat_review item at the createReviewItem seam, once per person
+    it('creates a zakat_review item for a needs_review assessment, and reuses the open one for the same person', async () => {
+      const p = await seedPerson();
+      const first = await assess(worker, p.personId).expect(201);
+      expect(first.body.outcome).toBe('needs_review');
+      await assess(worker, p.personId).expect(201);
+      const items = await h.admin<{ kind: string; status: string; household_id: string; person_id: string; assessment_id: string }>(
+        `select kind, status, household_id, person_id, assessment_id from review_items where person_id = $1`, [p.personId]);
+      expect(items).toEqual([{ kind: 'zakat_review', status: 'open', household_id: p.householdId, person_id: p.personId, assessment_id: first.body.assessmentId }]);
+    });
 
     it('GET settings is null before any version exists', async () => {
       const res = await h.get('/api/zakat/settings', reviewer).expect(200);

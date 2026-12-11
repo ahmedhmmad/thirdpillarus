@@ -55,7 +55,7 @@ interface PricesRow {
 /**
  * Re-runs the zakat rules on the latest stored answers of every person with a determination in scope (countryId null = every
  * country), with the settings and rates now in force. Adults first, then children, so a child follows the guardian's NEW outcome.
- * A new assessment (kind recheck) and determination are written only when the outcome (status or reason) changes, and the new determination keeps the old valid_to (a recheck never extends validity). Expired determinations are not rechecked: they are left for the review queue (Task 13). Settings and rate
+ * A new assessment (kind recheck) and determination are written only when the outcome (status or reason) changes, and the new determination keeps the old valid_to (a recheck never extends validity). Expired determinations are not rechecked: they are left for the review queue (markExpiredForReview). A determination a Sharia reviewer wrote (reason `sharia_review`) stands until it expires: its outcome is kept as it is, never recomputed, and children still follow it. Settings and rate
  * selection are the API's own rules (app.current_zakat_settings, app.zakat_prices); the engine and the guardian rules are packages/shared.
  * Always writes one `zakat_recheck` business audit row. Each changed household gets one notice for its case worker, and each case
  * worker one name-free email.
@@ -111,6 +111,11 @@ export async function recheck(deps: RecheckDeps, input: { countryId: string | nu
   };
   /** Returns false when the person is skipped (their guardian's write was stale). */
   const compute = async (p: Candidate): Promise<boolean> => {
+    if (p.det_reason === 'sharia_review') {
+      // A reviewer's decision stands until it expires; recomputing it from the answers would undo it (the answers are what sent it to review).
+      outcomes.set(p.person_id, { assessment: { outcome: p.det_status as Assessment['outcome'], reasons: ['sharia_review'], netWealthUsdMinor: null, nisabUsdMinor: null, closeToNisab: false }, settings: null, rateIds: [] });
+      return true;
+    }
     const settings = await settingsOf(p.country_id);
     const priced = settings ? await pricesOf(p.country_id, settings, p.answers.wealth?.currency ?? null) : { prices: null, rateIds: [] };
     let assessment: Assessment;
@@ -173,9 +178,11 @@ export async function recheck(deps: RecheckDeps, input: { countryId: string | nu
 }
 
 /**
- * SEAM (Task 13): marks the households of expired determinations into `zakat_review` review items, once each. review_items
- * arrives in Task 13, so this is a deliberate no-op until then.
+ * Marks the people whose current determination has expired into `zakat_review` review items, once each: a person with an open
+ * zakat_review item is skipped, so a repeat run adds nothing. The worker has no table reads, so this goes through the definer
+ * function app.mark_expired_for_review (migration 0022). Returns the number of items opened.
  */
-export async function markExpiredForReview(_deps: Pick<RecheckDeps, 'db'>): Promise<number> { // eslint-disable-line @typescript-eslint/no-unused-vars
-  return 0;
+export async function markExpiredForReview(deps: Pick<RecheckDeps, 'db'>): Promise<number> {
+  const r = await sql<{ n: number }>`select app.mark_expired_for_review() as n`.execute(deps.db);
+  return r.rows[0]!.n;
 }

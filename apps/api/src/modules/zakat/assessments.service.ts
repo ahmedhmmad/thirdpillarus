@@ -18,6 +18,7 @@ import {
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { SettingsService, type SettingsRow } from './settings.service';
+import { openReviewItem } from '../families/review-items';
 import { currentDeterminationOf } from './zakat.sql';
 
 export type ChangeKind = 'intake' | 'change' | 'correction' | 'recheck' | 'import';
@@ -217,13 +218,38 @@ export class AssessmentsService {
     return { ...out, assessmentId, determination: (await this.currentView(tx, personId))! };
   }
 
+  /** Opens the `zakat_review` item for a needs_review assessment, or reuses the person's open one (review_items: one open per person). */
+  private async createReviewItem(tx: Kysely<DB>, _ctx: RequestCtx, person: PersonRow, assessmentId: string, _reasons: string[]): Promise<void> { // eslint-disable-line @typescript-eslint/no-unused-vars
+    await openReviewItem(tx, 'zakat_review', { countryId: person.country_id, householdId: person.household_id, personId: person.id, assessmentId });
+  }
+
   /**
-   * SEAM (Task 13): the `zakat_review` review item for a needs_review assessment is created here once the review_items
-   * table exists (Task 13 wires it back in). Task 9 deliberately creates nothing.
+   * A Sharia reviewer's decision: a staff reassessment. Writes an assessment (kind change, the person's latest answers, the reviewer's
+   * outcome and reason), closes the open determination and opens the new one, whose valid_to follows the settings in force exactly as
+   * an ordinary assessment's does. Followers of an adult move with them. Returns the assessment id and the new determination.
    */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parameters are for the review-queue task that fills this seam
-  private createReviewItem(_tx: Kysely<DB>, _ctx: RequestCtx, _person: PersonRow, _assessmentId: string, _reasons: string[]): Promise<void> {
-    return Promise.resolve();
+  async decideReview(tx: Kysely<DB>, ctx: RequestCtx, personId: string, outcome: Exclude<ZakatOutcome, 'needs_review'>, reason: string): Promise<{ assessmentId: string; determination: DeterminationView }> {
+    const person = await this.loadPerson(tx, personId, true);
+    const answers = await this.latestAnswers(tx, personId);
+    if (!answers) throw new UnprocessableEntityException({ error: 'no_assessment', message: 'The person has no assessment to review' });
+    const settings = await this.settings.currentSettings(tx, person.country_id);
+    const before = await this.currentView(tx, personId);
+    const t = (await sql<{ t: string }>`select clock_timestamp()::text as t`.execute(tx)).rows[0]!.t;
+    const validTo = settings?.reassessMonths ? (await sql<{ v: string }>`select (${t}::timestamptz + make_interval(months => ${settings.reassessMonths}::int))::text as v`.execute(tx)).rows[0]!.v : null;
+    const reasons = ['sharia_review'];
+    const ins = await sql<{ id: string }>`
+      insert into zakat_assessments (country_id, person_id, answers, settings_version_id, rate_ids, outcome, reasons, close_to_nisab, change_reason_kind, change_detail, created_at)
+      values (${person.country_id}::uuid, ${personId}::uuid, ${JSON.stringify(answers)}::jsonb, ${settings?.id ?? null}::uuid, '{}'::uuid[], ${outcome}, ${reasons}::text[], false, 'change', ${reason}, ${t}::timestamptz)
+      returning id`.execute(tx);
+    const assessmentId = ins.rows[0]!.id;
+    await sql`
+      update zakat_eligibility_determinations set valid_to = ${t}::timestamptz
+      where person_id = ${personId}::uuid and (valid_to is null or valid_to > ${t}::timestamptz)`.execute(tx);
+    await sql`
+      insert into zakat_eligibility_determinations (country_id, person_id, status, reason, valid_from, valid_to, assessment_id, rate_ids, settings_version_id)
+      values (${person.country_id}::uuid, ${personId}::uuid, ${outcome}, ${reasons.join(',')}, ${t}::timestamptz, ${validTo}::timestamptz, ${assessmentId}::uuid, '{}'::uuid[], ${settings?.id ?? null}::uuid)`.execute(tx);
+    if (!isChildRow(person) && (!before || before.status !== outcome || (before.reason ?? '') !== reasons.join(','))) await this.recheckChildren(tx, ctx, person);
+    return { assessmentId, determination: (await this.currentView(tx, personId))! };
   }
 
   private async recheckChildren(tx: Kysely<DB>, ctx: RequestCtx, adult: PersonRow): Promise<void> {

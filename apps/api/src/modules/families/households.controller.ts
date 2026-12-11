@@ -46,7 +46,7 @@ export class HouseholdsController {
   @Permission('beneficiaries', 'country')
   @ApiQuery({ name: 'status', required: false })
   @ApiQuery({ name: 'zakat', required: false, description: "The head's current zakat outcome (an expired determination counts as needs_review)" })
-  @ApiQuery({ name: 'programId', required: false, description: 'Matches nothing until programs exist' })
+  @ApiQuery({ name: 'programId', required: false, description: 'Households with a current enrollment (active or waiting list) in this program' })
   @ApiQuery({ name: 'source', required: false })
   @ApiQuery({ name: 'q', required: false, description: 'Name, phone, reference code or full ID number' })
   @ApiQuery({ name: 'cursor', required: false })

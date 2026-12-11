@@ -109,7 +109,7 @@ describe('beneficiaries list, search and household records', () => {
   });
 
   describe('filters and rows', () => {
-    it('filters by status and source, and programId matches nothing until programs exist', async () => {
+    it('filters by status and source, and programId matches nothing for a program with no enrollments', async () => {
       const w = await seedHousehold({ nameEn: 'Waiting Imported', status: 'waiting_list', source: 'import', ref: 'TP-GZ-91001' });
       const byStatus = await list(worker, '?status=waiting_list').expect(200);
       expect(ref(byStatus)).toContain(w.householdId);
@@ -120,7 +120,7 @@ describe('beneficiaries list, search and household records', () => {
       await list(worker, '?status=bogus').expect(422);
     });
 
-    it('returns the documented row shape with programs [] and zakat null when the head has no determination', async () => {
+    it('returns the documented row shape with programs [] (no enrollments) and zakat null when the head has no determination', async () => {
       const r = await seedHousehold({ nameAr: 'نور الهدى', nameEn: 'Nour', ref: 'TP-GZ-91002' });
       await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,'child','Kid','2015-01-01','female'), ($1,$2,'child','Gone','2012-01-01','male')`, [gz, r.householdId]);
       await h.admin(`update persons set deceased = true where household_id = $1 and name_en = 'Gone'`, [r.householdId]);

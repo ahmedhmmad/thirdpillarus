@@ -667,7 +667,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["FamiliesStubsController_listReview"];
+        get: operations["ReviewController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -685,7 +685,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_decide"];
+        post: operations["ReviewController_decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -701,7 +701,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_safeguarding"];
+        post: operations["ReviewController_safeguarding"];
         delete?: never;
         options?: never;
         head?: never;
@@ -717,7 +717,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_zakatReview"];
+        post: operations["ReviewController_zakatReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -733,7 +733,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_undo"];
+        post: operations["ReviewController_undo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1757,7 +1757,7 @@ export interface operations {
                 /** @description Name, phone, reference code or full ID number */
                 q?: unknown;
                 source?: unknown;
-                /** @description Matches nothing until programs exist */
+                /** @description Households with a current enrollment (active or waiting list) in this program */
                 programId?: unknown;
                 /** @description The head's current zakat outcome (an expired determination counts as needs_review) */
                 zakat?: unknown;
@@ -2069,15 +2069,18 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_listReview: {
+    ReviewController_list: {
         parameters: {
             query?: {
                 /** @description Default 50, max 200 */
                 limit?: unknown;
                 cursor?: unknown;
+                /** @description ISO timestamp */
                 since?: unknown;
+                /** @description 'true': assigned to me or on a household I am case worker of */
                 mine?: unknown;
-                kind?: unknown;
+                kind?: "application" | "safeguarding_visit" | "missing_documents" | "zakat_review";
+                /** @description open (default): oldest first; done: newest first */
                 view?: "open" | "done";
             };
             header?: never;
@@ -2094,7 +2097,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_decide: {
+    ReviewController_decide: {
         parameters: {
             query?: never;
             header: {
@@ -2136,7 +2139,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_safeguarding: {
+    ReviewController_safeguarding: {
         parameters: {
             query?: never;
             header?: never;
@@ -2162,7 +2165,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_zakatReview: {
+    ReviewController_zakatReview: {
         parameters: {
             query?: never;
             header?: never;
@@ -2187,7 +2190,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_undo: {
+    ReviewController_undo: {
         parameters: {
             query?: never;
             header?: never;

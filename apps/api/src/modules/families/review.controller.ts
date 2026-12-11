@@ -1,0 +1,82 @@
+import { Body, Controller, Get, Headers, Inject, Param, Post, Query, Req } from '@nestjs/common';
+import { ApiBody, ApiQuery } from '@nestjs/swagger';
+import {
+  PageQuerySchema,
+  ReviewDecisionSchema,
+  ReviewListQuerySchema,
+  SafeguardingSchema,
+  ZakatReviewSchema,
+  uuidSchema,
+  type PageQuery,
+  type ReviewDecisionInput,
+  type ReviewListQuery,
+  type SafeguardingInput,
+  type ZakatReviewInput,
+} from '@bms/shared';
+import { z } from 'zod';
+import { AnyPermission, Idempotent, Permission } from '../../platform/permission';
+import type { RequestCtx } from '../../platform/tx';
+import { ZodPipe } from '../../platform/zod.pipe';
+import { ReviewService } from './review.service';
+
+const uuidParam = new ZodPipe(uuidSchema);
+// Composite cursors carry a timestamp, so they can be longer than the 200 characters of the plain id cursor.
+const ListQuerySchema = ReviewListQuerySchema.merge(PageQuerySchema.extend({ cursor: z.string().min(1).max(2048).optional() }));
+
+const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object' as const, properties, required });
+const str = { type: 'string' };
+const uuid = { type: 'string', format: 'uuid' };
+const meeting = obj({ date: { type: 'string', example: '2026-12-11' }, method: { type: 'string', enum: ['in_person', 'video'] } }, ['date', 'method']);
+const decisionBody = {
+  oneOf: [
+    obj({ decision: { type: 'string', enum: ['approve', 'waiting_list'] }, programIds: { type: 'array', items: uuid, minItems: 1 }, meeting, comment: str }, ['decision', 'programIds', 'meeting']),
+    obj({ decision: { type: 'string', enum: ['deny'] }, reason: { type: 'string', enum: ['criteria', 'duplicate', 'unverified', 'moved', 'other'] }, comment: { ...str, description: 'Required when reason is other' } }, ['decision', 'reason']),
+  ],
+};
+
+/** The country comes from x-country-id (checked by the permission guard); an item of another country answers 404. */
+@Controller('api')
+export class ReviewController {
+  constructor(@Inject(ReviewService) private readonly review: ReviewService) {}
+
+  /** Household kinds need `beneficiaries`, zakat_review items `zakat_review`: a caller sees only the kinds they hold. */
+  @Get('review')
+  @AnyPermission(['beneficiaries', 'zakat_review'], 'country')
+  @ApiQuery({ name: 'view', required: false, enum: ['open', 'done'], description: 'open (default): oldest first; done: newest first' })
+  @ApiQuery({ name: 'kind', required: false, enum: ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review'] })
+  @ApiQuery({ name: 'mine', required: false, description: "'true': assigned to me or on a household I am case worker of" })
+  @ApiQuery({ name: 'since', required: false, description: 'ISO timestamp' })
+  @ApiQuery({ name: 'cursor', required: false })
+  @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
+  list(@Query(new ZodPipe(ListQuerySchema)) q: ReviewListQuery & PageQuery & { cursor?: string }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.list(req.ctx, countryId.toLowerCase(), q, q);
+  }
+
+  @Post('review/:id/decision')
+  @Permission('approve_applications', 'country')
+  @Idempotent()
+  @ApiBody({ schema: decisionBody })
+  decide(@Param('id', uuidParam) id: string, @Body(new ZodPipe(ReviewDecisionSchema)) body: ReviewDecisionInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.decide(req.ctx, countryId.toLowerCase(), id, body);
+  }
+
+  @Post('review/:id/safeguarding')
+  @Permission('approve_applications', 'country')
+  @ApiBody({ schema: obj({ visitedOn: str, outcome: { type: 'string', enum: ['no_concerns', 'concerns'] }, comment: str }, ['visitedOn', 'outcome']) })
+  safeguarding(@Param('id', uuidParam) id: string, @Body(new ZodPipe(SafeguardingSchema)) body: SafeguardingInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.safeguarding(req.ctx, countryId.toLowerCase(), id, body);
+  }
+
+  @Post('review/:id/zakat')
+  @Permission('zakat_review', 'country')
+  @ApiBody({ schema: obj({ outcome: { type: 'string', enum: ['eligible', 'not_eligible_nisab', 'not_eligible_banu_hashim', 'not_eligible_non_muslim'] }, reason: str }, ['outcome', 'reason']) })
+  zakatReview(@Param('id', uuidParam) id: string, @Body(new ZodPipe(ZakatReviewSchema)) body: ZakatReviewInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.zakatReview(req.ctx, countryId.toLowerCase(), id, body);
+  }
+
+  @Post('review/:id/undo')
+  @Permission('approve_applications', 'country')
+  undo(@Param('id', uuidParam) id: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.undo(req.ctx, countryId.toLowerCase(), id);
+  }
+}

@@ -44,6 +44,9 @@ export class PermissionGuard implements CanActivate {
     // set transaction-locally by withTx. Overrides count; a revoked or never-granted one leaves it empty.
     const open = new Set(ctx.countryIds);
     ctx.medicalCountryIds = (await perms.countriesWith(ctx.userId, 'medical')).filter((c) => open.has(c));
+    // The review queue lists its kinds by these (a Sharia Reviewer holds zakat_review but not beneficiaries).
+    ctx.zakatReviewCountryIds = (await perms.countriesWith(ctx.userId, 'zakat_review')).filter((c) => open.has(c));
+    ctx.beneficiariesCountryIds = (await perms.countriesWith(ctx.userId, 'beneficiaries')).filter((c) => open.has(c));
 
     if (meta.scope === 'global') {
       // Locked countries are absent from ctx.countryIds (admins keep all), so a permission held

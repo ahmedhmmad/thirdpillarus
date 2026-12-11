@@ -8,6 +8,9 @@ export type RequestCtx = {
   requestId: string;
   /** Countries (within countryIds) where the user effectively holds `medical`, overrides included. Absent means none. */
   medicalCountryIds?: string[];
+  /** Countries (within countryIds) where the user effectively holds `zakat_review` / `beneficiaries`; the review queue lists its kinds by these. Absent means none. */
+  zakatReviewCountryIds?: string[];
+  beneficiariesCountryIds?: string[];
 };
 
 /**

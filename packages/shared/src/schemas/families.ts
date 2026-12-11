@@ -3,6 +3,7 @@ import { CURRENCY_CODES } from '../currencies';
 import { normalizeDigits } from '../digits';
 import { Money } from '../money';
 import { normalizePhone } from '../phone';
+import { uuidSchema } from './common';
 
 export const FAMILY_TYPES = ['two_parents', 'single_mother', 'single_father', 'kin', 'nonkin', 'no_children', 'elderly'] as const;
 export const HOUSEHOLD_STATUSES = ['draft', 'pending_review', 'active', 'active_imported', 'waiting_list', 'denied', 'inactive'] as const;
@@ -187,6 +188,10 @@ export function makeIntakeInputSchema(countryPhoneCode?: string) {
       .optional(),
     medical: z.record(z.unknown()).optional(),
     caseWorkerNotes: z.string().trim().max(5000).optional(),
+    /** Required documents the family cannot supply now (general document types only). Opens a missing_documents review item. */
+    missingDocuments: z
+      .array(z.object({ personKey: keySchema, documentTypeId: uuidSchema, reason: z.enum(DOC_MISSING_REASONS) }))
+      .default([]),
     preferredLanguage: z.enum(['ar', 'en']).default('ar'),
     consent: z.object({
       privacyNoticeVersion: z.string().trim().min(1).max(50),
@@ -244,6 +249,9 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx): void {
       trail.add(k);
     }
   }
+  v.missingDocuments.forEach((d, i) => {
+    if (!keys.has(d.personKey)) bad(['missingDocuments', i, 'personKey'], 'unknown person');
+  });
   v.children.forEach((c, i) => {
     if (!keys.has(c.personKey)) bad(['children', i, 'personKey'], 'unknown person');
   });

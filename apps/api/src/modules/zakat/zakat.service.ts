@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Kysely } from 'kysely';
-import type { Answers, Assessment } from '@bms/shared';
+import type { Answers, Assessment, ZakatOutcome } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import type { RequestCtx } from '../../platform/tx';
 import { AssessmentsService, type ChangeKind } from './assessments.service';
@@ -20,10 +20,14 @@ export class ZakatService {
   }
 
   /**
-   * Assesses the person, closes their open determination and opens a new one. A needs_review result is where the
-   * zakat_review item will be created (Task 13). Re-assesses the children who follow an adult whose determination changed.
+   * Assesses the person, closes their open determination and opens a new one. A needs_review result opens a zakat_review item (once per person). Re-assesses the children who follow an adult whose determination changed.
    */
   assess(tx: Kysely<DB>, ctx: RequestCtx, personId: string, answers: Answers, kind: ChangeKind, detail?: string): Promise<Assessment> {
     return this.assessments.assess(tx, ctx, personId, answers, kind, detail);
+  }
+
+  /** A reviewer's decision as a staff reassessment (valid_to from the settings' reassess months). Used by the review queue. */
+  decideReview(tx: Kysely<DB>, ctx: RequestCtx, personId: string, outcome: Exclude<ZakatOutcome, 'needs_review'>, reason: string) {
+    return this.assessments.decideReview(tx, ctx, personId, outcome, reason);
   }
 }

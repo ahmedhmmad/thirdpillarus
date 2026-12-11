@@ -1034,7 +1034,7 @@
             "name": "programId",
             "required": false,
             "in": "query",
-            "description": "Matches nothing until programs exist",
+            "description": "Households with a current enrollment (active or waiting list) in this program",
             "schema": {}
           },
           {
@@ -1373,7 +1373,7 @@
     },
     "/api/review": {
       "get": {
-        "operationId": "FamiliesStubsController_listReview",
+        "operationId": "ReviewController_list",
         "parameters": [
           {
             "name": "limit",
@@ -1392,24 +1392,35 @@
             "name": "since",
             "required": false,
             "in": "query",
+            "description": "ISO timestamp",
             "schema": {}
           },
           {
             "name": "mine",
             "required": false,
             "in": "query",
+            "description": "'true': assigned to me or on a household I am case worker of",
             "schema": {}
           },
           {
             "name": "kind",
             "required": false,
             "in": "query",
-            "schema": {}
+            "schema": {
+              "enum": [
+                "application",
+                "safeguarding_visit",
+                "missing_documents",
+                "zakat_review"
+              ],
+              "type": "string"
+            }
           },
           {
             "name": "view",
             "required": false,
             "in": "query",
+            "description": "open (default): oldest first; done: newest first",
             "schema": {
               "enum": [
                 "open",
@@ -1428,7 +1439,7 @@
     },
     "/api/review/{id}/decision": {
       "post": {
-        "operationId": "FamiliesStubsController_decide",
+        "operationId": "ReviewController_decide",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -1537,7 +1548,7 @@
     },
     "/api/review/{id}/safeguarding": {
       "post": {
-        "operationId": "FamiliesStubsController_safeguarding",
+        "operationId": "ReviewController_safeguarding",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -1577,7 +1588,7 @@
     },
     "/api/review/{id}/zakat": {
       "post": {
-        "operationId": "FamiliesStubsController_zakatReview",
+        "operationId": "ReviewController_zakatReview",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -1616,7 +1627,7 @@
     },
     "/api/review/{id}/undo": {
       "post": {
-        "operationId": "FamiliesStubsController_undo",
+        "operationId": "ReviewController_undo",
         "parameters": [],
         "responses": {
           "201": {
