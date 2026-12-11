@@ -132,6 +132,7 @@ describe('makeValidatedIntakeSchema (refineIntake)', () => {
   });
   it('rejects bad references and missing family-type fields', () => {
     expect(issues(raw([husband, wife, { ...kid, attachedTo: 'ghost' }]))).toContain('attachedTo of kid must be another member of the form');
+    expect(issues(raw([husband, wife, { ...kid, attachedTo: 'son' }, { ...son, attachedTo: 'kid' }]))).toContain('attachedTo cycle at kid');
     expect(issues({ ...raw(ok), children: [{ personKey: 'ghost' }] })).toContain('unknown person');
     expect(issues({ ...form('kin', [{ ...husband, roleInHousehold: 'head' }, kid]) })).toContain('required for caretaker families');
     expect(issues(raw([husband, wife]))).toContain('at least one child is required');

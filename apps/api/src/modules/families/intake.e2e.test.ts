@@ -161,6 +161,39 @@ describe('staff intake API', () => {
     expect(res.status).toBe(201);
   });
 
+  it('matches an ID across all of the user\'s countries, and leaks nothing to a user who lacks that country', async () => {
+    const egUser = await h.login(await h.newUser([[eg, 'intake_only']]));
+    const d = await h.post('/api/intake/drafts', egUser, {}).set('x-country-id', eg).expect(201);
+    await h.put(`/api/intake/drafts/${d.body.id}`, egUser, { payload: form({ husbandId: '400000700', husbandName: 'Egypt Man' }) }).set('x-country-id', eg).expect(200);
+    const egSub = await h.post(`/api/intake/drafts/${d.body.id}/submit`, egUser, {}).set('x-country-id', eg).set('Idempotency-Key', randomUUID()).expect(201);
+
+    const both = await h.login(await h.newUser([[gz, 'intake_only'], [eg, 'intake_only']]));
+    const warn = await submit(both, await draftWith(both, form({ husbandId: '400000700' }))).expect(409);
+    expect(warn.body.matches).toEqual([{ householdId: egSub.body.householdIds[0], refCode: null, personName: 'Egypt Man', matchedOn: 'id' }]);
+
+    await submit(intake, await draftWith(intake, form({ husbandId: '400000700' }))).expect(201);
+  });
+
+  it('keeps a sealed ID when a PUT leaves idNumber out for a member still on the form, and drops removed members', async () => {
+    const id = await draftWith(intake, form({ husbandId: '400000710' }));
+    const sealedKeys = async () => Object.keys((await h.admin<{ ids: Record<string, unknown> }>(`select payload->'_ids' as ids from intake_submissions where id = $1`, [id]))[0]!.ids).sort();
+    expect(await sealedKeys()).toEqual(['husband']);
+    const again = form();
+    delete (again.units[0]!.members[0] as Record<string, unknown>).idNumber;
+    await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: again })).expect(200);
+    expect(await sealedKeys()).toEqual(['husband']);
+    again.units[0]!.members = again.units[0]!.members.slice(1);
+    await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: again })).expect(200);
+    expect(await sealedKeys()).toEqual([]);
+    const full = form({ husbandId: '400000711' });
+    await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: full })).expect(200);
+    delete (full.units[0]!.members[0] as Record<string, unknown>).idNumber;
+    await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: full })).expect(200);
+    const res = await submit(intake, id).expect(201);
+    const [p] = await h.admin<{ id_last4: string }>(`select id_last4 from persons where household_id = $1 and role_in_household = 'head' and name_en like 'Husband%'`, [res.body.householdIds[0]]);
+    expect(p!.id_last4).toBe('0711');
+  });
+
   it('replays the same response for a retried submit with the same Idempotency-Key', async () => {
     const id = await draftWith(intake, form({ husbandId: '400000900' }));
     const key = randomUUID();

@@ -66,10 +66,10 @@ export class IntakeService {
   }
 
   async saveDraft(ctx: RequestCtx, countryId: string, id: string, payload: Record<string, unknown>): Promise<{ id: string }> {
-    const stored = await this.storable(payload);
     return withTx(ctx, async (tx) => {
       const draft = await this.lockDraft(tx, ctx, countryId, id);
       if (draft.status !== 'draft') throw new ConflictException({ error: 'already_submitted' });
+      const stored = await this.storable(payload, (draft.payload._ids ?? {}) as SealedIds);
       await sql`update intake_submissions set payload = ${JSON.stringify(stored)}::jsonb, updated_at = now() where id = ${id}::uuid`.execute(tx);
       return { id };
     });
@@ -127,14 +127,17 @@ export class IntakeService {
   }
 
   /** Seals each member's ID number and drops every plain `idNumber`, so the draft never holds one. */
-  private async storable(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+  private async storable(payload: Record<string, unknown>, previous: SealedIds = {}): Promise<Record<string, unknown>> {
     const rest = { ...payload };
     delete rest._ids; // never trust a client-supplied sidecar
     const sealed: SealedIds = {};
     const units = Array.isArray(rest.units) ? rest.units : [];
+    const present = new Set<string>();
     for (const u of units as Array<{ members?: unknown }>) {
       for (const m of Array.isArray(u?.members) ? (u.members as Array<Record<string, unknown>>) : []) {
-        if (typeof m?.key !== 'string' || typeof m.idNumber !== 'string' || m.idNumber.trim() === '') continue;
+        if (typeof m?.key !== 'string') continue;
+        present.add(m.key);
+        if (typeof m.idNumber !== 'string' || m.idNumber.trim() === '') continue;
         const personId = randomUUID();
         try {
           const s = await this.ids.seal(m.idNumber, `person:${personId}:${ID_TYPE}`);
@@ -144,10 +147,14 @@ export class IntakeService {
         }
       }
     }
+    // A member still on the form that sent no idNumber keeps its sealed one; removed members lose theirs.
+    for (const [k, v] of Object.entries(previous)) if (present.has(k) && !sealed[k]) sealed[k] = v;
     return { ...(stripIdNumbers(rest) as Record<string, unknown>), _ids: sealed };
   }
 
   private async findDuplicates(tx: Kysely<DB>, countryId: string, input: IntakeInput, sealed: SealedIds): Promise<DuplicateMatch[]> {
+    // id_hmac matches across every country in the session scope (RLS bounds the rows to the user's countries);
+    // phone and name+dob stay within the submit country.
     const members = input.units.flatMap((u) => u.members);
     const hmacs = members.flatMap((m) => (sealed[m.key] ? [Buffer.from(sealed[m.key]!.hmac, 'base64').toString('hex')] : []));
     const phones = members.flatMap((m) => (m.phone ? [m.phone] : []));
@@ -158,7 +165,7 @@ export class IntakeService {
       select household_id, ref_code, person_name, matched_on from (
         select p.household_id, h.ref_code, coalesce(p.name_ar, p.name_en) as person_name, 'id' as matched_on, 1 as rank, p.created_at, p.id
         from persons p join households h on h.id = p.household_id
-        where p.country_id = ${countryId}::uuid and p.id_hmac = any (select decode(x, 'hex') from unnest(${hmacs}::text[]) as x)
+        where p.id_hmac = any (select decode(x, 'hex') from unnest(${hmacs}::text[]) as x)
         union all
         select p.household_id, h.ref_code, coalesce(p.name_ar, p.name_en), 'phone', 2, p.created_at, p.id
         from persons p join households h on h.id = p.household_id

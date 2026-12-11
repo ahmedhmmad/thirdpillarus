@@ -198,6 +198,17 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx): void {
       bad(['units'], `attachedTo of ${m.key} must be another member of the form`);
     }
   });
+  const attached = new Map(members.flatMap((m) => (m.attachedTo ? [[m.key, m.attachedTo] as const] : [])));
+  for (const start of attached.keys()) {
+    const trail = new Set<string>([start]);
+    for (let k = attached.get(start); k !== undefined; k = attached.get(k)) {
+      if (trail.has(k)) {
+        bad(['units'], `attachedTo cycle at ${start}`);
+        break;
+      }
+      trail.add(k);
+    }
+  }
   v.children.forEach((c, i) => {
     if (!keys.has(c.personKey)) bad(['children', i, 'personKey'], 'unknown person');
   });
