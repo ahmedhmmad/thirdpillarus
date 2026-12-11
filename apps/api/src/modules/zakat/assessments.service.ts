@@ -233,6 +233,8 @@ export class AssessmentsService {
       if (!isChildRow(child)) continue;
       const g = await this.resolveGuardian(tx, child);
       if (g?.id !== adult.id) continue;
+      // Lock the child first, then read their newest answers inside the lock, so a concurrent correction is never overwritten.
+      await this.loadPerson(tx, child.id, true);
       const prev = await this.latestAnswers(tx, child.id);
       if (!prev) continue; // never assessed: nothing to re-run yet
       await this.assessFull(tx, ctx, child.id, prev, 'recheck', `guardian:${adult.id}`);
@@ -318,21 +320,23 @@ export class AssessmentsService {
 
   /**
    * Latest confirmed (not superseded) rates on or before today (UTC): XAU and XAG USD per gram, and the answers' currency
-   * (1 for USD; null answers need none). A metal row of the settings' price source wins on the same date. No usable
-   * threshold metal rate, or a missing currency rate, gives prices null (the engine then answers no_rate).
+   * (1 for USD; null answers need none). Metal rates come strictly from the settings' price source (global = country_id null,
+   * local = the country's own rows; no fallback). No usable threshold metal rate, or a missing currency rate, gives prices null (the engine then answers no_rate).
    */
   private async prices(tx: Kysely<DB>, s: SettingsRow, countryId: string, currency: string | null): Promise<{ prices: Prices | null; rateIds: string[] }> {
-    const latest = async (code: string, scoped: boolean) => {
+    const latest = async (code: string, local: boolean) => {
       const r = await sql<{ id: string; usd: string }>`
         select id, usd_per_unit::text as usd from rates
         where currency = ${code} and status = 'confirmed' and rate_date <= (now() at time zone 'utc')::date
-          and ${scoped ? sql`(country_id is null or country_id = ${countryId}::uuid)` : sql`country_id is null`}
+          and ${local ? sql`country_id = ${countryId}::uuid` : sql`country_id is null`}
           and not exists (select 1 from rates x where x.supersedes_id = rates.id and x.status = 'confirmed')
-        order by rate_date desc, ((country_id is not null) = ${s.priceSource === 'local'}) desc, created_at desc limit 1`.execute(tx);
+        order by rate_date desc, created_at desc limit 1`.execute(tx);
       return r.rows[0] ?? null;
     };
-    const gold = await latest('XAU', true);
-    const silver = await latest('XAG', true);
+    // Strictly the settings' price source: global = country_id null, local = this country's own rows. No fallback to the other.
+    const local = s.priceSource === 'local';
+    const gold = await latest('XAU', local);
+    const silver = await latest('XAG', local);
     const threshold = s.thresholdMetal === 'gold' ? gold : silver;
     if (!threshold) return { prices: null, rateIds: [...(gold ? [gold.id] : []), ...(silver ? [silver.id] : [])] };
     const rateIds = [gold?.id, silver?.id].filter((x): x is string => Boolean(x));

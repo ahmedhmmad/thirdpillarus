@@ -300,4 +300,43 @@ describe('zakat settings, assessments and determinations', () => {
       await postSettings(worker, SETTINGS, true).expect(403);
     });
   });
+
+  describe('price source is a strict filter', () => {
+    it('a local XAU rate is ignored under a global price source', async () => {
+      await h.admin(`insert into rates (rate_date, currency, country_id, usd_per_unit, source, status) values (current_date, 'XAU', $1, 1000, 'manual', 'confirmed')`, [gz]);
+      const p = await seedPerson();
+      await assess(worker, p.personId).expect(201);
+      const [a] = await h.admin<{ nisab: string }>(`select nisab_usd_minor::text as nisab from zakat_assessments where person_id = $1`, [p.personId]);
+      expect(a!.nisab).toBe('874800'); // the global 100 USD/g, not the local 1000
+    });
+
+    it("'local' with no local rate for the threshold metal gives no_rate (no fallback to the global rate)", async () => {
+      await postSettings(reviewer, { ...SETTINGS, countryId: gz, thresholdMetal: 'silver', priceSource: 'local', reassessMonths: null }).expect(201);
+      const p = await seedPerson();
+      expect((await assess(worker, p.personId).expect(201)).body).toMatchObject({ outcome: 'needs_review', reasons: ['no_rate'] });
+    });
+
+    it("'local' uses the country's own rate when it exists", async () => {
+      await postSettings(reviewer, { ...SETTINGS, countryId: gz, thresholdMetal: 'gold', priceSource: 'local', reassessMonths: null }).expect(201);
+      const p = await seedPerson();
+      await assess(worker, p.personId).expect(201);
+      const [a] = await h.admin<{ nisab: string }>(`select nisab_usd_minor::text as nisab from zakat_assessments where person_id = $1`, [p.personId]);
+      expect(a!.nisab).toBe('8748000'); // 87.48 g x 1000 USD
+    });
+  });
+
+  describe('recheck reads the newest answers of the child', () => {
+    it("re-assesses a child from the answers of their latest assessment, not an older one", async () => {
+      const head = await seedPerson();
+      const kid = await seedPerson({ role: 'child', dob: '2015-03-03', household: head.householdId });
+      await h.admin(`insert into person_relations (country_id, person_id, related_person_id, relation) values ($1,$2,$3,'father')`, [gz, kid.personId, head.personId]);
+      await assess(worker, head.personId, answers({ wealth: wealth('10') })).expect(201);
+      await assess(worker, kid.personId, answers({ wealth: null })).expect(201);
+      await assess(worker, kid.personId, answers({ wealth: wealth('900000') }), 'correction').expect(201); // the child's own wealth is now far above the nisab
+      await assess(worker, head.personId, answers({ muslim: 'no' }), 'change').expect(201); // the guardian's determination changes: recheck
+      const hist = (await history(worker, kid.personId).expect(200)).body;
+      expect(hist.items[0]).toMatchObject({ kind: 'recheck', outcome: 'not_eligible_nisab', reasons: ['own_wealth_above_nisab'] });
+      expect(hist.items[0].answers.wealth.cash).toBe('900000');
+    });
+  });
 });
