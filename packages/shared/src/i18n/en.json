@@ -467,5 +467,165 @@
       "validUntilPast": "The end date is in the past",
       "scopes": "Choose at least one scope"
     }
+  },
+  "beneficiaries": {
+    "title": "Beneficiaries",
+    "household": "Family record",
+    "search": "Search by name, phone, reference or ID number",
+    "status": "Status",
+    "any": "Any",
+    "source": "Intake source",
+    "empty": "No families match.",
+    "noRef": "Not approved yet",
+    "noHead": "No head recorded",
+    "other": "Other",
+    "saved": "Saved.",
+    "zakat": {
+      "label": "Zakat",
+      "none": "not assessed"
+    },
+    "statuses": {
+      "draft": "Draft",
+      "pending_review": "Pending review",
+      "active": "Active",
+      "active_imported": "Active (imported)",
+      "waiting_list": "Waiting list",
+      "denied": "Denied",
+      "inactive": "Inactive"
+    },
+    "sources": {
+      "staff": "Staff",
+      "import": "Import"
+    },
+    "col": {
+      "ref": "Reference",
+      "head": "Head of family",
+      "familyType": "Family type",
+      "dependents": "Dependents",
+      "programs": "Programs",
+      "zakat": "Zakat",
+      "status": "Status",
+      "name": "Name"
+    },
+    "roles": {
+      "head": "Head",
+      "spouse": "Spouse",
+      "child": "Child",
+      "other_child": "Other child",
+      "parent": "Parent",
+      "sibling": "Sibling",
+      "other_adult": "Other adult"
+    },
+    "tabs": {
+      "family": "Family",
+      "notes": "Case notes",
+      "documents": "Documents",
+      "medical": "Medical"
+    },
+    "person": {
+      "noId": "No ID number on file.",
+      "showId": "Show ID number",
+      "hideId": "Hide",
+      "idNumber": "ID number",
+      "edit": "Edit details",
+      "newId": "New ID number (leave empty to keep the current one)",
+      "deceased": "Deceased",
+      "deceasedTag": "deceased",
+      "open": "Details",
+      "close": "Close"
+    },
+    "member": {
+      "add": "Add a family member",
+      "role": "Role in the family",
+      "relation": "Relationship to the head"
+    },
+    "head": {
+      "change": "Change the head of the family",
+      "newHead": "New head",
+      "save": "Change head"
+    },
+    "wakalah": {
+      "title": "Wakalah",
+      "none": "None",
+      "untilRevoked": "until revoked",
+      "guardian": "given by the guardian",
+      "revoke": "Revoke",
+      "record": "Record wakalah",
+      "onBehalf": "Also cover these children, as their guardian"
+    },
+    "docs": {
+      "none": "No documents yet.",
+      "person": "Person",
+      "type": "Document",
+      "status": "Status",
+      "view": "View",
+      "upload": "Upload a document",
+      "markMissing": "Mark a document as missing",
+      "file": "File",
+      "limits": "JPEG, PNG, WebP or PDF, up to 10 MB.",
+      "errType": "Only JPEG, PNG, WebP or PDF files can be uploaded.",
+      "errEmpty": "The file is empty.",
+      "errSize": "The file is larger than 10 MB.",
+      "errUpload": "The file could not be sent to storage. Please try again.",
+      "statuses": {
+        "uploaded": "Uploaded",
+        "missing": "Missing",
+        "requested": "Requested",
+        "pending_upload": "Upload not finished"
+      }
+    },
+    "medical": {
+      "none": "No medical needs recorded.",
+      "conditions": "Conditions",
+      "diagnosis": "Diagnosis",
+      "treatment": "Treatment",
+      "cost": "Monthly cost"
+    },
+    "notes": {
+      "none": "No case notes yet.",
+      "add": "Add a case note",
+      "about": "About",
+      "wholeFamily": "The whole family",
+      "save": "Save note"
+    },
+    "links": {
+      "title": "Linked families",
+      "none": "No linked families.",
+      "linked_to": "linked to",
+      "linked_from": "linked from"
+    },
+    "err": {
+      "name": "Enter a name in Arabic or English.",
+      "phone": "Enter a valid phone number.",
+      "date": "Enter a valid date.",
+      "nothing": "Change something before saving.",
+      "witnesses": "Verbal consent needs two witness names.",
+      "validUntil": "The end date must not be in the past.",
+      "scopes": "Choose at least one scope, each once.",
+      "required": "This is required.",
+      "otherProject": "Say which project.",
+      "text": "Enter some text.",
+      "invalid": "This value is not valid.",
+      "idNumber": "The ID number must have 5 to 32 letters or digits.",
+      "headDeceased": "A deceased person cannot be the head.",
+      "minorSign": "A minor cannot sign; the guardian signs for them.",
+      "notGuardian": "Only the guardian can sign for these children.",
+      "inactiveType": "This document type is no longer in use.",
+      "notPending": "This upload is already finished or was not started.",
+      "contentTypeMismatch": "The uploaded file type does not match. Please upload it again.",
+      "sizeMismatch": "The uploaded file size does not match. Please upload it again.",
+      "notUploaded": "The file has not reached storage yet. Please upload it again.",
+      "duplicate": "This ID number belongs to another person.",
+      "alreadyRevoked": "This wakalah was already revoked.",
+      "noId": "No ID number on file.",
+      "notFound": "This record was not found."
+    }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "aria": "{count, plural, =0 {Notifications} one {Notifications, # unread} other {Notifications, # unread}}",
+    "none": "No notifications.",
+    "new": "new",
+    "zakat_changes": "Zakat status changes need a look"
   }
 }

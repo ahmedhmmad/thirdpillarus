@@ -5,6 +5,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useCountries } from '../api/hooks';
 import { hasPermission, useMe } from '../features/auth/me';
+import { NotificationBell } from './NotificationBell';
 import { applyDocumentLang, LANG_KEY } from '../i18n';
 import type { Lang } from '../i18n/format';
 
@@ -48,9 +49,11 @@ export function Shell() {
         <strong className="brand">{t('app.name')}</strong>
         <nav>
           <NavLink to="/">{t('nav.home')}</NavLink>
-          <NavLink to="/beneficiaries">
-            {t('nav.beneficiaries')} <Chevron />
-          </NavLink>
+          {hasPermission(me, 'beneficiaries') && (
+            <NavLink to="/beneficiaries">
+              {t('nav.beneficiaries')} <Chevron />
+            </NavLink>
+          )}
           {hasPermission(me, 'intake') && <NavLink to="/intake">{t('nav.intake')}</NavLink>}
           {hasPermission(me, 'users') && <NavLink to="/users">{t('nav.users')}</NavLink>}
           <NavLink to="/countries">{t('nav.countries')}</NavLink>
@@ -58,6 +61,7 @@ export function Shell() {
           {hasPermission(me, 'rates') && <NavLink to="/rates">{t('nav.rates')}</NavLink>}
           {hasPermission(me, 'audit') && <NavLink to="/audit">{t('nav.audit')}</NavLink>}
         </nav>
+        <NotificationBell />
         <button type="button" onClick={() => void toggle()} data-testid="lang-toggle">
           {t('lang.switch')}
         </button>

@@ -15,6 +15,9 @@ import { Shell } from './Shell';
 // The intake form (and the zod schemas and zakat engine it pulls in) stays out of the starting bundle.
 const Intake = lazy(() => import('../features/intake/Intake').then((m) => ({ default: m.Intake })));
 
+const Beneficiaries = lazy(() => import('../features/beneficiaries/Beneficiaries').then((m) => ({ default: m.Beneficiaries })));
+const Household = lazy(() => import('../features/beneficiaries/Household').then((m) => ({ default: m.Household })));
+
 function Loading() {
   const { t } = useTranslation();
   return <p>{t('common.loading')}</p>;
@@ -32,11 +35,6 @@ function Home() {
   );
 }
 
-function Placeholder({ k }: { k: string }) {
-  const { t } = useTranslation();
-  return <h1>{t(k)}</h1>;
-}
-
 export const routes: RouteObject[] = [
   { path: '/login', element: <Login /> },
   {
@@ -46,7 +44,8 @@ export const routes: RouteObject[] = [
         element: <Shell />,
         children: [
           { path: '/', element: <Home /> },
-          { path: '/beneficiaries', element: <Placeholder k="nav.beneficiaries" /> },
+          { path: '/beneficiaries', element: <RequirePermission permission="beneficiaries" title="beneficiaries.title"><Suspense fallback={<Loading />}><Beneficiaries /></Suspense></RequirePermission> },
+          { path: '/beneficiaries/:id', element: <RequirePermission permission="records" title="beneficiaries.household"><Suspense fallback={<Loading />}><Household /></Suspense></RequirePermission> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
           { path: '/users', element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
           { path: '/countries', element: <Countries /> },

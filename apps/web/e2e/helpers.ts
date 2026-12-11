@@ -42,6 +42,7 @@ export async function mockApi(page: Page, me: unknown, extra: Record<string, unk
   const seen: Recorded[] = [];
   const table: Record<string, unknown | ((r: Request) => unknown)> = {
     'GET /api/countries': countries, 'GET /api/users': users, 'GET /api/programs': programs, 'GET /api/audit': audit,
+    'GET /api/notifications': { items: [], unread: 0 },
     'GET /api/rates/for': { id: 'e', usdPerUnit: '0.0200000000', stale: false },
     ...extra,
   };
