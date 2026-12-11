@@ -21,6 +21,10 @@ const Household = lazy(() => import('../features/beneficiaries/Household').then(
 // Zakat settings are for the two locked roles only; the page stays out of the starting bundle.
 const ZakatSettings = lazy(() => import('../features/zakat/ZakatSettings').then((m) => ({ default: m.ZakatSettings })));
 
+// The review queue and the import screen are opened rarely; both stay out of the starting bundle.
+const Review = lazy(() => import('../features/review/Review').then((m) => ({ default: m.Review })));
+const Import = lazy(() => import('../features/import/Import').then((m) => ({ default: m.Import })));
+
 function Loading() {
   const { t } = useTranslation();
   return <p>{t('common.loading')}</p>;
@@ -49,6 +53,8 @@ export const routes: RouteObject[] = [
           { path: '/', element: <Home /> },
           { path: '/beneficiaries', element: <RequirePermission permission="beneficiaries" title="beneficiaries.title"><Suspense fallback={<Loading />}><Beneficiaries /></Suspense></RequirePermission> },
           { path: '/beneficiaries/:id', element: <RequirePermission permission="records" title="beneficiaries.household"><Suspense fallback={<Loading />}><Household /></Suspense></RequirePermission> },
+          { path: '/review', element: <Suspense fallback={<Loading />}><Review /></Suspense> },
+          { path: '/import', element: <Suspense fallback={<Loading />}><Import /></Suspense> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
           { path: '/zakat-settings', element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
           { path: '/users', element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },

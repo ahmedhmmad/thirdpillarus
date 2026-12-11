@@ -54,6 +54,8 @@ export function Shell() {
               {t('nav.beneficiaries')} <Chevron />
             </NavLink>
           )}
+          {(hasPermission(me, 'beneficiaries') || hasPermission(me, 'zakat_review')) && <NavLink to="/review">{t('nav.review')}</NavLink>}
+          {me?.countries.some((c) => c.permissions.includes('beneficiaries') && c.permissions.includes('approve_applications')) && <NavLink to="/import">{t('nav.import')}</NavLink>}
           {hasPermission(me, 'intake') && <NavLink to="/intake">{t('nav.intake')}</NavLink>}
           {hasPermission(me, 'zakat_settings') && <NavLink to="/zakat-settings">{t('nav.zakatSettings')}</NavLink>}
           {hasPermission(me, 'users') && <NavLink to="/users">{t('nav.users')}</NavLink>}
