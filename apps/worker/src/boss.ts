@@ -126,6 +126,7 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
     for (const job of batch) {
       await recheck(
         {
+          jobId: job.id,
           db: deps.db,
           baseUrl: deps.baseUrl ?? 'http://localhost:5173',
           enqueueEmail: async (outboxId) => {

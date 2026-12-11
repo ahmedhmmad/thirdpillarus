@@ -13,6 +13,8 @@ function need(name: string): string {
 
 async function main(): Promise<void> {
   const url = need('DATABASE_URL');
+  // Staff emails carry a link to the web app: refuse to run in a deployed environment without it.
+  if (!process.env.APP_BASE_URL && process.env.NODE_ENV !== 'test' && process.env.NODE_ENV !== 'development') throw new Error('APP_BASE_URL is required');
   const role = process.env.DB_ROLE ?? 'app_worker';
   if (!/^[a-z_][a-z0-9_]*$/.test(role)) throw new Error(`Invalid role name: ${role}`);
   const db = new Kysely({

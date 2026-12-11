@@ -202,6 +202,40 @@ describe('zakat recheck job', () => {
     expect(last.country_id).toBe(eg);
   });
 
+  it('an expired guardian is read as needs_review / expired: a child with no wealth is not written as eligible', async () => {
+    const g = await seedPerson({ country: wb, answers: answers('100'), name: 'Expired Guardian' }); // stale answers would compute as eligible
+    await admin(`update zakat_eligibility_determinations set valid_to = valid_from where person_id = $1`, [g.personId]);
+    const kid = await seedPerson({ country: wb, answers: answers('0', { wealth: null }), household: g.householdId, role: 'child', dob: '2018-01-01', name: 'Kid Of Expired' });
+    await admin(`insert into person_relations (country_id, person_id, related_person_id, relation) values ($1,$2,$3,'father')`, [wb, kid.personId, g.personId]);
+    await recheck(deps(), { countryId: wb, reason: 'settings' });
+    const k = await current(kid.personId);
+    expect(k.status).toBe('needs_review');
+    expect(k.reason).toBe('follows_guardian,expired');
+    // the guardian herself is left to the review queue: not rechecked, still reads expired
+    expect(Number((await admin<{ n: string }>(`select count(*) n from zakat_eligibility_determinations where person_id = $1`, [g.personId]))[0]!.n)).toBe(1);
+    expect((await admin<{ outcome: string; expired: boolean }>(`select outcome, expired from app.zakat_standing($1)`, [g.personId]))[0]).toEqual({ outcome: 'needs_review', expired: true });
+  });
+
+  it('an expired person who crosses the nisab is not rechecked and still reads needs_review / expired', async () => {
+    const e = await seedPerson({ country: wb, answers: answers('8000'), name: 'Expired Crosser' });
+    await admin(`update zakat_eligibility_determinations set valid_to = valid_from where person_id = $1`, [e.personId]);
+    await recheck(deps(), { countryId: wb, reason: 'rates' });
+    expect(Number((await admin<{ n: string }>(`select count(*) n from zakat_eligibility_determinations where person_id = $1`, [e.personId]))[0]!.n)).toBe(1);
+    expect(Number((await admin<{ n: string }>(`select count(*) n from zakat_assessments where person_id = $1`, [e.personId]))[0]!.n)).toBe(1);
+    expect((await admin<{ outcome: string; reasons: string[]; expired: boolean }>(`select outcome, reasons, expired from app.zakat_standing($1)`, [e.personId]))[0]).toEqual({ outcome: 'needs_review', reasons: ['expired'], expired: true });
+  });
+
+  it('a changed outcome keeps the previous valid_to: a recheck never extends validity', async () => {
+    const v = await seedPerson({ country: wb, answers: answers('1000'), name: 'Valid Until' });
+    await admin(`update zakat_eligibility_determinations set valid_to = now() + interval '30 days' where person_id = $1`, [v.personId]);
+    const old = (await admin<{ valid_to: Date }>(`select valid_to from zakat_eligibility_determinations where person_id = $1`, [v.personId]))[0]!.valid_to;
+    await recheck(deps(), { countryId: wb, reason: 'settings' });
+    const rows = await admin<{ status: string; valid_to: Date | null }>(`select status, valid_to from zakat_eligibility_determinations where person_id = $1 order by valid_from desc, created_at desc`, [v.personId]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.status).toBe('eligible');
+    expect(rows[0]!.valid_to!.getTime()).toBe(old.getTime());
+  });
+
   it('with no settings version at all nobody is eligible', async () => {
     const fresh = await startTestDb();
     try {

@@ -20,6 +20,8 @@ export interface RecheckDeps {
   db: Kysely<any>;
   /** Public URL of the web app, for the link in the staff email. */
   baseUrl: string;
+  /** The pg-boss job id: the run id, so a retried job reuses its notices and email keys. */
+  jobId?: string;
   /** Hands a queued outbox row to the email.send queue. */
   enqueueEmail(outboxId: string): Promise<void>;
 }
@@ -53,7 +55,7 @@ interface PricesRow {
 /**
  * Re-runs the zakat rules on the latest stored answers of every person with a determination in scope (countryId null = every
  * country), with the settings and rates now in force. Adults first, then children, so a child follows the guardian's NEW outcome.
- * A new assessment (kind recheck) and determination are written only when the outcome (status or reason) changes. Settings and rate
+ * A new assessment (kind recheck) and determination are written only when the outcome (status or reason) changes, and the new determination keeps the old valid_to (a recheck never extends validity). Expired determinations are not rechecked: they are left for the review queue (Task 13). Settings and rate
  * selection are the API's own rules (app.current_zakat_settings, app.zakat_prices); the engine and the guardian rules are packages/shared.
  * Always writes one `zakat_recheck` business audit row. Each changed household gets one notice for its case worker, and each case
  * worker one name-free email.
@@ -96,7 +98,19 @@ export async function recheck(deps: RecheckDeps, input: { countryId: string | nu
 
   const isChild = (p: Candidate) => isChildPerson(p.role_in_household, p.age);
   const outcomes = new Map<string, { assessment: Assessment; settings: SettingsRow | null; rateIds: string[] }>();
-  const compute = async (p: Candidate) => {
+  /** Guardians whose write was skipped as stale: their children are skipped too, the newer answer stands. */
+  const stale = new Set<string>();
+  /** A guardian who is not in this run (no current determination, or an expired one): their standing as the API reads it. */
+  const standingOf = async (id: string): Promise<Assessment | null> => {
+    const r = (
+      await sql<{ outcome: Assessment['outcome']; reasons: string[]; net: string | null; nisab: string | null; close: boolean }>`
+        select outcome, reasons, net, nisab, close from app.zakat_standing(${id}::uuid)`.execute(db)
+    ).rows[0];
+    if (!r) return null;
+    return { outcome: r.outcome, reasons: r.reasons, netWealthUsdMinor: r.net === null ? null : BigInt(r.net), nisabUsdMinor: r.nisab === null ? null : BigInt(r.nisab), closeToNisab: r.close };
+  };
+  /** Returns false when the person is skipped (their guardian's write was stale). */
+  const compute = async (p: Candidate): Promise<boolean> => {
     const settings = await settingsOf(p.country_id);
     const priced = settings ? await pricesOf(p.country_id, settings, p.answers.wealth?.currency ?? null) : { prices: null, rateIds: [] };
     let assessment: Assessment;
@@ -105,7 +119,9 @@ export async function recheck(deps: RecheckDeps, input: { countryId: string | nu
         assessment = assessAdult(p.answers, settings, priced.prices);
       } else {
         const g = resolveGuardian({ id: p.person_id, householdId: p.household_id, familyType: p.family_type }, p.relations, p.head_fallback_id, p.father_sayyid);
-        const guardian = g ? (outcomes.get(g.id)?.assessment ?? null) : null;
+        if (g && stale.has(g.id)) return false;
+        // This run's result for a guardian who is in it, else their current determination (expired reads needs_review / expired).
+        const guardian = g ? (outcomes.get(g.id)?.assessment ?? (await standingOf(g.id))) : null;
         assessment = assessChild(p.answers, guardian, g?.fatherSayyid ?? p.answers.sayyid, g?.related ?? p.family_type !== 'nonkin', settings, priced.prices);
       }
     } catch {
@@ -113,31 +129,39 @@ export async function recheck(deps: RecheckDeps, input: { countryId: string | nu
       assessment = { outcome: 'needs_review', reasons: ['invalid_answers'], netWealthUsdMinor: null, nisabUsdMinor: null, closeToNisab: false };
     }
     outcomes.set(p.person_id, { assessment, settings, rateIds: priced.rateIds });
+    return true;
   };
-  for (const p of people.filter((x) => !isChild(x))) await compute(p);
-  for (const p of people.filter((x) => isChild(x))) await compute(p);
 
-  const runId = randomUUID();
+  const runId = deps.jobId ?? randomUUID();
   let changed = 0;
   const notify = new Set<string>();
-  for (const p of people) {
+  const write = async (p: Candidate): Promise<void> => {
     const o = outcomes.get(p.person_id)!;
     const a = o.assessment;
-    if (a.outcome === p.det_status && a.reasons.join(',') === (p.det_reason ?? '')) continue;
+    if (a.outcome === p.det_status && a.reasons.join(',') === (p.det_reason ?? '')) return;
     const written = (
       await sql<{ w: boolean }>`
         select app.write_recheck(${p.person_id}::uuid, ${p.determination_id}::uuid, ${o.settings?.id ?? null}::uuid, ${o.rateIds}::uuid[],
           ${a.nisabUsdMinor === null ? null : a.nisabUsdMinor.toString()}, ${a.netWealthUsdMinor === null ? null : a.netWealthUsdMinor.toString()},
           ${a.outcome}, ${a.reasons}::text[], ${a.closeToNisab}, ${input.reason}, ${runId}::uuid, ${p.notify_user_id}::uuid) as w`.execute(db)
     ).rows[0]!.w;
-    if (!written) continue; // an edit landed since the read; the newer answer stands
+    if (!written) {
+      stale.add(p.person_id); // an edit landed since the read; the newer answer stands
+      return;
+    }
     changed += 1;
     if (p.notify_user_id) notify.add(p.notify_user_id);
+  };
+  // Adults first and written first, so a child follows the guardian's result of this run.
+  for (const pass of [false, true]) {
+    for (const p of people.filter((x) => isChild(x) === pass)) {
+      if (await compute(p)) await write(p);
+    }
   }
 
   await sql`select app.audit_business('zakat_recheck', ${input.reason}, ${JSON.stringify({ countryId: input.countryId, checked: people.length, changed })}::jsonb)`.execute(db);
 
-  // One name-free email per case worker per run. The key makes a retry of the same run a no-op.
+  // One name-free email per case worker per run. The run id is the pg-boss job id when there is one, so a retry of the same job reuses the same keys and is a no-op.
   for (const userId of notify) {
     const id = (
       await sql<{ id: string | null }>`

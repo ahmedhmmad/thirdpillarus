@@ -278,14 +278,12 @@ export class AssessmentsService {
     return resolveGuardian({ id: child.id, householdId: child.household_id, familyType: child.family_type }, relations, h.rows[0]?.id ?? null, fatherSayyid);
   }
 
-  /** The guardian's standing as the engine reads it: expired reads needs_review. */
+  /** The guardian's standing as the engine reads it (app.zakat_standing, also used by the worker's recheck): expired reads needs_review. */
   private async guardianAssessment(tx: Kysely<DB>, guardianId: string): Promise<Assessment | null> {
-    const r = await sql<{ outcome: ZakatOutcome; reasons: string[]; net: string | null; nisab: string | null; close: boolean; expired: boolean }>`
-      select a.outcome, a.reasons, a.net_wealth_usd_minor::text as net, a.nisab_usd_minor::text as nisab, a.close_to_nisab as close, cd.expired
-      from (${currentDeterminationOf(sql`${guardianId}::uuid`)}) cd join zakat_assessments a on a.id = cd.assessment_id`.execute(tx);
+    const r = await sql<{ outcome: ZakatOutcome; reasons: string[]; net: string | null; nisab: string | null; close: boolean }>`
+      select outcome, reasons, net, nisab, close from app.zakat_standing(${guardianId}::uuid)`.execute(tx);
     const g = r.rows[0];
     if (!g) return null;
-    if (g.expired) return { outcome: 'needs_review', reasons: ['expired'], netWealthUsdMinor: null, nisabUsdMinor: null, closeToNisab: false };
     return { outcome: g.outcome, reasons: g.reasons, netWealthUsdMinor: g.net === null ? null : BigInt(g.net), nisabUsdMinor: g.nisab === null ? null : BigInt(g.nisab), closeToNisab: g.close };
   }
 

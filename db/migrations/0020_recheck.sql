@@ -100,7 +100,28 @@ end $$;
 revoke all on function app.zakat_prices(uuid, text, text, text) from public;
 grant execute on function app.zakat_prices(uuid, text, text, text) to app_api, app_worker;
 
--- Everyone with a determination (not deceased) in scope, with their latest stored answers and what the TypeScript guardian
+-- A person's current standing as the child rules read it: the latest determination's assessment, and an EXPIRED determination
+-- (valid_to passed) reads needs_review / expired with no amounts. The one copy, used by the API and the worker.
+create function app.zakat_standing(p_person uuid)
+returns table (outcome text, reasons text[], net text, nisab text, close boolean, expired boolean)
+language sql stable security definer
+set search_path = pg_catalog
+as $$
+  select case when x.expired then 'needs_review' else a.outcome end,
+         case when x.expired then array['expired']::text[] else a.reasons end,
+         case when x.expired then null else a.net_wealth_usd_minor::text end,
+         case when x.expired then null else a.nisab_usd_minor::text end,
+         case when x.expired then false else a.close_to_nisab end,
+         x.expired
+  from (select d.assessment_id, (d.valid_to is not null and d.valid_to <= now()) as expired
+          from public.zakat_eligibility_determinations d where d.person_id = p_person
+         order by d.valid_from desc, d.created_at desc, d.id limit 1) x
+  join public.zakat_assessments a on a.id = x.assessment_id
+$$;
+revoke all on function app.zakat_standing(uuid) from public;
+grant execute on function app.zakat_standing(uuid) to app_api, app_worker;
+
+-- Everyone with a CURRENT determination (not deceased, valid_to not passed) in scope, with their latest stored answers and what the TypeScript guardian
 -- rules need. p_country null = every country.
 create function app.recheck_candidates(p_country uuid)
 returns table (
@@ -131,9 +152,11 @@ as $$
            order by x.created_at, x.id limit 1)
   from public.persons p
   join public.households h on h.id = p.household_id
-  join lateral (select z.id, z.status, z.reason from (
-                  select d0.id, d0.status, d0.reason, d0.valid_from, d0.created_at from public.zakat_eligibility_determinations d0 where d0.person_id = p.id
-                ) z order by z.valid_from desc, z.created_at desc, z.id limit 1) d on true
+  -- the person's latest determination, kept only while it has not expired (expired ones are left to the review queue)
+  join lateral (select l.id, l.status, l.reason from (
+                  select d0.id, d0.status, d0.reason, d0.valid_to from public.zakat_eligibility_determinations d0 where d0.person_id = p.id
+                   order by d0.valid_from desc, d0.created_at desc, d0.id limit 1
+                ) l where l.valid_to is null or l.valid_to > now()) d on true
   join lateral (select z.answers from public.zakat_assessments z where z.person_id = p.id order by z.created_at desc, z.id desc limit 1) a on true
   where not p.deceased and (p_country is null or p.country_id = p_country)
   order by p.country_id, p.created_at, p.id
@@ -152,7 +175,7 @@ language plpgsql security definer
 set search_path = pg_catalog
 as $$
 declare
-  v_country uuid; v_household uuid; v_cur uuid; v_answers jsonb; v_months int; v_t timestamptz; v_assessment uuid;
+  v_country uuid; v_household uuid; v_cur uuid; v_answers jsonb; v_valid_to timestamptz; v_t timestamptz; v_assessment uuid;
 begin
   select p.country_id, p.household_id into v_country, v_household from public.persons p where p.id = p_person for update;
   if v_country is null then return false; end if;
@@ -161,7 +184,8 @@ begin
   if v_cur is distinct from p_prev_determination then return false; end if;
   select z.answers into v_answers from public.zakat_assessments z where z.person_id = p_person order by z.created_at desc, z.id desc limit 1;
   if v_answers is null then return false; end if;
-  select s.reassess_months into v_months from public.zakat_settings_versions s where s.id = p_settings;
+  -- a recheck never extends validity: the new determination keeps the previous one's valid_to (null = ad hoc stays ad hoc)
+  select d.valid_to into v_valid_to from public.zakat_eligibility_determinations d where d.id = v_cur;
   v_t := clock_timestamp();
 
   insert into public.zakat_assessments (country_id, person_id, answers, settings_version_id, rate_ids, nisab_usd_minor, net_wealth_usd_minor,
@@ -172,7 +196,7 @@ begin
    where person_id = p_person and (valid_to is null or valid_to > v_t);
   insert into public.zakat_eligibility_determinations (country_id, person_id, status, reason, valid_from, valid_to, assessment_id, rate_ids, settings_version_id)
   values (v_country, p_person, p_outcome, array_to_string(p_reasons, ','), v_t,
-          case when v_months is null then null else v_t + make_interval(months => v_months) end, v_assessment, p_rate_ids, p_settings);
+          v_valid_to, v_assessment, p_rate_ids, p_settings);
 
   if p_notify_user is not null then
     insert into public.staff_notifications (user_id, country_id, kind, payload)
