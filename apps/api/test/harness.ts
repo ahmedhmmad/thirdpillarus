@@ -9,6 +9,7 @@ import { startTestDb, type TestDb } from '@bms/test-db';
 import { AppModule } from '../src/app.module';
 import { IdentityExistsError, type IdentityProvider, type InviteMailer } from '../src/modules/identity/identity.ports';
 import type { SecretSource } from '../src/platform/origin.guard';
+import { FakeIdNumbers } from '../src/platform/id-number.fake';
 
 const SECRET = 'origin-secret';
 const POOL = 'eu-west-1_TESTPOOL1';
@@ -77,6 +78,7 @@ export async function startHarness() {
       AppModule.register({
         db: { url: db.url, role: 'app_api', max: 8 },
         secrets,
+        idNumbers: new FakeIdNumbers(),
         auth: { userPoolId: POOL, clientId: CLIENT, region: 'eu-west-1', jwks: { keys: [jwk] } as never },
         identityProvider: idp,
         inviteMailer: mailer,

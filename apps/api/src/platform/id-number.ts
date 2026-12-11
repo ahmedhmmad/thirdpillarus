@@ -1,0 +1,110 @@
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
+import { DecryptCommand, GenerateDataKeyCommand, type KMSClient } from '@aws-sdk/client-kms';
+import { Logger } from '@nestjs/common';
+import { normalizeDigits } from '@bms/shared';
+
+/** Seals national ID numbers (envelope encryption) and hashes them for duplicate matching. Nothing here logs values. */
+export interface IdNumbers {
+  seal(plain: string): Promise<{ enc: Buffer; last4: string; hmac: Buffer }>;
+  open(enc: Buffer): Promise<string>;
+  /** HMAC-SHA256 over the canonical value; deterministic, so equal IDs match without comparing plaintext. */
+  hmac(plain: string): Buffer;
+}
+export const ID_NUMBERS = Symbol('BMS_ID_NUMBERS');
+
+const VERSION = 1;
+const IV_LEN = 12;
+const TAG_LEN = 16;
+const KEY_TTL_MS = 24 * 3600 * 1000;
+
+/** Digits and letters only (passports), Arabic-Indic digits converted, letters uppercased, leading zeros kept. */
+export function canonicalIdNumber(plain: string): string {
+  const c = normalizeDigits(plain).replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+  if (!c) throw new Error('id number has no digits or letters');
+  return c;
+}
+
+type KmsLike = Pick<KMSClient, 'send'>;
+interface DataKey { key: Buffer; edk: Buffer }
+
+export class KmsIdNumbers implements IdNumbers {
+  private readonly logger = new Logger(KmsIdNumbers.name);
+  private current?: { dk: DataKey; expires: number };
+  private generating?: Promise<DataKey>;
+  /** Unwrapped data keys by encrypted-key hex; one Decrypt per unknown key, then cached for the process life. */
+  private readonly known = new Map<string, Promise<Buffer>>();
+
+  constructor(
+    private readonly kms: KmsLike,
+    private readonly keyId: string,
+    private readonly hmacKey: string,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  hmac(plain: string): Buffer {
+    return createHmac('sha256', this.hmacKey).update(canonicalIdNumber(plain), 'utf8').digest();
+  }
+
+  async seal(plain: string): Promise<{ enc: Buffer; last4: string; hmac: Buffer }> {
+    const canon = canonicalIdNumber(plain);
+    const { key, edk } = await this.dataKey();
+    const header = Buffer.alloc(3 + edk.length);
+    header[0] = VERSION;
+    header.writeUInt16BE(edk.length, 1);
+    edk.copy(header, 3);
+    const iv = randomBytes(IV_LEN);
+    const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_LEN });
+    cipher.setAAD(header);
+    const ct = Buffer.concat([cipher.update(canon, 'utf8'), cipher.final()]);
+    return { enc: Buffer.concat([header, iv, ct, cipher.getAuthTag()]), last4: canon.slice(-4), hmac: this.hmac(canon) };
+  }
+
+  async open(enc: Buffer): Promise<string> {
+    if (enc.length < 3 || enc[0] !== VERSION) throw new Error('unsupported id number format');
+    const edkLen = enc.readUInt16BE(1);
+    const headerLen = 3 + edkLen;
+    if (enc.length < headerLen + IV_LEN + TAG_LEN) throw new Error('id number ciphertext is truncated');
+    const header = enc.subarray(0, headerLen);
+    const key = await this.unwrap(enc.subarray(3, headerLen));
+    const iv = enc.subarray(headerLen, headerLen + IV_LEN);
+    const ct = enc.subarray(headerLen + IV_LEN, enc.length - TAG_LEN);
+    const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_LEN });
+    decipher.setAAD(header);
+    decipher.setAuthTag(enc.subarray(enc.length - TAG_LEN));
+    try {
+      return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');
+    } catch {
+      throw new Error('id number failed authentication');
+    }
+  }
+
+  private async dataKey(): Promise<DataKey> {
+    if (this.current && this.current.expires > this.now()) return this.current.dk;
+    this.generating ??= this.generate().finally(() => { this.generating = undefined; });
+    return this.generating;
+  }
+
+  private async generate(): Promise<DataKey> {
+    const out = await this.kms.send(new GenerateDataKeyCommand({ KeyId: this.keyId, KeySpec: 'AES_256' }));
+    if (!out.Plaintext || !out.CiphertextBlob) throw new Error('KMS returned no data key');
+    const dk = { key: Buffer.from(out.Plaintext), edk: Buffer.from(out.CiphertextBlob) };
+    this.current = { dk, expires: this.now() + KEY_TTL_MS };
+    this.known.set(dk.edk.toString('hex'), Promise.resolve(dk.key));
+    this.logger.debug('id number data key generated');
+    return dk;
+  }
+
+  private unwrap(edk: Buffer): Promise<Buffer> {
+    const id = edk.toString('hex');
+    let p = this.known.get(id);
+    if (!p) {
+      p = this.kms.send(new DecryptCommand({ CiphertextBlob: new Uint8Array(edk), KeyId: this.keyId })).then((out) => {
+        if (!out.Plaintext) throw new Error('KMS returned no data key');
+        return Buffer.from(out.Plaintext);
+      });
+      this.known.set(id, p);
+      p.catch(() => this.known.delete(id)); // do not cache failures
+    }
+    return p;
+  }
+}

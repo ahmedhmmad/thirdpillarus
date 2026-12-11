@@ -5,8 +5,9 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as kms from 'aws-cdk-lib/aws-kms';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
-import type { BmsConfig } from './config';
+import { SSM_PREFIX, type BmsConfig } from './config';
 
 export interface DataStackProps extends StackProps {
   config: BmsConfig;
@@ -36,6 +37,8 @@ export class DataStack extends Stack {
     this.dataKey = key('DataKey', 'BMS data at rest: RDS, secrets, S3, EBS, backup vault, CloudTrail');
     this.idNumberKey = key('IdNumberKey', 'BMS ID-number envelope encryption');
     addDataKeyServicePolicies(this, this.dataKey, config);
+    // Not secret: the API reads it into ID_NUMBER_KEY_ID (infra/scripts/render-env.sh).
+    new ssm.StringParameter(this, 'IdNumberKeyIdParam', { parameterName: `${SSM_PREFIX}/id-number-key-id`, stringValue: this.idNumberKey.keyArn });
 
     const params = new rds.ParameterGroup(this, 'Pg', {
       engine: rds.DatabaseInstanceEngine.postgres({ version: rds.PostgresEngineVersion.VER_16 }),
