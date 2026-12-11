@@ -1,6 +1,7 @@
-import { createHash, createHmac } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type { Readable } from 'node:stream';
-import { GetObjectCommand, HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 /** Presigned URLs live five minutes: long enough to start an upload or open a file, short enough to leak harmlessly. */
 export const PRESIGN_SECONDS = 300;
@@ -50,61 +51,6 @@ export class MemoryFileStore implements FileStore {
   }
 }
 
-// ---- Signature Version 4 query presigning (no payload hash: UNSIGNED-PAYLOAD)
-
-export interface PresignInput {
-  method: 'GET' | 'PUT';
-  host: string;
-  /** Object key without a leading slash. */
-  key: string;
-  region: string;
-  credentials: { accessKeyId: string; secretAccessKey: string; sessionToken?: string | undefined };
-  now: Date;
-  expiresSeconds: number;
-  /** Headers the browser must send exactly as signed, besides host. Names are lower-case. */
-  signedHeaders?: Record<string, string>;
-  query?: Record<string, string>;
-}
-
-/** RFC 3986 percent-encoding as S3 wants it; a slash in a key stays. */
-const enc = (s: string): string => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-const sha256hex = (s: string): string => createHash('sha256').update(s).digest('hex');
-const hmac = (key: Buffer | string, data: string): Buffer => createHmac('sha256', key).update(data).digest();
-
-export function presignUrl(i: PresignInput): string {
-  const stamp = i.now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-  const day = stamp.slice(0, 8);
-  const scope = `${day}/${i.region}/s3/aws4_request`;
-  const headers: Record<string, string> = { host: i.host, ...(i.signedHeaders ?? {}) };
-  const names = Object.keys(headers).sort();
-  const query: Record<string, string> = {
-    ...(i.query ?? {}),
-    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
-    'X-Amz-Credential': `${i.credentials.accessKeyId}/${scope}`,
-    'X-Amz-Date': stamp,
-    'X-Amz-Expires': String(i.expiresSeconds),
-    'X-Amz-SignedHeaders': names.join(';'),
-    ...(i.credentials.sessionToken ? { 'X-Amz-Security-Token': i.credentials.sessionToken } : {}),
-  };
-  const canonicalQuery = Object.keys(query)
-    .sort()
-    .map((k) => `${enc(k)}=${enc(query[k]!)}`)
-    .join('&');
-  const path = `/${i.key.split('/').map(enc).join('/')}`;
-  const canonical = [
-    i.method,
-    path,
-    canonicalQuery,
-    names.map((n) => `${n}:${headers[n]!.trim()}\n`).join(''),
-    names.join(';'),
-    'UNSIGNED-PAYLOAD',
-  ].join('\n');
-  const toSign = ['AWS4-HMAC-SHA256', stamp, scope, sha256hex(canonical)].join('\n');
-  const signingKey = hmac(hmac(hmac(hmac(`AWS4${i.credentials.secretAccessKey}`, day), i.region), 's3'), 'aws4_request');
-  const signature = createHmac('sha256', signingKey).update(toSign).digest('hex');
-  return `https://${i.host}${path}?${canonicalQuery}&X-Amz-Signature=${signature}`;
-}
-
 // ---- S3
 
 /**
@@ -114,35 +60,32 @@ export function presignUrl(i: PresignInput): string {
  */
 export class S3FileStore implements FileStore {
   private readonly client: S3Client;
-  private readonly host: string;
 
   constructor(
     private readonly bucket: string,
-    private readonly region: string,
+    region: string,
     client?: S3Client,
   ) {
     // WHEN_REQUIRED: the SDK's default CRC checksum would otherwise be baked into the query string of a presigned URL.
+    // Credentials come from the client's default chain (the instance role).
     this.client = client ?? new S3Client({ region, requestChecksumCalculation: 'WHEN_REQUIRED' });
-    this.host = `${bucket}.s3.${region}.amazonaws.com`;
-  }
-
-  private async sign(method: 'GET' | 'PUT', key: string, signedHeaders?: Record<string, string>, query?: Record<string, string>): Promise<string> {
-    const c = await this.client.config.credentials();
-    return presignUrl({
-      method, host: this.host, key, region: this.region, now: new Date(), expiresSeconds: PRESIGN_SECONDS,
-      credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, sessionToken: c.sessionToken },
-      ...(signedHeaders ? { signedHeaders } : {}),
-      ...(query ? { query } : {}),
-    });
   }
 
   presignPut(key: string, contentType: string, size: number): Promise<string> {
-    return this.sign('PUT', key, { 'content-type': contentType, 'content-length': String(size) });
+    return getSignedUrl(this.client, new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType, ContentLength: size }), {
+      expiresIn: PRESIGN_SECONDS,
+      // Content-Length is not signed by default; the browser must send exactly the declared size.
+      signableHeaders: new Set(['content-type', 'content-length']),
+    });
   }
 
   presignGet(key: string, filename: string): Promise<string> {
     const safe = filename.replace(/[^A-Za-z0-9._-]/g, '_');
-    return this.sign('GET', key, undefined, { 'response-content-disposition': `attachment; filename="${safe}"` });
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({ Bucket: this.bucket, Key: key, ResponseContentDisposition: `attachment; filename="${safe}"` }),
+      { expiresIn: PRESIGN_SECONDS },
+    );
   }
 
   async head(key: string): Promise<{ sha256: string; size: number; contentType?: string } | null> {
