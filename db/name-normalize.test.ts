@@ -29,6 +29,8 @@ describe('app.normalize_name', () => {
     ['الحسن', 'حسن'],
     ['Ahmad  ALI', 'ahmad ali'],
     ['أحمد عبدالله', 'احمد عبد  الله'],
+    [' احمد  ', 'احمد'],
+    [' الحسن ', 'حسن'],
   ];
   it.each(pairs)('%s equals %s', async (a, b) => {
     expect(await norm(a)).toBe(await norm(b));

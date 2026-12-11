@@ -11,7 +11,7 @@ create extension if not exists pg_trgm;
 create function app.normalize_name(t text) returns text
 language sql immutable parallel safe
 as $$
-  select regexp_replace(
+  select btrim(regexp_replace(
     regexp_replace(
       regexp_replace(
         regexp_replace(
@@ -19,7 +19,7 @@ as $$
           '[ًٌٍَُِّْٰـ]', '', 'g'),
         '\s+', ' ', 'g'),
       '(^|\s)عبد\s+', '\1عبد', 'g'),
-    '(^|\s)ال(\S{2,})', '\1\2', 'g')
+    '(^|\s)ال(\S{2,})', '\1\2', 'g'))
 $$;
 
 revoke all on function app.normalize_name(text) from public;
