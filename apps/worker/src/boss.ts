@@ -109,6 +109,11 @@ export async function checkWatchHeartbeat(db: Kysely<any>, alert: AlertHook = js
   return stale;
 }
 
+const need = (v: string | undefined): string => {
+  if (!v) throw new Error('baseUrl (APP_BASE_URL) is required for the zakat recheck email link');
+  return v;
+};
+
 export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void> {
   const now = deps.now ?? (() => new Date());
   await boss.work<{ outboxId: string }>(EMAIL_SEND_QUEUE, async (jobs) => {
@@ -128,7 +133,7 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
         {
           jobId: job.id,
           db: deps.db,
-          baseUrl: deps.baseUrl ?? 'http://localhost:5173',
+          baseUrl: need(deps.baseUrl),
           enqueueEmail: async (outboxId) => {
             await boss.send(EMAIL_SEND_QUEUE, { outboxId }, { deleteAfterSeconds: JOB_RETENTION_SECONDS });
           },

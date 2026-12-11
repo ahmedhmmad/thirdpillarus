@@ -101,10 +101,11 @@ revoke all on function app.zakat_prices(uuid, text, text, text) from public;
 grant execute on function app.zakat_prices(uuid, text, text, text) to app_api, app_worker;
 
 -- A person's current standing as the child rules read it: the latest determination's assessment, and an EXPIRED determination
--- (valid_to passed) reads needs_review / expired with no amounts. The one copy, used by the API and the worker.
-create function app.zakat_standing(p_person uuid)
+-- (valid_to passed) reads needs_review / expired with no amounts. The one copy of the rule.
+-- zakat_standing_scoped runs as the caller, so RLS limits it to the caller's countries: the API uses it (a person elsewhere reads as no row).
+create function app.zakat_standing_scoped(p_person uuid)
 returns table (outcome text, reasons text[], net text, nisab text, close boolean, expired boolean)
-language sql stable security definer
+language sql stable
 set search_path = pg_catalog
 as $$
   select case when x.expired then 'needs_review' else a.outcome end,
@@ -118,8 +119,19 @@ as $$
          order by d.valid_from desc, d.created_at desc, d.id limit 1) x
   join public.zakat_assessments a on a.id = x.assessment_id
 $$;
+revoke all on function app.zakat_standing_scoped(uuid) from public;
+grant execute on function app.zakat_standing_scoped(uuid) to app_api;
+
+-- The worker has no country session, so its copy is a definer wrapper (app_owner reads through its owner_read policies). app_worker only.
+create function app.zakat_standing(p_person uuid)
+returns table (outcome text, reasons text[], net text, nisab text, close boolean, expired boolean)
+language sql stable security definer
+set search_path = pg_catalog
+as $$
+  select * from app.zakat_standing_scoped(p_person)
+$$;
 revoke all on function app.zakat_standing(uuid) from public;
-grant execute on function app.zakat_standing(uuid) to app_api, app_worker;
+grant execute on function app.zakat_standing(uuid) to app_worker;
 
 -- Everyone with a CURRENT determination (not deceased, valid_to not passed) in scope, with their latest stored answers and what the TypeScript guardian
 -- rules need. p_country null = every country.
@@ -187,6 +199,8 @@ begin
   -- a recheck never extends validity: the new determination keeps the previous one's valid_to (null = ad hoc stays ad hoc)
   select d.valid_to into v_valid_to from public.zakat_eligibility_determinations d where d.id = v_cur;
   v_t := clock_timestamp();
+  -- the determination expired since it was read: the new row could not carry its valid_to (valid_to >= valid_from), and an expired one is for review
+  if v_valid_to is not null and v_valid_to <= v_t then return false; end if;
 
   insert into public.zakat_assessments (country_id, person_id, answers, settings_version_id, rate_ids, nisab_usd_minor, net_wealth_usd_minor,
                                         outcome, reasons, close_to_nisab, change_reason_kind, change_detail, created_at)

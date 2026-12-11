@@ -236,6 +236,15 @@ describe('zakat recheck job', () => {
     expect(rows[0]!.valid_to!.getTime()).toBe(old.getTime());
   });
 
+  it('write_recheck skips (false, nothing written) a determination that expired since it was read', async () => {
+    const v = await seedPerson({ country: wb, answers: answers('1000'), name: 'Expires Midway' });
+    const det = (await admin<{ id: string }>(`select id from zakat_eligibility_determinations where person_id = $1`, [v.personId]))[0]!.id;
+    await admin(`update zakat_eligibility_determinations set valid_to = valid_from where id = $1`, [det]);
+    const r = await sql<{ w: boolean }>`select app.write_recheck(${v.personId}::uuid, ${det}::uuid, null, '{}'::uuid[], null, null, 'eligible', '{below_nisab}'::text[], false, 'rates', ${'dddddddd-0000-0000-0000-0000000000aa'}::uuid, null) as w`.execute(db);
+    expect(r.rows[0]!.w).toBe(false);
+    expect(Number((await admin<{ n: string }>(`select count(*) n from zakat_eligibility_determinations where person_id = $1`, [v.personId]))[0]!.n)).toBe(1);
+  });
+
   it('with no settings version at all nobody is eligible', async () => {
     const fresh = await startTestDb();
     try {

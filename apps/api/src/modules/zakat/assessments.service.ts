@@ -278,10 +278,10 @@ export class AssessmentsService {
     return resolveGuardian({ id: child.id, householdId: child.household_id, familyType: child.family_type }, relations, h.rows[0]?.id ?? null, fatherSayyid);
   }
 
-  /** The guardian's standing as the engine reads it (app.zakat_standing, also used by the worker's recheck): expired reads needs_review. */
+  /** The guardian's standing as the engine reads it (app.zakat_standing_scoped; the worker's recheck reads the same rule through app.zakat_standing): expired reads needs_review. */
   private async guardianAssessment(tx: Kysely<DB>, guardianId: string): Promise<Assessment | null> {
     const r = await sql<{ outcome: ZakatOutcome; reasons: string[]; net: string | null; nisab: string | null; close: boolean }>`
-      select outcome, reasons, net, nisab, close from app.zakat_standing(${guardianId}::uuid)`.execute(tx);
+      select outcome, reasons, net, nisab, close from app.zakat_standing_scoped(${guardianId}::uuid)`.execute(tx);
     const g = r.rows[0];
     if (!g) return null;
     return { outcome: g.outcome, reasons: g.reasons, netWealthUsdMinor: g.net === null ? null : BigInt(g.net), nisabUsdMinor: g.nisab === null ? null : BigInt(g.nisab), closeToNisab: g.close };

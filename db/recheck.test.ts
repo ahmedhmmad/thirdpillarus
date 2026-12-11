@@ -54,4 +54,23 @@ describe('recheck schema', () => {
       expect((await sql<{ ok: boolean }>`select ok from app.zakat_prices(${gz}::uuid, 'global', 'gold', null)`.execute(role)).rows[0]!.ok).toBe(false); // no rates yet
     }
   });
+
+  it('zakat_standing_scoped follows the caller\'s countries; zakat_standing is the worker\'s only', async () => {
+    const mk = async (country: string) => {
+      const h = (await admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [country]))[0]!.id;
+      const p = (await admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en) values ($1,$2,'head','S') returning id`, [country, h]))[0]!.id;
+      const a = (await admin<{ id: string }>(`insert into zakat_assessments (country_id, person_id, answers, outcome, reasons, change_reason_kind, net_wealth_usd_minor, nisab_usd_minor) values ($1,$2,'{}','eligible','{below_nisab}','intake',5,9) returning id`, [country, p]))[0]!.id;
+      await admin(`insert into zakat_eligibility_determinations (country_id, person_id, status, reason, assessment_id) values ($1,$2,'eligible','below_nisab',$3)`, [country, p, a]);
+      return p;
+    };
+    const inGz = await mk(gz);
+    const inWb = await mk(wb);
+    const api = db.asRole('app_api', [gz], U1);
+    expect((await sql<{ outcome: string; net: string }>`select outcome, net from app.zakat_standing_scoped(${inGz}::uuid)`.execute(api)).rows).toEqual([{ outcome: 'eligible', net: '5' }]);
+    expect((await sql`select * from app.zakat_standing_scoped(${inWb}::uuid)`.execute(api)).rows).toEqual([]);
+    await expect(sql`select * from app.zakat_standing(${inGz}::uuid)`.execute(api)).rejects.toThrow(/permission denied/i);
+    const w = db.asRole('app_worker');
+    expect((await sql`select * from app.zakat_standing(${inWb}::uuid)`.execute(w)).rows).toHaveLength(1);
+    await expect(sql`select * from app.zakat_standing_scoped(${inWb}::uuid)`.execute(w)).rejects.toThrow(/permission denied/i);
+  });
 });
