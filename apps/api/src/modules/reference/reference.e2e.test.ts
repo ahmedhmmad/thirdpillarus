@@ -46,6 +46,26 @@ describe('countries and programs', () => {
     expect(list.body.items[0].countryIds).toEqual([eg]);
   });
 
+  it('programs: approvers read only the active programs of their countries; others get 403; writes still need programs', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const cmGz = await h.login(await h.newUser([[gz, 'country_manager']]));
+    const cw = await h.login(await h.newUser([[gz, 'case_worker']]));
+    const mk = async (code: string, body: Record<string, unknown> = {}) => (await h.post('/api/programs', a, { code, nameAr: code, nameEn: code, ...body }).expect(201)).body.id as string;
+    const inGz = await mk('gz_only');
+    const inEg = await mk('eg_only');
+    const off = await mk('gz_off', { active: false });
+    await h.post(`/api/programs/${inGz}/countries`, a, { countryId: gz }).expect(201);
+    await h.post(`/api/programs/${inEg}/countries`, a, { countryId: eg }).expect(201);
+    await h.post(`/api/programs/${off}/countries`, a, { countryId: gz }).expect(201);
+    const res = await h.get('/api/programs', cmGz).expect(200);
+    expect(res.body.items.map((p: { id: string }) => p.id)).toEqual([inGz]);
+    expect(res.body.items[0].countryIds).toEqual([gz]);
+    expect((await h.get('/api/programs', a).expect(200)).body.items.map((p: { id: string }) => p.id)).toEqual(expect.arrayContaining([inGz, inEg, off]));
+    await h.get('/api/programs', cw).expect(403);
+    await h.post('/api/programs', cmGz, { code: 'x', nameAr: 'x', nameEn: 'x' }).expect(403);
+    await h.post(`/api/programs/${inGz}/countries`, cmGz, { countryId: eg }).expect(403);
+  });
+
   it("lock ends that country's sessions (non-admins whose countries are all locked)", async () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const only = await h.login(await h.newUser([[wb, 'case_worker']]));

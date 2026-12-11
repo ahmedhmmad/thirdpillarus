@@ -11,6 +11,9 @@ export type RequestCtx = {
   /** Countries (within countryIds) where the user effectively holds `zakat_review` / `beneficiaries`; the review queue lists its kinds by these. Absent means none. */
   zakatReviewCountryIds?: string[];
   beneficiariesCountryIds?: string[];
+  /** Countries (within countryIds) where the user holds `programs` / `approve_applications`; the program list reads by these. */
+  programsCountryIds?: string[];
+  approveCountryIds?: string[];
 };
 
 /**

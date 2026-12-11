@@ -19,7 +19,7 @@ test('the report lists duplicates with row numbers and Commit stays disabled whi
     'POST /api/imports': view(),
     [`POST /api/imports/${B}/validate`]: view({
       status: 'validated', progress: progress({ ok: 0, error: 1, duplicate: 2 }),
-      report: { ok: 0, errors: [{ row: 3, messages: ['dob_invalid', 'program_unknown:food'] }], duplicates: [{ row: 2, matchedOn: 'id', householdId: HH }, { row: 4, matchedOn: 'name_dob', otherRow: 2 }] },
+      report: { ok: 0, errors: [{ row: 3, messages: ['dob_invalid', 'program_unknown:food'] }], duplicates: [{ row: 2, matchedOn: 'id', householdId: HH, refCode: 'TP-EG-00042' }, { row: 4, matchedOn: 'name_dob', otherRow: 2 }] },
     }),
   });
   await page.goto('/import');
@@ -39,7 +39,7 @@ test('the report lists duplicates with row numbers and Commit stays disabled whi
   await expect(page.getByTestId('report-errors')).toContainText('The date of birth is not a valid date.');
   await expect(page.getByTestId('report-errors')).toContainText('Program "food" is not available in this country.');
   await expect(page.getByTestId('report-duplicates')).toContainText('Row 2');
-  await expect(page.getByTestId('report-duplicates').getByRole('link', { name: 'an existing family' })).toHaveAttribute('href', new RegExp(`/beneficiaries/${HH}`));
+  await expect(page.getByTestId('report-duplicates').getByRole('link', { name: 'TP-EG-00042' })).toHaveAttribute('href', new RegExp(`/beneficiaries/${HH}`));
   await expect(page.getByTestId('report-duplicates')).toContainText('Row 4: Same name and date of birth as row 2 of this file');
   await expect(page.getByRole('button', { name: 'Commit import' })).toBeDisabled();
 

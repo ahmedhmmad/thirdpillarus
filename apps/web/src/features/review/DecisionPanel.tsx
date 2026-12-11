@@ -5,7 +5,6 @@ import { DENY_REASONS } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, type Page } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
-import { hasPermission, useMe } from '../auth/me';
 import { approveBody, denyBody, keyFor, reviewErrorKey, safeguardingBody, zakatBody } from './review-model';
 
 export interface QueueItem {
@@ -61,9 +60,7 @@ const useDone = (onClose: () => void) => {
 export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { mode: 'approve' | 'waiting_list' | 'deny' }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const me = useMe().data;
-  const canPrograms = hasPermission(me, 'programs');
-  const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<{ id: string; nameAr: string; nameEn: string; countryIds?: string[] }>>('/api/programs?limit=200'), enabled: mode !== 'deny' && canPrograms, staleTime: 30 * 60_000, retry: false });
+  const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<{ id: string; nameAr: string; nameEn: string; countryIds?: string[] }>>('/api/programs?limit=200'), enabled: mode !== 'deny', staleTime: 30 * 60_000, retry: false });
   const list = (programs.data?.items ?? []).filter((p) => !p.countryIds || p.countryIds.includes(countryId));
   const [chosen, setChosen] = useState<string[]>([]);
   const [date, setDate] = useState('');
@@ -96,7 +93,7 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
         <>
           <fieldset>
             <legend>{t('review.programs')}</legend>
-            {!canPrograms || programs.isError ? (
+            {programs.isError ? (
               <Notice kind="error">{t('review.programsUnavailable')}</Notice>
             ) : programs.isPending ? (
               <p>{t('common.loading')}</p>

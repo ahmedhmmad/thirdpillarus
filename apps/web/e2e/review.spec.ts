@@ -128,8 +128,19 @@ test('a Sharia Reviewer sees zakat items and handles no_settings', async ({ page
   await expect(page.getByRole('alert').filter({ hasText: 'Eligible cannot be chosen while no zakat settings' })).toBeVisible();
 });
 
-test('without the programs permission approval says the list is unavailable', async ({ page }) => {
+test('a country manager without the programs permission can approve (programs are read through approve_applications)', async ({ page }) => {
+  await mockApi(page, meWith(['beneficiaries', 'approve_applications']), { 'GET /api/review': { items: [item(I1)], nextCursor: null }, 'GET /api/programs': programs });
+  await page.goto('/review');
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await page.getByLabel('Food').check();
+  await page.getByLabel('Date of Assessment Meeting').fill('2026-12-10');
+  await page.getByLabel('Assessment Meeting method').selectOption('video');
+  await expect(page.getByRole('button', { name: 'Confirm approval' })).toBeEnabled();
+});
+
+test('a 403 on the program list says it is unavailable and keeps Confirm disabled', async ({ page }) => {
   await mockApi(page, meWith(['beneficiaries', 'approve_applications']), { 'GET /api/review': { items: [item(I1)], nextCursor: null } });
+  await page.route('**/api/programs*', (r) => r.fulfill({ status: 403, json: { error: 'Forbidden' } }));
   await page.goto('/review');
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByText('program list is not available')).toBeVisible();

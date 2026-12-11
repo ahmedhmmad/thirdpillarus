@@ -6,6 +6,7 @@ import { IMPORT_FIELDS, type ImportField } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, useCountries } from '../../api/hooks';
 import { Notice } from '../../ui/Field';
+import { Ltr } from '../../ui/Ltr';
 import { formatNumber, type Lang } from '../../i18n/format';
 import { useMe } from '../auth/me';
 import { csvProblem, guessMapping, importErrorKey, loadMapping, mappingBody, parseHeader, rowMessageKey, saveMapping, type Columns } from './import-model';
@@ -21,7 +22,7 @@ interface View {
   report: {
     ok: number;
     errors: Array<{ row: number; messages: string[] }>;
-    duplicates: Array<{ row: number; matchedOn: Matched; householdId?: string; otherRow?: number }>;
+    duplicates: Array<{ row: number; matchedOn: Matched; householdId?: string; refCode?: string; otherRow?: number }>;
   };
 }
 
@@ -251,7 +252,7 @@ function Report({ view, countryId }: { view: View; countryId: string }) {
           {view.report.duplicates.map((d, i) => (
             <li key={`${d.row}-${d.matchedOn}-${i}`}>
               <strong>{t('import.rowNo', { row: formatNumber(d.row, lang) })}</strong>: {t(DUP_KEY[d.matchedOn])}{' '}
-              {d.otherRow !== undefined ? t('import.dupOtherRow', { row: formatNumber(d.otherRow, lang) }) : d.householdId ? <Link to={`/beneficiaries/${d.householdId}?country=${countryId}`}>{t('import.dupHousehold')}</Link> : null}
+              {d.otherRow !== undefined ? t('import.dupOtherRow', { row: formatNumber(d.otherRow, lang) }) : d.householdId ? <Link to={`/beneficiaries/${d.householdId}?country=${countryId}`}>{d.refCode ? <Ltr>{d.refCode}</Ltr> : t('import.dupHousehold')}</Link> : null}
             </li>
           ))}
         </ul>
