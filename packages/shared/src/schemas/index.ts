@@ -8,3 +8,4 @@ export * from './zakat';
 export * from './documents';
 export * from './review';
 export * from './import';
+export * from './wakalah';

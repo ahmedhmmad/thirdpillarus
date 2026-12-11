@@ -13,6 +13,7 @@ import {
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
+import { WakalahService } from '../zakat/wakalah.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
 
@@ -58,6 +59,7 @@ export class IntakeService {
   constructor(
     @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
     @Inject(ZakatService) private readonly zakat: ZakatService,
+    @Inject(WakalahService) private readonly wakalah: WakalahService,
   ) {}
 
   async createDraft(ctx: RequestCtx, countryId: string, payload: Record<string, unknown> = {}): Promise<{ id: string }> {
@@ -114,11 +116,35 @@ export class IntakeService {
    * Seam for the tasks that hang more records on a submitted intake. Each runs inside the submit transaction
    * after the households and persons exist:
    *  - Task 9 (done below): a zakat assessment of kind 'intake' for every person
-   *  - Task 10: wakalah rows for each consenting adult and the head as guardian for the unit's children
+   *  - Task 10 (done below): the wakalah each person gave, per person; a minor's is signed by the unit head with on_behalf_of_minor
    *  - Task 13: review items (`application` per unit, `safeguarding_visit` for nonkin, `missing_documents`)
    */
-  private async afterUnitsCreated(tx: Kysely<DB>, ctx: RequestCtx, _countryId: string, created: CreatedIntake): Promise<void> {
+  private async afterUnitsCreated(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake): Promise<void> {
     await this.assessEveryone(tx, ctx, created);
+    await this.recordWakalah(tx, ctx, countryId, created);
+  }
+
+  /** One row per person whose consent entry carries a wakalah; the unit head signs for the minors of the unit. */
+  private async recordWakalah(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake): Promise<void> {
+    const today = new Date();
+    const given = new Map(created.input.consent.perPerson.flatMap((c) => (c.agreed && c.wakalah ? [[c.personKey, c.wakalah] as const] : [])));
+    for (const u of created.units) {
+      const headId = created.personIds.get(u.planned.headKey)!;
+      for (const m of u.planned.members) {
+        const terms = given.get(m.key);
+        if (!terms) continue;
+        const personId = created.personIds.get(m.key)!;
+        const minor = ageOn(m.dob, today) < 18 && m.key !== u.planned.headKey;
+        await this.wakalah.record(tx, ctx, {
+          ...terms,
+          countryId,
+          personId,
+          signedByPersonId: minor ? headId : personId,
+          onBehalfOfMinor: minor,
+          wordingVersion: created.input.consent.wakalahWordingVersion,
+        });
+      }
+    }
   }
 
   /** Adults first so each child can follow a guardian who already has a determination. */

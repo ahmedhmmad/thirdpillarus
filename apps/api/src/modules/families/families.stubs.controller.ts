@@ -46,27 +46,6 @@ const decisionBody = {
 
 @Controller('api')
 export class FamiliesStubsController {
-  // ---- wakalah (Task 10)
-  @Post('persons/:id/wakalah')
-  @Permission('records', 'country')
-  @ApiBody({ schema: anyObject })
-  recordWakalah(@Param('id', uuidParam) _id: string, @Body(looseBody) _body: Record<string, unknown>): never {
-    return todo();
-  }
-
-  @Post('wakalah/:id/revoke')
-  @Permission('records', 'country')
-  @ApiBody({ schema: reasonOnly })
-  revokeWakalah(@Param('id', uuidParam) _id: string, @Body(reasonBody) _body: { reason: string }): never {
-    return todo();
-  }
-
-  @Get('persons/:id/wakalah')
-  @Permission('records', 'country')
-  listWakalah(@Param('id', uuidParam) _id: string): never {
-    return todo();
-  }
-
   // ---- notifications (Task 11)
   @Get('notifications')
   @Authenticated()

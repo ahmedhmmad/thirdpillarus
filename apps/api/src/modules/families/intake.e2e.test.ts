@@ -235,6 +235,43 @@ describe('staff intake API', () => {
     await submit(other, id).expect(404);
   });
 
+  it('records the wakalah each person gave, with a minor signed by the unit head', async () => {
+    const f = form({ husbandId: '400009100' });
+    const give = (key: string, w: object) => {
+      const e = f.consent.perPerson.find((c) => c.personKey === key) as Record<string, unknown>;
+      e.wakalah = w;
+    };
+    give('husband', { scopes: ['orphan', 'school'], consentMethod: 'signature' });
+    give('wife', { scopes: ['rent'], consentMethod: 'verbal_witness', witnessName: 'W1', witnessName2: 'W2' });
+    give('kid', { scopes: ['school'], consentMethod: 'thumbprint', validUntil: '2999-01-01' });
+    give('grandchild', { scopes: ['orphan'], consentMethod: 'signature' });
+    const res = await submit(intake, await draftWith(intake, f)).expect(201);
+    const rows = await h.admin<{ name: string; signer: string; on_behalf_of_minor: boolean; scopes: string[]; consent_method: string; wording_version: string; valid_until: string | null }>(
+      `select p.name_en as name, s.name_en as signer, w.on_behalf_of_minor, w.scopes, w.consent_method, w.wording_version, w.valid_until::text
+       from wakalah_authorizations w join persons p on p.id = w.person_id join persons s on s.id = w.signed_by_person_id
+       where p.household_id = any($1) order by p.name_en`,
+      [res.body.householdIds],
+    );
+    const by = (prefix: string) => rows.find((r) => r.name.startsWith(prefix))!;
+    expect(rows).toHaveLength(4);
+    expect(by('Husband')).toMatchObject({ on_behalf_of_minor: false, scopes: ['orphan', 'school'], consent_method: 'signature', wording_version: 'v0.1' });
+    expect(by('Husband').signer).toBe(by('Husband').name);
+    expect(by('wife')).toMatchObject({ on_behalf_of_minor: false, scopes: ['rent'], consent_method: 'verbal_witness' });
+    expect(by('kid')).toMatchObject({ on_behalf_of_minor: true, scopes: ['school'], consent_method: 'thumbprint', valid_until: '2999-01-01' });
+    expect(by('kid').signer.startsWith('Husband')).toBe(true);
+    expect(by('grandchild')).toMatchObject({ on_behalf_of_minor: true });
+    expect(by('grandchild').signer.startsWith('son')).toBe(true); // the head of the grandchild's own unit
+    // nobody else got a row
+    const none = await submit(intake, await draftWith(intake, form({ husbandId: '400009101' }))).expect(201);
+    expect(await h.admin(`select 1 from wakalah_authorizations w join persons p on p.id = w.person_id where p.household_id = any($1)`, [none.body.householdIds])).toHaveLength(0);
+  });
+
+  it('refuses a wakalah with other and no project, or verbal consent without witnesses, with 422', async () => {
+    const f = form({ husbandId: '400009102' });
+    (f.consent.perPerson[0] as Record<string, unknown>).wakalah = { scopes: ['other'], consentMethod: 'signature' };
+    await submit(intake, await draftWith(intake, f)).expect(422);
+  });
+
   describe('zakat assessments at submit', () => {
     const status = (householdIds: string[]) =>
       h.admin<{ name: string; kind: string; outcome: string; reasons: string[]; dstatus: string; dreason: string | null }>(

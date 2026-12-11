@@ -17,6 +17,7 @@ import type { DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { WakalahService } from '../zakat/wakalah.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
 
 const ID_TYPE = 'national_id';
@@ -135,7 +136,10 @@ interface DbPerson {
 
 @Injectable()
 export class HouseholdsService {
-  constructor(@Inject(ID_NUMBERS) private readonly ids: IdNumbers) {}
+  constructor(
+    @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
+    @Inject(WakalahService) private readonly wakalah: WakalahService,
+  ) {}
 
   async list(ctx: RequestCtx, countryId: string, filter: HouseholdListQuery, page: PageQuery & { cursor?: string }): Promise<Page<HouseholdRow>> {
     const after = decodeKeyCursor(page.cursor, 1);
@@ -192,6 +196,7 @@ export class HouseholdsService {
         left join lateral (${currentDeterminationOf(sql`p.id`)}) cd on true
         where p.household_id = ${id}::uuid and p.country_id = ${countryId}::uuid
         order by (p.role_in_household = 'head') desc, p.created_at, p.id`.execute(tx);
+      const scopes = await this.wakalah.activeScopesFor(tx, members.rows.map((m) => m.id), new Date());
       const relations = await sql<{ id: string; person_id: string; related_person_id: string | null; relation: string; status: string | null; details: unknown }>`
         select r.id, r.person_id, r.related_person_id, r.relation, r.status, r.details
         from person_relations r join persons p on p.id = r.person_id
@@ -238,7 +243,7 @@ export class HouseholdsService {
           schooling: m.details?.schooling ?? null,
           phones: m.phones,
           determination: m.d_status ? { status: m.d_status, reason: m.d_reason, validFrom: m.d_valid_from!.toISOString(), validTo: m.d_valid_to ? m.d_valid_to.toISOString() : null, expired: m.d_expired === true } : null,
-          wakalahScopes: [] as string[], // Task 10
+          wakalahScopes: scopes.get(m.id) ?? [],
         })),
         relations: relations.rows.map((r) => ({ id: r.id, personId: r.person_id, relatedPersonId: r.related_person_id, relation: r.relation, status: r.status, details: r.details })),
         links: links.rows.map((l) => ({

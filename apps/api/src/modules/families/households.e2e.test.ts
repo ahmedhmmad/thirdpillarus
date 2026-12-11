@@ -245,6 +245,20 @@ describe('beneficiaries list, search and household records', () => {
       expect(back.body.links[0]).toMatchObject({ householdId: main.householdId, direction: 'linked_to' });
     });
 
+    it('fills each member\'s wakalahScopes with the union of the active scopes today', async () => {
+      const hh = await seedHousehold({ nameEn: 'Wakalah Head' });
+      const ins = (scopes: string, extra = '') =>
+        h.admin(`insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, scopes, other_project, wording_version, consent_method, staff_user_id ${extra ? ', ' + extra.split('|')[0] : ''})
+          values ($1,$2,$2,${scopes}, 'Tank', 'v1','signature', gen_random_uuid() ${extra ? ', ' + extra.split('|')[1] : ''})`, [gz, hh.personId]);
+      await ins(`array['school','orphan']`);
+      await ins(`array['other']`);
+      await ins(`array['rent']`, 'valid_from, valid_until|current_date - 10, current_date - 1'); // ended yesterday
+      await ins(`array['rent']`, 'valid_from|current_date + 1'); // starts tomorrow
+      await h.admin(`update wakalah_authorizations set revoked_at = now(), revoked_by = gen_random_uuid(), revoke_reason = 'x' where person_id = $1 and scopes = array['other']`, [hh.personId]);
+      const res = await inGz(h.get(`/api/households/${hh.householdId}`, worker)).expect(200);
+      expect(res.body.members[0].wakalahScopes).toEqual(['orphan', 'school']);
+    });
+
     it('answers 404 for a household of another country and 400-class for a bad id', async () => {
       const e = await seedHousehold({ country: eg, nameEn: 'Egypt Rec' });
       await inGz(h.get(`/api/households/${e.householdId}`, worker)).expect(404);

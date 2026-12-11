@@ -340,6 +340,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/persons/{id}/wakalah": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WakalahController_list"];
+        put?: never;
+        post: operations["WakalahController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wakalah/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WakalahController_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intake/drafts": {
         parameters: {
             query?: never;
@@ -494,38 +526,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["HouseholdsController_revealIdNumber"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/persons/{id}/wakalah": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["FamiliesStubsController_listWakalah"];
-        put?: never;
-        post: operations["FamiliesStubsController_recordWakalah"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/wakalah/{id}/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["FamiliesStubsController_revokeWakalah"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1565,6 +1565,89 @@ export interface operations {
             };
         };
     };
+    WakalahController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WakalahController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    scopes: ("orphan" | "rent" | "school" | "other")[];
+                    /** @description Required when scopes include other */
+                    otherProject?: string;
+                    /** @enum {string} */
+                    consentMethod: "signature" | "thumbprint" | "verbal_witness";
+                    /** @description Required with verbal_witness, together with witnessName2 */
+                    witnessName?: string;
+                    witnessName2?: string;
+                    wordingVersion: string;
+                    /**
+                     * @description Default today
+                     * @example 2026-12-11
+                     */
+                    validFrom?: string;
+                    /**
+                     * @description Omitted = until revoked
+                     * @example 2027-12-11
+                     */
+                    validUntil?: string;
+                    /** @description Minors of the signer's household to cover as their guardian */
+                    onBehalfOf?: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WakalahController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     IntakeController_create: {
         parameters: {
             query?: never;
@@ -1769,69 +1852,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FamiliesStubsController_listWakalah: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FamiliesStubsController_recordWakalah: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FamiliesStubsController_revokeWakalah: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    reason: string;
-                };
-            };
-        };
         responses: {
             201: {
                 headers: {

@@ -786,6 +786,125 @@
         }
       }
     },
+    "/api/persons/{id}/wakalah": {
+      "post": {
+        "operationId": "WakalahController_record",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scopes",
+                  "consentMethod",
+                  "wordingVersion"
+                ],
+                "properties": {
+                  "scopes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "orphan",
+                        "rent",
+                        "school",
+                        "other"
+                      ]
+                    }
+                  },
+                  "otherProject": {
+                    "type": "string",
+                    "description": "Required when scopes include other"
+                  },
+                  "consentMethod": {
+                    "type": "string",
+                    "enum": [
+                      "signature",
+                      "thumbprint",
+                      "verbal_witness"
+                    ]
+                  },
+                  "witnessName": {
+                    "type": "string",
+                    "description": "Required with verbal_witness, together with witnessName2"
+                  },
+                  "witnessName2": {
+                    "type": "string"
+                  },
+                  "wordingVersion": {
+                    "type": "string"
+                  },
+                  "validFrom": {
+                    "type": "string",
+                    "example": "2026-12-11",
+                    "description": "Default today"
+                  },
+                  "validUntil": {
+                    "type": "string",
+                    "example": "2027-12-11",
+                    "description": "Omitted = until revoked"
+                  },
+                  "onBehalfOf": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Minors of the signer's household to cover as their guardian"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      },
+      "get": {
+        "operationId": "WakalahController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/wakalah/{id}/revoke": {
+      "post": {
+        "operationId": "WakalahController_revoke",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/intake/drafts": {
       "post": {
         "operationId": "IntakeController_create",
@@ -1016,66 +1135,6 @@
       "post": {
         "operationId": "HouseholdsController_revealIdNumber",
         "parameters": [],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/persons/{id}/wakalah": {
-      "post": {
-        "operationId": "FamiliesStubsController_recordWakalah",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        }
-      },
-      "get": {
-        "operationId": "FamiliesStubsController_listWakalah",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/wakalah/{id}/revoke": {
-      "post": {
-        "operationId": "FamiliesStubsController_revokeWakalah",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "reason": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "reason"
-                ]
-              }
-            }
-          }
-        },
         "responses": {
           "201": {
             "description": ""

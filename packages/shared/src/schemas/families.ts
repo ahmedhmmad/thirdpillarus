@@ -34,6 +34,29 @@ const isoDate = z
   }, 'not a calendar date');
 export const IsoDateSchema = isoDate;
 
+/** The scope and consent terms of one wakalah (Task 10). Shared by the intake form and POST /persons/:id/wakalah. */
+export const WakalahBaseSchema = z.object({
+  scopes: z.array(z.enum(WAKALAH_SCOPES)).min(1).refine((a) => new Set(a).size === a.length, 'scopes must not repeat'),
+  /** Required when `other` is one of the scopes. */
+  otherProject: z.string().trim().min(1).max(300).optional(),
+  consentMethod: z.enum(CONSENT_METHODS),
+  /** verbal_witness needs two witness names. */
+  witnessName: z.string().trim().min(1).max(200).optional(),
+  witnessName2: z.string().trim().min(1).max(200).optional(),
+  /** Last day the wakalah is valid; omitted = until revoked. */
+  validUntil: isoDate.optional(),
+});
+export function refineWakalahTerms(v: z.output<typeof WakalahBaseSchema>, ctx: z.RefinementCtx): void {
+  const bad = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
+  if (v.scopes.includes('other') && !v.otherProject) bad(['otherProject'], 'otherProject is required when the scope other is chosen');
+  if (v.consentMethod === 'verbal_witness') {
+    if (!v.witnessName) bad(['witnessName'], 'verbal consent needs two witness names');
+    if (!v.witnessName2) bad(['witnessName2'], 'verbal consent needs two witness names');
+  }
+}
+export const WakalahTermsSchema = WakalahBaseSchema.superRefine(refineWakalahTerms);
+export type WakalahTerms = z.output<typeof WakalahTermsSchema>;
+
 const nameText = z.string().trim().min(1).max(200);
 
 /** Money amount as ASCII decimal text, >= 0; Arabic-Indic digits accepted. */
@@ -166,7 +189,14 @@ export function makeIntakeInputSchema(countryPhoneCode?: string) {
       /** The wakalah text and the privacy notice were both read and accepted (mockup section 8). */
       wakalahAcknowledged: z.boolean(),
       privacyAcknowledged: z.boolean(),
-      perPerson: z.array(z.object({ personKey: keySchema, agreed: z.boolean() })),
+      perPerson: z.array(
+        z.object({
+          personKey: keySchema,
+          agreed: z.boolean(),
+          /** The wakalah this person gave (a minor's is signed by the unit head). Omitted = none recorded. */
+          wakalah: WakalahTermsSchema.optional(),
+        }),
+      ),
     }),
   });
 }
