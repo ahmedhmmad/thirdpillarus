@@ -121,12 +121,13 @@ export async function startHarness() {
   };
 
   const get = (path: string, c: Session) => withOrigin(http().get(path)).set('Cookie', `bms_session=${c.session}`);
-  const send = (method: 'post' | 'patch' | 'delete', path: string, c: Session, body?: object) =>
+  const send = (method: 'post' | 'put' | 'patch' | 'delete', path: string, c: Session, body?: object) =>
     withOrigin(http()[method](path)).set('Cookie', `bms_session=${c.session}; bms_csrf=${c.csrf}`).set('x-csrf-token', c.csrf).send(body);
 
   return {
     db, app, admin, idp, mailer, country, newUser, login, get, http, withOrigin,
     post: (p: string, c: Session, b?: object) => send('post', p, c, b),
+    put: (p: string, c: Session, b?: object) => send('put', p, c, b),
     patch: (p: string, c: Session, b?: object) => send('patch', p, c, b),
     del: (p: string, c: Session, b?: object) => send('delete', p, c, b),
     stop: async () => {

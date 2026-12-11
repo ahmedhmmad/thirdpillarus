@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- stub handlers only declare params so pipes and OpenAPI see them */
-import { Body, Controller, Delete, Get, NotImplementedException, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, NotImplementedException, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBody, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import {
   MissingDocumentSchema,
@@ -22,7 +22,7 @@ import { Authenticated, Idempotent, Permission } from '../../platform/permission
 import { ZodPipe } from '../../platform/zod.pipe';
 
 /**
- * TEMPORARY (Task 1, deleted in Task 7): publishes every Phase 2 route in OpenAPI with its real
+ * TEMPORARY (Task 1, shrinks as tasks 8 to 15 land; the intake routes moved to IntakeController in Task 7): publishes every Phase 2 route in OpenAPI with its real
  * permission and request schema so web work can start. Each handler answers 501 until its task lands.
  * Routes are removed from here as the real controllers take them over.
  */
@@ -63,29 +63,6 @@ const decisionBody = {
 
 @Controller('api')
 export class FamiliesStubsController {
-  // ---- intake (Task 7)
-  @Post('intake/drafts')
-  @Permission('intake', 'country')
-  @ApiBody({ schema: obj({ payload: anyObject }) })
-  createDraft(@Body(looseBody) _body: Record<string, unknown>): never {
-    return todo();
-  }
-
-  @Put('intake/drafts/:id')
-  @Permission('intake', 'country')
-  @ApiBody({ schema: obj({ payload: anyObject }, ['payload']) })
-  saveDraft(@Param('id', uuidParam) _id: string, @Body(looseBody) _body: Record<string, unknown>): never {
-    return todo();
-  }
-
-  @Post('intake/drafts/:id/submit')
-  @Permission('intake', 'country')
-  @Idempotent()
-  @ApiBody({ schema: obj({ confirmDuplicates: { type: 'boolean' } }) })
-  submitDraft(@Param('id', uuidParam) _id: string, @Body(looseBody) _body: Record<string, unknown>): never {
-    return todo();
-  }
-
   // ---- households and persons (Task 8)
   @Get('households')
   @Permission('beneficiaries', 'country')

@@ -563,21 +563,14 @@
     },
     "/api/intake/drafts": {
       "post": {
-        "operationId": "FamiliesStubsController_createDraft",
+        "operationId": "IntakeController_create",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "payload": {
-                    "type": "object",
-                    "additionalProperties": true
-                  }
-                },
-                "required": []
+                "$ref": "#/components/schemas/DraftCreateDoc"
               }
             }
           }
@@ -591,23 +584,14 @@
     },
     "/api/intake/drafts/{id}": {
       "put": {
-        "operationId": "FamiliesStubsController_saveDraft",
+        "operationId": "IntakeController_save",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "payload": {
-                    "type": "object",
-                    "additionalProperties": true
-                  }
-                },
-                "required": [
-                  "payload"
-                ]
+                "$ref": "#/components/schemas/DraftSaveDoc"
               }
             }
           }
@@ -621,7 +605,7 @@
     },
     "/api/intake/drafts/{id}/submit": {
       "post": {
-        "operationId": "FamiliesStubsController_submitDraft",
+        "operationId": "IntakeController_submit",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -638,13 +622,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "confirmDuplicates": {
-                    "type": "boolean"
-                  }
-                },
-                "required": []
+                "$ref": "#/components/schemas/SubmitDoc"
               }
             }
           }
@@ -1921,6 +1899,38 @@
         "required": [
           "countryId"
         ]
+      },
+      "DraftCreateDoc": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The intake form so far. Any idNumber is sealed and removed before storage."
+          }
+        }
+      },
+      "DraftSaveDoc": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The whole intake form (replaces the draft). Any idNumber is sealed and removed before storage."
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      },
+      "SubmitDoc": {
+        "type": "object",
+        "properties": {
+          "confirmDuplicates": {
+            "type": "boolean",
+            "description": "Submit although 409 possible_duplicate listed matches"
+          }
+        }
       }
     }
   }

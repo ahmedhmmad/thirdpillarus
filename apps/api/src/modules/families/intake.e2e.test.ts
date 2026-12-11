@@ -1,0 +1,189 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startHarness, type Session } from '../../../test/harness';
+import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
+
+type H = Awaited<ReturnType<typeof startHarness>>;
+
+let seq = 0;
+const member = (key: string, o: Record<string, unknown>) => ({ key, nameEn: `${key} family ${seq}`, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o });
+/** Two parents, a child, a married 24-year-old son with his wife and child: 2 family units. */
+function form(over: { husbandId?: string; husbandPhone?: string; husbandName?: string; sonPhone?: string; agreed?: boolean } = {}) {
+  seq += 1;
+  const members = [
+    member('husband', { nameEn: over.husbandName ?? `Husband ${seq}`, roleInHousehold: 'head', maritalStatus: 'married', idNumber: over.husbandId ?? '400000001', phone: over.husbandPhone ?? '' }),
+    member('wife', { roleInHousehold: 'spouse', gender: 'female', maritalStatus: 'married', dob: '1984-02-02' }),
+    member('kid', { roleInHousehold: 'child', dob: '2015-03-03' }),
+    member('son', { roleInHousehold: 'child', dob: '2002-05-05', maritalStatus: 'married', phone: over.sonPhone ?? `0599 ${1000000 + seq}` }),
+    member('dil', { roleInHousehold: 'other_adult', gender: 'female', dob: '2003-01-01', maritalStatus: 'married', attachedTo: 'son' }),
+    member('grandchild', { roleInHousehold: 'other_child', dob: '2025-01-01', attachedTo: 'son' }),
+  ];
+  return {
+    familyType: 'two_parents',
+    units: [{ key: 'u1', headKey: 'husband', members }],
+    address: { governorate: 'Gaza', area: 'Rimal' },
+    housing: 'renting',
+    children: [{ personKey: 'kid', schooling: 'in_school' }],
+    caseWorkerNotes: 'Visited, verified documents.',
+    consent: {
+      privacyNoticeVersion: 'v1.0',
+      wakalahWordingVersion: 'v0.1',
+      wakalahAcknowledged: true,
+      privacyAcknowledged: true,
+      perPerson: members.map((m) => ({ personKey: m.key, agreed: over.agreed ?? true })),
+    },
+  };
+}
+
+describe('staff intake API', () => {
+  let h: H;
+  let gz: string;
+  let eg: string;
+  let intake: Session;
+  const inGz = (r: ReturnType<H['post']>) => r.set('x-country-id', gz);
+
+  beforeAll(async () => {
+    h = await startHarness();
+    gz = h.country('GZ');
+    eg = h.country('EG');
+    intake = await h.login(await h.newUser([[gz, 'intake_only']]));
+  });
+  afterAll(() => h?.stop());
+
+  const draftWith = async (s: Session, payload: object) => {
+    const d = await inGz(h.post('/api/intake/drafts', s, {})).expect(201);
+    await inGz(h.put(`/api/intake/drafts/${d.body.id}`, s, { payload })).expect(200);
+    return d.body.id as string;
+  };
+  const submit = (s: Session, id: string, body: object = {}, key: string = randomUUID()) =>
+    inGz(h.post(`/api/intake/drafts/${id}/submit`, s, body)).set('Idempotency-Key', key);
+
+  it('every route of the real AppModule is guarded', () => {
+    expect(findUnguardedRoutes(listRoutes(h.app))).toEqual([]);
+  });
+
+  it('an Intake Only user submits and gets 2 pending households with no ref code, linked as married_child', async () => {
+    const id = await draftWith(intake, form({ sonPhone: '0599 111 222' }));
+    const res = await submit(intake, id).expect(201);
+    expect(res.body.householdIds).toHaveLength(2);
+    const hs = await h.admin<{ id: string; status: string; ref_code: string | null; intake_source: string; family_type: string; case_worker_id: string }>(
+      `select id, status, ref_code, intake_source, family_type, case_worker_id from households where id = any($1) order by created_at, id`, [res.body.householdIds]);
+    expect(hs.every((x) => x.status === 'pending_review' && x.ref_code === null && x.intake_source === 'staff')).toBe(true);
+    const main = hs.find((x) => x.id === res.body.householdIds[0])!;
+    expect(main.family_type).toBe('two_parents');
+    const links = await h.admin<{ household_id: string; linked_household_id: string; reason: string }>(`select household_id, linked_household_id, reason from household_links where household_id = any($1)`, [res.body.householdIds]);
+    expect(links).toEqual([{ household_id: res.body.householdIds[1], linked_household_id: res.body.householdIds[0], reason: 'married_child' }]);
+    const persons = await h.admin<{ household_id: string; name_en: string; role_in_household: string; id_last4: string | null; id_hmac: Buffer | null; id_number_enc: Buffer | null }>(
+      `select household_id, name_en, role_in_household, id_last4, id_hmac, id_number_enc from persons where household_id = any($1) order by name_en`, [res.body.householdIds]);
+    expect(persons).toHaveLength(6);
+    const son = persons.find((p) => p.name_en.startsWith('son family'))!;
+    expect(son.household_id).toBe(res.body.householdIds[1]);
+    expect(son.role_in_household).toBe('head');
+    expect(persons.find((p) => p.name_en.startsWith('dil family'))!.role_in_household).toBe('spouse');
+    expect(persons.find((p) => p.name_en.startsWith('grandchild family'))!.role_in_household).toBe('child');
+    const husband = persons.find((p) => p.name_en.startsWith('Husband'))!;
+    expect(husband.id_last4).toBe('0001');
+    expect(husband.id_hmac).not.toBeNull();
+    expect(husband.id_number_enc!.toString('latin1')).not.toContain('400000001');
+    const rels = await h.admin<{ child: string; relation: string; parent: string | null }>(
+      `select c.name_en as child, r.relation, p.name_en as parent from person_relations r join persons c on c.id = r.person_id left join persons p on p.id = r.related_person_id where c.household_id = any($1)`, [res.body.householdIds]);
+    const rel = (child: string, relation: string) => rels.find((r) => r.child.startsWith(child) && r.relation === relation)?.parent?.split(' ')[0];
+    expect([rel('kid', 'father'), rel('kid', 'mother'), rel('grandchild', 'father'), rel('grandchild', 'mother')]).toEqual(['Husband', 'wife', 'son', 'dil']);
+    const contacts = await h.admin<{ e164: string }>(`select p.e164 from person_contacts c join phone_numbers p on p.id = c.phone_number_id where c.country_id = $1`, [gz]);
+    expect(contacts.map((c) => c.e164)).toEqual(['+970599111222']);
+    const notes = await h.admin<{ body: string; household_id: string }>(`select body, household_id from case_notes where household_id = any($1)`, [res.body.householdIds]);
+    expect(notes).toEqual([{ body: 'Visited, verified documents.', household_id: res.body.householdIds[0] }]);
+    const sub = await h.admin<{ status: string; household_ids: string[]; payload: string }>(`select status, household_ids, payload::text as payload from intake_submissions where id = $1`, [id]);
+    expect(sub[0]!.status).toBe('submitted');
+    expect(sub[0]!.household_ids).toEqual(res.body.householdIds);
+    expect(sub[0]!.payload).not.toContain('400000001');
+    expect(sub[0]!.payload).not.toContain('idNumber');
+  });
+
+  it('keeps the plain ID number out of the stored draft', async () => {
+    const id = await draftWith(intake, form({ husbandId: '400000777' }));
+    const [row] = await h.admin<{ payload: string }>(`select payload::text as payload from intake_submissions where id = $1`, [id]);
+    expect(row!.payload).not.toContain('400000777');
+    expect(row!.payload).not.toContain('idNumber');
+  });
+
+  it('refuses a user from another country with 403', async () => {
+    const gzOnly = await h.login(await h.newUser([[gz, 'intake_only']]));
+    await h.post('/api/intake/drafts', gzOnly, {}).set('x-country-id', eg).expect(403);
+    const viewer = await h.login(await h.newUser([[gz, 'view_only']]));
+    await inGz(h.post('/api/intake/drafts', viewer, {})).expect(403);
+  });
+
+  it('answers 422 consent_missing when one person has not consented, and creates nothing', async () => {
+    const f = form();
+    f.consent.perPerson[2]!.agreed = false;
+    const id = await draftWith(intake, f);
+    const res = await submit(intake, id).expect(422);
+    expect(res.body).toMatchObject({ error: 'consent_missing', personKeys: ['kid'] });
+    const [r] = await h.admin<{ status: string }>(`select status from intake_submissions where id = $1`, [id]);
+    expect(r!.status).toBe('draft');
+  });
+
+  it('answers 422 validation_failed for a form that breaks a cross-field rule', async () => {
+    const f = form();
+    f.consent.wakalahAcknowledged = false;
+    const id = await draftWith(intake, f);
+    const res = await submit(intake, id).expect(422);
+    expect(res.body.error).toBe('validation_failed');
+  });
+
+  it('warns about a duplicate national ID with 409, and confirmDuplicates submits anyway', async () => {
+    const first = await submit(intake, await draftWith(intake, form({ husbandId: '400000555', husbandName: 'First Man' }))).expect(201);
+    const second = await draftWith(intake, form({ husbandId: '400000555', husbandName: 'Other Name' }));
+    const warn = await submit(intake, second).expect(409);
+    expect(warn.body.error).toBe('possible_duplicate');
+    expect(warn.body.matches).toEqual([{ householdId: first.body.householdIds[0], refCode: null, personName: 'First Man', matchedOn: 'id' }]);
+    const before = await h.admin<{ n: string }>(`select count(*) as n from households`);
+    const ok = await submit(intake, second, { confirmDuplicates: true }).expect(201);
+    expect(ok.body.householdIds).toHaveLength(2);
+    const after = await h.admin<{ n: string }>(`select count(*) as n from households`);
+    expect(Number(after[0]!.n) - Number(before[0]!.n)).toBe(2);
+  });
+
+  it('matches on phone and on normalized name plus date of birth', async () => {
+    await submit(intake, await draftWith(intake, form({ husbandId: '400000601', husbandName: 'أحمد عبدالله', husbandPhone: '0599 777 888' }))).expect(201);
+    const byPhone = await submit(intake, await draftWith(intake, form({ husbandId: '400000602', husbandName: 'Unrelated Name', husbandPhone: '+970 599-777-888' }))).expect(409);
+    expect(byPhone.body.matches.map((m: { matchedOn: string }) => m.matchedOn)).toContain('phone');
+    const byName = await submit(intake, await draftWith(intake, form({ husbandId: '400000603', husbandName: 'احمد عبد الله' }))).expect(409);
+    expect(byName.body.matches.map((m: { matchedOn: string }) => m.matchedOn)).toContain('name_dob');
+  });
+
+  it('does not match a person from another country', async () => {
+    const egUser = await h.login(await h.newUser([[eg, 'intake_only']]));
+    const d = await h.post('/api/intake/drafts', egUser, {}).set('x-country-id', eg).expect(201);
+    await h.put(`/api/intake/drafts/${d.body.id}`, egUser, { payload: form({ husbandId: '400000555' }) }).set('x-country-id', eg).expect(200);
+    const res = await h.post(`/api/intake/drafts/${d.body.id}/submit`, egUser, {}).set('x-country-id', eg).set('Idempotency-Key', randomUUID());
+    expect(res.status).toBe(201);
+  });
+
+  it('replays the same response for a retried submit with the same Idempotency-Key', async () => {
+    const id = await draftWith(intake, form({ husbandId: '400000900' }));
+    const key = randomUUID();
+    const a = await submit(intake, id, {}, key).expect(201);
+    const b = await submit(intake, id, {}, key).expect(201);
+    expect(b.body.householdIds).toEqual(a.body.householdIds);
+    const n = await h.admin<{ n: string }>(`select count(*) as n from households where id = any($1)`, [a.body.householdIds]);
+    expect(n[0]!.n).toBe('2');
+  });
+
+  it('requires an Idempotency-Key, and refuses to resubmit a submitted draft', async () => {
+    const id = await draftWith(intake, form({ husbandId: '400000901' }));
+    await inGz(h.post(`/api/intake/drafts/${id}/submit`, intake, {})).expect(400);
+    await submit(intake, id).expect(201);
+    const again = await submit(intake, id).expect(409);
+    expect(again.body.error).toBe('already_submitted');
+    await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: {} })).expect(409);
+  });
+
+  it("keeps a draft private to its creator", async () => {
+    const other = await h.login(await h.newUser([[gz, 'intake_only']]));
+    const id = await draftWith(intake, form({ husbandId: '400000902' }));
+    await inGz(h.put(`/api/intake/drafts/${id}`, other, { payload: {} })).expect(404);
+    await submit(other, id).expect(404);
+  });
+});

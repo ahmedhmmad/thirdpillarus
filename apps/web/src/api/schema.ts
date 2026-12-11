@@ -317,7 +317,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_createDraft"];
+        post: operations["IntakeController_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -332,7 +332,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["FamiliesStubsController_saveDraft"];
+        put: operations["IntakeController_save"];
         post?: never;
         delete?: never;
         options?: never;
@@ -349,7 +349,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FamiliesStubsController_submitDraft"];
+        post: operations["IntakeController_submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -902,6 +902,22 @@ export interface components {
             /** Format: uuid */
             countryId: string;
         };
+        DraftCreateDoc: {
+            /** @description The intake form so far. Any idNumber is sealed and removed before storage. */
+            payload?: {
+                [key: string]: unknown;
+            };
+        };
+        DraftSaveDoc: {
+            /** @description The whole intake form (replaces the draft). Any idNumber is sealed and removed before storage. */
+            payload: {
+                [key: string]: unknown;
+            };
+        };
+        SubmitDoc: {
+            /** @description Submit although 409 possible_duplicate listed matches */
+            confirmDuplicates?: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -1372,7 +1388,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_createDraft: {
+    IntakeController_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -1381,11 +1397,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    payload?: {
-                        [key: string]: unknown;
-                    };
-                };
+                "application/json": components["schemas"]["DraftCreateDoc"];
             };
         };
         responses: {
@@ -1397,7 +1409,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_saveDraft: {
+    IntakeController_save: {
         parameters: {
             query?: never;
             header?: never;
@@ -1406,11 +1418,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    payload: {
-                        [key: string]: unknown;
-                    };
-                };
+                "application/json": components["schemas"]["DraftSaveDoc"];
             };
         };
         responses: {
@@ -1422,7 +1430,7 @@ export interface operations {
             };
         };
     };
-    FamiliesStubsController_submitDraft: {
+    IntakeController_submit: {
         parameters: {
             query?: never;
             header: {
@@ -1434,9 +1442,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    confirmDuplicates?: boolean;
-                };
+                "application/json": components["schemas"]["SubmitDoc"];
             };
         };
         responses: {

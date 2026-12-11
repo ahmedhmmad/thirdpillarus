@@ -7,3 +7,4 @@ export * from './metals';
 export * from './schemas';
 export * from './email';
 export * from './zakat-engine';
+export * from './family-units';
