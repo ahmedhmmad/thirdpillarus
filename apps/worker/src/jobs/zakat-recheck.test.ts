@@ -312,4 +312,25 @@ describe('zakat recheck job', () => {
     const d = await admin<{ status: string; reason: string }>(`select status, reason from zakat_eligibility_determinations where person_id = $1 order by valid_from desc`, [pid]);
     expect(d).toEqual([{ status: 'eligible', reason: 'sharia_review' }]); // the unsure answer is not recomputed over the reviewer's decision
   });
+
+  it('a reviewer-eligible person whose settings are gone is rechecked normally: needs_review no_settings, never eligible (Review Focus 2)', async () => {
+    const fresh = await startTestDb();
+    try {
+      await fresh.migrate();
+      const w = fresh.asRole('app_worker');
+      const c = new pg.Client({ connectionString: fresh.url });
+      await c.connect();
+      const g = (await c.query<{ id: string }>(`select id from countries where code = 'GZ'`)).rows[0]!.id;
+      const h = (await c.query<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [g])).rows[0]!.id;
+      const p = (await c.query<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, dob) values ($1,$2,'head','R','1980-01-01') returning id`, [g, h])).rows[0]!.id;
+      const a = (await c.query<{ id: string }>(`insert into zakat_assessments (country_id, person_id, answers, outcome, reasons, change_reason_kind) values ($1,$2,$3::jsonb,'eligible','{sharia_review}','change') returning id`, [g, p, JSON.stringify(answers('1', { muslim: 'unsure' }))])).rows[0]!.id;
+      await c.query(`insert into zakat_eligibility_determinations (country_id, person_id, status, reason, valid_to, assessment_id) values ($1,$2,'eligible','sharia_review', now() + interval '300 days', $3)`, [g, p, a]);
+      await recheck({ db: w, baseUrl: 'https://x', enqueueEmail: async () => undefined }, { countryId: null, reason: 'daily' });
+      const d = (await c.query<{ status: string; reason: string }>(`select status, reason from zakat_eligibility_determinations where person_id = $1 order by valid_from desc limit 1`, [p])).rows[0]!;
+      expect(d).toEqual({ status: 'needs_review', reason: 'no_settings' });
+      await c.end();
+    } finally {
+      await fresh.stop();
+    }
+  });
 });

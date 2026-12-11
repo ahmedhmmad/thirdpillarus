@@ -111,8 +111,9 @@ export async function recheck(deps: RecheckDeps, input: { countryId: string | nu
   };
   /** Returns false when the person is skipped (their guardian's write was stale). */
   const compute = async (p: Candidate): Promise<boolean> => {
-    if (p.det_reason === 'sharia_review') {
-      // A reviewer's decision stands until it expires; recomputing it from the answers would undo it (the answers are what sent it to review).
+    // A reviewer's decision stands until it expires, but only while settings are in force: with none, it is rechecked like any other (needs_review no_settings), never left eligible.
+    if (p.det_reason === 'sharia_review' && (await settingsOf(p.country_id))) {
+      // recomputing it from the answers would undo it (the answers are what sent it to review).
       outcomes.set(p.person_id, { assessment: { outcome: p.det_status as Assessment['outcome'], reasons: ['sharia_review'], netWealthUsdMinor: null, nisabUsdMinor: null, closeToNisab: false }, settings: null, rateIds: [] });
       return true;
     }

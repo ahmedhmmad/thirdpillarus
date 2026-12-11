@@ -202,6 +202,7 @@ export class ReviewService {
         select count(*)::int as n, count(*) filter (where status is distinct from ${wantStatus})::int as changed
         from enrollments where review_item_id = ${id}::uuid`.execute(tx);
       const others = await sql`select 1 from enrollments where household_id = ${hh.id}::uuid and review_item_id is distinct from ${id}::uuid and created_at >= ${item.decided_at}::timestamptz`.execute(tx);
+      // The narrowing is deliberate: "changed since" covers the household status/ref_code and the decision's enrollments only, not every later edit to the record.
       const decided = item.decision as { programIds?: string[] };
       if (mine.rows[0]!.changed > 0 || others.rows.length > 0 || mine.rows[0]!.n !== new Set(decided.programIds ?? []).size) throw new ConflictException({ error: 'changed_since' });
 
@@ -232,6 +233,11 @@ export class ReviewService {
       const item = await this.lockItem(tx, countryId, id, 'zakat_review');
       if (item.status !== 'open') throw new ConflictException({ error: 'already_decided' });
       await this.household(tx, countryId, item.household_id, ctx, true);
+      // The item was raised by an assessment that a newer one has since replaced: the reviewer would be deciding on old answers.
+      if (item.assessment_id) {
+        const latest = await sql<{ id: string }>`select id from zakat_assessments where person_id = ${item.person_id}::uuid order by created_at desc, id desc limit 1`.execute(tx);
+        if (latest.rows[0]?.id !== item.assessment_id) throw new ConflictException({ error: 'stale_assessment' });
+      }
       const outcome: Exclude<ZakatOutcome, 'needs_review'> = input.outcome;
       const { assessmentId, determination } = await this.zakat.decideReview(tx, ctx, item.person_id!, outcome, input.reason);
       await sql`

@@ -424,6 +424,29 @@ describe('review queue', () => {
       h.admin(`insert into zakat_settings_versions (country_id, gold_nisab_grams, silver_nisab_grams, threshold_metal, price_source, banu_hashim_may_receive, reassess_months, child_rule, reason, reference)
                values (null, 87.48, 612.36, 'gold', 'global', false, 12, 'follow_guardian', 'r', 'ref')`);
 
+    it('with no settings in force a reviewer cannot make anyone eligible (422 no_settings), but may decide a not-eligible outcome (Review Focus 2)', async () => {
+      const ids = await submitIntake(intakeW, form());
+      const [one, two] = (await itemsOf(ids[0]!)).filter((i) => i.kind === 'zakat_review');
+      const res = await inGz(h.post(`/api/review/${one!.id}/zakat`, sharia, { outcome: 'eligible', reason: 'checked' })).expect(422);
+      expect(res.body.error).toBe('no_settings');
+      expect((await h.admin(`select 1 from assessment_reviews where review_item_id = $1`, [one!.id])).length).toBe(0);
+      expect((await h.admin<{ status: string }>(`select status from review_items where id = $1`, [one!.id]))[0]!.status).toBe('open');
+      const ok = await inGz(h.post(`/api/review/${two!.id}/zakat`, sharia, { outcome: 'not_eligible_non_muslim', reason: 'checked' })).expect(201);
+      expect(ok.body.determination.status).toBe('not_eligible_non_muslim');
+    });
+
+    it('an eligible decision under ad hoc settings still ends (12 months), and a decision on a superseded assessment is 409 stale_assessment', async () => {
+      await h.admin(`insert into zakat_settings_versions (country_id, gold_nisab_grams, silver_nisab_grams, threshold_metal, price_source, banu_hashim_may_receive, reassess_months, child_rule, reason, reference)
+                     values ($1, 87.48, 612.36, 'gold', 'global', false, null, 'follow_guardian', 'r', 'adhoc')`, [gz]);
+      const ids = await submitIntake(intakeW, form());
+      const [one, two] = (await itemsOf(ids[0]!)).filter((i) => i.kind === 'zakat_review');
+      await inGz(h.post(`/api/persons/${two!.person_id}/assessments`, intakeW, { answers: { muslim: 'unsure', sayyid: 'no' }, kind: 'change' })).expect(201);
+      expect((await inGz(h.post(`/api/review/${two!.id}/zakat`, sharia, { outcome: 'eligible', reason: 'x' })).expect(409)).body.error).toBe('stale_assessment');
+      await inGz(h.post(`/api/review/${one!.id}/zakat`, sharia, { outcome: 'eligible', reason: 'x' })).expect(201);
+      const [d] = await h.admin<{ ok: boolean }>(`select (valid_to between now() + interval '364 days' and now() + interval '367 days') as ok from zakat_eligibility_determinations where person_id = $1 order by valid_from desc limit 1`, [one!.person_id]);
+      expect(d!.ok).toBe(true);
+    });
+
     it('a Sharia Reviewer decides a zakat_review item: a new determination, linked through assessment_reviews, valid for the settings reassess months', async () => {
       const ids = await submitIntake(intakeW, form());
       const item = (await itemsOf(ids[0]!)).filter((i) => i.kind === 'zakat_review')[0]!;

@@ -21,6 +21,9 @@ import { SettingsService, type SettingsRow } from './settings.service';
 import { openReviewItem } from '../families/review-items';
 import { currentDeterminationOf } from './zakat.sql';
 
+/** valid_to of a reviewer's eligible decision when the settings have no reassessment interval. */
+const REVIEW_DEFAULT_MONTHS = 12;
+
 export type ChangeKind = 'intake' | 'change' | 'correction' | 'recheck' | 'import';
 
 export interface DeterminationView {
@@ -209,7 +212,7 @@ export class AssessmentsService {
       values (${person.country_id}::uuid, ${personId}::uuid, ${a.outcome}, ${reason}, ${t}::timestamptz, ${validTo}::timestamptz, ${assessmentId}::uuid, ${out.rateIds}::uuid[],
               ${settings?.id ?? null}::uuid)`.execute(tx);
 
-    if (a.outcome === 'needs_review') await this.createReviewItem(tx, ctx, person, assessmentId, a.reasons);
+    if (a.outcome === 'needs_review') await this.createReviewItem(tx, person, assessmentId);
 
     // Children who follow this adult move with them (only when the adult's determination actually changed).
     if (!isChildRow(person) && (!before || before.status !== a.outcome || (before.reason ?? '') !== reason)) {
@@ -219,7 +222,7 @@ export class AssessmentsService {
   }
 
   /** Opens the `zakat_review` item for a needs_review assessment, or reuses the person's open one (review_items: one open per person). */
-  private async createReviewItem(tx: Kysely<DB>, _ctx: RequestCtx, person: PersonRow, assessmentId: string, _reasons: string[]): Promise<void> { // eslint-disable-line @typescript-eslint/no-unused-vars
+  private async createReviewItem(tx: Kysely<DB>, person: PersonRow, assessmentId: string): Promise<void> {
     await openReviewItem(tx, 'zakat_review', { countryId: person.country_id, householdId: person.household_id, personId: person.id, assessmentId });
   }
 
@@ -233,9 +236,14 @@ export class AssessmentsService {
     const answers = await this.latestAnswers(tx, personId);
     if (!answers) throw new UnprocessableEntityException({ error: 'no_assessment', message: 'The person has no assessment to review' });
     const settings = await this.settings.currentSettings(tx, person.country_id);
+    // Review Focus 2: with no settings version in force nobody is shown eligible, a reviewer's decision included.
+    if (outcome === 'eligible' && !settings) throw new UnprocessableEntityException({ error: 'no_settings', message: 'No zakat settings are in force for this country' });
     const before = await this.currentView(tx, personId);
     const t = (await sql<{ t: string }>`select clock_timestamp()::text as t`.execute(tx)).rows[0]!.t;
-    const validTo = settings?.reassessMonths ? (await sql<{ v: string }>`select (${t}::timestamptz + make_interval(months => ${settings.reassessMonths}::int))::text as v`.execute(tx)).rows[0]!.v : null;
+    // An eligible decision always ends: the settings' reassess months, or ONE YEAR (REVIEW_DEFAULT_MONTHS) when they are ad hoc, so it
+    // can never outlive the settings and the expiry sends the person back to review. Not-eligible follows the settings as an assessment does.
+    const months = settings?.reassessMonths ?? (outcome === 'eligible' ? REVIEW_DEFAULT_MONTHS : null);
+    const validTo = months ? (await sql<{ v: string }>`select (${t}::timestamptz + make_interval(months => ${months}::int))::text as v`.execute(tx)).rows[0]!.v : null;
     const reasons = ['sharia_review'];
     const ins = await sql<{ id: string }>`
       insert into zakat_assessments (country_id, person_id, answers, settings_version_id, rate_ids, outcome, reasons, close_to_nisab, change_reason_kind, change_detail, created_at)
