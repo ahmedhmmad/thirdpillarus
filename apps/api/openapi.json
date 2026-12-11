@@ -561,6 +561,231 @@
         }
       }
     },
+    "/api/zakat/settings": {
+      "post": {
+        "operationId": "SettingsController_post",
+        "parameters": [
+          {
+            "name": "preview",
+            "required": false,
+            "in": "query",
+            "description": "true = counts only, nothing is written",
+            "schema": {}
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "countryId",
+                  "goldNisabGrams",
+                  "silverNisabGrams",
+                  "thresholdMetal",
+                  "priceSource",
+                  "banuHashimMayReceive",
+                  "reassessMonths",
+                  "childRule",
+                  "reason",
+                  "reference"
+                ],
+                "properties": {
+                  "countryId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "nullable": true,
+                    "description": "null = global"
+                  },
+                  "goldNisabGrams": {
+                    "type": "string"
+                  },
+                  "silverNisabGrams": {
+                    "type": "string"
+                  },
+                  "thresholdMetal": {
+                    "type": "string",
+                    "enum": [
+                      "gold",
+                      "silver"
+                    ]
+                  },
+                  "priceSource": {
+                    "type": "string",
+                    "enum": [
+                      "global",
+                      "local"
+                    ]
+                  },
+                  "banuHashimMayReceive": {
+                    "type": "boolean"
+                  },
+                  "reassessMonths": {
+                    "type": "integer",
+                    "enum": [
+                      6,
+                      12,
+                      24
+                    ],
+                    "nullable": true,
+                    "description": "null = ad hoc; the key is required"
+                  },
+                  "childRule": {
+                    "type": "string",
+                    "enum": [
+                      "follow_guardian",
+                      "own_wealth_only"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "reference": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      },
+      "get": {
+        "operationId": "SettingsController_get",
+        "parameters": [
+          {
+            "name": "countryId",
+            "required": false,
+            "in": "query",
+            "description": "Omit for the global version history",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/assessments": {
+      "post": {
+        "operationId": "AssessmentsController_record",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "answers",
+                  "kind"
+                ],
+                "properties": {
+                  "answers": {
+                    "type": "object",
+                    "required": [
+                      "muslim",
+                      "sayyid"
+                    ],
+                    "properties": {
+                      "muslim": {
+                        "type": "string",
+                        "enum": [
+                          "yes",
+                          "no",
+                          "unsure"
+                        ]
+                      },
+                      "sayyid": {
+                        "type": "string",
+                        "enum": [
+                          "yes",
+                          "no",
+                          "unsure"
+                        ]
+                      },
+                      "wealth": {
+                        "type": "object",
+                        "nullable": true,
+                        "description": "Amounts are decimal text in the stated currency",
+                        "required": [
+                          "currency",
+                          "monthlyIncome",
+                          "cash",
+                          "gold",
+                          "silver",
+                          "otherAssets",
+                          "owedToThem",
+                          "debts"
+                        ],
+                        "properties": {
+                          "currency": {
+                            "type": "string"
+                          },
+                          "monthlyIncome": {
+                            "type": "string"
+                          },
+                          "cash": {
+                            "type": "string"
+                          },
+                          "gold": {
+                            "type": "string"
+                          },
+                          "silver": {
+                            "type": "string"
+                          },
+                          "otherAssets": {
+                            "type": "string"
+                          },
+                          "owedToThem": {
+                            "type": "string"
+                          },
+                          "debts": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "intake",
+                      "change",
+                      "correction"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      },
+      "get": {
+        "operationId": "AssessmentsController_history",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/intake/drafts": {
       "post": {
         "operationId": "IntakeController_create",
@@ -675,7 +900,7 @@
             "name": "zakat",
             "required": false,
             "in": "query",
-            "description": "Matches nothing until Task 9",
+            "description": "The head's current zakat outcome (an expired determination counts as needs_review)",
             "schema": {}
           },
           {
@@ -793,167 +1018,6 @@
         "parameters": [],
         "responses": {
           "201": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/zakat/settings": {
-      "post": {
-        "operationId": "FamiliesStubsController_postZakatSettings",
-        "parameters": [
-          {
-            "name": "preview",
-            "required": false,
-            "in": "query",
-            "description": "true = counts only, nothing is written",
-            "schema": {}
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "countryId": {
-                    "type": "string",
-                    "format": "uuid",
-                    "nullable": true
-                  },
-                  "goldNisabGrams": {
-                    "type": "string"
-                  },
-                  "silverNisabGrams": {
-                    "type": "string"
-                  },
-                  "thresholdMetal": {
-                    "type": "string",
-                    "enum": [
-                      "gold",
-                      "silver"
-                    ]
-                  },
-                  "priceSource": {
-                    "type": "string",
-                    "enum": [
-                      "global",
-                      "local"
-                    ]
-                  },
-                  "banuHashimMayReceive": {
-                    "type": "boolean"
-                  },
-                  "reassessMonths": {
-                    "type": "integer",
-                    "enum": [
-                      6,
-                      12,
-                      24
-                    ],
-                    "nullable": true,
-                    "description": "null = ad hoc; the key is required"
-                  },
-                  "childRule": {
-                    "type": "string",
-                    "enum": [
-                      "follow_guardian",
-                      "own_wealth_only"
-                    ]
-                  },
-                  "reason": {
-                    "type": "string"
-                  },
-                  "reference": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "countryId",
-                  "goldNisabGrams",
-                  "silverNisabGrams",
-                  "thresholdMetal",
-                  "priceSource",
-                  "banuHashimMayReceive",
-                  "reassessMonths",
-                  "childRule",
-                  "reason",
-                  "reference"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        }
-      },
-      "get": {
-        "operationId": "FamiliesStubsController_getZakatSettings",
-        "parameters": [
-          {
-            "name": "countryId",
-            "required": false,
-            "in": "query",
-            "schema": {}
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/persons/{id}/assessments": {
-      "post": {
-        "operationId": "FamiliesStubsController_postAssessment",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "answers": {
-                    "type": "object",
-                    "additionalProperties": true
-                  },
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "intake",
-                      "change",
-                      "correction"
-                    ]
-                  },
-                  "detail": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "answers",
-                  "kind"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        }
-      },
-      "get": {
-        "operationId": "FamiliesStubsController_listAssessments",
-        "parameters": [],
-        "responses": {
-          "200": {
             "description": ""
           }
         }

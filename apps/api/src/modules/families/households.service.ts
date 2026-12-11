@@ -17,6 +17,7 @@ import type { DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { currentDeterminationOf } from '../zakat/zakat.sql';
 
 const ID_TYPE = 'national_id';
 const MAX_MATCHES = 20;
@@ -28,9 +29,10 @@ export interface HouseholdRow {
   head: { nameAr: string | null; nameEn: string | null } | null;
   familyType: string | null;
   dependents: number;
-  /** Task 9 and a later phase fill these; nothing feeds them yet. */
+  /** A later phase fills programs; nothing feeds them yet. */
   programs: Array<{ id: string; status: string }>;
-  zakat: null;
+  /** The head's current zakat outcome (an expired determination reads needs_review); null when the head has none. */
+  zakat: string | null;
   status: string;
   approvedAt: string | null;
 }
@@ -65,8 +67,9 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
   const where: RawBuilder<unknown>[] = [sql`h.country_id = ${a.countryId}::uuid`];
   if (f.status) where.push(sql`h.status = ${f.status}`);
   if (f.source) where.push(sql`h.intake_source = ${f.source}`);
-  // Task 9 wires the zakat outcome and a later phase the programs; until then these filters match nothing.
-  if (f.zakat !== undefined || f.programId !== undefined) where.push(sql`false`);
+  // The programs filter matches nothing until programs exist (a later phase).
+  if (f.programId !== undefined) where.push(sql`false`);
+  if (f.zakat !== undefined) where.push(sql`zd.status = ${f.zakat}`);
   const q = f.q;
   if (q) {
     const branches: RawBuilder<unknown>[] = [
@@ -98,15 +101,16 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
 
   return sql`
     select * from (
-      select h.id, h.ref_code, h.family_type, h.status, h.approved_at, hd.name_ar, hd.name_en,
+      select h.id, h.ref_code, h.family_type, h.status, h.approved_at, hd.name_ar, hd.name_en, zd.status as zakat,
              coalesce(hd.name_ar, hd.name_en) as sort_name,
              (select count(*)::int from persons d
                where d.household_id = h.id and d.country_id = h.country_id and d.role_in_household in ('child', 'other_child') and not d.deceased) as dependents
       from households h
       left join lateral (
-        select p.name_ar, p.name_en from persons p
+        select p.id, p.name_ar, p.name_en from persons p
         where p.household_id = h.id and p.country_id = h.country_id and p.role_in_household = 'head'
         order by p.created_at, p.id limit 1) hd on true
+      left join lateral (select cd.status from (${currentDeterminationOf(sql`hd.id`)}) cd) zd on true
       where ${sql.join(where, sql` and `)}
     ) x
     where ${cursor}
@@ -148,7 +152,7 @@ export class HouseholdsService {
         }
       }
       const rows = await buildListQuery({ countryId, filter, phone, idHmac, after, limit: page.limit }).execute(tx);
-      type R = { id: string; ref_code: string | null; family_type: string | null; status: string; approved_at: Date | null; name_ar: string | null; name_en: string | null; sort_name: string | null; dependents: number };
+      type R = { id: string; ref_code: string | null; family_type: string | null; status: string; approved_at: Date | null; name_ar: string | null; name_en: string | null; sort_name: string | null; dependents: number; zakat: string | null };
       const mapped = (rows.rows as R[]).map((r) => ({
         id: r.id,
         refCode: r.ref_code,
@@ -156,7 +160,7 @@ export class HouseholdsService {
         familyType: r.family_type,
         dependents: r.dependents,
         programs: [],
-        zakat: null,
+        zakat: r.zakat,
         status: r.status,
         approvedAt: r.approved_at ? r.approved_at.toISOString() : null,
         sortName: r.sort_name,
@@ -179,11 +183,14 @@ export class HouseholdsService {
       const hh = h.rows[0];
       if (!hh) throw new NotFoundException('household not found');
 
-      const members = await sql<DbPerson & { details: { relationToHead?: string; schooling?: string } | null; phones: string[] }>`
+      const members = await sql<DbPerson & { details: { relationToHead?: string; schooling?: string } | null; phones: string[]; d_status: string | null; d_reason: string | null; d_valid_from: Date | null; d_valid_to: Date | null; d_expired: boolean | null }>`
         select p.id, p.role_in_household, p.name_ar, p.name_en, p.dob::text as dob, p.gender, p.marital_status, p.id_last4, p.deceased, p.details,
                coalesce((select array_agg(n.e164 order by n.e164) from person_contacts c join phone_numbers n on n.id = c.phone_number_id
-                         where c.person_id = p.id and c.country_id = p.country_id), '{}') as phones
-        from persons p where p.household_id = ${id}::uuid and p.country_id = ${countryId}::uuid
+                         where c.person_id = p.id and c.country_id = p.country_id), '{}') as phones,
+               cd.status as d_status, cd.reason as d_reason, cd.valid_from as d_valid_from, cd.valid_to as d_valid_to, cd.expired as d_expired
+        from persons p
+        left join lateral (${currentDeterminationOf(sql`p.id`)}) cd on true
+        where p.household_id = ${id}::uuid and p.country_id = ${countryId}::uuid
         order by (p.role_in_household = 'head') desc, p.created_at, p.id`.execute(tx);
       const relations = await sql<{ id: string; person_id: string; related_person_id: string | null; relation: string; status: string | null; details: unknown }>`
         select r.id, r.person_id, r.related_person_id, r.relation, r.status, r.details
@@ -230,7 +237,7 @@ export class HouseholdsService {
           relationToHead: m.details?.relationToHead ?? null,
           schooling: m.details?.schooling ?? null,
           phones: m.phones,
-          determination: null as null, // Task 9
+          determination: m.d_status ? { status: m.d_status, reason: m.d_reason, validFrom: m.d_valid_from!.toISOString(), validTo: m.d_valid_to ? m.d_valid_to.toISOString() : null, expired: m.d_expired === true } : null,
           wakalahScopes: [] as string[], // Task 10
         })),
         relations: relations.rows.map((r) => ({ id: r.id, personId: r.person_id, relatedPersonId: r.related_person_id, relation: r.relation, status: r.status, details: r.details })),

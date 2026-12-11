@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
+  ageOn,
   makeValidatedIntakeSchema,
   roleInUnit,
   splitFamilyUnits,
@@ -12,6 +13,7 @@ import {
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
+import { ZakatService } from '../zakat/zakat.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
 
 const ID_TYPE = 'national_id';
@@ -53,7 +55,10 @@ function stripIdNumbers(v: unknown): unknown {
 
 @Injectable()
 export class IntakeService {
-  constructor(@Inject(ID_NUMBERS) private readonly ids: IdNumbers) {}
+  constructor(
+    @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
+    @Inject(ZakatService) private readonly zakat: ZakatService,
+  ) {}
 
   async createDraft(ctx: RequestCtx, countryId: string, payload: Record<string, unknown> = {}): Promise<{ id: string }> {
     const stored = await this.storable(payload);
@@ -108,13 +113,26 @@ export class IntakeService {
   /**
    * Seam for the tasks that hang more records on a submitted intake. Each runs inside the submit transaction
    * after the households and persons exist:
-   *  - Task 9: zakat assessments for every person (answers: muslim, sayyid, wealth on `created.input`)
+   *  - Task 9 (done below): a zakat assessment of kind 'intake' for every person
    *  - Task 10: wakalah rows for each consenting adult and the head as guardian for the unit's children
    *  - Task 13: review items (`application` per unit, `safeguarding_visit` for nonkin, `missing_documents`)
    */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parameters are for the tasks that fill this seam
-  private afterUnitsCreated(_tx: Kysely<DB>, _ctx: RequestCtx, _countryId: string, _created: CreatedIntake): Promise<void> {
-    return Promise.resolve();
+  private async afterUnitsCreated(tx: Kysely<DB>, ctx: RequestCtx, _countryId: string, created: CreatedIntake): Promise<void> {
+    await this.assessEveryone(tx, ctx, created);
+  }
+
+  /** Adults first so each child can follow a guardian who already has a determination. */
+  private async assessEveryone(tx: Kysely<DB>, ctx: RequestCtx, created: CreatedIntake): Promise<void> {
+    const today = new Date();
+    const entries = created.units.flatMap((u) =>
+      u.planned.members.map((m) => {
+        const role = roleInUnit(u.planned, m);
+        return { m, personId: created.personIds.get(m.key)!, child: (role === 'child' || role === 'other_child') && ageOn(m.dob, today) < 18 };
+      }),
+    );
+    for (const e of [...entries.filter((x) => !x.child), ...entries.filter((x) => x.child)]) {
+      await this.zakat.assess(tx, ctx, e.personId, { muslim: e.m.muslim, sayyid: e.m.sayyid, wealth: e.m.wealth ?? null }, 'intake');
+    }
   }
 
   private async lockDraft(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string) {

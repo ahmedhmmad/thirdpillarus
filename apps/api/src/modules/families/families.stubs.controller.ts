@@ -7,7 +7,6 @@ import {
   SafeguardingSchema,
   UploadDocumentSchema,
   ZakatReviewSchema,
-  ZakatSettingsInputSchema,
   reasonSchema,
   uuidSchema,
   type MissingDocumentInput,
@@ -15,7 +14,6 @@ import {
   type SafeguardingInput,
   type UploadDocumentInput,
   type ZakatReviewInput,
-  type ZakatSettingsInput,
 } from '@bms/shared';
 import { z } from 'zod';
 import { Authenticated, Idempotent, Permission } from '../../platform/permission';
@@ -37,21 +35,6 @@ const str = { type: 'string' };
 const uuid = { type: 'string', format: 'uuid' };
 const anyObject = { type: 'object', additionalProperties: true };
 
-const settingsBody = obj(
-  {
-    countryId: { ...uuid, nullable: true },
-    goldNisabGrams: str,
-    silverNisabGrams: str,
-    thresholdMetal: { type: 'string', enum: ['gold', 'silver'] },
-    priceSource: { type: 'string', enum: ['global', 'local'] },
-    banuHashimMayReceive: { type: 'boolean' },
-    reassessMonths: { type: 'integer', enum: [6, 12, 24], nullable: true, description: 'null = ad hoc; the key is required' },
-    childRule: { type: 'string', enum: ['follow_guardian', 'own_wealth_only'] },
-    reason: str,
-    reference: str,
-  },
-  ['countryId', 'goldNisabGrams', 'silverNisabGrams', 'thresholdMetal', 'priceSource', 'banuHashimMayReceive', 'reassessMonths', 'childRule', 'reason', 'reference'],
-);
 const reasonOnly = obj({ reason: str }, ['reason']);
 const meeting = obj({ date: { type: 'string', example: '2026-12-11' }, method: { type: 'string', enum: ['in_person', 'video'] } }, ['date', 'method']);
 const decisionBody = {
@@ -63,35 +46,6 @@ const decisionBody = {
 
 @Controller('api')
 export class FamiliesStubsController {
-  // ---- zakat settings and assessments (Task 9)
-  @Post('zakat/settings')
-  @Permission('zakat_settings', 'global')
-  @ApiQuery({ name: 'preview', required: false, description: 'true = counts only, nothing is written' })
-  @ApiBody({ schema: settingsBody })
-  postZakatSettings(@Body(new ZodPipe(ZakatSettingsInputSchema)) _body: ZakatSettingsInput): never {
-    return todo();
-  }
-
-  @Get('zakat/settings')
-  @Permission('zakat_settings', 'global')
-  @ApiQuery({ name: 'countryId', required: false })
-  getZakatSettings(): never {
-    return todo();
-  }
-
-  @Post('persons/:id/assessments')
-  @Permission('zakat_assessment', 'country')
-  @ApiBody({ schema: obj({ answers: anyObject, kind: { type: 'string', enum: ['intake', 'change', 'correction'] }, detail: str }, ['answers', 'kind']) })
-  postAssessment(@Param('id', uuidParam) _id: string, @Body(looseBody) _body: Record<string, unknown>): never {
-    return todo();
-  }
-
-  @Get('persons/:id/assessments')
-  @Permission('zakat_assessment', 'country') // also readable with zakat_review (Task 9 widens this)
-  listAssessments(@Param('id', uuidParam) _id: string): never {
-    return todo();
-  }
-
   // ---- wakalah (Task 10)
   @Post('persons/:id/wakalah')
   @Permission('records', 'country')

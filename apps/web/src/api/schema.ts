@@ -308,6 +308,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/zakat/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SettingsController_get"];
+        put?: never;
+        post: operations["SettingsController_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/persons/{id}/assessments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AssessmentsController_history"];
+        put?: never;
+        post: operations["AssessmentsController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intake/drafts": {
         parameters: {
             query?: never;
@@ -462,38 +494,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["HouseholdsController_revealIdNumber"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/zakat/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["FamiliesStubsController_getZakatSettings"];
-        put?: never;
-        post: operations["FamiliesStubsController_postZakatSettings"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/persons/{id}/assessments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["FamiliesStubsController_listAssessments"];
-        put?: never;
-        post: operations["FamiliesStubsController_postAssessment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1440,6 +1440,131 @@ export interface operations {
             };
         };
     };
+    SettingsController_get: {
+        parameters: {
+            query?: {
+                /** @description Omit for the global version history */
+                countryId?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SettingsController_post: {
+        parameters: {
+            query?: {
+                /** @description true = counts only, nothing is written */
+                preview?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description null = global
+                     */
+                    countryId: string | null;
+                    goldNisabGrams: string;
+                    silverNisabGrams: string;
+                    /** @enum {string} */
+                    thresholdMetal: "gold" | "silver";
+                    /** @enum {string} */
+                    priceSource: "global" | "local";
+                    banuHashimMayReceive: boolean;
+                    /**
+                     * @description null = ad hoc; the key is required
+                     * @enum {integer|null}
+                     */
+                    reassessMonths: 6 | 12 | 24 | null;
+                    /** @enum {string} */
+                    childRule: "follow_guardian" | "own_wealth_only";
+                    reason: string;
+                    reference: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AssessmentsController_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AssessmentsController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    answers: {
+                        /** @enum {string} */
+                        muslim: "yes" | "no" | "unsure";
+                        /** @enum {string} */
+                        sayyid: "yes" | "no" | "unsure";
+                        /** @description Amounts are decimal text in the stated currency */
+                        wealth?: {
+                            currency: string;
+                            monthlyIncome: string;
+                            cash: string;
+                            gold: string;
+                            silver: string;
+                            otherAssets: string;
+                            owedToThem: string;
+                            debts: string;
+                        } | null;
+                    };
+                    /** @enum {string} */
+                    kind: "intake" | "change" | "correction";
+                    detail?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     IntakeController_create: {
         parameters: {
             query?: never;
@@ -1517,7 +1642,7 @@ export interface operations {
                 source?: unknown;
                 /** @description Matches nothing until programs exist */
                 programId?: unknown;
-                /** @description Matches nothing until Task 9 */
+                /** @description The head's current zakat outcome (an expired determination counts as needs_review) */
                 zakat?: unknown;
                 status?: unknown;
             };
@@ -1644,113 +1769,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FamiliesStubsController_getZakatSettings: {
-        parameters: {
-            query?: {
-                countryId?: unknown;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FamiliesStubsController_postZakatSettings: {
-        parameters: {
-            query?: {
-                /** @description true = counts only, nothing is written */
-                preview?: unknown;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: uuid */
-                    countryId: string | null;
-                    goldNisabGrams: string;
-                    silverNisabGrams: string;
-                    /** @enum {string} */
-                    thresholdMetal: "gold" | "silver";
-                    /** @enum {string} */
-                    priceSource: "global" | "local";
-                    banuHashimMayReceive: boolean;
-                    /**
-                     * @description null = ad hoc; the key is required
-                     * @enum {integer|null}
-                     */
-                    reassessMonths: 6 | 12 | 24 | null;
-                    /** @enum {string} */
-                    childRule: "follow_guardian" | "own_wealth_only";
-                    reason: string;
-                    reference: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FamiliesStubsController_listAssessments: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FamiliesStubsController_postAssessment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    answers: {
-                        [key: string]: unknown;
-                    };
-                    /** @enum {string} */
-                    kind: "intake" | "change" | "correction";
-                    detail?: string;
-                };
-            };
-        };
         responses: {
             201: {
                 headers: {

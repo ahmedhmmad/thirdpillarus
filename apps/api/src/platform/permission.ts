@@ -6,9 +6,27 @@ export const PERMISSION_KEY = 'bms:permission';
 export const PUBLIC_KEY = 'bms:public';
 export const IDEMPOTENT_KEY = 'bms:idempotent';
 
+export type PermissionMeta = {
+  /** The first listed permission (what a single-permission route declares). */
+  permission: PermissionName;
+  scope: 'country' | 'global';
+  /** Holding any one of these is enough. */
+  anyOf?: PermissionName[];
+  /** Holding every one of these is required. */
+  allOf?: PermissionName[];
+};
+
 /** Declares the permission a route needs. Enforced by PermissionGuard. */
 export const Permission = (permission: PermissionName, scope: 'country' | 'global') =>
-  SetMetadata(PERMISSION_KEY, { permission, scope });
+  SetMetadata(PERMISSION_KEY, { permission, scope } satisfies PermissionMeta);
+
+/** The route needs at least one of the permissions (for example a read open to several roles). */
+export const AnyPermission = (permissions: [PermissionName, ...PermissionName[]], scope: 'country' | 'global') =>
+  SetMetadata(PERMISSION_KEY, { permission: permissions[0], scope, anyOf: permissions } satisfies PermissionMeta);
+
+/** The route needs every one of the permissions. */
+export const AllPermissions = (permissions: [PermissionName, ...PermissionName[]], scope: 'country' | 'global') =>
+  SetMetadata(PERMISSION_KEY, { permission: permissions[0], scope, allOf: permissions } satisfies PermissionMeta);
 
 /** Route needs no permission (health, auth exchange). */
 export const Public = () => SetMetadata(PUBLIC_KEY, true);

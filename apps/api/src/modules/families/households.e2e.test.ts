@@ -109,19 +109,18 @@ describe('beneficiaries list, search and household records', () => {
   });
 
   describe('filters and rows', () => {
-    it('filters by status and source, and zakat / programId match nothing for now', async () => {
+    it('filters by status and source, and programId matches nothing until programs exist', async () => {
       const w = await seedHousehold({ nameEn: 'Waiting Imported', status: 'waiting_list', source: 'import', ref: 'TP-GZ-91001' });
       const byStatus = await list(worker, '?status=waiting_list').expect(200);
       expect(ref(byStatus)).toContain(w.householdId);
       expect(byStatus.body.items.every((i: { status: string }) => i.status === 'waiting_list')).toBe(true);
       const bySource = await list(worker, '?source=import').expect(200);
       expect(ref(bySource)).toContain(w.householdId);
-      expect(ref(await list(worker, '?zakat=eligible').expect(200))).toEqual([]);
       expect(ref(await list(worker, `?programId=${randomUUID()}`).expect(200))).toEqual([]);
       await list(worker, '?status=bogus').expect(422);
     });
 
-    it('returns the documented row shape with programs [] and zakat null', async () => {
+    it('returns the documented row shape with programs [] and zakat null when the head has no determination', async () => {
       const r = await seedHousehold({ nameAr: 'نور الهدى', nameEn: 'Nour', ref: 'TP-GZ-91002' });
       await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,'child','Kid','2015-01-01','female'), ($1,$2,'child','Gone','2012-01-01','male')`, [gz, r.householdId]);
       await h.admin(`update persons set deceased = true where household_id = $1 and name_en = 'Gone'`, [r.householdId]);
@@ -135,6 +134,66 @@ describe('beneficiaries list, search and household records', () => {
       const e = await seedHousehold({ country: eg, nameEn: 'Only Egypt', ref: 'TP-EG-00099' });
       expect(ref(await list(worker, '?limit=200').expect(200))).not.toContain(e.householdId);
       await h.get('/api/households', worker).set('x-country-id', eg).expect(403);
+    });
+  });
+
+  describe('zakat on the list and the record', () => {
+    /** Inserts an assessment and a determination for a person straight through the superuser connection. */
+    async function seedDetermination(personId: string, o: { status: string; reason?: string | null; validTo?: string | null; validFrom?: string }) {
+      const [a] = await h.admin<{ id: string }>(
+        `insert into zakat_assessments (country_id, person_id, answers, outcome, reasons, change_reason_kind) values ($1,$2,'{}'::jsonb,$3,'{x}','intake') returning id`,
+        [gz, personId, o.status],
+      );
+      await h.admin(
+        `insert into zakat_eligibility_determinations (country_id, person_id, status, reason, valid_from, valid_to, assessment_id)
+         values ($1,$2,$3,$4, coalesce($5::timestamptz, now() - interval '10 days'), $6::timestamptz, $7)`,
+        [gz, personId, o.status, o.reason ?? null, o.validFrom ?? null, o.validTo ?? null, a!.id],
+      );
+    }
+    const zakatOf = (res: { body: { items: Array<{ id: string; zakat: string | null }> } }, id: string) => res.body.items.find((i) => i.id === id)?.zakat;
+
+    it("fills the list's zakat with the head's current outcome and filters by it", async () => {
+      const eligible = await seedHousehold({ nameEn: 'Zakat Eligible Head' });
+      await seedDetermination(eligible.personId, { status: 'eligible', reason: 'below_nisab', validTo: new Date(Date.now() + 86400000 * 300).toISOString() });
+      const nisab = await seedHousehold({ nameEn: 'Zakat Above Nisab Head' });
+      await seedDetermination(nisab.personId, { status: 'not_eligible_nisab', validTo: null });
+      const none = await seedHousehold({ nameEn: 'Zakat None Head' });
+
+      const res = await list(worker, '?limit=200').expect(200);
+      expect(zakatOf(res, eligible.householdId)).toBe('eligible');
+      expect(zakatOf(res, nisab.householdId)).toBe('not_eligible_nisab');
+      expect(zakatOf(res, none.householdId)).toBeNull();
+
+      const filtered = await list(worker, '?zakat=eligible&limit=200').expect(200);
+      expect(ref(filtered)).toContain(eligible.householdId);
+      expect(ref(filtered)).not.toContain(nisab.householdId);
+      expect(ref(filtered)).not.toContain(none.householdId);
+      expect(filtered.body.items.every((i: { zakat: string }) => i.zakat === 'eligible')).toBe(true);
+      expect(ref(await list(worker, '?zakat=bogus').expect(200))).toEqual([]);
+    });
+
+    it('shows an expired determination as needs_review in the list, the filter and the record, and only the newest counts', async () => {
+      const hh = await seedHousehold({ nameEn: 'Zakat Expired Head' });
+      // an older eligible one superseded by an expired not_eligible_nisab: the newest valid_from decides
+      await seedDetermination(hh.personId, { status: 'eligible', reason: 'below_nisab', validFrom: new Date(Date.now() - 86400000 * 30).toISOString(), validTo: new Date(Date.now() - 86400000 * 20).toISOString() });
+      await seedDetermination(hh.personId, { status: 'not_eligible_nisab', reason: 'above_nisab', validFrom: new Date(Date.now() - 86400000 * 20).toISOString(), validTo: new Date(Date.now() - 86400000).toISOString() });
+      expect(zakatOf(await list(worker, '?limit=200').expect(200), hh.householdId)).toBe('needs_review');
+      expect(ref(await list(worker, '?zakat=needs_review&limit=200').expect(200))).toContain(hh.householdId);
+      expect(ref(await list(worker, '?zakat=not_eligible_nisab&limit=200').expect(200))).not.toContain(hh.householdId);
+      const rec = await inGz(h.get(`/api/households/${hh.householdId}`, worker)).expect(200);
+      expect(rec.body.members[0].determination).toMatchObject({ status: 'needs_review', reason: 'expired', expired: true });
+    });
+
+    it("fills each member's determination in the record", async () => {
+      const hh = await seedHousehold({ nameEn: 'Zakat Record Head' });
+      const kid = (await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,'child','Kid','2015-01-01','female') returning id`, [gz, hh.householdId]))[0]!;
+      await seedDetermination(hh.personId, { status: 'eligible', reason: 'below_nisab', validTo: new Date(Date.now() + 86400000 * 100).toISOString() });
+      const rec = (await inGz(h.get(`/api/households/${hh.householdId}`, worker)).expect(200)).body;
+      const head = rec.members.find((m: { id: string }) => m.id === hh.personId);
+      const child = rec.members.find((m: { id: string }) => m.id === kid.id);
+      expect(head.determination).toMatchObject({ status: 'eligible', reason: 'below_nisab', expired: false, validTo: expect.any(String) });
+      expect(typeof head.determination.validFrom).toBe('string');
+      expect(child.determination).toBeNull();
     });
   });
 

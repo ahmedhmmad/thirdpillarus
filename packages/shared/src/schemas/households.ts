@@ -6,7 +6,7 @@ import { normalizePhone } from '../phone';
 export const INTAKE_SOURCES = ['staff', 'import'] as const;
 export const MARITAL_STATUSES = ['single', 'married', 'divorced', 'widowed'] as const;
 
-/** Query of GET /api/households. `zakat` and `programId` are accepted now and match nothing until their tables exist. */
+/** Query of GET /api/households. `zakat` filters on the head's current outcome; `programId` matches nothing until programs exist. */
 export const HouseholdListQuerySchema = z.object({
   status: z.enum(HOUSEHOLD_STATUSES).optional(),
   zakat: z.string().trim().min(1).max(50).optional(),

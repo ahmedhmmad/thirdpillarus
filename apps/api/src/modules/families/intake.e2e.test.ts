@@ -234,4 +234,43 @@ describe('staff intake API', () => {
     await inGz(h.put(`/api/intake/drafts/${id}`, other, { payload: {} })).expect(404);
     await submit(other, id).expect(404);
   });
+
+  describe('zakat assessments at submit', () => {
+    const status = (householdIds: string[]) =>
+      h.admin<{ name: string; kind: string; outcome: string; reasons: string[]; dstatus: string; dreason: string | null }>(
+        `select p.name_en as name, a.change_reason_kind as kind, a.outcome, a.reasons, d.status as dstatus, d.reason as dreason
+         from persons p join zakat_assessments a on a.person_id = p.id join zakat_eligibility_determinations d on d.assessment_id = a.id
+         where p.household_id = any($1) order by a.created_at, a.id`,
+        [householdIds],
+      );
+    const byName = (rows: Array<{ name: string }>, prefix: string) => rows.find((r) => r.name.startsWith(prefix))!;
+
+    it('without settings every person gets a needs_review / no_settings assessment and determination', async () => {
+      const res = await submit(intake, await draftWith(intake, form({ husbandId: '400009001' }))).expect(201);
+      const rows = await status(res.body.householdIds);
+      expect(rows).toHaveLength(6);
+      expect(rows.every((r) => r.kind === 'intake' && r.outcome === 'needs_review' && r.reasons.join() === 'no_settings' && r.dstatus === 'needs_review' && r.dreason === 'no_settings')).toBe(true);
+    });
+
+    it('with settings and rates: adults are assessed before the children who follow them', async () => {
+      await h.admin(
+        `insert into zakat_settings_versions (country_id, gold_nisab_grams, silver_nisab_grams, threshold_metal, price_source, banu_hashim_may_receive, reassess_months, child_rule, reason, reference)
+         values (null, 87.48, 612.36, 'gold', 'global', false, 12, 'follow_guardian', 'r', 'ref')`,
+      );
+      await h.admin(`insert into rates (rate_date, currency, usd_per_unit, source, status) values (current_date, 'XAU', 100, 'manual', 'confirmed'), (current_date, 'XAG', 1.5, 'manual', 'confirmed')`);
+      const f = form({ husbandId: '400009002' });
+      (f.units[0]!.members[0] as Record<string, unknown>).wealth = { currency: 'USD', monthlyIncome: '0', cash: '500', gold: '0', silver: '0', otherAssets: '0', owedToThem: '0', debts: '0' };
+      const res = await submit(intake, await draftWith(intake, f)).expect(201);
+      const rows = await status(res.body.householdIds);
+      expect(rows).toHaveLength(6);
+      expect(byName(rows, 'Husband')).toMatchObject({ outcome: 'eligible', dstatus: 'eligible' });
+      expect(byName(rows, 'wife')).toMatchObject({ outcome: 'needs_review', reasons: ['wealth_missing'] });
+      expect(byName(rows, 'kid')).toMatchObject({ outcome: 'eligible', reasons: ['follows_guardian'] });
+      expect(byName(rows, 'grandchild')).toMatchObject({ outcome: 'needs_review', reasons: ['follows_guardian', 'wealth_missing'] }); // follows the son, whose wealth is not known
+      const order = rows.map((r) => r.name.split(' ')[0]);
+      expect(order.indexOf('Husband')).toBeLessThan(order.indexOf('kid'));
+      expect(order.indexOf('son')).toBeLessThan(order.indexOf('grandchild'));
+      expect(rows.every((r) => r.kind === 'intake')).toBe(true);
+    });
+  });
 });
