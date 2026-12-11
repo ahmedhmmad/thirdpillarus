@@ -11,7 +11,7 @@ import {
   type UnitMember,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
-import { ID_NUMBERS, type IdNumbers } from '../../platform/id-number';
+import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { withTx, type RequestCtx } from '../../platform/tx';
 
 const ID_TYPE = 'national_id';
@@ -133,22 +133,29 @@ export class IntakeService {
     const sealed: SealedIds = {};
     const units = Array.isArray(rest.units) ? rest.units : [];
     const present = new Set<string>();
+    const cleared = new Set<string>();
     for (const u of units as Array<{ members?: unknown }>) {
       for (const m of Array.isArray(u?.members) ? (u.members as Array<Record<string, unknown>>) : []) {
         if (typeof m?.key !== 'string') continue;
         present.add(m.key);
-        if (typeof m.idNumber !== 'string' || m.idNumber.trim() === '') continue;
-        const personId = randomUUID();
-        try {
-          const s = await this.ids.seal(m.idNumber, `person:${personId}:${ID_TYPE}`);
-          sealed[m.key] = { personId, enc: s.enc.toString('base64'), last4: s.last4, hmac: s.hmac.toString('base64') };
-        } catch {
-          // An ID that is not valid yet (still being typed) is dropped; submit validates the form again.
+        if (!('idNumber' in m) || m.idNumber === undefined) continue; // omitted: keep the sealed one
+        if (m.idNumber === null || (typeof m.idNumber === 'string' && m.idNumber.trim() === '')) {
+          cleared.add(m.key); // '' clears it
+          continue;
         }
+        try {
+          if (typeof m.idNumber !== 'string') throw new Error('not a string');
+          canonicalIdNumber(m.idNumber);
+        } catch {
+          throw new UnprocessableEntityException({ error: 'invalid_id_number', memberKey: m.key });
+        }
+        const personId = randomUUID();
+        const s = await this.ids.seal(m.idNumber as string, `person:${personId}:${ID_TYPE}`);
+        sealed[m.key] = { personId, enc: s.enc.toString('base64'), last4: s.last4, hmac: s.hmac.toString('base64') };
       }
     }
     // A member still on the form that sent no idNumber keeps its sealed one; removed members lose theirs.
-    for (const [k, v] of Object.entries(previous)) if (present.has(k) && !sealed[k]) sealed[k] = v;
+    for (const [k, v] of Object.entries(previous)) if (present.has(k) && !cleared.has(k) && !sealed[k]) sealed[k] = v;
     return { ...(stripIdNumbers(rest) as Record<string, unknown>), _ids: sealed };
   }
 

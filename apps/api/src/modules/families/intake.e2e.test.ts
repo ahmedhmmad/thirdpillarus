@@ -194,6 +194,21 @@ describe('staff intake API', () => {
     expect(p!.id_last4).toBe('0711');
   });
 
+  it("clears a sealed ID with '' and answers 422 invalid_id_number for a bad one, keeping the old value", async () => {
+    const id = await draftWith(intake, form({ husbandId: '400000720' }));
+    const ids = async () => Object.keys((await h.admin<{ ids: Record<string, unknown> }>(`select payload->'_ids' as ids from intake_submissions where id = $1`, [id]))[0]!.ids);
+    const withId = (v: string) => {
+      const f = form();
+      (f.units[0]!.members[0] as Record<string, unknown>).idNumber = v;
+      return f;
+    };
+    const bad = await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: withId('12') })).expect(422);
+    expect(bad.body).toMatchObject({ error: 'invalid_id_number', memberKey: 'husband' });
+    expect(await ids()).toEqual(['husband']);
+    await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: withId('') })).expect(200);
+    expect(await ids()).toEqual([]);
+  });
+
   it('replays the same response for a retried submit with the same Idempotency-Key', async () => {
     const id = await draftWith(intake, form({ husbandId: '400000900' }));
     const key = randomUUID();
