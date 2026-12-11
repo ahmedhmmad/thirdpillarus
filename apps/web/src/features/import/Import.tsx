@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { IMPORT_FIELDS, type ImportField } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, useCountries } from '../../api/hooks';
@@ -33,6 +33,7 @@ export function Import() {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const me = useMe().data;
+  const qc = useQueryClient();
   const countries = useCountries().data?.items;
   // An import creates households that skip the intake form, so it needs both permissions in the same country.
   const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('beneficiaries') && c.permissions.includes('approve_applications'));
@@ -88,10 +89,16 @@ export function Import() {
   const commit = useMutation({
     mutationFn: () => {
       const id = batch!.id;
+      // A retry of a failed batch is a new request: the same key would only replay the first (stored) response and queue nothing.
+      if (view?.status === 'failed') delete commitKey.current[id];
       commitKey.current[id] ??= crypto.randomUUID();
       return api<View>(`/api/imports/${id}/commit`, { method: 'POST', headers: { ...hdr, 'Idempotency-Key': commitKey.current[id]! } });
     },
-    onSuccess: setBatch,
+    onSuccess: (v) => {
+      // The polled copy still says `failed`, which stopped the polling; drop it so the poll restarts.
+      qc.removeQueries({ queryKey: ['import', v.id] });
+      setBatch(v);
+    },
   });
   // Progress: polled gently, and only until the import is done.
   const polled = useQuery({

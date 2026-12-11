@@ -103,3 +103,30 @@ test('importing needs both permissions', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('both the beneficiaries and approve applications');
   await expect(page.getByRole('link', { name: 'Import families' })).toHaveCount(0);
 });
+
+test('Commit again after a failed import sends a new key and polling resumes until committed', async ({ page }) => {
+  let commits = 0;
+  let polls = 0;
+  const seen = await mockApi(page, IMPORTER, {
+    'POST /api/imports': view(),
+    [`POST /api/imports/${B}/validate`]: view({ status: 'validated' }),
+    [`POST /api/imports/${B}/commit`]: () => { commits += 1; return view({ status: 'validated', commitRequested: true }); },
+    [`GET /api/imports/${B}`]: () => {
+      polls += 1;
+      // the first commit fails; after the second one the job runs and finishes
+      return commits < 2 ? view({ status: 'failed', commitRequested: true }) : polls < 4 ? view({ status: 'validated', commitRequested: true, progress: progress({ ok: 1, imported: 2 }) }) : view({ status: 'committed', commitRequested: true, progress: progress({ ok: 0, imported: 3 }) });
+    },
+  });
+  await page.goto('/import');
+  await page.getByLabel(/CSV file/).setInputFiles(file());
+  await page.getByRole('button', { name: 'Upload', exact: true }).click();
+  expect(seen.find((r) => r.path.startsWith('/api/imports?'))!.raw).toBe(CSV);
+  await page.getByRole('button', { name: 'Check the file (dry run)' }).click();
+  await page.getByRole('button', { name: 'Commit import' }).click();
+  await expect(page.getByText('The import stopped.')).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Commit import' }).click();
+  await expect(page.getByText('The import is complete.')).toBeVisible({ timeout: 15_000 });
+  const keys = seen.filter((r) => r.path === `/api/imports/${B}/commit`).map((r) => r.headers['idempotency-key']);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).not.toBe(keys[1]);
+});

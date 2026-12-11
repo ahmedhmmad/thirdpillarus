@@ -35,7 +35,7 @@ export const audit = {
   nextCursor: null,
 };
 
-export interface Recorded { method: string; path: string; headers: Record<string, string>; body: unknown }
+export interface Recorded { method: string; path: string; headers: Record<string, string>; body: unknown; raw: string | null }
 
 /** The JSON body of a request, or null (a CSV upload is not JSON). */
 function jsonBody(req: Request): unknown {
@@ -58,7 +58,7 @@ export async function mockApi(page: Page, me: unknown, extra: Record<string, unk
   await page.route('**/api/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
-    seen.push({ method: req.method(), path: url.pathname + url.search, headers: req.headers(), body: jsonBody(req) });
+    seen.push({ method: req.method(), path: url.pathname + url.search, headers: req.headers(), body: jsonBody(req), raw: req.postData() });
     if (url.pathname === '/api/me') {
       return me ? route.fulfill({ json: me }) : route.fulfill({ status: 401, json: { message: 'Unauthorized' } });
     }
