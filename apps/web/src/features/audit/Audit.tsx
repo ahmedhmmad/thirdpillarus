@@ -3,14 +3,20 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
 import { useCountries, type Page } from '../../api/hooks';
 import { formatDate, type Lang } from '../../i18n/format';
+import { Badge, type Tone } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { PageHeader } from '../../ui/PageHeader';
+import { TableWrap } from '../../ui/TableWrap';
+import './audit.css';
 
 interface Entry {
   id: string; at: string; tableName: string | null; rowId: string | null; action: string;
   before: Record<string, unknown> | null; after: Record<string, unknown> | null; changedFields: string[] | null;
   userId: string | null; kind: 'row' | 'business'; reason: string | null; context: Record<string, unknown> | null;
 }
+
+const ACTION_TONE: Record<string, Tone> = { INSERT: 'info', UPDATE: 'warn', DELETE: 'danger' };
 
 export function Audit() {
   const { t, i18n } = useTranslation();
@@ -30,26 +36,42 @@ export function Audit() {
   };
   const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
-    <section>
-      <h1>{t('audit.title')}</h1>
+    <section className="page">
+      <PageHeader eyebrow={t('nav.admin')} title={t('audit.title')} />
       {q.isPending ? <p>{t('common.loading')}</p> : q.isError ? <Notice kind="error">{t('common.error')}</Notice> : rows.length === 0 ? <p>{t('common.none')}</p> : (
-        <table className="table">
-          <thead><tr><th>{t('audit.when')}</th><th>{t('audit.who')}</th><th>{t('audit.kind')}</th><th>{t('audit.what')}</th><th>{t('audit.reason')}</th><th>{t('audit.details')}</th></tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id}>
-                <td>{formatDate(new Date(r.at), zoneOf(r), viewerTz, lang)}</td>
-                <td>{r.userId ? <Ltr>{r.userId.slice(0, 8)}</Ltr> : t('audit.system')}</td>
-                <td>{t(r.kind === 'row' ? 'audit.row' : 'audit.business')}</td>
-                <td><Ltr>{[r.tableName, r.action].filter(Boolean).join(' · ')}</Ltr></td>
-                <td dir="auto">{r.reason ?? ''}</td>
-                <td><Ltr>{r.changedFields?.length ? r.changedFields.join(', ') : r.context ? JSON.stringify(r.context) : ''}</Ltr></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="card au-list">
+          <TableWrap>
+            <table className="table au-table">
+              <thead><tr><th>{t('audit.when')}</th><th>{t('audit.who')}</th><th>{t('audit.kind')}</th><th>{t('audit.what')}</th><th>{t('audit.reason')}</th><th>{t('audit.details')}</th></tr></thead>
+              <tbody>
+                {rows.map((r) => {
+                  const ctx = r.context ? JSON.stringify(r.context) : '';
+                  return (
+                    <tr key={r.id}>
+                      <td className="au-when"><Ltr>{formatDate(new Date(r.at), zoneOf(r), viewerTz, lang)}</Ltr></td>
+                      <td>{r.userId ? <Ltr>{r.userId.slice(0, 8)}</Ltr> : t('audit.system')}</td>
+                      <td>{t(r.kind === 'row' ? 'audit.row' : 'audit.business')}</td>
+                      <td>
+                        <div className="au-what">
+                          {r.tableName && <Ltr>{r.tableName}</Ltr>}
+                          <Badge tone={ACTION_TONE[r.action] ?? 'neutral'} compact><Ltr>{r.action}</Ltr></Badge>
+                        </div>
+                      </td>
+                      <td dir="auto">{r.reason ?? ''}</td>
+                      <td>
+                        {r.changedFields?.length
+                          ? <ul className="chips au-fields">{r.changedFields.map((f) => <li key={f} className="chip"><Ltr>{f}</Ltr></li>)}</ul>
+                          : ctx && <span className={ctx.includes('***') ? 'au-masked' : 'au-context'}><Ltr>{ctx}</Ltr></span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableWrap>
+        </div>
       )}
-      {q.hasNextPage && <button type="button" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t('common.loadMore')}</button>}
+      {q.hasNextPage && <button type="button" className="neutral au-more" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t('common.loadMore')}</button>}
     </section>
   );
 }
