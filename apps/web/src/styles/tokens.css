@@ -128,7 +128,11 @@
   --h-button-lg: 52px;
   --h-button-quiet: 36px;
   --w-popover: 300px;
-
+  --w-sidebar: 248px;
+  --w-main-min: 560px;
+  --h-tab-view: 48px;
+  --logo-side: 176px;
+  --logo-side-sm: 64px;
 }
 
 /* Per-language tokens: Arabic needs taller lines; Plex has no weight 800; no uppercase or tracking. */

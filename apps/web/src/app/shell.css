@@ -1,0 +1,181 @@
+/*
+ * The app shell: navy sidebar + main area (Sidebar.dc.html, Main.dc.html) and the section tab rows above a page
+ * (CountryAccess.dc.html for Admin & settings, Beneficiaries.dc.html for the beneficiary views).
+ * Values come only from tokens.css; logical properties only.
+ */
+
+/* ---------- Layout ---------- */
+.app {
+  display: flex;
+  flex-wrap: wrap;
+  min-block-size: 100vh;
+}
+
+.sidebar {
+  flex: 1 1 var(--w-sidebar);
+  max-inline-size: 100%;
+  display: flex;
+  background: var(--c-navy);
+  color: var(--c-cream);
+}
+
+/* Sticky on wide screens, so the user block (bell, language, sign out) stays in reach on long pages. */
+.sidebar-inner {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 100vh;
+  position: sticky;
+  inset-block-start: 0;
+  align-self: flex-start;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-20);
+  padding: var(--sp-20) var(--sp-16) var(--sp-24);
+}
+
+.app-main {
+  flex: 999 1 var(--w-main-min);
+  min-inline-size: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-24);
+}
+
+/* ---------- Sidebar ---------- */
+.sidebar :focus-visible { outline-color: var(--focus-ring-on-navy); }
+
+.sidebar-logo { display: block; align-self: center; border-radius: var(--r-md); }
+.sidebar-logo img { display: block; inline-size: var(--logo-side); block-size: auto; }
+
+/* Filled by the country workspace switcher (Task 4). */
+.workspace-slot:empty { display: none; }
+
+.sidebar-nav { display: flex; flex-direction: column; gap: var(--sp-4); }
+.sidebar-nav a {
+  box-sizing: border-box;
+  min-block-size: var(--h-control);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  padding-inline: var(--sp-12);
+  border-radius: var(--r-md);
+  color: var(--c-cream);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  text-decoration: none;
+}
+.sidebar-nav a:hover { background: var(--c-on-navy-fill); color: var(--c-cream); }
+.sidebar-nav a[aria-current='page'] { background: var(--c-gold); color: var(--c-navy); }
+.sidebar-nav .chevron { margin-inline-start: auto; }
+
+.sidebar-user {
+  margin-block-start: auto;
+  padding: var(--sp-14) var(--sp-12);
+  border-block-start: 1px solid var(--c-on-navy-line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-10);
+}
+.sidebar-user-id { display: flex; flex-direction: column; gap: var(--sp-6); min-inline-size: 0; }
+.sidebar-user-name { font-weight: 700; overflow-wrap: anywhere; }
+.sidebar-user-role { font-size: var(--fs-meta); color: var(--c-on-navy-meta); overflow-wrap: anywhere; }
+.sidebar-user-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+
+.sidebar-action,
+.bell-button {
+  min-block-size: var(--h-control);
+  padding-inline: var(--sp-10);
+  border: 1px solid var(--c-on-navy-line);
+  background: transparent;
+  color: var(--c-cream);
+  font-size: var(--fs-control);
+  font-weight: 600;
+}
+.sidebar-action:hover, .bell-button:hover { background: var(--c-on-navy-fill); }
+.sidebar-signout { border-color: transparent; color: var(--c-gold); }
+
+/* ---------- Notification bell and its popover ---------- */
+.bell { position: relative; }
+.bell-button { gap: var(--sp-6); min-inline-size: var(--h-control); }
+/* The bell sits low in the sidebar: the list opens upwards, towards the main area. */
+.bell-list {
+  position: absolute;
+  z-index: 10;
+  inset-inline-start: 0;
+  inset-block-end: calc(100% + var(--sp-4));
+  color: var(--c-ink);
+  font-size: var(--fs-control);
+}
+.bell-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-10); }
+.bell-list li { display: flex; flex-direction: column; gap: var(--sp-2); }
+.bell-list li[data-read='false'] a, .bell-list li[data-read='false'] button { font-weight: 700; }
+.bell-list li button { justify-content: flex-start; padding-inline: 0; text-align: start; }
+.bell-meta { font-size: var(--fs-small); color: var(--c-slate-2); }
+.bell-empty { margin: 0; color: var(--c-slate); }
+
+/* ---------- Section tab rows (links with aria-current) ---------- */
+.section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  border-block-end: 2px solid var(--c-line);
+}
+.section-nav a {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin-block-end: -2px;
+  border-block-end: 3px solid transparent;
+  text-decoration: none;
+}
+.section-nav a[aria-current='page'] { color: var(--c-navy); border-block-end-color: var(--c-navy); }
+
+.section-nav-admin { gap: var(--sp-4); }
+.section-nav-admin a { min-block-size: var(--h-control); padding-inline: var(--sp-14); color: var(--c-slate); font-weight: 600; }
+.section-nav-admin a[aria-current='page'] { font-weight: 700; }
+
+.section-nav-beneficiaries { gap: 0 var(--sp-28); }
+.section-nav-beneficiaries a { min-block-size: var(--h-tab-view); padding-inline: var(--sp-4); color: var(--c-slate-2); font-size: var(--fs-large); font-weight: 700; }
+
+.section-nav a:hover { color: var(--c-brass); }
+
+/* ---------- Below 56rem: the sidebar stacks above main ---------- */
+@media (width < 56rem) {
+  .app { flex-direction: column; flex-wrap: nowrap; }
+  .sidebar { flex: none; }
+  .sidebar-inner {
+    position: static;
+    min-block-size: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-12);
+    padding: var(--sp-12) var(--sp-16);
+  }
+  .sidebar-logo { align-self: auto; }
+  .sidebar-logo img { inline-size: var(--logo-side-sm); }
+  .workspace-slot, .sidebar-nav, .sidebar-user { flex: 1 1 100%; min-inline-size: 0; }
+
+  /* One row that scrolls sideways; the padding keeps focus rings inside the scroll box. */
+  .sidebar-nav { flex-direction: row; overflow-x: auto; padding: var(--sp-4); }
+  .sidebar-nav a { flex: none; white-space: nowrap; }
+  .sidebar-nav .chevron { margin-inline-start: 0; }
+
+  .sidebar-user {
+    margin-block-start: 0;
+    padding: var(--sp-12) 0 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sidebar-user-id { flex: 1 1 12rem; }
+
+  /* The list hangs below the user block, from its inline start, so it stays inside a phone's width. */
+  .sidebar-user { position: relative; }
+  .bell { position: static; }
+  .bell-list { inset-block-end: auto; inset-block-start: calc(100% + var(--sp-4)); }
+  .app-main { flex: 1 1 auto; }
+}

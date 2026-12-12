@@ -19,7 +19,13 @@
     "intake": "New intake",
     "zakatSettings": "Zakat settings",
     "review": "Needs review",
-    "import": "Import families"
+    "import": "Import families",
+    "mainLabel": "Main",
+    "admin": "Admin & settings",
+    "adminLabel": "Admin and settings",
+    "viewsLabel": "Beneficiary views",
+    "allBeneficiaries": "All beneficiaries",
+    "reviewDone": "Completed reviews"
   },
   "lang": {
     "switch": "العربية"

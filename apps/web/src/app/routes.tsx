@@ -9,8 +9,11 @@ import { Countries } from '../features/countries/Countries';
 import { Programs } from '../features/programs/Programs';
 import { Rates } from '../features/rates/Rates';
 import { Users } from '../features/users/Users';
-import { formatNumber, type Lang } from '../i18n/format';
+import { PageHeader } from '../ui/PageHeader';
+import type { Section } from './nav';
 import { Shell } from './Shell';
+
+export interface RouteHandle { section: Section }
 
 // The intake form (and the zod schemas and zakat engine it pulls in) stays out of the starting bundle.
 const Intake = lazy(() => import('../features/intake/Intake').then((m) => ({ default: m.Intake })));
@@ -30,22 +33,29 @@ const Import = lazy(() => import('../features/import/Import').then((m) => ({ def
 const Gallery = import.meta.env.VITE_E2E === '1' ? lazy(() => import('../ui/Gallery').then((m) => ({ default: m.Gallery }))) : null;
 const galleryRoutes: RouteObject[] = Gallery ? [{ path: '/__ui', element: <Suspense fallback={<Loading />}><Gallery /></Suspense> }] : [];
 
+/** The fallback while a lazy screen loads: the page header slot, so the layout does not jump. */
 function Loading() {
   const { t } = useTranslation();
-  return <p>{t('common.loading')}</p>;
-}
-
-function Home() {
-  const { t, i18n } = useTranslation();
-  const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   return (
-    <section>
-      <h1>{t('home.welcome', { name: t('app.name') })}</h1>
-      <p>{t('home.count', { count: 1234 })}</p>
-      <p>{formatNumber(1234567, lang)}</p>
+    <section className="page" aria-busy="true">
+      <PageHeader title={t('common.loading')} />
     </section>
   );
 }
+
+/** No dashboard yet (Main.dc.html's figures are Phase 4): the page header only. */
+function Home() {
+  const { t } = useTranslation();
+  return (
+    <section className="page">
+      <PageHeader title={t('home.welcome', { name: t('app.name') })} />
+    </section>
+  );
+}
+
+/** `handle.section` picks the tab row the shell shows above the page (src/app/nav.ts). Paths do not change. */
+const ADMIN: RouteHandle = { section: 'admin' };
+const BENEFICIARIES: RouteHandle = { section: 'beneficiaries' };
 
 export const routes: RouteObject[] = [
   { path: '/login', element: <Login /> },
@@ -57,17 +67,17 @@ export const routes: RouteObject[] = [
         element: <Shell />,
         children: [
           { path: '/', element: <Home /> },
-          { path: '/beneficiaries', element: <RequirePermission permission="beneficiaries" title="beneficiaries.title"><Suspense fallback={<Loading />}><Beneficiaries /></Suspense></RequirePermission> },
+          { path: '/beneficiaries', handle: BENEFICIARIES, element: <RequirePermission permission="beneficiaries" title="beneficiaries.title"><Suspense fallback={<Loading />}><Beneficiaries /></Suspense></RequirePermission> },
           { path: '/beneficiaries/:id', element: <RequirePermission permission="records" title="beneficiaries.household"><Suspense fallback={<Loading />}><Household /></Suspense></RequirePermission> },
-          { path: '/review', element: <Suspense fallback={<Loading />}><Review /></Suspense> },
-          { path: '/import', element: <Suspense fallback={<Loading />}><Import /></Suspense> },
+          { path: '/review', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Review /></Suspense> },
+          { path: '/import', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Import /></Suspense> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
-          { path: '/zakat-settings', element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
-          { path: '/users', element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
-          { path: '/countries', element: <Countries /> },
+          { path: '/zakat-settings', handle: ADMIN, element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
+          { path: '/users', handle: ADMIN, element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
+          { path: '/countries', handle: ADMIN, element: <Countries /> },
           { path: '/programs', element: <RequirePermission permission="programs" title="programs.title"><Programs /></RequirePermission> },
-          { path: '/rates', element: <Rates /> },
-          { path: '/audit', element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
+          { path: '/rates', handle: ADMIN, element: <Rates /> },
+          { path: '/audit', handle: ADMIN, element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
         ],
       },
     ],

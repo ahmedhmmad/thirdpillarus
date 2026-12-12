@@ -37,6 +37,12 @@ export function Review() {
       return next;
     }, { replace: true });
   const [panel, setPanel] = useState<{ id: string; mode: Mode } | null>(null);
+  // The view (open/done) is switched by the shell's tab row; an open decision panel closes with it.
+  const [panelView, setPanelView] = useState(view);
+  if (panelView !== view) {
+    setPanelView(view);
+    setPanel(null);
+  }
 
   const countryId = country?.countryId;
   const list = useInfiniteQuery({
@@ -92,11 +98,6 @@ export function Review() {
             </select>
           </div>
         )}
-        <div className="field" role="group" aria-label={t('review.views.open')}>
-          {(['open', 'done'] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={view === v} className={view === v ? 'primary' : ''} onClick={() => { setPanel(null); setParam('view', v === 'open' ? '' : v); }}>{t(`review.views.${v}`)}</button>
-          ))}
-        </div>
         <div className="field" role="group" aria-label={t('review.scope')}>
           <button type="button" aria-pressed={!mine} className={!mine ? 'primary' : ''} onClick={() => setParam('mine', '')}>{t('review.allCountry')}</button>{' '}
           <button type="button" aria-pressed={mine} className={mine ? 'primary' : ''} onClick={() => setParam('mine', 'true')}>{t('review.mine')}</button>

@@ -19,7 +19,13 @@
     "intake": "طلب جديد",
     "zakatSettings": "إعدادات الزكاة",
     "review": "بانتظار المراجعة",
-    "import": "استيراد الأسر"
+    "import": "استيراد الأسر",
+    "mainLabel": "القائمة الرئيسية",
+    "admin": "الإدارة والإعدادات",
+    "adminLabel": "الإدارة والإعدادات",
+    "viewsLabel": "عرض المستفيدين",
+    "allBeneficiaries": "كل المستفيدين",
+    "reviewDone": "المراجعات المكتملة"
   },
   "lang": {
     "switch": "English"

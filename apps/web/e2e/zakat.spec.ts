@@ -112,8 +112,8 @@ test('a Case Worker (no zakat_settings) has no Zakat settings nav item and the r
 
 test('a user with zakat_settings sees the nav item', async ({ page }) => {
   await mockApi(page, meWith(['dashboard', 'zakat_settings']));
-  await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Zakat settings' })).toBeVisible();
+  await page.goto('/countries');
+  await expect(page.getByRole('navigation', { name: 'Admin and settings' }).getByRole('link', { name: 'Zakat settings' })).toBeVisible();
 });
 
 test('assessment: an unsure answer shows Needs review live, never eligible; the form is prefilled from the last answers', async ({ page }) => {
