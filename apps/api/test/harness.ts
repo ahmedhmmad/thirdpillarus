@@ -7,52 +7,20 @@ import pg from 'pg';
 import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
 import { startTestDb, type TestDb } from '@bms/test-db';
 import { AppModule } from '../src/app.module';
-import { IdentityExistsError, WeakPasswordError, type IdentityProvider, type InviteMailer } from '../src/modules/identity/identity.ports';
+import type { InviteMailer } from '../src/modules/identity/identity.ports';
+import { FakeIdentityProvider } from './fake-identity-provider';
 import type { SecretSource } from '../src/platform/origin.guard';
 import { FakeIdNumbers } from '../src/platform/id-number.fake';
 import { MemoryFileStore } from '../src/modules/families/file-store';
 import { createBoss, startBoss } from '../../worker/src/boss';
+
+export { FakeIdentityProvider };
 
 const SECRET = 'origin-secret';
 const POOL = 'eu-west-1_TESTPOOL1';
 const CLIENT = 'test-client-id';
 const ISS = `https://cognito-idp.eu-west-1.amazonaws.com/${POOL}`;
 
-export class FakeIdentityProvider implements IdentityProvider {
-  created: string[] = [];
-  deleted: string[] = [];
-  /** email -> sub of identities that exist in the fake pool */
-  users = new Map<string, string>();
-  /** email -> temporary password given at creation (the only place a test may find it) */
-  tempPasswords = new Map<string, string>();
-  fail = false;
-  /** Rejects every temporary password, as Cognito does one that breaks the pool policy. */
-  rejectPasswords = false;
-  /** false: createUser does not report the sub, so first sign-in binds it by the verified email. */
-  returnSub = true;
-  private seq = 0;
-  createUser(email: string, opts: { temporaryPassword?: string } = {}): Promise<{ sub?: string }> {
-    if (this.fail) return Promise.reject(new Error('idp down'));
-    if (this.users.has(email)) return Promise.reject(new IdentityExistsError(email));
-    if (opts.temporaryPassword !== undefined && this.rejectPasswords) return Promise.reject(new WeakPasswordError());
-    // A re-created identity gets a new sub, as in Cognito.
-    const sub = this.created.includes(email) || this.deleted.includes(email) ? `idp-sub-${email}-${++this.seq}` : `idp-sub-${email}`;
-    this.users.set(email, sub);
-    if (opts.temporaryPassword !== undefined) this.tempPasswords.set(email, opts.temporaryPassword);
-    this.created.push(email);
-    return Promise.resolve(this.returnSub ? { sub } : {});
-  }
-  getUser(email: string): Promise<{ sub?: string } | null> {
-    const sub = this.users.get(email);
-    return Promise.resolve(sub ? { sub } : null);
-  }
-  deleteUser(email: string): Promise<void> {
-    this.users.delete(email);
-    this.tempPasswords.delete(email);
-    this.deleted.push(email);
-    return Promise.resolve();
-  }
-}
 export class RecordingMailer implements InviteMailer {
   sent: Array<{ userId: string; email: string; locale: string }> = [];
   sendInvite(_tx: unknown, i: { userId: string; email: string; locale: 'ar' | 'en' }): Promise<void> {

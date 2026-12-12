@@ -23,6 +23,9 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    The bootstrap hands `schema_migrations` to `app_owner`; to rerun migrations as the master later (for example in disaster recovery), first `grant app_owner to bms_master` or run them as `bms_migrator`.
 6. Point the origin domain A record at the host Elastic IP (`HostPublicIp` output of the compute stack).
 7. Tag or dispatch a deploy. Verify the web app loads through CloudFront and that hitting the EC2 IP directly times out.
+8. Create the first System Admin with `apps/api/scripts/create-first-admin.ts`, over the same SSM port-forward as
+   step 4: `first-admin.md`. It refuses once an active System Admin exists; every later account is created from the
+   Users screen.
 
 Migration rule (every release): migrations must be backward-compatible with the previous release, because old and new API containers run side by side during a deploy. Add, backfill, then remove in a later release.
 Edge note: when the CloudFront distribution changes, the OriginSecretSync resource re-sets the origin header, and `/api` may return 403 for a short window.
