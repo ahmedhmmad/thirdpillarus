@@ -4,10 +4,13 @@
 --
 -- The worker calls this after app.import_commit_chunk has finished a batch (its own statement, after the chunks committed).
 -- ANALYZE needs the table owner (PG16), hence SECURITY DEFINER as app_owner; unlike VACUUM it may run inside a function
--- and a transaction. It takes SHARE UPDATE EXCLUSIVE locks only, so it never blocks reads or writes. Worker only.
+-- and a transaction. It takes SHARE UPDATE EXCLUSIVE locks only, so it never blocks reads or writes; it does wait for another
+-- analyze, autovacuum or DDL on the same table, so lock_timeout bounds that wait (the worker logs the failure and moves on).
+-- Worker only, and only after a run that committed households.
 create function app.analyze_families() returns void
 language plpgsql security definer
 set search_path = pg_catalog
+set lock_timeout = '2s'
 as $$
 begin
   analyze public.households, public.persons, public.person_contacts, public.phone_numbers, public.person_relations,

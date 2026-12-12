@@ -71,10 +71,20 @@ describe('families schema', () => {
     await admin(db.url, `insert into persons (country_id, household_id, role_in_household, name_ar, name_en) values ($1,$2,'head','محمد أحمد النجار','Mohammed Ahmad Al-Najjar')`, [gz, h1]);
     const byName = async (role: 'app_api' | 'app_worker', countries: string[], country: string, q: string) =>
       (await sql<{ id: string }>`select app.household_ids_by_name(${country}::uuid, ${q}) as id`.execute(db.asRole(role, countries))).rows.map((r) => r.id);
-    for (const q of ['النجار', 'محمد', 'محمد أحمد النجار', 'محمد النجار', 'احمد', 'al-najjar', 'Mohammed Najjar']) {
+    // a word under 2 characters is dropped (an initial), so the other words still decide
+    for (const q of ['النجار', 'محمد', 'محمد أحمد النجار', 'محمد النجار', 'احمد', 'al-najjar', 'Mohammed Najjar', 'M Najjar', 'محمد ع النجار', 'M. A. Al-Najjar']) {
       expect(await byName('app_api', [gz], gz, q), q).toEqual([h1]);
     }
-    for (const q of ['', '  ', '-', 'م', 'مح', 'محمد حمدان', 'زينب']) expect(await byName('app_api', [gz], gz, q), q).toEqual([]);
+    // nothing of 2+ characters, a 2-letter fragment, a missing word, and (documented in 0026) no prefix match for a half-typed word
+    for (const q of ['', '  ', '-', 'م', 'م ع', 'M A', 'مح', 'محمد حمدان', 'زينب', 'محمد الن', 'محمد النج', 'Mohammed Naj']) {
+      expect(await byName('app_api', [gz], gz, q), q).toEqual([]);
+    }
+    // the threshold is pinned on the function: a session setting changes nothing
+    const strict = db.asRole('app_api', [gz]);
+    await sql`set pg_trgm.strict_word_similarity_threshold = 0.99`.execute(strict);
+    expect((await sql<{ id: string }>`select app.household_ids_by_name(${gz}::uuid, 'Mohamed Najjar') as id`.execute(strict)).rows.map((r) => r.id)).toEqual([h1]);
+    await sql`set pg_trgm.strict_word_similarity_threshold = 0.01`.execute(strict);
+    expect((await sql<{ id: string }>`select app.household_ids_by_name(${gz}::uuid, 'زينب') as id`.execute(strict)).rows).toEqual([]);
     expect(await byName('app_api', [wb], gz, 'النجار')).toEqual([]); // GZ is not in the session scope
     expect(await byName('app_api', [gz, wb], wb, 'النجار')).toEqual([]); // the country argument bounds the persons
     await expect(byName('app_worker', [gz], gz, 'النجار')).rejects.toThrow(/permission denied/);

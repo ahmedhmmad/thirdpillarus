@@ -8,6 +8,11 @@
 -- there, and only then looks up the head, the dependents, the programs and the zakat outcome for the 51 rows of the page.
 -- persons_head serves those head lookups (and this trigger).
 
+-- Locking: the migration runner applies a file in ONE transaction, so these indexes are built non-concurrently and the backfill
+-- updates every household in the same transaction: households and persons are locked against writes (and households rows
+-- against reads of the updated rows) until it commits. Fine at first deploy (staging and production hold no families yet).
+-- At production volumes, do it as expand steps instead: the column alone, CREATE INDEX CONCURRENTLY outside the runner's
+-- transaction, and a batched backfill.
 alter table households add column head_sort_name text;
 
 create index households_list on households (country_id, head_sort_name collate "ar-x-icu", id);

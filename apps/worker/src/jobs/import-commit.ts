@@ -5,6 +5,8 @@ export interface ImportCommitDeps {
   db: Kysely<any>;
   /** Households per transaction. */
   chunk?: number;
+  /** Where a failed statistics refresh is reported (default: one JSON line on stderr). */
+  log?: (line: string) => void;
 }
 
 /**
@@ -12,9 +14,9 @@ export interface ImportCommitDeps {
  * Safe to run again and again: the function only picks up rows still `ok` / `duplicate` and moves each household's rows out of those
  * states in the same transaction, so a retried job continues where the last one stopped and nothing is imported twice.
  * The worker has no KMS and no table reads: the ID numbers arrive already sealed on the rows, and everything is written by the definer function.
- * When the batch is done the families tables are analyzed (app.analyze_families, after the chunks committed), so the
- * planner does not keep stale statistics for the imported rows; a retried run that finds nothing left analyzes again,
- * which also covers a run that committed every chunk and failed before this step.
+ * When this run committed households, the families tables are then analyzed (app.analyze_families, after the chunks committed) so
+ * the planner does not keep stale statistics for them. That refresh is best effort: its failure (for example lock_timeout while
+ * another analyze runs) is logged and never fails the job, whose data is already committed; autoanalyze catches up later.
  * Returns the number of households handled by this run.
  */
 export async function commitImport(deps: ImportCommitDeps, batchId: string): Promise<number> {
@@ -25,7 +27,13 @@ export async function commitImport(deps: ImportCommitDeps, batchId: string): Pro
     if (n === 0) break;
     total += n;
   }
-  await sql`select app.analyze_families()`.execute(deps.db);
+  if (total > 0) {
+    try {
+      await sql`select app.analyze_families()`.execute(deps.db);
+    } catch (e) {
+      (deps.log ?? ((l: string) => console.error(l)))(JSON.stringify({ alert: 'import_analyze_failed', batchId, detail: (e as Error).message }));
+    }
+  }
   return total;
 }
 

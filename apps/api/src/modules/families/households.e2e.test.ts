@@ -87,6 +87,7 @@ describe('beneficiaries list, search and household records', () => {
       expect(await inDenied('فاطِمة أبو شمالـة')).toEqual([shamala.householdId]); // a diacritic and a tatweel
       expect(await inDenied('Mohammed Al-Najjar')).toEqual([najjar.householdId]);
       expect(await inDenied('al-najjar')).toEqual([najjar.householdId]);
+      expect(await inDenied('M Najjar')).toEqual([najjar.householdId]); // a one-letter word (an initial) is dropped
       expect(await inDenied('Fatima Shamala')).toEqual([shamala.householdId]);
       expect(await inDenied('Mohamed')).toEqual(expect.arrayContaining([najjar.householdId, hamdan.householdId])); // one letter off still matches
     });
@@ -101,6 +102,8 @@ describe('beneficiaries list, search and household records', () => {
       expect(await inDenied('زينب')).toEqual([]);
       expect(await inDenied('محمود النجار')).toEqual([]); // two real words, but no one person has both
       expect(await inDenied('-')).toEqual([]);
+      expect(await inDenied('م ع')).toEqual([]); // only one-letter words: nothing to match
+      expect(await inDenied('محمود الك')).toEqual([]); // a half-typed last word does not match by prefix (0026 explains why)
     });
 
     it('finds a household by phone in E.164 and in national format with the country code', async () => {
