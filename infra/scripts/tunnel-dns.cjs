@@ -1,5 +1,6 @@
 // In-process only: resolve the RDS endpoint name to the local SSM tunnel, so TLS still verifies
 // against that name (verify-full) without editing the system hosts file.
+// eslint-disable-next-line @typescript-eslint/no-var-requires -- a --require preload must be CommonJS
 const dns = require('node:dns');
 const target = process.env.TUNNEL_HOST;
 const orig = dns.lookup;
