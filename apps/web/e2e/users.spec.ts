@@ -84,3 +84,80 @@ test('admin invites a user and grants a role with a reason', async ({ page }) =>
   await page.getByRole('button', { name: 'Grant role' }).click();
   await expect.poll(() => seen.find((r) => r.path.endsWith('/roles'))?.body).toEqual({ countryId: GZ, role: 'view_only', reason: 'new hire' });
 });
+
+test.describe('admin creates a user with a temporary password', () => {
+  const created = { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email: 'direct@example.org', nameEn: 'Direct Person', nameAr: null, locale: 'ar', deactivatedAt: null, createdAt: '2026-12-12T00:00:00Z', roles: [{ countryId: GZ, role: 'view_only' }] };
+
+  const fillForm = async (page: import('@playwright/test').Page) => {
+    await page.goto('/users');
+    await page.getByRole('tab', { name: 'Create user' }).click();
+    await page.getByLabel('Email').fill('Direct@Example.org');
+    await page.getByLabel('Name (English)').fill('Direct Person');
+    await page.getByLabel('Country', { exact: true }).selectOption(GZ);
+    await page.getByLabel('Role', { exact: true }).selectOption('view_only');
+    await page.getByRole('button', { name: 'Add role' }).click();
+  };
+
+  test('generates a policy password, creates, and shows the password exactly once', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const seen = await mockApi(page, adminMe, { 'POST /api/users/create': created });
+    await fillForm(page);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Gaza' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Generate' }).click();
+    const pw = await page.getByLabel('Temporary password').inputValue();
+    expect(pw).toMatch(/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[!@#$%^&*\-_=+?]).{12,}$/);
+    await page.getByRole('button', { name: 'Create user' }).click();
+
+    await expect.poll(() => seen.find((r) => r.method === 'POST' && r.path === '/api/users/create')?.body).toEqual({
+      email: 'Direct@Example.org', nameEn: 'Direct Person', locale: 'ar', roles: [{ countryId: GZ, role: 'view_only' }], temporaryPassword: pw,
+    });
+    const req = seen.find((r) => r.path === '/api/users/create')!;
+    expect(req.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
+
+    // Shown once, with a copy button and the first-sign-in note.
+    await expect(page.getByRole('heading', { name: 'User created' })).toBeVisible();
+    await expect(page.getByLabel('Temporary password (shown only once)')).toHaveValue(pw);
+    await expect(page.getByText('At first sign-in they must choose a new password')).toBeVisible();
+    await page.getByRole('button', { name: 'Copy' }).click();
+    await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(pw);
+
+    // Never in storage.
+    const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
+    expect(stored).not.toContain(pw);
+
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('heading', { name: 'User created' })).toHaveCount(0);
+    expect(await page.content()).not.toContain(pw);
+    // The create form is empty again, and switching tabs does not bring the password back.
+    await expect(page.getByLabel('Temporary password')).toHaveValue('');
+    await page.getByRole('tab', { name: 'Invite by email' }).click();
+    await page.getByRole('tab', { name: 'Create user' }).click();
+    expect(await page.content()).not.toContain(pw);
+  });
+
+  test('a weak typed password or no role is refused before any request', async ({ page }) => {
+    const seen = await mockApi(page, adminMe, { 'POST /api/users/create': created });
+    await fillForm(page);
+    await page.getByLabel('Temporary password').fill('weakpassword');
+    await page.getByRole('button', { name: 'Create user' }).click();
+    await expect(page.getByText('The password does not meet the policy')).toBeVisible();
+    await page.getByRole('button', { name: /Remove/ }).click();
+    await page.getByLabel('Temporary password').fill('Strong-Enough-123');
+    await page.getByRole('button', { name: 'Create user' }).click();
+    await expect(page.getByText('Add at least one role.')).toBeVisible();
+    expect(seen.filter((r) => r.path === '/api/users/create')).toHaveLength(0);
+  });
+
+  test('a duplicate email shows the exists message and keeps the form', async ({ page }) => {
+    await mockApi(page, adminMe);
+    await page.route('**/api/users/create', (r) => r.fulfill({ status: 409, json: { error: 'a user with this email already exists' } }));
+    await fillForm(page);
+    await page.getByRole('button', { name: 'Generate' }).click();
+    await page.getByRole('button', { name: 'Create user' }).click();
+    await expect(page.getByText('A user with this email already exists.')).toBeVisible();
+    await expect(page.getByLabel('Email')).toHaveValue('Direct@Example.org');
+    await expect(page.getByRole('heading', { name: 'User created' })).toHaveCount(0);
+  });
+});

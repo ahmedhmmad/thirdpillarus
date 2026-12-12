@@ -2,11 +2,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS, ROLES } from '@bms/shared';
-import { api } from '../../api/client';
+import { api, ApiError } from '../../api/client';
 import { nameFor, useCountries, useList, type CountryRow } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { TextInput } from '../../ui/inputs';
+import { isPolicyPassword, newTemporaryPassword } from './password';
 
 interface UserRow {
   id: string; email: string; nameEn: string; nameAr: string | null; locale: 'ar' | 'en'; deactivatedAt: string | null;
@@ -48,6 +49,148 @@ function Invite() {
       {m.isSuccess && <Notice kind="ok">{t('users.invited')}</Notice>}
       {m.isError && <Notice kind="error">{t('common.error')}</Notice>}
     </form>
+  );
+}
+
+type Grant = { countryId: string; role: string };
+type CreateError = 'weak' | 'exists' | 'noRoles' | 'other';
+
+/**
+ * Direct creation with a temporary password. The password lives only in this component's state: it is not put in the
+ * query or mutation cache or in storage, and it is cleared once the form is sent. After success it is shown once.
+ */
+function CreateUser({ countries }: { countries: CountryRow[] }) {
+  const { t, i18n } = useTranslation();
+  const qc = useQueryClient();
+  const [email, setEmail] = useState('');
+  const [nameEn, setNameEn] = useState('');
+  const [nameAr, setNameAr] = useState('');
+  const [locale, setLocale] = useState<'ar' | 'en'>('ar');
+  const [countryId, setCountryId] = useState(countries[0]?.id ?? '');
+  const [role, setRole] = useState<string>(ROLES[0]);
+  const [grants, setGrants] = useState<Grant[]>([]);
+  const [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<CreateError | null>(null);
+  const [shown, setShown] = useState<{ email: string; password: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const cname = (id: string) => nameFor(countries.find((c) => c.id === id) ?? { nameAr: id, nameEn: id }, i18n.language);
+
+  const addGrant = () => {
+    const c = countryId || countries[0]?.id;
+    if (!c || grants.some((g) => g.countryId === c && g.role === role)) return;
+    setGrants([...grants, { countryId: c, role }]);
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!grants.length) return setError('noRoles');
+    if (!isPolicyPassword(password)) return setError('weak');
+    setPending(true);
+    try {
+      await api('/api/users/create', {
+        headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() },
+        json: { email, nameEn, locale, roles: grants, temporaryPassword: password, ...(nameAr.trim() ? { nameAr } : {}) },
+      });
+      setShown({ email: email.trim().toLowerCase(), password });
+      setCopied(false);
+      setEmail(''); setNameEn(''); setNameAr(''); setGrants([]); setPassword('');
+      await qc.invalidateQueries({ queryKey: ['users'] });
+    } catch (x) {
+      const body = x instanceof ApiError ? (x.body as { error?: string } | null) : null;
+      setError(x instanceof ApiError && x.status === 409 ? 'exists' : body?.error === 'weak_password' ? 'weak' : 'other');
+    } finally {
+      setPending(false);
+    }
+  };
+  const copy = async () => {
+    if (!shown) return;
+    await navigator.clipboard.writeText(shown.password);
+    setCopied(true);
+  };
+
+  if (shown) {
+    return (
+      <div className="card" role="region" aria-labelledby="created-title">
+        <h2 id="created-title">{t('users.created')}</h2>
+        <p><Ltr>{shown.email}</Ltr></p>
+        <Field id="created-pw" label={t('users.passwordOnce')}>
+          {(id) => <input id={id} readOnly dir="ltr" value={shown.password} onFocus={(e) => e.currentTarget.select()} autoComplete="off" spellCheck={false} />}
+        </Field>
+        <p>
+          <button type="button" onClick={() => void copy()}>{copied ? t('users.copied') : t('users.copy')}</button>{' '}
+          <button type="button" className="primary" onClick={() => setShown(null)}>{t('users.hidePassword')}</button>
+        </p>
+        <Notice kind="ok">{t('users.mustChange')}</Notice>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={(e) => void submit(e)} className="card" autoComplete="off">
+      <h2>{t('users.createTitle')}</h2>
+      <div className="grid">
+        <Field id="cr-email" label={t('users.email')}>{(id) => <input id={id} type="email" dir="ltr" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
+        <Field id="cr-en" label={t('users.nameEn')}>{(id) => <TextInput id={id} required value={nameEn} onValueChange={setNameEn} />}</Field>
+        <Field id="cr-ar" label={t('users.nameAr')}>{(id) => <TextInput id={id} value={nameAr} onValueChange={setNameAr} />}</Field>
+        <Field id="cr-lang" label={t('users.language')}>
+          {(id) => (
+            <select id={id} value={locale} onChange={(e) => setLocale(e.target.value as 'ar' | 'en')}>
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          )}
+        </Field>
+      </div>
+
+      <h3>{t('users.roles')}</h3>
+      <ul className="chips">
+        {grants.map((g) => (
+          <li key={`${g.countryId}-${g.role}`}>
+            {cname(g.countryId)} · {t(`roles.${g.role}`)}{' '}
+            <button type="button" aria-label={t('users.removeGrantAria', { role: t(`roles.${g.role}`), country: cname(g.countryId) })}
+              onClick={() => setGrants(grants.filter((x) => x !== g))}>{t('users.removeGrant')}</button>
+          </li>
+        ))}
+      </ul>
+      <div className="grid">
+        <Field id="cr-country" label={t('common.country')}>
+          {(id) => <select id={id} value={countryId} onChange={(e) => setCountryId(e.target.value)}>{countries.map((c) => <option key={c.id} value={c.id}>{nameFor(c, i18n.language)}</option>)}</select>}
+        </Field>
+        <Field id="cr-role" label={t('common.role')}>
+          {(id) => <select id={id} value={role} onChange={(e) => setRole(e.target.value)}>{ROLES.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}</select>}
+        </Field>
+      </div>
+      <button type="button" onClick={addGrant}>{t('users.addGrant')}</button>
+
+      <div className="grid">
+        <Field id="cr-pw" label={t('users.tempPassword')}>
+          {(id) => <input id={id} type="text" dir="ltr" required autoComplete="off" spellCheck={false} value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby="cr-pw-hint" />}
+        </Field>
+      </div>
+      <p id="cr-pw-hint">{t('users.passwordPolicy')}</p>
+      <button type="button" onClick={() => setPassword(newTemporaryPassword())}>{t('users.generate')}</button>{' '}
+      <button type="submit" className="primary" disabled={pending}>{t('users.createButton')}</button>
+      {error === 'noRoles' && <Notice kind="error">{t('users.needGrant')}</Notice>}
+      {error === 'weak' && <Notice kind="error">{t('users.weakPassword')}</Notice>}
+      {error === 'exists' && <Notice kind="error">{t('users.exists')}</Notice>}
+      {error === 'other' && <Notice kind="error">{t('common.error')}</Notice>}
+    </form>
+  );
+}
+
+/** Invite by email, or create directly with a temporary password. */
+function AddUser({ countries }: { countries: CountryRow[] }) {
+  const { t } = useTranslation();
+  const [mode, setMode] = useState<'invite' | 'create'>('invite');
+  return (
+    <div>
+      <div role="tablist" aria-label={t('users.addUser')}>
+        <button type="button" role="tab" aria-selected={mode === 'invite'} onClick={() => setMode('invite')}>{t('users.inviteTab')}</button>
+        <button type="button" role="tab" aria-selected={mode === 'create'} onClick={() => setMode('create')}>{t('users.createTab')}</button>
+      </div>
+      {mode === 'invite' ? <Invite /> : <CreateUser countries={countries} />}
+    </div>
   );
 }
 
@@ -147,7 +290,7 @@ export function Users() {
   return (
     <section>
       <h1>{t('users.title')}</h1>
-      <Invite />
+      <AddUser countries={cs} />
       {users.isPending ? <p>{t('common.loading')}</p> : users.isError ? <Notice kind="error">{t('common.error')}</Notice> : (
         <table className="table">
           <thead><tr><th>{t('users.name')}</th><th>{t('users.email')}</th><th>{t('users.roles')}</th><th>{t('users.status')}</th><th /></tr></thead>
