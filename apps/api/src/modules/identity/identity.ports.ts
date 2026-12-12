@@ -27,7 +27,7 @@ export class WeakPasswordError extends Error {
     this.name = 'WeakPasswordError';
   }
 }
-export const IDENTITY_PROVIDER =Symbol('BMS_IDENTITY_PROVIDER');
+export const IDENTITY_PROVIDER = Symbol('BMS_IDENTITY_PROVIDER');
 
 /** Sends the invitation email. Real implementation: OutboxInviteMailer (notify module). */
 export interface InviteMailer {

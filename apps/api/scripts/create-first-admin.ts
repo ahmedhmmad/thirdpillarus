@@ -5,6 +5,7 @@
 // Prints the temporary password once, to stdout. Nothing else it writes contains the password.
 import 'reflect-metadata';
 import { parseArgs } from 'node:util';
+import { generateTemporaryPassword } from '@bms/shared';
 import { createDb } from '../src/platform/db';
 import { CognitoIdentityProvider } from '../src/modules/identity/cognito.identity-provider';
 import { createFirstAdmin, FirstAdminRefused } from '../src/modules/identity/first-admin';
@@ -31,6 +32,8 @@ const poolId = process.env.COGNITO_USER_POOL_ID;
 const region = process.env.AWS_REGION;
 if (!url || !poolId || !region) fail('DATABASE_URL, COGNITO_USER_POOL_ID and AWS_REGION are required', 64);
 
+// Generated here, so this script can redact it from any error it prints.
+const temporaryPassword = generateTemporaryPassword();
 const db = createDb({ url, role: process.env.DB_ROLE ?? 'app_api', max: 1 });
 try {
   const out = await createFirstAdmin(db, new CognitoIdentityProvider(poolId, region), {
@@ -38,14 +41,14 @@ try {
     nameEn: args['name-en'],
     nameAr: args['name-ar'],
     locale: args.locale as 'ar' | 'en' | undefined,
-  });
+  }, () => temporaryPassword);
   console.log(`Created the first System Admin ${args.email.trim().toLowerCase()} (user id ${out.userId}).`);
   console.log(`Temporary password (shown once; give it to the person over a separate channel): ${out.temporaryPassword}`);
   console.log('At first sign-in they must choose a new password and set up an authenticator app (TOTP).');
 } catch (e) {
   await db.destroy();
   if (e instanceof FirstAdminRefused) fail(`refused: ${e.message}`, 2);
-  // Never echo the connection string (it contains the database password).
-  fail(String((e as Error).message ?? e).split(url).join('<redacted>'));
+  // Never echo the connection string (it contains the database password) or the temporary password.
+  fail(String((e as Error).message ?? e).split(url).join('<redacted>').split(temporaryPassword).join('<redacted>'));
 }
 await db.destroy();

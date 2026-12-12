@@ -138,6 +138,30 @@ describe('POST /api/users/create: direct creation with a temporary password', ()
     expect(row!.cognito_sub).not.toBe('sub-leftover');
   });
 
+  it('two concurrent creates (and a create racing an invite) for one email: one wins, and its identity survives', async () => {
+    h.idp.delayMs = 300; // the first identity exists, uncommitted, while the second request arrives
+    let results;
+    try {
+      results = await Promise.all([
+        create(admin, body('race@example.org', { temporaryPassword: 'Race-Password-A1!' })),
+        create(admin, body('race@example.org', { temporaryPassword: 'Race-Password-B2!' })),
+        h.post('/api/users', admin, { email: 'race@example.org', nameEn: 'Invite racer' }),
+      ]);
+    } finally {
+      h.idp.delayMs = 0;
+    }
+    const statuses = results.map((r) => r.status).sort();
+    expect(statuses).toEqual([201, 409, 409]);
+    const [row] = await h.admin<{ cognito_sub: string }>(`select cognito_sub from users where email = 'race@example.org'`);
+    expect(row!.cognito_sub).toBeTruthy();
+    expect(h.idp.users.get('race@example.org')).toBe(row!.cognito_sub);
+    // and the winner's password is the one Cognito holds
+    const winner = results.find((r) => r.status === 201)!;
+    if (winner.body.nameEn === 'Invite racer') expect(h.idp.tempPasswords.has('race@example.org')).toBe(false);
+    else expect(['Race-Password-A1!', 'Race-Password-B2!']).toContain(h.idp.tempPasswords.get('race@example.org'));
+    await h.login({ email: 'race@example.org', sub: row!.cognito_sub });
+  });
+
   it('a replay with the same key returns the stored response without creating again', async () => {
     const key = randomUUID();
     const first = await create(admin, body('replay@example.org'), key).expect(201);

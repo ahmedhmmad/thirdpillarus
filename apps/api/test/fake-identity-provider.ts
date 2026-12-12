@@ -13,6 +13,8 @@ export class FakeIdentityProvider implements IdentityProvider {
   rejectPasswords = false;
   /** false: createUser does not report the sub, so first sign-in binds it by the verified email. */
   returnSub = true;
+  /** Delay before createUser answers (the identity already exists meanwhile), to interleave concurrent requests. */
+  delayMs = 0;
   private seq = 0;
   createUser(email: string, opts: { temporaryPassword?: string } = {}): Promise<{ sub?: string }> {
     if (this.fail) return Promise.reject(new Error('idp down'));
@@ -23,7 +25,8 @@ export class FakeIdentityProvider implements IdentityProvider {
     this.users.set(email, sub);
     if (opts.temporaryPassword !== undefined) this.tempPasswords.set(email, opts.temporaryPassword);
     this.created.push(email);
-    return Promise.resolve(this.returnSub ? { sub } : {});
+    const out = this.returnSub ? { sub } : {};
+    return this.delayMs ? new Promise((r) => setTimeout(() => r(out), this.delayMs)) : Promise.resolve(out);
   }
   getUser(email: string): Promise<{ sub?: string } | null> {
     const sub = this.users.get(email);

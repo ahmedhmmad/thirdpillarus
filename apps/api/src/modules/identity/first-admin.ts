@@ -4,6 +4,7 @@ import { generateTemporaryPassword, InviteUserSchema } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { withTxOn, type RequestCtx } from '../../platform/tx';
 import { countActiveAdmins } from './admin-floor';
+import { lockEmail } from './email-lock';
 import { IdentityExistsError, type IdentityProvider } from './identity.ports';
 
 /** The script refused to run; the message says why and is safe to print. */
@@ -50,22 +51,24 @@ export async function createFirstAdmin(
     const taken = await sql`select 1 from users where email = ${input.email}::citext`.execute(tx);
     if (taken.rows.length) throw new FirstAdminRefused(`a user with the email ${input.email} already exists`);
   };
-  await withTxOn(db, ctx, refuseIfDone);
 
   const temporaryPassword = generate();
-  let sub: string | undefined;
-  try {
-    sub = (await idp.createUser(input.email, { temporaryPassword })).sub;
-  } catch (e) {
-    if (!(e instanceof IdentityExistsError)) throw e;
-    // A Cognito user with no users row is left over from an earlier failed run: replace it, so this password works.
-    await idp.deleteUser(input.email);
-    sub = (await idp.createUser(input.email, { temporaryPassword })).sub;
-  }
-
-  try {
-    const userId = await withTxOn(db, ctx, async (tx) => {
-      await refuseIfDone(tx); // again, under the admin-floor lock: a concurrent run cannot slip in between
+  // One transaction from the refusal check to the insert, under the per-email lock and the admin-floor lock (taken
+  // by countActiveAdmins), both held to commit: a concurrent run waits, then refuses. It can never replace or delete
+  // the identity of an admin that is about to commit. Lock order (email, then admin floor) is the same in every path.
+  const userId = await withTxOn(db, ctx, async (tx) => {
+    await lockEmail(tx, input.email);
+    await refuseIfDone(tx);
+    let sub: string | undefined;
+    try {
+      sub = (await idp.createUser(input.email, { temporaryPassword })).sub;
+    } catch (e) {
+      if (!(e instanceof IdentityExistsError)) throw e;
+      // A Cognito user with no users row is left over from an earlier failed run: replace it, so this password works.
+      await idp.deleteUser(input.email);
+      sub = (await idp.createUser(input.email, { temporaryPassword })).sub;
+    }
+    try {
       const u = (await sql<{ id: string }>`
         insert into users (email, name_en, name_ar, locale, cognito_sub, created_by)
         values (${input.email}::citext, ${input.nameEn}, ${input.nameAr ?? null}, ${input.locale}, ${sub ?? null}, null)
@@ -77,14 +80,15 @@ export async function createFirstAdmin(
           ${JSON.stringify({ action: 'grant', userId: u.id, countryId, role: 'system_admin', via: 'create-first-admin' })}::jsonb)`.execute(tx);
       }
       return u.id;
-    });
-    return { userId, temporaryPassword };
-  } catch (e) {
-    try {
-      await idp.deleteUser(input.email);
-    } catch (d) {
-      throw new Error(`database step failed (${(e as Error).message}) and the Cognito user ${input.email} could not be removed: ${(d as Error).message}`);
+    } catch (e) {
+      // Compensation, still under the locks; the transaction rolls back when this rethrows.
+      try {
+        await idp.deleteUser(input.email);
+      } catch (d) {
+        throw new Error(`database step failed (${(e as Error).message}) and the Cognito user ${input.email} could not be removed: ${(d as Error).message}`);
+      }
+      throw e;
     }
-    throw e;
-  }
+  });
+  return { userId, temporaryPassword };
 }

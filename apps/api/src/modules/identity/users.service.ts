@@ -11,6 +11,7 @@ import { pgCode } from '../../platform/errors';
 import { decodeCursor, toPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { countActiveAdmins, MIN_SYSTEM_ADMINS } from './admin-floor';
+import { lockEmail } from './email-lock';
 import {
   IDENTITY_PROVIDER, IdentityExistsError, INVITE_MAILER, WeakPasswordError, type IdentityProvider, type InviteMailer,
 } from './identity.ports';
@@ -113,56 +114,62 @@ export class UsersService {
     temporaryPassword: string | undefined,
     afterInsert: (tx: Kysely<DB>, user: RawUser) => Promise<void>,
   ): Promise<RawUser> {
-    const taken = await withTx(ctx, (tx) => sql`select 1 from users where email = ${input.email}::citext`.execute(tx));
-    if (taken.rows.length) throw new ConflictException('a user with this email already exists');
     const redact = (m: string) => (temporaryPassword ? m.split(temporaryPassword).join('<redacted>') : m);
-    let sub: string | undefined;
-    let createdHere = false;
-    try {
+    // One transaction from the duplicate check to the insert, under a per-email lock held to commit (for create that
+    // is the @Idempotent request transaction): a concurrent invite/create for the same email waits here, then sees the
+    // committed row and answers 409. It can never replace or delete the identity of a user about to commit.
+    return withTx(ctx, async (tx) => {
+      await lockEmail(tx, input.email);
+      const taken = await sql`select 1 from users where email = ${input.email}::citext`.execute(tx);
+      if (taken.rows.length) throw new ConflictException('a user with this email already exists');
+      let sub: string | undefined;
+      let createdHere = false;
       try {
-        sub = (await this.idp.createUser(input.email, temporaryPassword === undefined ? undefined : { temporaryPassword })).sub;
-        createdHere = true;
-      } catch (e) {
-        if (!(e instanceof IdentityExistsError)) throw e;
-        // Left over from an earlier attempt whose database step failed (no users row has this email).
-        if (temporaryPassword === undefined) {
-          // Invite: reuse it.
-          const existing = await this.idp.getUser(input.email);
-          if (!existing) throw e;
-          sub = existing.sub;
-        } else {
-          // Create: replace it, so the temporary password given now is the one that works.
-          await this.idp.deleteUser(input.email);
-          sub = (await this.idp.createUser(input.email, { temporaryPassword })).sub;
+        try {
+          sub = (await this.idp.createUser(input.email, temporaryPassword === undefined ? undefined : { temporaryPassword })).sub;
           createdHere = true;
+        } catch (e) {
+          if (!(e instanceof IdentityExistsError)) throw e;
+          // Left over from an earlier attempt whose database step failed: no users row has this email, and the lock
+          // means no other request is provisioning it now.
+          if (temporaryPassword === undefined) {
+            // Invite: reuse it.
+            const existing = await this.idp.getUser(input.email);
+            if (!existing) throw e;
+            sub = existing.sub;
+          } else {
+            // Create: replace it, so the temporary password given now is the one that works.
+            await this.idp.deleteUser(input.email);
+            sub = (await this.idp.createUser(input.email, { temporaryPassword })).sub;
+            createdHere = true;
+          }
         }
+      } catch (e) {
+        if (e instanceof WeakPasswordError) throw new WeakPasswordException();
+        this.log.error(`identity provider failed: ${redact(String((e as Error).message))}`);
+        throw new BadGatewayException('could not create the login identity');
       }
-    } catch (e) {
-      if (e instanceof WeakPasswordError) throw new WeakPasswordException();
-      this.log.error(`identity provider failed: ${redact(String((e as Error).message))}`);
-      throw new BadGatewayException('could not create the login identity');
-    }
-    try {
-      return await withTx(ctx, async (tx) => {
+      try {
         const u = (await sql<RawUser>`
           insert into users (email, name_en, name_ar, locale, cognito_sub, created_by)
           values (${input.email}::citext, ${input.nameEn}, ${input.nameAr ?? null}, ${input.locale}, ${sub ?? null}, ${ctx.userId})
           returning id, email, name_en, name_ar, locale, deactivated_at, created_at`.execute(tx)).rows[0]!;
         await afterInsert(tx, u);
         return u;
-      });
-    } catch (e) {
-      if (createdHere) {
-        try {
-          await this.idp.deleteUser(input.email);
-        } catch (d) {
-          this.log.error(`could not remove orphaned identity: ${redact(String((d as Error).message))}`);
+      } catch (e) {
+        // Compensation, still under the lock. The transaction is rolled back when this rethrows.
+        if (createdHere) {
+          try {
+            await this.idp.deleteUser(input.email);
+          } catch (d) {
+            this.log.error(`could not remove orphaned identity: ${redact(String((d as Error).message))}`);
+          }
         }
+        if (pgCode(e) === '23505') throw new ConflictException('a user with this email already exists');
+        if (pgCode(e) === '23503') throw new NotFoundException('unknown country');
+        throw e;
       }
-      if (pgCode(e) === '23505') throw new ConflictException('a user with this email already exists');
-      if (pgCode(e) === '23503') throw new NotFoundException('unknown country');
-      throw e;
-    }
+    });
   }
 
   grantRole(ctx: RequestCtx, userId: string, input: GrantRoleInput): Promise<{ ok: true }> {

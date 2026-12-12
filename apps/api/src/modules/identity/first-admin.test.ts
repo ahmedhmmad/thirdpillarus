@@ -52,6 +52,24 @@ describe('createFirstAdmin (the one-time first System Admin script)', () => {
     expect(await admin(`select 1 from users where email = 'first@example.org'`)).toHaveLength(0);
   });
 
+  it('two concurrent runs for one email: one creates the admin, the other refuses, and the identity survives', async () => {
+    const idp = new FakeIdentityProvider();
+    idp.delayMs = 300;
+    const runs = await Promise.allSettled([
+      createFirstAdmin(apiDb, idp, { email: 'race@example.org', nameEn: 'Racer A' }),
+      createFirstAdmin(apiDb, idp, { email: 'race@example.org', nameEn: 'Racer B' }),
+    ]);
+    expect(runs.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const lost = runs.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(lost.reason).toBeInstanceOf(FirstAdminRefused);
+    const [row] = await admin<{ cognito_sub: string }>(`select cognito_sub from users where email = 'race@example.org'`);
+    expect(idp.users.get('race@example.org')).toBe(row!.cognito_sub);
+    expect(idp.deleted).toEqual([]);
+    // reset for the following tests, which start from an environment with no admin
+    await admin(`delete from user_country_roles`);
+    await admin(`delete from users where email = 'race@example.org'`);
+  });
+
   it('creates the identity with a temporary password, the user bound to its sub, and system_admin, audited with no actor', async () => {
     const idp = new FakeIdentityProvider();
     const out = await createFirstAdmin(apiDb, idp, { email: 'First@Example.org', nameEn: 'First Admin', nameAr: 'المدير الأول', locale: 'en' });
