@@ -38,6 +38,6 @@ export type DeactivateInput = z.output<typeof DeactivateSchema>;
  */
 export const CreateUserSchema = InviteUserSchema.extend({
   roles: z.array(z.object({ countryId: uuidSchema, role: z.enum(ROLES) })).min(1).max(50),
-  temporaryPassword: z.string().min(1).max(256),
+  temporaryPassword: z.string().max(1024),
 });
 export type CreateUserInput = z.output<typeof CreateUserSchema>;

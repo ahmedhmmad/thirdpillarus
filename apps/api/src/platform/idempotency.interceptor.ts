@@ -13,7 +13,7 @@ import type { Kysely } from 'kysely';
 import { from, lastValueFrom, type Observable } from 'rxjs';
 import { sql } from 'kysely';
 import { DB_TOKEN, type DB } from './db';
-import { IDEMPOTENT_KEY } from './permission';
+import { IDEMPOTENT_KEY, type IdempotentOptions } from './permission';
 import { runInRequestTx, type RequestCtx } from './tx';
 
 type Req = {
@@ -38,6 +38,12 @@ function stable(v: unknown): unknown {
   return v;
 }
 
+/** The body without the named top-level fields (they never reach the stored hash). */
+export function withoutSecrets(body: unknown, fields: string[] = []): unknown {
+  if (!fields.length || !body || typeof body !== 'object' || Array.isArray(body)) return body;
+  return Object.fromEntries(Object.entries(body as Record<string, unknown>).filter(([k]) => !fields.includes(k)));
+}
+
 /**
  * Replays the stored response for a repeated Idempotency-Key (per user); the same key with
  * a different request (method, path, body) is rejected with 422. Requires req.ctx from auth.
@@ -50,9 +56,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    if (!this.reflector.getAllAndOverride<boolean>(IDEMPOTENT_KEY, [context.getHandler(), context.getClass()])) {
-      return next.handle();
-    }
+    const opts = this.reflector.getAllAndOverride<IdempotentOptions | undefined>(IDEMPOTENT_KEY, [context.getHandler(), context.getClass()]);
+    if (!opts) return next.handle();
     const http = context.switchToHttp();
     const req = http.getRequest<Req>();
     const res = http.getResponse<Res>();
@@ -63,7 +68,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
     if (!req.ctx) throw new HttpException({ error: 'unauthenticated' }, 401);
     const ctx = req.ctx;
     const hash = createHash('sha256')
-      .update(JSON.stringify([req.method, (req.originalUrl ?? req.url).split('?')[0], stable(req.body ?? null)]))
+      .update(JSON.stringify([req.method, (req.originalUrl ?? req.url).split('?')[0], stable(withoutSecrets(req.body ?? null, opts.secretFields))]))
       .digest('hex');
 
     return from(

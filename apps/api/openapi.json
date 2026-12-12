@@ -331,6 +331,37 @@
         }
       }
     },
+    "/api/users/create": {
+      "post": {
+        "operationId": "UsersController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/users/{id}/roles": {
       "post": {
         "operationId": "UsersController_grant",
@@ -1861,6 +1892,73 @@
         "required": [
           "email",
           "nameEn"
+        ]
+      },
+      "RoleGrantDoc": {
+        "type": "object",
+        "properties": {
+          "countryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "system_admin",
+              "country_manager",
+              "finance",
+              "case_worker",
+              "intake_only",
+              "view_only",
+              "sharia_reviewer"
+            ]
+          }
+        },
+        "required": [
+          "countryId",
+          "role"
+        ]
+      },
+      "CreateUserDoc": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "ar",
+              "en"
+            ],
+            "default": "ar"
+          },
+          "roles": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleGrantDoc"
+            }
+          },
+          "temporaryPassword": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "description": "Temporary password (Cognito pool policy: 12+ characters, upper and lower case, digit, symbol). Never stored or returned; 422 weak_password otherwise."
+          }
+        },
+        "required": [
+          "email",
+          "nameEn",
+          "roles",
+          "temporaryPassword"
         ]
       },
       "GrantRoleDoc": {

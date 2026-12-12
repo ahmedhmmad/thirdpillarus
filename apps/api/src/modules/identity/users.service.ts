@@ -1,14 +1,29 @@
-import { BadGatewayException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { sql } from 'kysely';
 import {
-  LOCKED, type DeactivateInput, type GrantRoleInput, type InviteUserInput, type OverrideInput, type Page, type PageQuery,
-  type RevokeRoleInput, type Role,
+  BadGatewayException, ConflictException, Inject, Injectable, Logger, NotFoundException, UnprocessableEntityException,
+} from '@nestjs/common';
+import { sql, type Kysely } from 'kysely';
+import {
+  LOCKED, TemporaryPasswordSchema, type CreateUserInput, type DeactivateInput, type GrantRoleInput, type InviteUserInput,
+  type OverrideInput, type Page, type PageQuery, type RevokeRoleInput, type Role,
 } from '@bms/shared';
+import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
 import { decodeCursor, toPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { countActiveAdmins, MIN_SYSTEM_ADMINS } from './admin-floor';
-import { IDENTITY_PROVIDER, IdentityExistsError, INVITE_MAILER, type IdentityProvider, type InviteMailer } from './identity.ports';
+import {
+  IDENTITY_PROVIDER, IdentityExistsError, INVITE_MAILER, WeakPasswordError, type IdentityProvider, type InviteMailer,
+} from './identity.ports';
+
+/** 422 `weak_password`. `rules` names the unmet policy rules; never the password. */
+export class WeakPasswordException extends UnprocessableEntityException {
+  constructor(rules: string[] = []) {
+    super({ error: 'weak_password', message: 'the temporary password does not meet the password policy', rules });
+  }
+}
+
+/** Audit reason of the role grants made by a direct creation. */
+const CREATED_REASON = 'granted when the user was created';
 
 export interface UserRow {
   id: string;
@@ -57,34 +72,83 @@ export class UsersService {
   }
 
   async invite(ctx: RequestCtx, input: InviteUserInput): Promise<UserRow> {
+    const row = await this.provision(ctx, input, undefined, async (tx, u) => {
+      // Same transaction as the users row: the invite email is queued iff the user is created.
+      await this.mailer.sendInvite(tx, { userId: u.id, email: input.email, locale: input.locale });
+    });
+    return toUser(row);
+  }
+
+  /**
+   * Direct creation: the identity gets a temporary password (the hosted UI forces a new one and TOTP setup at first
+   * sign-in), the users row and the role grants are written in one transaction, and no email is sent. The password
+   * goes only to the identity provider: it is not stored, audited, logged or returned.
+   */
+  async create(ctx: RequestCtx, input: CreateUserInput): Promise<UserRow> {
+    const pw = TemporaryPasswordSchema.safeParse(input.temporaryPassword);
+    if (!pw.success) throw new WeakPasswordException(pw.error.issues.map((i) => i.message));
+    const grants = [...new Map(input.roles.map((r) => [`${r.countryId}:${r.role}`, r])).values()];
+    // Checked before the identity exists, so a typo costs no identity round trip. RLS would refuse a country outside the scope anyway.
+    const ids = [...new Set(grants.map((g) => g.countryId))];
+    const known = await withTx(ctx, (tx) => sql<{ id: string }>`select id from countries where id = any(${ids}::uuid[])`.execute(tx));
+    if (known.rows.length !== ids.length || ids.some((c) => !ctx.countryIds.includes(c))) throw new NotFoundException('unknown country');
+    const row = await this.provision(ctx, input, input.temporaryPassword, async (tx, u) => {
+      for (const g of grants) {
+        await sql`insert into user_country_roles (user_id, country_id, role, created_by)
+                  values (${u.id}, ${g.countryId}, ${g.role}, ${ctx.userId})`.execute(tx);
+        await sql`select app.audit_business('role_change', ${CREATED_REASON},
+          ${JSON.stringify({ action: 'grant', userId: u.id, countryId: g.countryId, role: g.role })}::jsonb)`.execute(tx);
+      }
+    });
+    return { ...toUser(row), roles: grants.map((g) => ({ countryId: g.countryId, role: g.role })) };
+  }
+
+  /**
+   * Shared by invite and create: creates the identity, then the users row plus `afterInsert` in one transaction.
+   * If that transaction fails, the identity created in this call is deleted again (compensation).
+   */
+  private async provision(
+    ctx: RequestCtx,
+    input: { email: string; nameEn: string; nameAr?: string; locale: 'ar' | 'en' },
+    temporaryPassword: string | undefined,
+    afterInsert: (tx: Kysely<DB>, user: RawUser) => Promise<void>,
+  ): Promise<RawUser> {
     const taken = await withTx(ctx, (tx) => sql`select 1 from users where email = ${input.email}::citext`.execute(tx));
     if (taken.rows.length) throw new ConflictException('a user with this email already exists');
+    const redact = (m: string) => (temporaryPassword ? m.split(temporaryPassword).join('<redacted>') : m);
     let sub: string | undefined;
     let createdHere = false;
     try {
       try {
-        sub = (await this.idp.createUser(input.email)).sub;
+        sub = (await this.idp.createUser(input.email, temporaryPassword === undefined ? undefined : { temporaryPassword })).sub;
         createdHere = true;
       } catch (e) {
         if (!(e instanceof IdentityExistsError)) throw e;
-        // Left over from an earlier invite whose database step failed: reuse it.
-        const existing = await this.idp.getUser(input.email);
-        if (!existing) throw e;
-        sub = existing.sub;
+        // Left over from an earlier attempt whose database step failed (no users row has this email).
+        if (temporaryPassword === undefined) {
+          // Invite: reuse it.
+          const existing = await this.idp.getUser(input.email);
+          if (!existing) throw e;
+          sub = existing.sub;
+        } else {
+          // Create: replace it, so the temporary password given now is the one that works.
+          await this.idp.deleteUser(input.email);
+          sub = (await this.idp.createUser(input.email, { temporaryPassword })).sub;
+          createdHere = true;
+        }
       }
     } catch (e) {
-      this.log.error(`identity provider failed: ${(e as Error).message}`);
+      if (e instanceof WeakPasswordError) throw new WeakPasswordException();
+      this.log.error(`identity provider failed: ${redact(String((e as Error).message))}`);
       throw new BadGatewayException('could not create the login identity');
     }
-    let row: RawUser;
     try {
-      row = await withTx(ctx, async (tx) => {
+      return await withTx(ctx, async (tx) => {
         const u = (await sql<RawUser>`
           insert into users (email, name_en, name_ar, locale, cognito_sub, created_by)
           values (${input.email}::citext, ${input.nameEn}, ${input.nameAr ?? null}, ${input.locale}, ${sub ?? null}, ${ctx.userId})
           returning id, email, name_en, name_ar, locale, deactivated_at, created_at`.execute(tx)).rows[0]!;
-        // Same transaction as the users row: the invite email is queued iff the user is created.
-        await this.mailer.sendInvite(tx, { userId: u.id, email: input.email, locale: input.locale });
+        await afterInsert(tx, u);
         return u;
       });
     } catch (e) {
@@ -92,13 +156,13 @@ export class UsersService {
         try {
           await this.idp.deleteUser(input.email);
         } catch (d) {
-          this.log.error(`could not remove orphaned identity: ${(d as Error).message}`);
+          this.log.error(`could not remove orphaned identity: ${redact(String((d as Error).message))}`);
         }
       }
       if (pgCode(e) === '23505') throw new ConflictException('a user with this email already exists');
+      if (pgCode(e) === '23503') throw new NotFoundException('unknown country');
       throw e;
     }
-    return toUser(row);
   }
 
   grantRole(ctx: RequestCtx, userId: string, input: GrantRoleInput): Promise<{ ok: true }> {
