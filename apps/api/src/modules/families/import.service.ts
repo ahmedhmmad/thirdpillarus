@@ -165,14 +165,15 @@ export class ImportService {
         });
       }
 
-      const nameOf = (r: RowRecord) => `${r.raw.nameAr ?? ''} ${r.raw.nameEn ?? ''}`;
+      // Name+dob duplicates compare the normalized Arabic and English names separately (exact, never a prefix): a row matches a
+      // person when either name is equal, so ar+en rows match Arabic-only or English-only people and the reverse (RF1).
       const normRows = (
-        await sql<{ n: number; norm: string; norm_ar: string | null }>`
-          select t.n, app.normalize_name(t.name) as norm, case when t.ar <> '' then app.normalize_name(t.ar) end as norm_ar
-          from unnest(${rows.map((r) => r.row_number)}::int[], ${rows.map(nameOf)}::text[], ${rows.map((r) => r.raw.nameAr ?? '')}::text[]) as t (n, name, ar)`.execute(tx)
+        await sql<{ n: number; norm_ar: string | null; norm_en: string | null }>`
+          select t.n, nullif(app.normalize_name(t.ar), '') as norm_ar, nullif(app.normalize_name(t.en), '') as norm_en
+          from unnest(${rows.map((r) => r.row_number)}::int[], ${rows.map((r) => r.raw.nameAr ?? '')}::text[], ${rows.map((r) => r.raw.nameEn ?? '')}::text[]) as t (n, ar, en)`.execute(tx)
       ).rows;
-      const norm = new Map(normRows.map((x) => [x.n, x.norm]));
       const normAr = new Map(normRows.map((x) => [x.n, x.norm_ar]));
+      const normEn = new Map(normRows.map((x) => [x.n, x.norm_en]));
 
       // within the file: a repeat of an earlier row. A phone shared inside one household is a family phone, not a duplicate.
       const firstById = new Map<string, number>();
@@ -191,10 +192,14 @@ export class ImportService {
           else if (seen.key !== r.household_key) add('phone', seen.row);
         }
         if (r.raw.dob) {
-          const k = `${norm.get(r.row_number)}|${r.raw.dob}`;
-          const seen = firstByNameDob.get(k);
-          if (seen === undefined) firstByNameDob.set(k, r.row_number);
-          else add('name_dob', seen);
+          let flagged = false;
+          for (const k of [normAr.get(r.row_number) ? `${normAr.get(r.row_number)}|${r.raw.dob}` : null,
+                           normEn.get(r.row_number) ? `${normEn.get(r.row_number)}|${r.raw.dob}` : null]) {
+            if (!k) continue;
+            const seen = firstByNameDob.get(k);
+            if (seen === undefined) firstByNameDob.set(k, r.row_number);
+            else if (!flagged && seen !== r.row_number) { add('name_dob', seen); flagged = true; }
+          }
         }
       });
 
@@ -202,8 +207,8 @@ export class ImportService {
       const existing = await sql<{ n: number; matched_on: ImportMatchedOn; household_id: string; ref_code: string | null }>`
         with q as (
           select * from unnest(${rows.map((r) => r.row_number)}::int[], ${rows.map((r) => r.hmac)}::text[], ${rows.map((r) => r.raw.phone ?? null)}::text[],
-                               ${rows.map((r) => norm.get(r.row_number) ?? null)}::text[], ${rows.map((r) => r.raw.dob ?? null)}::text[],
-                               ${rows.map((r) => normAr.get(r.row_number) ?? null)}::text[]) as q (n, hmac, phone, name, dob, name_ar)
+                               ${rows.map((r) => normAr.get(r.row_number) ?? null)}::text[], ${rows.map((r) => r.raw.dob ?? null)}::text[],
+                               ${rows.map((r) => normEn.get(r.row_number) ?? null)}::text[]) as q (n, hmac, phone, name_ar, dob, name_en)
         )
         select m.n, m.matched_on, m.household_id, h.ref_code from (
           select q.n, 'id' as matched_on, p.household_id, p.created_at, p.id from q join persons p on p.id_hmac = decode(q.hmac, 'hex') where q.hmac is not null
@@ -216,10 +221,10 @@ export class ImportService {
           union all
           select q.n, 'name_dob', p.household_id, p.created_at, p.id
           from q join persons p on p.country_id = ${countryId}::uuid and p.dob = q.dob::date
-            and (p.name_search = q.name
-                 -- an Arabic-only row also matches a person who has the same Arabic name plus an English one (name_search = <arabic> <english>)
-                 or (q.name_ar is not null and p.name_search like replace(replace(replace(q.name_ar, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || ' %'))
-          where q.dob is not null and q.name is not null
+            -- each name exactly, either column (a Latin name typed in the Arabic column still matches); never a prefix
+            and (q.name_ar in (app.normalize_name(p.name_ar), app.normalize_name(p.name_en))
+                 or q.name_en in (app.normalize_name(p.name_ar), app.normalize_name(p.name_en)))
+          where q.dob is not null and (q.name_ar is not null or q.name_en is not null)
         ) m join households h on h.id = m.household_id order by m.n, m.matched_on, m.created_at, m.id`.execute(tx);
       const byRow = new Map(rows.map((r, i) => [r.row_number, i]));
       const seen = new Set<string>();

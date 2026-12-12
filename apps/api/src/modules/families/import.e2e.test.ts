@@ -153,6 +153,31 @@ describe('spreadsheet import', () => {
     expect(view.report.duplicates.some((d) => d.row === 3)).toBe(false); // a different date of birth
   });
 
+  it('RF1: matches each name exactly (ar+en row vs Arabic-only person, English-only row vs ar+en person), never by prefix', async () => {
+    const [hh] = await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [gz]);
+    await h.admin(
+      `insert into persons (country_id, household_id, role_in_household, name_ar, name_en, dob) values
+         ($1,$2,'head','خالد يوسف',null,'1975-05-05'), ($1,$2,'spouse','سلمى حسن','Salma Hassan','1978-06-06'), ($1,$2,'parent','محمود علي',null,'1950-07-07')`,
+      [gz, hh!.id],
+    );
+    const { view } = await prepared(
+      mgr,
+      csv(
+        `N1,yes,خالد يوسف,Khaled Youssef,1975-05-05,male,,,,,`, // ar+en row, Arabic-only person
+        `N2,yes,,Salma Hassan,1978-06-06,female,,,,,`, // English-only row, ar+en person
+        `N3,yes,محمود,,1950-07-07,male,,,,,`, // only a prefix of the stored name: not a match
+      ),
+    );
+    const mine = view.report.duplicates.filter((d) => d.householdId === hh!.id);
+    expect(mine).toEqual(
+      expect.arrayContaining([
+        { row: 2, matchedOn: 'name_dob', householdId: hh!.id },
+        { row: 3, matchedOn: 'name_dob', householdId: hh!.id },
+      ]),
+    );
+    expect(view.report.duplicates.some((d) => d.row === 4)).toBe(false);
+  });
+
   it("gives the matched household's ref code when it has one, and none for a pending household", async () => {
     const [done] = await h.admin<{ id: string }>(`insert into households (country_id, status, ref_code, intake_source, preferred_language) values ($1,'active','TP-GZ-00777','staff','ar') returning id`, [gz]);
     const [pend] = await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'pending_review','staff','ar') returning id`, [gz]);
