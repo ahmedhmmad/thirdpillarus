@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { CfnOutput, Duration, RemovalPolicy, SecretValue, Stack, StackProps } from 'aws-cdk-lib';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as iam from 'aws-cdk-lib/aws-iam';
@@ -104,7 +106,30 @@ export class IdentityStack extends Stack {
     for (const d of idpDeps) this.client.node.addDependency(d);
 
     const prefix = config.cognitoDomainPrefix ?? `bms-${config.envName}-${this.account}`;
-    const domain = this.userPool.addDomain('HostedUi', { cognitoDomain: { domainPrefix: prefix } });
+    // Same construct id and prefix as before, so the domain is updated in place (not replaced) to managed login v2.
+    // Managed login needs the Essentials or Plus feature plan; staging's pool is on Essentials.
+    const domain = this.userPool.addDomain('HostedUi', {
+      cognitoDomain: { domainPrefix: prefix },
+      managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN,
+    });
+
+    // Brand the sign-in page: colours from assets/managed-login/settings.json, logo from logo.webp (read at synth time).
+    // Fonts cannot be set in managed login (accepted).
+    const assetsDir = join(__dirname, '..', 'assets', 'managed-login');
+    const branding = new cognito.CfnManagedLoginBranding(this, 'LoginBranding', {
+      userPoolId: this.userPool.userPoolId,
+      clientId: this.client.userPoolClientId,
+      useCognitoProvidedValues: false,
+      settings: JSON.parse(readFileSync(join(assetsDir, 'settings.json'), 'utf8')),
+      assets: [{
+        category: 'FORM_LOGO',
+        colorMode: 'LIGHT',
+        extension: 'WEBP',
+        bytes: readFileSync(join(assetsDir, 'logo.webp')).toString('base64'),
+      }],
+    });
+    branding.node.addDependency(domain);
+    branding.node.addDependency(this.client);
 
     // Values for the web build (apps/web reads VITE_COGNITO_DOMAIN and VITE_COGNITO_CLIENT_ID).
     // Logical ids drop the underscores: VITECOGNITOUSERPOOLID etc.

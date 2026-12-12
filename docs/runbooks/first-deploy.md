@@ -128,3 +128,17 @@ What remains afterwards, to delete by hand if wanted:
   provider and OriginSecretSync, created by Lambda itself).
 - SSM parameters under `/bms/*` (created by scripts, not CDK) and the SES identities verified by hand.
 - The CDK bootstrap stack `CDKToolkit` (shared with prod; keep it).
+
+## Sign-in page branding
+
+The Cognito sign-in page uses managed login (the newer version, `ManagedLoginVersion: 2`) with a branding style created by
+the identity stack (`LoginBranding`). Colours come from `infra/assets/managed-login/settings.json` and the logo from
+`infra/assets/managed-login/logo.webp` (a copy of the placeholder `apps/web/public/brand/logo-600.webp`; replace both
+together when the final logo arrives). Managed login requires the Essentials or Plus feature plan; the staging pool is on
+Essentials, so there is no plan change. Fonts cannot be set in managed login (accepted).
+
+- Deploy: `cdk deploy bms-staging-identity` with the usual staging context (`-c sesDomain=thirdpillar.us -c sesCognito=false`
+  on staging today). The domain is updated in place; nothing is replaced.
+- Check on staging: `/login` > Sign in shows the logo, cream page and navy button, and the Google and Microsoft buttons
+  (where configured) still work.
+- Open item, to check on staging: whether managed login offers Arabic (localization and RTL). Record the result here.
