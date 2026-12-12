@@ -7,7 +7,7 @@ import pg from 'pg';
 import { exportJWK, generateKeyPair, SignJWT, type JWK } from 'jose';
 import { startTestDb, type TestDb } from '@bms/test-db';
 import { AppModule } from '../src/app.module';
-import { IdentityExistsError, type IdentityProvider, type InviteMailer } from '../src/modules/identity/identity.ports';
+import { IdentityExistsError, WeakPasswordError, type IdentityProvider, type InviteMailer } from '../src/modules/identity/identity.ports';
 import type { SecretSource } from '../src/platform/origin.guard';
 import { FakeIdNumbers } from '../src/platform/id-number.fake';
 import { MemoryFileStore } from '../src/modules/families/file-store';
@@ -23,14 +23,24 @@ export class FakeIdentityProvider implements IdentityProvider {
   deleted: string[] = [];
   /** email -> sub of identities that exist in the fake pool */
   users = new Map<string, string>();
+  /** email -> temporary password given at creation (the only place a test may find it) */
+  tempPasswords = new Map<string, string>();
   fail = false;
-  createUser(email: string): Promise<{ sub?: string }> {
+  /** Rejects every temporary password, as Cognito does one that breaks the pool policy. */
+  rejectPasswords = false;
+  /** false: createUser does not report the sub, so first sign-in binds it by the verified email. */
+  returnSub = true;
+  private seq = 0;
+  createUser(email: string, opts: { temporaryPassword?: string } = {}): Promise<{ sub?: string }> {
     if (this.fail) return Promise.reject(new Error('idp down'));
     if (this.users.has(email)) return Promise.reject(new IdentityExistsError(email));
-    const sub = `idp-sub-${email}`;
+    if (opts.temporaryPassword !== undefined && this.rejectPasswords) return Promise.reject(new WeakPasswordError());
+    // A re-created identity gets a new sub, as in Cognito.
+    const sub = this.created.includes(email) || this.deleted.includes(email) ? `idp-sub-${email}-${++this.seq}` : `idp-sub-${email}`;
     this.users.set(email, sub);
+    if (opts.temporaryPassword !== undefined) this.tempPasswords.set(email, opts.temporaryPassword);
     this.created.push(email);
-    return Promise.resolve({ sub });
+    return Promise.resolve(this.returnSub ? { sub } : {});
   }
   getUser(email: string): Promise<{ sub?: string } | null> {
     const sub = this.users.get(email);
@@ -38,6 +48,7 @@ export class FakeIdentityProvider implements IdentityProvider {
   }
   deleteUser(email: string): Promise<void> {
     this.users.delete(email);
+    this.tempPasswords.delete(email);
     this.deleted.push(email);
     return Promise.resolve();
   }

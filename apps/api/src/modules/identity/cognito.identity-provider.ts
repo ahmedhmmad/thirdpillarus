@@ -1,7 +1,7 @@
 import {
   AdminCreateUserCommand, AdminDeleteUserCommand, AdminGetUserCommand, CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { IdentityExistsError, type IdentityProvider } from './identity.ports';
+import { IdentityExistsError, WeakPasswordError, type IdentityProvider } from './identity.ports';
 
 const subOf = (attrs?: Array<{ Name?: string; Value?: string }>): string | undefined => attrs?.find((a) => a.Name === 'sub')?.Value;
 const errName = (e: unknown): string | undefined => (e as { name?: string }).name;
@@ -13,13 +13,18 @@ export class CognitoIdentityProvider implements IdentityProvider {
     this.client = new CognitoIdentityProviderClient({ region });
   }
 
-  async createUser(email: string): Promise<{ sub?: string }> {
+  /**
+   * With a temporary password the user is FORCE_CHANGE_PASSWORD: the hosted UI makes them choose a new password at
+   * first sign-in, and the pool's MFA REQUIRED makes them set up TOTP. Cognito still sends no mail (SUPPRESS).
+   */
+  async createUser(email: string, opts: { temporaryPassword?: string } = {}): Promise<{ sub?: string }> {
     try {
       const out = await this.client.send(
         new AdminCreateUserCommand({
           UserPoolId: this.userPoolId,
           Username: email,
           MessageAction: 'SUPPRESS',
+          ...(opts.temporaryPassword !== undefined ? { TemporaryPassword: opts.temporaryPassword } : {}),
           UserAttributes: [
             { Name: 'email', Value: email },
             { Name: 'email_verified', Value: 'true' },
@@ -29,6 +34,8 @@ export class CognitoIdentityProvider implements IdentityProvider {
       return { sub: subOf(out.User?.Attributes) };
     } catch (e) {
       if (errName(e) === 'UsernameExistsException') throw new IdentityExistsError(email);
+      // Never rethrow the SDK error here: its request metadata is not ours to log.
+      if (errName(e) === 'InvalidPasswordException') throw new WeakPasswordError();
       throw e;
     }
   }
