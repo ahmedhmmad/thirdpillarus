@@ -25,6 +25,12 @@ const ZakatSettings = lazy(() => import('../features/zakat/ZakatSettings').then(
 const Review = lazy(() => import('../features/review/Review').then((m) => ({ default: m.Review })));
 const Import = lazy(() => import('../features/import/Import').then((m) => ({ default: m.Import })));
 
+// The component gallery (/__ui) is for visual tests only: e2e builds register it, release builds emit no chunk for it.
+const galleryRoutes: RouteObject[] =
+  import.meta.env.VITE_E2E === '1'
+    ? [{ path: '/__ui', Component: lazy(() => import('../ui/Gallery').then((m) => ({ default: m.Gallery }))) }]
+    : [];
+
 function Loading() {
   const { t } = useTranslation();
   return <p>{t('common.loading')}</p>;
@@ -44,6 +50,7 @@ function Home() {
 
 export const routes: RouteObject[] = [
   { path: '/login', element: <Login /> },
+  ...galleryRoutes,
   {
     element: <RequireAuth />,
     children: [

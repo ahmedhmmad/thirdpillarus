@@ -11,7 +11,8 @@
     "preview": "vite preview --port 4173",
     "gen:api": "openapi-typescript ../api/openapi.json -o src/api/schema.ts",
     "size": "size-limit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:visual:update": "node scripts/visual-container.mjs"
   },
   "dependencies": {
     "@bms/shared": "workspace:*",

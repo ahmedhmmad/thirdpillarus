@@ -1,0 +1,88 @@
+import type { ReactNode } from 'react';
+
+/** 24-grid stroke icons (stroke 2, round caps), decorative: 20 px and aria-hidden. Paths for the first five are from Sidebar.dc.html. */
+function Icon({ children }: { children: ReactNode }) {
+  return (
+    <svg className="icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {children}
+    </svg>
+  );
+}
+
+export function IconDashboard() {
+  return (
+    <Icon>
+      <rect x="3" y="3" width="7" height="9" rx="1" />
+      <rect x="14" y="3" width="7" height="5" rx="1" />
+      <rect x="14" y="12" width="7" height="9" rx="1" />
+      <rect x="3" y="16" width="7" height="5" rx="1" />
+    </Icon>
+  );
+}
+
+export function IconPeople() {
+  return (
+    <Icon>
+      <circle cx="9" cy="8" r="4" />
+      <path d="M2 21c0-4 3-6 7-6s7 2 7 6" />
+      <path d="M16 4a4 4 0 0 1 0 8" />
+      <path d="M22 21c0-3-2-5-4-5.6" />
+    </Icon>
+  );
+}
+
+export function IconIntake() {
+  return (
+    <Icon>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+      <path d="M14 3v6h6" />
+      <path d="M12 12v6" />
+      <path d="M9 15h6" />
+    </Icon>
+  );
+}
+
+export function IconPrograms() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3a14 14 0 0 1 0 18" />
+      <path d="M12 3a14 14 0 0 0 0 18" />
+    </Icon>
+  );
+}
+
+export function IconLock() {
+  return (
+    <Icon>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </Icon>
+  );
+}
+
+/** A checklist: three ticked lines. */
+export function IconReview() {
+  return (
+    <Icon>
+      <path d="M3 5l2 2 3-3" />
+      <path d="M3 12l2 2 3-3" />
+      <path d="M3 19l2 2 3-3" />
+      <path d="M11 6h10" />
+      <path d="M11 13h10" />
+      <path d="M11 20h10" />
+    </Icon>
+  );
+}
+
+/** An upload arrow into a tray. */
+export function IconImport() {
+  return (
+    <Icon>
+      <path d="M12 15V3" />
+      <path d="M7 8l5-5 5 5" />
+      <path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+    </Icon>
+  );
+}

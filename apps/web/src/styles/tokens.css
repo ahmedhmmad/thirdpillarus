@@ -66,6 +66,7 @@
   --sp-4: 4px;
   --sp-6: 6px;
   --sp-8: 8px;
+  --sp-9: 9px;
   --sp-10: 10px;
   --sp-12: 12px;
   --sp-14: 14px;
@@ -89,16 +90,19 @@
   --r-pill: 999px;
 
   /* Fonts */
-  --font-latin-body: 'Source Sans 3', system-ui, sans-serif;
-  --font-latin-head: 'League Spartan', 'Helvetica Neue', Arial, sans-serif;
+  /* Plex Arabic (Arabic unicode-range only) renders Arabic names inside English pages too. */
+  --font-latin-body: 'Source Sans 3', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-latin-head: 'League Spartan', 'IBM Plex Sans Arabic', 'Helvetica Neue', Arial, sans-serif;
   --font-label: Oswald, 'Arial Narrow', sans-serif;
   --font-arabic: 'IBM Plex Sans Arabic', 'Noto Naskh Arabic', Tahoma, sans-serif;
 
   /* Type scale */
   --fs-h1: 36px;
+  --fs-h1-mobile: 28px;
   --fs-h1-login: 34px;
   --fs-h2: 20px;
   --fs-h3: 16px;
+  --fs-large: 16px;
   --fs-body: 15px;
   --fs-control: 14px;
   --fs-th: 13px;
@@ -122,12 +126,9 @@
   --h-control: 44px;
   --h-control-sm: 40px;
   --h-button-lg: 52px;
+  --h-button-quiet: 36px;
+  --w-popover: 300px;
 
-  /* Legacy aliases used by app.css until Task 2 */
-  --navy: var(--c-navy);
-  --cream: var(--c-cream);
-  --brass: var(--c-brass);
-  --rule: var(--c-divider);
 }
 
 /* Per-language tokens: Arabic needs taller lines; Plex has no weight 800; no uppercase or tracking. */
