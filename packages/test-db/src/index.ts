@@ -32,6 +32,11 @@ export async function startTestDb(): Promise<TestDb> {
     migrate: () => migrate(url),
     asRole(role, countryIds = [], userId = '') {
       const pool = new pg.Pool({ connectionString: url, max: 1 });
+      // An idle pooled client gets 57P01 when stop() shuts the container down; without a listener the
+      // pool re-emits it as an unhandled error and fails the whole run. Anything else still surfaces.
+      pool.on('error', (e: Error & { code?: string }) => {
+        if (e.code !== '57P01') throw e;
+      });
       const db = new Kysely<DB>({ dialect: new PostgresDialect({
           pool,
           // Session-level role + settings on every new connection.
