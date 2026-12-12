@@ -494,7 +494,8 @@ describe('beneficiaries list, search and household records', () => {
           select $1, 'active', 'two_parents', 'staff', 'ar' from generate_series(1, 5000) returning id)
         insert into persons (country_id, household_id, role_in_household, name_en, name_ar, dob, gender)
         select $1, id, 'head', 'Perf ' || md5(id::text), 'اسم ' || md5(id::text), '1980-01-01', 'male' from hs`, [gz]);
-      // The other countries' persons: the country_id prefix of the index is what keeps a search inside one country.
+      // The other countries' persons: the search must stay inside one country (household_ids_by_name filters the trigram
+      // matches by country; the households query checks h.country_id again).
       await h.admin(`
         with hs as (
           insert into households (country_id, status, family_type, intake_source, preferred_language)
@@ -516,23 +517,36 @@ describe('beneficiaries list, search and household records', () => {
       const stats = await readsOf(db, query);
       expect(stats.nameSearchScans, 'persons_name_search is used').toBeGreaterThan(0);
       expect(stats.personsSeq, 'no sequential read of persons').toBe(0);
-      // and the function's own plan (its query and pinned settings, 0029, as the owner it runs as): the trigram match is the
-      // index condition and the country a filter; no btree on (country_id, ...) serves it
+      // and the function's own plan, as it really runs: app.household_ids_by_name called as app_api, its inner statement
+      // captured by auto_explain (log_nested_statements, sent to this client as LOG notices; LOAD needs the superuser this
+      // connection starts as). The trigram match is the index condition, and persons is read through nothing else.
       const c = new pg.Client({ connectionString: h.db.url });
+      const logged: string[] = [];
+      c.on('notice', (m: { message?: string }) => logged.push(m.message ?? ''));
       await c.connect();
       try {
+        await c.query(`load 'auto_explain'`);
+        for (const s of ['auto_explain.log_min_duration = 0', 'auto_explain.log_nested_statements = on', 'auto_explain.log_format = json', 'client_min_messages = log']) {
+          await c.query(`set ${s}`);
+        }
         await c.query('begin');
-        await c.query('set local role app_owner');
-        await c.query('set local enable_seqscan = off');
-        await c.query('set local cpu_operator_cost = 0.25');
-        const plan = await c.query(`explain (format json) select p.household_id from public.persons p where p.country_id is not distinct from $1 and p.name_search operator(public.%>>) $2`, [gz, 'perf']);
-        const nodes: Array<{ 'Index Name'?: string; 'Index Cond'?: string }> = [];
-        const walk = (n: { Plans?: unknown[] }) => { nodes.push(n); (n.Plans ?? []).forEach((x) => walk(x as never)); };
-        walk(plan.rows[0]['QUERY PLAN'][0].Plan);
-        const trigram = nodes.find((n) => n['Index Name'] === 'persons_name_search');
-        expect(trigram, 'the plan uses persons_name_search').toBeDefined();
-        expect(trigram!['Index Cond']).toMatch(/^\(name_search %>>/);
+        await c.query('set local role app_api');
+        await c.query(`select set_config('app.country_ids', $1, true)`, [gz]);
+        const found = await c.query<{ id: string }>('select app.household_ids_by_name($1::uuid, $2) as id', [gz, target!.name_en]);
+        expect(found.rows).toHaveLength(1);
         await c.query('rollback');
+        type Node = { 'Relation Name'?: string; 'Index Name'?: string; 'Index Cond'?: string; 'Node Type': string; Plans?: Node[] };
+        const plans = logged.filter((m) => m.includes('name_search')).map((m) => JSON.parse(m.slice(m.indexOf('{'))) as { 'Query Text': string; Plan: Node });
+        const inner = plans.find((p) => p['Query Text'].includes('from public.persons p'));
+        expect(inner, `the function's statement was logged: ${logged.length} notices`).toBeDefined();
+        const nodes: Node[] = [];
+        const walk = (n: Node) => { nodes.push(n); (n.Plans ?? []).forEach(walk); };
+        walk(inner!.Plan);
+        const trigram = nodes.find((n) => n['Index Name'] === 'persons_name_search');
+        expect(trigram, 'the function reads persons through persons_name_search').toBeDefined();
+        expect(trigram!['Index Cond']).toMatch(/^\(+name_search OPERATOR\(public\.%>>\)/);
+        expect(nodes.filter((n) => n['Index Name'] && n['Index Name'] !== 'persons_name_search')).toEqual([]);
+        expect(nodes.some((n) => n['Node Type'] === 'Seq Scan')).toBe(false);
       } finally {
         await c.end();
       }

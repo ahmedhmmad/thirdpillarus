@@ -82,9 +82,10 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
   const where: RawBuilder<unknown>[] = [sql`h.country_id = ${a.countryId}::uuid`];
   if (f.status) where.push(sql`h.status = ${f.status}`);
   if (f.source) where.push(sql`h.intake_source = ${f.source}`);
-  // Current enrollments only (an ended or completed one no longer counts).
+  // Current enrollments only (an ended or completed one no longer counts). No en.country_id: the (household_id, country_id)
+  // foreign key already ties it to h's country (see the lookups below).
   if (f.programId !== undefined) {
-    where.push(sql`exists (select 1 from enrollments en where en.household_id = h.id and en.country_id = h.country_id and en.program_id = ${f.programId}::uuid and en.status in ('active', 'waiting_list'))`);
+    where.push(sql`exists (select 1 from enrollments en where en.household_id = h.id and en.program_id = ${f.programId}::uuid and en.status in ('active', 'waiting_list'))`);
   }
   if (f.zakat !== undefined) {
     // the earliest head's current outcome (as the row shows it); no head or no determination matches nothing
