@@ -33,8 +33,13 @@ forEachLook('programs', async ({ page, lang, vp }) => {
   await expect(rows.first().locator('.pg-name-sub')).toHaveAttribute('dir', 'auto');
   await expect(rows.first().locator('td').first().locator('bdi')).toHaveCSS('direction', 'ltr');
   // Status and country badges: running is solid, otherwise muted.
-  await expect(rows.first().locator('.badge.tone-solid').first()).toBeVisible();
-  await expect(rows.nth(1).locator('.badge.tone-muted')).toHaveCount(2);
+  const T2 = T.programs;
+  const gzBadge = rows.first().locator('.pg-countries .badge.tone-solid');
+  await expect(gzBadge).toHaveText(`GZ ${T2.running}`);
+  await expect(rows.first().locator('.pg-countries .badge.tone-muted')).toHaveText(`EG ${T2.notOffered}`);
+  await expect(rows.nth(1).locator('.pg-countries .badge.tone-solid')).toHaveCount(0);
+  await expect(rows.nth(1).locator('.pg-countries .badge.tone-muted')).toHaveText([`GZ ${T2.notOffered}`, `EG ${T2.notOffered}`]);
+  await expect(rows.nth(1).locator('.badge.tone-muted')).toHaveCount(3);
   await expect(rows.first().locator('.badge.tone-solid').last()).toHaveText(T.common.active);
 
   await expectNoPageOverflow(page);

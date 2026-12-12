@@ -9,5 +9,6 @@
 .pg-name { display: block; font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
 .pg-name-sub { display: block; font-size: var(--fs-meta); color: var(--c-slate-2); overflow-wrap: anywhere; }
 .pg-countries { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
+.pg-countries .badge { white-space: normal; }
 .pg-attach { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 .pg-attach select { min-block-size: var(--h-control-sm); }

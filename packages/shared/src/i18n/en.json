@@ -156,6 +156,8 @@
     "countries": "Countries",
     "attach": "Attach to country",
     "attachButton": "Attach",
+    "running": "Running",
+    "notOffered": "Not offered",
     "none": "No countries"
   },
   "rates": {

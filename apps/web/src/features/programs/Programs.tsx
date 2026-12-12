@@ -33,7 +33,6 @@ export function Programs() {
     onSuccess: refresh,
   });
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(); };
-  const codeOf = (id: string) => cs.find((c) => c.id === id)?.code ?? id;
   return (
     <section className="page">
       <PageHeader eyebrow={t('nav.admin')} title={t('programs.title')} />
@@ -62,7 +61,7 @@ export function Programs() {
                     </td>
                     <td>
                       <div className="pg-countries">
-                        {p.countryIds?.length ? p.countryIds.map((id) => <Badge key={id} tone="solid" compact><Ltr>{codeOf(id)}</Ltr></Badge>) : <Badge tone="muted" compact>{t('programs.none')}</Badge>}
+                        {cs.length ? cs.map((c) => { const on = p.countryIds?.includes(c.id) ?? false; return <Badge key={c.id} tone={on ? 'solid' : 'muted'} compact><Ltr>{c.code}</Ltr>{' '}{t(on ? 'programs.running' : 'programs.notOffered')}</Badge>; }) : <Badge tone="muted" compact>{t('programs.none')}</Badge>}
                       </div>
                     </td>
                     <td><Badge tone={p.active ? 'solid' : 'muted'}>{p.active ? t('common.active') : t('common.inactive')}</Badge></td>

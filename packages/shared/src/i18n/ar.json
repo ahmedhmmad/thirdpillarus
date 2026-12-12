@@ -156,6 +156,8 @@
     "countries": "الدول",
     "attach": "ربط بدولة",
     "attachButton": "ربط",
+    "running": "يعمل",
+    "notOffered": "غير متاح",
     "none": "لا دول"
   },
   "rates": {
