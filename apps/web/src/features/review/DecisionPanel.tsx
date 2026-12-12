@@ -1,0 +1,188 @@
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { DENY_REASONS } from '@bms/shared';
+import { api } from '../../api/client';
+import { nameFor, type Page } from '../../api/hooks';
+import { Field, Notice } from '../../ui/Field';
+import { approveBody, denyBody, keyFor, reviewErrorKey, safeguardingBody, zakatBody } from './review-model';
+
+export interface QueueItem {
+  id: string;
+  kind: 'application' | 'safeguarding_visit' | 'missing_documents' | 'zakat_review';
+  status: 'open' | 'done';
+  household: { id: string; refCode: string | null; status: string; familyType: string | null; head: { nameAr: string | null; nameEn: string | null } | null };
+  person: { id: string; nameAr: string | null; nameEn: string | null } | null;
+  zakat: { status: string; reason: string | null } | null;
+  assignedTo: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decision: { decision?: string; outcome?: string } | null;
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+const ZAKAT_OUTCOMES = ['eligible', 'not_eligible_nisab', 'not_eligible_banu_hashim', 'not_eligible_non_muslim'] as const;
+
+interface Props { item: QueueItem; countryId: string; onClose: () => void }
+
+/** The shell of every panel: a form with the item's own mutation, its translated error, and Cancel. */
+function PanelForm({ id, title, confirm, body, mutation, onClose, children }: {
+  id: string; title: string; confirm: string; body: unknown; mutation: { isPending: boolean; isError: boolean; error: unknown; mutate: () => void }; onClose: () => void; children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (body && !mutation.isPending) mutation.mutate();
+  };
+  return (
+    <form className="card" id={id} onSubmit={submit} aria-label={title}>
+      <h3>{title}</h3>
+      {children}
+      {mutation.isError && <Notice kind="error">{t(reviewErrorKey(mutation.error))}</Notice>}
+      <p>
+        <button type="submit" className="primary" disabled={!body || mutation.isPending}>{mutation.isPending ? t('review.working') : confirm}</button>{' '}
+        <button type="button" onClick={onClose}>{t('review.cancel')}</button>
+      </p>
+    </form>
+  );
+}
+
+const useDone = (onClose: () => void) => {
+  const qc = useQueryClient();
+  return async () => {
+    await qc.invalidateQueries({ queryKey: ['review'] });
+    onClose();
+  };
+};
+
+/** Approve, waiting list or deny. The decision route is idempotent: one key per distinct body. */
+export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { mode: 'approve' | 'waiting_list' | 'deny' }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<{ id: string; nameAr: string; nameEn: string; countryIds?: string[] }>>('/api/programs?limit=200'), enabled: mode !== 'deny', staleTime: 30 * 60_000, retry: false });
+  const list = (programs.data?.items ?? []).filter((p) => !p.countryIds || p.countryIds.includes(countryId));
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [date, setDate] = useState('');
+  const [method, setMethod] = useState('');
+  const [reason, setReason] = useState('');
+  const [comment, setComment] = useState('');
+  const key = useRef(keyFor()).current;
+  const body = mode === 'deny' ? denyBody(reason, comment) : approveBody(mode, chosen, { date, method }, comment);
+  const done = useDone(onClose);
+  const m = useMutation({
+    mutationFn: () => api(`/api/review/${item.id}/decision`, { json: body, headers: { 'x-country-id': countryId, 'Idempotency-Key': key(body) } }),
+    onSuccess: done,
+  });
+  const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  const title = t(mode === 'approve' ? 'review.approve' : mode === 'waiting_list' ? 'review.waitingList' : 'review.deny');
+  const confirm = t(mode === 'approve' ? 'review.confirmApprove' : mode === 'waiting_list' ? 'review.confirmWaiting' : 'review.confirmDeny');
+  const commentRequired = mode === 'deny' && reason === 'other';
+  return (
+    <PanelForm id={`panel-${item.id}`} title={title} confirm={confirm} body={body} mutation={m} onClose={onClose}>
+      {mode === 'deny' ? (
+        <Field id={`reason-${item.id}`} label={t('review.denyReason')}>
+          {(id) => (
+            <select id={id} value={reason} onChange={(e) => setReason(e.target.value)}>
+              <option value="">{t('review.chooseOne')}</option>
+              {DENY_REASONS.map((r) => <option key={r} value={r}>{t(`review.denyReasons.${r}`)}</option>)}
+            </select>
+          )}
+        </Field>
+      ) : (
+        <>
+          <fieldset>
+            <legend>{t('review.programs')}</legend>
+            {programs.isError ? (
+              <Notice kind="error">{t('review.programsUnavailable')}</Notice>
+            ) : programs.isPending ? (
+              <p>{t('common.loading')}</p>
+            ) : (
+              <>
+                <p>{t('review.programsHelp')}</p>
+                {list.map((p) => (
+                  <label key={p.id} style={{ display: 'block' }}>
+                    <input type="checkbox" checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} /> <span dir="auto">{nameFor(p, lang)}</span>
+                  </label>
+                ))}
+              </>
+            )}
+          </fieldset>
+          <fieldset>
+            <legend>{t('review.meetingTitle')}</legend>
+            <Field id={`mdate-${item.id}`} label={t('review.meetingDate')}>
+              {(id) => <input id={id} type="date" dir="ltr" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />}
+            </Field>
+            <Field id={`mmethod-${item.id}`} label={t('review.meetingMethod')}>
+              {(id) => (
+                <select id={id} value={method} onChange={(e) => setMethod(e.target.value)}>
+                  <option value="">{t('review.chooseOne')}</option>
+                  <option value="in_person">{t('review.methods.in_person')}</option>
+                  <option value="video">{t('review.methods.video')}</option>
+                </select>
+              )}
+            </Field>
+          </fieldset>
+        </>
+      )}
+      <Field id={`comment-${item.id}`} label={t(commentRequired ? 'review.commentRequired' : 'review.comment')}>
+        {(id) => <textarea id={id} dir="auto" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />}
+      </Field>
+    </PanelForm>
+  );
+}
+
+export function SafeguardingPanel({ item, countryId, onClose }: Props) {
+  const { t } = useTranslation();
+  const [visitedOn, setVisitedOn] = useState('');
+  const [outcome, setOutcome] = useState('');
+  const [comment, setComment] = useState('');
+  const body = safeguardingBody(visitedOn, outcome, comment);
+  const done = useDone(onClose);
+  const m = useMutation({ mutationFn: () => api(`/api/review/${item.id}/safeguarding`, { json: body, headers: { 'x-country-id': countryId } }), onSuccess: done });
+  return (
+    <PanelForm id={`panel-${item.id}`} title={t('review.recordVisit')} confirm={t('review.confirmVisit')} body={body} mutation={m} onClose={onClose}>
+      <Field id={`visit-${item.id}`} label={t('review.visitDate')}>
+        {(id) => <input id={id} type="date" dir="ltr" max={today()} value={visitedOn} onChange={(e) => setVisitedOn(e.target.value)} />}
+      </Field>
+      <Field id={`outcome-${item.id}`} label={t('review.visitOutcome')}>
+        {(id) => (
+          <select id={id} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+            <option value="">{t('review.chooseOne')}</option>
+            <option value="no_concerns">{t('review.outcomes.no_concerns')}</option>
+            <option value="concerns">{t('review.outcomes.concerns')}</option>
+          </select>
+        )}
+      </Field>
+      {outcome === 'concerns' && <p>{t('review.concernsHelp')}</p>}
+      <Field id={`comment-${item.id}`} label={t(outcome === 'concerns' ? 'review.commentRequired' : 'review.comment')}>
+        {(id) => <textarea id={id} dir="auto" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />}
+      </Field>
+    </PanelForm>
+  );
+}
+
+/** For Sharia Reviewers. "eligible" is refused by the API (422 no_settings) while no settings are in force; that message is shown, not hidden. */
+export function ZakatPanel({ item, countryId, onClose }: Props) {
+  const { t } = useTranslation();
+  const [outcome, setOutcome] = useState('');
+  const [reason, setReason] = useState('');
+  const body = useMemo(() => zakatBody(outcome, reason), [outcome, reason]);
+  const done = useDone(onClose);
+  const m = useMutation({ mutationFn: () => api(`/api/review/${item.id}/zakat`, { json: body, headers: { 'x-country-id': countryId } }), onSuccess: done });
+  return (
+    <PanelForm id={`panel-${item.id}`} title={t('review.decideZakat')} confirm={t('review.confirmZakat')} body={body} mutation={m} onClose={onClose}>
+      <Field id={`zo-${item.id}`} label={t('review.zakatOutcome')}>
+        {(id) => (
+          <select id={id} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+            <option value="">{t('review.chooseOne')}</option>
+            {ZAKAT_OUTCOMES.map((o) => <option key={o} value={o}>{t(`intake.zakat.outcome.${o}`)}</option>)}
+          </select>
+        )}
+      </Field>
+      <Field id={`zr-${item.id}`} label={t('review.zakatReason')}>
+        {(id) => <textarea id={id} dir="auto" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />}
+      </Field>
+    </PanelForm>
+  );
+}

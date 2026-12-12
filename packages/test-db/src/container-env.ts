@@ -5,3 +5,6 @@ export function applyContainerDefaults(): void {
     process.env.TESTCONTAINERS_RYUK_DISABLED ??= 'true';
   }
 }
+
+/** Label on every test Postgres container: the run id set by the global setup, so its teardown can remove leftovers. */
+export const RUN_LABEL = 'bms.test-run';

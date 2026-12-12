@@ -2,8 +2,12 @@ import type { Kysely } from 'kysely';
 import type { DB } from '../../platform/db';
 /** Creates the login identity (Cognito user) for an invited person. */
 export interface IdentityProvider {
-  /** Must not send any email itself: the invite mail comes from InviteMailer. `sub` is returned when known. */
-  createUser(email: string): Promise<{ sub?: string }>;
+  /**
+   * Must not send any email itself: the invite mail comes from InviteMailer. `sub` is returned when known.
+   * With `temporaryPassword` the person signs in with it, and the hosted UI forces a new password and TOTP setup at
+   * first sign-in. Throws WeakPasswordError when the pool policy rejects it. Implementations never log the value.
+   */
+  createUser(email: string, opts?: { temporaryPassword?: string }): Promise<{ sub?: string }>;
   /** Looks up an existing identity; null when there is none. */
   getUser(email: string): Promise<{ sub?: string } | null>;
   /** Removes an identity (compensation for a failed invite). */
@@ -14,6 +18,13 @@ export class IdentityExistsError extends Error {
   constructor(email: string) {
     super(`identity already exists: ${email}`);
     this.name = 'IdentityExistsError';
+  }
+}
+/** Thrown by createUser when the pool's password policy rejects the temporary password. Carries no password. */
+export class WeakPasswordError extends Error {
+  constructor() {
+    super('the temporary password does not meet the pool password policy');
+    this.name = 'WeakPasswordError';
   }
 }
 export const IDENTITY_PROVIDER = Symbol('BMS_IDENTITY_PROVIDER');

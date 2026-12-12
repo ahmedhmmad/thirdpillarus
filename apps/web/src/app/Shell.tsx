@@ -5,6 +5,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useCountries } from '../api/hooks';
 import { hasPermission, useMe } from '../features/auth/me';
+import { NotificationBell } from './NotificationBell';
 import { applyDocumentLang, LANG_KEY } from '../i18n';
 import type { Lang } from '../i18n/format';
 
@@ -48,16 +49,22 @@ export function Shell() {
         <strong className="brand">{t('app.name')}</strong>
         <nav>
           <NavLink to="/">{t('nav.home')}</NavLink>
-          <NavLink to="/beneficiaries">
-            {t('nav.beneficiaries')} <Chevron />
-          </NavLink>
+          {hasPermission(me, 'beneficiaries') && (
+            <NavLink to="/beneficiaries">
+              {t('nav.beneficiaries')} <Chevron />
+            </NavLink>
+          )}
+          {(hasPermission(me, 'beneficiaries') || hasPermission(me, 'zakat_review')) && <NavLink to="/review">{t('nav.review')}</NavLink>}
+          {me?.countries.some((c) => c.permissions.includes('beneficiaries') && c.permissions.includes('approve_applications')) && <NavLink to="/import">{t('nav.import')}</NavLink>}
           {hasPermission(me, 'intake') && <NavLink to="/intake">{t('nav.intake')}</NavLink>}
+          {hasPermission(me, 'zakat_settings') && <NavLink to="/zakat-settings">{t('nav.zakatSettings')}</NavLink>}
           {hasPermission(me, 'users') && <NavLink to="/users">{t('nav.users')}</NavLink>}
           <NavLink to="/countries">{t('nav.countries')}</NavLink>
           {hasPermission(me, 'programs') && <NavLink to="/programs">{t('nav.programs')}</NavLink>}
           {hasPermission(me, 'rates') && <NavLink to="/rates">{t('nav.rates')}</NavLink>}
           {hasPermission(me, 'audit') && <NavLink to="/audit">{t('nav.audit')}</NavLink>}
         </nav>
+        <NotificationBell />
         <button type="button" onClick={() => void toggle()} data-testid="lang-toggle">
           {t('lang.switch')}
         </button>

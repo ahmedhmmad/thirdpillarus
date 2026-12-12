@@ -10,7 +10,9 @@ create table intake_submissions (
   created_by uuid default app.setting_uuid('app.user_id'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  check ((status = 'submitted') = (submitted_at is not null))
+  check ((status = 'submitted') = (submitted_at is not null)),
+  -- RF4: medical answers move to medical_needs on submit; a submitted payload never keeps them
+  check (status = 'draft' or not (payload ? 'medical'))
 );
 create index intake_submissions_owner on intake_submissions (country_id, created_by, status, id);
 
@@ -19,7 +21,6 @@ alter table intake_submissions force row level security;
 create policy country_scope on intake_submissions for all to app_api, app_public
   using (country_id = any (((select app.staff_country_ids())::uuid[])))
   with check (country_id = any (((select app.staff_country_ids())::uuid[])));
-create policy owner_read on intake_submissions for select to app_owner using (true);
 revoke all on intake_submissions from app_worker, app_hooks, app_migrator, app_public;
 grant select, insert, update on intake_submissions to app_api;
 

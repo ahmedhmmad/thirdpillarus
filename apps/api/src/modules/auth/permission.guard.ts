@@ -47,6 +47,8 @@ export class PermissionGuard implements CanActivate {
     // The review queue lists its kinds by these (a Sharia Reviewer holds zakat_review but not beneficiaries).
     ctx.zakatReviewCountryIds = (await perms.countriesWith(ctx.userId, 'zakat_review')).filter((c) => open.has(c));
     ctx.beneficiariesCountryIds = (await perms.countriesWith(ctx.userId, 'beneficiaries')).filter((c) => open.has(c));
+    ctx.programsCountryIds = (await perms.countriesWith(ctx.userId, 'programs')).filter((c) => open.has(c));
+    ctx.approveCountryIds = (await perms.countriesWith(ctx.userId, 'approve_applications')).filter((c) => open.has(c));
 
     if (meta.scope === 'global') {
       // Locked countries are absent from ctx.countryIds (admins keep all), so a permission held

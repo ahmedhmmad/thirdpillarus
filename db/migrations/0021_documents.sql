@@ -73,8 +73,8 @@ grant execute on function app.can_medical(uuid) to app_api;
 create table documents (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
-  household_id uuid not null references households (id),
-  person_id uuid not null references persons (id),
+  household_id uuid not null,
+  person_id uuid not null,
   document_type_id uuid not null,
   -- Copied from the type; the composite key below keeps it equal to the type's area.
   area text not null check (area in ('general', 'medical')),
@@ -88,20 +88,23 @@ create table documents (
   created_by uuid default app.setting_uuid('app.user_id'),
   created_at timestamptz not null default now(),
   foreign key (document_type_id, area) references document_types (id, area),
+  foreign key (household_id, country_id) references households (id, country_id),
+  foreign key (person_id, country_id) references persons (id, country_id),
   check (status not in ('pending_upload', 'uploaded') or (s3_key is not null and size_bytes is not null and content_type is not null)),
   check (status <> 'uploaded' or (sha256 is not null and uploaded_at is not null)),
   check (status in ('missing', 'requested') or missing_reason is null)
 );
 create index documents_person on documents (country_id, person_id, created_at, id);
 create index documents_household on documents (country_id, household_id, created_at, id);
--- One missing/requested slot per person and type; an upload reuses it.
-create unique index documents_open_slot on documents (person_id, document_type_id) where status in ('missing', 'requested');
+-- One open slot (missing, requested or a pending upload) per person and type; an upload reuses it, and two concurrent first uploads
+-- cannot both create a pending row.
+create unique index documents_open_slot on documents (person_id, document_type_id) where status in ('missing', 'requested', 'pending_upload');
 
 -- ---- medical needs (one row per person)
 create table medical_needs (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
-  person_id uuid not null unique references persons (id),
+  person_id uuid not null unique,
   conditions text[] not null default '{}',
   diagnosis text,
   treatment text check (treatment in ('yes', 'no', 'interrupted', 'waiting')),
@@ -114,7 +117,8 @@ create table medical_needs (
   details jsonb,
   created_by uuid default app.setting_uuid('app.user_id'),
   created_at timestamptz not null default now(),
-  check ((monthly_cost_minor is null) = (monthly_cost_currency is null))
+  check ((monthly_cost_minor is null) = (monthly_cost_currency is null)),
+  foreign key (person_id, country_id) references persons (id, country_id)
 );
 create index medical_needs_country on medical_needs (country_id, person_id);
 

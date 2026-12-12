@@ -35,20 +35,30 @@ export const audit = {
   nextCursor: null,
 };
 
-export interface Recorded { method: string; path: string; headers: Record<string, string>; body: unknown }
+export interface Recorded { method: string; path: string; headers: Record<string, string>; body: unknown; raw: string | null }
+
+/** The JSON body of a request, or null (a CSV upload is not JSON). */
+function jsonBody(req: Request): unknown {
+  try {
+    return req.postDataJSON?.() ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /** Mocks the API. `me` null means signed out (401). Returns every /api request seen, in order. */
 export async function mockApi(page: Page, me: unknown, extra: Record<string, unknown | ((r: Request) => unknown)> = {}): Promise<Recorded[]> {
   const seen: Recorded[] = [];
   const table: Record<string, unknown | ((r: Request) => unknown)> = {
     'GET /api/countries': countries, 'GET /api/users': users, 'GET /api/programs': programs, 'GET /api/audit': audit,
+    'GET /api/notifications': { items: [], unread: 0 },
     'GET /api/rates/for': { id: 'e', usdPerUnit: '0.0200000000', stale: false },
     ...extra,
   };
   await page.route('**/api/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
-    seen.push({ method: req.method(), path: url.pathname + url.search, headers: req.headers(), body: req.postDataJSON?.() ?? null });
+    seen.push({ method: req.method(), path: url.pathname + url.search, headers: req.headers(), body: jsonBody(req), raw: req.postData() });
     if (url.pathname === '/api/me') {
       return me ? route.fulfill({ json: me }) : route.fulfill({ status: 401, json: { message: 'Unauthorized' } });
     }

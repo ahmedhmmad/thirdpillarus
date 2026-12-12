@@ -152,6 +152,7 @@ export const PersonInputSchema = makePersonInputSchema();
 export type PersonInput = z.output<typeof PersonInputSchema>;
 
 const keySchema = z.string().trim().min(1).max(64);
+export const INTAKE_MEDICAL_URGENCY = ['routine', 'urgent', 'critical'] as const;
 
 export function makeFamilyUnitInputSchema(countryPhoneCode?: string) {
   const person = makePersonInputSchema(countryPhoneCode);
@@ -194,7 +195,12 @@ export function makeIntakeInputSchema(countryPhoneCode?: string) {
         description: z.string().trim().max(2000).optional(),
       })
       .optional(),
-    medical: z.record(z.unknown()).optional(),
+    /** Medical needs (RF4): only a submitter holding `medical` may send them; written to medical_needs, never kept in the payload. */
+    medical: z
+      .object({
+        persons: z.array(z.object({ personKey: keySchema, condition: z.string().trim().max(500), urgency: z.enum(INTAKE_MEDICAL_URGENCY) })),
+      })
+      .optional(),
     caseWorkerNotes: z.string().trim().max(5000).optional(),
     /** Required documents the family cannot supply now (general document types only). Opens a missing_documents review item. */
     missingDocuments: z
@@ -262,6 +268,9 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx): void {
   });
   v.children.forEach((c, i) => {
     if (!keys.has(c.personKey)) bad(['children', i, 'personKey'], 'unknown person');
+  });
+  (v.medical?.persons ?? []).forEach((m, i) => {
+    if (!keys.has(m.personKey)) bad(['medical', 'persons', i, 'personKey'], 'unknown person');
   });
 
   // consent: one entry per person, no unknown or repeated entries, both acknowledgements

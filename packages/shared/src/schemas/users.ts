@@ -30,3 +30,14 @@ export type OverrideInput = z.output<typeof OverrideSchema>;
 
 export const DeactivateSchema = z.object({ reason: reasonSchema });
 export type DeactivateInput = z.output<typeof DeactivateSchema>;
+
+/**
+ * Direct creation by an admin: the invite fields, the role grants, and a temporary password. The password is only
+ * checked for type and length here; the pool policy (TemporaryPasswordSchema) is applied by the API so a weak one
+ * answers 422 `weak_password`.
+ */
+export const CreateUserSchema = InviteUserSchema.extend({
+  roles: z.array(z.object({ countryId: uuidSchema, role: z.enum(ROLES) })).min(1).max(50),
+  temporaryPassword: z.string().max(1024),
+});
+export type CreateUserInput = z.output<typeof CreateUserSchema>;

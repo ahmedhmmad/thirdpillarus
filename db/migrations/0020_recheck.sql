@@ -189,8 +189,16 @@ as $$
 declare
   v_country uuid; v_household uuid; v_cur uuid; v_answers jsonb; v_valid_to timestamptz; v_t timestamptz; v_assessment uuid;
 begin
+  if p_outcome is null or p_outcome not in ('eligible', 'not_eligible_nisab', 'not_eligible_banu_hashim', 'not_eligible_non_muslim', 'needs_review') then
+    raise exception 'invalid outcome %', p_outcome using errcode = '22023';
+  end if;
   select p.country_id, p.household_id into v_country, v_household from public.persons p where p.id = p_person for update;
   if v_country is null then return false; end if;
+  -- the settings version must be global or the person's own country's
+  if p_settings is not null and not exists (
+       select 1 from public.zakat_settings_versions s where s.id = p_settings and (s.country_id is null or s.country_id = v_country)) then
+    raise exception 'settings version % does not apply to the person''s country', p_settings using errcode = '22023';
+  end if;
   select d.id into v_cur from public.zakat_eligibility_determinations d where d.person_id = p_person
    order by d.valid_from desc, d.created_at desc, d.id limit 1;
   if v_cur is distinct from p_prev_determination then return false; end if;

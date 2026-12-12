@@ -4,7 +4,7 @@ import { financeMe, mockApi } from './helpers';
 test.use({ locale: 'ar-EG' });
 
 test('arabic user gets dir=rtl and chevrons flip', async ({ page }) => {
-  await mockApi(page, { ...financeMe, locale: 'ar' }); // signed in, stored locale ar
+  await mockApi(page, { ...financeMe, locale: 'ar', countries: [{ ...financeMe.countries[0]!, permissions: [...financeMe.countries[0]!.permissions, 'beneficiaries'] }] }); // signed in, stored locale ar
   await page.goto('/');
   const html = page.locator('html');
   await expect(html).toHaveAttribute('dir', 'rtl');

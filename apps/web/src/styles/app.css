@@ -71,3 +71,10 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .login-brand { flex: 1 1 420px; background: var(--navy); color: var(--cream); display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; font-size: 2rem; }
 .login-form { flex: 1 1 420px; background: var(--cream); display: flex; flex-direction: column; justify-content: center; gap: 1rem; padding: 3rem 2rem; max-inline-size: 36rem; }
 .login-form h1 { margin: 0; color: var(--navy); }
+.bell { position: relative; }
+.bell-list { position: absolute; inset-inline-end: 0; inset-block-start: 100%; z-index: 10; min-inline-size: 18rem; margin-block: 0.25rem; color: var(--navy); }
+.bell-list ul { list-style: none; padding: 0; margin: 0; }
+[role="tablist"] { display: flex; gap: 0.5rem; margin-block: 1rem; }
+[role="tab"][aria-selected="true"] { background: var(--navy); color: var(--cream); }
+
+.badge { display: inline-block; padding: 0.1rem 0.5rem; border: 1px solid var(--brass); border-radius: 999px; font-size: 0.85em; }

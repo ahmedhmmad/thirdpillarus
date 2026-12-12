@@ -50,6 +50,8 @@ export class ComputeStack extends Stack {
   readonly workerRepo: ecr.Repository;
   /** The Elastic IP address; ec2PublicDnsName() turns it into the http-mode origin name. */
   readonly publicIp: string;
+  /** The API host's instance role (the identity stack attaches its Cognito user-admin policy to it). */
+  readonly hostRole: iam.Role;
 
   constructor(scope: Construct, id: string, props: ComputeStackProps) {
     super(scope, id, props);
@@ -88,6 +90,7 @@ export class ComputeStack extends Stack {
         iam.ManagedPolicy.fromAwsManagedPolicyName('CloudWatchAgentServerPolicy'),
       ],
     });
+    this.hostRole = role;
     this.apiRepo.grantPull(role);
     this.workerRepo.grantPull(role);
     this.containerLogGroup.grantWrite(role);
@@ -126,6 +129,8 @@ export class ComputeStack extends Stack {
       actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:GenerateDataKey*', 'kms:DescribeKey'],
       resources: [data.idNumberKey.keyArn],
     }));
+    // Cognito user admin (create, look up, roll back) is granted by the identity stack, on its pool, to this role:
+    // identity already depends on compute (through edge), so the reference runs that way and there is no cycle.
     // Deliberately no access to the RDS master secret: db-bootstrap.sql runs from the deploy pipeline/operator role, not the host.
 
     const userData = ec2.UserData.forLinux();

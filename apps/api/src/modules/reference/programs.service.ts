@@ -13,14 +13,19 @@ const toProgram = (r: Raw): ProgramRow => ({ id: r.id, code: r.code, nameAr: r.n
 export class ProgramsService {
   list(ctx: RequestCtx, q: PageQuery & { cursor?: string }): Promise<Page<ProgramRow>> {
     const after = decodeCursor(q.cursor);
+    // Without `programs` the reader holds approve_applications: only active programs offered in those countries.
+    const all = (ctx.programsCountryIds?.length ?? 0) > 0;
+    const scope = ctx.approveCountryIds ?? [];
     return withTx(ctx, async (tx) => {
-      const rows = (await sql<Raw>`select id, code, name_ar, name_en, active from programs
-        where (${after}::uuid is null or id > ${after}::uuid) order by id limit ${q.limit + 1}`.execute(tx)).rows;
+      const rows = (await sql<Raw>`select id, code, name_ar, name_en, active from programs p
+        where (${after}::uuid is null or id > ${after}::uuid)
+          and (${all}::boolean or (p.active and exists (select 1 from program_countries pc where pc.program_id = p.id and pc.country_id = any (${scope}::uuid[]))))
+        order by id limit ${q.limit + 1}`.execute(tx)).rows;
       const page = toPage(rows.map(toProgram), q);
       if (page.items.length) {
         const links = await sql<{ program_id: string; country_id: string }>`
           select program_id, country_id from program_countries
-          where program_id = any(${page.items.map((p) => p.id)}::uuid[]) order by country_id`.execute(tx);
+          where program_id = any(${page.items.map((p) => p.id)}::uuid[]) and (${all}::boolean or country_id = any (${scope}::uuid[])) order by country_id`.execute(tx);
         for (const p of page.items) p.countryIds = links.rows.filter((l) => l.program_id === p.id).map((l) => l.country_id);
       }
       return page;

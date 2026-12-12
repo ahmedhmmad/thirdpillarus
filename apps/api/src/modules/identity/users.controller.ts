@@ -1,13 +1,13 @@
 import { Body, Controller, Delete, Get, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiBody, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
 import {
-  DeactivateSchema, GrantRoleSchema, InviteUserSchema, OverrideSchema, PERMISSIONS, RevokeRoleSchema, ROLES, uuidSchema,
-  type DeactivateInput, type GrantRoleInput, type InviteUserInput, type OverrideInput, type Page, type PageQuery,
+  CreateUserSchema, DeactivateSchema, GrantRoleSchema, InviteUserSchema, OverrideSchema, PERMISSIONS, RevokeRoleSchema, ROLES, uuidSchema,
+  type CreateUserInput, type DeactivateInput, type GrantRoleInput, type InviteUserInput, type OverrideInput, type Page, type PageQuery,
   type RevokeRoleInput, type Role,
 } from '@bms/shared';
 import { z } from 'zod';
 import { pageQueryPipe } from '../../platform/pagination';
-import { Permission } from '../../platform/permission';
+import { Idempotent, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { UsersService, type UserRow } from './users.service';
@@ -20,6 +20,17 @@ class InviteDoc {
   @ApiProperty({ type: String }) nameEn!: string;
   @ApiPropertyOptional({ type: String }) nameAr?: string;
   @ApiPropertyOptional({ type: String, enum: ['ar', 'en'], default: 'ar' }) locale?: string;
+}
+class RoleGrantDoc {
+  @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
+  @ApiProperty({ type: String, enum: [...ROLES] }) role!: string;
+}
+class CreateUserDoc extends InviteDoc {
+  @ApiProperty({ type: [RoleGrantDoc], minItems: 1 }) roles!: RoleGrantDoc[];
+  @ApiProperty({
+    type: String, format: 'password', writeOnly: true,
+    description: 'Temporary password (Cognito pool policy: 12+ characters, upper and lower case, digit, symbol). Never stored or returned; 422 weak_password otherwise.',
+  }) temporaryPassword!: string;
 }
 class GrantRoleDoc {
   @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
@@ -53,6 +64,15 @@ export class UsersController {
   @ApiBody({ type: InviteDoc })
   invite(@Body(new ZodPipe(InviteUserSchema)) body: InviteUserInput, @Req() req: { ctx: RequestCtx }): Promise<UserRow> {
     return this.users.invite(req.ctx, body);
+  }
+
+  /** Direct creation with a temporary password and role grants; sends no email. Invite (POST /api/users) is the other way. */
+  @Post('create')
+  @Permission('users', 'global')
+  @Idempotent({ secretFields: ['temporaryPassword'] })
+  @ApiBody({ type: CreateUserDoc })
+  create(@Body(new ZodPipe(CreateUserSchema)) body: CreateUserInput, @Req() req: { ctx: RequestCtx }): Promise<UserRow> {
+    return this.users.create(req.ctx, body);
   }
 
   @Post(':id/roles')

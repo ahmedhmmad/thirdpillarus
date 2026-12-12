@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
   ageOn,
@@ -17,6 +17,7 @@ import { WakalahService } from '../zakat/wakalah.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { openReviewItem } from './review-items';
+import { holdsMedical } from './documents.service';
 
 const ID_TYPE = 'national_id';
 const MAX_MATCHES = 20;
@@ -64,7 +65,7 @@ export class IntakeService {
   ) {}
 
   async createDraft(ctx: RequestCtx, countryId: string, payload: Record<string, unknown> = {}): Promise<{ id: string }> {
-    const stored = await this.storable(payload);
+    const stored = await this.storable(payload, {}, holdsMedical(ctx, countryId));
     return withTx(ctx, async (tx) => {
       const rows = await sql<{ id: string }>`
         insert into intake_submissions (country_id, status, payload) values (${countryId}::uuid, 'draft', ${JSON.stringify(stored)}::jsonb)
@@ -77,7 +78,7 @@ export class IntakeService {
     return withTx(ctx, async (tx) => {
       const draft = await this.lockDraft(tx, ctx, countryId, id);
       if (draft.status !== 'draft') throw new ConflictException({ error: 'already_submitted' });
-      const stored = await this.storable(payload, (draft.payload._ids ?? {}) as SealedIds);
+      const stored = await this.storable(payload, (draft.payload._ids ?? {}) as SealedIds, holdsMedical(ctx, countryId));
       await sql`update intake_submissions set payload = ${JSON.stringify(stored)}::jsonb, updated_at = now() where id = ${id}::uuid`.execute(tx);
       return { id };
     });
@@ -104,10 +105,13 @@ export class IntakeService {
 
       const created = await this.createUnits(tx, countryId, ctx.userId, input, planned, sealed);
       await this.afterUnitsCreated(tx, ctx, countryId, created);
+      await this.recordMedical(tx, ctx, countryId, created);
 
       const householdIds = created.units.map((u) => u.householdId);
+      // RF4: the medical answers now live in medical_needs (behind app.can_medical); the submission keeps no copy.
       await sql`
-        update intake_submissions set status = 'submitted', submitted_at = now(), updated_at = now(), household_ids = ${householdIds}::uuid[]
+        update intake_submissions set status = 'submitted', submitted_at = now(), updated_at = now(), household_ids = ${householdIds}::uuid[],
+               payload = payload - 'medical'
         where id = ${id}::uuid`.execute(tx);
       return { householdIds };
     });
@@ -149,6 +153,21 @@ export class IntakeService {
       await openReviewItem(tx, 'application', refs);
       if (unitFamilyType(u.planned, created.input.familyType) === 'nonkin') await openReviewItem(tx, 'safeguarding_visit', refs);
       if (withMissing.has(u.householdId)) await openReviewItem(tx, 'missing_documents', refs);
+    }
+  }
+
+  /** The intake Medical section becomes one medical_needs row per person (RLS also requires app.can_medical for the insert). */
+  private async recordMedical(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake): Promise<void> {
+    const entries = created.input.medical?.persons ?? [];
+    if (entries.length === 0) return;
+    if (!holdsMedical(ctx, countryId)) throw new ForbiddenException({ error: 'medical_forbidden' });
+    for (const m of entries) {
+      const personId = created.personIds.get(m.personKey)!;
+      const conditions = m.condition ? [m.condition] : [];
+      await sql`
+        insert into medical_needs (country_id, person_id, conditions, urgency)
+        values (${countryId}::uuid, ${personId}::uuid, ${conditions}::text[], ${m.urgency})
+        on conflict (person_id) do update set conditions = excluded.conditions, urgency = excluded.urgency`.execute(tx);
     }
   }
 
@@ -199,9 +218,10 @@ export class IntakeService {
   }
 
   /** Seals each member's ID number and drops every plain `idNumber`, so the draft never holds one. */
-  private async storable(payload: Record<string, unknown>, previous: SealedIds = {}): Promise<Record<string, unknown>> {
+  private async storable(payload: Record<string, unknown>, previous: SealedIds = {}, medicalOk = false): Promise<Record<string, unknown>> {
     const rest = { ...payload };
     delete rest._ids; // never trust a client-supplied sidecar
+    if (!medicalOk) delete rest.medical; // RF4: medical answers are kept only for a caller holding `medical`
     const sealed: SealedIds = {};
     const units = Array.isArray(rest.units) ? rest.units : [];
     const present = new Set<string>();

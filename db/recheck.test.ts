@@ -73,4 +73,15 @@ describe('recheck schema', () => {
     expect((await sql`select * from app.zakat_standing(${inWb}::uuid)`.execute(w)).rows).toHaveLength(1);
     await expect(sql`select * from app.zakat_standing_scoped(${inWb}::uuid)`.execute(w)).rejects.toThrow(/permission denied/i);
   });
+
+  it('write_recheck refuses an unknown outcome and a settings version of another country', async () => {
+    const h = (await admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [gz]))[0]!.id;
+    const p = (await admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en) values ($1,$2,'head','R') returning id`, [gz, h]))[0]!.id;
+    const s = (await admin<{ id: string }>(
+      `insert into zakat_settings_versions (country_id, gold_nisab_grams, silver_nisab_grams, threshold_metal, price_source, banu_hashim_may_receive, reassess_months, child_rule, reason, reference)
+       values ($1, 85, 595, 'gold', 'global', false, 12, 'follow_guardian', 'r', 'ref') returning id`, [wb]))[0]!.id;
+    const w = db.asRole('app_worker');
+    await expect(sql`select app.write_recheck(${p}::uuid, null, null, '{}', null, null, 'bogus', '{}', false, null, null, null)`.execute(w)).rejects.toThrow(/invalid outcome/);
+    await expect(sql`select app.write_recheck(${p}::uuid, null, ${s}::uuid, '{}', null, null, 'eligible', '{}', false, null, null, null)`.execute(w)).rejects.toThrow(/does not apply/);
+  });
 });

@@ -31,9 +31,17 @@ export const AllPermissions = (permissions: [PermissionName, ...PermissionName[]
 /** Route needs no permission (health, auth exchange). */
 export const Public = () => SetMetadata(PUBLIC_KEY, true);
 
-export const Idempotent = () =>
+export interface IdempotentOptions {
+  /**
+   * Top-level body fields left out of the stored request hash (e.g. a temporary password), so not even a hash of
+   * them is kept. A replay that differs only in these fields counts as the same request.
+   */
+  secretFields?: string[];
+}
+
+export const Idempotent = (opts: IdempotentOptions = {}) =>
   applyDecorators(
-    SetMetadata(IDEMPOTENT_KEY, true),
+    SetMetadata(IDEMPOTENT_KEY, opts),
     ApiHeader({ name: 'Idempotency-Key', required: true, description: 'Unique per logical request; replays return the stored response.' }),
   );
 

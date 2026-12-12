@@ -132,4 +132,30 @@ describe('families schema', () => {
     );
     expect(r).toHaveLength(7);
   });
+
+  it('I1: a child row cannot reference a parent in another country (composite FKs)', async () => {
+    const api = db.asRole('app_api', [gz, eg]);
+    const egPerson = (await admin<Row>(db.url, `select id from persons where household_id = $1 limit 1`, [hh.eg]))[0]!.id as string;
+    const gzPerson = (await admin<Row>(db.url, `select id from persons where household_id = $1 limit 1`, [hh.gz]))[0]!.id as string;
+    const fk = /foreign key constraint/;
+    await expect(sql`insert into persons (country_id, household_id, role_in_household, name_en) values (${gz}, ${hh.eg}, 'child', 'X')`.execute(api)).rejects.toThrow(fk);
+    await expect(sql`insert into person_relations (country_id, person_id, related_person_id, relation) values (${gz}, ${gzPerson}, ${egPerson}, 'father')`.execute(api)).rejects.toThrow(fk);
+    await expect(sql`insert into household_links (country_id, household_id, linked_household_id, reason) values (${gz}, ${hh.gz}, ${hh.eg}, 'relative')`.execute(api)).rejects.toThrow(fk);
+    await expect(sql`insert into person_contacts (country_id, person_id, contact_role) values (${gz}, ${egPerson}, 'own')`.execute(api)).rejects.toThrow(fk);
+    await expect(sql`insert into case_notes (country_id, household_id, body) values (${gz}, ${hh.eg}, 'n')`.execute(api)).rejects.toThrow(fk);
+    // the same insert inside one country works
+    await sql`insert into household_links (country_id, household_id, linked_household_id, reason) values (${gz}, ${hh.gz}, ${hh.gz}, 'relative')`.execute(api);
+    // tables from later migrations (owner connection: RLS aside, the key alone refuses it)
+    await expect(admin(db.url, `insert into zakat_assessments (country_id, person_id, answers, outcome, change_reason_kind) values ($1, $2, '{}', 'needs_review', 'change')`, [gz, egPerson])).rejects.toThrow(fk);
+    await expect(admin(db.url, `insert into review_items (country_id, kind, household_id) values ($1, 'application', $2)`, [gz, hh.eg])).rejects.toThrow(fk);
+    await expect(admin(db.url, `insert into medical_needs (country_id, person_id) values ($1, $2)`, [gz, egPerson])).rejects.toThrow(fk);
+    await expect(admin(db.url, `insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, scopes, wording_version, consent_method, staff_user_id) values ($1, $2, $2, '{rent}', 'v1', 'signature', gen_random_uuid())`, [gz, egPerson])).rejects.toThrow(fk);
+  });
+
+  it('has one ref_code index (the unique one) and indexes on related_person_id and linked_household_id', async () => {
+    const r = await admin<Row>(db.url, `select indexname from pg_indexes where tablename in ('households', 'person_relations', 'household_links')`);
+    const names = r.map((x) => x.indexname as string);
+    expect(names).not.toContain('households_ref_code');
+    expect(names).toEqual(expect.arrayContaining(['person_relations_related', 'household_links_linked']));
+  });
 });

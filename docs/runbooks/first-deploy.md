@@ -8,6 +8,9 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    (`access.md`, "Order"; `backup-account.md`, gated section steps 1-1a). All steps below run as `BmsAdmin` via
    `aws sso login`, starting with `npx cdk bootstrap aws://479323463192/us-east-1 aws://479323463192/us-west-2`.
 1. `cdk deploy` the stacks (network, data, compute, edge, identity, backup, monitoring) for `-c env=staging|prod`.
+   The API host role's Cognito permissions (AdminCreateUser, AdminGetUser, AdminDeleteUser, for invites and direct
+   user creation) come with the identity stack, scoped to its user pool, so no extra step or ordering is needed: deploy
+   the stacks in the usual order and the grant exists once identity is deployed.
    The host AMI is pinned in the committed `infra/cdk.context.json` (a new AMI would otherwise replace the host on any infra deploy). A new account (prod) gets its entry on its first `cdk synth`/`deploy`: commit that change. To move to a newer AMI deliberately (OS patches, about quarterly), `npx cdk context --reset <key>` and deploy: this replaces the host, so update the `INSTANCE_ID` environment variable afterwards.
 2. The `bms-<env>-deploy` stack creates the GitHub OIDC deploy role (`bms-<env>-github-deploy`) and prints the stack outputs the pipeline needs. Deploy it with `-c githubRepo=ahmedhmmad@9095455/thirdpillarus@1491001273` (the SHA-1 repo; never the archived `thirdpillarus-sha256-old`). The repo uses GitHub immutable OIDC subjects (`gh api repos/<owner>/<repo>/actions/oidc/customization/sub` shows the prefix), so trust is `repo:<owner>@<owner id>/<repo>@<repo id>:environment:<env>` and a renamed or re-created repo cannot take the role over; if staging and prod share an account, pass `-c githubOidcProviderArn=<arn>` to the second one). In GitHub Settings > Environments create `staging` and `prod`, and **require reviewers on `prod`** (it is also the only gate on the role, since the trust condition is the environment name). Set environment variables from the stack outputs: `AWS_DEPLOY_ROLE_ARN` (DeployRoleArn), `INSTANCE_ID`, `WEB_BUCKET`, `DISTRIBUTION_ID`, and `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REGION` (identity stack outputs). The role is scoped to this environment's ECR repos, `ssm:SendCommand` on this instance and AWS-RunShellScript, the web bucket and one distribution. Prod can be dispatched manually only from `main`.
 3. `infra/scripts/seed-params.sh`, then set `/bms/db/host`, `/bms/cognito/*`, `/bms/audit-bucket` (data stack output `AuditBucketName`), `/bms/app-base-url` (`https://` + the app or CloudFront domain), `/bms/email-from`, `/bms/origin-protocol` (`https`), `/bms/origin-domain`, `/bms/origin-tls/{cert,key}`.
@@ -23,6 +26,9 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    The bootstrap hands `schema_migrations` to `app_owner`; to rerun migrations as the master later (for example in disaster recovery), first `grant app_owner to bms_master` or run them as `bms_migrator`.
 6. Point the origin domain A record at the host Elastic IP (`HostPublicIp` output of the compute stack).
 7. Tag or dispatch a deploy. Verify the web app loads through CloudFront and that hitting the EC2 IP directly times out.
+8. Create the first System Admin with `apps/api/scripts/create-first-admin.ts`, over the same SSM port-forward as
+   step 4: `first-admin.md`. It refuses once an active System Admin exists; every later account is created from the
+   Users screen.
 
 Migration rule (every release): migrations must be backward-compatible with the previous release, because old and new API containers run side by side during a deploy. Add, backfill, then remove in a later release.
 Edge note: when the CloudFront distribution changes, the OriginSecretSync resource re-sets the origin header, and `/api` may return 403 for a short window.

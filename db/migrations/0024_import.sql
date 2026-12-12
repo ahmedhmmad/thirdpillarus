@@ -20,13 +20,14 @@ create table import_batches (
   created_by uuid default app.setting_uuid('app.user_id'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  check ((commit_requested_at is null) = (commit_requested_by is null))
+  check ((commit_requested_at is null) = (commit_requested_by is null)),
+  unique (id, country_id)
 );
 create index import_batches_country on import_batches (country_id, created_at desc, id);
 
 create table import_rows (
   id uuid primary key default gen_random_uuid(),
-  batch_id uuid not null references import_batches (id),
+  batch_id uuid not null,
   country_id uuid not null references countries (id),
   row_number integer not null,
   household_key text not null,
@@ -36,7 +37,7 @@ create table import_rows (
   -- messages = parse_messages plus what validation and the commit added
   messages text[] not null default '{}',
   parse_messages text[] not null default '{}',
-  household_id uuid references households (id),
+  household_id uuid,
   -- the id the person row will get, so the sealed ID's AAD (person:<uuid>:national_id) matches
   person_id uuid not null,
   id_enc bytea,
@@ -45,7 +46,9 @@ create table import_rows (
   created_by uuid default app.setting_uuid('app.user_id'),
   created_at timestamptz not null default now(),
   unique (batch_id, row_number),
-  unique (person_id)
+  unique (person_id),
+  foreign key (batch_id, country_id) references import_batches (id, country_id),
+  foreign key (household_id, country_id) references households (id, country_id)
 );
 create index import_rows_household_key on import_rows (batch_id, household_key);
 create index import_rows_status on import_rows (batch_id, status);

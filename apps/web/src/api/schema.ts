@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UsersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{id}/roles": {
         parameters: {
             query?: never;
@@ -858,6 +874,29 @@ export interface components {
              */
             locale: "ar" | "en";
         };
+        RoleGrantDoc: {
+            /** Format: uuid */
+            countryId: string;
+            /** @enum {string} */
+            role: "system_admin" | "country_manager" | "finance" | "case_worker" | "intake_only" | "view_only" | "sharia_reviewer";
+        };
+        CreateUserDoc: {
+            /** Format: email */
+            email: string;
+            nameEn: string;
+            nameAr?: string;
+            /**
+             * @default ar
+             * @enum {string}
+             */
+            locale: "ar" | "en";
+            roles: components["schemas"]["RoleGrantDoc"][];
+            /**
+             * Format: password
+             * @description Temporary password (Cognito pool policy: 12+ characters, upper and lower case, digit, symbol). Never stored or returned; 422 weak_password otherwise.
+             */
+            temporaryPassword: string;
+        };
         GrantRoleDoc: {
             /** Format: uuid */
             countryId: string;
@@ -1215,6 +1254,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["InviteDoc"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsersController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserDoc"];
             };
         };
         responses: {

@@ -19,6 +19,8 @@ export interface ImportDuplicate {
   matchedOn: ImportMatchedOn;
   /** The existing household the row matches. */
   householdId?: string;
+  /** That household's reference code; absent while it is still pending (codes are assigned on approval). */
+  refCode?: string;
   /** The earlier row of the same file the row repeats. */
   otherRow?: number;
 }
@@ -163,14 +165,15 @@ export class ImportService {
         });
       }
 
-      const nameOf = (r: RowRecord) => `${r.raw.nameAr ?? ''} ${r.raw.nameEn ?? ''}`;
+      // Name+dob duplicates compare the normalized Arabic and English names separately (exact, never a prefix): a row matches a
+      // person when either name is equal, so ar+en rows match Arabic-only or English-only people and the reverse (RF1).
       const normRows = (
-        await sql<{ n: number; norm: string; norm_ar: string | null }>`
-          select t.n, app.normalize_name(t.name) as norm, case when t.ar <> '' then app.normalize_name(t.ar) end as norm_ar
-          from unnest(${rows.map((r) => r.row_number)}::int[], ${rows.map(nameOf)}::text[], ${rows.map((r) => r.raw.nameAr ?? '')}::text[]) as t (n, name, ar)`.execute(tx)
+        await sql<{ n: number; norm_ar: string | null; norm_en: string | null }>`
+          select t.n, nullif(app.normalize_name(t.ar), '') as norm_ar, nullif(app.normalize_name(t.en), '') as norm_en
+          from unnest(${rows.map((r) => r.row_number)}::int[], ${rows.map((r) => r.raw.nameAr ?? '')}::text[], ${rows.map((r) => r.raw.nameEn ?? '')}::text[]) as t (n, ar, en)`.execute(tx)
       ).rows;
-      const norm = new Map(normRows.map((x) => [x.n, x.norm]));
       const normAr = new Map(normRows.map((x) => [x.n, x.norm_ar]));
+      const normEn = new Map(normRows.map((x) => [x.n, x.norm_en]));
 
       // within the file: a repeat of an earlier row. A phone shared inside one household is a family phone, not a duplicate.
       const firstById = new Map<string, number>();
@@ -189,21 +192,25 @@ export class ImportService {
           else if (seen.key !== r.household_key) add('phone', seen.row);
         }
         if (r.raw.dob) {
-          const k = `${norm.get(r.row_number)}|${r.raw.dob}`;
-          const seen = firstByNameDob.get(k);
-          if (seen === undefined) firstByNameDob.set(k, r.row_number);
-          else add('name_dob', seen);
+          let flagged = false;
+          for (const k of [normAr.get(r.row_number) ? `${normAr.get(r.row_number)}|${r.raw.dob}` : null,
+                           normEn.get(r.row_number) ? `${normEn.get(r.row_number)}|${r.raw.dob}` : null]) {
+            if (!k) continue;
+            const seen = firstByNameDob.get(k);
+            if (seen === undefined) firstByNameDob.set(k, r.row_number);
+            else if (!flagged && seen !== r.row_number) { add('name_dob', seen); flagged = true; }
+          }
         }
       });
 
       // against existing people. RLS bounds persons to the session's countries: id_hmac matches in all of them, the rest only in `countryId`.
-      const existing = await sql<{ n: number; matched_on: ImportMatchedOn; household_id: string }>`
+      const existing = await sql<{ n: number; matched_on: ImportMatchedOn; household_id: string; ref_code: string | null }>`
         with q as (
           select * from unnest(${rows.map((r) => r.row_number)}::int[], ${rows.map((r) => r.hmac)}::text[], ${rows.map((r) => r.raw.phone ?? null)}::text[],
-                               ${rows.map((r) => norm.get(r.row_number) ?? null)}::text[], ${rows.map((r) => r.raw.dob ?? null)}::text[],
-                               ${rows.map((r) => normAr.get(r.row_number) ?? null)}::text[]) as q (n, hmac, phone, name, dob, name_ar)
+                               ${rows.map((r) => normAr.get(r.row_number) ?? null)}::text[], ${rows.map((r) => r.raw.dob ?? null)}::text[],
+                               ${rows.map((r) => normEn.get(r.row_number) ?? null)}::text[]) as q (n, hmac, phone, name_ar, dob, name_en)
         )
-        select n, matched_on, household_id from (
+        select m.n, m.matched_on, m.household_id, h.ref_code from (
           select q.n, 'id' as matched_on, p.household_id, p.created_at, p.id from q join persons p on p.id_hmac = decode(q.hmac, 'hex') where q.hmac is not null
           union all
           select q.n, 'phone', p.household_id, p.created_at, p.id
@@ -214,11 +221,11 @@ export class ImportService {
           union all
           select q.n, 'name_dob', p.household_id, p.created_at, p.id
           from q join persons p on p.country_id = ${countryId}::uuid and p.dob = q.dob::date
-            and (p.name_search = q.name
-                 -- an Arabic-only row also matches a person who has the same Arabic name plus an English one (name_search = <arabic> <english>)
-                 or (q.name_ar is not null and p.name_search like replace(replace(replace(q.name_ar, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || ' %'))
-          where q.dob is not null and q.name is not null
-        ) m order by n, matched_on, created_at, id`.execute(tx);
+            -- each name exactly, either column (a Latin name typed in the Arabic column still matches); never a prefix
+            and (q.name_ar in (app.normalize_name(p.name_ar), app.normalize_name(p.name_en))
+                 or q.name_en in (app.normalize_name(p.name_ar), app.normalize_name(p.name_en)))
+          where q.dob is not null and (q.name_ar is not null or q.name_en is not null)
+        ) m join households h on h.id = m.household_id order by m.n, m.matched_on, m.created_at, m.id`.execute(tx);
       const byRow = new Map(rows.map((r, i) => [r.row_number, i]));
       const seen = new Set<string>();
       const perRow = new Map<number, number>();
@@ -228,7 +235,7 @@ export class ImportService {
         seen.add(key);
         if ((perRow.get(m.n) ?? 0) >= MAX_MATCHES_PER_ROW) continue;
         perRow.set(m.n, (perRow.get(m.n) ?? 0) + 1);
-        dups[byRow.get(m.n)!]!.push(`${DUP}${m.matched_on}:household:${m.household_id}`);
+        dups[byRow.get(m.n)!]!.push(`${DUP}${m.matched_on}:household:${m.household_id}${m.ref_code ? `:${m.ref_code}` : ''}`);
       }
 
       const status = rows.map((_, i) => (messages[i]!.length ? 'error' : dups[i]!.length ? 'duplicate' : 'ok'));
@@ -282,12 +289,13 @@ export class ImportService {
   private async recheckIds(tx: Kysely<DB>, id: string): Promise<void> {
     await sql`
       with hit as (
-        select r.id, (array_agg(p.household_id order by p.created_at, p.id))[1] as household_id
-        from import_rows r join persons p on p.id_hmac = r.id_hmac
+        select r.id, (array_agg(p.household_id order by p.created_at, p.id))[1] as household_id,
+               (array_agg(h.ref_code order by p.created_at, p.id))[1] as ref_code
+        from import_rows r join persons p on p.id_hmac = r.id_hmac join households h on h.id = p.household_id
         where r.batch_id = ${id}::uuid and r.status = 'ok' and r.id_hmac is not null
         group by r.id
       )
-      update import_rows r set status = 'duplicate', messages = r.messages || array['duplicate:id:household:' || hit.household_id::text]
+      update import_rows r set status = 'duplicate', messages = r.messages || array['duplicate:id:household:' || hit.household_id::text || coalesce(':' || hit.ref_code, '')]
       from hit where r.id = hit.id`.execute(tx);
   }
 
@@ -314,8 +322,8 @@ export class ImportService {
           errs.push(m);
           continue;
         }
-        const [, on, kind, ref] = m.split(':') as [string, ImportMatchedOn, 'household' | 'row', string];
-        report.duplicates.push({ row: r.row_number, matchedOn: on, ...(kind === 'household' ? { householdId: ref } : { otherRow: Number(ref) }) });
+        const [, on, kind, ref, refCode] = m.split(':') as [string, ImportMatchedOn, 'household' | 'row', string, string | undefined];
+        report.duplicates.push({ row: r.row_number, matchedOn: on, ...(kind === 'household' ? { householdId: ref, ...(refCode ? { refCode } : {}) } : { otherRow: Number(ref) }) });
       }
       if (r.status === 'error') report.errors.push({ row: r.row_number, messages: errs });
     }

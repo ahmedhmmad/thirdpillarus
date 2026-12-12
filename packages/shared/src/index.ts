@@ -6,6 +6,7 @@ export * from './permissions';
 export * from './metals';
 export * from './schemas';
 export * from './email';
+export * from './password';
 export * from './zakat-engine';
 export * from './family-units';
 export * from './zakat-resolve';

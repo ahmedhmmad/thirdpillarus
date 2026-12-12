@@ -154,8 +154,14 @@ export class DocumentsService {
         await sql`update documents set status = 'pending_upload', missing_reason = null, s3_key = ${key}, size_bytes = ${input.size}, content_type = ${input.contentType}
                   where id = ${documentId}::uuid`.execute(tx);
       } else {
-        await sql`insert into documents (id, country_id, household_id, person_id, document_type_id, area, s3_key, size_bytes, content_type, status)
-                  values (${documentId}::uuid, ${countryId}::uuid, ${household}::uuid, ${personId}::uuid, ${type.id}::uuid, ${type.area}, ${key}, ${input.size}, ${input.contentType}, 'pending_upload')`.execute(tx);
+        try {
+          await sql`insert into documents (id, country_id, household_id, person_id, document_type_id, area, s3_key, size_bytes, content_type, status)
+                    values (${documentId}::uuid, ${countryId}::uuid, ${household}::uuid, ${personId}::uuid, ${type.id}::uuid, ${type.area}, ${key}, ${input.size}, ${input.contentType}, 'pending_upload')`.execute(tx);
+        } catch (e) {
+          // documents_open_slot: a concurrent first upload for the same person and type created the pending row first.
+          if (pgCode(e) === '23505') throw new ConflictException({ error: 'upload_in_progress' });
+          throw e;
+        }
       }
       return { documentId, uploadUrl: await this.files.presignPut(key, input.contentType, input.size) };
     });
@@ -184,8 +190,8 @@ export class DocumentsService {
     return withTx(ctx, async (tx) => {
       const { household, type } = await this.personAndType(tx, ctx, countryId, personId, input.documentTypeId, false);
       const open = await sql<{ id: string }>`
-        update documents set status = 'missing', missing_reason = ${input.reason}
-        where person_id = ${personId}::uuid and document_type_id = ${type.id}::uuid and status in ('missing', 'requested')
+        update documents set status = 'missing', missing_reason = ${input.reason}, s3_key = null, size_bytes = null, content_type = null
+        where person_id = ${personId}::uuid and document_type_id = ${type.id}::uuid and status in ('missing', 'requested', 'pending_upload')
         returning id`.execute(tx);
       let documentId = open.rows[0]?.id;
       if (!documentId) {

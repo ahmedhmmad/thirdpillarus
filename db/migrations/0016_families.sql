@@ -50,15 +50,16 @@ create table households (
   approved_at timestamptz,
   approved_by uuid references users (id),
   created_by uuid default app.setting_uuid('app.user_id'),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- composite key: child rows reference (id, country_id) so they cannot point into another country
+  unique (id, country_id)
 );
 create index households_status on households (country_id, status, id);
-create index households_ref_code on households (country_id, ref_code);
 
 create table persons (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
-  household_id uuid not null references households (id),
+  household_id uuid not null,
   role_in_household text not null check (role_in_household in ('head', 'spouse', 'child', 'other_child', 'parent', 'sibling', 'other_adult')),
   name_ar text,
   name_en text,
@@ -74,35 +75,46 @@ create table persons (
   deceased boolean not null default false,
   created_by uuid default app.setting_uuid('app.user_id'),
   created_at timestamptz not null default now(),
-  check (name_ar is not null or name_en is not null)
+  check (name_ar is not null or name_en is not null),
+  unique (id, country_id),
+  foreign key (household_id, country_id) references households (id, country_id)
 );
 create index persons_name_search on persons using gin (country_id, name_search public.gin_trgm_ops);
 create index persons_id_hmac on persons (country_id, id_hmac);
 create index persons_household on persons (country_id, household_id);
+-- import name+dob duplicate matching compares each normalized name exactly
+create index persons_name_ar_dob on persons (country_id, dob, app.normalize_name(name_ar)) where name_ar is not null;
+create index persons_name_en_dob on persons (country_id, dob, app.normalize_name(name_en)) where name_en is not null;
 
 create table person_relations (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
-  person_id uuid not null references persons (id),
-  related_person_id uuid references persons (id),
+  person_id uuid not null,
+  related_person_id uuid,
   relation text not null check (relation in ('father', 'mother', 'guardian')),
   status text check (status in ('deceased', 'missing', 'detention', 'separated_here', 'separated_elsewhere', 'unable', 'remarried', 'abandoned', 'unknown', 'other')),
   details jsonb,
   created_by uuid default app.setting_uuid('app.user_id'),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (person_id, country_id) references persons (id, country_id),
+  foreign key (related_person_id, country_id) references persons (id, country_id)
 );
 create index person_relations_person on person_relations (country_id, person_id);
+create index person_relations_related on person_relations (country_id, related_person_id) where related_person_id is not null;
 
 create table household_links (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
-  household_id uuid not null references households (id),
-  linked_household_id uuid not null references households (id),
+  household_id uuid not null,
+  linked_household_id uuid not null,
   reason text not null check (reason in ('split_at_intake', 'married_child', 'parents', 'in_laws', 'relative')),
   created_by uuid default app.setting_uuid('app.user_id'),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (household_id, country_id) references households (id, country_id),
+  foreign key (linked_household_id, country_id) references households (id, country_id)
 );
 create index household_links_household on household_links (country_id, household_id);
+create index household_links_linked on household_links (country_id, linked_household_id);
 
 -- Global, notify-owned: one row per phone number, shared across countries.
 create table phone_numbers (
@@ -116,13 +128,14 @@ create table phone_numbers (
 create table person_contacts (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
-  person_id uuid not null references persons (id),
+  person_id uuid not null,
   phone_number_id uuid references phone_numbers (id),
   email citext,
   contact_role text not null check (contact_role in ('own', 'relative', 'neighbour')),
   consent jsonb,
   created_by uuid default app.setting_uuid('app.user_id'),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (person_id, country_id) references persons (id, country_id)
 );
 create index person_contacts_phone on person_contacts (country_id, phone_number_id);
 create index person_contacts_person on person_contacts (country_id, person_id);
@@ -130,12 +143,14 @@ create index person_contacts_person on person_contacts (country_id, person_id);
 create table case_notes (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
-  household_id uuid not null references households (id),
-  person_id uuid references persons (id),
+  household_id uuid not null,
+  person_id uuid,
   program_id uuid references programs (id),
   body text not null,
   created_by uuid default app.setting_uuid('app.user_id'),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (household_id, country_id) references households (id, country_id),
+  foreign key (person_id, country_id) references persons (id, country_id)
 );
 create index case_notes_household on case_notes (country_id, household_id, created_at desc);
 

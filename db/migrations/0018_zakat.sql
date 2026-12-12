@@ -24,7 +24,7 @@ create index zakat_settings_versions_lookup on zakat_settings_versions (country_
 create table zakat_assessments (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
-  person_id uuid not null references persons (id),
+  person_id uuid not null,
   answers jsonb not null,
   settings_version_id uuid references zakat_settings_versions (id),
   rate_ids uuid[] not null default '{}',
@@ -36,25 +36,29 @@ create table zakat_assessments (
   change_reason_kind text not null check (change_reason_kind in ('intake', 'change', 'correction', 'recheck', 'import')),
   change_detail text,
   created_by uuid default app.setting_uuid('app.user_id'),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  unique (id, country_id),
+  foreign key (person_id, country_id) references persons (id, country_id)
 );
 create index zakat_assessments_person on zakat_assessments (country_id, person_id, created_at desc);
 
 create table zakat_eligibility_determinations (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
-  person_id uuid not null references persons (id),
+  person_id uuid not null,
   status text not null check (status in ('eligible', 'not_eligible_nisab', 'not_eligible_banu_hashim', 'not_eligible_non_muslim', 'needs_review')),
   reason text,
   valid_from timestamptz not null default now(),
   -- the scheduled end of validity, or the moment a newer determination replaced this one; null = open and ad hoc
   valid_to timestamptz,
-  assessment_id uuid not null references zakat_assessments (id),
+  assessment_id uuid not null,
   rate_ids uuid[] not null default '{}',
   settings_version_id uuid references zakat_settings_versions (id),
   created_by uuid default app.setting_uuid('app.user_id'),
   created_at timestamptz not null default now(),
-  check (valid_to is null or valid_to >= valid_from)
+  check (valid_to is null or valid_to >= valid_from),
+  foreign key (person_id, country_id) references persons (id, country_id),
+  foreign key (assessment_id, country_id) references zakat_assessments (id, country_id)
 );
 create unique index zakat_determinations_open on zakat_eligibility_determinations (person_id) where valid_to is null;
 create index zakat_determinations_person on zakat_eligibility_determinations (country_id, person_id, valid_from desc);

@@ -19,9 +19,9 @@ create table wakalah_authorizations (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
   -- the principal
-  person_id uuid not null references persons (id),
+  person_id uuid not null,
   -- self, or the guardian for a child
-  signed_by_person_id uuid not null references persons (id),
+  signed_by_person_id uuid not null,
   on_behalf_of_minor boolean not null default false,
   scopes text[] not null check (cardinality(scopes) >= 1 and scopes <@ array['orphan', 'rent', 'school', 'other']),
   other_project text,
@@ -42,7 +42,9 @@ create table wakalah_authorizations (
   check (consent_method <> 'verbal_witness' or (witness_name is not null and witness_name_2 is not null)),
   check (on_behalf_of_minor = (signed_by_person_id <> person_id)),
   check (valid_until is null or valid_until >= valid_from),
-  check ((revoked_at is null) = (revoked_by is null) and (revoked_at is null) = (revoke_reason is null))
+  check ((revoked_at is null) = (revoked_by is null) and (revoked_at is null) = (revoke_reason is null)),
+  foreign key (person_id, country_id) references persons (id, country_id),
+  foreign key (signed_by_person_id, country_id) references persons (id, country_id)
 );
 create index wakalah_person on wakalah_authorizations (country_id, person_id, created_at desc);
 
