@@ -280,12 +280,6 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 .progress > span { display: block; block-size: 100%; inline-size: var(--pct, 0%); border-radius: inherit; background: var(--c-navy); }
 
-/* ---------- Login (restyled in Task 5) ---------- */
-.login { display: flex; flex-wrap: wrap; min-block-size: 100vh; }
-.login-brand { flex: 1 1 420px; display: flex; align-items: center; justify-content: center; padding: var(--sp-48) var(--sp-32); background: var(--c-navy); color: var(--c-cream); font-size: 2rem; }
-.login-form { flex: 1 1 420px; display: flex; flex-direction: column; justify-content: center; gap: var(--sp-16); max-inline-size: 36rem; padding: var(--sp-48) var(--sp-32); background: var(--c-cream); }
-.login-form h1 { margin: 0; }
-
 /* ---------- Icons ---------- */
 .icon { flex: none; }
 
