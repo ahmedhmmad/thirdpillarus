@@ -47,14 +47,14 @@ the same path as first-deploy step 4. It connects with the API's own login (`bms
 ## Steps
 
 Use a separate AWS CLI profile per environment (`aws configure sso`, `access.md`), so staging credentials can never
-be used against production or the other way round. Below they are called `bms-staging-admin` and `bms-prod-admin`;
+be used against production or the other way round. Below they are called `bms-staging` and `bms-prod`;
 use your own names if they differ, but never one profile for both. The commands are for staging; for production, see
 the end.
 
 Terminal 1, the tunnel (leave it running):
 
 ```bash
-export AWS_PROFILE=bms-staging-admin AWS_REGION=us-east-1 ENV_NAME=staging
+export AWS_PROFILE=bms-staging AWS_REGION=us-east-1 ENV_NAME=staging
 aws sso login
 aws sts get-caller-identity   # check the account is the one this environment lives in
 INSTANCE_ID="$(aws cloudformation describe-stacks --stack-name "bms-${ENV_NAME}-compute" \
@@ -67,10 +67,20 @@ aws ssm start-session --target "$INSTANCE_ID" --document-name AWS-StartPortForwa
 TLS is verified against the RDS CA, so the client must use the RDS endpoint name. For the session, add
 `127.0.0.1 <RDS_HOST>` to your hosts file (`/etc/hosts`, or `C:\Windows\System32\drivers\etc\hosts`).
 
+Without admin rights to the hosts file (common on Windows), resolve the name inside the script's own process instead.
+TLS still verifies against the RDS name, and no system file changes. In terminal 2, before running the script:
+
+```bash
+export TUNNEL_HOST="$RDS_HOST" NODE_OPTIONS="--require $PWD/infra/scripts/tunnel-dns.cjs"
+```
+
+and `unset NODE_OPTIONS TUNNEL_HOST` afterwards. In Git Bash, also `export MSYS_NO_PATHCONV=1`, so that `/bms/...`
+parameter names are not rewritten as Windows paths.
+
 Terminal 2, from the repository root:
 
 ```bash
-export AWS_PROFILE=bms-staging-admin AWS_REGION=us-east-1
+export AWS_PROFILE=bms-staging AWS_REGION=us-east-1
 RDS_HOST="$(aws ssm get-parameter --name /bms/db/host --query Parameter.Value --output text)"
 export COGNITO_USER_POOL_ID="$(aws ssm get-parameter --name /bms/cognito/user-pool-id --query Parameter.Value --output text)"
 API_PW_ENC="$(aws ssm get-parameter --with-decryption --name /bms/db/api-password --query Parameter.Value --output text \
@@ -99,8 +109,8 @@ Check: the person signs in through the web app, sets a new password and TOTP, an
 The same steps, in both terminals, with the production profile and environment instead:
 
 ```bash
-export AWS_PROFILE=bms-prod-admin AWS_REGION=us-east-1 ENV_NAME=prod   # terminal 1
-export AWS_PROFILE=bms-prod-admin AWS_REGION=us-east-1                 # terminal 2
+export AWS_PROFILE=bms-prod AWS_REGION=us-east-1 ENV_NAME=prod   # terminal 1
+export AWS_PROFILE=bms-prod AWS_REGION=us-east-1                 # terminal 2
 ```
 
 Run `aws sso login` and check `aws sts get-caller-identity` shows the production account before going on. Use a

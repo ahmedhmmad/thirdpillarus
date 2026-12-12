@@ -66,6 +66,68 @@ describe('families schema', () => {
     expect(r.rows[0]!.ok).toBe(true);
   });
 
+  it('household_ids_by_name: every query word matches a name word in either language, inside the session scope, for app_api only', async () => {
+    const h1 = await addHousehold(gz);
+    await admin(db.url, `insert into persons (country_id, household_id, role_in_household, name_ar, name_en) values ($1,$2,'head','محمد أحمد النجار','Mohammed Ahmad Al-Najjar')`, [gz, h1]);
+    const byName = async (role: 'app_api' | 'app_worker', countries: string[], country: string, q: string) =>
+      (await sql<{ id: string }>`select app.household_ids_by_name(${country}::uuid, ${q}) as id`.execute(db.asRole(role, countries))).rows.map((r) => r.id);
+    // a word under 2 characters is dropped (an initial), so the other words still decide
+    for (const q of ['النجار', 'محمد', 'محمد أحمد النجار', 'محمد النجار', 'احمد', 'al-najjar', 'Mohammed Najjar', 'M Najjar', 'محمد ع النجار', 'M. A. Al-Najjar']) {
+      expect(await byName('app_api', [gz], gz, q), q).toEqual([h1]);
+    }
+    // nothing of 2+ characters, a 2-letter fragment, a missing word, and (documented in 0026) no prefix match for a half-typed word
+    for (const q of ['', '  ', '-', 'م', 'م ع', 'M A', 'مح', 'محمد حمدان', 'زينب', 'محمد الن', 'محمد النج', 'Mohammed Naj']) {
+      expect(await byName('app_api', [gz], gz, q), q).toEqual([]);
+    }
+    // the threshold is pinned on the function: a session setting changes nothing
+    const strict = db.asRole('app_api', [gz]);
+    await sql`set pg_trgm.strict_word_similarity_threshold = 0.99`.execute(strict);
+    expect((await sql<{ id: string }>`select app.household_ids_by_name(${gz}::uuid, 'Mohamed Najjar') as id`.execute(strict)).rows.map((r) => r.id)).toEqual([h1]);
+    await sql`set pg_trgm.strict_word_similarity_threshold = 0.01`.execute(strict);
+    expect((await sql<{ id: string }>`select app.household_ids_by_name(${gz}::uuid, 'زينب') as id`.execute(strict)).rows).toEqual([]);
+    expect(await byName('app_api', [wb], gz, 'النجار')).toEqual([]); // GZ is not in the session scope
+    expect(await byName('app_api', [gz, wb], wb, 'النجار')).toEqual([]); // the country argument bounds the persons
+    await expect(byName('app_worker', [gz], gz, 'النجار')).rejects.toThrow(/permission denied/);
+  });
+
+  it('households.head_sort_name follows the earliest head: insert, rename, role swap, no head, as app_api', async () => {
+    const api = db.asRole('app_api', [gz]);
+    const h1 = await addHousehold(gz);
+    const sortName = async () => (await admin<Row>(db.url, `select head_sort_name from households where id = $1`, [h1]))[0]!.head_sort_name as string | null;
+    const add = async (role: string, ar: string | null, en: string | null) =>
+      (await sql<Row>`insert into persons (country_id, household_id, role_in_household, name_ar, name_en) values (${gz}, ${h1}, ${role}, ${ar}, ${en}) returning id`.execute(api)).rows[0]!.id as string;
+    expect(await sortName()).toBeNull();
+    const spouse = await add('spouse', 'زوجة', null);
+    expect(await sortName()).toBeNull(); // no head yet
+    const head = await add('head', null, 'English Head');
+    expect(await sortName()).toBe('English Head'); // no Arabic name: the English one
+    await sql`update persons set name_ar = 'رب الأسرة' where id = ${head}::uuid`.execute(api);
+    expect(await sortName()).toBe('رب الأسرة'); // the Arabic name first
+    await sql`update persons set role_in_household = 'other_adult' where id = ${head}::uuid`.execute(api);
+    expect(await sortName()).toBeNull();
+    await sql`update persons set role_in_household = 'head' where id = ${spouse}::uuid`.execute(api);
+    expect(await sortName()).toBe('زوجة');
+    await sql`update persons set role_in_household = 'head' where id = ${head}::uuid`.execute(api); // two heads: the earliest counts
+    expect(await sortName()).toBe('زوجة');
+    await sql`update persons set name_ar = 'زوجة ثانية' where id = ${spouse}::uuid`.execute(api);
+    expect(await sortName()).toBe('زوجة ثانية');
+    // a name change of someone who is not a head changes nothing, and writes no households audit row
+    const before = await admin<Row>(db.url, `select count(*)::int n from audit_log where table_name = 'households' and row_id = $1`, [h1]);
+    const kid = await add('child', 'طفل', null);
+    await sql`update persons set name_ar = 'طفل آخر' where id = ${kid}::uuid`.execute(api);
+    const after = await admin<Row>(db.url, `select count(*)::int n from audit_log where table_name = 'households' and row_id = $1`, [h1]);
+    expect(after[0]!.n).toBe(before[0]!.n);
+    expect(await sortName()).toBe('زوجة ثانية');
+  });
+
+  it('the household list has its indexes: name order per country and per status, and a partial index on heads', async () => {
+    const r = await admin<Row>(db.url, `select indexname, indexdef from pg_indexes where indexname in ('households_list', 'households_list_status', 'persons_head')`);
+    const def = Object.fromEntries(r.map((x) => [x.indexname, x.indexdef as string]));
+    expect(def.households_list).toMatch(/\(country_id, head_sort_name COLLATE "ar-x-icu", id\)/);
+    expect(def.households_list_status).toMatch(/\(country_id, status, head_sort_name COLLATE "ar-x-icu", id\)/);
+    expect(def.persons_head).toMatch(/\(country_id, household_id, created_at, id\) WHERE \(role_in_household = 'head'::text\)/);
+  });
+
   it('requires at least one name', async () => {
     const api = db.asRole('app_api', [gz]);
     await expect(

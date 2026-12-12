@@ -80,6 +80,54 @@ describe('import commit job', () => {
     expect((await admin<{ n: string }>(`select count(*) n from review_items where kind = 'zakat_review' and status = 'open'`))[0]!.n).toBe('3');
   });
 
+  it('refreshes the families statistics after the commit, so the planner sees the imported rows (app.analyze_families, worker only)', async () => {
+    const stats = async () => (await admin<{ relname: string; reltuples: number; n: number }>(
+      `select c.relname, c.reltuples::int as reltuples,
+              (case c.relname when 'households' then (select count(*) from households) else (select count(*) from persons) end)::int as n
+         from pg_class c where c.relname in ('households', 'persons') and c.relkind = 'r' order by 1`));
+    // rows the statistics do not know about yet; autovacuum is off on the two tables meanwhile, so it cannot analyze them first
+    await admin(`alter table households set (autovacuum_enabled = false); alter table persons set (autovacuum_enabled = false)`);
+    try {
+      await admin(`with hs as (insert into households (country_id, status, intake_source, preferred_language)
+                     select $1, 'active', 'staff', 'ar' from generate_series(1, 40) returning id)
+                   insert into persons (country_id, household_id, role_in_household, name_en) select $1, id, 'head', 'Unanalyzed' from hs`, [gz]);
+      const id = await batch(gz, Array.from({ length: 30 }, (_, i) => ({ key: `S${i}`, raw: person(true, `Stats Head ${i}`, { householdKey: `S${i}` }) })));
+      expect((await stats()).every((s) => s.reltuples !== s.n), 'stale before the commit').toBe(true);
+      await commitImport({ db }, id);
+      for (const s of await stats()) expect(s.reltuples, s.relname).toBe(s.n);
+    } finally {
+      await admin(`alter table households reset (autovacuum_enabled); alter table persons reset (autovacuum_enabled)`);
+    }
+    await expect(sql`select app.analyze_families()`.execute(tdb.asRole('app_api', [gz], user))).rejects.toThrow(/permission denied/);
+    const def = await admin<{ prosecdef: boolean; proconfig: string[]; owner: string }>(
+      `select p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) as owner from pg_proc p where p.oid = 'app.analyze_families()'::regprocedure`);
+    expect(def).toEqual([{ prosecdef: true, proconfig: ['search_path=pg_catalog', 'lock_timeout=2s'], owner: 'app_owner' }]);
+  });
+
+  it('analyzes only after a run that committed households, and a failed analyze is logged, never failing the committed job', async () => {
+    const id = await batch(gz, [{ key: 'L', raw: person(true, 'Lock Head', { householdKey: 'L' }) }]);
+    // another session holds a lock ANALYZE must wait for: the function gives up after lock_timeout (2 s)
+    const holder = new pg.Client({ connectionString: tdb.url });
+    await holder.connect();
+    const lines: string[] = [];
+    try {
+      await holder.query('begin');
+      await holder.query('lock table persons in share update exclusive mode');
+      expect(await commitImport({ db, log: (l) => lines.push(l) }, id)).toBe(1);
+      expect(lines).toHaveLength(1);
+      expect(JSON.parse(lines[0]!)).toMatchObject({ alert: 'import_analyze_failed', batchId: id, detail: expect.stringMatching(/lock timeout/) });
+      expect((await admin(`select 1 from persons where name_en = 'Lock Head'`)).length).toBe(1); // the data stays committed
+      // a run with nothing left commits nothing and does not analyze (it would wait for the lock and log again)
+      const started = Date.now();
+      expect(await commitImport({ db, log: (l) => lines.push(l) }, id)).toBe(0);
+      expect(lines).toHaveLength(1);
+      expect(Date.now() - started).toBeLessThan(1500);
+    } finally {
+      await holder.query('rollback').catch(() => undefined);
+      await holder.end();
+    }
+  });
+
   it('pins the session scope for the batch only: the worker connection is back to no country, and cannot read or call anything else', async () => {
     const id = await batch(eg, [{ key: 'H', raw: person(true, 'Egyptian Head') }]);
     await commitImport({ db }, id);

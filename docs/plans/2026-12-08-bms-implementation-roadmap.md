@@ -6,8 +6,8 @@ This roadmap fixes the module boundaries, the workstreams, and the order of the 
 
 | Phase | Plan | Status |
 |---|---|---|
-| 1. Foundation | `2026-12-08-bms-phase-1-foundation.md` | Written |
-| 2. Families | `bms-phase-2-families.md` | Written when Phase 1 is merged |
+| 1. Foundation | `2026-12-08-bms-phase-1-foundation.md` | Merged; on staging |
+| 2. Families | `2026-12-11-bms-phase-2-families.md` | Merged (PR #7, #9); on staging 2026-12-12; decisions in `2026-12-12-phase-2-rulings.md` |
 | 3. Money and field app | `bms-phase-3-money.md` | Written when Phase 2 is merged |
 | 4. Reach | `bms-phase-4-reach.md` | Written when Phase 3 is merged |
 | 5. Extras | `bms-phase-5-extras.md` | Written when Phase 4 is merged |

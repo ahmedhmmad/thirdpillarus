@@ -8,10 +8,10 @@ type H = Awaited<ReturnType<typeof startHarness>>;
 let seq = 0;
 const member = (key: string, o: Record<string, unknown>) => ({ key, nameEn: `${key} family ${seq}`, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o });
 /** Two parents, a child, a married 24-year-old son with his wife and child: 2 family units. */
-function form(over: { husbandId?: string; husbandPhone?: string; husbandName?: string; sonPhone?: string; agreed?: boolean } = {}) {
+function form(over: { husbandId?: string; husbandPhone?: string; husbandName?: string; husband?: Record<string, unknown>; sonPhone?: string; agreed?: boolean } = {}) {
   seq += 1;
   const members = [
-    member('husband', { nameEn: over.husbandName ?? `Husband ${seq}`, roleInHousehold: 'head', maritalStatus: 'married', idNumber: over.husbandId ?? '400000001', phone: over.husbandPhone ?? '' }),
+    member('husband', { nameEn: over.husbandName ?? `Husband ${seq}`, roleInHousehold: 'head', maritalStatus: 'married', idNumber: over.husbandId ?? '400000001', phone: over.husbandPhone ?? '', ...over.husband }),
     member('wife', { roleInHousehold: 'spouse', gender: 'female', maritalStatus: 'married', dob: '1984-02-02' }),
     member('kid', { roleInHousehold: 'child', dob: '2015-03-03' }),
     member('son', { roleInHousehold: 'child', dob: '2002-05-05', maritalStatus: 'married', phone: over.sonPhone ?? `0599 ${1000000 + seq}` }),
@@ -175,6 +175,17 @@ describe('staff intake API', () => {
     expect(byPhone.body.matches.map((m: { matchedOn: string }) => m.matchedOn)).toContain('phone');
     const byName = await submit(intake, await draftWith(intake, form({ husbandId: '400000603', husbandName: 'احمد عبد الله' }))).expect(409);
     expect(byName.body.matches.map((m: { matchedOn: string }) => m.matchedOn)).toContain('name_dob');
+  });
+
+  it('matches name plus date of birth on each name alone: Arabic only or English only against a bilingual person (RF1)', async () => {
+    await submit(intake, await draftWith(intake, form({ husbandId: '400000611', husband: { nameAr: 'محمد أحمد النجار', nameEn: 'Mohammed Ahmad Al-Najjar', dob: '1977-07-07' } }))).expect(201);
+    const arOnly = await submit(intake, await draftWith(intake, form({ husbandId: '400000612', husband: { nameAr: 'محمد احمد النجار', nameEn: undefined, dob: '1977-07-07' } }))).expect(409);
+    expect(arOnly.body.matches).toEqual([expect.objectContaining({ personName: 'محمد أحمد النجار', matchedOn: 'name_dob' })]);
+    const enOnly = await submit(intake, await draftWith(intake, form({ husbandId: '400000613', husband: { nameEn: 'mohammed ahmad al-najjar', dob: '1977-07-07' } }))).expect(409);
+    expect(enOnly.body.matches).toEqual([expect.objectContaining({ personName: 'محمد أحمد النجار', matchedOn: 'name_dob' })]);
+    // another date of birth, or only the family name, is not a duplicate
+    await submit(intake, await draftWith(intake, form({ husbandId: '400000614', husband: { nameAr: 'محمد أحمد النجار', nameEn: undefined, dob: '1977-07-08' } }))).expect(201);
+    await submit(intake, await draftWith(intake, form({ husbandId: '400000615', husband: { nameAr: 'النجار', nameEn: undefined, dob: '1977-07-07' } }))).expect(201);
   });
 
   it('does not match a person from another country', async () => {

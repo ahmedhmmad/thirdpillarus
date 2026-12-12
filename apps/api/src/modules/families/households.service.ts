@@ -63,6 +63,7 @@ export interface ListQueryArgs {
  * The list query, exported so the test can EXPLAIN exactly what runs.
  * Every match branch leads with country_id so its index can be used; the branches are one IN (... union all ...)
  * so the planner drives from the matching persons into households by primary key.
+ * Without q the page comes straight off households_list(_status) in name order (see the keyset below).
  */
 export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unknown>> {
   const f = a.filter;
@@ -73,13 +74,17 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
   if (f.programId !== undefined) {
     where.push(sql`exists (select 1 from enrollments en where en.household_id = h.id and en.country_id = h.country_id and en.program_id = ${f.programId}::uuid and en.status in ('active', 'waiting_list'))`);
   }
-  if (f.zakat !== undefined) where.push(sql`zd.status = ${f.zakat}`);
+  if (f.zakat !== undefined) {
+    // the earliest head's current outcome (as the row shows it); no head or no determination matches nothing
+    where.push(sql`(select cd.status
+                     from (${headOf(sql`h`)}) hh
+                     cross join lateral (${currentDeterminationOf(sql`hh.id`)}) cd) = ${f.zakat}`);
+  }
   const q = f.q;
   if (q) {
     const branches: RawBuilder<unknown>[] = [
-      sql`select p.household_id from persons p
-          where p.country_id = ${a.countryId}::uuid
-            and p.name_search % app.normalize_name(${q}::text)`,
+      // every word of q matches a word of the name, through persons_name_search (0026_name_search.sql explains why a definer function)
+      sql`select m.id from app.household_ids_by_name(${a.countryId}::uuid, ${q}::text) as m (id)`,
       sql`select h2.id from households h2 where h2.country_id = ${a.countryId}::uuid and h2.ref_code = upper(${q}::text)`,
     ];
     if (a.phone) {
@@ -94,34 +99,48 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
     where.push(sql`h.id in (${sql.join(branches, sql` union all `)})`);
   }
 
-  // NULL RULE (platform/pagination.ts): nulls last; the first page is decided by `after === null`.
-  const cursor = a.after
-    ? (() => {
-        const v = a.after.values[0] ?? null;
-        return sql`(case when ${v}::text is null then (sort_name is null and id > ${a.after.id}::uuid)
-                    else (sort_name is null or (sort_name collate "ar-x-icu", id) > (${v}::text collate "ar-x-icu", ${a.after.id}::uuid)) end)`;
-      })()
-    : sql`true`;
+  // Keyset over (head_sort_name collate "ar-x-icu", id), which households_list / households_list_status hold in order, so the
+  // keyset and the limit are index conditions and only the page's rows get the per-household work below.
+  // NULL RULE (platform/pagination.ts): nulls last; the first page is decided by `after === null`. A row comparison is never
+  // true for a null key, so "a named row after v, or any unnamed row" is two index range scans (union all), not an OR.
+  const n = a.limit + 1;
+  const base = sql.join(where, sql` and `);
+  const scan = (cond: RawBuilder<unknown>, order: RawBuilder<unknown>) => sql`(
+      select h.id, h.ref_code, h.family_type, h.status, h.approved_at, h.country_id, h.head_sort_name as sort_name
+      from households h
+      where ${base} and ${cond}
+      order by ${order}
+      limit ${n})`;
+  const byName = sql`h.head_sort_name collate "ar-x-icu" asc nulls last, h.id`;
+  const unnamed = (afterId: string | null) =>
+    scan(afterId === null ? sql`h.head_sort_name is null` : sql`h.head_sort_name is null and h.id > ${afterId}::uuid`, sql`h.id`);
+  let page: RawBuilder<unknown>;
+  if (a.after === null) {
+    page = scan(sql`true`, byName);
+  } else if (a.after.values[0] === null || a.after.values[0] === undefined) {
+    page = unnamed(a.after.id);
+  } else {
+    page = sql`${scan(sql`(h.head_sort_name collate "ar-x-icu", h.id) > (${a.after.values[0]}::text collate "ar-x-icu", ${a.after.id}::uuid)`, byName)}
+               union all ${unnamed(null)}`;
+  }
 
   return sql`
-    select * from (
-      select h.id, h.ref_code, h.family_type, h.status, h.approved_at, hd.name_ar, hd.name_en, zd.status as zakat,
-             coalesce(hd.name_ar, hd.name_en) as sort_name,
-             coalesce((select jsonb_agg(jsonb_build_object('id', en.program_id, 'status', en.status) order by en.created_at, en.id) from enrollments en
-                        where en.household_id = h.id and en.country_id = h.country_id and en.status in ('active', 'waiting_list')), '[]'::jsonb) as programs,
-             (select count(*)::int from persons d
-               where d.household_id = h.id and d.country_id = h.country_id and d.role_in_household in ('child', 'other_child') and not d.deceased) as dependents
-      from households h
-      left join lateral (
-        select p.id, p.name_ar, p.name_en from persons p
-        where p.household_id = h.id and p.country_id = h.country_id and p.role_in_household = 'head'
-        order by p.created_at, p.id limit 1) hd on true
-      left join lateral (select cd.status from (${currentDeterminationOf(sql`hd.id`)}) cd) zd on true
-      where ${sql.join(where, sql` and `)}
-    ) x
-    where ${cursor}
-    order by sort_name collate "ar-x-icu" asc nulls last, id
-    limit ${a.limit + 1}`;
+    select x.id, x.ref_code, x.family_type, x.status, x.approved_at, hd.name_ar, hd.name_en, zd.status as zakat, x.sort_name,
+           coalesce((select jsonb_agg(jsonb_build_object('id', en.program_id, 'status', en.status) order by en.created_at, en.id) from enrollments en
+                      where en.household_id = x.id and en.country_id = x.country_id and en.status in ('active', 'waiting_list')), '[]'::jsonb) as programs,
+           (select count(*)::int from persons d
+             where d.household_id = x.id and d.country_id = x.country_id and d.role_in_household in ('child', 'other_child') and not d.deceased) as dependents
+    from (select * from (${page}) u order by u.sort_name collate "ar-x-icu" asc nulls last, u.id limit ${n}) x
+    left join lateral (${headOf(sql`x`)}) hd on true
+    left join lateral (select cd.status from (${currentDeterminationOf(sql`hd.id`)}) cd) zd on true
+    order by x.sort_name collate "ar-x-icu" asc nulls last, x.id`;
+}
+
+/** The household's head: the earliest one (created_at, id), as households.head_sort_name is kept (0027). Served by persons_head. */
+function headOf(h: RawBuilder<unknown>): RawBuilder<unknown> {
+  return sql`select p.id, p.name_ar, p.name_en from persons p
+             where p.household_id = ${h}.id and p.country_id = ${h}.country_id and p.role_in_household = 'head'
+             order by p.created_at, p.id limit 1`;
 }
 
 interface DbPerson {
