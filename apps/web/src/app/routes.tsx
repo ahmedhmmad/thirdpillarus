@@ -26,10 +26,9 @@ const Review = lazy(() => import('../features/review/Review').then((m) => ({ def
 const Import = lazy(() => import('../features/import/Import').then((m) => ({ default: m.Import })));
 
 // The component gallery (/__ui) is for visual tests only: e2e builds register it, release builds emit no chunk for it.
-const galleryRoutes: RouteObject[] =
-  import.meta.env.VITE_E2E === '1'
-    ? [{ path: '/__ui', Component: lazy(() => import('../ui/Gallery').then((m) => ({ default: m.Gallery }))) }]
-    : [];
+// The condition is replaced at build time, so a release build drops the import (and the chunk) entirely.
+const Gallery = import.meta.env.VITE_E2E === '1' ? lazy(() => import('../ui/Gallery').then((m) => ({ default: m.Gallery }))) : null;
+const galleryRoutes: RouteObject[] = Gallery ? [{ path: '/__ui', element: <Suspense fallback={<Loading />}><Gallery /></Suspense> }] : [];
 
 function Loading() {
   const { t } = useTranslation();

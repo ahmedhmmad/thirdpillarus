@@ -7,10 +7,10 @@ import { Field, Notice } from './Field';
 import { IconDashboard, IconImport, IconIntake, IconLock, IconPeople, IconPrograms, IconReview } from './icons';
 import { autoDir, Ltr } from './Ltr';
 import { PageHeader } from './PageHeader';
+import { LONG_AR_NAME } from './sample';
 import { TableWrap } from './TableWrap';
 
-// Fixed sample data. The long name matches e2e/visual/fixtures.ts (LONG_AR_NAME): it catches clipping in every look.
-const LONG_AR_NAME = 'فَاطِمَةُ الزَّهْرَاءِ بِنْتُ عَبْدِ الرَّحْمٰنِ أَبُو الْحَسَنِ الشُّوَيْكِيّ';
+// Fixed sample data. The long name (shared with e2e/visual/fixtures.ts) catches clipping in every look.
 const ROWS = [
   { ref: 'TP-GZ-00418', name: LONG_AR_NAME, status: 'pending_review', zakat: 'needs_review', dependents: 6 },
   { ref: 'TP-GZ-00301', name: 'Amina Haddad', status: 'active', zakat: 'eligible', dependents: 3 },

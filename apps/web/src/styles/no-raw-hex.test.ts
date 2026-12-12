@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const src = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const src = fileURLToPath(new URL('..', import.meta.url));
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
 // #RGB, #RRGGBB or #RRGGBBAA (also #RGBA), not followed by another hex digit or word character.
 const HEX = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![0-9a-z_-])/gi;

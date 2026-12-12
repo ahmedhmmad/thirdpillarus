@@ -41,14 +41,14 @@ const extra = process.argv.slice(2).map((a) => `'${a.replace(/'/g, `'\\''`)}'`).
 const inside = [
   'set -eu',
   'mkdir -p /work',
-  // Copy the repo without installs, build output or VCS data.
-  "cd /src && tar --exclude='./.git' --exclude='node_modules' --exclude='dist' --exclude='test-results' --exclude='cdk.out' --exclude='./apps/web/e2e/__screenshots__' -cf - . | tar -xf - -C /work",
+  // Copy the repo without installs, build output or VCS data. Existing baselines travel along, so a run filtered
+  // to one spec returns every other spec's images unchanged.
+  "cd /src && tar --exclude='./.git' --exclude='node_modules' --exclude='dist' --exclude='test-results' --exclude='cdk.out' -cf - . | tar -xf - -C /work",
   `npm install -g pnpm@${PNPM} >/dev/null 2>&1`,
   'cd /work',
   'CI=1 pnpm install --frozen-lockfile',
-  `pnpm --filter @bms/web e2e --grep @visual --update-snapshots ${extra}`,
-  // Replace the Linux baselines; images for other platforms (if any) are left alone.
-  "find /out -name '*-linux.png' -delete",
+  `pnpm --filter @bms/web e2e --grep @visual --update-snapshots=changed ${extra}`,
+  // Copy back: new and changed baselines overwrite; nothing is deleted (remove a retired spec's images by hand).
   'cp -R apps/web/e2e/__screenshots__/. /out/',
   'echo "visual-container: baselines written"',
 ].join('\n');

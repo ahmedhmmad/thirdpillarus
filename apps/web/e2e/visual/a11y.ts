@@ -12,8 +12,10 @@ export async function expectContrast(page: Page, selector = 'body *'): Promise<v
   const samples: Sample[] = await page.evaluate((sel) => {
     type Rgba = [number, number, number, number];
     const parse = (c: string): Rgba => {
-      const m = /rgba?\(([^)]+)\)/.exec(c);
-      if (!m) return [0, 0, 0, 0];
+      if (c === 'transparent') return [0, 0, 0, 0];
+      const m = /^rgba?\(([^)]+)\)$/.exec(c);
+      // A format this helper cannot read (color(), oklch(), …) must not pass as transparent.
+      if (!m) throw new Error(`expectContrast: cannot parse colour "${c}"`);
       const p = m[1]!.split(/[\s,/]+/).filter(Boolean).map(Number);
       return [p[0]!, p[1]!, p[2]!, p[3] ?? 1];
     };
