@@ -42,6 +42,12 @@ describe('intake_submissions', () => {
     await expect(sql`insert into intake_submissions (country_id, status) values (${gz}, 'submitted')`.execute(api)).rejects.toThrow(/check/);
   });
 
+  it('RF4: a submitted payload cannot keep the medical answers', async () => {
+    const api = db.asRole('app_api', [gz]);
+    await expect(sql`insert into intake_submissions (country_id, status, submitted_at, payload) values (${gz}, 'submitted', now(), '{"medical":{}}'::jsonb)`.execute(api)).rejects.toThrow(/check/);
+    await sql`insert into intake_submissions (country_id, status, submitted_at, payload) values (${gz}, 'submitted', now(), '{}'::jsonb)`.execute(api);
+  });
+
   it('app_api cannot delete and app_worker has no access', async () => {
     await expect(sql`delete from intake_submissions`.execute(db.asRole('app_api', [gz]))).rejects.toThrow(/permission denied/);
     await expect(sql`select 1 from intake_submissions`.execute(db.asRole('app_worker', [gz]))).rejects.toThrow(/permission denied/);

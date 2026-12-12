@@ -10,7 +10,9 @@ create table intake_submissions (
   created_by uuid default app.setting_uuid('app.user_id'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  check ((status = 'submitted') = (submitted_at is not null))
+  check ((status = 'submitted') = (submitted_at is not null)),
+  -- RF4: medical answers move to medical_needs on submit; a submitted payload never keeps them
+  check (status = 'draft' or not (payload ? 'medical'))
 );
 create index intake_submissions_owner on intake_submissions (country_id, created_by, status, id);
 

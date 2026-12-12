@@ -107,6 +107,30 @@ describe('staff intake API', () => {
     expect(row!.payload).not.toContain('idNumber');
   });
 
+  it('RF4: writes the Medical section to medical_needs and keeps no copy in the submission', async () => {
+    const medicUser = await h.newUser([[gz, 'case_worker']]);
+    await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [medicUser.id, gz]);
+    const medic = await h.login(medicUser);
+    const f = { ...form({ husbandId: '400008801' }), medical: { persons: [{ personKey: 'wife', condition: 'Diabetes probe', urgency: 'urgent' }] } };
+    const id = await draftWith(medic, f);
+    const res = await submit(medic, id).expect(201);
+    const [sub] = await h.admin<{ payload: string }>(`select payload::text as payload from intake_submissions where id = $1`, [id]);
+    expect(sub!.payload).not.toContain('Diabetes probe');
+    const rows = await h.admin<{ conditions: string[]; urgency: string; household_id: string }>(
+      `select m.conditions, m.urgency, p.household_id from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1::uuid[])`, [res.body.householdIds]);
+    expect(rows).toEqual([expect.objectContaining({ conditions: ['Diabetes probe'], urgency: 'urgent' })]);
+  });
+
+  it('RF4: drops the Medical section from the draft of a user without medical', async () => {
+    const f = { ...form({ husbandId: '400008802' }), medical: { persons: [{ personKey: 'wife', condition: 'Hidden probe', urgency: 'routine' }] } };
+    const id = await draftWith(intake, f);
+    const [row] = await h.admin<{ payload: string }>(`select payload::text as payload from intake_submissions where id = $1`, [id]);
+    expect(row!.payload).not.toContain('Hidden probe');
+    const res = await submit(intake, id).expect(201);
+    const rows = await h.admin(`select 1 from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1::uuid[])`, [res.body.householdIds]);
+    expect(rows).toHaveLength(0);
+  });
+
   it('refuses a user from another country with 403', async () => {
     const gzOnly = await h.login(await h.newUser([[gz, 'intake_only']]));
     await h.post('/api/intake/drafts', gzOnly, {}).set('x-country-id', eg).expect(403);
