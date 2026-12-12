@@ -38,7 +38,7 @@ export function buildApp(config: BmsConfig, app: App = new App()): BmsStacks {
   const data = new DataStack(app, n('data'), { env, config, vpc: network.vpc, dbSg: network.dbSg });
   const compute = new ComputeStack(app, n('compute'), { env, config, network, data });
   const edge = new EdgeStack(app, n('edge'), { env, config, data, compute });
-  const identity = new IdentityStack(app, n('identity'), { env, config, cloudFrontDomain: edge.distribution.distributionDomainName });
+  const identity = new IdentityStack(app, n('identity'), { env, config, cloudFrontDomain: edge.distribution.distributionDomainName, hostRole: compute.hostRole });
   const backupDr = new BackupDrStack(app, n('backup-dr'), { env: { account: config.account, region: DR_REGION }, config });
   const backup = new BackupStack(app, n('backup'), { env, config, data });
   backup.addDependency(backupDr);

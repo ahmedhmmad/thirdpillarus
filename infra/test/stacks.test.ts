@@ -130,20 +130,15 @@ describe('compute', () => {
     t.compute.hasResourceProperties('AWS::SSM::Association', { Name: 'AWS-RunPatchBaseline' });
   });
 
-  it('host role may AdminCreateUser/AdminGetUser/AdminDeleteUser on the one user pool (from /bms/cognito/user-pool-id), and nothing wider', () => {
+  it('host role has no Cognito grant of its own and reads no deploy-time SSM parameter for it', () => {
     const stmts = Object.values(t.compute.findResources('AWS::IAM::Policy'))
       .flatMap((p: any) => [p.Properties.PolicyDocument.Statement].flat())
       .filter((x: any) => [x.Action].flat().some((a: string) => a.startsWith('cognito-idp:')));
-    expect(stmts).toHaveLength(1);
-    const st = stmts[0] as any;
-    expect([...st.Action].sort()).toEqual(['cognito-idp:AdminCreateUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminGetUser']);
-    expect(st.Effect).toBe('Allow');
-    const res = JSON.stringify(st.Resource);
-    expect(res).toContain('cognito-idp');
-    expect(res).toContain(':userpool/');
-    expect(res).not.toContain('userpool/*');
+    expect(stmts).toHaveLength(0);
     const params = Object.values(t.compute.toJSON().Parameters ?? {}) as any[];
-    expect(params.some((p) => p.Type === 'AWS::SSM::Parameter::Value<String>' && p.Default === '/bms/cognito/user-pool-id')).toBe(true);
+    expect(params.some((p) => String(p.Default ?? '').includes('cognito'))).toBe(false);
+    // compute never references identity (identity -> edge -> compute already; the other way would be a cycle)
+    expect(JSON.stringify(t.compute.toJSON())).not.toContain('identity');
   });
 });
 
@@ -204,6 +199,21 @@ describe('edge', () => {
 });
 
 describe('identity', () => {
+  it('grants the API host role AdminCreateUser/AdminGetUser/AdminDeleteUser on this user pool only', () => {
+    const policies = Object.values(t.identity.findResources('AWS::IAM::Policy')) as any[];
+    const stmts = policies.flatMap((p) => [p.Properties.PolicyDocument.Statement].flat().map((st: any) => ({ st, roles: p.Properties.Roles })))
+      .filter(({ st }) => [st.Action].flat().some((a: string) => a.startsWith('cognito-idp:')));
+    expect(stmts).toHaveLength(1);
+    const { st, roles } = stmts[0]!;
+    expect([...st.Action].sort()).toEqual(['cognito-idp:AdminCreateUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminGetUser']);
+    expect(st.Effect).toBe('Allow');
+    const poolId = Object.keys(t.identity.findResources('AWS::Cognito::UserPool'))[0];
+    expect(st.Resource).toEqual({ 'Fn::GetAtt': [poolId, 'Arn'] });
+    // attached to the compute host role, imported from the compute stack
+    expect(JSON.stringify(roles)).toContain('Fn::ImportValue');
+    expect(JSON.stringify(roles)).toContain('compute');
+  });
+
   it('Cognito MfaConfiguration ON with TOTP only', () => {
     t.identity.hasResourceProperties('AWS::Cognito::UserPool', {
       MfaConfiguration: 'ON',

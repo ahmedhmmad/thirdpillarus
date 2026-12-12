@@ -1,5 +1,6 @@
 import { CfnOutput, Duration, RemovalPolicy, SecretValue, Stack, StackProps } from 'aws-cdk-lib';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as ses from 'aws-cdk-lib/aws-ses';
 import { Construct } from 'constructs';
 import { resolveEmailFrom, type BmsConfig } from './config';
@@ -8,6 +9,8 @@ export interface IdentityStackProps extends StackProps {
   config: BmsConfig;
   /** CloudFront domain name (used when no custom appDomain is configured). */
   cloudFrontDomain: string;
+  /** The API host role (compute stack): gets AdminCreateUser/AdminGetUser/AdminDeleteUser on this pool only. */
+  hostRole: iam.IRole;
 }
 
 export class IdentityStack extends Stack {
@@ -42,6 +45,16 @@ export class IdentityStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
     if (identity) this.userPool.node.addDependency(identity);
+
+    // The API's identity module creates users (invite and direct creation), looks them up, and deletes one again when
+    // its database step fails. The policy lives in this stack and only references the role (identity -> compute).
+    new iam.Policy(this, 'HostUserAdmin', {
+      roles: [props.hostRole],
+      statements: [new iam.PolicyStatement({
+        actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminDeleteUser'],
+        resources: [this.userPool.userPoolArn],
+      })],
+    });
 
     const providers: cognito.UserPoolClientIdentityProvider[] = [cognito.UserPoolClientIdentityProvider.COGNITO];
     const idpDeps: Construct[] = [];
