@@ -73,9 +73,13 @@ describe('view normalisation', () => {
 describe('tab hrefs', () => {
   it('on the same page, keeps the other parameters and sets or clears only view', () => {
     expect(tabHref('/review?view=done', '/review', '?kind=safeguarding_visit&mine=true')).toBe('/review?kind=safeguarding_visit&mine=true&view=done');
-    expect(tabHref('/review', '/review', '?view=done&kind=safeguarding_visit&mine=true&country=x')).toBe('/review?kind=safeguarding_visit&mine=true&country=x');
+    expect(tabHref('/review', '/review', '?view=done&kind=safeguarding_visit&mine=true')).toBe('/review?kind=safeguarding_visit&mine=true');
     expect(tabHref('/review?view=done', '/review', '')).toBe('/review?view=done');
     expect(tabHref('/review', '/review', '?view=done')).toBe('/review');
+  });
+  it('drops ?country=: the workspace carries the country, so a views link never fights it', () => {
+    expect(tabHref('/review', '/review', '?view=done&kind=safeguarding_visit&country=x')).toBe('/review?kind=safeguarding_visit');
+    expect(tabHref('/review?view=done', '/review', '?country=x')).toBe('/review?view=done');
   });
   it('to another page, the tab link stays as it is', () => {
     expect(tabHref('/review?view=done', '/beneficiaries', '?q=ali')).toBe('/review?view=done');

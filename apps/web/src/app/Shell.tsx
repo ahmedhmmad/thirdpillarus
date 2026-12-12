@@ -9,6 +9,7 @@ import { IconDashboard, IconIntake, IconLock, IconPeople, IconPrograms } from '.
 import { NotificationBell } from './NotificationBell';
 import { SectionNav } from './SectionNav';
 import { adminHome, beneficiariesHome, type Section } from './nav';
+import { WorkspaceBox, WorkspaceProvider } from './workspace';
 import { applyDocumentLang, LANG_KEY } from '../i18n';
 import type { Lang } from '../i18n/format';
 import './shell.css';
@@ -36,7 +37,18 @@ function useRoleLine(me: Me | undefined, lang: Lang): string {
     .join(' / ');
 }
 
+/** The shell inside the user's country workspace (keyed by user, so another user in this browser starts afresh). */
 export function Shell() {
+  const me = useMe().data;
+  if (!me) return null; // RequireAuth renders the shell only once /api/me has answered
+  return (
+    <WorkspaceProvider key={me.id} me={me}>
+      <ShellLayout />
+    </WorkspaceProvider>
+  );
+}
+
+function ShellLayout() {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
 
@@ -77,7 +89,9 @@ export function Shell() {
           <Link to="/" className="sidebar-logo" aria-label={t('shell.logoHome')}>
             <img src="/brand/logo-352.webp" width="176" height="176" alt="Third Pillar – returning the favours bestowed upon us" />
           </Link>
-          <div className="workspace-slot" />
+          <div className="workspace-slot">
+            <WorkspaceBox />
+          </div>
           <nav className="sidebar-nav" aria-label={t('nav.mainLabel')}>
             <NavLink to="/" end>
               <IconDashboard />

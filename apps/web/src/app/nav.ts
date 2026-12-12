@@ -55,13 +55,14 @@ export function isCurrentTab(to: string, pathname: string, search: string): bool
 }
 
 /**
- * Where a tab links. On its own page it keeps the current parameters (country, kind, mine…) and sets or clears
+ * Where a tab links. On its own page it keeps the current parameters (kind, mine…) except `country`, and sets or clears
  * only `view`, as the Review page's old open/done buttons did. To another page it links as declared.
  */
 export function tabHref(to: string, pathname: string, search: string): string {
   const target = new URL(to, 'http://x');
   if (target.pathname !== pathname) return to;
   const next = new URLSearchParams(search);
+  next.delete('country'); // the workspace carries the country; a views link never fights it
   const view = viewOf(target.searchParams);
   if (view) next.set('view', view);
   else next.delete('view');

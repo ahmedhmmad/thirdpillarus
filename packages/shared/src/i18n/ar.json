@@ -28,7 +28,12 @@
     "reviewDone": "المراجعات المكتملة"
   },
   "shell": {
-    "logoHome": "الصفحة الرئيسية - الركن الثالث"
+    "logoHome": "الصفحة الرئيسية - الركن الثالث",
+    "workspace": "نطاق الدولة",
+    "workspaceAllCountries": "كل الدول",
+    "workspaceHint": "عرض المقر · اختر دولة للعمل داخلها",
+    "workspaceLocked": "ترى سجلات {country} فقط",
+    "pickCountry": "اختر دولة من القائمة الجانبية لعرض هذه الصفحة."
   },
   "lang": {
     "switch": "English"

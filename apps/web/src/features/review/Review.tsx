@@ -4,7 +4,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { REVIEW_KINDS } from '@bms/shared';
 import { api } from '../../api/client';
-import { nameFor, useCountries, type Page } from '../../api/hooks';
+import { type Page } from '../../api/hooks';
+import { screenCountry } from '../../app/workspace-model';
+import { useWorkspace } from '../../app/workspace';
+import { EmptyState } from '../../ui/EmptyState';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { localeFor, type Lang } from '../../i18n/format';
@@ -18,14 +21,28 @@ type Mode = 'approve' | 'waiting_list' | 'deny' | 'visit' | 'zakat';
 const can = (me: Me | undefined, countryId: string, p: string) => Boolean(me?.countries.find((c) => c.countryId === countryId)?.permissions.includes(p));
 
 export function Review() {
+  const { t } = useTranslation();
+  const me = useMe().data;
+  const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('beneficiaries') || c.permissions.includes('zakat_review'));
+  const at = screenCountry(useWorkspace().value, allowed);
+  if (at.kind !== 'ok') {
+    return (
+      <section>
+        <h1>{t('review.title')}</h1>
+        {at.kind === 'pick' ? <EmptyState>{t('shell.pickCountry')}</EmptyState> : <p role="alert">{t('common.forbidden')}</p>}
+      </section>
+    );
+  }
+  // Keyed by country: a workspace switch closes any open decision panel and starts the queue afresh.
+  return <ReviewQueue key={at.country.countryId} country={at.country} />;
+}
+
+function ReviewQueue({ country }: { country: { countryId: string } }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const qc = useQueryClient();
   const me = useMe().data;
-  const countries = useCountries().data?.items;
-  const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('beneficiaries') || c.permissions.includes('zakat_review'));
   const [sp, setSp] = useSearchParams();
-  const country = allowed.find((c) => c.countryId === sp.get('country')) ?? allowed[0];
   const view = sp.get('view') === 'done' ? 'done' : 'open';
   const kind = REVIEW_KINDS.find((k) => k === sp.get('kind')) ?? '';
   const mine = sp.get('mine') === 'true';
@@ -44,17 +61,16 @@ export function Review() {
     setPanel(null);
   }
 
-  const countryId = country?.countryId;
+  const countryId = country.countryId;
   const list = useInfiniteQuery({
     queryKey: ['review', countryId, view, kind, mine],
-    enabled: Boolean(countryId),
     initialPageParam: '',
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ view });
       if (kind) p.set('kind', kind);
       if (mine) p.set('mine', 'true');
       if (pageParam) p.set('cursor', pageParam);
-      return api<Page<QueueItem>>(`/api/review?${p}`, { headers: { 'x-country-id': countryId! } });
+      return api<Page<QueueItem>>(`/api/review?${p}`, { headers: { 'x-country-id': countryId } });
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     retry: false,
@@ -62,18 +78,10 @@ export function Review() {
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
 
   const undo = useMutation({
-    mutationFn: (id: string) => api(`/api/review/${id}/undo`, { method: 'POST', headers: { 'x-country-id': countryId! } }),
+    mutationFn: (id: string) => api(`/api/review/${id}/undo`, { method: 'POST', headers: { 'x-country-id': countryId } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['review'] }),
   });
 
-  if (!country) {
-    return (
-      <section>
-        <h1>{t('review.title')}</h1>
-        <p role="alert">{t('common.forbidden')}</p>
-      </section>
-    );
-  }
   const day = (iso: string) => new Intl.DateTimeFormat(localeFor(lang), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(iso));
   const close = () => setPanel(null);
   const resultKey = (i: QueueItem): string | null => {
@@ -87,17 +95,6 @@ export function Review() {
       <h1>{t('review.title')}</h1>
       <p>{t('review.intro')}</p>
       <div className="grid">
-        {allowed.length > 1 && (
-          <div className="field">
-            <label className="label" htmlFor="rv-country">{t('common.country')}</label>
-            <select id="rv-country" value={country.countryId} onChange={(e) => { setPanel(null); setParam('country', e.target.value); }}>
-              {allowed.map((c) => {
-                const row = countries?.find((x) => x.id === c.countryId);
-                return <option key={c.countryId} value={c.countryId}>{row ? nameFor(row, lang) : c.code}</option>;
-              })}
-            </select>
-          </div>
-        )}
         <div className="field" role="group" aria-label={t('review.scope')}>
           <button type="button" aria-pressed={!mine} className={!mine ? 'primary' : ''} onClick={() => setParam('mine', '')}>{t('review.allCountry')}</button>{' '}
           <button type="button" aria-pressed={mine} className={mine ? 'primary' : ''} onClick={() => setParam('mine', 'true')}>{t('review.mine')}</button>

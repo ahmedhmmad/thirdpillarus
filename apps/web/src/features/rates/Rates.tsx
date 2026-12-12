@@ -6,6 +6,8 @@ import { api } from '../../api/client';
 import { Field, Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { NumberInput } from '../../ui/inputs';
+import { initialScope } from '../../app/workspace-model';
+import { useWorkspace } from '../../app/workspace';
 import { countriesWith, useMe } from '../auth/me';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -24,7 +26,10 @@ const NON_USD = CURRENCY_CODES.filter((c) => c !== 'USD');
 function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code: string }> }) {
   const { t } = useTranslation();
   // 'global' stores country_id = null; otherwise a country-specific metal rate. Permission scope is always a country the user holds `rates` in.
-  const [scope, setScope] = useState<string>('global');
+  // It starts at the workspace country only as ruling A allows (initialScope); otherwise 'global'.
+  const me = useMe().data;
+  const ws = useWorkspace().value;
+  const [scope, setScope] = useState<string>(() => initialScope(me, ws, countryIds));
   const countryId = scope === 'global' ? countryIds[0]!.countryId : scope;
   const [type, setType] = useState<'metal' | 'currency'>('metal');
   const [date, setDate] = useState(today());

@@ -4,7 +4,9 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { IMPORT_FIELDS, type ImportField } from '@bms/shared';
 import { api } from '../../api/client';
-import { nameFor, useCountries } from '../../api/hooks';
+import { screenCountry } from '../../app/workspace-model';
+import { useWorkspace } from '../../app/workspace';
+import { EmptyState } from '../../ui/EmptyState';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { formatNumber, type Lang } from '../../i18n/format';
@@ -30,15 +32,27 @@ export const POLL_MS = 2000;
 const DUP_KEY: Record<Matched, string> = { id: 'import.dupId', phone: 'import.dupPhone', name_dob: 'import.dupNameDob' };
 
 export function Import() {
-  const { t, i18n } = useTranslation();
-  const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
+  const { t } = useTranslation();
   const me = useMe().data;
-  const qc = useQueryClient();
-  const countries = useCountries().data?.items;
   // An import creates households that skip the intake form, so it needs both permissions in the same country.
   const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('beneficiaries') && c.permissions.includes('approve_applications'));
-  const [pick, setPick] = useState('');
-  const country = allowed.find((c) => c.countryId === pick) ?? allowed[0];
+  const at = screenCountry(useWorkspace().value, allowed);
+  if (at.kind !== 'ok') {
+    return (
+      <section>
+        <h1>{t('import.title')}</h1>
+        {at.kind === 'pick' ? <EmptyState>{t('shell.pickCountry')}</EmptyState> : <p role="alert">{t('import.forbidden')}</p>}
+      </section>
+    );
+  }
+  // Keyed by country: a workspace switch drops the chosen file, the mapping and the batch, so nothing is sent under the new country.
+  return <ImportFlow key={at.country.countryId} country={at.country} />;
+}
+
+function ImportFlow({ country }: { country: { countryId: string } }) {
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
+  const qc = useQueryClient();
 
   // The file object lives only here until it is uploaded. Only the header names are read; no row is parsed in the browser.
   const [file, setFile] = useState<File | null>(null);
@@ -62,7 +76,7 @@ export function Import() {
     setFileError(null);
     setHeaders(null);
     setFile(null);
-    if (!f || !country) return;
+    if (!f) return;
     const problem = csvProblem(f);
     if (problem) return setFileError(problem);
     const hs = parseHeader(await f.slice(0, 64 * 1024).text());
@@ -72,7 +86,7 @@ export function Import() {
     setColumns({ ...guessMapping(hs), ...loadMapping(country.countryId, hs) });
   };
 
-  const hdr = { 'x-country-id': country?.countryId ?? '' };
+  const hdr = { 'x-country-id': country.countryId };
   const mapping = mappingBody(columns, includeDuplicates);
   const upload = useMutation({
     mutationFn: () => {
@@ -80,7 +94,7 @@ export function Import() {
       return api<View>(`/api/imports?${q}`, { method: 'POST', body: file!, headers: { ...hdr, 'content-type': 'text/csv' } });
     },
     onSuccess: (v) => {
-      if (country) saveMapping(country.countryId, columns);
+      saveMapping(country.countryId, columns);
       setFile(null); // the file is not kept once it is on the server
       setBatch(v);
     },
@@ -110,14 +124,6 @@ export function Import() {
   });
   const view = polled.data && batch && polled.data.id === batch.id && (batch.commitRequested || polled.data.commitRequested) ? { ...polled.data, report: batch.report } : batch;
 
-  if (!country) {
-    return (
-      <section>
-        <h1>{t('import.title')}</h1>
-        <p role="alert">{t('import.forbidden')}</p>
-      </section>
-    );
-  }
   const step = !headers && !batch ? 'upload' : !batch ? 'mapping' : view?.commitRequested ? 'commit' : 'report';
   const STEPS = ['upload', 'mapping', 'report', 'commit'] as const;
   const clean = view !== null && view.report.errors.length === 0 && (view.status === 'validated' || view.status === 'failed');
@@ -133,17 +139,6 @@ export function Import() {
 
       {step === 'upload' && (
         <div className="card">
-          {allowed.length > 1 && (
-            <div className="field">
-              <label className="label" htmlFor="im-country">{t('import.country')}</label>
-              <select id="im-country" value={country.countryId} onChange={(e) => setPick(e.target.value)}>
-                {allowed.map((c) => {
-                  const row = countries?.find((x) => x.id === c.countryId);
-                  return <option key={c.countryId} value={c.countryId}>{row ? nameFor(row, lang) : c.code}</option>;
-                })}
-              </select>
-            </div>
-          )}
           <div className="field">
             <label className="label" htmlFor="im-file">{t('import.file')}</label>
             <input id="im-file" type="file" accept=".csv,text/csv" onChange={(e) => void choose(e.target.files?.[0])} aria-invalid={fileError ? true : undefined} />

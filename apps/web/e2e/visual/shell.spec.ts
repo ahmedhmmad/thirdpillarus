@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
-import { adminMe, caseWorkerMe, financeMe, mockApi } from '../helpers';
+import { adminMe, caseWorkerMe, EG, financeMe, GZ, mockApi } from '../helpers';
 import { expectContrast, expectFocusVisible } from './a11y';
 import { LONG_AR_NAME } from './fixtures';
 import { expectInlineOrder, expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang, type Vp } from './visual';
@@ -167,7 +167,7 @@ forEachLook('shell', async ({ page, lang, vp }) => {
   await expect(done).toHaveAttribute('aria-current', 'page');
   await expect(views.getByRole('link', { name: T.nav.review, exact: true })).not.toHaveAttribute('aria-current', 'page');
 
-  // Switching views keeps the page's other parameters (kind, mine, country) and changes only view.
+  // Switching views keeps the page's other parameters (kind, mine) and changes only view; the workspace carries the country.
   await page.goto('/review?kind=safeguarding_visit&mine=true');
   await expect(done).toHaveAttribute('href', '/review?kind=safeguarding_visit&mine=true&view=done');
   await done.click();
@@ -194,4 +194,38 @@ test('the forbidden page shows the page header and the error notice', async ({ p
   await expect(alert).toHaveClass(/notice error/);
   // The rates-only user still gets the admin row: Countries, then Rates.
   await expect(page.getByRole('navigation', { name: 'Admin and settings' }).getByRole('link')).toHaveText(['Countries', 'Rates']);
+});
+
+/** An HQ user with two countries: the workspace box shows the select (Sidebar.dc.html, isHq). */
+const HQ = {
+  ...caseWorkerMe, id: 'abababab-abab-4bab-8bab-abababababab', name_en: 'HQ Officer',
+  countries: [EG, GZ].map((countryId, i) => ({ countryId, code: i === 0 ? 'EG' : 'GZ', roles: ['country_manager'], permissions: ['dashboard', 'beneficiaries', 'records'] })),
+};
+
+forEachLook('workspace', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(HQ, lang), { 'GET /api/households': { items: [], nextCursor: null } });
+  await page.goto('/beneficiaries');
+  const box = sidebarOf(page).locator('.workspace-box');
+  const select = box.getByRole('combobox', { name: T.shell.workspace, exact: true });
+  await expect(select.locator('option')).toHaveText([T.shell.workspaceAllCountries, lang === 'ar' ? 'مصر' : 'Egypt', lang === 'ar' ? 'غزة' : 'Gaza']);
+  await expect(box.locator('.workspace-eyebrow')).toHaveText(T.shell.workspace);
+  await expect(box.locator('.workspace-hint')).toHaveText(T.shell.workspaceHint);
+  await expect(select).toHaveCSS('background-color', NAVY);
+  await expect(select).toHaveCSS('border-top-color', GOLD);
+  const h = (await select.boundingBox())!.height;
+  expect(h).toBeGreaterThanOrEqual(44);
+  await expectFits(page, box);
+  await expectNoClippedText(page, '.workspace-box *');
+  await expectContrast(page, '.workspace-box *');
+  await expectFocusVisible(page, select);
+  await expect(select).toHaveCSS('outline-color', GOLD);
+  await expect(select).toHaveCSS('border-top-color', GOLD); // focus keeps the gold border on navy
+
+  // "All countries": the screen asks for a country in the page's empty-state tile.
+  await select.selectOption('all');
+  await expect(mainOf(page).locator('.empty')).toHaveText(T.shell.pickCountry);
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `workspace-all-${lang}-${vp}`);
 });

@@ -7,6 +7,8 @@ import { useCountries, nameFor } from '../../api/hooks';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { NumberInput, TextInput } from '../../ui/inputs';
+import { initialScope } from '../../app/workspace-model';
+import { useWorkspace } from '../../app/workspace';
 import { countriesWith, useMe } from '../auth/me';
 import { EField, errorKey, issueKey, Problem } from '../beneficiaries/errors';
 
@@ -47,7 +49,9 @@ export function ZakatSettings() {
   const me = useMe().data;
   const countries = useCountries().data?.items ?? [];
   const mine = countriesWith(me, 'zakat_settings');
-  const [f, setF] = useState<Form>(EMPTY);
+  // The scope describes the data being saved; it starts at the workspace country only as ruling A allows (initialScope).
+  const start = initialScope(me, useWorkspace().value, mine);
+  const [f, setF] = useState<Form>(() => ({ ...EMPTY, scope: start }));
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
   const [previewed, setPreviewed] = useState<{ key: string; counts: Preview } | null>(null);
   const [saved, setSaved] = useState(false);
@@ -74,7 +78,7 @@ export function ZakatSettings() {
   const saveM = useMutation({
     mutationFn: () => api('/api/zakat/settings', { json: body }),
     onSuccess: async () => {
-      setF(EMPTY);
+      setF({ ...EMPTY, scope: start });
       setPreviewed(null);
       setSaved(true);
       await qc.invalidateQueries({ queryKey: ['zakat-settings'] });

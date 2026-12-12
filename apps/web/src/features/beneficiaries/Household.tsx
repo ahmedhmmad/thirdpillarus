@@ -131,9 +131,13 @@ export function Household() {
   const me = useMe().data;
   const countries = useCountries().data?.items;
   const qc = useQueryClient();
-  const param = sp.get('country');
+  const readable = countriesWith(me, 'records').map((c) => c.countryId);
+  // `?country=` is used only when the user may read records there; a foreign id is never sent and the page probes instead.
+  // A held one has already switched the workspace (WorkspaceProvider).
+  const linked = sp.get('country');
+  const param = linked && readable.includes(linked) ? linked : null;
   const validId = uuidSchema.safeParse(id).success;
-  const candidates = param ? [param] : countriesWith(me, 'records').map((c) => c.countryId);
+  const candidates = param ? [param] : readable;
   const q = useQuery({
     queryKey: ['household', id, param],
     enabled: Boolean(me) && validId,

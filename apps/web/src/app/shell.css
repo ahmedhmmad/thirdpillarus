@@ -54,8 +54,48 @@
 .sidebar-logo { display: block; align-self: center; border-radius: var(--r-md); }
 .sidebar-logo img { display: block; inline-size: var(--logo-side); block-size: auto; }
 
-/* Filled by the country workspace switcher (Task 4). */
+/* The country workspace box (Sidebar.dc.html). */
 .workspace-slot:empty { display: none; }
+.workspace-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding: var(--sp-12);
+  border: 1px solid var(--c-on-navy-line);
+  border-radius: var(--r-lg);
+  background: var(--c-on-navy-fill);
+}
+.workspace-eyebrow {
+  font-family: var(--font-eyebrow);
+  font-size: var(--fs-eyebrow-side);
+  font-weight: var(--fw-eyebrow);
+  letter-spacing: var(--ls-eyebrow-side);
+  text-transform: var(--tt-eyebrow);
+  color: var(--c-gold);
+}
+.workspace-select {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--h-control);
+  padding-inline: var(--sp-10);
+  border: 1px solid var(--c-gold);
+  border-radius: var(--r-md);
+  background: var(--c-navy);
+  color: var(--c-cream);
+  font: inherit;
+  font-weight: 700;
+}
+.sidebar .workspace-select:focus { border-color: var(--c-gold); }
+.workspace-select:focus-visible { outline: 3px solid var(--focus-ring-on-navy); outline-offset: 2px; }
+.workspace-locked {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  font-size: var(--fs-large);
+  font-weight: 700;
+}
+.workspace-locked .icon { inline-size: 16px; block-size: 16px; flex: none; }
+.workspace-hint { font-size: var(--fs-small); color: var(--c-on-navy-meta); }
 
 .sidebar-nav { display: flex; flex-direction: column; gap: var(--sp-4); }
 .sidebar-nav a {

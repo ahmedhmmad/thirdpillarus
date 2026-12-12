@@ -4,6 +4,9 @@ import { Link } from 'react-router-dom';
 import { ageOn, FAMILY_TYPES, type FamilyType } from '@bms/shared';
 import { api } from '../../api/client';
 import { useCountries } from '../../api/hooks';
+import { screenCountry } from '../../app/workspace-model';
+import { useWorkspace } from '../../app/workspace';
+import { EmptyState } from '../../ui/EmptyState';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { countriesWith, useMe } from '../auth/me';
@@ -296,30 +299,21 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 export function Intake() {
   const { t } = useTranslation();
   const me = useMe().data;
-  const allowed = countriesWith(me, 'intake');
+  const at = screenCountry(useWorkspace().value, countriesWith(me, 'intake'));
   const countries = useCountries().data?.items;
-  const [picked, setPicked] = useState<string | null>(null);
-  const country = allowed.find((c) => c.countryId === picked) ?? allowed[0];
   return (
     <section>
       <h1>{t('intake.title')}</h1>
       <p>{t('intake.sub')}</p>
-      {!countries ? (
-        <p>{t('common.loading')}</p>
-      ) : !country ? (
+      {at.kind === 'pick' ? (
+        <EmptyState>{t('shell.pickCountry')}</EmptyState>
+      ) : at.kind === 'forbidden' ? (
         <p role="alert">{t('common.forbidden')}</p>
+      ) : !countries ? (
+        <p>{t('common.loading')}</p>
       ) : (
-        <>
-          {allowed.length > 1 && (
-            <div className="field">
-              <label className="label" htmlFor="in-country">{t('intake.country')}</label>
-              <select id="in-country" value={country.countryId} onChange={(e) => setPicked(e.target.value)}>
-                {allowed.map((c) => <option key={c.countryId} value={c.countryId}>{countries?.find((x) => x.id === c.countryId)?.nameEn ?? c.code}</option>)}
-              </select>
-            </div>
-          )}
-          <IntakeFormView key={country.countryId} country={country} />
-        </>
+        // Keyed by country: a workspace switch starts a fresh form; each country's draft stays saved as before.
+        <IntakeFormView key={at.country.countryId} country={at.country} />
       )}
     </section>
   );

@@ -4,7 +4,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { HOUSEHOLD_STATUSES } from '@bms/shared';
 import { api } from '../../api/client';
-import { nameFor, useCountries, type Page } from '../../api/hooks';
+import { nameFor, type Page } from '../../api/hooks';
+import { screenCountry } from '../../app/workspace-model';
+import { useWorkspace } from '../../app/workspace';
+import { EmptyState } from '../../ui/EmptyState';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { formatNumber, type Lang } from '../../i18n/format';
@@ -20,13 +23,26 @@ const FILTERS = ['q', 'status', 'zakat', 'source', 'programId'] as const;
 export const SEARCH_DEBOUNCE_MS = 300;
 
 export function Beneficiaries() {
+  const { t } = useTranslation();
+  const me = useMe().data;
+  const at = screenCountry(useWorkspace().value, countriesWith(me, 'beneficiaries'));
+  if (at.kind !== 'ok') {
+    return (
+      <section>
+        <h1>{t('beneficiaries.title')}</h1>
+        {at.kind === 'pick' ? <EmptyState>{t('shell.pickCountry')}</EmptyState> : <p role="alert">{t('common.forbidden')}</p>}
+      </section>
+    );
+  }
+  // Keyed by country: a workspace switch starts the list afresh, so nothing from one country is sent under another.
+  return <BeneficiaryList key={at.country.countryId} country={at.country} />;
+}
+
+function BeneficiaryList({ country }: { country: { countryId: string } }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const me = useMe().data;
-  const countries = useCountries().data?.items;
-  const allowed = countriesWith(me, 'beneficiaries');
   const [sp, setSp] = useSearchParams();
-  const country = allowed.find((c) => c.countryId === sp.get('country')) ?? allowed[0];
   const filter = Object.fromEntries(FILTERS.map((k) => [k, sp.get(k) ?? ''])) as Record<(typeof FILTERS)[number], string>;
 
   const setParam = (k: string, v: string) =>
@@ -45,7 +61,7 @@ export function Beneficiaries() {
     return () => clearTimeout(id);
   }, [text]);
 
-  const countryId = country?.countryId;
+  const countryId = country.countryId;
   // Program names need the global `programs` permission; without it the list shows only a count.
   const canPrograms = hasPermission(me, 'programs');
   const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<ProgramRow>>('/api/programs?limit=200'), enabled: canPrograms, staleTime: 30 * 60_000, retry: false });
@@ -53,43 +69,23 @@ export function Beneficiaries() {
   const programNames = (r: HouseholdRow) => r.programs.map((p) => programList.find((x) => x.id === p.id)).filter((x): x is ProgramRow => Boolean(x)).map((x) => nameFor(x, lang)).join(', ');
   const list = useInfiniteQuery({
     queryKey: ['households', countryId, filter],
-    enabled: Boolean(countryId),
     initialPageParam: '',
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams();
       for (const k of FILTERS) if (filter[k]) p.set(k, filter[k]);
       if (pageParam) p.set('cursor', pageParam);
-      return api<Page<HouseholdRow>>(`/api/households?${p}`, { headers: { 'x-country-id': countryId! } });
+      return api<Page<HouseholdRow>>(`/api/households?${p}`, { headers: { 'x-country-id': countryId } });
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     retry: false,
   });
   const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
 
-  if (!country) {
-    return (
-      <section>
-        <h1>{t('beneficiaries.title')}</h1>
-        <p role="alert">{t('common.forbidden')}</p>
-      </section>
-    );
-  }
   return (
     <section>
       <h1>{t('beneficiaries.title')}</h1>
       {hasPermission(me, 'intake') && <p><Link to="/intake">{t('nav.intake')}</Link></p>}
       <form className="grid" role="search" onSubmit={(e) => e.preventDefault()}>
-        {allowed.length > 1 && (
-          <div className="field">
-            <label className="label" htmlFor="bn-country">{t('common.country')}</label>
-            <select id="bn-country" value={country.countryId} onChange={(e) => setParam('country', e.target.value)}>
-              {allowed.map((c) => {
-                const row = countries?.find((x) => x.id === c.countryId);
-                return <option key={c.countryId} value={c.countryId}>{row ? nameFor(row, lang) : c.code}</option>;
-              })}
-            </select>
-          </div>
-        )}
         <div className="field">
           <label className="label" htmlFor="bn-q">{t('beneficiaries.search')}</label>
           <input id="bn-q" type="search" dir="auto" value={text} onChange={(e) => setText(e.target.value)} />

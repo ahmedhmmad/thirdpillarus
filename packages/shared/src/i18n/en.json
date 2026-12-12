@@ -28,7 +28,12 @@
     "reviewDone": "Completed reviews"
   },
   "shell": {
-    "logoHome": "Third Pillar home"
+    "logoHome": "Third Pillar home",
+    "workspace": "Country workspace",
+    "workspaceAllCountries": "All countries",
+    "workspaceHint": "HQ view · switch to work inside one country",
+    "workspaceLocked": "You only see {country} records",
+    "pickCountry": "Choose a country in the sidebar to see this page."
   },
   "lang": {
     "switch": "العربية"
