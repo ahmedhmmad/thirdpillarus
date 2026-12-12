@@ -1,0 +1,25 @@
+/* Users and roles (CountryAccess.dc.html). Values come only from tokens.css; logical properties only. */
+
+.us-add { display: flex; flex-direction: column; gap: var(--sp-12); }
+.us-add .grid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--sp-14); }
+.us-add form > h3, .us-add .tile > h3, .manage .tile > h3 { margin: 0; font-size: var(--fs-control); font-weight: 700; color: var(--c-ink-2); }
+
+.us-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.us-hint { margin: 0; font-size: var(--fs-meta); color: var(--c-slate); }
+
+.us-list { padding-block: var(--sp-4); padding-inline: var(--sp-20); }
+.us-table { min-inline-size: 36rem; }
+.us-user-name { display: block; font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
+.us-user-email { display: block; font-size: var(--fs-meta); color: var(--c-slate-2); }
+.us-roles { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
+.us-manage-cell { text-align: end; white-space: nowrap; }
+
+.manage { padding: var(--sp-16); background: var(--c-page); }
+.manage .grid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+
+/* Shown once: the password is isolated left to right and large enough to read aloud. */
+.us-created-email { margin: 0; }
+input.us-password.us-password { font-size: var(--fs-secret); font-weight: 700; unicode-bidi: isolate; text-align: start; }
+
+/* Revoke / remove buttons inside a role chip are compact (40 px), like the mockup's in-card buttons. */
+.us-add .chip button, .manage .chip button { min-block-size: var(--h-control-sm); padding-inline: var(--sp-10); font-size: var(--fs-meta); }

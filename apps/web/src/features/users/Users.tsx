@@ -4,10 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { PERMISSIONS, ROLES } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { nameFor, useCountries, useList, type CountryRow } from '../../api/hooks';
+import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { PageHeader } from '../../ui/PageHeader';
+import { TableWrap } from '../../ui/TableWrap';
 import { TextInput } from '../../ui/inputs';
 import { isPolicyPassword, newTemporaryPassword } from './password';
+import './users.css';
 
 interface UserRow {
   id: string; email: string; nameEn: string; nameAr: string | null; locale: 'ar' | 'en'; deactivatedAt: string | null;
@@ -45,7 +49,9 @@ function Invite() {
           )}
         </Field>
       </div>
-      <button type="submit" className="primary" disabled={m.isPending}>{t('users.inviteButton')}</button>
+      <div className="us-actions">
+        <button type="submit" className="primary" disabled={m.isPending}>{t('users.inviteButton')}</button>
+      </div>
       {m.isSuccess && <Notice kind="ok">{t('users.invited')}</Notice>}
       {m.isError && <Notice kind="error">{t('common.error')}</Notice>}
     </form>
@@ -111,16 +117,16 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
 
   if (shown) {
     return (
-      <div className="card" role="region" aria-labelledby="created-title">
+      <div className="card emphasis" role="region" aria-labelledby="created-title">
         <h2 id="created-title">{t('users.created')}</h2>
-        <p><Ltr>{shown.email}</Ltr></p>
+        <p className="us-created-email"><Ltr>{shown.email}</Ltr></p>
         <Field id="created-pw" label={t('users.passwordOnce')}>
-          {(id) => <input id={id} readOnly dir="ltr" value={shown.password} onFocus={(e) => e.currentTarget.select()} autoComplete="off" spellCheck={false} />}
+          {(id) => <input id={id} className="us-password" readOnly dir="ltr" value={shown.password} onFocus={(e) => e.currentTarget.select()} autoComplete="off" spellCheck={false} />}
         </Field>
-        <p>
-          <button type="button" onClick={() => void copy()}>{copied ? t('users.copied') : t('users.copy')}</button>{' '}
+        <div className="us-actions">
+          <button type="button" onClick={() => void copy()}>{copied ? t('users.copied') : t('users.copy')}</button>
           <button type="button" className="primary" onClick={() => setShown(null)}>{t('users.hidePassword')}</button>
-        </p>
+        </div>
         <Notice kind="ok">{t('users.mustChange')}</Notice>
       </div>
     );
@@ -143,10 +149,11 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
         </Field>
       </div>
 
+      <div className="tile">
       <h3>{t('users.roles')}</h3>
       <ul className="chips">
         {grants.map((g) => (
-          <li key={`${g.countryId}-${g.role}`}>
+          <li key={`${g.countryId}-${g.role}`} className="chip">
             {cname(g.countryId)} · {t(`roles.${g.role}`)}{' '}
             <button type="button" aria-label={t('users.removeGrantAria', { role: t(`roles.${g.role}`), country: cname(g.countryId) })}
               onClick={() => setGrants(grants.filter((x) => x !== g))}>{t('users.removeGrant')}</button>
@@ -161,16 +168,19 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
           {(id) => <select id={id} value={role} onChange={(e) => setRole(e.target.value)}>{ROLES.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}</select>}
         </Field>
       </div>
-      <button type="button" onClick={addGrant}>{t('users.addGrant')}</button>
+      <div className="us-actions"><button type="button" className="compact" onClick={addGrant}>{t('users.addGrant')}</button></div>
+      </div>
 
       <div className="grid">
         <Field id="cr-pw" label={t('users.tempPassword')}>
           {(id) => <input id={id} type="text" dir="ltr" required autoComplete="off" spellCheck={false} value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby="cr-pw-hint" />}
         </Field>
       </div>
-      <p id="cr-pw-hint">{t('users.passwordPolicy')}</p>
-      <button type="button" onClick={() => setPassword(newTemporaryPassword())}>{t('users.generate')}</button>{' '}
-      <button type="submit" className="primary" disabled={pending}>{t('users.createButton')}</button>
+      <p id="cr-pw-hint" className="us-hint">{t('users.passwordPolicy')}</p>
+      <div className="us-actions">
+        <button type="button" onClick={() => setPassword(newTemporaryPassword())}>{t('users.generate')}</button>
+        <button type="submit" className="primary" disabled={pending}>{t('users.createButton')}</button>
+      </div>
       {error === 'noRoles' && <Notice kind="error">{t('users.needGrant')}</Notice>}
       {error === 'weak' && <Notice kind="error">{t('users.weakPassword')}</Notice>}
       {error === 'exists' && <Notice kind="error">{t('users.exists')}</Notice>}
@@ -184,8 +194,8 @@ function AddUser({ countries }: { countries: CountryRow[] }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<'invite' | 'create'>('invite');
   return (
-    <div>
-      <div role="tablist" aria-label={t('users.addUser')}>
+    <div className="us-add">
+      <div role="tablist" className="tabs-pills" aria-label={t('users.addUser')}>
         <button type="button" role="tab" aria-selected={mode === 'invite'} onClick={() => setMode('invite')}>{t('users.inviteTab')}</button>
         <button type="button" role="tab" aria-selected={mode === 'create'} onClick={() => setMode('create')}>{t('users.createTab')}</button>
       </div>
@@ -231,7 +241,7 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
 
       <ul className="chips">
         {(user.roles ?? []).map((r) => (
-          <li key={`${r.countryId}-${r.role}`}>
+          <li key={`${r.countryId}-${r.role}`} className="chip">
             {cname(r.countryId)} · {t(`roles.${r.role}`)}{' '}
             <button type="button" aria-label={t('users.revokeAria', { role: t(`roles.${r.role}`), country: cname(r.countryId) })}
               onClick={() => guarded(() => api(`${base}/roles/${r.countryId}/${r.role}`, { method: 'DELETE', json: { reason } }))}>
@@ -241,6 +251,7 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
         ))}
       </ul>
 
+      <div className="tile">
       <h3>{t('users.grantTitle')}</h3>
       <div className="grid">
         <Field id={`gc-${user.id}`} label={t('common.country')}>
@@ -250,8 +261,10 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
           {(id) => <select id={id} value={role} onChange={(e) => setRole(e.target.value)}>{ROLES.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}</select>}
         </Field>
       </div>
-      <button type="button" onClick={() => guarded(() => api(`${base}/roles`, { json: { countryId, role, reason } }))}>{t('users.grantButton')}</button>
+      <div className="us-actions"><button type="button" onClick={() => guarded(() => api(`${base}/roles`, { json: { countryId, role, reason } }))}>{t('users.grantButton')}</button></div>
+      </div>
 
+      <div className="tile">
       <h3>{t('users.overrideTitle')}</h3>
       <div className="grid">
         <Field id={`oc-${user.id}`} label={t('users.overrideCountry')}>
@@ -269,10 +282,11 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
           )}
         </Field>
       </div>
-      <button type="button" onClick={() => guarded(() => api(`${base}/overrides`, { json: { countryId: ovCountry, permission, effect, reason } }))}>{t('users.overrideButton')}</button>
+      <div className="us-actions"><button type="button" onClick={() => guarded(() => api(`${base}/overrides`, { json: { countryId: ovCountry, permission, effect, reason } }))}>{t('users.overrideButton')}</button></div>
+      </div>
 
       {!user.deactivatedAt && (
-        <p><button type="button" className="danger" onClick={() => guarded(() => api(`${base}/deactivate`, { json: { reason } }))}>{t('users.deactivate')}</button></p>
+        <div className="us-actions"><button type="button" className="danger" onClick={() => guarded(() => api(`${base}/deactivate`, { json: { reason } }))}>{t('users.deactivate')}</button></div>
       )}
       {run.isError && <Notice kind="error">{t('common.error')}</Notice>}
       {done && !run.isError && <Notice kind="ok">{t('users.done')}</Notice>}
@@ -288,27 +302,39 @@ export function Users() {
   const cs = countries.data?.items ?? [];
   const code = (id: string) => cs.find((c) => c.id === id)?.code ?? '';
   return (
-    <section>
-      <h1>{t('users.title')}</h1>
+    <section className="page">
+      <PageHeader eyebrow={t('nav.admin')} title={t('users.title')} />
       <AddUser countries={cs} />
       {users.isPending ? <p>{t('common.loading')}</p> : users.isError ? <Notice kind="error">{t('common.error')}</Notice> : (
-        <table className="table">
-          <thead><tr><th>{t('users.name')}</th><th>{t('users.email')}</th><th>{t('users.roles')}</th><th>{t('users.status')}</th><th /></tr></thead>
-          <tbody>
-            {users.data.items.map((u) => (
-              <Fragment key={u.id}>
-                <tr>
-                  <td dir="auto">{i18n.language === 'ar' && u.nameAr ? u.nameAr : u.nameEn}</td>
-                  <td><Ltr>{u.email}</Ltr></td>
-                  <td>{u.roles?.length ? u.roles.map((r) => `${code(r.countryId)} ${t(`roles.${r.role}`)}`).join('، ') : t('users.noRoles')}</td>
-                  <td>{u.deactivatedAt ? t('users.deactivated') : t('common.active')}</td>
-                  <td><button type="button" onClick={() => setOpen(open === u.id ? null : u.id)}>{open === u.id ? t('users.close') : t('users.manage')}</button></td>
-                </tr>
-                {open === u.id && <tr><td colSpan={5}><Manage user={u} countries={cs} /></td></tr>}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
+        <div className="card us-list">
+          <TableWrap>
+            <table className="table us-table">
+              <thead><tr><th>{t('users.name')}</th><th>{t('users.roles')}</th><th>{t('users.status')}</th><th /></tr></thead>
+              <tbody>
+                {users.data.items.map((u) => (
+                  <Fragment key={u.id}>
+                    <tr>
+                      <td>
+                        <span className="us-user-name" dir="auto">{i18n.language === 'ar' && u.nameAr ? u.nameAr : u.nameEn}</span>
+                        <span className="us-user-email"><Ltr>{u.email}</Ltr></span>
+                      </td>
+                      <td>
+                        {u.roles?.length ? (
+                          <span className="us-roles">
+                            {u.roles.map((r) => <Badge key={`${r.countryId}-${r.role}`} tone="info">{code(r.countryId)} {t(`roles.${r.role}`)}</Badge>)}
+                          </span>
+                        ) : t('users.noRoles')}
+                      </td>
+                      <td><Badge tone={u.deactivatedAt ? 'neutral' : 'success'}>{u.deactivatedAt ? t('users.deactivated') : t('common.active')}</Badge></td>
+                      <td className="us-manage-cell"><button type="button" className="compact" onClick={() => setOpen(open === u.id ? null : u.id)}>{open === u.id ? t('users.close') : t('users.manage')}</button></td>
+                    </tr>
+                    {open === u.id && <tr><td colSpan={4}><Manage user={u} countries={cs} /></td></tr>}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        </div>
       )}
     </section>
   );
