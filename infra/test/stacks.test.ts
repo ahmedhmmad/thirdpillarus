@@ -129,6 +129,22 @@ describe('compute', () => {
     t.compute.hasResourceProperties('AWS::ECR::Repository', { ImageScanningConfiguration: { ScanOnPush: true } });
     t.compute.hasResourceProperties('AWS::SSM::Association', { Name: 'AWS-RunPatchBaseline' });
   });
+
+  it('host role may AdminCreateUser/AdminGetUser/AdminDeleteUser on the one user pool (from /bms/cognito/user-pool-id), and nothing wider', () => {
+    const stmts = Object.values(t.compute.findResources('AWS::IAM::Policy'))
+      .flatMap((p: any) => [p.Properties.PolicyDocument.Statement].flat())
+      .filter((x: any) => [x.Action].flat().some((a: string) => a.startsWith('cognito-idp:')));
+    expect(stmts).toHaveLength(1);
+    const st = stmts[0] as any;
+    expect([...st.Action].sort()).toEqual(['cognito-idp:AdminCreateUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminGetUser']);
+    expect(st.Effect).toBe('Allow');
+    const res = JSON.stringify(st.Resource);
+    expect(res).toContain('cognito-idp');
+    expect(res).toContain(':userpool/');
+    expect(res).not.toContain('userpool/*');
+    const params = Object.values(t.compute.toJSON().Parameters ?? {}) as any[];
+    expect(params.some((p) => p.Type === 'AWS::SSM::Parameter::Value<String>' && p.Default === '/bms/cognito/user-pool-id')).toBe(true);
+  });
 });
 
 describe('edge', () => {

@@ -126,6 +126,14 @@ export class ComputeStack extends Stack {
       actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:GenerateDataKey*', 'kms:DescribeKey'],
       resources: [data.idNumberKey.keyArn],
     }));
+    // Cognito user admin (identity module): create, look up and roll back a user, on this environment's pool only. The pool id comes from the
+    // operator-set /bms/cognito/user-pool-id (the same value the API gets in its env file); a reference to the identity stack would be a
+    // cycle (identity needs the CloudFront domain, which needs compute).
+    const userPoolId = ssm.StringParameter.valueForStringParameter(this, `${SSM_PREFIX}/cognito/user-pool-id`);
+    role.addToPolicy(new iam.PolicyStatement({
+      actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminDeleteUser'],
+      resources: [`arn:${this.partition}:cognito-idp:${this.region}:${this.account}:userpool/${userPoolId}`],
+    }));
     // Deliberately no access to the RDS master secret: db-bootstrap.sql runs from the deploy pipeline/operator role, not the host.
 
     const userData = ec2.UserData.forLinux();
