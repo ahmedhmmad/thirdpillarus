@@ -13,7 +13,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
-import { formatNumber, type Lang } from '../../i18n/format';
+import { formatDay, formatNumber, type Lang } from '../../i18n/format';
 import { countriesWith, hasPermission, useMe } from '../auth/me';
 import { errorKey } from './errors';
 import { nameOf, type HouseholdRow } from './types';
@@ -143,6 +143,7 @@ function BeneficiaryList({ country }: { country: { countryId: string } }) {
               <th>{t('beneficiaries.col.familyType')}</th>
               <th>{t('beneficiaries.col.dependents')}</th>
               <th>{t('beneficiaries.col.programs')}</th>
+              <th>{t('beneficiaries.col.approved')}</th>
               <th>{t('beneficiaries.col.zakat')}</th>
               <th>{t('beneficiaries.col.status')}</th>
             </tr>
@@ -155,6 +156,7 @@ function BeneficiaryList({ country }: { country: { countryId: string } }) {
                 <td>{r.familyType ? t(`intake.familyType.${r.familyType}`, { defaultValue: t('beneficiaries.other') }) : ''}</td>
                 <td className="num">{formatNumber(r.dependents, lang)}</td>
                 <td data-testid="programs-cell">{canPrograms && programs.data ? <ProgramChips names={programNames(r)} /> : formatNumber(r.programs.length, lang)}</td>
+                <td className="bn-approved">{r.approvedAt ? <Ltr>{formatDay(r.approvedAt, lang)}</Ltr> : '—'}</td>
                 <td><ZakatStatus status={r.zakat} /></td>
                 <td><Badge tone={householdTone(r.status)}>{t(`beneficiaries.statuses.${r.status}`, { defaultValue: t('beneficiaries.other') })}</Badge></td>
               </tr>

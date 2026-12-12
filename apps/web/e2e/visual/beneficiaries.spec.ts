@@ -7,7 +7,7 @@ import { LONG_AR_NAME, REF } from './fixtures';
 import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
 
 const me = { ...caseWorkerMe, countries: caseWorkerMe.countries.map((c) => ({ ...c, permissions: ['dashboard', 'beneficiaries', 'intake'] })) };
-const ROW = { id: 'b1000000-0000-4000-8000-000000000000', refCode: REF, head: { nameAr: LONG_AR_NAME, nameEn: LONG_AR_NAME }, familyType: 'single_mother', dependents: 3, programs: [], zakat: 'needs_review', status: 'pending_review', approvedAt: null };
+const ROW = { id: 'b1000000-0000-4000-8000-000000000000', refCode: REF, head: { nameAr: LONG_AR_NAME, nameEn: LONG_AR_NAME }, familyType: 'single_mother', dependents: 3, programs: [], zakat: 'needs_review', status: 'pending_review', approvedAt: '2026-12-01T10:00:00Z' };
 
 forEachLook('beneficiaries', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
@@ -25,6 +25,11 @@ forEachLook('beneficiaries', async ({ page, lang, vp }) => {
   const cells = page.locator('.table tbody tr').first().locator('td');
   await expect(cells.first()).toHaveText(REF);
   await expect(cells.first().locator('bdi, [dir="ltr"]').first()).toHaveCSS('direction', 'ltr');
+  const approved = page.locator('.table tbody tr').first().locator('td.bn-approved');
+  await expect(approved).toHaveText(lang === 'ar' ? '1 ديسمبر 2026' : 'Dec 1, 2026');
+  await expect(approved).toHaveCSS('direction', 'ltr');
+  await expect(approved).toHaveCSS('white-space', 'nowrap');
+  await expect(page.locator('.table thead th').nth(5)).toHaveText(T.beneficiaries.col.approved);
   const nameCell = cells.nth(1);
   const oneLine = await nameCell.locator('a').evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
   const box = await nameCell.boundingBox();

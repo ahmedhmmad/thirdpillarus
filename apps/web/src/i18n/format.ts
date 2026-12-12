@@ -46,3 +46,8 @@ export function formatDate(d: Date, countryTz: string, viewerTz: string, lang: L
   const label = ZONE_LABEL[countryTz]?.[lang] ?? countryTz;
   return `${text} (${label})`;
 }
+
+/** A calendar date only (no time, no zone label), Latin digits in Arabic. The instant is read in UTC. */
+export function formatDay(iso: string, lang: Lang): string {
+  return new Intl.DateTimeFormat(localeFor(lang), { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(iso));
+}
