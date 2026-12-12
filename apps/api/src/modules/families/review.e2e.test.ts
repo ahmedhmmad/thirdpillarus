@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import pg from 'pg';
 import { startHarness, type Session } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
 
@@ -451,6 +452,36 @@ describe('review queue', () => {
       await inGz(h.post(`/api/review/${one!.id}/zakat`, sharia, { outcome: 'eligible', reason: 'x' })).expect(201);
       const [d] = await h.admin<{ ok: boolean }>(`select (valid_to between now() + interval '364 days' and now() + interval '367 days') as ok from zakat_eligibility_determinations where person_id = $1 order by valid_from desc limit 1`, [one!.person_id]);
       expect(d!.ok).toBe(true);
+    });
+
+    it('I4: locks the person before the item (the daily recheck order) and checks staleness under the person lock', async () => {
+      const ids = await submitIntake(intakeW, form());
+      const item = (await itemsOf(ids[0]!)).filter((i) => i.kind === 'zakat_review')[0]!;
+      const c = new pg.Client({ connectionString: h.db.url });
+      await c.connect();
+      try {
+        // act as app.write_recheck does: person lock first
+        await c.query('begin');
+        await c.query('select 1 from persons where id = $1 for update', [item.person_id]);
+        const pending = inGz(h.post(`/api/review/${item.id}/zakat`, sharia, { outcome: 'not_eligible_non_muslim', reason: 'x' })).then((r) => r);
+        const deadline = Date.now() + 20_000;
+        for (;;) {
+          const w = await c.query<{ n: number }>(`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`);
+          if (w.rows[0]!.n > 0) break;
+          if (Date.now() > deadline) throw new Error('the decision never waited on the person lock');
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        // the decision waits on the person and has not taken the item: the recheck can still update it (no deadlock)
+        await c.query('select 1 from review_items where id = $1 for update nowait', [item.id]);
+        await c.query(`insert into zakat_assessments (country_id, person_id, answers, outcome, reasons, change_reason_kind)
+                       values ($1, $2, '{"muslim":"unsure","sayyid":"no"}'::jsonb, 'needs_review', '{x}', 'recheck')`, [gz, item.person_id]);
+        await c.query('commit');
+        const res = await pending;
+        expect(res.status).toBe(409);
+        expect(res.body.error).toBe('stale_assessment');
+      } finally {
+        await c.end();
+      }
     });
 
     it('a Sharia Reviewer decides a zakat_review item: a new determination, linked through assessment_reviews, valid for the settings reassess months', async () => {

@@ -230,9 +230,16 @@ export class ReviewService {
 
   async zakatReview(ctx: RequestCtx, countryId: string, id: string, input: ZakatReviewInput) {
     return withTx(ctx, async (tx) => {
+      // Lock order (same as app.write_recheck): the person first, then the review item. The reverse order deadlocks with the daily recheck.
+      const peek = await sql<{ person_id: string | null }>`
+        select person_id from review_items where id = ${id}::uuid and country_id = ${countryId}::uuid`.execute(tx);
+      if (peek.rows[0]?.person_id) {
+        await sql`select 1 from persons where id = ${peek.rows[0].person_id}::uuid for update`.execute(tx);
+      }
       const item = await this.lockItem(tx, countryId, id, 'zakat_review');
       if (item.status !== 'open') throw new ConflictException({ error: 'already_decided' });
       await this.household(tx, countryId, item.household_id, ctx, true);
+      // Checked under the person lock, so a recheck cannot commit a newer assessment between this check and the decision.
       // The item was raised by an assessment that a newer one has since replaced: the reviewer would be deciding on old answers.
       if (item.assessment_id) {
         const latest = await sql<{ id: string }>`select id from zakat_assessments where person_id = ${item.person_id}::uuid order by created_at desc, id desc limit 1`.execute(tx);
