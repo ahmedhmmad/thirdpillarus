@@ -1,0 +1,27 @@
+body {
+  margin: 0;
+  background: var(--c-page);
+  color: var(--c-ink);
+  font-family: var(--font-latin-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+:root[lang='ar'] body { font-family: var(--font-arabic), var(--font-latin-body); }
+
+h1, h2, h3, .brand { font-family: var(--font-latin-head); line-height: var(--lh-head); }
+:root[lang='ar'] h1, :root[lang='ar'] h2, :root[lang='ar'] h3, :root[lang='ar'] .brand { font-family: var(--font-arabic), var(--font-latin-head); }
+
+h1 { font-size: var(--fs-h1); font-weight: var(--fw-display); color: var(--c-navy); }
+h2 { font-size: var(--fs-h2); font-weight: 700; color: var(--c-navy); }
+h3 { font-size: var(--fs-h3); font-weight: 700; color: var(--c-ink-2); }
+
+a { color: var(--c-navy); }
+a:hover { color: var(--c-brass); }
+
+:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
+.ltr { unicode-bidi: isolate; direction: ltr; }
+
+/* Directional icons flip in RTL. */
+[dir='rtl'] .chevron { transform: scaleX(-1); }

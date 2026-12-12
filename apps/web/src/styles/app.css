@@ -1,37 +1,3 @@
-:root {
-  --font-latin-body: 'Source Sans 3', system-ui, sans-serif;
-  --font-latin-head: 'League Spartan', 'Helvetica Neue', Arial, sans-serif;
-  --font-label: Oswald, 'Arial Narrow', sans-serif;
-  --font-arabic: 'IBM Plex Sans Arabic', 'Noto Naskh Arabic', Tahoma, sans-serif;
-  --line-height-body: 1.5;
-  --line-height-head: 1.2;
-}
-
-/* Per-language tokens: Arabic needs taller lines for diacritics and tall ascenders. */
-:root[lang='ar'] {
-  --line-height-body: 1.8;
-  --line-height-head: 1.5;
-}
-
-body {
-  margin: 0;
-  font-family: var(--font-latin-body);
-  line-height: var(--line-height-body);
-}
-
-:root[lang='ar'] body {
-  font-family: var(--font-arabic), var(--font-latin-body);
-}
-
-h1, h2, h3, .brand {
-  font-family: var(--font-latin-head);
-  line-height: var(--line-height-head);
-}
-
-:root[lang='ar'] h1, :root[lang='ar'] h2, :root[lang='ar'] h3, :root[lang='ar'] .brand {
-  font-family: var(--font-arabic), var(--font-latin-head);
-}
-
 .topbar {
   display: flex;
   align-items: center;
@@ -43,13 +9,9 @@ h1, h2, h3, .brand {
 
 .topbar nav { display: flex; gap: 1rem; margin-inline-start: auto; }
 main { padding: 1rem; }
-.ltr { unicode-bidi: isolate; direction: ltr; }
 
-/* Directional icons flip in RTL. */
-[dir='rtl'] .chevron { transform: scaleX(-1); }
 
-/* Admin screens. Colours follow the mockup: navy, cream, brass. Logical properties only. */
-:root { --navy: #02155a; --cream: #fdf5e8; --brass: #8a5a1f; --rule: #d9cfbd; }
+/* Admin screens. Logical properties only; colours come from tokens.css. */
 .label { font-family: var(--font-label); font-size: 0.8125rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brass); }
 :root[lang='ar'] .label { letter-spacing: 0; text-transform: none; font-family: var(--font-arabic); }
 .card { border: 1px solid var(--rule); border-radius: 8px; padding: 1rem; margin-block: 1rem; background: #fff; }
