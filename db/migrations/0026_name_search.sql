@@ -27,6 +27,13 @@
 --  - cpu_operator_cost = 0.25: pg_trgm's operators are costed like `=` (procost 1) but take tens of microseconds per row, so
 --    without it the planner prefers a (country_id, ...) btree plus a filter over every person of the country (measured
 --    70-110 ms at 5,000 persons) to the trigram index (1-2 ms) whenever its row estimate is vague.
+--
+-- Load pg_trgm's library in this session first. Until it is loaded, pg_trgm.* is only a placeholder setting, and a
+-- non-superuser (the RDS migrator) may not attach a placeholder to a function: "permission denied to set parameter".
+-- Calling any pg_trgm function loads it and registers the real, user-settable parameter. Tests migrate as superuser,
+-- which is why only the staging deploy caught this. Calls at run time are unaffected.
+select public.show_trgm('a');
+
 create function app.household_ids_by_name(p_country uuid, p_q text) returns setof uuid
 language plpgsql stable security definer
 set search_path = pg_catalog
