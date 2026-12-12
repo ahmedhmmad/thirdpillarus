@@ -21,7 +21,6 @@ alter table intake_submissions force row level security;
 create policy country_scope on intake_submissions for all to app_api, app_public
   using (country_id = any (((select app.staff_country_ids())::uuid[])))
   with check (country_id = any (((select app.staff_country_ids())::uuid[])));
-create policy owner_read on intake_submissions for select to app_owner using (true);
 revoke all on intake_submissions from app_worker, app_hooks, app_migrator, app_public;
 grant select, insert, update on intake_submissions to app_api;
 

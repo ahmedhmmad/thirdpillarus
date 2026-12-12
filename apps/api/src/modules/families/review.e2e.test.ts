@@ -463,10 +463,11 @@ describe('review queue', () => {
         // act as app.write_recheck does: person lock first
         await c.query('begin');
         await c.query('select 1 from persons where id = $1 for update', [item.person_id]);
+        // only waits blocked by this side connection count (the API's own connections run as app_api through SET ROLE, so usename cannot tell them apart)
         const pending = inGz(h.post(`/api/review/${item.id}/zakat`, sharia, { outcome: 'not_eligible_non_muslim', reason: 'x' })).then((r) => r);
         const deadline = Date.now() + 20_000;
         for (;;) {
-          const w = await c.query<{ n: number }>(`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`);
+          const w = await c.query<{ n: number }>(`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database() and pg_backend_pid() = any (pg_blocking_pids(pid))`);
           if (w.rows[0]!.n > 0) break;
           if (Date.now() > deadline) throw new Error('the decision never waited on the person lock');
           await new Promise((r) => setTimeout(r, 50));
@@ -482,6 +483,39 @@ describe('review queue', () => {
       } finally {
         await c.end();
       }
+    });
+
+    it('R1: concurrent reviews of an adult and the child who follows them in one household do not deadlock (no 40P01, both succeed)', async () => {
+      await settings();
+      const ids = await submitIntake(intakeW, form());
+      const kid = (await h.admin<{ id: string }>(
+        `select r.id from review_items r join persons p on p.id = r.person_id where r.household_id = $1 and r.kind = 'zakat_review' and p.role_in_household = 'child'`, [ids[0]]))[0]!;
+      const c = new pg.Client({ connectionString: h.db.url });
+      await c.connect();
+      try {
+        // A side connection holds the household row (NO KEY UPDATE conflicts with FOR UPDATE but not with FK checks): the child's decision must not wait on it.
+        await c.query('begin');
+        await c.query('select 1 from households where id = $1 for no key update', [ids[0]]);
+        const solo = await Promise.race([
+          inGz(h.post(`/api/review/${kid.id}/zakat`, sharia, { outcome: 'not_eligible_nisab', reason: 'child' })).then((r) => r.status),
+          new Promise<string>((r) => setTimeout(() => r('blocked on the household lock'), 15_000)),
+        ]);
+        expect(solo).toBe(201);
+        await c.query('commit');
+      } finally {
+        await c.end();
+      }
+      // And the pair together on a fresh household: the adult's decision rechecks the child, the child's decision runs alongside.
+      const ids2 = await submitIntake(intakeW, form());
+      const rows2 = await h.admin<{ id: string; role: string }>(
+        `select r.id, p.role_in_household as role from review_items r join persons p on p.id = r.person_id where r.household_id = $1 and r.kind = 'zakat_review'`, [ids2[0]]);
+      const adultItem = rows2.find((r) => r.role === 'head')!;
+      const kidItem = rows2.find((r) => r.role === 'child')!;
+      const [ra, rk] = await Promise.all([
+        inGz(h.post(`/api/review/${adultItem.id}/zakat`, sharia, { outcome: 'not_eligible_nisab', reason: 'adult' })),
+        inGz(h.post(`/api/review/${kidItem.id}/zakat`, sharia, { outcome: 'not_eligible_nisab', reason: 'child' })),
+      ]);
+      expect([ra.status, rk.status]).toEqual([201, 201]);
     });
 
     it('a Sharia Reviewer decides a zakat_review item: a new determination, linked through assessment_reviews, valid for the settings reassess months', async () => {

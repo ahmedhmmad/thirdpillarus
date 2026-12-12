@@ -132,9 +132,9 @@ export class ReviewService {
   }
 
   /** Separation of duties: whoever created the intake never decides it, whatever else they hold in the country. */
-  private async household(tx: Kysely<DB>, countryId: string, householdId: string, ctx: RequestCtx, checkOwn: boolean) {
+  private async household(tx: Kysely<DB>, countryId: string, householdId: string, ctx: RequestCtx, checkOwn: boolean, lock = true) {
     const h = await sql<{ id: string; status: string; ref_code: string | null; created_by: string | null; approved_by: string | null }>`
-      select id, status, ref_code, created_by, approved_by from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
+      select id, status, ref_code, created_by, approved_by from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid ${lock ? sql`for update` : sql``}`.execute(tx);
     const row = h.rows[0];
     if (!row) throw new NotFoundException('household not found');
     if (checkOwn && row.created_by === ctx.userId) throw new ForbiddenException({ error: 'own_intake', message: 'You cannot decide an application you created' });
@@ -238,7 +238,9 @@ export class ReviewService {
       }
       const item = await this.lockItem(tx, countryId, id, 'zakat_review');
       if (item.status !== 'open') throw new ConflictException({ error: 'already_decided' });
-      await this.household(tx, countryId, item.household_id, ctx, true);
+      // Read without FOR UPDATE: this path only needs the read-only own_intake check. Locking the household here, after the person, deadlocks
+      // with a reviewer on a guardian-following child (decideReview -> recheckChildren locks the children after the household).
+      await this.household(tx, countryId, item.household_id, ctx, true, false);
       // Checked under the person lock, so a recheck cannot commit a newer assessment between this check and the decision.
       // The item was raised by an assessment that a newer one has since replaced: the reviewer would be deciding on old answers.
       if (item.assessment_id) {
