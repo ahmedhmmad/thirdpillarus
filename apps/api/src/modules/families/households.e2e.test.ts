@@ -68,6 +68,41 @@ describe('beneficiaries list, search and household records', () => {
       expect(ref(await list(worker, `?q=${encodeURIComponent('أحمد')}`).expect(200))).toEqual([a.householdId]);
     });
 
+    it('finds a bilingual person by the Arabic full name, the family name alone, the first name alone, variant spellings and the English name', async () => {
+      // Arabic-only queries never reached the whole-string similarity threshold against name_search (Arabic + English):
+      // every word of the query must match a word of the name instead.
+      const inDenied = async (q: string) => ref(await list(worker, `?status=denied&q=${encodeURIComponent(q)}`).expect(200));
+      const najjar = await seedHousehold({ nameAr: 'محمد أحمد النجار', nameEn: 'Mohammed Ahmad Al-Najjar', status: 'denied' });
+      const shamala = await seedHousehold({ nameAr: 'فاطمة خالد أبو شمالة', nameEn: 'Fatima Khaled Abu Shamala', status: 'denied' });
+      const hamdan = await seedHousehold({ nameAr: 'محمد أحمد حمدان', nameEn: 'Mohammed Ahmad Hamdan', status: 'denied' });
+
+      expect(await inDenied('محمد أحمد النجار')).toEqual([najjar.householdId]);
+      expect(await inDenied('النجار')).toEqual([najjar.householdId]);
+      expect(await inDenied('نجار')).toEqual([najjar.householdId]);
+      expect((await inDenied('محمد')).sort()).toEqual([najjar.householdId, hamdan.householdId].sort());
+      expect(await inDenied('محمد النجار')).toEqual([najjar.householdId]); // first + family, the father's name skipped
+      expect(await inDenied('احمد النجار')).toEqual([najjar.householdId]); // أحمد typed without hamza
+      expect(await inDenied('فاطمه')).toEqual([shamala.householdId]); // ة typed as ه
+      expect(await inDenied('ابو شماله')).toEqual([shamala.householdId]);
+      expect(await inDenied('فاطِمة أبو شمالـة')).toEqual([shamala.householdId]); // a diacritic and a tatweel
+      expect(await inDenied('Mohammed Al-Najjar')).toEqual([najjar.householdId]);
+      expect(await inDenied('al-najjar')).toEqual([najjar.householdId]);
+      expect(await inDenied('Fatima Shamala')).toEqual([shamala.householdId]);
+      expect(await inDenied('Mohamed')).toEqual(expect.arrayContaining([najjar.householdId, hamdan.householdId])); // one letter off still matches
+    });
+
+    it('does not flood: a one- or two-letter query or an unrelated word matches nobody, and every word of the query must match', async () => {
+      const inDenied = async (q: string) => ref(await list(worker, `?status=denied&q=${encodeURIComponent(q)}`).expect(200));
+      await seedHousehold({ nameAr: 'محمود سعيد الكرد', nameEn: 'Mahmoud Saeed Al-Kurd', status: 'denied' });
+      expect(await inDenied('م')).toEqual([]);
+      expect(await inDenied('مح')).toEqual([]);
+      expect(await inDenied('M')).toEqual([]);
+      expect(await inDenied('ma')).toEqual([]);
+      expect(await inDenied('زينب')).toEqual([]);
+      expect(await inDenied('محمود النجار')).toEqual([]); // two real words, but no one person has both
+      expect(await inDenied('-')).toEqual([]);
+    });
+
     it('finds a household by phone in E.164 and in national format with the country code', async () => {
       const p = await seedHousehold({ nameEn: 'Phone Family', phone: '+970599123456' });
       for (const q of ['+970599123456', '0599 123 456', '٠٥٩٩١٢٣٤٥٦']) {
@@ -395,7 +430,7 @@ describe('beneficiaries list, search and household records', () => {
   });
 
   describe('list performance', () => {
-    it('on 5,000 persons the name search uses persons_name_search, led by country_id, and runs well under 500 ms', async () => {
+    it('on 5,000 persons the name search uses persons_name_search under RLS, led by country_id, and runs well under 500 ms', async () => {
       await h.admin(`
         with hs as (
           insert into households (country_id, status, family_type, intake_source, preferred_language)
@@ -419,22 +454,29 @@ describe('beneficiaries list, search and household records', () => {
       const natural = await sql<{ 'QUERY PLAN': Array<{ 'Execution Time': number }> }>`explain (analyze, format json) ${query}`.execute(db);
       expect(natural.rows[0]!['QUERY PLAN'][0]!['Execution Time']).toBeLessThan(500);
 
-      // 2. The trigram index serves the query and is led by country_id. At 5,000 rows per country the planner finds the plain
-      //    (country_id) btree indexes plus a filter cheaper, so those two are dropped inside a transaction that is rolled back.
-      const compiled = query.compile(db);
+      // 2. As the API role (RLS applies) the trigram index serves the name match and persons is never read in full. pg_trgm
+      //    operators are not leakproof, so under RLS they only reach the index inside app.household_ids_by_name (0026).
+      const stats = await db.transaction().execute(async (trx) => {
+        await query.execute(trx);
+        return (await sql<{ idx: number; seq: number }>`
+          select pg_stat_get_xact_numscans('persons_name_search'::regclass)::int as idx,
+                 (select seq_tup_read from pg_stat_xact_user_tables where relname = 'persons')::int as seq`.execute(trx)).rows[0]!;
+      });
+      expect(stats.idx, 'persons_name_search is used').toBeGreaterThan(0);
+      expect(stats.seq, 'no sequential read of persons').toBe(0);
+      // and the function's own plan: an index condition led by country_id (as the owner it runs as)
       const c = new pg.Client({ connectionString: h.db.url });
       await c.connect();
       try {
         await c.query('begin');
-        await c.query('drop index persons_id_hmac');
-        await c.query('drop index persons_household');
-        const plan = await c.query(`explain (format json) ${compiled.sql}`, compiled.parameters as unknown[]);
+        await c.query('set local role app_owner');
+        const plan = await c.query(`explain (format json) select p.household_id from public.persons p where p.country_id = $1 and p.name_search operator(public.%>>) $2`, [gz, 'perf']);
         const nodes: Array<{ 'Index Name'?: string; 'Index Cond'?: string }> = [];
         const walk = (n: { Plans?: unknown[] }) => { nodes.push(n); (n.Plans ?? []).forEach((x) => walk(x as never)); };
         walk(plan.rows[0]['QUERY PLAN'][0].Plan);
         const trigram = nodes.find((n) => n['Index Name'] === 'persons_name_search');
         expect(trigram, 'the plan uses persons_name_search').toBeDefined();
-        expect(trigram!['Index Cond']).toMatch(/^\(\(country_id = .*\) AND \(name_search %/s);
+        expect(trigram!['Index Cond']).toMatch(/^\(\(country_id = .*\) AND \(name_search %>>/s);
         await c.query('rollback');
       } finally {
         await c.end();

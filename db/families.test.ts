@@ -66,6 +66,20 @@ describe('families schema', () => {
     expect(r.rows[0]!.ok).toBe(true);
   });
 
+  it('household_ids_by_name: every query word matches a name word in either language, inside the session scope, for app_api only', async () => {
+    const h1 = await addHousehold(gz);
+    await admin(db.url, `insert into persons (country_id, household_id, role_in_household, name_ar, name_en) values ($1,$2,'head','محمد أحمد النجار','Mohammed Ahmad Al-Najjar')`, [gz, h1]);
+    const byName = async (role: 'app_api' | 'app_worker', countries: string[], country: string, q: string) =>
+      (await sql<{ id: string }>`select app.household_ids_by_name(${country}::uuid, ${q}) as id`.execute(db.asRole(role, countries))).rows.map((r) => r.id);
+    for (const q of ['النجار', 'محمد', 'محمد أحمد النجار', 'محمد النجار', 'احمد', 'al-najjar', 'Mohammed Najjar']) {
+      expect(await byName('app_api', [gz], gz, q), q).toEqual([h1]);
+    }
+    for (const q of ['', '  ', '-', 'م', 'مح', 'محمد حمدان', 'زينب']) expect(await byName('app_api', [gz], gz, q), q).toEqual([]);
+    expect(await byName('app_api', [wb], gz, 'النجار')).toEqual([]); // GZ is not in the session scope
+    expect(await byName('app_api', [gz, wb], wb, 'النجار')).toEqual([]); // the country argument bounds the persons
+    await expect(byName('app_worker', [gz], gz, 'النجار')).rejects.toThrow(/permission denied/);
+  });
+
   it('requires at least one name', async () => {
     const api = db.asRole('app_api', [gz]);
     await expect(

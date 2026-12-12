@@ -77,9 +77,8 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
   const q = f.q;
   if (q) {
     const branches: RawBuilder<unknown>[] = [
-      sql`select p.household_id from persons p
-          where p.country_id = ${a.countryId}::uuid
-            and p.name_search % app.normalize_name(${q}::text)`,
+      // every word of q matches a word of the name, through persons_name_search (0026_name_search.sql explains why a definer function)
+      sql`select m.id from app.household_ids_by_name(${a.countryId}::uuid, ${q}::text) as m (id)`,
       sql`select h2.id from households h2 where h2.country_id = ${a.countryId}::uuid and h2.ref_code = upper(${q}::text)`,
     ];
     if (a.phone) {
