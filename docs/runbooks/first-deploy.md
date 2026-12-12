@@ -137,8 +137,11 @@ the identity stack (`LoginBranding`). Colours come from `infra/assets/managed-lo
 together when the final logo arrives). Managed login requires the Essentials or Plus feature plan; the staging pool is on
 Essentials, so there is no plan change. Fonts cannot be set in managed login (accepted).
 
-- Deploy: `cdk deploy bms-staging-identity` with the usual staging context (`-c sesDomain=thirdpillar.us -c sesCognito=false`
-  on staging today). The domain is updated in place; nothing is replaced.
+- Deploy: this ships through the normal deploy pipeline (`.github/workflows/deploy.yml`); there is no separate step. The
+  domain is updated in place; nothing is replaced. To check the change beforehand, run a read-only diff of the identity
+  stack alone (`-e` matters: identity depends on edge and compute, and edge's OriginSecretSync changes on every synth;
+  `sesDomain` is needed so the SES identity is not shown as destroyed):
+  `cd infra && npx cdk diff -e bms-staging-identity -c env=staging -c originProtocol=http -c account=479323463192 -c sesDomain=thirdpillar.us -c sesCognito=false`
 - Check on staging: `/login` > Sign in shows the logo, cream page and navy button, and the Google and Microsoft buttons
   (where configured) still work.
 - Open item, to check on staging: whether managed login offers Arabic (localization and RTL). Record the result here.
