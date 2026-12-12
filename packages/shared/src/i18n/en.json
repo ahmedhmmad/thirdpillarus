@@ -103,7 +103,7 @@
     "copy": "Copy",
     "copied": "Copied",
     "hidePassword": "Done",
-    "mustChange": "At first sign-in they must choose a new password and set up an authenticator app. This password will not be shown again."
+    "mustChange": "At first sign-in they must choose a new password and set up an authenticator app. The temporary password expires after 3 days. It will not be shown again."
   },
   "roles": {
     "system_admin": "System admin",

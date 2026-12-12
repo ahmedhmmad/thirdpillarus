@@ -16,19 +16,26 @@ the first System Admin. It:
 At first sign-in the person must choose a new password and set up an authenticator app (TOTP): the hosted UI does this
 because the user is in `FORCE_CHANGE_PASSWORD` and the pool requires MFA. The temporary password expires after 3 days
 (pool `tempPasswordValidity`). The script will not run again once the admin exists, so if it expires unused, set a new
-temporary password on the same Cognito user (the `users` row and grants stay as they are):
+temporary password on the same Cognito user (the `users` row and grants stay as they are). The password must not
+appear in any process's arguments (other local users can list them), so it goes to the CLI in a 0600 JSON file:
 
 ```bash
+# AWS_PROFILE and COGNITO_USER_POOL_ID set as in "Steps" below; EMAIL is the admin's address.
 read -rs TMP_PW   # type a new policy-compliant password; it is not echoed or kept in shell history
-aws cognito-idp admin-set-user-password --user-pool-id "$COGNITO_USER_POOL_ID" --username <email> --password "$TMP_PW" --no-permanent
+f="$(umask 077 && mktemp)"
+printf '%s' "$TMP_PW" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>process.stdout.write(JSON.stringify(
+  {UserPoolId:process.env.COGNITO_USER_POOL_ID,Username:process.argv[1],Password:d,Permanent:false})))' "$EMAIL" > "$f"
 unset TMP_PW
+aws cognito-idp admin-set-user-password --cli-input-json "file://$f"
+rm -f "$f"
 ```
+
+(`printf` is a shell builtin, so the password never becomes a command-line argument.)
 
 ## Why it runs on your machine, not through `ssm-run.sh`
 
 `ssm-run.sh` sends a command to the host, and SSM keeps the command's output in its history, which would keep the
-password. The EC2 host role also has no Cognito permissions. So the script runs on the operator's machine, signed in to
-AWS as `BmsAdmin` (`access.md`, "CLI"), and reaches the private database through an SSM port-forward via the host:
+password. So the script runs on the operator's machine, signed in to AWS as `BmsAdmin` (`access.md`, "CLI"), and reaches the private database through an SSM port-forward via the host:
 the same path as first-deploy step 4. It connects with the API's own login (`bms_api`, password in SSM), like the API.
 
 ## Preconditions
@@ -37,13 +44,19 @@ the same path as first-deploy step 4. It connects with the API's own login (`bms
 - A checkout of this repository at the deployed commit, with dependencies installed (`pnpm install`).
 - The AWS CLI and the Session Manager plugin.
 
-## Steps (staging; for production, see the end)
+## Steps
+
+Use a separate AWS CLI profile per environment (`aws configure sso`, `access.md`), so staging credentials can never
+be used against production or the other way round. Below they are called `bms-staging-admin` and `bms-prod-admin`;
+use your own names if they differ, but never one profile for both. The commands are for staging; for production, see
+the end.
 
 Terminal 1, the tunnel (leave it running):
 
 ```bash
-aws sso login --profile bms-admin
-export AWS_PROFILE=bms-admin AWS_REGION=us-east-1 ENV_NAME=staging
+export AWS_PROFILE=bms-staging-admin AWS_REGION=us-east-1 ENV_NAME=staging
+aws sso login
+aws sts get-caller-identity   # check the account is the one this environment lives in
 INSTANCE_ID="$(aws cloudformation describe-stacks --stack-name "bms-${ENV_NAME}-compute" \
   --query "Stacks[0].Outputs[?OutputKey=='HostInstanceId'].OutputValue" --output text)"
 RDS_HOST="$(aws ssm get-parameter --name /bms/db/host --query Parameter.Value --output text)"
@@ -57,7 +70,7 @@ TLS is verified against the RDS CA, so the client must use the RDS endpoint name
 Terminal 2, from the repository root:
 
 ```bash
-export AWS_PROFILE=bms-admin AWS_REGION=us-east-1
+export AWS_PROFILE=bms-staging-admin AWS_REGION=us-east-1
 RDS_HOST="$(aws ssm get-parameter --name /bms/db/host --query Parameter.Value --output text)"
 export COGNITO_USER_POOL_ID="$(aws ssm get-parameter --name /bms/cognito/user-pool-id --query Parameter.Value --output text)"
 API_PW_ENC="$(aws ssm get-parameter --with-decryption --name /bms/db/api-password --query Parameter.Value --output text \
@@ -83,7 +96,14 @@ Check: the person signs in through the web app, sets a new password and TOTP, an
 
 ## Production
 
-The same steps with `ENV_NAME=prod`, signed in to the production account's `BmsAdmin` profile, at the commit that is
-deployed to production. Run it once, right after the first production deploy, for the officer who will own user
+The same steps, in both terminals, with the production profile and environment instead:
+
+```bash
+export AWS_PROFILE=bms-prod-admin AWS_REGION=us-east-1 ENV_NAME=prod   # terminal 1
+export AWS_PROFILE=bms-prod-admin AWS_REGION=us-east-1                 # terminal 2
+```
+
+Run `aws sso login` and check `aws sts get-caller-identity` shows the production account before going on. Use a
+checkout of the commit that is deployed to production. Run it once, right after the first production deploy, for the officer who will own user
 administration. Create the second System Admin from the Users screen straight away: the system keeps at least two
 active System Admins before it allows locking a country or removing an admin.

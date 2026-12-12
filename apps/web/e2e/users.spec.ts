@@ -119,6 +119,7 @@ test.describe('admin creates a user with a temporary password', () => {
     await expect(page.getByRole('heading', { name: 'User created' })).toBeVisible();
     await expect(page.getByLabel('Temporary password (shown only once)')).toHaveValue(pw);
     await expect(page.getByText('At first sign-in they must choose a new password')).toBeVisible();
+    await expect(page.getByText('The temporary password expires after 3 days.')).toBeVisible();
     await page.getByRole('button', { name: 'Copy' }).click();
     await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(pw);
