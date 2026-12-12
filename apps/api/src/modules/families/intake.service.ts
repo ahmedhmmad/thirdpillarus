@@ -257,7 +257,8 @@ export class IntakeService {
     const members = input.units.flatMap((u) => u.members);
     const hmacs = members.flatMap((m) => (sealed[m.key] ? [Buffer.from(sealed[m.key]!.hmac, 'base64').toString('hex')] : []));
     const phones = members.flatMap((m) => (m.phone ? [m.phone] : []));
-    const names = members.map((m) => `${m.nameAr ?? ''} ${m.nameEn ?? ''}`);
+    const namesAr = members.map((m) => m.nameAr ?? '');
+    const namesEn = members.map((m) => m.nameEn ?? '');
     const dobs = members.map((m) => m.dob);
 
     const rows = await sql<{ household_id: string; ref_code: string | null; person_name: string; matched_on: DuplicateMatch['matchedOn'] }>`
@@ -273,7 +274,13 @@ export class IntakeService {
         union all
         select p.household_id, h.ref_code, coalesce(p.name_ar, p.name_en), 'name_dob', 3, p.created_at, p.id
         from persons p join households h on h.id = p.household_id
-          join unnest(${names}::text[], ${dobs}::date[]) as q (name, dob) on p.dob = q.dob and p.name_search = app.normalize_name(q.name)
+          -- each normalized name exactly, against either column (as the import does): an Arabic-only or English-only member
+          -- matches a bilingual person, which the combined name_search never did (RF1)
+          join (select nullif(app.normalize_name(u.ar), '') as ar, nullif(app.normalize_name(u.en), '') as en, u.dob
+                from unnest(${namesAr}::text[], ${namesEn}::text[], ${dobs}::date[]) as u (ar, en, dob)) q
+            on p.dob = q.dob
+           and (q.ar in (app.normalize_name(p.name_ar), app.normalize_name(p.name_en))
+                or q.en in (app.normalize_name(p.name_ar), app.normalize_name(p.name_en)))
         where p.country_id = ${countryId}::uuid
       ) m order by rank, created_at, id`.execute(tx);
 
