@@ -86,12 +86,19 @@ describe('document types, documents and medical needs', () => {
   it('a document must carry its type area, and a missing document needs no file', async () => {
     const api = db.asRole('app_api', [gz], U);
     await medical(api, gz);
+    const otherMedical = (await admin<Row>(db.url, `select id from document_types where area = 'medical' and id <> $1 limit 1`, [medicalType]))[0]!.id as string;
     await expect(sql`insert into documents (country_id, household_id, person_id, document_type_id, area, s3_key, size_bytes, content_type, status)
-      values (${gz}, ${household}, ${person}, ${medicalType}, 'general', 'docs/x', 5, 'application/pdf', 'pending_upload')`.execute(api)).rejects.toThrow(/foreign key/);
-    await sql`insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason)
-      values (${gz}, ${household}, ${person}, ${generalType}, 'general', 'missing', 'lost')`.execute(api);
+      values (${gz}, ${household}, ${person}, ${otherMedical}, 'general', 'docs/x', 5, 'application/pdf', 'pending_upload')`.execute(api)).rejects.toThrow(/foreign key/);
+    // the pending upload of generalType already holds its open slot (documents_open_slot covers pending_upload too)
     await expect(sql`insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason)
       values (${gz}, ${household}, ${person}, ${generalType}, 'general', 'missing', 'lost')`.execute(api)).rejects.toThrow(/unique|duplicate/);
+    await expect(sql`insert into documents (country_id, household_id, person_id, document_type_id, area, s3_key, size_bytes, content_type, status)
+      values (${gz}, ${household}, ${person}, ${generalType}, 'general', 'docs/second', 5, 'application/pdf', 'pending_upload')`.execute(api)).rejects.toThrow(/unique|duplicate/);
+    const otherType = (await admin<Row>(db.url, `select id from document_types where area = 'general' and id <> $1 limit 1`, [generalType]))[0]!.id as string;
+    await sql`insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason)
+      values (${gz}, ${household}, ${person}, ${otherType}, 'general', 'missing', 'lost')`.execute(api);
+    await expect(sql`insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason)
+      values (${gz}, ${household}, ${person}, ${otherType}, 'general', 'missing', 'lost')`.execute(api)).rejects.toThrow(/unique|duplicate/);
     await expect(sql`insert into documents (country_id, household_id, person_id, document_type_id, area, s3_key, size_bytes, content_type, status)
       values (${gz}, ${household}, ${person}, ${generalType}, 'general', 'docs/big', 10485761, 'application/pdf', 'pending_upload')`.execute(api)).rejects.toThrow(/check/);
     await expect(sql`insert into documents (country_id, household_id, person_id, document_type_id, area, s3_key, size_bytes, content_type, status)
