@@ -12,6 +12,9 @@ export interface ImportCommitDeps {
  * Safe to run again and again: the function only picks up rows still `ok` / `duplicate` and moves each household's rows out of those
  * states in the same transaction, so a retried job continues where the last one stopped and nothing is imported twice.
  * The worker has no KMS and no table reads: the ID numbers arrive already sealed on the rows, and everything is written by the definer function.
+ * When the batch is done the families tables are analyzed (app.analyze_families, after the chunks committed), so the
+ * planner does not keep stale statistics for the imported rows; a retried run that finds nothing left analyzes again,
+ * which also covers a run that committed every chunk and failed before this step.
  * Returns the number of households handled by this run.
  */
 export async function commitImport(deps: ImportCommitDeps, batchId: string): Promise<number> {
@@ -19,9 +22,11 @@ export async function commitImport(deps: ImportCommitDeps, batchId: string): Pro
   for (;;) {
     const r = await sql<{ n: number }>`select app.import_commit_chunk(${batchId}::uuid, ${deps.chunk ?? 50}::int) as n`.execute(deps.db);
     const n = Number(r.rows[0]!.n);
-    if (n === 0) return total;
+    if (n === 0) break;
     total += n;
   }
+  await sql`select app.analyze_families()`.execute(deps.db);
+  return total;
 }
 
 /** Called when the job has used its last retry: the batch shows as failed and can be committed again. */
