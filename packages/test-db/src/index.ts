@@ -3,7 +3,7 @@ import { Wait } from 'testcontainers';
 import { CompiledQuery, Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { migrate } from '../../../db/migrate';
-import { applyContainerDefaults } from './container-env';
+import { applyContainerDefaults, RUN_LABEL } from './container-env';
 
 export type DbRole = 'app_api' | 'app_worker' | 'app_hooks' | 'app_public' | 'app_migrator';
 
@@ -20,6 +20,7 @@ export interface TestDb {
 export async function startTestDb(): Promise<TestDb> {
   applyContainerDefaults();
   const container = await new PostgreSqlContainer('postgres:16')
+    .withLabels({ [RUN_LABEL]: process.env.BMS_TEST_RUN ?? 'none' })
     // Log-based wait only: the default internal-port check hangs on Podman.
     .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
     .start();
@@ -49,7 +50,7 @@ export async function startTestDb(): Promise<TestDb> {
     },
     async stop() {
       await Promise.allSettled(open.map((d) => d.destroy()));
-      await container.stop();
+      await container.stop({ remove: true, removeVolumes: true });
     },
   };
 }
