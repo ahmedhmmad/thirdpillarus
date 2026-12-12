@@ -5,9 +5,9 @@ create table review_items (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
   kind text not null check (kind in ('application', 'safeguarding_visit', 'missing_documents', 'zakat_review')),
-  household_id uuid not null references households (id),
-  person_id uuid references persons (id),
-  assessment_id uuid references zakat_assessments (id),
+  household_id uuid not null,
+  person_id uuid,
+  assessment_id uuid,
   assigned_to uuid references users (id),
   status text not null default 'open' check (status in ('open', 'done')),
   decision jsonb,
@@ -16,7 +16,11 @@ create table review_items (
   created_by uuid default app.setting_uuid('app.user_id'),
   created_at timestamptz not null default now(),
   check (kind <> 'zakat_review' or person_id is not null),
-  check ((status = 'done') = (decided_at is not null))
+  check ((status = 'done') = (decided_at is not null)),
+  unique (id, country_id),
+  foreign key (household_id, country_id) references households (id, country_id),
+  foreign key (person_id, country_id) references persons (id, country_id),
+  foreign key (assessment_id, country_id) references zakat_assessments (id, country_id)
 );
 -- One open item per household and kind, and one open zakat review per person.
 create unique index review_items_open_household on review_items (household_id, kind) where status = 'open' and kind <> 'zakat_review';
@@ -28,15 +32,18 @@ create index review_items_household on review_items (country_id, household_id);
 create table enrollments (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
-  household_id uuid not null references households (id),
-  person_id uuid references persons (id),
+  household_id uuid not null,
+  person_id uuid,
   program_id uuid not null references programs (id),
   status text not null check (status in ('active', 'waiting_list', 'completed', 'ended')),
   started_on date not null default ((now() at time zone 'utc')::date),
   -- the decision that created it, so an undo removes exactly its own rows
-  review_item_id uuid references review_items (id),
+  review_item_id uuid,
   created_by uuid default app.setting_uuid('app.user_id'),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (household_id, country_id) references households (id, country_id),
+  foreign key (person_id, country_id) references persons (id, country_id),
+  foreign key (review_item_id, country_id) references review_items (id, country_id)
 );
 create index enrollments_household on enrollments (country_id, household_id);
 create index enrollments_program on enrollments (country_id, program_id, household_id);
@@ -46,19 +53,23 @@ create unique index enrollments_current on enrollments (household_id, program_id
 create table assessment_reviews (
   id uuid primary key default gen_random_uuid(),
   country_id uuid not null references countries (id),
-  review_item_id uuid not null unique references review_items (id),
-  person_id uuid not null references persons (id),
+  review_item_id uuid not null unique,
+  person_id uuid not null,
   -- the needs_review assessment that raised it (null when a determination expired)
-  assessment_id uuid references zakat_assessments (id),
+  assessment_id uuid,
   -- the assessment the reviewer's decision wrote
-  decision_assessment_id uuid not null references zakat_assessments (id),
+  decision_assessment_id uuid not null,
   assigned_to uuid references users (id),
   decision text not null check (decision in ('eligible', 'not_eligible_nisab', 'not_eligible_banu_hashim', 'not_eligible_non_muslim')),
   reason text not null,
   decided_by uuid not null references users (id),
   decided_at timestamptz not null default now(),
   created_by uuid default app.setting_uuid('app.user_id'),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (review_item_id, country_id) references review_items (id, country_id),
+  foreign key (person_id, country_id) references persons (id, country_id),
+  foreign key (assessment_id, country_id) references zakat_assessments (id, country_id),
+  foreign key (decision_assessment_id, country_id) references zakat_assessments (id, country_id)
 );
 create index assessment_reviews_person on assessment_reviews (country_id, person_id, decided_at desc);
 
