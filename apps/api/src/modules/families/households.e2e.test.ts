@@ -430,6 +430,60 @@ describe('beneficiaries list, search and household records', () => {
   });
 
   describe('list performance', () => {
+    type Reads = { householdsSeq: number; householdsIdx: number; personsSeq: number; personsIdx: number; nameSearchScans: number };
+    /**
+     * Rows read by one run of the query, from this backend's not-yet-flushed statistics. Those can still hold earlier
+     * transactions' counts (PG 15+ flushes at most once a second), so the reads are the difference around the query.
+     */
+    async function readsOf(db: ReturnType<H['db']['asRole']>, query: ReturnType<typeof buildListQuery>): Promise<Reads & { rows: number }> {
+      const counts = (trx: Parameters<typeof query.execute>[0]) => sql<Reads>`
+        select coalesce(sum(seq_tup_read) filter (where relname = 'households'), 0)::int as "householdsSeq",
+               coalesce(sum(idx_tup_fetch) filter (where relname = 'households'), 0)::int as "householdsIdx",
+               coalesce(sum(seq_tup_read) filter (where relname = 'persons'), 0)::int as "personsSeq",
+               coalesce(sum(idx_tup_fetch) filter (where relname = 'persons'), 0)::int as "personsIdx",
+               pg_stat_get_xact_numscans('persons_name_search'::regclass)::int as "nameSearchScans"
+        from pg_stat_xact_user_tables where relname in ('households', 'persons')`.execute(trx).then((r) => r.rows[0]!);
+      return db.transaction().execute(async (trx) => {
+        const before = await counts(trx);
+        const rows = (await query.execute(trx)).rows.length;
+        const after = await counts(trx);
+        const d = (k: keyof Reads) => after[k] - before[k];
+        return { rows, householdsSeq: d('householdsSeq'), householdsIdx: d('householdsIdx'), personsSeq: d('personsSeq'), personsIdx: d('personsIdx'), nameSearchScans: d('nameSearchScans') };
+      });
+    }
+
+    it('pages by index: a page (the first, page 20, a status filter) reads about one page of households and their people, not the whole country', async () => {
+      await h.admin(`
+        with hs as (
+          insert into households (country_id, status, family_type, intake_source, preferred_language)
+          select $1, case when g % 4 = 0 then 'waiting_list' else 'active' end, 'two_parents', 'staff', 'ar' from generate_series(1, 1200) g returning id)
+        insert into persons (country_id, household_id, role_in_household, name_ar, name_en, dob, gender)
+        select $1, hs.id, case when k = 1 then 'head' else 'child' end, 'اسم ' || md5(hs.id::text || k), 'Name ' || k, '2010-01-01', 'male'
+        from hs, generate_series(1, 4) k`, [gz]);
+      await h.admin('analyze households');
+      await h.admin('analyze persons');
+      const db = h.db.asRole('app_api', [gz], workerUser.id);
+      type After = { values: (string | null)[]; id: string } | null;
+      const args = (filter: Record<string, string>, after: After) => ({ countryId: gz, filter, phone: null, idHmac: null, after, limit: 50 });
+      let page20: After = null;
+      for (let i = 0; i < 19; i++) {
+        const rows = (await buildListQuery(args({}, page20)).execute(db)).rows as Array<{ id: string; sort_name: string | null }>;
+        page20 = { values: [rows[49]!.sort_name], id: rows[49]!.id };
+      }
+      for (const [filter, after] of [[{}, null], [{}, page20], [{ status: 'waiting_list' }, null]] as const) {
+        const r = await readsOf(db, buildListQuery(args(filter, after)));
+        const at = JSON.stringify({ filter, page20: after !== null });
+        expect(r.rows, at).toBe(51);
+        expect(r.householdsSeq, `${at}: households read in full`).toBe(0);
+        expect(r.householdsIdx, `${at}: households fetched`).toBeLessThan(200);
+        expect(r.personsSeq, `${at}: persons read in full`).toBe(0);
+        expect(r.personsIdx, `${at}: persons fetched`).toBeLessThan(600);
+      }
+      const plan = await sql<{ 'QUERY PLAN': string }>`explain ${buildListQuery(args({}, page20))}`.execute(db);
+      expect(plan.rows.map((x) => x['QUERY PLAN']).join('\n')).toMatch(/Index Scan using households_list on households/);
+      await db.destroy();
+    });
+
     it('on 5,000 persons the name search uses persons_name_search under RLS, led by country_id, and runs well under 500 ms', async () => {
       await h.admin(`
         with hs as (
@@ -456,14 +510,9 @@ describe('beneficiaries list, search and household records', () => {
 
       // 2. As the API role (RLS applies) the trigram index serves the name match and persons is never read in full. pg_trgm
       //    operators are not leakproof, so under RLS they only reach the index inside app.household_ids_by_name (0026).
-      const stats = await db.transaction().execute(async (trx) => {
-        await query.execute(trx);
-        return (await sql<{ idx: number; seq: number }>`
-          select pg_stat_get_xact_numscans('persons_name_search'::regclass)::int as idx,
-                 (select seq_tup_read from pg_stat_xact_user_tables where relname = 'persons')::int as seq`.execute(trx)).rows[0]!;
-      });
-      expect(stats.idx, 'persons_name_search is used').toBeGreaterThan(0);
-      expect(stats.seq, 'no sequential read of persons').toBe(0);
+      const stats = await readsOf(db, query);
+      expect(stats.nameSearchScans, 'persons_name_search is used').toBeGreaterThan(0);
+      expect(stats.personsSeq, 'no sequential read of persons').toBe(0);
       // and the function's own plan: an index condition led by country_id (as the owner it runs as)
       const c = new pg.Client({ connectionString: h.db.url });
       await c.connect();
