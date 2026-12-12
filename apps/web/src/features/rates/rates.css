@@ -1,0 +1,14 @@
+/* Rates: the shared look (no mockup page). The form follows CountrySettings "Currency and defaults". Tokens only. */
+
+.rt-form .grid { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: var(--sp-14); }
+
+/* Amounts read left to right and align to the inline end, in Arabic too. */
+.rt-form input[inputmode='decimal'] { direction: ltr; text-align: end; }
+
+.rt-preview { margin: 0; gap: var(--sp-6); }
+.rt-preview p { margin: 0; }
+.rt-preview .label { font-size: var(--fs-meta); color: var(--c-slate); }
+.rt-figure bdi, .rt-figure { direction: ltr; text-align: end; unicode-bidi: isolate; }
+.rt-figure { font-size: var(--fs-body); font-weight: 700; color: var(--c-navy); }
+
+.rt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10); }

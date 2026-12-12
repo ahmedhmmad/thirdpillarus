@@ -133,6 +133,7 @@
     "code": "Code",
     "name": "Name",
     "currency": "Currency",
+    "phoneCode": "Phone code",
     "timeZone": "Time zone",
     "settings": "Settings",
     "settingKey": "Setting key",
