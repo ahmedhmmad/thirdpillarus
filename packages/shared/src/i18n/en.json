@@ -510,6 +510,7 @@
   },
   "beneficiaries": {
     "title": "Beneficiaries",
+    "eyebrow": "Records",
     "household": "Family record",
     "search": "Search by name, phone, reference or ID number",
     "status": "Status",

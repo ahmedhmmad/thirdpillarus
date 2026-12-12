@@ -1,0 +1,28 @@
+/* Beneficiaries list (Beneficiaries.dc.html): filter card, table card, load more. Tokens only. */
+
+.bn-page { display: flex; flex-direction: column; gap: var(--sp-20); }
+
+.bn-new {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--h-control);
+  padding-inline: var(--sp-18);
+  border-radius: var(--r-md);
+  background: var(--c-navy);
+  color: var(--c-cream);
+  font-weight: 700;
+  text-decoration: none;
+}
+.bn-new:hover { color: var(--c-cream); }
+
+.bn-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: var(--sp-12); align-items: end; padding: var(--sp-16); }
+.bn-filters #bn-q { min-block-size: 48px; }
+
+.bn-list { padding-block: var(--sp-4); padding-inline: var(--sp-20); }
+.bn-table { min-inline-size: 48rem; }
+.bn-ref { white-space: nowrap; color: var(--c-slate); }
+.bn-name { font-weight: 700; color: var(--c-navy); text-decoration: none; overflow-wrap: anywhere; }
+.bn-name:hover { color: var(--c-brass); }
+.bn-programs { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.bn-more { align-self: center; }
