@@ -36,7 +36,12 @@ if (probe.status !== 0) {
 }
 
 mkdirSync(shots, { recursive: true });
-const extra = process.argv.slice(2).map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
+// A leading "--" (as in `node visual-container.mjs -- e2e/visual/x.spec.ts`) would reach Playwright, which then reads
+// every later flag as a file filter; drop it. Pass --update-snapshots=all to rewrite images that still match within
+// the 1 % tolerance (e.g. after a small deliberate change).
+const args = process.argv.slice(2);
+if (args[0] === '--') args.shift();
+const extra = args.map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
 
 const inside = [
   'set -eu',

@@ -96,3 +96,15 @@ export function IconBell() {
     </Icon>
   );
 }
+
+/**
+ * A small directional chevron (12 px). It points forward (`>` in LTR), or backward with `back`;
+ * `[dir='rtl'] .chevron` mirrors it, so it always points the reading way.
+ */
+export function Chevron({ back }: { back?: boolean }) {
+  return (
+    <svg className="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+      <path d={back ? 'M8 1L3 6l5 5' : 'M4 1l5 5-5 5'} fill="none" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}

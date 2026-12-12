@@ -45,9 +45,26 @@ export function beneficiariesHome(me: Me | undefined): string | null {
   return null;
 }
 
-/** A tab is current when the path matches and so does its `view` parameter (Needs review vs Completed reviews). */
+/** The Review page's reading of `view`: `done`, or anything else as open (''). */
+const viewOf = (params: URLSearchParams): string => (params.get('view') === 'done' ? 'done' : '');
+
+/** A tab is current when the path matches and so does its `view` (Needs review vs Completed reviews). */
 export function isCurrentTab(to: string, pathname: string, search: string): boolean {
   const target = new URL(to, 'http://x');
-  const here = new URLSearchParams(search);
-  return target.pathname === pathname && (target.searchParams.get('view') ?? '') === (here.get('view') ?? '');
+  return target.pathname === pathname && viewOf(target.searchParams) === viewOf(new URLSearchParams(search));
+}
+
+/**
+ * Where a tab links. On its own page it keeps the current parameters (country, kind, mine…) and sets or clears
+ * only `view`, as the Review page's old open/done buttons did. To another page it links as declared.
+ */
+export function tabHref(to: string, pathname: string, search: string): string {
+  const target = new URL(to, 'http://x');
+  if (target.pathname !== pathname) return to;
+  const next = new URLSearchParams(search);
+  const view = viewOf(target.searchParams);
+  if (view) next.set('view', view);
+  else next.delete('view');
+  const query = next.toString();
+  return query ? `${pathname}?${query}` : pathname;
 }

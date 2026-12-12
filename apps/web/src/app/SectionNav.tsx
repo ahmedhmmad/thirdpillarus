@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import { useMe } from '../features/auth/me';
-import { adminTabs, isCurrentTab, viewTabs, type Section } from './nav';
+import { adminTabs, isCurrentTab, tabHref, viewTabs, type Section } from './nav';
 
 /**
  * The tab row above an admin or beneficiary page (links with aria-current, not a tablist: each tab is its own route).
@@ -18,7 +18,7 @@ export function SectionNav({ section }: { section: Section }) {
       {tabs.map((tab) => {
         const current = isCurrentTab(tab.to, pathname, search);
         return (
-          <Link key={tab.to} to={tab.to} aria-current={current ? 'page' : undefined}>
+          <Link key={tab.to} to={tabHref(tab.to, pathname, search)} aria-current={current ? 'page' : undefined}>
             {t(tab.labelKey)}
           </Link>
         );

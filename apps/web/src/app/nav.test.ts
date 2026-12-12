@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { adminMe, caseWorkerMe, EG, financeMe } from '../../e2e/helpers';
 import type { Me } from '../features/auth/me';
-import { adminHome, adminTabs, beneficiariesHome, isCurrentTab, viewTabs } from './nav';
+import { adminHome, adminTabs, beneficiariesHome, isCurrentTab, tabHref, viewTabs } from './nav';
 
 const withPerms = (permissions: string[]): Me =>
   ({ ...financeMe, locale: 'en', countries: [{ countryId: EG, code: 'EG', roles: ['x'], permissions }] }) as Me;
@@ -59,5 +59,26 @@ describe('current tab', () => {
     expect(isCurrentTab('/review?view=done', '/review', '?view=done&kind=x')).toBe(true);
     expect(isCurrentTab('/review?view=done', '/review', '')).toBe(false);
     expect(isCurrentTab('/users', '/countries', '')).toBe(false);
+  });
+});
+
+describe('view normalisation', () => {
+  it('any view other than done counts as open, as the Review page reads it', () => {
+    expect(isCurrentTab('/review', '/review', '?view=open')).toBe(true);
+    expect(isCurrentTab('/review', '/review', '?view=whatever')).toBe(true);
+    expect(isCurrentTab('/review?view=done', '/review', '?view=open')).toBe(false);
+  });
+});
+
+describe('tab hrefs', () => {
+  it('on the same page, keeps the other parameters and sets or clears only view', () => {
+    expect(tabHref('/review?view=done', '/review', '?kind=safeguarding_visit&mine=true')).toBe('/review?kind=safeguarding_visit&mine=true&view=done');
+    expect(tabHref('/review', '/review', '?view=done&kind=safeguarding_visit&mine=true&country=x')).toBe('/review?kind=safeguarding_visit&mine=true&country=x');
+    expect(tabHref('/review?view=done', '/review', '')).toBe('/review?view=done');
+    expect(tabHref('/review', '/review', '?view=done')).toBe('/review');
+  });
+  it('to another page, the tab link stays as it is', () => {
+    expect(tabHref('/review?view=done', '/beneficiaries', '?q=ali')).toBe('/review?view=done');
+    expect(tabHref('/import', '/review', '?kind=x')).toBe('/import');
   });
 });

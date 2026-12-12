@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -21,14 +21,40 @@ export function NotificationBell() {
   });
   const items = q.data?.items ?? [];
   const unread = q.data?.unread ?? 0;
+
+  // On wide screens the list is fixed beside the bell and opens upwards: measure where it fits.
+  // shell.css reads these custom properties; on phones it hangs below the user block and ignores them.
+  const button = useRef<HTMLButtonElement>(null);
+  const [place, setPlace] = useState<Record<string, string>>({});
+  useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const r = button.current?.getBoundingClientRect();
+      if (!r) return;
+      const rtl = document.documentElement.dir === 'rtl';
+      setPlace({
+        '--pop-start': `${Math.max(0, rtl ? window.innerWidth - r.right : r.left)}px`,
+        '--pop-bottom': `${window.innerHeight - r.top + 4}px`,
+        '--pop-room': `${Math.max(120, r.top - 16)}px`,
+      });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
+  }, [open]);
+
   return (
     <div className="bell">
-      <button type="button" className="bell-button" aria-expanded={open} aria-haspopup="true" aria-label={t('notifications.aria', { count: unread })} onClick={() => setOpen((o) => !o)} data-testid="bell">
+      <button ref={button} type="button" className="bell-button" aria-expanded={open} aria-haspopup="true" aria-label={t('notifications.aria', { count: unread })} onClick={() => setOpen((o) => !o)} data-testid="bell">
         <IconBell />
         {unread > 0 && <span className="badge count" data-testid="bell-count">{unread >= 100 ? '99+' : unread}</span>}
       </button>
       {open && (
-        <div className="popover bell-list" role="region" aria-label={t('notifications.title')}>
+        <div className="popover bell-list" role="region" aria-label={t('notifications.title')} style={place as CSSProperties}>
           {items.length === 0 ? <p className="bell-empty">{t('notifications.none')}</p> : (
             <ul>
               {items.map((n) => {

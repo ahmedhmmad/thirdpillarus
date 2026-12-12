@@ -19,11 +19,16 @@
   color: var(--c-cream);
 }
 
-/* Sticky on wide screens, so the user block (bell, language, sign out) stays in reach on long pages. */
+/*
+ * Sticky on wide screens, so the user block (bell, language, sign out) stays in reach on long pages;
+ * on short screens the sidebar scrolls on its own.
+ */
 .sidebar-inner {
   box-sizing: border-box;
   inline-size: 100%;
   min-block-size: 100vh;
+  max-block-size: 100vh;
+  overflow-y: auto;
   position: sticky;
   inset-block-start: 0;
   align-self: flex-start;
@@ -68,7 +73,6 @@
 }
 .sidebar-nav a:hover { background: var(--c-on-navy-fill); color: var(--c-cream); }
 .sidebar-nav a[aria-current='page'] { background: var(--c-gold); color: var(--c-navy); }
-.sidebar-nav .chevron { margin-inline-start: auto; }
 
 .sidebar-user {
   margin-block-start: auto;
@@ -99,15 +103,23 @@
 /* ---------- Notification bell and its popover ---------- */
 .bell { position: relative; }
 .bell-button { gap: var(--sp-6); min-inline-size: var(--h-control); }
-/* The bell sits low in the sidebar: the list opens upwards, towards the main area. */
+/*
+ * The bell sits low in the sidebar, which scrolls on its own, so the list is fixed beside it and opens upwards,
+ * towards the main area. NotificationBell measures the bell: --pop-start/--pop-bottom place the list,
+ * --pop-room caps it at the space above the bell, and the list scrolls inside.
+ */
 .bell-list {
-  position: absolute;
+  position: fixed;
   z-index: 10;
-  inset-inline-start: 0;
-  inset-block-end: calc(100% + var(--sp-4));
+  inset-inline-start: var(--pop-start, var(--sp-16));
+  inset-block-end: var(--pop-bottom, var(--sp-16));
+  max-block-size: var(--pop-room, calc(100vh - var(--sp-32)));
+  overflow-y: auto;
   color: var(--c-ink);
   font-size: var(--fs-control);
 }
+/* The list is white: the normal ring, not the gold one used on navy. */
+.bell-list :focus-visible { outline-color: var(--focus-ring); }
 .bell-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-10); }
 .bell-list li { display: flex; flex-direction: column; gap: var(--sp-2); }
 .bell-list li[data-read='false'] a, .bell-list li[data-read='false'] button { font-weight: 700; }
@@ -148,6 +160,8 @@
   .sidebar-inner {
     position: static;
     min-block-size: 0;
+    max-block-size: none;
+    overflow: visible;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
@@ -161,7 +175,6 @@
   /* One row that scrolls sideways; the padding keeps focus rings inside the scroll box. */
   .sidebar-nav { flex-direction: row; overflow-x: auto; padding: var(--sp-4); }
   .sidebar-nav a { flex: none; white-space: nowrap; }
-  .sidebar-nav .chevron { margin-inline-start: 0; }
 
   .sidebar-user {
     margin-block-start: 0;
@@ -176,6 +189,12 @@
   /* The list hangs below the user block, from its inline start, so it stays inside a phone's width. */
   .sidebar-user { position: relative; }
   .bell { position: static; }
-  .bell-list { inset-block-end: auto; inset-block-start: calc(100% + var(--sp-4)); }
+  .bell-list {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-end: auto;
+    inset-block-start: calc(100% + var(--sp-4));
+    max-block-size: 60vh;
+  }
   .app-main { flex: 1 1 auto; }
 }

@@ -6,6 +6,7 @@ import { AddNoteSchema, ChangeHeadSchema, uuidSchema } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { useCountries } from '../../api/hooks';
 import { Notice } from '../../ui/Field';
+import { Chevron } from '../../ui/icons';
 import { Ltr } from '../../ui/Ltr';
 import { TextInput } from '../../ui/inputs';
 import { countriesWith, useMe } from '../auth/me';
@@ -148,7 +149,7 @@ export function Household() {
       <section>
         <h1>{t('beneficiaries.household')}</h1>
         <Notice kind="error">{t('beneficiaries.err.notFound')}</Notice>
-        <Link to="/beneficiaries">{t('nav.beneficiaries')}</Link>
+        <Link to="/beneficiaries" className="back-link"><Chevron back />{t('nav.beneficiaries')}</Link>
       </section>
     );
   }
@@ -157,7 +158,7 @@ export function Household() {
       <section>
         <h1>{t('beneficiaries.household')}</h1>
         <Notice kind="error">{t(errorKey(q.error))}</Notice>
-        <Link to="/beneficiaries">{t('nav.beneficiaries')}</Link>
+        <Link to="/beneficiaries" className="back-link"><Chevron back />{t('nav.beneficiaries')}</Link>
       </section>
     );
   }
@@ -177,7 +178,7 @@ export function Household() {
 
   return (
     <section>
-      <p><Link to={`/beneficiaries?country=${countryId}`}>{t('nav.beneficiaries')}</Link></p>
+      <p><Link to={`/beneficiaries?country=${countryId}`} className="back-link"><Chevron back />{t('nav.beneficiaries')}</Link></p>
       <h1 dir="auto">{nameOf(head, lang) || t('beneficiaries.noHead')}</h1>
       <p>
         {h.refCode ? <Ltr>{h.refCode}</Ltr> : t('beneficiaries.noRef')} · {t(`beneficiaries.statuses.${h.status}`, { defaultValue: t('beneficiaries.other') })}

@@ -13,14 +13,6 @@ import { applyDocumentLang, LANG_KEY } from '../i18n';
 import type { Lang } from '../i18n/format';
 import './shell.css';
 
-export function Chevron() {
-  return (
-    <svg className="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M4 1l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" />
-    </svg>
-  );
-}
-
 /** The section of the deepest matched route that names one (`handle.section` in routes.tsx). */
 function useSection(): Section | undefined {
   const matches = useMatches();
@@ -82,7 +74,7 @@ export function Shell() {
     <div className="app">
       <aside className="sidebar">
         <div className="sidebar-inner">
-          <Link to="/" className="sidebar-logo">
+          <Link to="/" className="sidebar-logo" aria-label={t('shell.logoHome')}>
             <img src="/brand/logo-352.webp" width="176" height="176" alt="Third Pillar – returning the favours bestowed upon us" />
           </Link>
           <div className="workspace-slot" />
@@ -95,7 +87,6 @@ export function Shell() {
               <Link to={benHome} aria-current={benCurrent ? 'page' : undefined}>
                 <IconPeople />
                 {t('nav.beneficiaries')}
-                <Chevron />
               </Link>
             )}
             {hasPermission(me, 'intake') && (
@@ -113,7 +104,6 @@ export function Shell() {
             <Link to={adminHome(me)} aria-current={section === 'admin' ? 'page' : undefined}>
               <IconLock />
               {t('nav.admin')}
-              <Chevron />
             </Link>
           </nav>
           <div className="sidebar-user">

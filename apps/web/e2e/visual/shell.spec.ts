@@ -7,6 +7,14 @@ import { LONG_AR_NAME } from './fixtures';
 import { expectInlineOrder, expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang, type Vp } from './visual';
 
 const NAVY = 'rgb(2, 21, 90)';
+const INK = 'rgb(26, 31, 54)';
+
+/** The API returns up to 50 notices; 20 is enough to be taller than the room above the bell. */
+const NOTICES = Array.from({ length: 20 }, (_, i) => ({
+  id: `n${i}`, kind: 'zakat_changes', payload: { householdId: `h${i}` }, readAt: i < 3 ? null : '2026-12-11T00:00:00Z', createdAt: '2026-12-10T00:00:00Z',
+}));
+/** The case worker, able to open household records (for the back link). */
+const CASE_WORKER = { ...caseWorkerMe, countries: [{ ...caseWorkerMe.countries[0]!, permissions: [...caseWorkerMe.countries[0]!.permissions, 'records'] }] };
 const GOLD = 'rgb(239, 211, 176)';
 
 const sidebarOf = (page: Page) => page.locator('.sidebar');
@@ -51,8 +59,8 @@ async function signInAs(page: Page, me: unknown, extra: Record<string, unknown> 
 forEachLook('shell', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
 
-  // --- The admin on Home: layout, sidebar items, user block, bell count, chevrons, focus.
-  await signInAs(page, withLang({ ...adminMe, name_ar: LONG_AR_NAME }, lang), { 'GET /api/notifications': { items: [], unread: 3 } });
+  // --- The admin on Home: layout, sidebar items, user block, bell count, focus, the notification popover.
+  await signInAs(page, withLang({ ...adminMe, name_ar: LONG_AR_NAME }, lang), { 'GET /api/notifications': { items: NOTICES, unread: 3 } });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
   await expect(page.locator('.page-header h1')).toHaveText(T.home.welcome.replace('{name}', T.app.name));
@@ -62,12 +70,12 @@ forEachLook('shell', async ({ page, lang, vp }) => {
   await expect(nav.getByRole('link')).toHaveText([T.nav.home, T.nav.programs, T.nav.admin]);
   await expect(nav.getByRole('link', { name: T.nav.home, exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.sidebar img')).toHaveAttribute('src', '/brand/logo-352.webp');
+  await expect(page.getByRole('link', { name: T.shell.logoHome, exact: true })).toHaveAttribute('href', '/');
+  // The sidebar matches Sidebar.dc.html: no chevrons on its items.
+  await expect(sidebarOf(page).locator('.chevron')).toHaveCount(0);
 
   await expect(page.locator('.badge.count')).toHaveText('3');
   await expect(page.getByTestId('bell-count')).toHaveText('3');
-
-  const chevron = await page.locator('.chevron').first().evaluate((e) => getComputedStyle(e).transform);
-  expect(chevron).toBe(lang === 'ar' ? 'matrix(-1, 0, 0, 1, 0, 0)' : 'none');
 
   // A long Arabic name wraps inside the user block: nothing clipped, nothing wider than the sidebar.
   const name = page.locator('.sidebar-user-name');
@@ -83,6 +91,28 @@ forEachLook('shell', async ({ page, lang, vp }) => {
   await expect(homeLink).toHaveCSS('outline-color', GOLD);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `shell-home-${lang}-${vp}`);
+
+  // 20 notices: the list stays inside the viewport, scrolls inside itself, and its first item can be reached.
+  await page.getByTestId('bell').click();
+  const list = page.getByRole('region', { name: T.notifications.title, exact: true });
+  await expect(list).toHaveClass(/popover/);
+  await expect(list).toHaveCSS('width', '300px');
+  await expect(list).toHaveCSS('overflow-y', 'auto');
+  await expect(list.getByRole('listitem')).toHaveCount(NOTICES.length);
+  const vpSize = page.viewportSize()!;
+  const listBox = (await list.boundingBox())!;
+  expect(listBox.y, 'the list starts below the top of the viewport').toBeGreaterThanOrEqual(0);
+  expect(listBox.x).toBeGreaterThanOrEqual(0);
+  expect(listBox.x + listBox.width).toBeLessThanOrEqual(vpSize.width);
+  if (vp === 'desktop') expect(listBox.y + listBox.height).toBeLessThanOrEqual(vpSize.height);
+  const firstNotice = list.getByRole('link').first();
+  await firstNotice.scrollIntoViewIfNeeded();
+  await expect(firstNotice).toBeInViewport();
+  // The list is white: its focus ring is the normal ink one, not the gold ring used on navy.
+  await expectFocusVisible(page, firstNotice);
+  await expect(firstNotice).toHaveCSS('outline-color', INK);
+  await page.getByTestId('bell').click();
+  await expect(list).toHaveCount(0);
 
   // --- An admin page: the admin row shows Users as current; "Admin & settings" is current in the sidebar.
   await page.goto('/users');
@@ -106,7 +136,7 @@ forEachLook('shell', async ({ page, lang, vp }) => {
   await snap(page, `shell-users-${lang}-${vp}`);
 
   // --- A case worker: Beneficiaries in the sidebar, the beneficiary views row.
-  await signInAs(page, withLang(caseWorkerMe, lang), {
+  await signInAs(page, withLang(CASE_WORKER, lang), {
     'GET /api/households': { items: [], nextCursor: null },
     'GET /api/review': { items: [], nextCursor: null },
   });
@@ -136,6 +166,23 @@ forEachLook('shell', async ({ page, lang, vp }) => {
   await expect(page).toHaveURL(/\/review\?view=done$/);
   await expect(done).toHaveAttribute('aria-current', 'page');
   await expect(views.getByRole('link', { name: T.nav.review, exact: true })).not.toHaveAttribute('aria-current', 'page');
+
+  // Switching views keeps the page's other parameters (kind, mine, country) and changes only view.
+  await page.goto('/review?kind=safeguarding_visit&mine=true');
+  await expect(done).toHaveAttribute('href', '/review?kind=safeguarding_visit&mine=true&view=done');
+  await done.click();
+  await expect(page).toHaveURL(/\/review\?kind=safeguarding_visit&mine=true&view=done$/);
+  await views.getByRole('link', { name: T.nav.review, exact: true }).click();
+  await expect(page).toHaveURL(/\/review\?kind=safeguarding_visit&mine=true$/);
+  await expect(views.getByRole('link', { name: T.nav.review, exact: true })).toHaveAttribute('aria-current', 'page');
+
+  // The household page's back link carries the chevron, mirrored in Arabic; Beneficiaries stays current.
+  await page.goto('/beneficiaries/not-a-household');
+  const back = mainOf(page).locator('a.back-link');
+  await expect(back).toHaveText(T.nav.beneficiaries);
+  const flip = await back.locator('.chevron').evaluate((e) => getComputedStyle(e).transform);
+  expect(flip).toBe(lang === 'ar' ? 'matrix(-1, 0, 0, 1, 0, 0)' : 'none');
+  await expect(mainNav(page, T).getByRole('link', { name: T.nav.beneficiaries, exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
 test('the forbidden page shows the page header and the error notice', async ({ page }) => {
@@ -147,18 +194,4 @@ test('the forbidden page shows the page header and the error notice', async ({ p
   await expect(alert).toHaveClass(/notice error/);
   // The rates-only user still gets the admin row: Countries, then Rates.
   await expect(page.getByRole('navigation', { name: 'Admin and settings' }).getByRole('link')).toHaveText(['Countries', 'Rates']);
-});
-
-test('the notification list opens as a popover inside the viewport', async ({ page }) => {
-  await mockApi(page, adminMe, { 'GET /api/notifications': { items: [], unread: 0 } });
-  await page.goto('/');
-  await page.getByTestId('bell').click();
-  const list = page.getByRole('region', { name: 'Notifications' });
-  await expect(list).toHaveClass(/popover/);
-  await expect(list).toHaveCSS('width', '300px');
-  const box = (await list.boundingBox())!;
-  const vw = page.viewportSize()!.width;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(vw);
-  expect(box.y).toBeGreaterThanOrEqual(0);
 });

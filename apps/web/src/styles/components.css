@@ -296,3 +296,6 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   .card { padding: var(--sp-16); }
   .card.emphasis { padding: var(--sp-14); }
 }
+
+/* ---------- Back links (a chevron that points back, mirrored in RTL) ---------- */
+.back-link { display: inline-flex; align-items: center; gap: var(--sp-6); font-weight: 600; }
