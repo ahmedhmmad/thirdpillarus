@@ -61,9 +61,21 @@ export interface ListQueryArgs {
 
 /**
  * The list query, exported so the test can EXPLAIN exactly what runs.
- * Every match branch leads with country_id so its index can be used; the branches are one IN (... union all ...)
- * so the planner drives from the matching persons into households by primary key.
  * Without q the page comes straight off households_list(_status) in name order (see the keyset below).
+ *
+ * The shapes below must plan well whatever the statistics say: never analyzed, analyzed while the tables were empty (0027
+ * does that on a fresh database, so production starts that way), or current. With empty statistics the planner takes
+ * `country_id = X` to match about one row, so any index that leads with country_id looks as good as any other and nested
+ * loops look free (staging, 2026-12-12: a phone search re-ran the match union once per household, 8.5 s; each page row's
+ * head lookup read every person of the country through persons_id_hmac). So:
+ *  - the match set is evaluated ONCE, into an array (CTE m), and households are filtered by `id = any (...)`; never an
+ *    IN (...) semi-join the planner may turn into "re-run the union for every household";
+ *  - the per-row lookups (head, dependents, programs) give household_id and NOT the redundant country_id equality (the
+ *    (household_id, country_id) foreign keys already tie them to the household's country, and RLS still scopes the table).
+ *    household_id is then the only condition that narrows anything, so persons_head / persons_household /
+ *    enrollments_household win even when every estimate is one row.
+ * Not settled by the shape: with empty statistics the page may be read off households_status plus a sort of the country's
+ * households instead of straight off households_list (about 1 ms per 1,000 households; analyze restores the index order).
  */
 export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unknown>> {
   const f = a.filter;
@@ -81,22 +93,28 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
                      cross join lateral (${currentDeterminationOf(sql`hh.id`)}) cd) = ${f.zakat}`);
   }
   const q = f.q;
+  let matches: RawBuilder<unknown> = sql``;
   if (q) {
     const branches: RawBuilder<unknown>[] = [
-      // every word of q matches a word of the name, through persons_name_search (0026_name_search.sql explains why a definer function)
+      // every word of q matches a word of the name, through persons_name_search (0026_name_search.sql explains why a definer
+      // function, 0029_name_search_plan.sql how it keeps to that index without statistics)
       sql`select m.id from app.household_ids_by_name(${a.countryId}::uuid, ${q}::text) as m (id)`,
       sql`select h2.id from households h2 where h2.country_id = ${a.countryId}::uuid and h2.ref_code = upper(${q}::text)`,
     ];
     if (a.phone) {
-      branches.push(sql`select p.household_id from persons p
-          join person_contacts c on c.person_id = p.id and c.country_id = p.country_id
-          join phone_numbers n on n.id = c.phone_number_id
-          where p.country_id = ${a.countryId}::uuid and n.e164 = ${a.phone}`);
+      // number -> its contacts -> their persons, each step a lookup by key: the number's id first (one value), so
+      // person_contacts_phone serves the contacts, then each person by primary key. As one three-way join, empty statistics
+      // let the planner walk every contact of the country and probe persons for each (1,080 probes per search). The country
+      // is enforced by h.country_id below (and RLS), so the branch does not repeat it.
+      branches.push(sql`select p.household_id from person_contacts c join persons p on p.id = c.person_id
+          where c.phone_number_id = (select n.id from phone_numbers n where n.e164 = ${a.phone})`);
     }
     if (a.idHmac) {
       branches.push(sql`select p.household_id from persons p where p.country_id = ${a.countryId}::uuid and p.id_hmac = ${a.idHmac}`);
     }
-    where.push(sql`h.id in (${sql.join(branches, sql` union all `)})`);
+    // computed once per query (a later page scans households twice, named and unnamed: both read this one array)
+    matches = sql`with m as (select array(${sql.join(branches, sql` union all `)}) as ids)`;
+    where.push(sql`h.id = any ((select m.ids from m)::uuid[])`);
   }
 
   // Keyset over (head_sort_name collate "ar-x-icu", id), which households_list / households_list_status hold in order, so the
@@ -124,22 +142,26 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
                union all ${unnamed(null)}`;
   }
 
-  return sql`
+  return sql`${matches}
     select x.id, x.ref_code, x.family_type, x.status, x.approved_at, hd.name_ar, hd.name_en, zd.status as zakat, x.sort_name,
            coalesce((select jsonb_agg(jsonb_build_object('id', en.program_id, 'status', en.status) order by en.created_at, en.id) from enrollments en
-                      where en.household_id = x.id and en.country_id = x.country_id and en.status in ('active', 'waiting_list')), '[]'::jsonb) as programs,
+                      where en.household_id = x.id and en.status in ('active', 'waiting_list')), '[]'::jsonb) as programs,
            (select count(*)::int from persons d
-             where d.household_id = x.id and d.country_id = x.country_id and d.role_in_household in ('child', 'other_child') and not d.deceased) as dependents
+             where d.household_id = x.id and d.role_in_household in ('child', 'other_child') and not d.deceased) as dependents
     from (select * from (${page}) u order by u.sort_name collate "ar-x-icu" asc nulls last, u.id limit ${n}) x
     left join lateral (${headOf(sql`x`)}) hd on true
     left join lateral (select cd.status from (${currentDeterminationOf(sql`hd.id`)}) cd) zd on true
     order by x.sort_name collate "ar-x-icu" asc nulls last, x.id`;
 }
 
-/** The household's head: the earliest one (created_at, id), as households.head_sort_name is kept (0027). Served by persons_head. */
+/**
+ * The household's head: the earliest one (created_at, id), as households.head_sort_name is kept (0027). Served by persons_head.
+ * No `p.country_id = h.country_id`: with empty statistics that equality made a country-only index scan look as cheap (see
+ * buildListQuery); the persons (household_id, country_id) foreign key already means the same country.
+ */
 function headOf(h: RawBuilder<unknown>): RawBuilder<unknown> {
   return sql`select p.id, p.name_ar, p.name_en from persons p
-             where p.household_id = ${h}.id and p.country_id = ${h}.country_id and p.role_in_household = 'head'
+             where p.household_id = ${h}.id and p.role_in_household = 'head'
              order by p.created_at, p.id limit 1`;
 }
 

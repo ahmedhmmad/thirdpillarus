@@ -487,7 +487,7 @@ describe('beneficiaries list, search and household records', () => {
       await db.destroy();
     });
 
-    it('on 5,000 persons the name search uses persons_name_search under RLS, led by country_id, and runs well under 500 ms', async () => {
+    it('on 5,000 persons the name search uses persons_name_search under RLS, the trigram match as its index condition, and runs well under 500 ms', async () => {
       await h.admin(`
         with hs as (
           insert into households (country_id, status, family_type, intake_source, preferred_language)
@@ -516,19 +516,22 @@ describe('beneficiaries list, search and household records', () => {
       const stats = await readsOf(db, query);
       expect(stats.nameSearchScans, 'persons_name_search is used').toBeGreaterThan(0);
       expect(stats.personsSeq, 'no sequential read of persons').toBe(0);
-      // and the function's own plan: an index condition led by country_id (as the owner it runs as)
+      // and the function's own plan (its query and pinned settings, 0029, as the owner it runs as): the trigram match is the
+      // index condition and the country a filter; no btree on (country_id, ...) serves it
       const c = new pg.Client({ connectionString: h.db.url });
       await c.connect();
       try {
         await c.query('begin');
         await c.query('set local role app_owner');
-        const plan = await c.query(`explain (format json) select p.household_id from public.persons p where p.country_id = $1 and p.name_search operator(public.%>>) $2`, [gz, 'perf']);
+        await c.query('set local enable_seqscan = off');
+        await c.query('set local cpu_operator_cost = 0.25');
+        const plan = await c.query(`explain (format json) select p.household_id from public.persons p where p.country_id is not distinct from $1 and p.name_search operator(public.%>>) $2`, [gz, 'perf']);
         const nodes: Array<{ 'Index Name'?: string; 'Index Cond'?: string }> = [];
         const walk = (n: { Plans?: unknown[] }) => { nodes.push(n); (n.Plans ?? []).forEach((x) => walk(x as never)); };
         walk(plan.rows[0]['QUERY PLAN'][0].Plan);
         const trigram = nodes.find((n) => n['Index Name'] === 'persons_name_search');
         expect(trigram, 'the plan uses persons_name_search').toBeDefined();
-        expect(trigram!['Index Cond']).toMatch(/^\(\(country_id = .*\) AND \(name_search %>>/s);
+        expect(trigram!['Index Cond']).toMatch(/^\(name_search %>>/);
         await c.query('rollback');
       } finally {
         await c.end();
