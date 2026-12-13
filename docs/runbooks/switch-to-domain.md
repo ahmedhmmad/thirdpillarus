@@ -121,7 +121,15 @@ aws ssm put-parameter --region us-east-1 --type SecureString --overwrite --name 
 If the chain lego returns changes shape, check the subjects (`openssl x509 -noout -subject -issuer` on each) before
 trimming. After the switch, `/api/me` through CloudFront answering 401 (not 502) proves CloudFront accepts the chain.
 
-Renew before 90 days: the same lego command with `renew` in place of `run`, the same trim and the two `put-parameter`
+**Automatic renewal:** `.github/workflows/renew-origin-cert.yml` runs every Monday (staging) and on demand. It runs
+`infra/scripts/renew-origin-cert.sh` with the deploy role. When 30 days or fewer are left it renews, trims the chain,
+stores both parameters, reloads only Caddy (`deploy.sh tls-reload`) and checks that `/api/me` through CloudFront answers
+401. If that check fails it puts the previous certificate back and the job fails (GitHub emails the repository admins).
+It needs the GitHub environment secret `CLOUDFLARE_DNS_API_TOKEN` (the token above), the existing `AWS_DEPLOY_ROLE_ARN`
+and `INSTANCE_ID` variables, and the SSM permissions on the deploy role (deploy stack). To renew now: Actions >
+"Renew origin certificate" > Run workflow, with "force".
+
+By hand, if the workflow is unavailable: the same lego command with `renew` in place of `run`, the same trim and the two `put-parameter`
 calls, then step 5's refresh. The staging certificate issued on 2026-12-13 expires on 2027-03-13 (renew by
 2027-02-11); the Cloudflare token expires on 2027-12-13.
 

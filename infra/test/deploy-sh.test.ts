@@ -91,6 +91,20 @@ describe.skipIf(!hasBash)('deploy.sh', () => {
     expect(bad.log()).not.toMatch(/compose up/);
     expect(bad.current()).toBe('v1');
   });
+  it('tls-reload re-renders and recreates only caddy at the running tag; current-tag unchanged', () => {
+    const s = sandbox({ healthyTag: 'v1', currentTag: 'v1' });
+    const r = s.run('tls-reload', 'ignored');
+    expect(r.status).toBe(0);
+    const ups = s.log().split('\n').filter((l) => l.includes('compose up'));
+    expect(ups).toEqual(['docker TAG=v1 compose up -d --no-deps --force-recreate caddy']);
+    expect(s.log()).not.toMatch(/compose pull|docker login/);
+    expect(s.current()).toBe('v1');
+  });
+  it('tls-reload refuses when nothing is released yet', () => {
+    const s = sandbox({ healthyTag: 'v1' });
+    expect(s.run('tls-reload', 'ignored').status).toBe(1);
+    expect(s.log()).not.toMatch(/compose up/);
+  });
   it('rejects a malformed tag', () => {
     const s = sandbox({ healthyTag: 'v1' });
     expect(s.run('release', 'v2; rm -rf /').status).toBe(2);

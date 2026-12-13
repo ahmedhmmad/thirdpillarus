@@ -1,0 +1,58 @@
+name: Renew origin certificate
+# Weekly check of the origin TLS certificate (CloudFront -> EC2). When 30 days or fewer are left it renews with Let's
+# Encrypt (DNS-01 on Cloudflare), stores it in SSM, reloads Caddy and checks the API through CloudFront; on failure it
+# restores the previous certificate. See infra/scripts/renew-origin-cert.sh and docs/runbooks/switch-to-domain.md.
+# Needs, per GitHub environment: variables AWS_DEPLOY_ROLE_ARN and INSTANCE_ID (already set for deploys) and the secret
+# CLOUDFLARE_DNS_API_TOKEN (Zone: DNS: Edit + Zone: Zone: Read on the domain's zone only).
+on:
+  schedule:
+    - cron: '17 6 * * 1' # Mondays 06:17 UTC; staging only (add prod here when it exists)
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [staging, prod]
+        default: staging
+      force:
+        description: Renew now even if the certificate is not due
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write # OIDC role assumption; no long-lived AWS keys
+  contents: read
+
+# Same group as deploy.yml: never reload Caddy while a release is running.
+concurrency:
+  group: deploy-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  LEGO_VERSION: v5.10.2
+  LEGO_SHA256: bab5a59a03228831202508fb714d528d2a5fd354ffc604e6f95bb70df88942ed
+
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Install lego (pinned release, checksum-verified)
+        run: |
+          curl -fsSL -o lego.tar.gz "https://github.com/go-acme/lego/releases/download/${LEGO_VERSION}/lego_${LEGO_VERSION}_linux_amd64.tar.gz"
+          echo "${LEGO_SHA256}  lego.tar.gz" | sha256sum -c -
+          tar -xzf lego.tar.gz lego
+          sudo install -m 0755 lego /usr/local/bin/lego
+      - name: Renew if due
+        env:
+          ENV_NAME: ${{ inputs.environment || 'staging' }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          CF_DNS_API_TOKEN: ${{ secrets.CLOUDFLARE_DNS_API_TOKEN }}
+          FORCE: ${{ inputs.force || false }}
+        run: infra/scripts/renew-origin-cert.sh

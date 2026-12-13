@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs ON THE HOST (via SSM Run Command, see ssm-run.sh), from /opt/bms. Subcommands: migrate | release.
+# Runs ON THE HOST (via SSM Run Command, see ssm-run.sh), from /opt/bms. Subcommands: migrate | release | tls-reload.
+# tls-reload: re-render config from SSM (new origin certificate) and recreate only Caddy; TAG is ignored.
 # Required env: REGISTRY (ECR repo prefix, e.g. <acct>.dkr.ecr.us-east-1.amazonaws.com/bms/prod), ENV_NAME (prod|staging), TAG.
 # ONE rollback path: `release` remembers the tag that was running before it started and, if the new tag is not
 # healthy, brings that tag back up and exits non-zero. `migrate` never touches running containers.
@@ -10,7 +11,7 @@ export AWS_REGION="${AWS_REGION:-us-east-1}"
 : "${REGISTRY:?}" "${ENV_NAME:?}" "${TAG:?}"
 [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid TAG" >&2; exit 2; }
 export REGISTRY LOG_GROUP="/bms/${ENV_NAME}/containers"
-cmd="${1:?usage: deploy.sh migrate|release}"
+cmd="${1:?usage: deploy.sh migrate|release|tls-reload}"
 HEALTH_TRIES="${HEALTH_TRIES:-24}"
 
 ecr_login() {
@@ -72,6 +73,14 @@ case "$cmd" in
       fi
       exit 1
     fi
+    ;;
+  tls-reload)
+    # Origin certificate renewal (renew-origin-cert.sh): the running release is untouched; only Caddy restarts.
+    running="$(cat current-tag 2>/dev/null || true)"
+    [ -n "$running" ] || { echo "no current-tag: nothing is released yet" >&2; exit 1; }
+    ./scripts/render-env.sh
+    TAG="$running" docker compose up -d --no-deps --force-recreate caddy
+    echo "caddy reloaded with the certificate from SSM (release $running unchanged)"
     ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

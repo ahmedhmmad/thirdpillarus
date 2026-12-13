@@ -71,3 +71,32 @@ describe('deploy.yml', () => {
     expect(text).toContain('check:dist');
   });
 });
+
+describe('renew-origin-cert.yml', () => {
+  const rtext = readFileSync(join(__dirname, '..', '..', '.github', 'workflows', 'renew-origin-cert.yml'), 'utf8');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const r = parse(rtext) as any;
+  const ron = r.on ?? r[true as unknown as string];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rsteps: any[] = r.jobs.renew.steps;
+  it('runs weekly and on demand, in the GitHub environment, with OIDC only', () => {
+    expect(ron.schedule[0].cron).toMatch(/^\S+ \S+ \* \* 1$/);
+    expect(ron.workflow_dispatch.inputs.force.type).toBe('boolean');
+    expect(r.permissions['id-token']).toBe('write');
+    expect(r.jobs.renew.environment).toContain("'staging'");
+    expect(rtext).not.toMatch(/AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY/i);
+    expect(rtext).toMatch(/role-to-assume: \$\{\{ vars\.AWS_DEPLOY_ROLE_ARN \}\}/);
+  });
+  it('shares the deploy concurrency group, so Caddy is never reloaded during a release', () => {
+    expect(r.concurrency.group).toMatch(/^deploy-\$\{\{/);
+    expect(wf.concurrency.group).toMatch(/^deploy-\$\{\{/);
+  });
+  it('installs a pinned, checksum-verified lego and passes the Cloudflare token only to the renew step', () => {
+    expect(r.env.LEGO_SHA256).toMatch(/^[0-9a-f]{64}$/);
+    const install = rsteps.find((s) => /install lego/i.test(s.name ?? ''));
+    expect(install.run).toContain('sha256sum -c -');
+    const withToken = rsteps.filter((s) => JSON.stringify(s).includes('CLOUDFLARE_DNS_API_TOKEN'));
+    expect(withToken.map((s) => s.name)).toEqual(['Renew if due']);
+    expect(withToken[0].run).toBe('infra/scripts/renew-origin-cert.sh');
+  });
+});

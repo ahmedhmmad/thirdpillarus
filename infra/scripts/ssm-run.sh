@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Pipeline/operator side: ships infra/compose + infra/scripts to the host and runs deploy.sh there via SSM Run Command.
-# usage: ssm-run.sh <instance-id> <migrate|release>   env: REGISTRY ENV_NAME TAG
+# usage: ssm-run.sh <instance-id> <migrate|release|tls-reload>   env: REGISTRY ENV_NAME TAG (tls-reload ignores TAG)
 set -euo pipefail
 INSTANCE="${1:?instance id}"; SUB="${2:?subcommand}"
 : "${REGISTRY:?}" "${ENV_NAME:?}" "${TAG:?}"
 [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid TAG" >&2; exit 2; }
 [[ "$ENV_NAME" =~ ^(prod|staging)$ ]] || { echo "invalid ENV_NAME" >&2; exit 2; }
 [[ "$REGISTRY" =~ ^[A-Za-z0-9./:_-]+$ ]] || { echo "invalid REGISTRY" >&2; exit 2; }
-[[ "$SUB" =~ ^(migrate|release)$ ]] || { echo "invalid subcommand" >&2; exit 2; }
+[[ "$SUB" =~ ^(migrate|release|tls-reload)$ ]] || { echo "invalid subcommand" >&2; exit 2; }
 REGION="${AWS_REGION:-us-east-1}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BUNDLE="$(cd "$ROOT" && tar -czf - --transform 's|^infra/compose/||;s|^infra/scripts/|scripts/|' \
