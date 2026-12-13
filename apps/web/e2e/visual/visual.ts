@@ -9,15 +9,23 @@ const LANGS: readonly Lang[] = ['en', 'ar'];
 const VPS: readonly Vp[] = ['desktop', 'mobile'];
 
 /**
- * Registers one test per look (en/ar × desktop/mobile), tagged @visual.
+ * The visual specs' clock: every look runs at this instant in UTC, so screens that show or compute from today
+ * (the Rates date, ages, validity, decided-today Undo) draw the same pixels on any day and any machine.
+ */
+export const FIXED_NOW = '2026-12-12T10:00:00Z';
+
+/**
+ * Registers one test per look (en/ar × desktop/mobile), tagged @visual, at the fixed clock (FIXED_NOW, UTC).
  * Signed out, the language comes from localStorage (set here); signed in, mock /api/me with `withLang(me, lang)`.
  */
 export function forEachLook(title: string, body: (ctx: { page: Page; lang: Lang; vp: Vp }) => Promise<void>): void {
   for (const lang of LANGS) {
     for (const vp of VPS) {
       test.describe(`${title} ${lang} ${vp}`, () => {
-        test.use({ viewport: VIEWPORTS[vp], locale: lang === 'ar' ? 'ar-EG' : 'en-US' });
+        test.use({ viewport: VIEWPORTS[vp], locale: lang === 'ar' ? 'ar-EG' : 'en-US', timezoneId: 'UTC' });
         test(`${title} ${lang} ${vp} @visual`, async ({ page }) => {
+          // Date is fixed; timers still run, so debounces and polling behave as usual.
+          await page.clock.setFixedTime(new Date(FIXED_NOW));
           await page.addInitScript((l) => localStorage.setItem('bms.lang', l), lang);
           await body({ page, lang, vp });
         });

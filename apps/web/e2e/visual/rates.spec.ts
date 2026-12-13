@@ -3,7 +3,7 @@ import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { financeMe, mockApi } from '../helpers';
 import { expectContrast, expectFocusVisible } from './a11y';
-import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
+import { expectNoClippedText, expectNoPageOverflow, FIXED_NOW, forEachLook, snap, withLang } from './visual';
 
 forEachLook('rates', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
@@ -11,6 +11,8 @@ forEachLook('rates', async ({ page, lang, vp }) => {
   await page.goto('/rates');
   await expect(page.locator('.page-header h1')).toHaveText(T.rates.title);
   await expect(page.locator('.page-header .eyebrow')).toHaveText(T.nav.admin);
+  // The date starts at today: the fixed clock's day, so the baseline does not change from day to day.
+  await expect(page.getByLabel(T.rates.date, { exact: true })).toHaveValue(FIXED_NOW.slice(0, 10));
 
   // The entry form is one card with an auto-fit grid of fields.
   const form = page.locator('form.card');

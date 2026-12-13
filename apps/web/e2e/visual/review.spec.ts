@@ -4,7 +4,7 @@ import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json
 import { EG, mockApi } from '../helpers';
 import { expectFocusVisible } from './a11y';
 import { LONG_AR_NAME } from './fixtures';
-import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
+import { expectNoClippedText, expectNoPageOverflow, FIXED_NOW, forEachLook, snap, withLang } from './visual';
 
 const NAVY = 'rgb(2, 21, 90)';
 const ME_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
@@ -19,7 +19,8 @@ const item = (id: string, over: Record<string, unknown> = {}) => ({
   person: null, zakat: null, assignedTo: null, createdAt: '2026-12-01T10:00:00Z', decidedAt: null, decidedBy: null, decision: null, ...over,
 });
 const programs = { items: [{ id: PROG, code: 'food', nameAr: 'غذاء', nameEn: 'Food', active: true, countryIds: [EG] }], nextCursor: null };
-const DECIDED_AT = new Date().toISOString();
+// Decided an hour before the visual specs' fixed clock (FIXED_NOW): the same day, so Undo still shows, and a stable date.
+const DECIDED_AT = new Date(Date.parse(FIXED_NOW) - 60 * 60_000).toISOString();
 const DENIED = item('c2222222-2222-4222-8222-222222222222', { status: 'done', decidedAt: DECIDED_AT, decidedBy: 'someone-else', decision: { decision: 'deny' } });
 const APPROVED = item('c1111111-1111-4111-8111-111111111111', { status: 'done', decidedAt: DECIDED_AT, decidedBy: ME_ID, decision: { decision: 'approve' } });
 // NeedsReview.dc.html tints the decision panel by mode: approve #F3F5FB, waiting list warn, deny danger (tokens).
@@ -84,6 +85,7 @@ forEachLook('review', async ({ page, lang, vp }) => {
   await expect(page.getByRole('button', { name: T.review.undo })).toHaveCount(1);
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.card h3, .badge, .table td');
-  // The decided date is today's date: mask it so the baseline is stable.
-  await snap(page, `review-done-${lang}-${vp}`, { fullPage: true, mask: [page.locator('.rv-meta')] });
+  // The clock is fixed (forEachLook) and so is the decided date, so the meta line is in the baseline, unmasked.
+  await expect(page.getByTestId('review-item').first().locator('.rv-meta')).toContainText(lang === 'ar' ? '2026' : 'Dec 12, 2026');
+  await snap(page, `review-done-${lang}-${vp}`, { fullPage: true });
 });

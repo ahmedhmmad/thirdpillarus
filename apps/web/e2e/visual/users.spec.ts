@@ -65,7 +65,8 @@ forEachLook('users', async ({ page, lang, vp }) => {
   await expectNoPageOverflow(page);
   await expectContrast(page, 'main.app-main *');
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await snap(page, `users-create-${lang}-${vp}`);
+  // The generated password is random on every run: mask it, as the shown-once card below does.
+  await snap(page, `users-create-${lang}-${vp}`, { mask: [page.getByLabel(T.users.tempPassword)] });
 
   // Shown once: the emphasis card with the password at 22px / 700, isolated left to right.
   await page.unrouteAll({ behavior: 'ignoreErrors' });
