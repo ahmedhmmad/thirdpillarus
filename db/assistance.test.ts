@@ -163,9 +163,23 @@ describe('assistance events schema', () => {
     expect((await sql`select 1 from event_resolutions where event_id = ${e!.id}::uuid`.execute(wbApi)).rows).toHaveLength(1);
   });
 
+  it('mark_event_reversed needs the reversal row and refuses a reversal row', async () => {
+    const [e] = await event();
+    const api = db.asRole('app_api', [gz], U);
+    await expect(sql`select app.mark_event_reversed(${e!.id}::uuid)`.execute(api)).rejects.toThrow(/reversal_missing/);
+    const [rev] = await event({ amount_minor: -55500, reverses_event_id: e!.id });
+    await expect(sql`select app.mark_event_reversed(${rev!.id}::uuid)`.execute(api)).rejects.toThrow(/reversal_not_reversible/);
+    // A reversal row whose amount does not negate the original does not count.
+    const [e2] = await event();
+    await event({ amount_minor: -1, reverses_event_id: e2!.id });
+    await expect(sql`select app.mark_event_reversed(${e2!.id}::uuid)`.execute(api)).rejects.toThrow(/reversal_missing/);
+    expect((await admin<Row>(db.url, `select status from assistance_events where id = any($1)`, [[e!.id, rev!.id, e2!.id]])).map((r) => r.status)).toEqual(['recorded', 'recorded', 'recorded']);
+  });
+
   it('mark_event_reversed sets status once and is closed to the worker', async () => {
     const [e] = await event();
     const api = db.asRole('app_api', [gz], U);
+    await event({ amount_minor: -55500, reverses_event_id: e!.id });
     await sql`select app.mark_event_reversed(${e!.id}::uuid)`.execute(api);
     expect((await admin<Row>(db.url, `select status from assistance_events where id = $1`, [e!.id]))[0]!.status).toBe('reversed');
     await expect(sql`select app.mark_event_reversed(${e!.id}::uuid)`.execute(api)).rejects.toThrow(/already_reversed/);
@@ -189,6 +203,8 @@ describe('assistance events schema', () => {
     const [u] = await event({ currency: 'USD', amount_minor: 12345, flag_pending_rate: false, usd_per_unit: '1', usd_amount_minor: 12345 });
     expect([u!.rate_id, u!.usd_per_unit, u!.usd_amount_minor, u!.flag_pending_rate]).toEqual([null, '1.0000000000', '12345', false]);
     await expect(event({ currency: 'USD', amount_minor: 100, flag_pending_rate: true })).rejects.toThrow(/check constraint/);
+    await expect(event({ currency: 'USD', amount_minor: 100, flag_pending_rate: false })).rejects.toMatchObject({ code: '23514' }); // no USD value at all
+    await expect(event({ currency: 'USD', amount_minor: 100, flag_pending_rate: false, usd_amount_minor: 100 })).rejects.toMatchObject({ code: '23514' }); // no usd_per_unit
     await expect(event({ currency: 'USD', amount_minor: 100, flag_pending_rate: true, usd_per_unit: '1', usd_amount_minor: 100 })).rejects.toThrow(/check constraint/);
     await expect(event({ currency: 'USD', amount_minor: 100, flag_pending_rate: false, usd_per_unit: '1', usd_amount_minor: 99 })).rejects.toThrow(/check constraint/);
     await expect(event({ currency: 'USD', amount_minor: 100, flag_pending_rate: false, usd_per_unit: '1', usd_amount_minor: 100, rate_id: rate })).rejects.toThrow(/check constraint/);

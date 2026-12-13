@@ -113,7 +113,7 @@ create table assistance_events (
   check (fund <> 'zakat' or eligibility_id is not null or flag_needs_review),
   -- USD has an implicit rate of exactly 1 and no rates row; any other currency stores its rate by id and value, or none yet.
   check (case when currency = 'USD'
-              then rate_id is null and usd_per_unit = 1 and usd_amount_minor = amount_minor and not flag_pending_rate
+              then rate_id is null and usd_per_unit is not distinct from 1 and usd_amount_minor is not distinct from amount_minor and not flag_pending_rate
               else (rate_id is null) = (usd_amount_minor is null) and (rate_id is null) = (usd_per_unit is null) end),
   check (type <> 'other' or type_other is not null),
   check (method <> 'in_kind' or (item is not null and quantity is not null)),
@@ -324,7 +324,8 @@ end $$;
 revoke all on function app.resolve_event_flag(uuid, text, text) from public;
 grant execute on function app.resolve_event_flag(uuid, text, text) to app_api;
 
--- Called only by the reversal service, in the transaction that inserts the reversal event.
+-- Called only by the reversal service, after it inserts the reversal event in the same transaction: the reversal row
+-- (negated amount, pointing at this event) must exist, and a reversal row cannot itself be reversed.
 create function app.mark_event_reversed(p_event uuid) returns void
 language plpgsql security definer
 set search_path = pg_catalog
@@ -339,6 +340,12 @@ begin
   end if;
   if e.status <> 'recorded' then
     raise exception 'already_reversed: event % is already reversed', p_event using errcode = 'BR422';
+  end if;
+  if e.reverses_event_id is not null then
+    raise exception 'reversal_not_reversible: event % is itself a reversal', p_event using errcode = 'BR422';
+  end if;
+  if not exists (select 1 from public.assistance_events r where r.reverses_event_id = p_event and r.amount_minor = -e.amount_minor) then
+    raise exception 'reversal_missing: no reversal event for %', p_event using errcode = 'BR422';
   end if;
   perform set_config('app.reversal', 'on', true);
   update public.assistance_events set status = 'reversed' where id = p_event;
