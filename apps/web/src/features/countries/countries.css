@@ -14,7 +14,7 @@
 .ct-settings { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
 .ct-settings .badge { white-space: normal; overflow-wrap: anywhere; }
 
-.ct-actions, .ct-lock { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin: 0; }
+.ct-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin: 0; }
 
 .ct-editor { gap: var(--sp-12); }
 .ct-editor .grid { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
