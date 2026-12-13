@@ -67,6 +67,8 @@ main { padding-block: var(--sp-32) var(--sp-56); padding-inline: var(--sp-40); }
 .field { display: flex; flex-direction: column; gap: var(--sp-6); min-inline-size: 0; }
 .label { font-family: inherit; font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
 .required { color: var(--c-red); }
+/* Drawn by CSS so the label's text (what tests and getByLabelText match) stays exactly the label. */
+.required::before { content: ' *'; }
 .field-error { font-size: var(--fs-meta); color: var(--c-red); }
 
 input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),

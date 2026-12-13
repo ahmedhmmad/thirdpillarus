@@ -23,30 +23,30 @@ function WakalahTerms({ k, w, base, errors, onChange }: { k: string; w: WakalahF
   const set = (patch: Partial<WakalahForm>) => onChange(() => patch);
   const scopesId = `${k}-wk-scopes-err`;
   return (
-    <div className="preview">
-      <label><input type="checkbox" checked={w.on} onChange={(e) => set({ on: e.target.checked })} /> {t('intake.wakalah.record')}</label>
+    <div className="preview in-wakalah">
+      <label className="in-check"><input type="checkbox" checked={w.on} onChange={(e) => set({ on: e.target.checked })} /> <span>{t('intake.wakalah.record')}</span></label>
       {w.on && (
         <>
-          <fieldset {...bad(errors[`${base}.scopes`], scopesId)}>
+          <fieldset className="in-scopes" {...bad(errors[`${base}.scopes`], scopesId)}>
             <legend>{t('intake.wakalah.scopes')}</legend>
             {WAKALAH_SCOPES.map((s) => (
-              <label key={s}>
+              <label key={s} className="in-check">
                 <input
                   type="checkbox"
                   checked={w.scopes.includes(s)}
                   onChange={(e) => onChange((prev) => ({ scopes: e.target.checked ? [...prev.scopes.filter((x) => x !== s), s] : prev.scopes.filter((x) => x !== s) }))}
                 />{' '}
-                {t(`intake.wakalah.scope.${s}`)}{' '}
+                <span>{t(`intake.wakalah.scope.${s}`)}</span>
               </label>
             ))}
             <Err id={scopesId} k={errors[`${base}.scopes`]} />
           </fieldset>
           {w.scopes.includes('other') && (
-            <EField id={`${k}-wk-other`} label={t('intake.wakalah.otherProject')} err={errors[`${base}.otherProject`]}>
+            <EField id={`${k}-wk-other`} label={t('intake.wakalah.otherProject')} err={errors[`${base}.otherProject`]} required>
               {(id, a) => <TextInput id={id} {...a} value={w.otherProject} onValueChange={(v) => set({ otherProject: v })} />}
             </EField>
           )}
-          <EField id={`${k}-wk-method`} label={t('intake.wakalah.method')} err={errors[`${base}.consentMethod`]}>
+          <EField id={`${k}-wk-method`} label={t('intake.wakalah.method')} err={errors[`${base}.consentMethod`]} required>
             {(id, a) => (
               <select id={id} {...a} value={w.consentMethod} onChange={(e) => set({ consentMethod: e.target.value as WakalahForm['consentMethod'] })}>
                 <option value="">{t('intake.choose')}</option>
@@ -56,10 +56,10 @@ function WakalahTerms({ k, w, base, errors, onChange }: { k: string; w: WakalahF
           </EField>
           {w.consentMethod === 'verbal_witness' && (
             <div className="grid">
-              <EField id={`${k}-wk-w1`} label={t('intake.wakalah.witness1')} err={errors[`${base}.witnessName`]}>
+              <EField id={`${k}-wk-w1`} label={t('intake.wakalah.witness1')} err={errors[`${base}.witnessName`]} required>
                 {(id, a) => <TextInput id={id} {...a} value={w.witnessName} onValueChange={(v) => set({ witnessName: v })} />}
               </EField>
-              <EField id={`${k}-wk-w2`} label={t('intake.wakalah.witness2')} err={errors[`${base}.witnessName2`]}>
+              <EField id={`${k}-wk-w2`} label={t('intake.wakalah.witness2')} err={errors[`${base}.witnessName2`]} required>
                 {(id, a) => <TextInput id={id} {...a} value={w.witnessName2} onValueChange={(v) => set({ witnessName2: v })} />}
               </EField>
             </div>
@@ -79,32 +79,32 @@ export function Consent({ form, units, labelOf, indexOf, isMinor, errors, onChan
   const toggle = (key: string, agreed: boolean) => onChange((f) => ({ unticked: agreed ? f.unticked.filter((k) => k !== key) : [...f.unticked.filter((k) => k !== key), key] }));
   return (
     <>
-      <div className="card">
+      <div className="tile in-terms">
         <p>{t('intake.consent.wakalahText')}</p>
-        <label>
-          <input type="checkbox" checked={form.wakalahAck} {...bad(errors['consent.wakalahAcknowledged'], 'wakalah-ack-err')} onChange={(e) => onChange({ wakalahAck: e.target.checked })} /> {t('intake.consent.wakalahAck', { version: WAKALAH_VERSION })}
+        <label className="in-check">
+          <input type="checkbox" checked={form.wakalahAck} {...bad(errors['consent.wakalahAcknowledged'], 'wakalah-ack-err')} onChange={(e) => onChange({ wakalahAck: e.target.checked })} /> <span>{t('intake.consent.wakalahAck', { version: WAKALAH_VERSION })}</span>
         </label>
         <Err id="wakalah-ack-err" k={errors['consent.wakalahAcknowledged']} />
         <p className="label">{t('intake.consent.privacyTitle')}</p>
         <p>{t('intake.consent.privacyText')} ({t('intake.consent.noticeVersion', { version: PRIVACY_VERSION })})</p>
-        <label>
-          <input type="checkbox" checked={form.privacyAck} {...bad(errors['consent.privacyAcknowledged'], 'privacy-ack-err')} onChange={(e) => onChange({ privacyAck: e.target.checked })} /> {t('intake.consent.privacyAck')}
+        <label className="in-check">
+          <input type="checkbox" checked={form.privacyAck} {...bad(errors['consent.privacyAcknowledged'], 'privacy-ack-err')} onChange={(e) => onChange({ privacyAck: e.target.checked })} /> <span>{t('intake.consent.privacyAck')}</span>
         </label>
         <Err id="privacy-ack-err" k={errors['consent.privacyAcknowledged']} />
       </div>
-      <h3>{t('intake.consent.perPerson')}</h3>
-      <p>{t('intake.consent.perPersonHelp')}</p>
+      <h3 className="in-sub-head">{t('intake.consent.perPerson')}</h3>
+      <p className="in-meta">{t('intake.consent.perPersonHelp')}</p>
       {units.map((u, ui) => (
-        <div className="card" key={u.memberKeys.join('|')} role="group" aria-label={t(u.kind === 'main' ? 'intake.unit.main' : `intake.unit.${u.linkReason}`, { n: ui + 1 })}>
-          <strong>{t(u.kind === 'main' ? 'intake.unit.main' : `intake.unit.${u.linkReason}`, { n: ui + 1 })}</strong>
+        <div className="tile in-unit" key={u.memberKeys.join('|')} role="group" aria-label={t(u.kind === 'main' ? 'intake.unit.main' : `intake.unit.${u.linkReason}`, { n: ui + 1 })}>
+          <strong className="in-unit-title">{t(u.kind === 'main' ? 'intake.unit.main' : `intake.unit.${u.linkReason}`, { n: ui + 1 })}</strong>
           {u.memberKeys.map((k) => {
             const agreed = !form.unticked.includes(k);
             const base = `consent.perPerson.${indexOf(k)}.wakalah`;
             return (
-              <div key={k}>
-                <label>
+              <div key={k} className="in-consent-row">
+                <label className="in-check">
                   <input type="checkbox" data-consent={k} checked={agreed} onChange={(e) => toggle(k, e.target.checked)} />{' '}
-                  {labelOf(k)} {isMinor(k) ? `· ${t('intake.consent.guardian')}` : `· ${t('intake.consent.agrees')}`}
+                  <span><strong dir="auto">{labelOf(k)}</strong> {isMinor(k) ? `· ${t('intake.consent.guardian')}` : `· ${t('intake.consent.agrees')}`}</span>
                 </label>
                 {agreed && (
                   <WakalahTerms

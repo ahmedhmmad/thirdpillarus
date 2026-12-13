@@ -463,6 +463,7 @@
       "help": "These records look the same. Check them, then cancel or submit anyway.",
       "anyway": "Submit anyway",
       "noRef": "not yet approved",
+      "matchedOn": "Matched on",
       "on": {
         "id": "same ID number",
         "phone": "same phone number",

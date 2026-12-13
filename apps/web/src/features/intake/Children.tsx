@@ -9,7 +9,7 @@ function StatusFields({ idp, label, value, onChange, errors }: { idp: string; la
   const { t } = useTranslation();
   return (
     <div className="grid">
-      <EField id={`${idp}-status`} label={label} err={errors[`${idp}.status`]}>
+      <EField id={`${idp}-status`} label={label} err={errors[`${idp}.status`]} required>
         {(id, a) => (
           <select id={id} {...a} value={value.status} onChange={(e) => onChange({ status: e.target.value as StatusForm['status'] })}>
             <option value="">{t('intake.choose')}</option>
@@ -18,7 +18,7 @@ function StatusFields({ idp, label, value, onChange, errors }: { idp: string; la
         )}
       </EField>
       {value.status === 'other' && (
-        <EField id={`${idp}-explain`} label={t('intake.parentStatus.explain')} err={errors[`${idp}.explanation`]}>
+        <EField id={`${idp}-explain`} label={t('intake.parentStatus.explain')} err={errors[`${idp}.explanation`]} required>
           {(id, a) => <TextInput id={id} {...a} value={value.explanation} onValueChange={(v) => onChange({ explanation: v })} />}
         </EField>
       )}
@@ -45,7 +45,7 @@ export function Children({ form, onChange, memberErrors, errors, badgeOf, others
   const setCaretaker = (patch: Partial<IntakeForm['caretaker']>) => onChange((f) => ({ caretaker: { ...f.caretaker, ...patch } }));
   const father = (patch: Partial<StatusForm>) => onChange((f) => ({ father: { ...f.father, ...patch } }));
   const sayyid = (
-    <EField id="fa-sayyid" label={t('intake.father.sayyid')} err={errors.fatherSayyid}>
+    <EField id="fa-sayyid" label={t('intake.father.sayyid')} err={errors.fatherSayyid} required>
       {(id, a) => (
         <select id={id} {...a} value={form.fatherSayyid} onChange={(e) => onChange({ fatherSayyid: e.target.value as IntakeForm['fatherSayyid'] })}>
           <option value="">{t('intake.choose')}</option>
@@ -57,26 +57,26 @@ export function Children({ form, onChange, memberErrors, errors, badgeOf, others
   return (
     <>
       {(type === 'single_mother' || type === 'single_father') && (
-        <div className="card">
+        <div className="tile in-parent">
           <h3>{t(type === 'single_mother' ? 'intake.father.title' : 'intake.mother.title')}</h3>
-          {sayyid}
+          <div className="grid">{sayyid}</div>
           <StatusFields idp="fatherDetails" label={t('intake.father.status')} value={form.father} onChange={father} errors={errors} />
         </div>
       )}
       {(type === 'kin' || type === 'nonkin') && (
-        <div className="card">
+        <div className="tile in-parent">
           <h3>{t('intake.caretaker.title')}</h3>
-          {sayyid}
+          <div className="grid">{sayyid}</div>
           <div className="grid">
             {type === 'kin' && (
-              <EField id="ct-rel" label={t('intake.caretaker.relationship')} err={errors['caretaker.relationship']}>
+              <EField id="ct-rel" label={t('intake.caretaker.relationship')} err={errors['caretaker.relationship']} required>
                 {(id, a) => <TextInput id={id} {...a} value={form.caretaker.relationship} onValueChange={(v) => setCaretaker({ relationship: v })} />}
               </EField>
             )}
-            <EField id="ct-since" label={t('intake.caretaker.careSince')} err={errors['caretaker.careSince']}>
+            <EField id="ct-since" label={t('intake.caretaker.careSince')} err={errors['caretaker.careSince']} required>
               {(id, a) => <input id={id} {...a} type="date" dir="ltr" value={form.caretaker.careSince} onChange={(e) => setCaretaker({ careSince: e.target.value })} />}
             </EField>
-            <EField id="ct-len" label={t('intake.caretaker.expectedLength')} err={errors['caretaker.expectedLength']}>
+            <EField id="ct-len" label={t('intake.caretaker.expectedLength')} err={errors['caretaker.expectedLength']} required>
               {(id, a) => (
                 <select id={id} {...a} value={form.caretaker.expectedLength} onChange={(e) => setCaretaker({ expectedLength: e.target.value as '' | 'temporary' | 'long_term' })}>
                   <option value="">{t('intake.choose')}</option>
@@ -86,7 +86,7 @@ export function Children({ form, onChange, memberErrors, errors, badgeOf, others
               )}
             </EField>
             {type === 'nonkin' && (
-              <EField id="ct-desc" label={t('intake.caretaker.description')} err={errors['caretaker.description']}>
+              <EField id="ct-desc" label={t('intake.caretaker.description')} err={errors['caretaker.description']} required>
                 {(id, a) => <TextInput id={id} {...a} value={form.caretaker.description} onValueChange={(v) => setCaretaker({ description: v })} />}
               </EField>
             )}
@@ -99,10 +99,10 @@ export function Children({ form, onChange, memberErrors, errors, badgeOf, others
             onChange={(patch) => onChange((f) => ({ caretaker: { ...f.caretaker, mother: { ...f.caretaker.mother, ...patch } } }))}
             errors={errors}
           />
-          {type === 'nonkin' && <p>{t('intake.caretaker.safeguarding')}</p>}
+          {type === 'nonkin' && <p className="in-meta">{t('intake.caretaker.safeguarding')}</p>}
         </div>
       )}
-      {form.children.length === 0 && <p>{t('intake.child.none')}</p>}
+      {form.children.length === 0 && <p className="in-meta">{t('intake.child.none')}</p>}
       {form.children.map((c, i) => (
         <PersonFields
           key={c.key}
@@ -119,7 +119,7 @@ export function Children({ form, onChange, memberErrors, errors, badgeOf, others
           onRemove={() => onChange((f) => ({ children: f.children.filter((x) => x.key !== c.key), unticked: f.unticked.filter((k) => k !== c.key) }))}
         />
       ))}
-      <button type="button" onClick={() => onChange((f) => ({ children: [...f.children, newPerson('c')] }))}>{t('intake.child.add')}</button>
+      <button type="button" className="in-add" onClick={() => onChange((f) => ({ children: [...f.children, newPerson('c')] }))}>{t('intake.child.add')}</button>
       <Err k={errors.children} />
     </>
   );

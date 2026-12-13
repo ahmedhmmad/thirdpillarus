@@ -22,10 +22,10 @@ export function MissingDocuments({ form, people, onChange }: { form: IntakeForm;
   const patch = (i: number, p: Partial<IntakeForm['missing'][number]>) => onChange((prev) => prev.map((m, j) => (j === i ? { ...m, ...p } : m)));
   return (
     <>
-      <p>{t('intake.docs.help')}</p>
+      <p className="in-meta">{t('intake.docs.help')}</p>
       {types.isError && <Notice kind="error">{t('intake.docs.unavailable')}</Notice>}
       {form.missing.map((m, i) => (
-        <div className="grid" key={i}>
+        <div className="grid in-doc-row" key={i}>
           <Field id={`md-p-${i}`} label={t('intake.docs.person')}>
             {(id) => (
               <select id={id} value={m.personKey} onChange={(e) => patch(i, { personKey: e.target.value })}>
@@ -49,10 +49,11 @@ export function MissingDocuments({ form, people, onChange }: { form: IntakeForm;
               </select>
             )}
           </Field>
-          <button type="button" className="danger" onClick={() => onChange((prev) => prev.filter((_, j) => j !== i))}>{t('intake.remove')}</button>
+          <button type="button" className="danger compact" onClick={() => onChange((prev) => prev.filter((_, j) => j !== i))}>{t('intake.remove')}</button>
         </div>
       ))}
       <button
+        className="in-add"
         type="button"
         disabled={types.isError || people.length === 0}
         onClick={() => {

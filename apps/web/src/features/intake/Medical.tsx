@@ -10,12 +10,12 @@ export function Medical({ form, people, onChange }: { form: IntakeForm; people: 
   const { t } = useTranslation();
   return (
     <>
-      <p>{t('intake.medical.note')}</p>
+      <p className="in-meta">{t('intake.medical.note')}</p>
       {people.map((p) => {
         const m = form.medical[p.key];
         return (
-          <div className="card" key={p.key}>
-            <label>
+          <div className="tile" key={p.key}>
+            <label className="in-check">
               <input
                 type="checkbox"
                 checked={Boolean(m)}

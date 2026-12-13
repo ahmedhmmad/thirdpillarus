@@ -83,7 +83,10 @@ export async function expectNoClippedText(page: Page, selector: string): Promise
         document.body.append(probe);
         const need = probe.getBoundingClientRect().width;
         probe.remove();
-        const room = el.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+        // The content box from the border box: Chromium's clientWidth of a text input already leaves out the padding.
+        const room = el.getBoundingClientRect().width
+          - parseFloat(style.borderInlineStartWidth) - parseFloat(style.borderInlineEndWidth)
+          - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
         if (need > room + 1) out.push(`${describe(el)} value "${el.value.slice(0, 30)}" needs ${need.toFixed(1)}px, has ${room.toFixed(1)}px`);
         continue;
       }
