@@ -148,4 +148,8 @@ Essentials, so there is no plan change. Fonts cannot be set in managed login (ac
   briefly unavailable during the deploy and users may have to sign in again. Deploy at a quiet time.
 - Check on staging: `/login` > Sign in shows the logo, cream page and navy button, and the Google and Microsoft buttons
   (where configured) still work.
-- Open item, to check on staging: whether managed login offers Arabic (localization and RTL). Record the result here.
+- Arabic, checked on staging on 2026-12-13: managed login does not offer Arabic or RTL. A `lang=ar` request returns the
+  English page (`<html lang="en">`). The app's own `/login` page is bilingual; the Cognito step after it is English
+  only. Whether to accept this or replace managed login with our own sign-in screens is an open product decision.
+- Deployed to staging on 2026-12-13: the domain is on managed login v2 and the branding is attached; the page shows the
+  logo, the cream page and the navy button. No Google or Microsoft sign-in is configured on the staging pool.
