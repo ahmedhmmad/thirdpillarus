@@ -1986,7 +1986,7 @@
     },
     "/api/assistance-events": {
       "post": {
-        "operationId": "MoneyStubsController_logAssistance",
+        "operationId": "AssistanceController_log",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2135,55 +2135,107 @@
     },
     "/api/assistance-events/check": {
       "get": {
-        "operationId": "MoneyStubsController_checkAssistance",
+        "operationId": "AssistanceController_check",
         "parameters": [
           {
             "name": "currency",
             "required": false,
             "in": "query",
-            "schema": {}
+            "schema": {
+              "enum": [
+                "USD",
+                "EGP",
+                "ILS",
+                "JOD"
+              ],
+              "type": "string"
+            }
           },
           {
             "name": "eventDate",
             "required": false,
             "in": "query",
-            "schema": {}
+            "schema": {
+              "type": "string",
+              "example": "2026-12-01"
+            },
+            "description": "Default: today in the country"
           },
           {
             "name": "fundingSource",
             "required": false,
             "in": "query",
-            "schema": {}
+            "schema": {
+              "enum": [
+                "pool",
+                "held_trust"
+              ],
+              "type": "string"
+            }
           },
           {
             "name": "fund",
             "required": false,
             "in": "query",
-            "schema": {}
+            "schema": {
+              "enum": [
+                "zakat",
+                "sadaqah"
+              ],
+              "type": "string"
+            }
           },
           {
             "name": "method",
             "required": false,
             "in": "query",
-            "schema": {}
+            "description": "Absent: any method of the type counts for the wakalah scope",
+            "schema": {
+              "enum": [
+                "mobile_wallet",
+                "cash",
+                "bank_transfer",
+                "voucher",
+                "in_kind"
+              ],
+              "type": "string"
+            }
           },
           {
             "name": "type",
             "required": true,
             "in": "query",
-            "schema": {}
+            "schema": {
+              "enum": [
+                "monthly_cash",
+                "food_parcel",
+                "rent",
+                "sponsorship_stipend",
+                "medical",
+                "education",
+                "winter_kit",
+                "other"
+              ],
+              "type": "string"
+            }
           },
           {
             "name": "programId",
             "required": true,
             "in": "query",
-            "schema": {}
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           {
             "name": "personId",
             "required": true,
             "in": "query",
-            "schema": {}
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {

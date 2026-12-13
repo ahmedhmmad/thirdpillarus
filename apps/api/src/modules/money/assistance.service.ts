@@ -1,0 +1,188 @@
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { sql, type Kysely } from 'kysely';
+import {
+  EVENT_FLAGS, Money, toUsdMinor,
+  type AssistanceCheckQuery, type AssistanceMethod, type AssistanceType, type CurrencyCode, type EventFlag, type Fund, type FundingSource,
+  type LogAssistanceInput,
+} from '@bms/shared';
+import type { DB } from '../../platform/db';
+import { withTx, type RequestCtx } from '../../platform/tx';
+import { RatesService } from '../rates/rates.service';
+import { checkEvent, type PreviousEvent, type ZakatCheck } from './assistance.checks';
+import { LedgerService } from './ledger.service';
+import { MoneyCheckError, mapLedgerError } from './money.errors';
+
+/** Amounts are decimal strings in the currency's digits (Money.toString); usdAmount is USD, null while pending a rate. */
+export interface AssistanceEventView {
+  id: string;
+  personId: string;
+  collectedByPersonId: string;
+  programId: string;
+  type: AssistanceType;
+  typeOther: string | null;
+  method: AssistanceMethod;
+  item: string | null;
+  quantity: number | null;
+  amount: string;
+  currency: CurrencyCode;
+  usdAmount: string | null;
+  fund: Fund;
+  fundingSource: FundingSource;
+  eventDate: string;
+  status: 'recorded' | 'reversed';
+  flags: EventFlag[];
+  reversesEventId: string | null;
+  /** The held-trust spend journal; null for pool events. */
+  journalId: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface AssistanceCheckView {
+  zakat: ZakatCheck;
+  /** null: no currency asked, or no confirmed rate on or before the date (the event would save as pending_rate). */
+  rate: { usdPerUnit: string; stale: boolean } | null;
+  duplicate: PreviousEvent | null;
+  /** The other hard checks that would refuse saving (the zakat ones are in `zakat`). */
+  blocking: string[];
+}
+
+/** A rate more than this many days before the event date is stale (the RatesService.rateFor rule). */
+const STALE_DAYS = 3;
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+const ZAKAT_CODES: ReadonlySet<string> = new Set(['not_eligible', 'no_wakalah', 'wakalah_scope']);
+
+const MESSAGES: Record<string, string> = {
+  future_date: 'the event date is after today',
+  person_household: 'the collector is not in the same household',
+  program_country: 'the program does not run in this country',
+  not_enrolled: 'the household is not enrolled in this program',
+  not_eligible: 'the person is not eligible for zakat on the event date',
+  no_wakalah: 'no wakalah was in force on the event date',
+  wakalah_scope: 'no wakalah in force on the event date covers this type and method',
+  proof_document: 'the proof document is not an assistance document of this household',
+};
+
+interface EventRow {
+  id: string; person_id: string; collected_by_person_id: string; program_id: string; type: AssistanceType; type_other: string | null;
+  method: AssistanceMethod; item: string | null; quantity: number | null; amount_minor: string; currency: CurrencyCode;
+  usd_amount_minor: string | null; fund: Fund; funding_source: FundingSource; event_date: string; status: 'recorded' | 'reversed';
+  flag_pending_rate: boolean; flag_needs_review: boolean; flag_duplicate: boolean; reverses_event_id: string | null;
+  journal_id: string | null; created_by: string; created_at: Date;
+}
+
+@Injectable()
+export class AssistanceService {
+  constructor(
+    @Inject(RatesService) private readonly rates: RatesService,
+    @Inject(LedgerService) private readonly ledger: LedgerService,
+  ) {}
+
+  /**
+   * Logs one event in one transaction: hard checks (422), the duplicate warning (409 unless a reason is given), the USD
+   * value from the latest confirmed rate on or before the date (or pending_rate), and for held trust the spend journal
+   * held -X / zakat_paid_out +X in the event currency. The caller has checked the fund permission.
+   */
+  async log(ctx: RequestCtx, countryId: string, input: LogAssistanceInput): Promise<AssistanceEventView> {
+    const money = Money.parse(input.money.amount, input.money.currency);
+    try {
+      return await withTx(ctx, async (tx) => {
+        const today = await this.today(tx, countryId);
+        const c = await checkEvent(tx, { ...input, countryId }, today);
+        if (!c.found) throw new NotFoundException('person not found');
+        const failed = c.blocking[0];
+        if (failed) throw new MoneyCheckError(failed, MESSAGES[failed] ?? failed);
+        if (c.duplicate && !input.duplicateReason) {
+          throw new ConflictException({ error: 'possible_duplicate', message: 'a similar event was logged within 30 days', previous: c.duplicate });
+        }
+
+        let rateId: string | null = null;
+        let usdPerUnit: string | null = null;
+        let usdMinor: bigint | null = null;
+        if (money.currency === 'USD') {
+          usdPerUnit = '1';
+          usdMinor = money.minor;
+        } else {
+          const r = await this.rates.rateOn(tx, money.currency, input.eventDate, countryId);
+          if (r) {
+            rateId = r.id;
+            usdPerUnit = r.usdPerUnit;
+            usdMinor = toUsdMinor(money, r.usdPerUnit);
+          }
+        }
+        const pending = money.currency !== 'USD' && rateId === null;
+        const zakat = input.fund === 'zakat';
+
+        const ins = await sql<{ id: string }>`
+          insert into assistance_events (
+            country_id, household_id, person_id, collected_by_person_id, program_id, type, type_other, method, item, quantity,
+            amount_minor, currency, fund, funding_source, event_date, eligibility_id, wakalah_id, rate_id, usd_per_unit, usd_amount_minor,
+            flag_pending_rate, flag_duplicate, duplicate_reason, reference, notes, proof_document_id)
+          values (
+            ${countryId}::uuid, ${c.householdId}::uuid, ${input.personId}::uuid, ${input.collectedByPersonId}::uuid, ${input.programId}::uuid,
+            ${input.type}, ${input.typeOther ?? null}, ${input.method}, ${input.item ?? null}, ${input.quantity ?? null}::int,
+            ${money.minor.toString()}::bigint, ${money.currency}, ${input.fund}, ${input.fundingSource}, ${input.eventDate}::date,
+            ${zakat ? c.eligibilityId : null}::uuid, ${c.wakalah?.id ?? null}::uuid, ${rateId}::uuid, ${usdPerUnit}::numeric,
+            ${usdMinor?.toString() ?? null}::bigint, ${pending}, ${c.duplicate !== null}, ${c.duplicate ? input.duplicateReason! : null},
+            ${input.reference ?? null}, ${input.notes ?? null}, ${input.proofDocumentId ?? null}::uuid)
+          returning id`.execute(tx);
+        const eventId = ins.rows[0]!.id;
+
+        if (input.fundingSource === 'held_trust') {
+          await this.ledger.post(tx, ctx, {
+            kind: 'spend', personId: input.personId, eventId, scope: c.wakalah!.scope, ...(rateId ? { rateId } : {}),
+            lines: [{ kind: 'held', money: money.negate() }, { kind: 'zakat_paid_out', money }],
+          });
+        }
+        return this.view(tx, eventId);
+      });
+    } catch (e) {
+      throw mapLedgerError(e);
+    }
+  }
+
+  /** The save checks without saving, for the form. eventDate defaults to today in the country. */
+  async check(ctx: RequestCtx, countryId: string, q: AssistanceCheckQuery): Promise<AssistanceCheckView> {
+    return withTx(ctx, async (tx) => {
+      const today = await this.today(tx, countryId);
+      const eventDate = q.eventDate ?? today;
+      const c = await checkEvent(tx, { ...q, countryId, eventDate }, today);
+      if (!c.found) throw new NotFoundException('person not found');
+      let rate: AssistanceCheckView['rate'] = null;
+      if (q.currency === 'USD') {
+        rate = { usdPerUnit: '1', stale: false };
+      } else if (q.currency) {
+        const r = await this.rates.rateOn(tx, q.currency, eventDate, countryId);
+        if (r) rate = { usdPerUnit: r.usdPerUnit, stale: daysBetween(r.rateDate, eventDate) > STALE_DAYS };
+      }
+      return { zakat: c.zakat, rate, duplicate: c.duplicate, blocking: c.blocking.filter((b) => !ZAKAT_CODES.has(b)) };
+    });
+  }
+
+  private async view(tx: Kysely<DB>, id: string): Promise<AssistanceEventView> {
+    const r = await sql<EventRow>`
+      select e.id, e.person_id, e.collected_by_person_id, e.program_id, e.type, e.type_other, e.method, e.item, e.quantity,
+             e.amount_minor::text as amount_minor, trim(e.currency) as currency, e.usd_amount_minor::text as usd_amount_minor, e.fund,
+             e.funding_source, to_char(e.event_date, 'YYYY-MM-DD') as event_date, e.status, e.flag_pending_rate, e.flag_needs_review,
+             e.flag_duplicate, e.reverses_event_id, e.created_by, e.created_at,
+             (select j.id from ledger_journals j where j.event_id = e.id and j.kind = 'spend' order by j.created_at limit 1) as journal_id
+      from assistance_events e where e.id = ${id}::uuid`.execute(tx);
+    const e = r.rows[0]!;
+    const set: Record<EventFlag, boolean> = { pending_rate: e.flag_pending_rate, needs_review: e.flag_needs_review, duplicate: e.flag_duplicate };
+    return {
+      id: e.id, personId: e.person_id, collectedByPersonId: e.collected_by_person_id, programId: e.program_id, type: e.type,
+      typeOther: e.type_other, method: e.method, item: e.item, quantity: e.quantity,
+      amount: Money.fromMinor(BigInt(e.amount_minor), e.currency).toString(), currency: e.currency,
+      usdAmount: e.usd_amount_minor === null ? null : Money.fromMinor(BigInt(e.usd_amount_minor), 'USD').toString(),
+      fund: e.fund, fundingSource: e.funding_source, eventDate: e.event_date, status: e.status,
+      flags: EVENT_FLAGS.filter((f) => set[f]), reversesEventId: e.reverses_event_id, journalId: e.journal_id,
+      createdBy: e.created_by, createdAt: e.created_at.toISOString(),
+    };
+  }
+
+  /** Today in the country's time zone. */
+  private async today(tx: Kysely<DB>, countryId: string): Promise<string> {
+    const r = await sql<{ d: string }>`select to_char((now() at time zone time_zone)::date, 'YYYY-MM-DD') as d from countries where id = ${countryId}::uuid`.execute(tx);
+    return r.rows[0]!.d;
+  }
+}

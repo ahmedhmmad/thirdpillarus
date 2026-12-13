@@ -2,9 +2,9 @@
 import { Body, Controller, Get, NotImplementedException, Param, Post, Query } from '@nestjs/common';
 import { ApiBody, ApiQuery } from '@nestjs/swagger';
 import {
-  ASSISTANCE_METHODS, ASSISTANCE_TYPES, CURRENCY_CODES, EVENT_FLAGS, FUNDING_SOURCES, FUNDS, REVERSAL_TARGETS,
-  LogAssistanceSchema, ResolveFlagSchema, ReversalDecisionSchema, ReversalRequestSchema, RevokePayoutSchema, uuidSchema,
-  type LogAssistanceInput, type ResolveFlagInput, type ReversalDecisionInput, type ReversalRequestInput, type RevokePayoutInput,
+  ASSISTANCE_METHODS, CURRENCY_CODES, EVENT_FLAGS, REVERSAL_TARGETS,
+  ResolveFlagSchema, ReversalDecisionSchema, ReversalRequestSchema, RevokePayoutSchema, uuidSchema,
+  type ResolveFlagInput, type ReversalDecisionInput, type ReversalRequestInput, type RevokePayoutInput,
 } from '@bms/shared';
 import { z } from 'zod';
 import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
@@ -14,7 +14,8 @@ import { ZodPipe } from '../../platform/zod.pipe';
 /**
  * TEMPORARY (Task 1, deleted in Task 9): publishes every Phase 3a route (Tasks 4 to 9) in OpenAPI with its real
  * permission and request schema so web work can start. Each handler answers 501 until its task lands; each task moves
- * its routes out (Task 4: the ledger receipt, opening-balance and conversion writes are in LedgerController).
+ * its routes out (Task 4: the ledger receipt, opening-balance and conversion writes are in LedgerController; Task 5:
+ * logging and checking assistance events are in AssistanceController).
  */
 const todo = (): never => {
   throw new NotImplementedException('not implemented yet');
@@ -24,32 +25,9 @@ const looseBody = new ZodPipe(z.record(z.unknown()));
 const obj = (properties: Record<string, SchemaObject>, required: string[] = []) => ({ type: 'object' as const, properties, required });
 const str = { type: 'string' };
 const uuid = { type: 'string', format: 'uuid' };
-const date = { type: 'string', example: '2026-12-01' };
-const money = obj({ amount: { type: 'string', example: '500.500' }, currency: { type: 'string', enum: [...CURRENCY_CODES] } }, ['amount', 'currency']);
 const currency = { type: 'string', enum: [...CURRENCY_CODES] };
 const method = { type: 'string', enum: [...ASSISTANCE_METHODS] };
 
-const logBody = obj(
-  {
-    personId: { ...uuid, description: 'The person the aid is for' },
-    collectedByPersonId: { ...uuid, description: 'The household member who received it' },
-    programId: uuid,
-    type: { type: 'string', enum: [...ASSISTANCE_TYPES] },
-    typeOther: { ...str, description: 'Required when type is other' },
-    method,
-    item: { ...str, description: 'Required when method is in_kind' },
-    quantity: { type: 'integer', minimum: 1, description: 'Required when method is in_kind' },
-    money,
-    fund: { type: 'string', enum: [...FUNDS] },
-    fundingSource: { type: 'string', enum: [...FUNDING_SOURCES], description: 'held_trust requires fund zakat' },
-    eventDate: date,
-    reference: str,
-    notes: str,
-    proofDocumentId: uuid,
-    duplicateReason: { ...str, description: 'Required to save over a duplicate warning' },
-  },
-  ['personId', 'collectedByPersonId', 'programId', 'type', 'method', 'money', 'fund', 'fundingSource', 'eventDate'],
-);
 const revokePayoutBody = obj({ wakalahId: uuid, reason: str, method, reference: str }, ['wakalahId', 'reason', 'method']);
 const payoutDueBody = obj({ personId: uuid, currency, method, reference: str, reason: str }, ['personId', 'currency', 'method', 'reason']);
 const reversalBody = obj(
@@ -66,29 +44,7 @@ const LEDGER_ANY = ['ledger_record_spend', 'ledger_payout_revoke'] as ['ledger_r
 
 @Controller('api')
 export class MoneyStubsController {
-  // ---- assistance events (Tasks 5 and 6)
-  @Post('assistance-events')
-  @AnyPermission(['assistance_log', 'ledger_record_spend'], 'country')
-  @Idempotent()
-  @ApiBody({ schema: logBody })
-  logAssistance(@Body(new ZodPipe(LogAssistanceSchema)) _body: LogAssistanceInput): never {
-    return todo();
-  }
-
-  @Get('assistance-events/check')
-  @AnyPermission(['assistance_log', 'ledger_record_spend'], 'country')
-  @ApiQuery({ name: 'personId', required: true })
-  @ApiQuery({ name: 'programId', required: true })
-  @ApiQuery({ name: 'type', required: true })
-  @ApiQuery({ name: 'method', required: false })
-  @ApiQuery({ name: 'fund', required: false })
-  @ApiQuery({ name: 'fundingSource', required: false })
-  @ApiQuery({ name: 'eventDate', required: false })
-  @ApiQuery({ name: 'currency', required: false })
-  checkAssistance(@Query() _q: Record<string, string>): never {
-    return todo();
-  }
-
+  // ---- assistance events (Task 8)
   @Post('assistance-events/:id/resolve')
   @Permission('approve_overrides', 'country')
   @ApiBody({ schema: resolveBody })

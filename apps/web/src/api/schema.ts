@@ -877,7 +877,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["MoneyStubsController_logAssistance"];
+        post: operations["AssistanceController_log"];
         delete?: never;
         options?: never;
         head?: never;
@@ -891,7 +891,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["MoneyStubsController_checkAssistance"];
+        get: operations["AssistanceController_check"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2737,7 +2737,7 @@ export interface operations {
             };
         };
     };
-    MoneyStubsController_logAssistance: {
+    AssistanceController_log: {
         parameters: {
             query?: never;
             header: {
@@ -2805,17 +2805,19 @@ export interface operations {
             };
         };
     };
-    MoneyStubsController_checkAssistance: {
+    AssistanceController_check: {
         parameters: {
             query: {
-                currency?: unknown;
-                eventDate?: unknown;
-                fundingSource?: unknown;
-                fund?: unknown;
-                method?: unknown;
-                type: unknown;
-                programId: unknown;
-                personId: unknown;
+                currency?: "USD" | "EGP" | "ILS" | "JOD";
+                /** @description Default: today in the country */
+                eventDate?: string;
+                fundingSource?: "pool" | "held_trust";
+                fund?: "zakat" | "sadaqah";
+                /** @description Absent: any method of the type counts for the wakalah scope */
+                method?: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                programId: string;
+                personId: string;
             };
             header?: never;
             path?: never;

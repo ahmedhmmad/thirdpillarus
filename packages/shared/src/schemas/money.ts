@@ -64,6 +64,19 @@ export const LogAssistanceSchema = z
   });
 export type LogAssistanceInput = z.output<typeof LogAssistanceSchema>;
 
+/** GET /api/assistance-events/check: the save checks without saving. eventDate defaults to today in the country. */
+export const AssistanceCheckQuerySchema = z.object({
+  personId: uuidSchema,
+  programId: uuidSchema,
+  type: z.enum(ASSISTANCE_TYPES),
+  method: z.enum(ASSISTANCE_METHODS).optional(),
+  fund: z.enum(FUNDS).optional(),
+  fundingSource: z.enum(FUNDING_SOURCES).optional(),
+  eventDate: IsoDateSchema.optional(),
+  currency: z.enum(CURRENCY_CODES).optional(),
+});
+export type AssistanceCheckQuery = z.output<typeof AssistanceCheckQuerySchema>;
+
 export const ReceiptSchema = z.object({
   personId: uuidSchema,
   money: PositiveMoneySchema,
