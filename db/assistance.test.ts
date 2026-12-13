@@ -33,6 +33,13 @@ describe('assistance events schema', () => {
     const cols = Object.keys(v);
     return admin<Row>(db.url, `insert into assistance_events (${cols.join(', ')}) values (${cols.map((_, i) => `$${i + 1}`).join(', ')}) returning *`, Object.values(v), U);
   };
+  /** A reversal request for a pool event, approved by a Country Manager V who did not log it (0032: needed to mark it reversed). */
+  const V = '00000000-0000-0000-0000-000000000002';
+  const approvedRequest = async (eventId: string) => {
+    const r = await sql<Row>`insert into reversal_requests (country_id, target, event_id, reason, needs_manager, needs_finance)
+      values (${gz}::uuid, 'event', ${eventId}::uuid, 'reversal for the test', false, false) returning id`.execute(db.asRole('app_api', [gz], U));
+    await sql`select app.decide_reversal(${r.rows[0]!.id}::uuid, 'manager', 'approve', null)`.execute(db.asRole('app_api', [gz], V));
+  };
 
   beforeAll(async () => {
     db = await startTestDb();
@@ -165,22 +172,27 @@ describe('assistance events schema', () => {
     expect((await sql`select 1 from event_resolutions where event_id = ${e!.id}::uuid`.execute(wbApi)).rows).toHaveLength(1);
   });
 
-  it('mark_event_reversed needs the reversal row and refuses a reversal row', async () => {
+  it('mark_event_reversed needs an approved request and a mirroring reversal row, and refuses a reversal row', async () => {
     const [e] = await event();
     const api = db.asRole('app_api', [gz], U);
+    // no request at all
+    await expect(sql`select app.mark_event_reversed(${e!.id}::uuid)`.execute(api)).rejects.toThrow(/not_approved/);
+    await approvedRequest(e!.id);
     await expect(sql`select app.mark_event_reversed(${e!.id}::uuid)`.execute(api)).rejects.toThrow(/reversal_missing/);
     const [rev] = await event({ amount_minor: -55500, reverses_event_id: e!.id });
     await expect(sql`select app.mark_event_reversed(${rev!.id}::uuid)`.execute(api)).rejects.toThrow(/reversal_not_reversible/);
     // A reversal row whose amount does not negate the original does not count.
     const [e2] = await event();
+    await approvedRequest(e2!.id);
     await event({ amount_minor: -1, reverses_event_id: e2!.id });
-    await expect(sql`select app.mark_event_reversed(${e2!.id}::uuid)`.execute(api)).rejects.toThrow(/reversal_missing/);
+    await expect(sql`select app.mark_event_reversed(${e2!.id}::uuid)`.execute(api)).rejects.toThrow(/reversal_mismatch/);
     expect((await admin<Row>(db.url, `select status from assistance_events where id = any($1)`, [[e!.id, rev!.id, e2!.id]])).map((r) => r.status)).toEqual(['recorded', 'recorded', 'recorded']);
   });
 
   it('mark_event_reversed sets status once and is closed to the worker', async () => {
     const [e] = await event();
     const api = db.asRole('app_api', [gz], U);
+    await approvedRequest(e!.id);
     await event({ amount_minor: -55500, reverses_event_id: e!.id });
     await sql`select app.mark_event_reversed(${e!.id}::uuid)`.execute(api);
     expect((await admin<Row>(db.url, `select status from assistance_events where id = $1`, [e!.id]))[0]!.status).toBe('reversed');

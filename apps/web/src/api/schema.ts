@@ -3041,6 +3041,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description event_not_found, journal_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
             /** @description reversal_open (with openRequestId) */
             409: {
                 headers: {
@@ -3200,7 +3212,19 @@ export interface operations {
                     };
                 };
             };
-            /** @description reversal_closed (status), receipt_spent (journalKind), insufficient_balance, account_closed */
+            /** @description reversal_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description reversal_closed (status), receipt_spent (journalKind), account_closed (journalKind, reason held_account_closed for a receipt or opening balance), insufficient_balance */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3211,6 +3235,7 @@ export interface operations {
                         message: string;
                         status?: string | null;
                         journalKind?: string;
+                        reason?: string;
                     };
                 };
             };

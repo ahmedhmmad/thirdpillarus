@@ -2545,6 +2545,28 @@
               }
             }
           },
+          "404": {
+            "description": "event_not_found, journal_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
           "409": {
             "description": "reversal_open (with openRequestId)",
             "content": {
@@ -3265,8 +3287,30 @@
               }
             }
           },
+          "404": {
+            "description": "reversal_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
           "409": {
-            "description": "reversal_closed (status), receipt_spent (journalKind), insufficient_balance, account_closed",
+            "description": "reversal_closed (status), receipt_spent (journalKind), account_closed (journalKind, reason held_account_closed for a receipt or opening balance), insufficient_balance",
             "content": {
               "application/json": {
                 "schema": {
@@ -3283,6 +3327,9 @@
                       "nullable": true
                     },
                     "journalKind": {
+                      "type": "string"
+                    },
+                    "reason": {
                       "type": "string"
                     }
                   },

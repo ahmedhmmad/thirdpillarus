@@ -88,6 +88,7 @@ export class ReversalController {
   @Idempotent()
   @ApiBody({ schema: reversalBody })
   @ApiCreatedResponse({ schema: reversalView })
+  @ApiResponse({ status: 404, description: 'event_not_found, journal_not_found', ...refusal() })
   @ApiResponse({ status: 409, description: 'reversal_open (with openRequestId)', ...refusal({ openRequestId: nullable(uuid) }) })
   @ApiResponse({ status: 422, description: 'not_reversible, already_reversed (with targetKind), use_event (with eventId)', ...refusal({ targetKind: str, eventId: nullable(uuid) }) })
   request(@Body(new ZodPipe(ReversalRequestSchema)) body: ReversalRequestInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
@@ -104,7 +105,12 @@ export class ReversalController {
     description: 'own_entry (createdKind, approverRole), same_approver (approvedSide, missingRole), waiting_for_other_side (missingRole, yourSide, yourSideState)',
     ...refusal({ createdKind: { type: 'string', enum: ['event', 'journal'] }, approverRole: role, approvedSide: side, missingRole: nullable(role), yourSide: side, yourSideState: { type: 'string', enum: ['not_needed', 'already_approved'] } }),
   })
-  @ApiResponse({ status: 409, description: 'reversal_closed (status), receipt_spent (journalKind), insufficient_balance, account_closed', ...refusal({ status: nullable(str), journalKind: str }) })
+  @ApiResponse({ status: 404, description: 'reversal_not_found', ...refusal() })
+  @ApiResponse({
+    status: 409,
+    description: 'reversal_closed (status), receipt_spent (journalKind), account_closed (journalKind, reason held_account_closed for a receipt or opening balance), insufficient_balance',
+    ...refusal({ status: nullable(str), journalKind: str, reason: str }),
+  })
   async decide(
     @Param('id', new ZodPipe(uuidSchema)) id: string,
     @Body(new ZodPipe(ReversalDecisionSchema)) body: ReversalDecisionInput,

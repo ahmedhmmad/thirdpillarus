@@ -179,6 +179,10 @@ describe('held-zakat ledger schema', () => {
     const j = await post(p, [{ account: held, currency: 'ILS', amount: 300 }, { account: zr, currency: 'ILS', amount: -300 }]);
     const back = [{ account: held, currency: 'ILS', amount: -300 }, { account: zr, currency: 'ILS', amount: 300 }];
     await expect(post(p, back, { kind: 'spend', reverses_journal_id: j })).rejects.toThrow(/check constraint/);
+    // 0032: a reversal journal needs a fully approved request, here by a Finance user who did not post the journal
+    const r = await sql<Row>`insert into reversal_requests (country_id, target, journal_id, reason, needs_manager, needs_finance)
+      values (${gz}::uuid, 'journal', ${j}::uuid, 'reversal for the test', false, false) returning id`.execute(api);
+    await sql`select app.decide_reversal(${r.rows[0]!.id}::uuid, 'finance', 'approve', null)`.execute(db.asRole('app_api', [gz], '00000000-0000-0000-0000-000000000002'));
     await post(p, back, { kind: 'reversal', reverses_journal_id: j });
     await expect(post(p, back, { kind: 'reversal', reverses_journal_id: j })).rejects.toThrow(/duplicate key/);
     expect(await balance(held)).toBe(0);

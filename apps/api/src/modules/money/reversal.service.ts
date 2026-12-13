@@ -148,38 +148,60 @@ const receiptSpent = (kind: JournalKind) => new ConflictException({
   message: `Part of this ${kind === 'opening_balance' ? 'opening balance' : 'receipt'} has already been spent. Reverse those spends first, then reverse the ${kind === 'opening_balance' ? 'opening balance' : 'receipt'}.`,
 });
 
+const closedReceipt = (kind: JournalKind) => {
+  const what = kind === 'opening_balance' ? 'opening balance' : 'receipt';
+  return new ConflictException({
+    error: 'account_closed', journalKind: kind, reason: 'held_account_closed',
+    message: `This person's held-zakat account was closed when their last wakalah was revoked and the balance was paid out, so this ${what} `
+      + 'can no longer be reversed: the money it brought in has already left the account with that payout.',
+  });
+};
+const notFound = (what: 'event' | 'journal' | 'reversal') => new NotFoundException({
+  error: `${what}_not_found`,
+  message: what === 'reversal'
+    ? 'This reversal request does not exist in the selected country. Check the country you are working in.'
+    : `This ${what} does not exist in the selected country. Check the country you are working in.`,
+});
+
 /** The caller holds no permission for a side that is still missing: say which approval is awaited and why theirs is not. */
-function waitingForOther(r: Row, can: ApproverPowers): ForbiddenException {
-  const missing = missingSides(r);
-  const missingRole = SIDE_ROLE[missing[0]!];
-  const yourSide: ApprovalSide = can.manager ? 'manager' : 'finance';
-  const needed = yourSide === 'manager' ? r.needs_manager : r.needs_finance;
-  const what = r.target === 'journal' ? 'a ledger journal that pays for no assistance event' : 'aid paid from the general fund';
-  const why = needed
+function waitingForOther(missingRole: ApproverRole | null, yourSide: ApprovalSide, yourSideState: 'not_needed' | 'already_approved', targetKind: ReversalTarget): ForbiddenException {
+  const what = targetKind === 'journal' ? 'a ledger journal that pays for no assistance event' : 'aid paid from the general fund';
+  const why = yourSideState === 'already_approved'
     ? `The ${ROLE_LABEL[SIDE_ROLE[yourSide]]} approval has already been given by another person.`
     : `${ROLE_LABEL[SIDE_ROLE[yourSide]]} approval is not needed for ${what}.`;
   return new ForbiddenException({
-    error: 'waiting_for_other_side', missingRole, yourSide, yourSideState: needed ? 'already_approved' : 'not_needed',
-    message: `This reversal is waiting for a ${ROLE_LABEL[missingRole]} approval. ${why}`,
+    error: 'waiting_for_other_side', missingRole, yourSide, yourSideState,
+    message: missingRole ? `This reversal is waiting for a ${ROLE_LABEL[missingRole]} approval. ${why}` : `This reversal is not waiting for any approval. ${why}`,
   });
 }
 
-/** Database refusals of 0030/0032 that the API pre-checks; this covers races and anything that slips past. */
-function mapReversalError(e: unknown): unknown {
+/**
+ * Database refusals of 0030/0032. The API pre-checks each of them with the same refusal; this covers races. The decide
+ * refusals carry their fields as JSON in the error's DETAIL.
+ */
+export function mapReversalError(e: unknown): unknown {
   const code = pgCode(e);
   const msg = (e as Error | null)?.message ?? '';
-  const target = (e as { table?: string }).table === 'ledger_journals' || /journal/.test(msg) ? 'journal' : 'event';
+  const d = ((): Record<string, string | null> => {
+    try {
+      return JSON.parse((e as { detail?: string }).detail ?? '{}') as Record<string, string | null>;
+    } catch {
+      return {};
+    }
+  })();
+  const target = /journal/.test(msg) ? 'journal' : 'event';
   if (code === '23505' && /^reversal_requests_open_/.test((e as { constraint?: string }).constraint ?? '')) return reversalOpen(null);
   if (code === 'BR422' && /^reversal_not_reversible:/.test(msg)) return notReversible(target);
   if (code === 'BR422' && /^already_reversed:/.test(msg)) return alreadyReversed(target);
   if (code === 'BR422' && /^use_event:/.test(msg)) return useEvent(null);
-  if (code === 'BR409' && /^(reversal_closed|side_done):/.test(msg)) return reversalClosed(null);
-  if (code === 'BR403' && /^own_entry:/.test(msg)) {
-    return new ForbiddenException({ error: 'own_entry', message: "You created this entry, so you can't approve or reject its reversal. Another approver must decide it." });
+  if (code === 'BR409' && /^reversal_closed:/.test(msg)) return reversalClosed((d.status as ReversalStatus | undefined) ?? null);
+  if (code === 'BR409' && /^side_done:/.test(msg)) {
+    return waitingForOther((d.missingRole as ApproverRole | null) ?? null, (d.yourSide as ApprovalSide) ?? 'manager',
+      (d.yourSideState as 'not_needed' | 'already_approved') ?? 'already_approved', (d.targetKind as ReversalTarget) ?? 'event');
   }
-  if (code === 'BR403' && /^same_approver:/.test(msg)) {
-    return new ForbiddenException({ error: 'same_approver', message: 'You already approved this reversal. The other approval must come from a different person.' });
-  }
+  if (code === 'BR403' && /^own_entry:/.test(msg)) return ownEntry((d.createdKind as ReversalTarget) ?? 'event', (d.approverRole as ApproverRole) ?? 'country_manager');
+  if (code === 'BR403' && /^same_approver:/.test(msg)) return sameApprover((d.approvedSide as ApprovalSide) ?? 'manager', (d.missingRole as ApproverRole | null) ?? null);
+  if (code === 'P0002' && /^reversal request/.test(msg)) return notFound('reversal');
   return mapLedgerError(e);
 }
 
@@ -194,7 +216,7 @@ export class ReversalService {
         const r = await sql<{ reverses_event_id: string | null; status: string }>`
           select reverses_event_id, status from assistance_events where id = ${input.targetId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
         const e = r.rows[0];
-        if (!e) throw new NotFoundException('event not found');
+        if (!e) throw notFound('event');
         if (e.reverses_event_id) throw notReversible('event');
         if (e.status !== 'recorded') throw alreadyReversed('event');
       } else {
@@ -202,7 +224,7 @@ export class ReversalService {
           select kind, event_id, exists (select 1 from ledger_journals x where x.reverses_journal_id = j.id) as reversed
           from ledger_journals j where id = ${input.targetId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
         const j = r.rows[0];
-        if (!j) throw new NotFoundException('journal not found');
+        if (!j) throw notFound('journal');
         if (j.event_id) throw useEvent(j.event_id);
         if (j.kind === 'reversal') throw notReversible('journal');
         if (j.reversed) throw alreadyReversed('journal');
@@ -226,7 +248,7 @@ export class ReversalService {
   async decide(ctx: RequestCtx, countryId: string, id: string, input: ReversalDecisionInput, can: ApproverPowers): Promise<ReversalView> {
     return this.run(ctx, async (tx) => {
       const r = await this.row(tx, sql`r.id = ${id}::uuid and r.country_id = ${countryId}::uuid`);
-      if (!r) throw new NotFoundException('reversal request not found');
+      if (!r) throw notFound('reversal');
       if (r.status !== 'open') throw reversalClosed(r.status);
       const missing = missingSides(r);
       const side = missing.find((s) => can[s]);
@@ -241,7 +263,11 @@ export class ReversalService {
         const approved: ApprovalSide = r.manager_approved_by === ctx.userId ? 'manager' : 'finance';
         throw sameApprover(approved, missing[0] ? SIDE_ROLE[missing[0]] : null);
       }
-      if (!side) throw waitingForOther(r, can);
+      if (!side) {
+        const yourSide: ApprovalSide = can.manager ? 'manager' : 'finance';
+        const needed = yourSide === 'manager' ? r.needs_manager : r.needs_finance;
+        throw waitingForOther(missing[0] ? SIDE_ROLE[missing[0]] : null, yourSide, needed ? 'already_approved' : 'not_needed', r.target);
+      }
 
       const d = await sql<{ s: 'open' | 'ready' | 'rejected' }>`
         select app.decide_reversal(${id}::uuid, ${side}, ${input.decision}, ${input.comment ?? null}) as s`.execute(tx);
@@ -273,16 +299,17 @@ export class ReversalService {
   /**
    * Posts the reversal journal of `journalId` in the caller's transaction: every line negated; a positive line on a
    * closed held account goes to the person's payout_due account (plan call 11). Reversing a receipt or opening balance
-   * whose money is spent is 409 receipt_spent.
+   * whose money is spent is 409 receipt_spent; one whose held account was closed (plan call 11) is 409 account_closed.
+   * The database refuses it unless an open request for it is fully approved (0032).
    */
-  async reverseJournal(tx: Kysely<DB>, ctx: RequestCtx, journalId: string, memo?: string): Promise<string> {
+  private async reverseJournal(tx: Kysely<DB>, ctx: RequestCtx, journalId: string, memo?: string): Promise<string> {
     const r = await sql<{ kind: JournalKind; person_id: string; account: AccountKind; owner: string | null; closed: boolean; currency: CurrencyCode; amount_minor: string }>`
       select j.kind, j.person_id, a.kind as account, a.person_id as owner, a.closed_at is not null as closed, trim(e.currency) as currency,
              e.amount_minor::text as amount_minor
       from ledger_entries e join ledger_journals j on j.id = e.journal_id join ledger_accounts a on a.id = e.account_id
       where e.journal_id = ${journalId}::uuid order by e.id`.execute(tx);
     const first = r.rows[0];
-    if (!first) throw new NotFoundException('journal not found');
+    if (!first) throw notFound('journal');
     const lines: Line[] = r.rows.map((l) => {
       const money = Money.fromMinor(-BigInt(l.amount_minor), l.currency);
       const kind: AccountKind = l.account === 'held' && l.closed && money.minor > 0n ? 'payout_due' : l.account;
@@ -294,9 +321,11 @@ export class ReversalService {
       });
       return id;
     } catch (e) {
-      if ((first.kind === 'receipt' || first.kind === 'opening_balance') && e instanceof ConflictException
-          && (e.getResponse() as { error?: string }).error === 'insufficient_balance') {
-        throw receiptSpent(first.kind);
+      const code = e instanceof ConflictException ? (e.getResponse() as { error?: string }).error : undefined;
+      if (first.kind === 'receipt' || first.kind === 'opening_balance') {
+        // A closed held account has a zero balance, so the closed check fires before the overdraft would.
+        if (code === 'account_closed') throw closedReceipt(first.kind);
+        if (code === 'insufficient_balance') throw receiptSpent(first.kind);
       }
       throw e;
     }

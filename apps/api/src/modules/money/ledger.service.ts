@@ -61,8 +61,9 @@ export interface JournalView {
 }
 
 const D = Decimal.clone({ precision: 50, rounding: Decimal.ROUND_HALF_EVEN });
-// The deferred balance triggers of 0031; fired at the end of post() so an unbalanced journal fails there, not at commit.
-const BALANCE_TRIGGERS = sql.raw('ledger_journals_balanced, ledger_entries_balanced');
+// The deferred balance triggers of 0031 and the reversal match of 0032; fired at the end of post() so an unbalanced or
+// unmatched journal fails there, not at commit.
+const BALANCE_TRIGGERS = sql.raw('ledger_journals_balanced, ledger_entries_balanced, ledger_journals_reversal_matches');
 
 @Injectable()
 export class LedgerService {

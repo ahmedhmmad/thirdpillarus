@@ -6,6 +6,7 @@ import { startHarness, type Session } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
 import { withTx } from '../../platform/tx';
 import { LedgerService } from './ledger.service';
+import { mapReversalError } from './reversal.service';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 
@@ -15,6 +16,7 @@ describe('reversals', () => {
   let eg: string;
   let caseWorker: Session;
   let cm1: Session;
+  let cm1Id: string;
   let cm2: Session;
   let fin1: Session;
   let fin1Id: string;
@@ -69,7 +71,9 @@ describe('reversals', () => {
     gz = h.country('GZ');
     eg = h.country('EG');
     caseWorker = await h.login(await h.newUser([[gz, 'case_worker']]));
-    cm1 = await h.login(await h.newUser([[gz, 'country_manager']]));
+    const c1 = await h.newUser([[gz, 'country_manager']]);
+    cm1Id = c1.id;
+    cm1 = await h.login(c1);
     cm2 = await h.login(await h.newUser([[gz, 'country_manager']]));
     const f1 = await h.newUser([[gz, 'finance']]);
     fin1Id = f1.id;
@@ -260,6 +264,56 @@ describe('reversals', () => {
       expect(done.body).toMatchObject({ status: 'done', reversalEventId: null, reversalJournalId: expect.any(String) });
       expect(await balance(head, 'held')).toBe('0');
       expect((await requestReversal(fin1, 'journal', done.body.reversalJournalId).expect(422)).body).toMatchObject({ error: 'not_reversible', targetKind: 'journal' });
+    });
+  });
+
+  describe('refusals carry a code, a plain message and fields (R19)', () => {
+    it('a receipt whose held account was closed is 409 account_closed with the reason', async () => {
+      const { head, receiptId } = await heldPerson('50.00');
+      const ctx = { userId: fin1Id, countryIds: [gz], requestId: randomUUID() };
+      await withTx(ctx, async (tx) => {
+        const m = Money.parse('50.00', 'USD');
+        await h.app.get(LedgerService).post(tx, ctx, { kind: 'payout', personId: head, lines: [{ kind: 'held', money: m.negate() }, { kind: 'zakat_paid_out', money: m }] });
+        await sql`select app.close_held_accounts(${head}::uuid)`.execute(tx);
+      });
+      const req = await requestReversal(cm1, 'journal', receiptId).expect(201);
+      const res = await decide(fin2, req.body.id).expect(409);
+      expect(res.body).toMatchObject({ error: 'account_closed', journalKind: 'receipt', reason: 'held_account_closed' });
+      expect(res.body.message).toMatch(/^This person's held-zakat account was closed when their last wakalah was revoked/);
+      expect(await h.admin(`select 1 from ledger_journals where reverses_journal_id = $1`, [receiptId])).toEqual([]);
+    });
+
+    it('unknown targets and requests are 404 with a stable code', async () => {
+      const id = randomUUID();
+      expect((await requestReversal(cm1, 'event', id).expect(404)).body).toMatchObject({ error: 'event_not_found', message: expect.stringMatching(/does not exist/) });
+      expect((await requestReversal(fin1, 'journal', id).expect(404)).body).toMatchObject({ error: 'journal_not_found' });
+      expect((await decide(cm1, id).expect(404)).body).toMatchObject({ error: 'reversal_not_found', message: expect.stringMatching(/does not exist/) });
+    });
+
+    it('the database refusals (the race fallback) map to the same codes and fields as the pre-checks', async () => {
+      const { head } = await heldPerson();
+      const ev = await log(fin1, heldSpend(head)).expect(201);
+      const req = await requestReversal(caseWorker, 'event', ev.body.id).expect(201);
+      await decide(cm1, req.body.id).expect(201);
+      const dbDecide = async (userId: string, side: string) => {
+        try {
+          await withTx({ userId, countryIds: [gz], requestId: randomUUID() }, (tx) =>
+            sql`select app.decide_reversal(${req.body.id}::uuid, ${side}, 'approve', null)`.execute(tx));
+        } catch (e) {
+          return (mapReversalError(e) as { getResponse(): Record<string, unknown> }).getResponse();
+        }
+        throw new Error('expected a refusal');
+      };
+      // the creator (fin1) on the finance side
+      expect(await dbDecide(fin1Id, 'finance')).toMatchObject({ error: 'own_entry', createdKind: 'event', approverRole: 'finance', message: expect.stringMatching(/^You created this event/) });
+      // cm1 approved the manager side; trying the finance side
+      expect(await dbDecide(cm1Id, 'finance')).toMatchObject({ error: 'same_approver', approvedSide: 'manager', missingRole: 'finance', message: expect.stringMatching(/from two different people/) });
+      // another manager on the already-approved manager side
+      const cm3 = await h.newUser([[gz, 'country_manager']]);
+      expect(await dbDecide(cm3.id, 'manager')).toMatchObject({
+        error: 'waiting_for_other_side', missingRole: 'finance', yourSide: 'manager', yourSideState: 'already_approved',
+        message: 'This reversal is waiting for a Finance approval. The Country Manager approval has already been given by another person.',
+      });
     });
   });
 

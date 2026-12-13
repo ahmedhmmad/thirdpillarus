@@ -20,13 +20,14 @@ const CURRENCIES: CurrencyCode[] = ['ILS', 'JOD'];
 /**
  * Any sequence of receipts, spends and reversals of earlier journals keeps every journal balanced per currency and every
  * held balance equal to the sum of its entries and >= 0; reversing everything returns every balance to zero.
- * Reversals go through ReversalService.reverseJournal (each line of the journal read back and negated, as an approved
- * reversal request posts it).
+ * Reversals go through ReversalService: a request, then a second Finance user's approval, which posts each line of the
+ * journal read back and negated (the database refuses a reversal journal without an approved request).
  */
 describe('ledger property', () => {
   let h: H;
   let gz: string;
   let ctx: RequestCtx;
+  let approver: RequestCtx;
   let ledger: LedgerService;
   let reversals: ReversalService;
 
@@ -35,6 +36,7 @@ describe('ledger property', () => {
     gz = h.country('GZ');
     const u = await h.newUser([[gz, 'finance']]);
     ctx = { userId: u.id, countryIds: [gz], requestId: 'prop' };
+    approver = { userId: (await h.newUser([[gz, 'finance']])).id, countryIds: [gz], requestId: 'prop' };
     ledger = h.app.get(LedgerService);
     reversals = h.app.get(ReversalService);
   });
@@ -63,10 +65,23 @@ describe('ledger property', () => {
     { kind: (heldDelta > 0n ? 'zakat_received' : 'zakat_paid_out') as 'zakat_received' | 'zakat_paid_out', money: Money.fromMinor(-heldDelta, currency) },
   ];
 
-  /** Reverses through ReversalService.reverseJournal (the posting an approved request makes); a spent receipt is null. */
+  /**
+   * Reverses through a reversal request: the poster requests it, a second Finance user approves (nobody approves their
+   * own entry), and the approval posts it. A refused approval (spent receipt, overdraft) leaves the request open and
+   * returns null; the next attempt on that journal reuses it.
+   */
+  const openRequest = new Map<string, string>();
   async function reverse(_personId: string, j: Posted): Promise<string | null> {
+    let id = openRequest.get(j.id);
+    if (!id) {
+      id = (await reversals.request({ ...ctx, requestId: randomUUID() }, gz, { target: 'journal', targetId: j.id, reason: 'property test reversal' })).id;
+      openRequest.set(j.id, id);
+    }
     try {
-      return await withTx({ ...ctx, requestId: randomUUID() }, (tx) => reversals.reverseJournal(tx, ctx, j.id));
+      const done = await reversals.decide({ ...approver, requestId: randomUUID() }, gz, id, { decision: 'approve' }, { manager: false, finance: true });
+      openRequest.delete(j.id);
+      expect(done.status).toBe('done');
+      return done.reversalJournalId;
     } catch (e) {
       if (e instanceof ConflictException && ['insufficient_balance', 'receipt_spent'].includes((e.getResponse() as { error: string }).error)) return null;
       throw e;
