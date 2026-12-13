@@ -110,7 +110,8 @@ describe('wakalah authorizations', () => {
     expect((await rows(f.mother))[1]).toMatchObject({ revoked_at: null });
 
     await inGz(h.post('/api/ledger/revoke-payout', fin, { wakalahId: second, reason: 'moved away', method: 'cash' })).set('Idempotency-Key', randomUUID()).expect(201);
-    expect((await receipt('1.000').expect(409)).body.error).toBe('account_closed');
+    expect((await receipt('1.000').expect(422)).body).toMatchObject({ error: 'no_wakalah', reason: 'revoked_since' });
+    expect((await h.admin<{ closed: boolean }>(`select closed_at is not null as closed from ledger_accounts where person_id = $1 and kind = 'held'`, [f.mother]))[0]!.closed).toBe(true);
     await post(worker, f.mother, dated).expect(201);
     await receipt('1.000').expect(201);
   });

@@ -986,5 +986,14 @@
       "not_found": "This import was not found."
     },
     "rowNo": "Row {row}"
+  },
+  "ledger": {
+    "err": {
+      "noWakalah": {
+        "revoked_since": "This person's wakalah was revoked on {revokedOn}, so zakat can no longer be held for them. Record a new wakalah first.",
+        "scope_not_covered": "This person's wakalah in force on {date} does not cover {scope}. Record a wakalah that covers it, or choose a scope their wakalah covers.",
+        "none_on_date": "This person had no wakalah in force on {date}, so zakat cannot be held for them for that date. Record a wakalah first; back-date its start if it was signed earlier."
+      }
+    }
   }
 }

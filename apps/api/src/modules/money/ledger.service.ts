@@ -248,19 +248,39 @@ export class LedgerService {
   }
 
   /**
-   * Ruling R12: in force on `on` (started, not ended, not revoked by that day), and covering `scope` when one is given.
-   * The row is share-locked until commit, so a revocation (WakalahService.revokeIn locks the person's rows for update)
-   * either waits for this posting and sees its balance, or commits first and this check sees the revocation.
+   * Receipts and opening balances (rulings R12 and R23): a wakalah in force on `on` (started, not ended, not revoked by
+   * that day) that covers `scope` when one is given, AND is not revoked now: once revoked, zakat is no longer held for
+   * the person, even for an earlier date. Otherwise 422 no_wakalah with a `reason`:
+   *   revoked_since     a covering wakalah was in force on `on` but has been revoked since (wakalahId, revokedOn);
+   *   scope_not_covered a wakalah was in force on `on` but none covering `scope`;
+   *   none_on_date      no wakalah was in force on `on`.
+   * The rows are share-locked until commit, so a revocation (WakalahService.revokeIn locks the person's rows for
+   * update) either waits for this posting and sees its balance, or commits first and this check sees the revocation.
    */
   private async requireWakalah(tx: Kysely<DB>, personId: string, on: string, scope: WakalahScope | null): Promise<void> {
-    const r = await sql`
-      select 1 from wakalah_authorizations
-      where person_id = ${personId}::uuid and valid_from <= ${on}::date and (valid_until is null or valid_until >= ${on}::date)
-        and (revoked_at is null or revoked_at::date > ${on}::date)
-        and (${scope}::text is null or ${scope}::text = any (scopes))
-      limit 1 for share`.execute(tx);
-    if (!r.rows[0]) {
-      throw new MoneyCheckError('no_wakalah', scope ? `no wakalah covering ${scope} was in force on ${on}` : `no wakalah was in force on ${on}`);
+    const r = await sql<{ id: string; covers: boolean; revoked_on: string | null }>`
+      select w.id, (${scope}::text is null or ${scope}::text = any (w.scopes)) as covers,
+             to_char((w.revoked_at at time zone c.time_zone)::date, 'YYYY-MM-DD') as revoked_on
+      from wakalah_authorizations w join countries c on c.id = w.country_id
+      where w.person_id = ${personId}::uuid and w.valid_from <= ${on}::date and (w.valid_until is null or w.valid_until >= ${on}::date)
+        and (w.revoked_at is null or w.revoked_at::date > ${on}::date)
+      order by w.revoked_at desc nulls first, w.id
+      for share of w`.execute(tx);
+    const covering = r.rows.filter((w) => w.covers);
+    if (covering.some((w) => w.revoked_on === null)) return;
+    const revoked = covering[0];
+    if (revoked) {
+      throw new MoneyCheckError('no_wakalah',
+        `This person's wakalah was revoked on ${revoked.revoked_on}, so zakat can no longer be held for them. Record a new wakalah first.`,
+        { reason: 'revoked_since', wakalahId: revoked.id, revokedOn: revoked.revoked_on, date: on });
     }
+    if (r.rows.length && scope) {
+      throw new MoneyCheckError('no_wakalah',
+        `This person's wakalah in force on ${on} does not cover ${scope}. Record a wakalah that covers ${scope}, or choose a scope their wakalah covers.`,
+        { reason: 'scope_not_covered', scope, date: on });
+    }
+    throw new MoneyCheckError('no_wakalah',
+      `This person had no wakalah in force on ${on}, so zakat cannot be held for them for that date. Record a wakalah first; back-date its start if it was signed earlier.`,
+      { reason: 'none_on_date', date: on });
   }
 }

@@ -1,10 +1,10 @@
 import { ConflictException, UnprocessableEntityException } from '@nestjs/common';
 import { pgCode } from '../../platform/errors';
 
-/** 422 with a stable error code, e.g. `no_wakalah`, `no_rate`. */
+/** 422 with a stable error code, e.g. `no_wakalah`, `no_rate`, and the structured fields the web needs for its text. */
 export class MoneyCheckError extends UnprocessableEntityException {
-  constructor(readonly code: string, message: string) {
-    super({ error: code, message });
+  constructor(readonly code: string, message: string, fields: Record<string, unknown> = {}) {
+    super({ error: code, ...fields, message });
   }
 }
 

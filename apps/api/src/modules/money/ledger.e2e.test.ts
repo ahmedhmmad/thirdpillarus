@@ -88,26 +88,41 @@ describe('ledger service', () => {
     it('needs a wakalah active on receivedOn whose scope covers the receipt: else 422 no_wakalah', async () => {
       const p = await person();
       const body = { personId: p, money: { amount: '10.00', currency: 'ILS' }, donorRef: 'D-1', receivedOn: '2026-12-01', scope: 'rent' };
-      expect((await receipt(finance, body).expect(422)).body).toMatchObject({ error: 'no_wakalah' });
+      expect((await receipt(finance, body).expect(422)).body).toEqual({
+        error: 'no_wakalah', reason: 'none_on_date', date: '2026-12-01',
+        message: 'This person had no wakalah in force on 2026-12-01, so zakat cannot be held for them for that date. Record a wakalah first; back-date its start if it was signed earlier.',
+      });
       await wakalah(p, ['orphan']); // wrong scope
-      expect((await receipt(finance, body).expect(422)).body).toMatchObject({ error: 'no_wakalah' });
+      const wrong = { error: 'no_wakalah', reason: 'scope_not_covered', scope: 'rent', date: '2026-12-01' };
+      expect((await receipt(finance, body).expect(422)).body).toEqual({
+        ...wrong,
+        message: "This person's wakalah in force on 2026-12-01 does not cover rent. Record a wakalah that covers rent, or choose a scope their wakalah covers.",
+      });
       await wakalah(p, ['rent'], '2026-12-02'); // starts the day after
-      expect((await receipt(finance, body).expect(422)).body).toMatchObject({ error: 'no_wakalah' });
+      expect((await receipt(finance, body).expect(422)).body).toMatchObject(wrong);
       await wakalah(p, ['rent'], '2026-01-01', '2026-11-30'); // ended the day before
-      expect((await receipt(finance, body).expect(422)).body).toMatchObject({ error: 'no_wakalah' });
+      expect((await receipt(finance, body).expect(422)).body).toMatchObject(wrong);
       expect(await held(p, 'ILS')).toBeUndefined();
       await wakalah(p, ['rent', 'school'], '2026-12-01', '2026-12-01');
       await receipt(finance, body).expect(201);
       expect(await held(p, 'ILS')).toBe('1000');
     });
 
-    it('a wakalah revoked on or before receivedOn does not count; one revoked later does', async () => {
+    it('R23: a back-dated receipt after the wakalah was revoked is 422 no_wakalah revoked_since; a new wakalah allows it', async () => {
       const p = await person();
-      await h.admin(
+      const [w] = await h.admin<{ id: string }>(
         `insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, scopes, wording_version, consent_method, staff_user_id, valid_from, revoked_at, revoked_by, revoke_reason)
-         values ($1,$2,$2,array['orphan'],'v1','signature',gen_random_uuid(),'2026-01-01','2026-12-05 10:00+00',gen_random_uuid(),'stop')`, [gz, p]);
+         values ($1,$2,$2,array['orphan'],'v1','signature',gen_random_uuid(),'2026-01-01','2026-12-05 10:00+00',gen_random_uuid(),'stop') returning id`, [gz, p]);
       const body = (receivedOn: string) => ({ personId: p, money: { amount: '1.00', currency: 'USD' }, donorRef: 'D-2', receivedOn, scope: 'orphan' });
-      expect((await receipt(finance, body('2026-12-05')).expect(422)).body).toMatchObject({ error: 'no_wakalah' });
+      // Revoked that day: not in force on the date at all.
+      expect((await receipt(finance, body('2026-12-05')).expect(422)).body).toMatchObject({ error: 'no_wakalah', reason: 'none_on_date' });
+      // In force on the date, but revoked since: zakat is no longer held for this person.
+      expect((await receipt(finance, body('2026-12-04')).expect(422)).body).toEqual({
+        error: 'no_wakalah', reason: 'revoked_since', wakalahId: w!.id, revokedOn: '2026-12-05', date: '2026-12-04',
+        message: "This person's wakalah was revoked on 2026-12-05, so zakat can no longer be held for them. Record a new wakalah first.",
+      });
+      expect(await held(p, 'USD')).toBeUndefined();
+      await wakalah(p, ['orphan'], '2026-01-01');
       await receipt(finance, body('2026-12-04')).expect(201);
     });
 
@@ -152,6 +167,17 @@ describe('ledger service', () => {
       const res = await idem(inGz(h.post('/api/ledger/opening-balances', finance, body))).expect(201);
       expect(res.body).toMatchObject({ kind: 'opening_balance', sourceRef: 'Old ledger p.14', balances: [{ currency: 'JOD', held: '1250.500' }] });
       expect(await held(p, 'JOD')).toBe('1250500');
+    });
+
+    it('R23: an opening balance dated before a since-revoked wakalah is 422 no_wakalah revoked_since', async () => {
+      const p = await person();
+      const [w] = await h.admin<{ id: string }>(
+        `insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, scopes, wording_version, consent_method, staff_user_id, valid_from, revoked_at, revoked_by, revoke_reason)
+         values ($1,$2,$2,array['school'],'v1','signature',gen_random_uuid(),'2026-01-01','2026-12-10 10:00+00',gen_random_uuid(),'stop') returning id`, [gz, p]);
+      const body = { personId: p, money: { amount: '5.000', currency: 'JOD' }, sourceRef: 'Old ledger p.15', asOf: '2026-11-30' };
+      expect((await idem(inGz(h.post('/api/ledger/opening-balances', finance, body))).expect(422)).body)
+        .toMatchObject({ error: 'no_wakalah', reason: 'revoked_since', wakalahId: w!.id, revokedOn: '2026-12-10' });
+      expect(await held(p, 'JOD')).toBeUndefined();
     });
   });
 

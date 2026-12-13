@@ -150,8 +150,9 @@ export class WakalahService {
    * Revokes one wakalah in the caller's transaction. Locks every wakalah row of the person (ordered by id) first, so two
    * revocations of the same person queue and each sees whether the other left an active one; a receipt share-locks the
    * row it relies on (LedgerService.requireWakalah), so a receipt and a revocation of that row never interleave.
-   * `othersActive`: another wakalah of the person is in force today in the country (ruling R12). With `refuseHeld`, revoking the last one while
-   * any held balance is above zero is 409 held_balance.
+   * `othersActive` (ruling R24): another wakalah of the person is not revoked and not ended (valid_until null or on or
+   * after today in the country), including one that starts later. With `refuseHeld`, revoking the last one while any
+   * held balance is above zero is 409 held_balance.
    */
   async revokeIn(
     tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string, reason: string, opts: { refuseHeld: boolean },
@@ -162,7 +163,7 @@ export class WakalahService {
     if (!personId) throw wakalahNotFound();
     const locked = await sql<{ id: string; revoked_at: Date | null; other_active: boolean }>`
       select w.id, w.revoked_at,
-             (w.valid_from <= c.today and (w.valid_until is null or w.valid_until >= c.today) and (w.revoked_at is null or w.revoked_at::date > c.today)) as other_active
+             (w.revoked_at is null and (w.valid_until is null or w.valid_until >= c.today)) as other_active
       from wakalah_authorizations w
       cross join (select (now() at time zone time_zone)::date as today from countries where id = ${countryId}::uuid) c
       where w.person_id = ${personId}::uuid and w.country_id = ${countryId}::uuid

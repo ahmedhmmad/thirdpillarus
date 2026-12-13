@@ -88,7 +88,7 @@ describe('wakalah revocation with payout (plan call 11)', () => {
     await revokePayout(caseWorker, { wakalahId: w, reason: 'moved away', method: 'cash' }).expect(403);
   });
 
-  it('Finance revoke-payout revokes, posts a 324.00 payout, closes the account; a receipt is then 409 account_closed; a new wakalah reopens it', async () => {
+  it('Finance revoke-payout revokes, posts a 324.00 payout, closes the account; a receipt is then refused; a new wakalah reopens it', async () => {
     const p = await person();
     const w = await wakalah(p);
     await receipt(p, '324.00').expect(201);
@@ -105,8 +105,9 @@ describe('wakalah revocation with payout (plan call 11)', () => {
     expect(await account(p, 'held')).toEqual({ b: '0', closed: true });
     expect(await revokedAt(w)).not.toBeNull();
 
-    const late = await receipt(p, '10.00').expect(409);
-    expect(late.body.error).toBe('account_closed');
+    // R23: the revoked wakalah no longer lets zakat be held, even for a date it covered.
+    const late = await receipt(p, '10.00').expect(422);
+    expect(late.body).toMatchObject({ error: 'no_wakalah', reason: 'revoked_since', wakalahId: w });
 
     // Ruling R21: a new wakalah (Phase 2 form) reopens the held accounts, and receipts work again.
     await inGz(h.post(`/api/persons/${p}/wakalah`, caseWorker, { scopes: ['orphan'], consentMethod: 'signature', wordingVersion: 'v1', validFrom: '2026-01-01' })).expect(201);
@@ -129,6 +130,25 @@ describe('wakalah revocation with payout (plan call 11)', () => {
     const w3 = await wakalah(p);
     await phase2Revoke(caseWorker, w3).expect(201);
     expect((await phase2Revoke(caseWorker, w2).expect(409)).body.error).toBe('held_balance');
+  });
+
+  it('R24: a wakalah starting later counts as still active: revoke-payout of the current one posts nothing and leaves the accounts open', async () => {
+    const p = await person();
+    const current = await wakalah(p);
+    const [future] = await h.admin<{ id: string }>(
+      `insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, scopes, wording_version, consent_method, staff_user_id, valid_from)
+       values ($1,$2,$2,array['orphan'],'v1','signature',gen_random_uuid(),current_date + 30) returning id`, [gz, p]);
+    // An ended one does not count.
+    await h.admin(
+      `insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, scopes, wording_version, consent_method, staff_user_id, valid_from, valid_until)
+       values ($1,$2,$2,array['orphan'],'v1','signature',gen_random_uuid(),'2020-01-01','2020-12-31')`, [gz, p]);
+    await receipt(p, '75.00').expect(201);
+    const res = await revokePayout(fin1, { wakalahId: current, reason: 'replaced by the renewed wakalah', method: 'cash' }).expect(201);
+    expect(res.body).toMatchObject({ payouts: [], closed: false, balances: [{ currency: 'USD', held: '75.00', closed: false }] });
+    expect(await journals(p)).toEqual([]);
+    expect(await account(p, 'held')).toEqual({ b: '7500', closed: false });
+    // The future one is now the last: the Phase 2 route refuses it while money is held.
+    expect((await phase2Revoke(caseWorker, future!.id).expect(409)).body.error).toBe('held_balance');
   });
 
   it('a person holding ILS and USD gets two payout journals in one transaction', async () => {
