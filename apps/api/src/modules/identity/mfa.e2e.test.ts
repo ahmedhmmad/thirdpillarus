@@ -30,7 +30,7 @@ describe('two-step sign-in status and admin reset', () => {
     const t = await h.newUser([[gz, 'view_only']]);
     h.idp.users.set(t.email, t.sub);
     h.idp.mfaOn.add(t.email);
-    const res = await h.post(`/api/users/${t.id}/mfa-reset`, a, { reason: 'lost phone' }).expect(201);
+    const res = await h.post(`/api/users/${t.id}/mfa-reset`, a, { reason: 'lost phone' }).expect(200);
     expect(res.body).toEqual({ ok: true });
     expect(h.idp.mfaResets).toContain(t.email);
     expect(h.idp.mfaOn.has(t.email)).toBe(false);
@@ -39,6 +39,28 @@ describe('two-step sign-in status and admin reset', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.reason).toBe('lost phone');
     expect(JSON.stringify(rows[0]!.context)).not.toContain(t.email);
+  });
+
+  it('looks the person up by their bound sub, not by email', async () => {
+    const u = await h.newUser([[gz, 'view_only']]);
+    const s = await h.login(u);
+    // a pool identity with the same email but another sub is not this person
+    h.idp.users.set(u.email, `other-${u.sub}`);
+    h.idp.mfaOn.add(u.email);
+    expect((await h.get('/api/me/mfa', s).expect(200)).body).toEqual({ applicable: false, enabled: false });
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    await h.post(`/api/users/${u.id}/mfa-reset`, a, { reason: 'x' }).expect(409);
+    expect(h.idp.mfaOn.has(u.email)).toBe(true);
+  });
+
+  it('a user whose sub is not bound yet (never signed in) is looked up by email', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const t = await h.newUser([[gz, 'view_only']]);
+    await h.admin(`update users set cognito_sub = null where id = $1`, [t.id]);
+    h.idp.users.set(t.email, 'pool-sub-not-yet-bound');
+    h.idp.mfaOn.add(t.email);
+    await h.post(`/api/users/${t.id}/mfa-reset`, a, { reason: 'lost phone' }).expect(200);
+    expect(h.idp.mfaOn.has(t.email)).toBe(false);
   });
 
   it('a reason is required', async () => {
@@ -69,7 +91,7 @@ describe('two-step sign-in status and admin reset', () => {
     const res = await h.post(`/api/users/${t.id}/mfa-reset`, a, { reason: 'x' }).expect(409);
     expect(res.body).toEqual({
       error: 'mfa_not_applicable',
-      message: 'This user signs in with Google or Microsoft, so two-step sign-in is managed by that account.',
+      message: 'This user has no password sign-in here (for example Google or Microsoft), so two-step sign-in is managed by that account.',
     });
     expect(await h.admin(`select 1 from audit_log where action = 'mfa_reset' and context->>'userId' = $1`, [t.id])).toHaveLength(0);
   });
@@ -78,11 +100,11 @@ describe('two-step sign-in status and admin reset', () => {
     const adminU = await h.newUser([[gz, 'system_admin']]);
     const a = await h.login(adminU);
     h.idp.users.set(adminU.email, adminU.sub);
-    await h.post(`/api/users/${adminU.id}/mfa-reset`, a, { reason: 'self' }).expect(201);
+    await h.post(`/api/users/${adminU.id}/mfa-reset`, a, { reason: 'self' }).expect(200);
     const t = await h.newUser([[gz, 'view_only']]);
     h.idp.users.set(t.email, t.sub);
     await h.admin(`update users set deactivated_at = now() where id = $1`, [t.id]);
-    await h.post(`/api/users/${t.id}/mfa-reset`, a, { reason: 'returning' }).expect(201);
+    await h.post(`/api/users/${t.id}/mfa-reset`, a, { reason: 'returning' }).expect(200);
   });
 
   it('an identity provider outage is a clear 502, nothing audited', async () => {

@@ -1,4 +1,4 @@
-import { IdentityExistsError, WeakPasswordError, type IdentityProvider } from '../src/modules/identity/identity.ports';
+import { IdentityExistsError, WeakPasswordError, type IdentityProvider, type IdentityRef } from '../src/modules/identity/identity.ports';
 
 /** In-memory Cognito stand-in: no AWS call is ever made in tests. */
 export class FakeIdentityProvider implements IdentityProvider {
@@ -42,13 +42,21 @@ export class FakeIdentityProvider implements IdentityProvider {
     this.deleted.push(email);
     return Promise.resolve();
   }
-  getMfa(email: string): Promise<{ applicable: boolean; enabled: boolean }> {
-    if (this.fail) return Promise.reject(new Error('idp down'));
-    return Promise.resolve({ applicable: this.users.has(email), enabled: this.users.has(email) && this.mfaOn.has(email) });
+  /** As Cognito: Username = sub ?? email. The email of the matching identity, or undefined when there is none. */
+  private find(ref: IdentityRef): string | undefined {
+    if (ref.sub === null) return this.users.has(ref.email) ? ref.email : undefined;
+    for (const [email, sub] of this.users) if (sub === ref.sub) return email;
+    return undefined;
   }
-  resetMfa(email: string): Promise<void> {
+  getMfa(ref: IdentityRef): Promise<{ applicable: boolean; enabled: boolean }> {
     if (this.fail) return Promise.reject(new Error('idp down'));
-    if (!this.users.has(email)) return Promise.reject(Object.assign(new Error('User does not exist.'), { name: 'UserNotFoundException' }));
+    const email = this.find(ref);
+    return Promise.resolve({ applicable: email !== undefined, enabled: email !== undefined && this.mfaOn.has(email) });
+  }
+  resetMfa(ref: IdentityRef): Promise<void> {
+    if (this.fail) return Promise.reject(new Error('idp down'));
+    const email = this.find(ref);
+    if (email === undefined) return Promise.reject(Object.assign(new Error('User does not exist.'), { name: 'UserNotFoundException' }));
     this.mfaOn.delete(email);
     this.mfaResets.push(email);
     return Promise.resolve();

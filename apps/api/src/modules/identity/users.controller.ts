@@ -115,6 +115,7 @@ export class UsersController {
   }
 
   @Post(':id/mfa-reset')
+  @HttpCode(200)
   @Permission('users', 'global')
   @ApiBody({ type: ReasonDoc })
   @ApiOkResponse({ schema: { type: 'object', required: ['ok'], properties: { ok: { type: 'boolean', enum: [true] } } } })

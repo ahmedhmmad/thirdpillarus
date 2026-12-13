@@ -1,5 +1,10 @@
 import type { Kysely } from 'kysely';
 import type { DB } from '../../platform/db';
+/**
+ * Who to look up for two-step sign-in: the sub bound on the users row (cognito_sub), or the email only while no sub
+ * is bound yet (the person has not signed in). Username = sub ?? email.
+ */
+export interface IdentityRef { sub: string | null; email: string }
 /** Creates the login identity (Cognito user) for an invited person. */
 export interface IdentityProvider {
   /**
@@ -13,9 +18,9 @@ export interface IdentityProvider {
   /** Removes an identity (compensation for a failed invite). */
   deleteUser(email: string): Promise<void>;
   /** Two-step (TOTP) status. `applicable` is false when there is no native Cognito user (federated sign-in or none). */
-  getMfa(email: string): Promise<{ applicable: boolean; enabled: boolean }>;
+  getMfa(ref: IdentityRef): Promise<{ applicable: boolean; enabled: boolean }>;
   /** Switches the person's TOTP off so they can enrol again. Throws an error named UserNotFoundException when there is no native user. */
-  resetMfa(email: string): Promise<void>;
+  resetMfa(ref: IdentityRef): Promise<void>;
 }
 /** Thrown by createUser when the identity already exists (e.g. left over from an earlier failed invite). */
 export class IdentityExistsError extends Error {

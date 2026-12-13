@@ -13,7 +13,7 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 import { countActiveAdmins, MIN_SYSTEM_ADMINS } from './admin-floor';
 import { lockEmail } from './email-lock';
 import {
-  IDENTITY_PROVIDER, IdentityExistsError, INVITE_MAILER, WeakPasswordError, type IdentityProvider, type InviteMailer,
+  IDENTITY_PROVIDER, IdentityExistsError, INVITE_MAILER, WeakPasswordError, type IdentityProvider, type IdentityRef, type InviteMailer,
 } from './identity.ports';
 
 /** 422 `weak_password`. `rules` names the unmet policy rules; never the password. */
@@ -41,6 +41,12 @@ interface RawUser { id: string; email: string; name_en: string; name_ar: string 
 const toUser = (r: RawUser): UserRow => ({
   id: r.id, email: r.email, nameEn: r.name_en, nameAr: r.name_ar, locale: r.locale, deactivatedAt: r.deactivated_at, createdAt: r.created_at,
 });
+
+/** The identity-provider lookup for a user: their bound sub, and the email as the fallback before first sign-in. */
+async function identityRefOf(tx: Kysely<DB>, userId: string): Promise<IdentityRef | undefined> {
+  const r = await sql<IdentityRef>`select cognito_sub as sub, email::text as email from users where id = ${userId}::uuid`.execute(tx);
+  return r.rows[0];
+}
 
 const ADMIN_FLOOR_MSG = `at least ${MIN_SYSTEM_ADMINS} active system admins must remain`;
 
@@ -271,15 +277,15 @@ export class UsersService {
     });
   }
 
-  /** Two-step status of the signed-in person, read from the identity provider by the email on their users row. */
+  /**
+   * Two-step status of the signed-in person, read from the identity provider by the sub bound on their users row (by
+   * email only while no sub is bound).
+   */
   async mfaStatus(ctx: RequestCtx): Promise<{ applicable: boolean; enabled: boolean }> {
-    const email = await withTx(ctx, async (tx) => {
-      const r = await sql<{ email: string }>`select email::text as email from users where id = ${ctx.userId}::uuid`.execute(tx);
-      return r.rows[0]?.email;
-    });
-    if (!email) throw new NotFoundException({ error: 'user_not_found', message: 'Your user record could not be found.' });
+    const ref = await withTx(ctx, (tx) => identityRefOf(tx, ctx.userId));
+    if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'Your user record could not be found.' });
     try {
-      return await this.idp.getMfa(email);
+      return await this.idp.getMfa(ref);
     } catch (e) {
       throw this.idpUnavailable(e);
     }
@@ -291,16 +297,15 @@ export class UsersService {
    */
   resetMfa(ctx: RequestCtx, userId: string, input: { reason: string }): Promise<{ ok: true }> {
     return withTx(ctx, async (tx) => {
-      const r = await sql<{ email: string }>`select email::text as email from users where id = ${userId}::uuid`.execute(tx);
-      const email = r.rows[0]?.email;
-      if (!email) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      const ref = await identityRefOf(tx, userId);
+      if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
       try {
-        await this.idp.resetMfa(email);
+        await this.idp.resetMfa(ref);
       } catch (e) {
         if ((e as { name?: string }).name === 'UserNotFoundException') {
           throw new ConflictException({
             error: 'mfa_not_applicable',
-            message: 'This user signs in with Google or Microsoft, so two-step sign-in is managed by that account.',
+            message: 'This user has no password sign-in here (for example Google or Microsoft), so two-step sign-in is managed by that account.',
           });
         }
         throw this.idpUnavailable(e);
