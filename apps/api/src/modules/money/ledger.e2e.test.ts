@@ -5,6 +5,7 @@ import { Money } from '@bms/shared';
 import { startHarness, type Session } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { RatesService } from '../rates/rates.service';
 import { LedgerService } from './ledger.service';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
@@ -68,7 +69,7 @@ describe('ledger service', () => {
       const res = await receipt(finance, body, key).expect(201);
       expect(res.body).toMatchObject({
         kind: 'receipt', personId: p, donorRef: 'D-2214', scope: 'orphan',
-        balances: [{ currency: 'USD', heldMinor: '576.00', payoutDueMinor: '0.00', closed: false }],
+        balances: [{ currency: 'USD', held: '576.00', payoutDue: '0.00', closed: false }],
       });
       expect(res.body.lines).toEqual(expect.arrayContaining([
         { account: 'held', currency: 'USD', amount: '576.00' },
@@ -149,7 +150,7 @@ describe('ledger service', () => {
       expect((await idem(inGz(h.post('/api/ledger/opening-balances', finance, body))).expect(422)).body).toMatchObject({ error: 'no_wakalah' });
       await wakalah(p, ['school'], '2026-01-01');
       const res = await idem(inGz(h.post('/api/ledger/opening-balances', finance, body))).expect(201);
-      expect(res.body).toMatchObject({ kind: 'opening_balance', sourceRef: 'Old ledger p.14', balances: [{ currency: 'JOD', heldMinor: '1250.500' }] });
+      expect(res.body).toMatchObject({ kind: 'opening_balance', sourceRef: 'Old ledger p.14', balances: [{ currency: 'JOD', held: '1250.500' }] });
       expect(await held(p, 'JOD')).toBe('1250500');
     });
   });
@@ -210,7 +211,7 @@ describe('ledger service', () => {
       expect(err).toBeInstanceOf(ConflictException);
       expect((err as ConflictException).getResponse()).toMatchObject({ error: 'account_closed' });
       const bal = await withTx(ctx(), (tx) => ledger.balances(tx, p));
-      expect(bal).toEqual([{ currency: 'ILS', heldMinor: '0.00', payoutDueMinor: '0.00', closed: true }]);
+      expect(bal).toEqual([{ currency: 'ILS', held: '0.00', payoutDue: '0.00', closed: true }]);
     });
 
     it('an unbalanced journal is a programming error, not a 409', async () => {
@@ -247,6 +248,21 @@ describe('ledger service', () => {
       expect(sums).toEqual([{ currency: 'ILS', s: '0' }, { currency: 'USD', s: '0' }]);
       const [ils] = await h.admin<{ id: string }>(`select id from rates where currency = 'ILS' and status = 'confirmed' order by rate_date desc limit 1`);
       expect(JSON.parse(res.body.memo)).toMatchObject({ reason: 'family asked for dollars', fromRateId: ils!.id, toRateId: null, fromUsdPerUnit: '0.2700000000', toUsdPerUnit: '1' });
+    });
+
+    it('RatesService.rateOn (in a transaction) picks the same rate as rateFor for a currency, date and country', async () => {
+      const rates = h.app.get(RatesService);
+      await h.admin(`insert into rates (rate_date, currency, country_id, usd_per_unit, source, status)
+                     values ('2026-11-20', 'XAU', null, 80, 'manual', 'confirmed'), ('2026-11-20', 'XAU', $1, 81, 'manual', 'confirmed')`, [gz]);
+      const [local] = await h.admin<{ id: string }>(`select id from rates where currency = 'XAU' and country_id = $1 and rate_date = '2026-11-20'`, [gz]);
+      const today = new Date().toISOString().slice(0, 10);
+      for (const [currency, date] of [['XAU', '2026-11-21'], ['ILS', today]] as const) {
+        const viaFor = await rates.rateFor(ctx(), currency, date, gz);
+        const viaOn = await withTx(ctx(), (tx) => rates.rateOn(tx, currency, date, gz));
+        expect(viaOn?.id).toBeDefined();
+        expect(viaOn?.id).toBe(viaFor?.id);
+      }
+      expect((await withTx(ctx(), (tx) => rates.rateOn(tx, 'XAU', '2026-11-21', gz)))?.id).toBe(local!.id); // the local row wins
     });
 
     it('JOD to ILS goes through USD and rounds half-even at the target digits', async () => {

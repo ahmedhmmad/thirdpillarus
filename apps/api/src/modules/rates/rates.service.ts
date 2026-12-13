@@ -174,12 +174,13 @@ export class RatesService {
   }
 
   /**
-   * The global confirmed rate of `currency` on or before `date`, inside the caller's transaction (corrections replace
-   * originals). No stale alert: the caller decides what to do with an old rate.
+   * rateFor's lookup inside the caller's transaction: the latest confirmed rate on or before `date`, local and global
+   * scope (corrections win; a local rate wins only on the same date). No stale alert: the caller decides what to do
+   * with an old rate. FX currencies only ever have global rows (the rates CHECK allows a country only for XAU/XAG).
    */
-  async rateOn(tx: Kysely<DB>, currency: string, date: string): Promise<{ id: string; usdPerUnit: string; rateDate: string } | null> {
+  async rateOn(tx: Kysely<DB>, currency: string, date: string, countryId?: string): Promise<{ id: string; usdPerUnit: string; rateDate: string } | null> {
     checkDate(date);
-    const row = await this.latestConfirmed(tx, currency, date, null);
+    const row = await this.latestConfirmed(tx, currency, date, countryId ?? null, false, true);
     return row ? { id: row.id, usdPerUnit: row.usd_per_unit, rateDate: row.rate_date } : null;
   }
 

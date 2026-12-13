@@ -33,10 +33,10 @@ export interface PostInput {
 /** Amounts here are decimal strings in the currency's digits (Money.toString), e.g. "576.00", "1250.500". */
 export interface BalanceView {
   currency: CurrencyCode;
-  /** Decimal string despite the name (e.g. "576.00"), not minor units. */
-  heldMinor: string;
-  /** Decimal string despite the name. */
-  payoutDueMinor: string;
+  /** Decimal string (e.g. "576.00"), not minor units. */
+  held: string;
+  /** Decimal string. */
+  payoutDue: string;
   /** The held account is closed (plan call 11). */
   closed: boolean;
 }
@@ -151,7 +151,7 @@ export class LedgerService {
       const today = await this.today(tx, countryId);
       const rateOf = async (c: CurrencyCode) => {
         if (c === 'USD') return { id: null, usdPerUnit: '1' };
-        const r = await this.rates.rateOn(tx, c, today);
+        const r = await this.rates.rateOn(tx, c, today, countryId);
         if (!r) throw new MoneyCheckError('no_rate', `no confirmed ${c} rate on or before ${today}`);
         return r;
       };
@@ -189,13 +189,13 @@ export class LedgerService {
     const out = new Map<CurrencyCode, BalanceView>();
     for (const a of r.rows) {
       const zero = Money.fromMinor(0n, a.currency).toString();
-      const b = out.get(a.currency) ?? { currency: a.currency, heldMinor: zero, payoutDueMinor: zero, closed: false };
+      const b = out.get(a.currency) ?? { currency: a.currency, held: zero, payoutDue: zero, closed: false };
       const amount = Money.fromMinor(BigInt(a.balance), a.currency).toString();
       if (a.kind === 'held') {
-        b.heldMinor = amount;
+        b.held = amount;
         b.closed = a.closed;
       } else {
-        b.payoutDueMinor = amount;
+        b.payoutDue = amount;
       }
       out.set(a.currency, b);
     }
