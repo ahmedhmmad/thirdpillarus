@@ -243,6 +243,12 @@ describe('identity', () => {
     });
   });
 
+  it('an email change takes effect only after the new address is verified', () => {
+    t.identity.hasResourceProperties('AWS::Cognito::UserPool', {
+      UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: ['email'] },
+    });
+  });
+
   it('web client allows the Cognito self-service scope alongside openid/email/profile', () => {
     t.identity.hasResourceProperties('AWS::Cognito::UserPoolClient', {
       AllowedOAuthScopes: Match.arrayWith(['openid', 'email', 'profile', 'aws.cognito.signin.user.admin']),
