@@ -104,3 +104,8 @@
 .zk-wording ul { padding-inline-start: var(--sp-20); }
 .zk-wording[lang='ar'] { font-family: var(--font-arabic); }
 .zk-wording + .zk-wording { margin-block-start: var(--sp-12); }
+
+/* A pill group inside a form: a fieldset whose legend is the question. */
+.zk-group { display: flex; flex-direction: column; gap: var(--sp-8); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.zk-group > legend { padding: 0; margin-block-end: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+.zk-group .field-error { margin-block-start: var(--sp-2); }

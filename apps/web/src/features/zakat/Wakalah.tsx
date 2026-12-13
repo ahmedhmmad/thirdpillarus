@@ -8,6 +8,7 @@ import { Ltr } from '../../ui/Ltr';
 import { TextInput } from '../../ui/inputs';
 import { check, EField, errorKey, Problem } from '../beneficiaries/errors';
 import { nameOf, type Member, type WakalahRow } from '../beneficiaries/types';
+import { PillGroup } from './PillGroup';
 import { WAKALAH_VERSION } from '../intake/model';
 import './zakat.css';
 
@@ -188,14 +189,8 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
 
             <section className="card zk-sec">
               <h5>{t('zakat.wakalah.consentTitle')}</h5>
-              <EField id={`${pre}-method`} label={t('intake.wakalah.method')} err={errors.consentMethod}>
-                {(i, a) => (
-                  <select id={i} {...a} value={method} onChange={(e) => setMethod(e.target.value)}>
-                    <option value="">{t('intake.choose')}</option>
-                    {CONSENT_METHODS.map((c) => <option key={c} value={c}>{t(`intake.wakalah.methods.${c}`)}</option>)}
-                  </select>
-                )}
-              </EField>
+              <PillGroup name={`${pre}-method`} legend={t('intake.wakalah.method')} value={method} onChange={setMethod} err={errors.consentMethod}
+                options={CONSENT_METHODS.map((c): [string, string] => [c, t(`intake.wakalah.methods.${c}`)])} />
               {method === 'verbal_witness' && (
                 <div className="grid">
                   <EField id={`${pre}-w1`} label={t('intake.wakalah.witness1')} err={errors.witnessName}>{(i, a) => <TextInput id={i} {...a} value={w1} onValueChange={setW1} />}</EField>

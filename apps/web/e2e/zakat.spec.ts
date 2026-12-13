@@ -123,10 +123,10 @@ test('assessment: an unsure answer shows Needs review live, never eligible; the 
     'GET /api/rates/for': (r: Request) => ({ id: 'e', usdPerUnit: new URL(r.url()).searchParams.get('currency') === 'XAU' ? '100.0000000000' : '0.0200000000', stale: false }),
   });
   const form = page.getByRole('form', { name: 'Zakat assessment' });
-  await expect(form.getByLabel('Is this person Muslim?')).toHaveValue('yes');
+  await expect(form.getByRole('group', { name: 'Is this person Muslim?' }).getByRole('radio', { name: 'Yes', exact: true })).toBeChecked();
   await expect(form.getByLabel('Cash on hand and in bank')).toHaveValue('500');
   await expect(form.getByTestId('zakat-badge')).toHaveAttribute('data-state', 'eligible');
-  await form.getByLabel('Is this person Muslim?').selectOption('unsure');
+  await form.getByRole('group', { name: 'Is this person Muslim?' }).getByRole('radio', { name: 'Not sure' }).check();
   await expect(form.getByTestId('zakat-badge')).toHaveAttribute('data-state', 'needs_review');
   await expect(form.getByTestId('zakat-badge')).toContainText('needs review');
   await expect(page.getByRole('table', { name: 'Assessment history' })).toBeVisible();
@@ -137,8 +137,8 @@ test('assessment: a user who cannot read settings sees a neutral live state; a r
     [`POST /api/persons/${P1}/assessments`]: { assessmentId: 'x', outcome: 'needs_review', reasons: ['unsure_answer'], closeToNisab: false },
   }, () => page.route('**/api/zakat/settings*', (r) => r.fulfill({ status: 403, json: { message: 'Forbidden' } })));
   const form = page.getByRole('form', { name: 'Zakat assessment' });
-  await form.getByLabel('Is this person Muslim?').selectOption('yes');
-  await form.getByLabel('Is this person Sayyid / Sharif (Banu Hashim)?').selectOption('no');
+  await form.getByRole('group', { name: 'Is this person Muslim?' }).getByRole('radio', { name: 'Yes', exact: true }).check();
+  await form.getByRole('group', { name: 'Is this person Sayyid / Sharif (Banu Hashim)?' }).getByRole('radio', { name: 'No', exact: true }).check();
   await expect(form.getByTestId('zakat-badge')).toHaveAttribute('data-state', 'neutral');
   await form.getByRole('button', { name: 'Save assessment' }).click();
   await expect(form.getByRole('alert').first()).toBeVisible();
@@ -168,7 +168,7 @@ test('wakalah: verbal_witness requires two witness names; guardian mode shows th
   await expect(form.getByTestId('wording-en')).toContainText('as guardian of my minor children');
   await form.getByLabel('Orphan sponsorship').check();
   await expect(form.getByTestId('wording-en')).toContainText('a monthly sponsorship stipend');
-  await form.getByLabel('How consent was given').selectOption('verbal_witness');
+  await form.getByRole('group', { name: 'How consent was given' }).getByRole('radio', { name: 'Verbal agreement with witnesses' }).check();
   await form.getByLabel('First witness name').fill('Khaled');
   await form.getByRole('button', { name: 'Record wakalah' }).click();
   await expect(form.getByText('Verbal consent needs two witness names.')).toBeVisible();

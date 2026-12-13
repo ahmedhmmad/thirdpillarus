@@ -86,18 +86,24 @@ forEachLook('assessment', async ({ page, lang, vp }) => {
 
   // ZakatAssessment.dc.html: the live outcome box takes the review tone for an unsure answer.
   const form = panel.getByRole('form', { name: T.zakat.assess.title });
-  await form.getByLabel(T.zakat.assess.muslim).selectOption('unsure');
-  await form.getByLabel(T.zakat.assess.sayyid).selectOption('no');
+  const pick = (q: string, v: string) => form.getByRole('group', { name: q }).getByRole('radio', { name: v, exact: true }).check();
+  // The answers are real radios: arrow keys move the choice.
+  await pick(T.zakat.assess.muslim, T.intake.tri.yes);
+  await form.getByRole('group', { name: T.zakat.assess.muslim }).getByRole('radio', { name: T.intake.tri.yes, exact: true }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(form.getByRole('group', { name: T.zakat.assess.muslim }).getByRole('radio', { name: T.intake.tri.no, exact: true })).toBeChecked();
+  await pick(T.zakat.assess.muslim, T.intake.tri.unsure);
+  await pick(T.zakat.assess.sayyid, T.intake.tri.no);
   const box = form.getByTestId('zakat-badge');
   await expect(box).toHaveAttribute('data-state', 'needs_review');
   await expect(box).toHaveCSS('background-color', 'rgb(251, 235, 211)');
   await expect(box).toHaveCSS('border-top-color', 'rgb(240, 211, 166)');
   await expect(box).toHaveCSS('color', 'rgb(77, 48, 8)');
   await form.getByLabel(T.intake.wealth.ask, { exact: true }).selectOption('no');
-  await form.getByLabel(T.zakat.assess.muslim).selectOption('no');
+  await pick(T.zakat.assess.muslim, T.intake.tri.no);
   await expect(box).toHaveCSS('background-color', 'rgb(251, 227, 222)');
   await expect(box).toHaveCSS('border-top-color', 'rgb(240, 194, 184)');
-  await form.getByLabel(T.zakat.assess.muslim).selectOption('unsure');
+  await pick(T.zakat.assess.muslim, T.intake.tri.unsure);
 
   // The history table scrolls inside the panel instead of overflowing it.
   const wrap = panel.locator('[data-testid="assessment"] .table-wrap');
@@ -110,6 +116,7 @@ forEachLook('assessment', async ({ page, lang, vp }) => {
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '[data-testid="assessment"] *');
   await expectContrast(page, '[data-testid="assessment"] *');
+  await expectFocusVisible(page, form.getByRole('group', { name: T.zakat.assess.muslim }).getByRole('radio', { name: T.intake.tri.unsure, exact: true }));
   await expectFocusVisible(page, form.getByRole('button', { name: T.zakat.assess.save }));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `assessment-${lang}-${vp}`, { fullPage: true });
@@ -146,13 +153,14 @@ forEachLook('wakalah', async ({ page, lang, vp }) => {
   await expect(form.getByLabel(T.zakat.wakalah.self)).toBeChecked();
 
   // Witness fields appear under the consent method.
-  await form.getByLabel(T.intake.wakalah.method).selectOption('verbal_witness');
+  await form.getByRole('group', { name: T.intake.wakalah.method }).getByRole('radio', { name: T.intake.wakalah.methods.verbal_witness }).check();
   await expect(form.getByLabel(T.intake.wakalah.witness1)).toBeVisible();
 
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.zk-sec *');
   await expectContrast(page, '[data-testid="wakalah"] *');
   await expectFocusVisible(page, form.getByLabel(T.zakat.wakalah.self));
+  await expectFocusVisible(page, form.getByRole('group', { name: T.intake.wakalah.method }).getByRole('radio', { name: T.intake.wakalah.methods.verbal_witness }));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `wakalah-${lang}-${vp}`, { fullPage: true });
 });

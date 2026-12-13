@@ -12,6 +12,7 @@ import type { Member } from '../beneficiaries/types';
 import { zakatKey } from '../beneficiaries/zakat';
 import { ZakatBadge } from '../intake/PersonFields';
 import { newPerson, WEALTH_FIELDS, wealthPayload } from '../intake/model';
+import { PillGroup } from './PillGroup';
 import { adultBadge, useZakatInputs } from '../intake/zakat';
 import './zakat.css';
 
@@ -122,14 +123,8 @@ export function Assessment({ member, countryId, currency, canAssess, onChanged }
   };
 
   const triSelect = (key: 'muslim' | 'sayyid', value: TriAnswer, onChange: (v: TriAnswer) => void, label: string) => (
-    <EField id={id(key)} label={label} err={errors[key]}>
-      {(i, a) => (
-        <select id={i} {...a} value={value} onChange={(e) => onChange(e.target.value as TriAnswer)}>
-          <option value="">{t('intake.choose')}</option>
-          {['yes', 'no', 'unsure'].map((v) => <option key={v} value={v}>{t(`intake.tri.${v}`)}</option>)}
-        </select>
-      )}
-    </EField>
+    <PillGroup name={id(key)} legend={label} value={value} onChange={(v) => onChange(v as TriAnswer)} err={errors[key]}
+      options={['yes', 'no', 'unsure'].map((v): [string, string] => [v, t(`intake.tri.${v}`)])} />
   );
 
   const items = hist.data?.items ?? [];
