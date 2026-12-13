@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
-import type { RecordWakalahInput, WakalahScope, WakalahTerms } from '@bms/shared';
+import { Money, type CurrencyCode, type RecordWakalahInput, type WakalahScope, type WakalahTerms } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 
@@ -41,6 +41,25 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 const activeOn = (on: string): RawBuilder<boolean> =>
   sql<boolean>`(revoked_at is null and valid_from <= ${on}::date and (valid_until is null or valid_until >= ${on}::date))`;
 
+// ---- refusals: a stable `error` code, an English `message` saying why and who can proceed, and the fields the web
+// needs to say the same in the user's language.
+const wakalahNotFound = () => new NotFoundException({
+  error: 'wakalah_not_found',
+  message: 'This wakalah does not exist in the selected country. Check the country you are working in.',
+});
+const wakalahRevoked = (revokedAt: Date) => new ConflictException({
+  error: 'wakalah_revoked', revokedAt: revokedAt.toISOString(),
+  message: `This wakalah was already revoked on ${revokedAt.toISOString().slice(0, 10)}. There is nothing left to revoke.`,
+});
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+/** Plan call 11: the last active wakalah of a person with zakat held for them is revoked only with the payout. */
+const heldBalance = (balances: Array<{ currency: CurrencyCode; amount: string }>) => new ConflictException({
+  error: 'held_balance', balances, requiredPermission: 'ledger_payout_revoke',
+  message: `This person still has ${andList(balances.map((b) => `${b.amount} ${b.currency}`))} of held zakat. `
+    + 'Revoking their last wakalah needs the balance paid out first. '
+    + "Ask Finance to use 'Revoke wakalah & pay out balance' on the Wakalah & held zakat page.",
+});
+
 /** One wakalah row to write. `signedByPersonId` is the principal themselves, or the guardian for a minor. */
 export interface WakalahWrite extends WakalahTerms {
   countryId: string;
@@ -62,6 +81,8 @@ export class WakalahService {
               ${w.wordingVersion}, ${w.consentMethod}, ${w.witnessName ?? null}, ${w.witnessName2 ?? null}, ${ctx.userId}::uuid,
               ${w.validFrom ?? day(new Date())}::date, ${w.validUntil ?? null}::date)
       returning ${COLS}`.execute(tx);
+    // Ruling R21: a new wakalah reopens held accounts closed when the person's last wakalah was revoked and paid out.
+    await sql`select app.reopen_held_accounts(${w.personId}::uuid)`.execute(tx);
     return toRow(r.rows[0]!);
   }
 
@@ -117,18 +138,55 @@ export class WakalahService {
     });
   }
 
+  /**
+   * POST /wakalah/:id/revoke (plan call 11): refused with 409 held_balance when this is the person's last active
+   * wakalah and zakat is still held for them; Finance then uses POST /ledger/revoke-payout.
+   */
   async revoke(ctx: RequestCtx, countryId: string, id: string, reason: string): Promise<WakalahRow> {
-    return withTx(ctx, async (tx) => {
-      const cur = await sql<{ revoked_at: Date | null }>`
-        select revoked_at from wakalah_authorizations where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
-      if (!cur.rows[0]) throw new NotFoundException('wakalah not found');
-      if (cur.rows[0].revoked_at) throw new ConflictException('wakalah already revoked');
-      const r = await sql<DbRow>`
-        update wakalah_authorizations set revoked_at = now(), revoked_by = ${ctx.userId}::uuid, revoke_reason = ${reason}
-        where id = ${id}::uuid and country_id = ${countryId}::uuid
-        returning ${COLS}`.execute(tx);
-      return toRow(r.rows[0]!);
-    });
+    return withTx(ctx, async (tx) => (await this.revokeIn(tx, ctx, countryId, id, reason, { refuseHeld: true })).row);
+  }
+
+  /**
+   * Revokes one wakalah in the caller's transaction. Locks every wakalah row of the person (ordered by id) first, so two
+   * revocations of the same person queue and each sees whether the other left an active one; a receipt share-locks the
+   * row it relies on (LedgerService.requireWakalah), so a receipt and a revocation of that row never interleave.
+   * `othersActive`: another wakalah of the person is in force today in the country (ruling R12). With `refuseHeld`, revoking the last one while
+   * any held balance is above zero is 409 held_balance.
+   */
+  async revokeIn(
+    tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string, reason: string, opts: { refuseHeld: boolean },
+  ): Promise<{ row: WakalahRow; othersActive: boolean }> {
+    const target = await sql<{ person_id: string }>`
+      select person_id from wakalah_authorizations where id = ${id}::uuid and country_id = ${countryId}::uuid`.execute(tx);
+    const personId = target.rows[0]?.person_id;
+    if (!personId) throw wakalahNotFound();
+    const locked = await sql<{ id: string; revoked_at: Date | null; other_active: boolean }>`
+      select w.id, w.revoked_at,
+             (w.valid_from <= c.today and (w.valid_until is null or w.valid_until >= c.today) and (w.revoked_at is null or w.revoked_at::date > c.today)) as other_active
+      from wakalah_authorizations w
+      cross join (select (now() at time zone time_zone)::date as today from countries where id = ${countryId}::uuid) c
+      where w.person_id = ${personId}::uuid and w.country_id = ${countryId}::uuid
+      order by w.id for update of w`.execute(tx);
+    const self = locked.rows.find((r) => r.id === id)!;
+    if (self.revoked_at) throw wakalahRevoked(self.revoked_at);
+    const othersActive = locked.rows.some((r) => r.id !== id && r.other_active);
+    if (opts.refuseHeld && !othersActive) {
+      const held = await sql<{ id: string }>`
+        select id from ledger_accounts
+        where person_id = ${personId}::uuid and kind = 'held' order by id`.execute(tx);
+      if (held.rows.length) {
+        await sql`select app.lock_ledger_accounts(${held.rows.map((a) => a.id)}::uuid[])`.execute(tx);
+        const now = await sql<{ currency: CurrencyCode; balance: string }>`
+          select trim(currency) as currency, balance_minor::text as balance from ledger_accounts
+          where person_id = ${personId}::uuid and kind = 'held' and balance_minor > 0 order by currency`.execute(tx);
+        if (now.rows.length) throw heldBalance(now.rows.map((a) => ({ currency: a.currency, amount: Money.fromMinor(BigInt(a.balance), a.currency).toString() })));
+      }
+    }
+    const r = await sql<DbRow>`
+      update wakalah_authorizations set revoked_at = now(), revoked_by = ${ctx.userId}::uuid, revoke_reason = ${reason}
+      where id = ${id}::uuid and country_id = ${countryId}::uuid
+      returning ${COLS}`.execute(tx);
+    return { row: toRow(r.rows[0]!), othersActive };
   }
 
   /** Every row of the person, newest first, with whether each is in force today. */

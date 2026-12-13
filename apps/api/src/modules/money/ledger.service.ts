@@ -203,7 +203,8 @@ export class LedgerService {
     return [...out.values()];
   }
 
-  private async view(tx: Kysely<DB>, journalId: string): Promise<JournalView> {
+  /** One journal with its lines and the person's balances after it. */
+  async view(tx: Kysely<DB>, journalId: string): Promise<JournalView> {
     const j = await sql<{
       id: string; kind: JournalKind; person_id: string; event_id: string | null; reverses_journal_id: string | null; donor_ref: string | null;
       source_ref: string | null; scope: WakalahScope | null; rate_id: string | null; memo: string | null; created_by: string; created_at: Date;
@@ -246,14 +247,18 @@ export class LedgerService {
     if (date > (await this.today(tx, countryId))) throw new MoneyCheckError('future_date', `${field} is after today`);
   }
 
-  /** Ruling R12: in force on `on` (started, not ended, not revoked by that day), and covering `scope` when one is given. */
+  /**
+   * Ruling R12: in force on `on` (started, not ended, not revoked by that day), and covering `scope` when one is given.
+   * The row is share-locked until commit, so a revocation (WakalahService.revokeIn locks the person's rows for update)
+   * either waits for this posting and sees its balance, or commits first and this check sees the revocation.
+   */
   private async requireWakalah(tx: Kysely<DB>, personId: string, on: string, scope: WakalahScope | null): Promise<void> {
     const r = await sql`
       select 1 from wakalah_authorizations
       where person_id = ${personId}::uuid and valid_from <= ${on}::date and (valid_until is null or valid_until >= ${on}::date)
         and (revoked_at is null or revoked_at::date > ${on}::date)
         and (${scope}::text is null or ${scope}::text = any (scopes))
-      limit 1`.execute(tx);
+      limit 1 for share`.execute(tx);
     if (!r.rows[0]) {
       throw new MoneyCheckError('no_wakalah', scope ? `no wakalah covering ${scope} was in force on ${on}` : `no wakalah was in force on ${on}`);
     }

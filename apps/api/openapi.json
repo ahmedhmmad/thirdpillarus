@@ -952,8 +952,84 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "404": {
+            "description": "wakalah_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "wakalah_revoked (with revokedAt); held_balance: the last active wakalah of a person with zakat held for them (plan call 11). Finance revokes it with POST /api/ledger/revoke-payout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "revokedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "balances": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "currency",
+                          "amount"
+                        ],
+                        "properties": {
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "amount": {
+                            "type": "string",
+                            "example": "324.00"
+                          }
+                        }
+                      }
+                    },
+                    "requiredPermission": {
+                      "type": "string",
+                      "enum": [
+                        "ledger_payout_revoke"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1743,6 +1819,725 @@
         "responses": {
           "200": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/ledger/revoke-payout": {
+      "post": {
+        "operationId": "LedgerController_revokePayout",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "wakalahId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "mobile_wallet",
+                      "cash",
+                      "bank_transfer",
+                      "voucher"
+                    ],
+                    "description": "How the money leaves; never in_kind"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "wakalahId",
+                  "reason",
+                  "method"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "wakalah": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "personId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "signedByPersonId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "onBehalfOfMinor": {
+                          "type": "boolean"
+                        },
+                        "scopes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "orphan",
+                              "rent",
+                              "school",
+                              "other"
+                            ]
+                          }
+                        },
+                        "otherProject": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "wordingVersion": {
+                          "type": "string"
+                        },
+                        "consentMethod": {
+                          "type": "string"
+                        },
+                        "witnessName": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "witnessName2": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "staffUserId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "validFrom": {
+                          "type": "string",
+                          "example": "2026-12-01"
+                        },
+                        "validUntil": {
+                          "type": "string",
+                          "example": "2026-12-01",
+                          "nullable": true
+                        },
+                        "revokedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "revokedBy": {
+                          "type": "string",
+                          "format": "uuid",
+                          "nullable": true
+                        },
+                        "revokeReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "personId",
+                        "signedByPersonId",
+                        "onBehalfOfMinor",
+                        "scopes",
+                        "otherProject",
+                        "wordingVersion",
+                        "consentMethod",
+                        "witnessName",
+                        "witnessName2",
+                        "staffUserId",
+                        "validFrom",
+                        "validUntil",
+                        "revokedAt",
+                        "revokedBy",
+                        "revokeReason",
+                        "createdAt"
+                      ]
+                    },
+                    "payouts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "receipt",
+                              "spend",
+                              "payout",
+                              "conversion",
+                              "reversal",
+                              "opening_balance"
+                            ]
+                          },
+                          "personId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "eventId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "reversesJournalId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "donorRef": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "sourceRef": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "scope": {
+                            "type": "string",
+                            "enum": [
+                              "orphan",
+                              "rent",
+                              "school",
+                              "other"
+                            ],
+                            "nullable": true
+                          },
+                          "rateId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "memo": {
+                            "type": "string",
+                            "description": "JSON text; a payout carries reason, method, reference and (revoke-payout) wakalahId",
+                            "nullable": true
+                          },
+                          "createdBy": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "lines": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "account": {
+                                  "type": "string",
+                                  "enum": [
+                                    "held",
+                                    "payout_due",
+                                    "zakat_received",
+                                    "zakat_paid_out",
+                                    "fx"
+                                  ]
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "USD",
+                                    "EGP",
+                                    "ILS",
+                                    "JOD"
+                                  ]
+                                },
+                                "amount": {
+                                  "type": "string",
+                                  "example": "-324.00",
+                                  "description": "Decimal string in the currency's digits"
+                                }
+                              },
+                              "required": [
+                                "account",
+                                "currency",
+                                "amount"
+                              ]
+                            }
+                          },
+                          "balances": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "USD",
+                                    "EGP",
+                                    "ILS",
+                                    "JOD"
+                                  ]
+                                },
+                                "held": {
+                                  "type": "string",
+                                  "example": "576.00",
+                                  "description": "Decimal string in the currency's digits"
+                                },
+                                "payoutDue": {
+                                  "type": "string",
+                                  "example": "0.00",
+                                  "description": "Decimal string in the currency's digits"
+                                },
+                                "closed": {
+                                  "type": "boolean",
+                                  "description": "The held account is closed (plan call 11)"
+                                }
+                              },
+                              "required": [
+                                "currency",
+                                "held",
+                                "payoutDue",
+                                "closed"
+                              ]
+                            },
+                            "description": "The person's balances after the posting"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "personId",
+                          "eventId",
+                          "reversesJournalId",
+                          "donorRef",
+                          "sourceRef",
+                          "scope",
+                          "rateId",
+                          "memo",
+                          "createdBy",
+                          "createdAt",
+                          "lines",
+                          "balances"
+                        ]
+                      },
+                      "description": "One payout journal per currency that had a held balance; empty when another wakalah stays active"
+                    },
+                    "closed": {
+                      "type": "boolean",
+                      "description": "True when this was the person's last active wakalah: every held account is now closed"
+                    },
+                    "balances": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "held": {
+                            "type": "string",
+                            "example": "576.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "payoutDue": {
+                            "type": "string",
+                            "example": "0.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "closed": {
+                            "type": "boolean",
+                            "description": "The held account is closed (plan call 11)"
+                          }
+                        },
+                        "required": [
+                          "currency",
+                          "held",
+                          "payoutDue",
+                          "closed"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "wakalah",
+                    "payouts",
+                    "closed",
+                    "balances"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "wakalah_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "wakalah_revoked (with revokedAt)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "revokedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledger/payout-due": {
+      "post": {
+        "operationId": "LedgerController_payoutDue",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "USD",
+                      "EGP",
+                      "ILS",
+                      "JOD"
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "mobile_wallet",
+                      "cash",
+                      "bank_transfer",
+                      "voucher"
+                    ],
+                    "description": "How the money leaves; never in_kind"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "personId",
+                  "currency",
+                  "method",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "receipt",
+                        "spend",
+                        "payout",
+                        "conversion",
+                        "reversal",
+                        "opening_balance"
+                      ]
+                    },
+                    "personId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "reversesJournalId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "donorRef": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "sourceRef": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "orphan",
+                        "rent",
+                        "school",
+                        "other"
+                      ],
+                      "nullable": true
+                    },
+                    "rateId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "memo": {
+                      "type": "string",
+                      "description": "JSON text; a payout carries reason, method, reference and (revoke-payout) wakalahId",
+                      "nullable": true
+                    },
+                    "createdBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "account": {
+                            "type": "string",
+                            "enum": [
+                              "held",
+                              "payout_due",
+                              "zakat_received",
+                              "zakat_paid_out",
+                              "fx"
+                            ]
+                          },
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "amount": {
+                            "type": "string",
+                            "example": "-324.00",
+                            "description": "Decimal string in the currency's digits"
+                          }
+                        },
+                        "required": [
+                          "account",
+                          "currency",
+                          "amount"
+                        ]
+                      }
+                    },
+                    "balances": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "held": {
+                            "type": "string",
+                            "example": "576.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "payoutDue": {
+                            "type": "string",
+                            "example": "0.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "closed": {
+                            "type": "boolean",
+                            "description": "The held account is closed (plan call 11)"
+                          }
+                        },
+                        "required": [
+                          "currency",
+                          "held",
+                          "payoutDue",
+                          "closed"
+                        ]
+                      },
+                      "description": "The person's balances after the posting"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "personId",
+                    "eventId",
+                    "reversesJournalId",
+                    "donorRef",
+                    "sourceRef",
+                    "scope",
+                    "rateId",
+                    "memo",
+                    "createdBy",
+                    "createdAt",
+                    "lines",
+                    "balances"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "person_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "nothing_due (with currency)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "USD",
+                        "EGP",
+                        "ILS",
+                        "JOD"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
           }
         }
       }
@@ -3370,132 +4165,6 @@
                 },
                 "required": [
                   "flag",
-                  "reason"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/ledger/revoke-payout": {
-      "post": {
-        "operationId": "MoneyStubsController_revokePayout",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Unique per logical request; replays return the stored response.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "wakalahId": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "reason": {
-                    "type": "string"
-                  },
-                  "method": {
-                    "type": "string",
-                    "enum": [
-                      "mobile_wallet",
-                      "cash",
-                      "bank_transfer",
-                      "voucher",
-                      "in_kind"
-                    ]
-                  },
-                  "reference": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "wakalahId",
-                  "reason",
-                  "method"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/ledger/payout-due": {
-      "post": {
-        "operationId": "MoneyStubsController_payoutDue",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Unique per logical request; replays return the stored response.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "personId": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "currency": {
-                    "type": "string",
-                    "enum": [
-                      "USD",
-                      "EGP",
-                      "ILS",
-                      "JOD"
-                    ]
-                  },
-                  "method": {
-                    "type": "string",
-                    "enum": [
-                      "mobile_wallet",
-                      "cash",
-                      "bank_transfer",
-                      "voucher",
-                      "in_kind"
-                    ]
-                  },
-                  "reference": {
-                    "type": "string"
-                  },
-                  "reason": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "personId",
-                  "currency",
-                  "method",
                   "reason"
                 ]
               }

@@ -820,6 +820,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ledger/revoke-payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LedgerController_revokePayout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/payout-due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LedgerController_payoutDue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ledger/receipts": {
         parameters: {
             query?: never;
@@ -942,38 +974,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["MoneyStubsController_resolveFlag"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/ledger/revoke-payout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["MoneyStubsController_revokePayout"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/ledger/payout-due": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["MoneyStubsController_payoutDue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2009,11 +2009,39 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            /** @description wakalah_not_found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description wakalah_revoked (with revokedAt); held_balance: the last active wakalah of a person with zakat held for them (plan call 11). Finance revokes it with POST /api/ledger/revoke-payout. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: date-time */
+                        revokedAt?: string;
+                        balances?: {
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /** @example 324.00 */
+                            amount: string;
+                        }[];
+                        /** @enum {string} */
+                        requiredPermission?: "ledger_payout_revoke";
+                    };
+                };
             };
         };
     };
@@ -2619,6 +2647,283 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    LedgerController_revokePayout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    wakalahId: string;
+                    reason: string;
+                    /**
+                     * @description How the money leaves; never in_kind
+                     * @enum {string}
+                     */
+                    method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher";
+                    reference?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        wakalah: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            personId: string;
+                            /** Format: uuid */
+                            signedByPersonId: string;
+                            onBehalfOfMinor: boolean;
+                            scopes: ("orphan" | "rent" | "school" | "other")[];
+                            otherProject: string | null;
+                            wordingVersion: string;
+                            consentMethod: string;
+                            witnessName: string | null;
+                            witnessName2: string | null;
+                            /** Format: uuid */
+                            staffUserId: string;
+                            /** @example 2026-12-01 */
+                            validFrom: string;
+                            /** @example 2026-12-01 */
+                            validUntil: string | null;
+                            /** Format: date-time */
+                            revokedAt: string | null;
+                            /** Format: uuid */
+                            revokedBy: string | null;
+                            revokeReason: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                        };
+                        /** @description One payout journal per currency that had a held balance; empty when another wakalah stays active */
+                        payouts: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                            /** Format: uuid */
+                            personId: string;
+                            /** Format: uuid */
+                            eventId: string | null;
+                            /** Format: uuid */
+                            reversesJournalId: string | null;
+                            donorRef: string | null;
+                            sourceRef: string | null;
+                            /** @enum {string|null} */
+                            scope: "orphan" | "rent" | "school" | "other" | null;
+                            /** Format: uuid */
+                            rateId: string | null;
+                            /** @description JSON text; a payout carries reason, method, reference and (revoke-payout) wakalahId */
+                            memo: string | null;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            lines: {
+                                /** @enum {string} */
+                                account: "held" | "payout_due" | "zakat_received" | "zakat_paid_out" | "fx";
+                                /** @enum {string} */
+                                currency: "USD" | "EGP" | "ILS" | "JOD";
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example -324.00
+                                 */
+                                amount: string;
+                            }[];
+                            /** @description The person's balances after the posting */
+                            balances: {
+                                /** @enum {string} */
+                                currency: "USD" | "EGP" | "ILS" | "JOD";
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example 576.00
+                                 */
+                                held: string;
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example 0.00
+                                 */
+                                payoutDue: string;
+                                /** @description The held account is closed (plan call 11) */
+                                closed: boolean;
+                            }[];
+                        }[];
+                        /** @description True when this was the person's last active wakalah: every held account is now closed */
+                        closed: boolean;
+                        balances: {
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 576.00
+                             */
+                            held: string;
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 0.00
+                             */
+                            payoutDue: string;
+                            /** @description The held account is closed (plan call 11) */
+                            closed: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description wakalah_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description wakalah_revoked (with revokedAt) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: date-time */
+                        revokedAt?: string;
+                    };
+                };
+            };
+        };
+    };
+    LedgerController_payoutDue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    personId: string;
+                    /** @enum {string} */
+                    currency: "USD" | "EGP" | "ILS" | "JOD";
+                    /**
+                     * @description How the money leaves; never in_kind
+                     * @enum {string}
+                     */
+                    method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher";
+                    reference?: string;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                        /** Format: uuid */
+                        personId: string;
+                        /** Format: uuid */
+                        eventId: string | null;
+                        /** Format: uuid */
+                        reversesJournalId: string | null;
+                        donorRef: string | null;
+                        sourceRef: string | null;
+                        /** @enum {string|null} */
+                        scope: "orphan" | "rent" | "school" | "other" | null;
+                        /** Format: uuid */
+                        rateId: string | null;
+                        /** @description JSON text; a payout carries reason, method, reference and (revoke-payout) wakalahId */
+                        memo: string | null;
+                        /** Format: uuid */
+                        createdBy: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        lines: {
+                            /** @enum {string} */
+                            account: "held" | "payout_due" | "zakat_received" | "zakat_paid_out" | "fx";
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example -324.00
+                             */
+                            amount: string;
+                        }[];
+                        /** @description The person's balances after the posting */
+                        balances: {
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 576.00
+                             */
+                            held: string;
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 0.00
+                             */
+                            payoutDue: string;
+                            /** @description The held account is closed (plan call 11) */
+                            closed: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description person_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description nothing_due (with currency) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** @enum {string} */
+                        currency?: "USD" | "EGP" | "ILS" | "JOD";
+                    };
+                };
             };
         };
     };
@@ -3253,70 +3558,6 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     flag: "pending_rate" | "needs_review" | "duplicate";
-                    reason: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MoneyStubsController_revokePayout: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Unique per logical request; replays return the stored response. */
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: uuid */
-                    wakalahId: string;
-                    reason: string;
-                    /** @enum {string} */
-                    method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
-                    reference?: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MoneyStubsController_payoutDue: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Unique per logical request; replays return the stored response. */
-                "Idempotency-Key": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: uuid */
-                    personId: string;
-                    /** @enum {string} */
-                    currency: "USD" | "EGP" | "ILS" | "JOD";
-                    /** @enum {string} */
-                    method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
-                    reference?: string;
                     reason: string;
                 };
             };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LogAssistanceSchema, ReceiptSchema, OpeningBalanceSchema, ConversionSchema, RevokePayoutSchema,
+  LogAssistanceSchema, ReceiptSchema, OpeningBalanceSchema, ConversionSchema, RevokePayoutSchema, PayoutDueSchema, PAYOUT_METHODS,
   ReversalRequestSchema, ReversalDecisionSchema, ResolveFlagSchema,
 } from './money';
 import { ROLE_PERMISSIONS, PERMISSIONS, LOCKED } from '../permissions';
@@ -45,6 +45,21 @@ describe('ledger schemas', () => {
     expect(OpeningBalanceSchema.safeParse({ personId: id, money, sourceRef: '', asOf: '2026-01-01' }).success).toBe(false);
     expect(ConversionSchema.safeParse({ personId: id, from: money, toCurrency: 'USD', reason: 'x' }).success).toBe(true);
     expect(RevokePayoutSchema.safeParse({ wakalahId: id, reason: 'x', method: 'cash' }).success).toBe(true);
+  });
+  it('payouts pay money out, never in kind', () => {
+    expect(PAYOUT_METHODS).toEqual(['mobile_wallet', 'cash', 'bank_transfer', 'voucher']);
+    expect(RevokePayoutSchema.safeParse({ wakalahId: id, reason: 'x', method: 'in_kind' }).success).toBe(false);
+    expect(RevokePayoutSchema.safeParse({ wakalahId: id, reason: ' ', method: 'cash' }).success).toBe(false);
+  });
+  it('PayoutDueSchema: person, currency, method, reason; reference optional', () => {
+    const ok = { personId: id, currency: 'ILS', method: 'bank_transfer', reason: 'reversed spend after the wakalah ended' };
+    expect(PayoutDueSchema.parse({ ...ok, reference: ' TX-1 ' })).toEqual({ ...ok, reference: 'TX-1' });
+    expect(PayoutDueSchema.safeParse(ok).success).toBe(true);
+    expect(PayoutDueSchema.safeParse({ ...ok, currency: 'EUR' }).success).toBe(false);
+    expect(PayoutDueSchema.safeParse({ ...ok, method: 'in_kind' }).success).toBe(false);
+    expect(PayoutDueSchema.safeParse({ ...ok, reason: '' }).success).toBe(false);
+    expect(PayoutDueSchema.safeParse({ ...ok, personId: 'x' }).success).toBe(false);
+    expect(PayoutDueSchema.safeParse({ ...ok, reference: 'x'.repeat(101) }).success).toBe(false);
   });
 });
 

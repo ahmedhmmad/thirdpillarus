@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, Inject, Param, Post, Req } from '@nestjs/common';
-import { ApiBody } from '@nestjs/swagger';
-import { RecordWakalahSchema, RevokeWakalahSchema, uuidSchema, type RecordWakalahInput, type RevokeWakalahInput } from '@bms/shared';
+import { ApiBody, ApiResponse } from '@nestjs/swagger';
+import { CURRENCY_CODES, RecordWakalahSchema, RevokeWakalahSchema, uuidSchema, type RecordWakalahInput, type RevokeWakalahInput } from '@bms/shared';
 import { Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
@@ -24,6 +24,11 @@ const recordBody = {
   },
 };
 
+/** Revoke refusals: a stable code, an English message saying why and who can proceed, and the fields for the translated text. */
+const refusal = (extra: Record<string, object> = {}) => ({
+  schema: { type: 'object' as const, required: ['error', 'message'], properties: { error: str, message: str, ...extra } },
+});
+
 /** The country comes from x-country-id (checked by the permission guard); a record of another country answers 404. */
 @Controller('api')
 export class WakalahController {
@@ -44,6 +49,20 @@ export class WakalahController {
   @Post('wakalah/:id/revoke')
   @Permission('records_edit', 'country')
   @ApiBody({ schema: { type: 'object', required: ['reason'], properties: { reason: str } } })
+  @ApiResponse({ status: 404, description: 'wakalah_not_found', ...refusal() })
+  @ApiResponse({
+    status: 409,
+    description: 'wakalah_revoked (with revokedAt); held_balance: the last active wakalah of a person with zakat held for them (plan call 11). '
+      + 'Finance revokes it with POST /api/ledger/revoke-payout.',
+    ...refusal({
+      revokedAt: { type: 'string', format: 'date-time' },
+      balances: {
+        type: 'array',
+        items: { type: 'object', required: ['currency', 'amount'], properties: { currency: { type: 'string', enum: [...CURRENCY_CODES] }, amount: { ...str, example: '324.00' } } },
+      },
+      requiredPermission: { type: 'string', enum: ['ledger_payout_revoke'] },
+    }),
+  })
   revoke(
     @Param('id', uuidParam) id: string,
     @Body(new ZodPipe(RevokeWakalahSchema)) body: RevokeWakalahInput,

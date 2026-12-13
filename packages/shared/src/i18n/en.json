@@ -661,6 +661,7 @@
       "notUploaded": "The file has not reached storage yet. Please upload it again.",
       "duplicate": "This ID number belongs to another person.",
       "alreadyRevoked": "This wakalah was already revoked.",
+      "heldBalance": "This person still has {amounts} of held zakat. Revoking their last wakalah needs the balance paid out first. Ask Finance to use “Revoke wakalah & pay out balance” on the Wakalah & held zakat page.",
       "noId": "No ID number on file.",
       "notFound": "This record was not found.",
       "decimal": "Enter a number greater than 0, such as 87.48.",

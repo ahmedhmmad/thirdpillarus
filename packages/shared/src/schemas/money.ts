@@ -104,13 +104,28 @@ export const ConversionSchema = z.object({
 });
 export type ConversionInput = z.output<typeof ConversionSchema>;
 
+/** How a payout leaves: every assistance method except in_kind (a payout hands over the money itself). */
+export const PAYOUT_METHODS = ['mobile_wallet', 'cash', 'bank_transfer', 'voucher'] as const satisfies ReadonlyArray<AssistanceMethod>;
+export type PayoutMethod = (typeof PAYOUT_METHODS)[number];
+
+/** POST /api/ledger/revoke-payout: revoke a wakalah and, when it was the person's last active one, pay out every held balance. */
 export const RevokePayoutSchema = z.object({
   wakalahId: uuidSchema,
   reason: reasonSchema,
-  method: z.enum(ASSISTANCE_METHODS),
+  method: z.enum(PAYOUT_METHODS),
   reference: text(100).optional(),
 });
 export type RevokePayoutInput = z.output<typeof RevokePayoutSchema>;
+
+/** POST /api/ledger/payout-due: pay out the person's whole payout_due balance in one currency (plan call 11). */
+export const PayoutDueSchema = z.object({
+  personId: uuidSchema,
+  currency: z.enum(CURRENCY_CODES),
+  method: z.enum(PAYOUT_METHODS),
+  reference: text(100).optional(),
+  reason: reasonSchema,
+});
+export type PayoutDueInput = z.output<typeof PayoutDueSchema>;
 
 export const ReversalRequestSchema = z.object({
   target: z.enum(REVERSAL_TARGETS),
