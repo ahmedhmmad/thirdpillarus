@@ -81,8 +81,8 @@ export class UsersService {
   }
 
   /**
-   * Direct creation: the identity gets a temporary password (the hosted UI forces a new one and TOTP setup at first
-   * sign-in), the users row and the role grants are written in one transaction, and no email is sent. The password
+   * Direct creation: the identity gets a temporary password (the hosted UI forces a new one at first
+   * sign-in; TOTP is optional), the users row and the role grants are written in one transaction, and no email is sent. The password
    * goes only to the identity provider: it is not stored, audited, logged or returned.
    */
   async create(ctx: RequestCtx, input: CreateUserInput): Promise<UserRow> {

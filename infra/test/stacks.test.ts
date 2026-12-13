@@ -220,7 +220,7 @@ describe('edge', () => {
 });
 
 describe('identity', () => {
-  it('grants the API host role AdminCreateUser/AdminGetUser/AdminDeleteUser on this user pool only', () => {
+  it('grants the API host role AdminCreateUser/AdminGetUser/AdminDeleteUser/AdminSetUserMFAPreference on this user pool only', () => {
     const policies = Object.values(t.identity.findResources('AWS::IAM::Policy')) as any[];
     const stmts = policies.flatMap((p) => [p.Properties.PolicyDocument.Statement].flat().map((st: any) => ({ st, roles: p.Properties.Roles })))
       .filter(({ st }) => [st.Action].flat().some((a: string) => a.startsWith('cognito-idp:')));

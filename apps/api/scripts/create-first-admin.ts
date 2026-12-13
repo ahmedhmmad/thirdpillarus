@@ -44,7 +44,7 @@ try {
   }, () => temporaryPassword);
   console.log(`Created the first System Admin ${args.email.trim().toLowerCase()} (user id ${out.userId}).`);
   console.log(`Temporary password (shown once; give it to the person over a separate channel): ${out.temporaryPassword}`);
-  console.log('At first sign-in they must choose a new password and set up an authenticator app (TOTP).');
+  console.log('At first sign-in they must choose a new password. Two-step sign-in (TOTP) is optional; they can turn it on under Two-step sign-in.');
 } catch (e) {
   await db.destroy();
   if (e instanceof FirstAdminRefused) fail(`refused: ${e.message}`, 2);

@@ -15,7 +15,7 @@ export class CognitoIdentityProvider implements IdentityProvider {
 
   /**
    * With a temporary password the user is FORCE_CHANGE_PASSWORD: the hosted UI makes them choose a new password at
-   * first sign-in, and the pool's MFA REQUIRED makes them set up TOTP. Cognito still sends no mail (SUPPRESS).
+   * first sign-in. The pool's MFA is OPTIONAL, so TOTP is the person's own choice. Cognito still sends no mail (SUPPRESS).
    */
   async createUser(email: string, opts: { temporaryPassword?: string } = {}): Promise<{ sub?: string }> {
     try {

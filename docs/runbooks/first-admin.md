@@ -13,8 +13,9 @@ the first System Admin. It:
 - prints the temporary password **once**, to your terminal. Nothing else it writes contains the password, and the
   password is not stored anywhere.
 
-At first sign-in the person must choose a new password and set up an authenticator app (TOTP): the hosted UI does this
-because the user is in `FORCE_CHANGE_PASSWORD` and the pool requires MFA. The temporary password expires after 3 days
+At first sign-in the person must choose a new password: the hosted UI does this because the user is in
+`FORCE_CHANGE_PASSWORD`. Two-step sign-in (TOTP) is optional: the pool's MFA is OPTIONAL, and each person turns it on
+under "Two-step sign-in" in the web app. The temporary password expires after 3 days
 (pool `tempPasswordValidity`). The script will not run again once the admin exists, so if it expires unused, set a new
 temporary password on the same Cognito user (the `users` row and grants stay as they are). The password must not
 appear in any process's arguments (other local users can list them), so it goes to the CLI in a 0600 JSON file:
@@ -101,7 +102,7 @@ unset DATABASE_URL
 
 Then close the tunnel (Ctrl-C in terminal 1) and remove the hosts-file line.
 
-Check: the person signs in through the web app, sets a new password and TOTP, and sees the Users screen.
+Check: the person signs in through the web app, sets a new password, and sees the Users screen.
 `GET /api/audit` shows the `role_change` rows with no user.
 
 ## Production
@@ -117,3 +118,22 @@ Run `aws sso login` and check `aws sts get-caller-identity` shows the production
 checkout of the commit that is deployed to production. Run it once, right after the first production deploy, for the officer who will own user
 administration. Create the second System Admin from the Users screen straight away: the system keeps at least two
 active System Admins before it allows locking a country or removing an admin.
+
+## Make another System Admin
+
+A System Admin has full access to the whole system: `system_admin` in every country, the same as the first admin. Do
+this from the Users screen, signed in as a System Admin:
+
+- **New person:** in the create form, tick "System Admin (full access to the whole system)".
+- **Existing user:** press "Make System Admin (full access)" and give a reason. Only the countries the person does not
+  already hold are added, with one audit row per new grant.
+- The minimum-System-Admins floor still applies when revoking.
+
+### Two-step sign-in (TOTP) is optional
+
+Each person turns it on or off on the "Two-step sign-in" page (sidebar link, `/account/two-step`): scan the QR code and
+enter a 6-digit code. People who sign in with Google or Microsoft manage it in that account instead. Anyone who had
+already set up an authenticator keeps it until they turn it off.
+
+If someone loses their phone, a System Admin presses "Reset two-step sign-in" on the Users screen. The reset is audited;
+the person can then sign in with their password and set it up again.

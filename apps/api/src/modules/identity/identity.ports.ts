@@ -4,8 +4,8 @@ import type { DB } from '../../platform/db';
 export interface IdentityProvider {
   /**
    * Must not send any email itself: the invite mail comes from InviteMailer. `sub` is returned when known.
-   * With `temporaryPassword` the person signs in with it, and the hosted UI forces a new password and TOTP setup at
-   * first sign-in. Throws WeakPasswordError when the pool policy rejects it. Implementations never log the value.
+   * With `temporaryPassword` the person signs in with it, and the hosted UI forces a new password at
+   * first sign-in (TOTP is optional and chosen by the person). Throws WeakPasswordError when the pool policy rejects it. Implementations never log the value.
    */
   createUser(email: string, opts?: { temporaryPassword?: string }): Promise<{ sub?: string }>;
   /** Looks up an existing identity; null when there is none. */
