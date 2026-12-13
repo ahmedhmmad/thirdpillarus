@@ -16,15 +16,18 @@ type NoWakalahReason = (typeof NO_WAKALAH_REASONS)[number];
  */
 export function noWakalahText(e: unknown, lang: Lang, t: (key: string) => string): ErrorText | null {
   if (!(e instanceof ApiError) || !e.body || typeof e.body !== 'object') return null;
-  const b = e.body as { error?: unknown; reason?: unknown; date?: unknown; revokedOn?: unknown; scope?: unknown };
+  const b = e.body as { error?: unknown; reason?: unknown; date?: unknown; revokedOn?: unknown; scope?: unknown; newerWakalahFrom?: unknown };
   if (b.error !== 'no_wakalah') return null;
   const reason: NoWakalahReason = NO_WAKALAH_REASONS.includes(b.reason as NoWakalahReason) ? (b.reason as NoWakalahReason) : 'none_on_date';
   const day = (v: unknown) => (typeof v === 'string' ? formatDay(v, lang) : '');
+  // revoked_since with a current wakalah starting after the date: the date is too early, not the wakalah missing.
+  const newer = reason === 'revoked_since' && typeof b.newerWakalahFrom === 'string';
   return {
-    key: `ledger.err.noWakalah.${reason}`,
+    key: `ledger.err.noWakalah.${newer ? 'revoked_since_newer' : reason}`,
     vars: {
       date: day(b.date),
       revokedOn: day(b.revokedOn),
+      newerWakalahFrom: day(b.newerWakalahFrom),
       scope: typeof b.scope === 'string' ? t(`intake.wakalah.scope.${b.scope}`) : '',
     },
   };

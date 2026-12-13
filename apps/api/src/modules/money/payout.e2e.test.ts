@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sql } from 'kysely';
+import { Money } from '@bms/shared';
 import { startHarness, type Session } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
+import { withTx } from '../../platform/tx';
+import { WakalahService } from '../zakat/wakalah.service';
+import { LedgerService } from './ledger.service';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 type JLine = { account: string; currency: string; amount: string };
@@ -15,6 +20,7 @@ describe('wakalah revocation with payout (plan call 11)', () => {
   let caseWorker: Session;
   let cm: Session;
   let fin1: Session;
+  let fin1Id: string;
   let fin2: Session;
   let egFin: Session;
   let oneOff: string;
@@ -57,7 +63,9 @@ describe('wakalah revocation with payout (plan call 11)', () => {
     eg = h.country('EG');
     caseWorker = await h.login(await h.newUser([[gz, 'case_worker']]));
     cm = await h.login(await h.newUser([[gz, 'country_manager']]));
-    fin1 = await h.login(await h.newUser([[gz, 'finance']]));
+    const f1 = await h.newUser([[gz, 'finance']]);
+    fin1Id = f1.id;
+    fin1 = await h.login(f1);
     fin2 = await h.login(await h.newUser([[gz, 'finance']]));
     egFin = await h.login(await h.newUser([[eg, 'finance']]));
     const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, one_off) values ('PAY1','p','p',true) returning id`);
@@ -196,6 +204,84 @@ describe('wakalah revocation with payout (plan call 11)', () => {
     expect((await phase2Revoke(caseWorker, w).expect(409)).body.error).toBe('wakalah_revoked');
     expect((await phase2Revoke(caseWorker, randomUUID()).expect(404)).body.error).toBe('wakalah_not_found');
     await revokePayout(fin1, { wakalahId: w, reason: 'x', method: 'in_kind' }).expect(422);
+  });
+
+  async function eligible(p: string) {
+    const [a] = await h.admin<{ id: string }>(
+      `insert into zakat_assessments (country_id, person_id, answers, outcome, reasons, change_reason_kind) values ($1,$2,'{}'::jsonb,'eligible','{x}','intake') returning id`, [gz, p]);
+    await h.admin(`insert into zakat_eligibility_determinations (country_id, person_id, status, valid_from, assessment_id) values ($1,$2,'eligible','2020-01-01',$3)`, [gz, p, a!.id]);
+  }
+  const heldSpend = (p: string, amount: string) => idem(inGz(h.post('/api/assistance-events', fin1, {
+    personId: p, collectedByPersonId: p, programId: oneOff, type: 'education', method: 'cash',
+    money: { amount, currency: 'USD' }, fund: 'zakat', fundingSource: 'held_trust', eventDate: '2026-11-10',
+  })));
+  const reverseEvent = async (eventId: string) => {
+    const req = await idem(inGz(h.post('/api/reversals', caseWorker, { target: 'event', targetId: eventId, reason: 'logged against the wrong person' }))).expect(201);
+    await idem(inGz(h.post(`/api/reversals/${req.body.id}/decision`, cm, { decision: 'approve' }))).expect(201);
+    return idem(inGz(h.post(`/api/reversals/${req.body.id}/decision`, fin2, { decision: 'approve' }))).expect(201);
+  };
+
+  it('a Phase 2 revoke of the last wakalah at a zero balance closes the held account; a later spend reversal credits payout_due', async () => {
+    const p = await person();
+    const w = await wakalah(p);
+    await eligible(p);
+    await receipt(p, '100.00').expect(201);
+    const ev = await heldSpend(p, '100.00').expect(201);
+    expect(await account(p, 'held')).toEqual({ b: '0', closed: false });
+    await phase2Revoke(caseWorker, w).expect(201);
+    expect(await account(p, 'held')).toEqual({ b: '0', closed: true });
+
+    await reverseEvent(ev.body.id);
+    expect(await account(p, 'held')).toEqual({ b: '0', closed: true });
+    expect(await account(p, 'payout_due')).toEqual({ b: '10000', closed: false });
+    // ...which Finance can pay out.
+    await payoutDue(fin1, { personId: p, currency: 'USD', method: 'cash', reason: 'returned after reversal' }).expect(201);
+    expect(await account(p, 'payout_due')).toEqual({ b: '0', closed: false });
+  });
+
+  it('R25: a wakalah recorded while revoke-payout is closing the accounts waits for it, then reopens them', async () => {
+    const p = await person();
+    const w = await wakalah(p);
+    await receipt(p, '20.00').expect(201);
+    const ctx = { userId: fin1Id, countryIds: [gz], requestId: randomUUID() };
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let revoked!: () => void;
+    const revokedNow = new Promise<void>((r) => { revoked = r; });
+    // Revoke-payout's steps in one transaction, paused after the revocation (the person's wakalah rows are locked).
+    const payout = withTx(ctx, async (tx) => {
+      await h.app.get(WakalahService).revokeIn(tx, ctx, gz, w, 'moved away', { refuseHeld: false });
+      revoked();
+      await gate;
+      const m = Money.parse('20.00', 'USD');
+      await h.app.get(LedgerService).post(tx, ctx, { kind: 'payout', personId: p, lines: [{ kind: 'held', money: m.negate() }, { kind: 'zakat_paid_out', money: m }] });
+      await sql`select app.close_held_accounts(${p}::uuid)`.execute(tx);
+    });
+    await revokedNow;
+    let recorded = false;
+    const record = inGz(h.post(`/api/persons/${p}/wakalah`, caseWorker, { scopes: ['orphan'], consentMethod: 'signature', wordingVersion: 'v1', validFrom: '2026-01-01' }))
+      .then((r) => { recorded = true; return r; });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(recorded).toBe(false); // waits on the locked wakalah rows
+    release();
+    await payout;
+    expect((await record).status).toBe(201);
+    // The new wakalah committed after the close, so it reopened the accounts: an active wakalah never has closed accounts.
+    expect(await account(p, 'held')).toEqual({ b: '0', closed: false });
+    await receipt(p, '5.00').expect(201);
+  });
+
+  it('R25: concurrent receipts and revocations of the same person never fail with a server error', async () => {
+    const p = await person();
+    const ws = [await wakalah(p), await wakalah(p), await wakalah(p), await wakalah(p)];
+    await receipt(p, '10.00').expect(201);
+    const results = await Promise.all([
+      ...Array.from({ length: 6 }, () => receipt(p, '1.00')),
+      phase2Revoke(caseWorker, ws[0]!), phase2Revoke(caseWorker, ws[1]!), phase2Revoke(caseWorker, ws[2]!),
+      ...Array.from({ length: 6 }, () => receipt(p, '1.00')),
+    ]);
+    expect(results.map((r) => r.status).filter((s) => s >= 500)).toEqual([]);
+    expect(results.filter((r) => r.status === 201)).toHaveLength(15);
   });
 
   describe('payout-due', () => {

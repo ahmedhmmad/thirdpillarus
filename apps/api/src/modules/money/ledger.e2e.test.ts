@@ -122,6 +122,14 @@ describe('ledger service', () => {
         message: "This person's wakalah was revoked on 2026-12-05, so zakat can no longer be held for them. Record a new wakalah first.",
       });
       expect(await held(p, 'USD')).toBeUndefined();
+      // R25: with a current wakalah starting after the date, the message says the date is too early.
+      await wakalah(p, ['orphan'], '2026-12-10');
+      expect((await receipt(finance, body('2026-12-04')).expect(422)).body).toEqual({
+        error: 'no_wakalah', reason: 'revoked_since', wakalahId: w!.id, revokedOn: '2026-12-05', date: '2026-12-04', newerWakalahFrom: '2026-12-10',
+        message: "The wakalah in force on 2026-12-04 was revoked on 2026-12-05, and this person's current wakalah starts on 2026-12-10, after that date. "
+          + 'Zakat can be held for them only from 2026-12-10: check the date, or use 2026-12-10 or later.',
+      });
+      await receipt(finance, body('2026-12-10')).expect(201);
       await wakalah(p, ['orphan'], '2026-01-01');
       await receipt(finance, body('2026-12-04')).expect(201);
     });

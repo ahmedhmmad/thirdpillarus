@@ -72,8 +72,13 @@ export interface WakalahWrite extends WakalahTerms {
 
 @Injectable()
 export class WakalahService {
-  /** Inserts one row. Used by intake submit and by `recordFor`. */
+  /**
+   * Inserts one row. Used by intake submit and by `recordFor`. Locks the person's existing wakalah rows first (FOR
+   * UPDATE, ordered by id: the one order every path uses), so a revocation that closes the held accounts either
+   * finishes first (and this insert then reopens them) or waits and sees this wakalah as still active (ruling R25).
+   */
   async record(tx: Kysely<DB>, ctx: RequestCtx, w: WakalahWrite): Promise<WakalahRow> {
+    await sql`select id from wakalah_authorizations where person_id = ${w.personId}::uuid order by id for update`.execute(tx);
     const r = await sql<DbRow>`
       insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, on_behalf_of_minor, scopes, other_project, wording_version, consent_method,
                                           witness_name, witness_name_2, staff_user_id, valid_from, valid_until)
@@ -187,6 +192,9 @@ export class WakalahService {
       update wakalah_authorizations set revoked_at = now(), revoked_by = ${ctx.userId}::uuid, revoke_reason = ${reason}
       where id = ${id}::uuid and country_id = ${countryId}::uuid
       returning ${COLS}`.execute(tx);
+    // The last wakalah is gone with nothing held: close the held accounts, so a later reversal of a held spend credits
+    // payout_due (paid out by Finance) instead of a held balance nobody could pay out (plan call 11).
+    if (opts.refuseHeld && !othersActive) await sql`select app.close_held_accounts(${personId}::uuid)`.execute(tx);
     return { row: toRow(r.rows[0]!), othersActive };
   }
 

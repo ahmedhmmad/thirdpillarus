@@ -19,6 +19,15 @@ describe('noWakalahText (R23)', () => {
     expect(a).not.toMatch(/[٠-٩]/);
   });
 
+  it('when a newer wakalah exists, says the date is before it starts instead of asking for a new wakalah', () => {
+    const body = { reason: 'revoked_since', revokedOn: '2026-12-05', date: '2026-12-04', newerWakalahFrom: '2026-12-10' };
+    expect(text(en, 'en', body)).toBe("The wakalah in force on Dec 4, 2026 was revoked on Dec 5, 2026, and this person's current wakalah starts on Dec 10, 2026, "
+      + 'after that date. Zakat can be held for them only from Dec 10, 2026: check the date, or use Dec 10, 2026 or later.');
+    const a = text(ar, 'ar', body);
+    expect(a).toMatch(/^أُلغيت الوكالة التي كانت سارية/);
+    expect(a).not.toMatch(/\{|[٠-٩]/);
+  });
+
   it('names the missing scope in the user language, and the date with no wakalah', () => {
     expect(text(en, 'en', { reason: 'scope_not_covered', scope: 'rent', date: '2026-12-01' }))
       .toBe("This person's wakalah in force on Dec 1, 2026 does not cover Rent and housing. Record a wakalah that covers it, or choose a scope their wakalah covers.");
