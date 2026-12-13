@@ -128,3 +128,24 @@ What remains afterwards, to delete by hand if wanted:
   provider and OriginSecretSync, created by Lambda itself).
 - SSM parameters under `/bms/*` (created by scripts, not CDK) and the SES identities verified by hand.
 - The CDK bootstrap stack `CDKToolkit` (shared with prod; keep it).
+
+## Sign-in page branding
+
+The Cognito sign-in page uses managed login (the newer version, `ManagedLoginVersion: 2`) with a branding style created by
+the identity stack (`LoginBranding`). Colours come from `infra/assets/managed-login/settings.json` and the logo from
+`infra/assets/managed-login/logo.webp` (a copy of the placeholder `apps/web/public/brand/logo-600.webp`; replace both
+together when the final logo arrives). Managed login requires the Essentials or Plus feature plan; the staging pool is on
+Essentials, so there is no plan change. Fonts cannot be set in managed login (accepted).
+
+- Deploy (operator step, like the other infra changes here; the GitHub pipeline only ships the app and never runs cdk).
+  Sign in as the admin SSO profile (`aws sso login`), then check first and deploy:
+  `cd infra && npx cdk diff -e bms-staging-identity -c env=staging -c originProtocol=http -c account=479323463192 -c sesDomain=thirdpillar.us -c sesCognito=false`
+  The diff should show only `LoginBranding` added and the `HostedUi` domain modified (`ManagedLoginVersion`); then run the
+  same command with `deploy` in place of `diff`. `-e` (--exclusively) matters: identity depends on edge and compute,
+  and edge's OriginSecretSync changes on every synth, so without it those stacks would deploy too. `sesDomain` is needed
+  so the SES identity is not shown as destroyed. Nothing is replaced.
+- Expect a brief gap: the domain switches to managed login v2 before the branding resource exists, so sign-in may be
+  briefly unavailable during the deploy and users may have to sign in again. Deploy at a quiet time.
+- Check on staging: `/login` > Sign in shows the logo, cream page and navy button, and the Google and Microsoft buttons
+  (where configured) still work.
+- Open item, to check on staging: whether managed login offers Arabic (localization and RTL). Record the result here.

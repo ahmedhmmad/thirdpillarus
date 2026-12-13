@@ -5,6 +5,7 @@ import { applyDocumentLang } from '../../i18n';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import { getSignInAdapter, NotConfiguredError } from './signin';
+import './login.css';
 
 export function Login() {
   const { t, i18n } = useTranslation();
@@ -50,15 +51,19 @@ export function Login() {
   return (
     <div className="login">
       <section className="login-brand" aria-hidden="true">
-        <span className="brand">{t('app.name')}</span>
+        <img src="/brand/logo-600.webp" width="600" height="600" alt="" />
       </section>
-      <section className="login-form">
-        <span className="label">{t('auth.eyebrow')}</span>
-        <h1>{t('auth.title')}</h1>
-        {error && <p role="alert" className="error">{error}</p>}
-        <button type="button" className="primary" disabled={busy} onClick={() => void run(() => getSignInAdapter().signIn())}>
-          {busy ? t('auth.signingIn') : t('auth.signIn')}
-        </button>
+      <section className="login-pane">
+        <div className="login-form">
+          <div className="login-head">
+            <span className="eyebrow">{t('auth.eyebrow')}</span>
+            <h1>{t('auth.title')}</h1>
+          </div>
+          {error && <p role="alert" className="notice error">{error}</p>}
+          <button type="button" className="primary large" disabled={busy} onClick={() => void run(() => getSignInAdapter().signIn())}>
+            {busy ? t('auth.signingIn') : t('auth.signIn')}
+          </button>
+        </div>
       </section>
     </div>
   );

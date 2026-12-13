@@ -59,11 +59,15 @@ jobs:
 
   web-e2e:
     runs-on: ubuntu-latest
+    # The same image the visual baselines are made in (apps/web/scripts/visual-container.mjs); keep the tag equal to @playwright/test.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+    env:
+      HOME: /root
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @bms/web exec playwright install --with-deps chromium
       - run: pnpm --filter @bms/web e2e

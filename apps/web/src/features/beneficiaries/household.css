@@ -1,0 +1,48 @@
+/* Household record: the frame from Profile.dc.html, the family tab from HouseholdView.dc.html. Tokens only. */
+
+.hh-page { gap: var(--sp-20); }
+.hh-head { display: flex; flex-direction: column; gap: var(--sp-12); }
+
+/* Summary line: ref (LTR), status, family type and zakat as badges. */
+.hh-summary { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10); }
+.hh-zakat { display: inline-flex; align-items: center; gap: var(--sp-6); font-size: var(--fs-meta); font-weight: 600; color: var(--c-slate); }
+
+/* Section tabs: Profile.dc.html draws a 1 px rail under 16 px-padded tabs; the 3 px navy underline sits on it. */
+.hh-tabs[role='tablist'] { border-block-end-width: 1px; }
+.hh-tabs [role='tab'] { padding-inline: var(--sp-16); margin-block-end: -1px; }
+
+.hh-panel-body, .hh-stack { display: flex; flex-direction: column; gap: var(--sp-20); min-inline-size: 0; }
+
+/* Family tab: the members table in a card, the selected person beside it (HouseholdView.dc.html: 2 1 560px and 1 1 300px). */
+.hh-family > :first-child { flex: 2 1 560px; }
+.hh-family > :last-child:not(:first-child) { flex: 1 1 300px; }
+.hh-members { padding: var(--sp-4) var(--sp-20) var(--sp-20); gap: var(--sp-12); }
+.hh-name { min-inline-size: 8rem; font-weight: 700; color: var(--c-navy); overflow-wrap: break-word; }
+.hh-table td { vertical-align: middle; }
+.hh-table tr[aria-current='true'] > td { background: var(--tone-info-bg); }
+
+/* The selected person (HouseholdView.dc.html aside): navy 2 px border, radius 14, padding 20. */
+.hh-panel { border-radius: var(--r-2xl); padding: var(--sp-20); gap: var(--sp-14); }
+.hh-panel > h3 { font-size: var(--fs-large); font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
+.hh-zakat-tile { margin: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.hh-label { font-size: var(--fs-small); font-weight: 600; color: var(--c-slate-2); }
+.hh-id { display: flex; flex-direction: column; gap: var(--sp-4); }
+.hh-id-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-12); font-size: var(--fs-control); font-variant-numeric: tabular-nums; }
+.hh-id-row .ltr { white-space: nowrap; }
+.hh-muted { margin: 0; font-size: var(--fs-control); color: var(--c-slate); }
+.hh-check { display: inline-flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-control); }
+
+.hh-actions { display: flex; flex-wrap: wrap; gap: var(--sp-10); align-items: center; }
+
+/* Linked families and case notes. */
+.hh-links, .hh-missing { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-8); }
+.hh-notes { list-style: none; margin: 0; }
+.hh-notes > li { display: flex; flex-direction: column; gap: var(--sp-4); padding-block-end: var(--sp-12); border-block-end: 1px solid var(--c-line-soft); }
+.hh-notes > li:last-child { padding-block-end: 0; border-block-end: 0; }
+.hh-meta { font-size: var(--fs-meta); color: var(--c-slate-2); }
+.hh-note-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Documents: the status badge with its date; the missing-documents tile. */
+.hh-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); color: var(--c-slate); }
+.tile.tone-warn > h3 { margin: 0; font-size: var(--fs-control); font-weight: 700; }
+.hh-missing { font-size: var(--fs-control); }

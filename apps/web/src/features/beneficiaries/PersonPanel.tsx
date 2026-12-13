@@ -17,7 +17,7 @@ export const ID_VISIBLE_MS = 30_000;
  * "Show ID number": a POST that is not idempotent and never cached. The number lives only in this component's state,
  * so it is not in the query cache, storage or logs. It is cleared after 30 s and when the component unmounts.
  */
-function RevealId({ personId, countryId, hasId }: { personId: string; countryId: string; hasId: boolean }) {
+function RevealId({ personId, countryId, last4 }: { personId: string; countryId: string; last4: string | null }) {
   const { t } = useTranslation();
   const [num, setNum] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -44,15 +44,24 @@ function RevealId({ personId, countryId, hasId }: { personId: string; countryId:
       if (alive.current) setBusy(false);
     }
   };
-  if (!hasId) return <p>{t('beneficiaries.person.noId')}</p>;
+  if (last4 === null) return <p className="hh-muted">{t('beneficiaries.person.noId')}</p>;
+  // Masked (the last four digits the table already shows) until "Show ID number"; always LTR.
   return (
-    <div>
-      {num === null ? (
-        <button type="button" disabled={busy} onClick={() => void show()}>{t('beneficiaries.person.showId')}</button>
-      ) : (
-        <p>{t('beneficiaries.person.idNumber')}: <Ltr><span data-testid="id-number">{num}</span></Ltr>{' '}
-          <button type="button" onClick={hide}>{t('beneficiaries.person.hideId')}</button></p>
-      )}
+    <div className="hh-id">
+      <span className="hh-label">{t('beneficiaries.person.idNumber')}</span>
+      <span className="hh-id-row">
+        {num === null ? (
+          <>
+            <Ltr>{`••••${last4}`}</Ltr>
+            <button type="button" className="compact" disabled={busy} onClick={() => void show()}>{t('beneficiaries.person.showId')}</button>
+          </>
+        ) : (
+          <>
+            <Ltr><span data-testid="id-number">{num}</span></Ltr>
+            <button type="button" className="compact" onClick={hide}>{t('beneficiaries.person.hideId')}</button>
+          </>
+        )}
+      </span>
       <Problem k={err} />
     </div>
   );
@@ -171,20 +180,20 @@ export function PersonEditor({ mode, countryId, phoneCode, member, householdId, 
           </>
         )}
       </div>
-      {mode === 'edit' && <label><input type="checkbox" checked={f.deceased} onChange={(e) => set({ deceased: e.target.checked })} /> {t('beneficiaries.person.deceased')}</label>}
+      {mode === 'edit' && <label className="hh-check"><input type="checkbox" checked={f.deceased} onChange={(e) => set({ deceased: e.target.checked })} /> {t('beneficiaries.person.deceased')}</label>}
       {errors._ && <Problem k={errors._} />}
       {failure && <Notice kind="error">{t(failure)}</Notice>}
       {dups && (
-        <div role="alertdialog" aria-label={t('intake.dup.title')} data-testid="duplicates">
+        <div role="alertdialog" className="tile tone-warn" aria-label={t('intake.dup.title')} data-testid="duplicates">
           <p>{t('intake.dup.help')}</p>
           <ul>{dups.map((d, i) => <li key={`${d.personId}-${i}`}>{d.refCode ? <Ltr>{d.refCode}</Ltr> : t('intake.dup.noRef')} · <span dir="auto">{d.personName}</span></li>)}</ul>
-          <button type="button" className="primary" disabled={busy} onClick={() => void submit(true)}>{t('intake.dup.anyway')}</button>
+          <div className="hh-actions"><button type="button" className="primary" disabled={busy} onClick={() => void submit(true)}>{t('intake.dup.anyway')}</button></div>
         </div>
       )}
-      <p>
-        <button type="submit" className="primary" disabled={busy}>{t('common.save')}</button>{' '}
+      <div className="hh-actions">
+        <button type="submit" className="primary" disabled={busy}>{t('common.save')}</button>
         {onCancel && <button type="button" onClick={onCancel}>{t('common.cancel')}</button>}
-      </p>
+      </div>
     </form>
   );
 }
@@ -197,15 +206,16 @@ export function PersonPanel({ member, members, countryId, phoneCode, currency, c
   const [editing, setEditing] = useState(false);
   const minors = members.filter((x) => x.id !== member.id && !x.deceased && x.dob && ageOn(x.dob, new Date()) < 18);
   return (
-    <section className="card" aria-label={nameOf(member, i18n.language)} data-testid="person-panel">
+    <section className="card emphasis hh-panel" aria-label={nameOf(member, i18n.language)} data-testid="person-panel">
+      {/* HouseholdView.dc.html's selected-person aside: name, zakat status tile, ID, then the person's records. */}
       <h3 dir="auto">{nameOf(member, i18n.language)}</h3>
-      <p>{t('beneficiaries.col.zakat')}: <ZakatStatus status={member.determination?.status} expired={member.determination?.expired ?? false} /></p>
-      <RevealId key={member.id} personId={member.id} countryId={countryId} hasId={member.idLast4 !== null} />
-      {canEdit && !editing && <button type="button" onClick={() => setEditing(true)}>{t('beneficiaries.person.edit')}</button>}
+      <p className="tile hh-zakat-tile"><span className="hh-label">{t('beneficiaries.col.zakat')}</span> <ZakatStatus status={member.determination?.status} expired={member.determination?.expired ?? false} /></p>
+      <RevealId key={member.id} personId={member.id} countryId={countryId} last4={member.idLast4} />
+      {canEdit && !editing && <div className="hh-actions"><button type="button" onClick={() => setEditing(true)}>{t('beneficiaries.person.edit')}</button></div>}
       {canEdit && editing && <PersonEditor mode="edit" countryId={countryId} phoneCode={phoneCode} member={member} onDone={() => { setEditing(false); onChanged(); }} onCancel={() => setEditing(false)} />}
       <Wakalah member={member} minors={minors} countryId={countryId} canEdit={canEdit} onChanged={onChanged} />
       {(canAssess || canReadAssessments) && <Assessment member={member} countryId={countryId} currency={currency} canAssess={canAssess} onChanged={onChanged} />}
-      <p><button type="button" onClick={onClose}>{t('beneficiaries.person.close')}</button></p>
+      <div className="hh-actions"><button type="button" className="quiet" onClick={onClose}>{t('beneficiaries.person.close')}</button></div>
     </section>
   );
 }

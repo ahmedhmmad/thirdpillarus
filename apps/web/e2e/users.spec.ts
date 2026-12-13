@@ -25,9 +25,9 @@ for (const [path, heading, me] of [
 test('navigating between screens does not refetch me or countries', async ({ page }) => {
   const seen = await mockApi(page, adminMe);
   await page.goto('/users');
-  await page.getByRole('link', { name: 'Countries', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Admin and settings' }).getByRole('link', { name: 'Countries', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Countries' })).toBeVisible();
-  await page.getByRole('link', { name: 'Programs', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Programs', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Programs' })).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(seen.filter((r) => r.path === '/api/me')).toHaveLength(1);

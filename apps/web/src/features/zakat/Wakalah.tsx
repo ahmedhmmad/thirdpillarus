@@ -8,7 +8,9 @@ import { Ltr } from '../../ui/Ltr';
 import { TextInput } from '../../ui/inputs';
 import { check, EField, errorKey, Problem } from '../beneficiaries/errors';
 import { nameOf, type Member, type WakalahRow } from '../beneficiaries/types';
+import { PillGroup } from '../../ui/PillGroup';
 import { WAKALAH_VERSION } from '../intake/model';
+import './zakat.css';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const isActive = (w: WakalahRow) => !w.revokedAt && w.validFrom <= today() && (!w.validUntil || w.validUntil >= today());
@@ -26,7 +28,7 @@ function Wording({ lang, member, guardian, scopes, project }: { lang: 'ar' | 'en
   const { t } = useTranslation();
   const o = { lng: lang };
   return (
-    <div lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-testid={`wording-${lang}`} className="preview">
+    <div lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-testid={`wording-${lang}`} className="tile zk-wording">
       <p>{t('zakat.wording.intro', { ...o, name: nameOf(member, lang), guardian: guardian ? 'yes' : 'no' })}</p>
       {scopes.length === 0 ? (
         <p>{t('zakat.wording.none', o)}</p>
@@ -101,11 +103,11 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
 
   const active = (Array.isArray(rows.data) ? rows.data : []).filter(isActive);
   return (
-    <div data-testid="wakalah">
+    <div className="zk-wakalah" data-testid="wakalah">
       <h4>{t('beneficiaries.wakalah.title')}</h4>
       {rows.isError && <Notice kind="error">{t(errorKey(rows.error))}</Notice>}
       {active.length === 0 && rows.data && <p>{t('beneficiaries.wakalah.none')}</p>}
-      <ul>
+      <ul className="zk-records">
         {active.map((w) => (
           <li key={w.id}>
             {w.scopes.map((s) => t(`intake.wakalah.scope.${s}`, { defaultValue: t('beneficiaries.other') })).join(', ')} · {t(`intake.wakalah.methods.${w.consentMethod}`, { defaultValue: t('beneficiaries.other') })} · <Ltr>{w.validFrom}</Ltr>{w.validUntil ? <> – <Ltr>{w.validUntil}</Ltr></> : ` · ${t('beneficiaries.wakalah.untilRevoked')}`}
@@ -125,73 +127,77 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
       </ul>
       <Problem k={failure} />
       {canEdit && adult && (
-        <form noValidate aria-label={t('intake.wakalah.record')} onSubmit={(e) => { e.preventDefault(); void record(); }}>
-          <fieldset>
+        <form className="zk-form" noValidate aria-label={t('intake.wakalah.record')} onSubmit={(e) => { e.preventDefault(); void record(); }}>
+          <fieldset className="zk-top">
             <legend>{t('intake.wakalah.record')}</legend>
-            <p>
-              <span className="badge" data-testid="wakalah-version">{t('zakat.wakalah.version', { version: WAKALAH_VERSION })}</span>{' '}
+            <p className="zk-version">
+              <span className="badge tone-warn" data-testid="wakalah-version">{t('zakat.wakalah.version', { version: WAKALAH_VERSION })}</span>{' '}
               <small>{t('zakat.wakalah.draft')}</small>
             </p>
 
-            <fieldset>
+            <fieldset className="card zk-sec">
               <legend>{t('zakat.wakalah.signingAs')}</legend>
-              <label style={{ display: 'block' }}><input type="radio" name={`${pre}-signing`} checked={signing === 'self'} onChange={() => setSigning('self')} /> {t('zakat.wakalah.self')}</label>
-              {minors.length > 0 && (
-                <label style={{ display: 'block' }}><input type="radio" name={`${pre}-signing`} checked={signing === 'guardian'} onChange={() => setSigning('guardian')} /> {t('zakat.wakalah.guardian')}</label>
+              <div className="pill-choices">
+                <label className="pill-choice zk-choice"><input type="radio" name={`${pre}-signing`} checked={signing === 'self'} onChange={() => setSigning('self')} /><span>{t('zakat.wakalah.self')}</span></label>
+                {minors.length > 0 && (
+                  <label className="pill-choice zk-choice"><input type="radio" name={`${pre}-signing`} checked={signing === 'guardian'} onChange={() => setSigning('guardian')} /><span>{t('zakat.wakalah.guardian')}</span></label>
+                )}
+              </div>
+              {guardian && (
+                <fieldset className="zk-sub">
+                  <legend>{t('zakat.wakalah.children')}</legend>
+                  <ul className="chips">
+                    {minors.map((k) => (
+                      <li key={k.id}><label><input type="checkbox" checked={kids.includes(k.id)} onChange={() => setKids(toggle(kids, k.id))} /> <span dir="auto">{nameOf(k, i18n.language)}</span></label></li>
+                    ))}
+                  </ul>
+                  <Problem k={errors.onBehalfOf} />
+                </fieldset>
               )}
             </fieldset>
-            {guardian && (
-              <fieldset>
-                <legend>{t('zakat.wakalah.children')}</legend>
-                <ul className="chips">
-                  {minors.map((k) => (
-                    <li key={k.id}><label><input type="checkbox" checked={kids.includes(k.id)} onChange={() => setKids(toggle(kids, k.id))} /> <span dir="auto">{nameOf(k, i18n.language)}</span></label></li>
-                  ))}
-                </ul>
-                <Problem k={errors.onBehalfOf} />
-              </fieldset>
-            )}
 
-            <fieldset>
+            <fieldset className="card zk-sec">
               <legend>{t('intake.wakalah.scopes')}</legend>
-              {WAKALAH_SCOPES.map((s) => (
-                <label key={s} style={{ display: 'block' }}><input type="checkbox" checked={scopes.includes(s)} onChange={() => setScopes(toggle(scopes, s))} /> {t(`intake.wakalah.scope.${s}`)}</label>
-              ))}
+              <div className="zk-scopes">
+                {WAKALAH_SCOPES.map((s) => (
+                  <label key={s} className="zk-scope"><input type="checkbox" checked={scopes.includes(s)} onChange={() => setScopes(toggle(scopes, s))} /> <span>{t(`intake.wakalah.scope.${s}`)}</span></label>
+                ))}
+              </div>
               <Problem k={errors.scopes} />
+              {scopes.includes('other') && <EField id={`${pre}-other`} label={t('intake.wakalah.otherProject')} err={errors.otherProject}>{(i, a) => <TextInput id={i} {...a} value={other} onValueChange={setOther} />}</EField>}
+              <div className="grid">
+                <EField id={`${pre}-from`} label={t('zakat.wakalah.validFrom')} err={errors.validFrom}>{(i, a) => <input id={i} {...a} type="date" dir="ltr" value={from} onChange={(e) => setFrom(e.target.value)} />}</EField>
+                <EField id={`${pre}-for`} label={t('zakat.wakalah.validFor')}>
+                  {(i, a) => (
+                    <select id={i} {...a} value={validFor} onChange={(e) => setValidFor(e.target.value as typeof validFor)}>
+                      <option value="revoked">{t('zakat.wakalah.untilRevoked')}</option>
+                      <option value="twelve">{t('zakat.wakalah.twelve')}</option>
+                      <option value="date">{t('zakat.wakalah.untilDate')}</option>
+                    </select>
+                  )}
+                </EField>
+                {validFor === 'date' && <EField id={`${pre}-until`} label={t('intake.wakalah.validUntil')} err={errors.validUntil}>{(i, a) => <input id={i} {...a} type="date" dir="ltr" value={until} onChange={(e) => setUntil(e.target.value)} />}</EField>}
+              </div>
+              {validFor === 'twelve' && <Problem k={errors.validUntil} />}
             </fieldset>
-            {scopes.includes('other') && <EField id={`${pre}-other`} label={t('intake.wakalah.otherProject')} err={errors.otherProject}>{(i, a) => <TextInput id={i} {...a} value={other} onValueChange={setOther} />}</EField>}
 
-            <h5>{t('zakat.wakalah.wordingTitle')}</h5>
-            <Wording lang="ar" member={member} guardian={guardian} scopes={WAKALAH_SCOPES.filter((s) => scopes.includes(s))} project={other} />
-            <Wording lang="en" member={member} guardian={guardian} scopes={WAKALAH_SCOPES.filter((s) => scopes.includes(s))} project={other} />
+            <section className="card zk-sec">
+              <h5>{t('zakat.wakalah.wordingTitle')}</h5>
+              <Wording lang="ar" member={member} guardian={guardian} scopes={WAKALAH_SCOPES.filter((s) => scopes.includes(s))} project={other} />
+              <Wording lang="en" member={member} guardian={guardian} scopes={WAKALAH_SCOPES.filter((s) => scopes.includes(s))} project={other} />
+            </section>
 
-            <EField id={`${pre}-method`} label={t('intake.wakalah.method')} err={errors.consentMethod}>
-              {(i, a) => (
-                <select id={i} {...a} value={method} onChange={(e) => setMethod(e.target.value)}>
-                  <option value="">{t('intake.choose')}</option>
-                  {CONSENT_METHODS.map((c) => <option key={c} value={c}>{t(`intake.wakalah.methods.${c}`)}</option>)}
-                </select>
+            <section className="card zk-sec">
+              <h5>{t('zakat.wakalah.consentTitle')}</h5>
+              <PillGroup name={`${pre}-method`} legend={t('intake.wakalah.method')} value={method} onChange={setMethod} err={errors.consentMethod}
+                options={CONSENT_METHODS.map((c): [string, string] => [c, t(`intake.wakalah.methods.${c}`)])} />
+              {method === 'verbal_witness' && (
+                <div className="grid">
+                  <EField id={`${pre}-w1`} label={t('intake.wakalah.witness1')} err={errors.witnessName}>{(i, a) => <TextInput id={i} {...a} value={w1} onValueChange={setW1} />}</EField>
+                  <EField id={`${pre}-w2`} label={t('intake.wakalah.witness2')} err={errors.witnessName2}>{(i, a) => <TextInput id={i} {...a} value={w2} onValueChange={setW2} />}</EField>
+                </div>
               )}
-            </EField>
-            {method === 'verbal_witness' && (
-              <>
-                <EField id={`${pre}-w1`} label={t('intake.wakalah.witness1')} err={errors.witnessName}>{(i, a) => <TextInput id={i} {...a} value={w1} onValueChange={setW1} />}</EField>
-                <EField id={`${pre}-w2`} label={t('intake.wakalah.witness2')} err={errors.witnessName2}>{(i, a) => <TextInput id={i} {...a} value={w2} onValueChange={setW2} />}</EField>
-              </>
-            )}
-
-            <EField id={`${pre}-from`} label={t('zakat.wakalah.validFrom')} err={errors.validFrom}>{(i, a) => <input id={i} {...a} type="date" dir="ltr" value={from} onChange={(e) => setFrom(e.target.value)} />}</EField>
-            <EField id={`${pre}-for`} label={t('zakat.wakalah.validFor')}>
-              {(i, a) => (
-                <select id={i} {...a} value={validFor} onChange={(e) => setValidFor(e.target.value as typeof validFor)}>
-                  <option value="revoked">{t('zakat.wakalah.untilRevoked')}</option>
-                  <option value="twelve">{t('zakat.wakalah.twelve')}</option>
-                  <option value="date">{t('zakat.wakalah.untilDate')}</option>
-                </select>
-              )}
-            </EField>
-            {validFor === 'date' && <EField id={`${pre}-until`} label={t('intake.wakalah.validUntil')} err={errors.validUntil}>{(i, a) => <input id={i} {...a} type="date" dir="ltr" value={until} onChange={(e) => setUntil(e.target.value)} />}</EField>}
-            {validFor === 'twelve' && <Problem k={errors.validUntil} />}
+            </section>
             <button type="submit" className="primary">{t('beneficiaries.wakalah.record')}</button>
           </fieldset>
         </form>

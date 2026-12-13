@@ -5,13 +5,16 @@ import { ageOn, AssessmentInputSchema, CURRENCY_CODES, isChildPerson, WealthAnsw
 import { api } from '../../api/client';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { TableWrap } from '../../ui/TableWrap';
 import { NumberInput, TextInput } from '../../ui/inputs';
 import { check, EField, errorKey, Problem } from '../beneficiaries/errors';
 import type { Member } from '../beneficiaries/types';
 import { zakatKey } from '../beneficiaries/zakat';
 import { ZakatBadge } from '../intake/PersonFields';
 import { newPerson, WEALTH_FIELDS, wealthPayload } from '../intake/model';
+import { PillGroup } from '../../ui/PillGroup';
 import { adultBadge, useZakatInputs } from '../intake/zakat';
+import './zakat.css';
 
 type TriAnswer = '' | 'yes' | 'no' | 'unsure';
 type Wealth = Record<(typeof WEALTH_FIELDS)[number], string>;
@@ -120,23 +123,17 @@ export function Assessment({ member, countryId, currency, canAssess, onChanged }
   };
 
   const triSelect = (key: 'muslim' | 'sayyid', value: TriAnswer, onChange: (v: TriAnswer) => void, label: string) => (
-    <EField id={id(key)} label={label} err={errors[key]}>
-      {(i, a) => (
-        <select id={i} {...a} value={value} onChange={(e) => onChange(e.target.value as TriAnswer)}>
-          <option value="">{t('intake.choose')}</option>
-          {['yes', 'no', 'unsure'].map((v) => <option key={v} value={v}>{t(`intake.tri.${v}`)}</option>)}
-        </select>
-      )}
-    </EField>
+    <PillGroup name={id(key)} legend={label} value={value} onChange={(v) => onChange(v as TriAnswer)} err={errors[key]}
+      options={['yes', 'no', 'unsure'].map((v): [string, string] => [v, t(`intake.tri.${v}`)])} />
   );
 
   const items = hist.data?.items ?? [];
   return (
-    <div data-testid="assessment">
+    <div className="zk-assess" data-testid="assessment">
       <h4>{t('zakat.assess.title')}</h4>
       {hist.isError && <Notice kind="error">{t(errorKey(hist.error))}</Notice>}
       {canAssess && (
-        <form noValidate aria-label={t('zakat.assess.title')} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <form className="zk-form" noValidate aria-label={t('zakat.assess.title')} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <p>{t('zakat.assess.help')}</p>
           <div className="grid">
             {triSelect('muslim', muslim, setMuslim, t('zakat.assess.muslim'))}
@@ -167,8 +164,8 @@ export function Assessment({ member, countryId, currency, canAssess, onChanged }
               ))}
             </div>
           )}
-          <h5>{t('zakat.assess.live')}</h5>
-          {isChild ? <p className="preview" data-testid="zakat-badge" data-state="neutral">{t('zakat.assess.childNote')}</p> : <ZakatBadge badge={live} />}
+          <h5 className="zk-label">{t('zakat.assess.live')}</h5>
+          {isChild ? <p className="preview zk-outcome" data-testid="zakat-badge" data-state="neutral">{t('zakat.assess.childNote')}</p> : <ZakatBadge badge={live} className="zk-outcome" />}
           <div className="grid">
             <EField id={id('kind')} label={t('zakat.assess.kind')} err={errors.kind}>
               {(i, a) => (
@@ -185,10 +182,10 @@ export function Assessment({ member, countryId, currency, canAssess, onChanged }
           <button type="submit" className="primary" disabled={busy}>{t('zakat.assess.save')}</button>
         </form>
       )}
-      <h5>{t('zakat.assess.history')}</h5>
+      <h5 className="zk-label">{t('zakat.assess.history')}</h5>
       {hist.isSuccess && items.length === 0 && <p>{t('zakat.assess.historyEmpty')}</p>}
       {items.length > 0 && (
-        <table className="table" aria-label={t('zakat.assess.history')}>
+        <TableWrap><table className="table" aria-label={t('zakat.assess.history')}>
           <thead><tr><th>{t('zakat.assess.col.date')}</th><th>{t('zakat.assess.col.outcome')}</th><th>{t('zakat.assess.col.kind')}</th><th>{t('zakat.assess.col.detail')}</th></tr></thead>
           <tbody>
             {items.map((a) => (
@@ -200,7 +197,7 @@ export function Assessment({ member, countryId, currency, canAssess, onChanged }
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </div>
   );

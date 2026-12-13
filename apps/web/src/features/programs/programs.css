@@ -1,0 +1,14 @@
+/* Programs (Programs.dc.html): the create form in a card, then the catalogue table. Tokens only. */
+
+.pg-create { gap: var(--sp-14); }
+.pg-grid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--sp-14); }
+.pg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+
+.pg-list { padding-block: var(--sp-4); padding-inline: var(--sp-20); }
+.pg-table { min-inline-size: 40rem; }
+.pg-name { display: block; font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
+.pg-name-sub { display: block; font-size: var(--fs-meta); color: var(--c-slate-2); overflow-wrap: anywhere; }
+.pg-countries { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
+.pg-countries .badge { white-space: normal; }
+.pg-attach { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.pg-attach select { min-block-size: var(--h-control-sm); }

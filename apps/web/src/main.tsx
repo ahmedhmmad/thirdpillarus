@@ -6,7 +6,9 @@ import { RouterProvider } from 'react-router-dom';
 import { createRouter } from './app/routes';
 import { applyDocumentLang, createI18n } from './i18n';
 import './styles/fonts.css';
-import './styles/app.css';
+import './styles/tokens.css';
+import './styles/base.css';
+import './styles/components.css';
 
 const i18n = createI18n();
 // Set dir/lang before first paint, not just in an effect.

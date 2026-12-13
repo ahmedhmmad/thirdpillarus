@@ -14,20 +14,20 @@ async function fillSingleMother(page: Page) {
   const mother = person(page, 0);
   await mother.getByLabel('الاسم (بالإنجليزية)').fill('Fatima');
   await mother.getByLabel('تاريخ الميلاد').fill('1990-01-01');
-  await mother.getByLabel('هل هذا الشخص مسلم؟').selectOption('yes');
-  await mother.getByLabel('هل هذا الشخص سيد / شريف (من نسل النبي ﷺ)؟').selectOption('no');
-  await mother.getByLabel('هل لدى هذا الشخص دخل أو أصول؟').selectOption('no');
+  await mother.getByRole('group', { name: 'هل هذا الشخص مسلم؟' }).getByRole('radio', { name: 'نعم', exact: true }).check();
+  await mother.getByRole('group', { name: 'هل هذا الشخص سيد / شريف (من نسل النبي ﷺ)؟' }).getByRole('radio', { name: 'لا', exact: true }).check();
+  await mother.getByRole('group', { name: 'هل لدى هذا الشخص دخل أو أصول؟' }).getByRole('radio', { name: 'لا', exact: true }).check();
   await page.getByLabel('المحافظة / المدينة').fill('القاهرة');
   await page.getByLabel('المنطقة / الحي').fill('الجيزة');
   await page.getByLabel('وضع السكن الحالي').selectOption('renting');
   await page.getByLabel('الحالة الحالية للوالد الآخر').selectOption('deceased');
-  await page.getByLabel('هل أبو الأطفال سيد / شريف (من بني هاشم)؟').selectOption('no');
+  await page.getByRole('group', { name: 'هل أبو الأطفال سيد / شريف (من بني هاشم)؟' }).getByRole('radio', { name: 'لا', exact: true }).check();
   await page.getByRole('button', { name: 'إضافة طفل أو معال' }).click();
   const kid = person(page, 1);
   await kid.getByLabel('الاسم (بالإنجليزية)').fill('Omar');
   await kid.getByLabel('تاريخ الميلاد').fill('2018-05-05');
   await kid.getByLabel('الجنس').selectOption('male');
-  await kid.getByLabel('هل هذا الطفل مسلم؟').selectOption('yes');
+  await kid.getByRole('group', { name: 'هل هذا الطفل مسلم؟' }).getByRole('radio', { name: 'نعم', exact: true }).check();
   await page.getByLabel(/قرأت الوكالة/).check();
   await page.getByLabel(/قرأت إشعار الخصوصية/).check();
 }
@@ -65,8 +65,10 @@ test('a 409 lists the possible duplicates, and Submit anyway resubmits with conf
   await expect(list).toBeVisible();
   await expect(list).toContainText('TP-EG-00001');
   await expect(list).toContainText('فاطمة');
-  // the draft was saved (with the ID as Latin digits) before the submit
-  const saved = seen.find((r) => r.method === 'POST' && r.path === '/api/intake/drafts');
+  // the draft was saved (with the ID as Latin digits) before the submit. An autosave can create the draft (POST)
+  // before the ID is typed, so read the last draft save (POST or PUT; the submit itself is routed above, not recorded).
+  const saves = seen.filter((r) => (r.method === 'POST' && r.path === '/api/intake/drafts') || (r.method === 'PUT' && /^\/api\/intake\/drafts\/[^/?]+$/.test(r.path)));
+  const saved = saves[saves.length - 1];
   expect(saved?.headers['x-country-id']).toBe(EG);
   expect(JSON.stringify(saved?.body)).toContain('"idNumber":"2980101010101"');
   expect(bodies[0]).toEqual({});

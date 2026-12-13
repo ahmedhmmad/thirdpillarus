@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Badge, zakatTone } from '../../ui/Badge';
 
 const KNOWN = ['eligible', 'not_eligible_nisab', 'not_eligible_banu_hashim', 'not_eligible_non_muslim', 'needs_review'];
 
@@ -12,5 +13,10 @@ export function zakatKey(status: string | null | undefined, expired = false): st
 export function ZakatStatus({ status, expired }: { status: string | null | undefined; expired?: boolean }) {
   const { t } = useTranslation();
   const key = zakatKey(status, expired);
-  return <span data-testid="zakat-status" data-state={key.split('.').pop()}>{t(key)}</span>;
+  const state = key.split('.').pop();
+  return (
+    <span data-testid="zakat-status" data-state={state}>
+      <Badge tone={zakatTone(state === 'none' ? undefined : state, expired)}>{t(key)}</Badge>
+    </span>
+  );
 }

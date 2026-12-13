@@ -5,8 +5,12 @@ import { CURRENCY_CODES, metalToUsdPerGram24k } from '@bms/shared';
 import { api } from '../../api/client';
 import { Field, Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { PageHeader } from '../../ui/PageHeader';
 import { NumberInput } from '../../ui/inputs';
+import { initialScope } from '../../app/workspace-model';
+import { useWorkspace } from '../../app/workspace';
 import { countriesWith, useMe } from '../auth/me';
+import './rates.css';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -24,7 +28,10 @@ const NON_USD = CURRENCY_CODES.filter((c) => c !== 'USD');
 function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code: string }> }) {
   const { t } = useTranslation();
   // 'global' stores country_id = null; otherwise a country-specific metal rate. Permission scope is always a country the user holds `rates` in.
-  const [scope, setScope] = useState<string>('global');
+  // It starts at the workspace country only as ruling A allows (initialScope); otherwise 'global'.
+  const me = useMe().data;
+  const ws = useWorkspace().value;
+  const [scope, setScope] = useState<string>(() => initialScope(me, ws, countryIds));
   const countryId = scope === 'global' ? countryIds[0]!.countryId : scope;
   const [type, setType] = useState<'metal' | 'currency'>('metal');
   const [date, setDate] = useState(today());
@@ -72,7 +79,7 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
   const canSave = type === 'metal' ? Boolean(price) : Boolean(usdPerUnit);
 
   return (
-    <form className="card" onSubmit={(e) => { e.preventDefault(); setMsg(null); save.mutate(); }}>
+    <form className="card rt-form" onSubmit={(e) => { e.preventDefault(); setMsg(null); save.mutate(); }}>
       <div className="grid">
         <Field id="r-type" label={t('rates.type')}>
           {(id) => (
@@ -124,16 +131,18 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
       </div>
 
       {type === 'metal' && (
-        <div className="preview" aria-live="polite">
+        <div className="tile rt-preview" aria-live="polite">
           <span className="label">{t('rates.preview')}</span>
-          <p>{t(metal === 'XAU' ? 'rates.usdPerGram' : 'rates.usdPerGramSilver')}: <strong data-testid="usd-per-gram">{preview ? <Ltr>{roundDecimal(preview, 2)}</Ltr> : '-'}</strong></p>
+          <p>{t(metal === 'XAU' ? 'rates.usdPerGram' : 'rates.usdPerGramSilver')}: <strong className="rt-figure" data-testid="usd-per-gram">{preview ? <Ltr>{roundDecimal(preview, 2)}</Ltr> : '-'}</strong></p>
           {priceCurrency !== 'USD' && fx.isSuccess && !fx.data && <Notice kind="error">{t('rates.noFx', { currency: priceCurrency })}</Notice>}
           <p data-testid="nisab-preview">{t('rates.nisab')}: {t('rates.nisabNotSet')}</p>
         </div>
       )}
 
-      <button type="submit" className="primary" disabled={!canSave || save.isPending}>{t('rates.save')}</button>{' '}
-      <button type="button" disabled={confirm.isPending} onClick={() => { setMsg(null); confirm.mutate(); }}>{t('rates.confirmDay')}</button>
+      <div className="rt-actions">
+      <button type="submit" className="primary" disabled={!canSave || save.isPending}>{t('rates.save')}</button>
+      <button type="button" className="neutral" disabled={confirm.isPending} onClick={() => { setMsg(null); confirm.mutate(); }}>{t('rates.confirmDay')}</button>
+      </div>
       {(save.isError || confirm.isError) && <Notice kind="error">{t('common.error')}</Notice>}
       {msg && !save.isError && !confirm.isError && <Notice kind="ok">{msg}</Notice>}
     </form>
@@ -146,7 +155,7 @@ export function Rates() {
   const allowed = countriesWith(me, 'rates');
   return (
     <section>
-      <h1>{t('rates.title')}</h1>
+      <PageHeader eyebrow={t('nav.admin')} title={t('rates.title')} />
       {allowed.length === 0 ? <p>{t('rates.noPermission')}</p> : <RateForm countryIds={allowed} />}
     </section>
   );

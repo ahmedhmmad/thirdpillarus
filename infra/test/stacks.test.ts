@@ -238,6 +238,27 @@ describe('identity', () => {
     Template.fromStack(bare.identity).resourceCountIs('AWS::Cognito::UserPoolIdentityProvider', 0);
   });
 
+  it('hosted UI domain uses the newer managed login and keeps its output', () => {
+    t.identity.hasResourceProperties('AWS::Cognito::UserPoolDomain', { ManagedLoginVersion: 2 });
+    expect(Object.keys(t.identity.toJSON().Outputs)).toContain('VITECOGNITODOMAIN');
+  });
+
+  it('brands the managed login for the app client with a light-mode logo and our colours', () => {
+    t.identity.resourceCountIs('AWS::Cognito::ManagedLoginBranding', 1);
+    const [b] = Object.values(t.identity.findResources('AWS::Cognito::ManagedLoginBranding')) as any[];
+    const clientId = Object.keys(t.identity.findResources('AWS::Cognito::UserPoolClient'))[0];
+    expect(b.Properties.UseCognitoProvidedValues).toBe(false);
+    expect(b.Properties.ClientId).toEqual({ Ref: clientId });
+    expect(b.Properties.Assets).toHaveLength(1);
+    const [a] = b.Properties.Assets;
+    expect({ Category: a.Category, ColorMode: a.ColorMode, Extension: a.Extension }).toEqual({ Category: 'FORM_LOGO', ColorMode: 'LIGHT', Extension: 'WEBP' });
+    expect(Buffer.from(a.Bytes, 'base64').length).toBeLessThan(100 * 1024);
+    const settings = JSON.stringify(b.Properties.Settings).toLowerCase();
+    expect(settings).toContain('02155a');
+    expect(settings).toContain('958a76');
+    expect(JSON.stringify(b.DependsOn)).toContain('HostedUi');
+  });
+
   it('SES domain identity with DKIM', () => {
     t.identity.hasResourceProperties('AWS::SES::EmailIdentity', { EmailIdentity: 'example.org' });
   });

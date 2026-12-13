@@ -1,23 +1,54 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import { useCountries } from '../api/hooks';
-import { hasPermission, useMe } from '../features/auth/me';
+import { nameFor, useCountries } from '../api/hooks';
+import { hasPermission, useMe, type Me } from '../features/auth/me';
+import { IconDashboard, IconIntake, IconLock, IconPeople, IconPrograms } from '../ui/icons';
 import { NotificationBell } from './NotificationBell';
+import { SectionNav } from './SectionNav';
+import { adminHome, beneficiariesHome, type Section } from './nav';
+import { WorkspaceBox, WorkspaceProvider } from './workspace';
 import { applyDocumentLang, LANG_KEY } from '../i18n';
 import type { Lang } from '../i18n/format';
+import './shell.css';
 
-export function Chevron() {
+/** The section of the deepest matched route that names one (`handle.section` in routes.tsx). */
+function useSection(): Section | undefined {
+  const matches = useMatches();
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const section = (matches[i]!.handle as { section?: Section } | undefined)?.section;
+    if (section) return section;
+  }
+  return undefined;
+}
+
+/** "Role · Country" for each of the user's countries. */
+function useRoleLine(me: Me | undefined, lang: Lang): string {
+  const { t } = useTranslation();
+  const countries = useCountries().data?.items;
+  return (me?.countries ?? [])
+    .map((c) => {
+      const row = countries?.find((x) => x.id === c.countryId);
+      const roles = c.roles.map((r) => t(`roles.${r}`, { defaultValue: r })).join(', ');
+      return `${roles} · ${row ? nameFor(row, lang) : c.code}`;
+    })
+    .join(' / ');
+}
+
+/** The shell inside the user's country workspace (keyed by user, so another user in this browser starts afresh). */
+export function Shell() {
+  const me = useMe().data;
+  if (!me) return null; // RequireAuth renders the shell only once /api/me has answered
   return (
-    <svg className="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M4 1l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" />
-    </svg>
+    <WorkspaceProvider key={me.id} me={me}>
+      <ShellLayout />
+    </WorkspaceProvider>
   );
 }
 
-export function Shell() {
+function ShellLayout() {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
 
@@ -25,6 +56,9 @@ export function Shell() {
   useCountries(); // session-level reference data: loaded once here, shared by every screen
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const section = useSection();
+  const roleLine = useRoleLine(me, lang);
 
   // Signed in: the user's stored locale wins over the localStorage/browser fallback.
   useEffect(() => {
@@ -43,44 +77,77 @@ export function Shell() {
     await i18n.changeLanguage(next);
   };
 
+  const benHome = beneficiariesHome(me);
+  // Beneficiaries is current on its whole section, the household page included (it has no tab row of its own).
+  const benCurrent = section === 'beneficiaries' || pathname.startsWith('/beneficiaries');
+  const userName = (lang === 'ar' && me?.name_ar) || me?.name_en;
+
   return (
-    <div className="shell">
-      <header className="topbar">
-        <strong className="brand">{t('app.name')}</strong>
-        <nav>
-          <NavLink to="/">{t('nav.home')}</NavLink>
-          {hasPermission(me, 'beneficiaries') && (
-            <NavLink to="/beneficiaries">
-              {t('nav.beneficiaries')} <Chevron />
+    <div className="app">
+      <aside className="sidebar">
+        <div className="sidebar-inner">
+          <Link to="/" className="sidebar-logo" aria-label={t('shell.logoHome')}>
+            <img src="/brand/logo-352.webp" width="176" height="176" alt="Third Pillar – returning the favours bestowed upon us" />
+          </Link>
+          <div className="workspace-slot">
+            <WorkspaceBox />
+          </div>
+          <nav className="sidebar-nav" aria-label={t('nav.mainLabel')}>
+            <NavLink to="/" end>
+              <IconDashboard />
+              {t('nav.home')}
             </NavLink>
-          )}
-          {(hasPermission(me, 'beneficiaries') || hasPermission(me, 'zakat_review')) && <NavLink to="/review">{t('nav.review')}</NavLink>}
-          {me?.countries.some((c) => c.permissions.includes('beneficiaries') && c.permissions.includes('approve_applications')) && <NavLink to="/import">{t('nav.import')}</NavLink>}
-          {hasPermission(me, 'intake') && <NavLink to="/intake">{t('nav.intake')}</NavLink>}
-          {hasPermission(me, 'zakat_settings') && <NavLink to="/zakat-settings">{t('nav.zakatSettings')}</NavLink>}
-          {hasPermission(me, 'users') && <NavLink to="/users">{t('nav.users')}</NavLink>}
-          <NavLink to="/countries">{t('nav.countries')}</NavLink>
-          {hasPermission(me, 'programs') && <NavLink to="/programs">{t('nav.programs')}</NavLink>}
-          {hasPermission(me, 'rates') && <NavLink to="/rates">{t('nav.rates')}</NavLink>}
-          {hasPermission(me, 'audit') && <NavLink to="/audit">{t('nav.audit')}</NavLink>}
-        </nav>
-        <NotificationBell />
-        <button type="button" onClick={() => void toggle()} data-testid="lang-toggle">
-          {t('lang.switch')}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            void api('/api/auth/logout', { method: 'POST' }).finally(() => {
-              qc.clear();
-              navigate('/login', { replace: true });
-            });
-          }}
-        >
-          {t('nav.signOut')}
-        </button>
-      </header>
-      <main>
+            {benHome && (
+              <Link to={benHome} aria-current={benCurrent ? 'page' : undefined}>
+                <IconPeople />
+                {t('nav.beneficiaries')}
+              </Link>
+            )}
+            {hasPermission(me, 'intake') && (
+              <NavLink to="/intake">
+                <IconIntake />
+                {t('nav.intake')}
+              </NavLink>
+            )}
+            {hasPermission(me, 'programs') && (
+              <NavLink to="/programs">
+                <IconPrograms />
+                {t('nav.programs')}
+              </NavLink>
+            )}
+            <Link to={adminHome(me)} aria-current={section === 'admin' ? 'page' : undefined}>
+              <IconLock />
+              {t('nav.admin')}
+            </Link>
+          </nav>
+          <div className="sidebar-user">
+            <div className="sidebar-user-id">
+              <span className="sidebar-user-name" dir="auto">{userName}</span>
+              {roleLine && <span className="sidebar-user-role">{roleLine}</span>}
+            </div>
+            <div className="sidebar-user-actions">
+              <NotificationBell />
+              <button type="button" className="sidebar-action" onClick={() => void toggle()} data-testid="lang-toggle">
+                {t('lang.switch')}
+              </button>
+              <button
+                type="button"
+                className="sidebar-action sidebar-signout"
+                onClick={() => {
+                  void api('/api/auth/logout', { method: 'POST' }).finally(() => {
+                    qc.clear();
+                    navigate('/login', { replace: true });
+                  });
+                }}
+              >
+                {t('nav.signOut')}
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+      <main className="app-main">
+        {section && <SectionNav section={section} />}
         <Outlet />
       </main>
     </div>

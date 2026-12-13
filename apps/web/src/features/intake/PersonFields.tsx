@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { ageOn } from '@bms/shared';
 import { Field, type FieldA11y } from '../../ui/Field';
 import { NumberInput, TextInput, useLatinDigits } from '../../ui/inputs';
+import { PillGroup } from '../../ui/PillGroup';
 import { idState, WEALTH_FIELDS, type PersonForm } from './model';
 import type { Badge } from './zakat';
 
@@ -11,10 +12,13 @@ export function Err({ k, id }: { k: string | undefined; id?: string }) {
   return k ? <span id={id} role="alert" className="error">{t(k)}</span> : null;
 }
 
-/** Field whose problem (an i18n key) is shown under it and tied to the control with aria-invalid and aria-describedby. */
-export function EField({ id, label, err, children }: { id: string; label: string; err?: string | undefined; children: (id: string, a11y: FieldA11y) => React.ReactNode }) {
+/**
+ * Field whose problem (an i18n key) is shown under it and tied to the control with aria-invalid and aria-describedby.
+ * `required` only marks the label (Intake.dc.html); what is checked on submit is unchanged.
+ */
+export function EField({ id, label, err, required, children }: { id: string; label: string; err?: string | undefined; required?: boolean; children: (id: string, a11y: FieldA11y) => React.ReactNode }) {
   const { t } = useTranslation();
-  return <Field id={id} label={label} error={err ? t(err) : undefined}>{children}</Field>;
+  return <Field id={id} label={label} error={err ? t(err) : undefined} required={required}>{children}</Field>;
 }
 
 /** Text input that always holds Latin digits (IDs may also hold letters, so no numeric keypad). */
@@ -23,12 +27,12 @@ function LatinInput({ value, onValueChange, ...rest }: { value: string; onValueC
   return <input {...rest} type="text" dir="ltr" value={value} onChange={onChange} />;
 }
 
-export function ZakatBadge({ badge }: { badge: Badge }) {
+export function ZakatBadge({ badge, className = '' }: { badge: Badge; className?: string }) {
   const { t } = useTranslation();
-  if (badge.kind === 'neutral') return <p className="preview" data-testid="zakat-badge" data-state="neutral">{t('intake.zakat.label')}: {t('intake.zakat.afterSubmit')}</p>;
+  if (badge.kind === 'neutral') return <p className={`preview ${className}`.trim()} data-testid="zakat-badge" data-state="neutral">{t('intake.zakat.label')}: {t('intake.zakat.afterSubmit')}</p>;
   const reason = badge.outcome === 'needs_review' && badge.reason ? t(`intake.zakat.reason.${badge.reason}`, { defaultValue: '' }) : '';
   return (
-    <p className="preview" data-testid="zakat-badge" data-state={badge.outcome}>
+    <p className={`preview ${className}`.trim()} data-testid="zakat-badge" data-state={badge.outcome}>
       {t('intake.zakat.label')}: {t(`intake.zakat.outcome.${badge.outcome}`)}
       {badge.outcome === 'eligible' && badge.closeToNisab ? ` · ${t('intake.zakat.close')}` : ''}
       {reason ? ` · ${reason}` : ''}
@@ -68,20 +72,18 @@ export function PersonFields(props: PersonFieldsProps) {
   const id = (f: string) => `${p.key}-${f}`;
   const age = p.dob ? ageOn(p.dob, new Date()) : null;
   const idProblem = idState(p.idNumber) === 'invalid' ? 'intake.err.idRange' : e.idNumber;
+  // Intake.dc.html: yes/no answers as pills. No pill checked is the old empty option; values are unchanged.
   const tri = (field: 'muslim' | 'sayyid', label: string) => (
-    <EField id={id(field)} label={label} err={e[field]}>
-      {(fid, a) => (
-        <select id={fid} {...a} value={p[field]} onChange={(ev) => onChange({ [field]: ev.target.value } as Partial<PersonForm>)}>
-          <option value="">{t('intake.choose')}</option>
-          {TRI.map((v) => <option key={v} value={v}>{t(`intake.tri.${v}`)}</option>)}
-        </select>
-      )}
-    </EField>
+    <PillGroup name={id(field)} legend={label} value={p[field]} required err={e[field]}
+      options={TRI.map((v) => [v, t(`intake.tri.${v}`)] as const)} onChange={(v) => onChange({ [field]: v } as Partial<PersonForm>)} />
   );
 
   return (
-    <fieldset className="card" aria-label={props.title} data-person={p.key}>
-      <legend>{props.title}</legend>
+    <fieldset className="tile in-person" aria-label={props.title} data-person={p.key}>
+      <div className="in-person-head">
+        <h3>{props.title}</h3>
+        {props.onRemove && <button type="button" className="danger compact" onClick={props.onRemove}>{t('intake.remove')}</button>}
+      </div>
       {!isApplicant && !isChild && props.relations && (
         <div className="grid">
           <EField id={id('relation')} label={t('intake.person.relation')}>
@@ -114,17 +116,20 @@ export function PersonFields(props: PersonFieldsProps) {
           </EField>
         </div>
       )}
-      <div className="grid">
+      {/* Full names (the mockup splits them in three fields): wider columns so a long name stays readable. */}
+      <div className="grid in-names">
         <EField id={id('nameAr')} label={t('intake.person.nameAr')} err={e.nameAr}>
           {(fid, a) => <TextInput id={fid} {...a} value={p.nameAr} onValueChange={(v) => onChange({ nameAr: v })} />}
         </EField>
         <EField id={id('nameEn')} label={t('intake.person.nameEn')} err={e.nameEn}>
           {(fid, a) => <TextInput id={fid} {...a} value={p.nameEn} onValueChange={(v) => onChange({ nameEn: v })} />}
         </EField>
-        <EField id={id('dob')} label={t('intake.person.dob')} err={e.dob}>
+      </div>
+      <div className="grid">
+        <EField id={id('dob')} label={t('intake.person.dob')} err={e.dob} required>
           {(fid, a) => <input id={fid} {...a} type="date" dir="ltr" value={p.dob} onChange={(ev) => onChange({ dob: ev.target.value })} />}
         </EField>
-        <EField id={id('gender')} label={t('intake.person.gender')} err={e.gender}>
+        <EField id={id('gender')} label={t('intake.person.gender')} err={e.gender} required>
           {(fid, a) => (
             <select id={fid} {...a} value={p.gender} disabled={props.genderLocked} onChange={(ev) => onChange({ gender: ev.target.value as PersonForm['gender'] })}>
               <option value="">{t('intake.choose')}</option>
@@ -149,12 +154,12 @@ export function PersonFields(props: PersonFieldsProps) {
             )}
           </EField>
         )}
-        {tri('muslim', isChild ? t('intake.person.muslimChild') : t('intake.person.muslim'))}
-        {!isChild && tri('sayyid', t('intake.person.sayyid'))}
       </div>
+      {tri('muslim', isChild ? t('intake.person.muslimChild') : t('intake.person.muslim'))}
+      {!isChild && tri('sayyid', t('intake.person.sayyid'))}
 
       {isChild && age !== null && age >= 15 && (p.maritalStatus === 'divorced' || p.maritalStatus === 'widowed') && (
-        <label><input type="checkbox" checked={p.hasChildrenWithThem} onChange={(ev) => onChange({ hasChildrenWithThem: ev.target.checked })} /> {t('intake.child.hasChildren')}</label>
+        <label className="in-check"><input type="checkbox" checked={p.hasChildrenWithThem} onChange={(ev) => onChange({ hasChildrenWithThem: ev.target.checked })} /> {t('intake.child.hasChildren')}</label>
       )}
       {!isApplicant && props.others.length > 0 && (
         <div className="grid">
@@ -169,20 +174,11 @@ export function PersonFields(props: PersonFieldsProps) {
         </div>
       )}
       {!isApplicant && !isChild && p.relation && (
-        <label><input type="checkbox" checked={p.ownUnit} onChange={(ev) => onChange({ ownUnit: ev.target.checked, ownUnitSet: true })} /> {t('intake.person.ownUnit')}</label>
+        <label className="in-check"><input type="checkbox" checked={p.ownUnit} onChange={(ev) => onChange({ ownUnit: ev.target.checked, ownUnitSet: true })} /> {t('intake.person.ownUnit')}</label>
       )}
 
-      <div className="grid">
-        <EField id={id('hasWealth')} label={isChild ? t('intake.wealth.askChild') : t('intake.wealth.ask')}>
-          {(fid) => (
-            <select id={fid} value={p.hasWealth} onChange={(ev) => onChange({ hasWealth: ev.target.value as PersonForm['hasWealth'] })}>
-              <option value="">{t('intake.choose')}</option>
-              <option value="yes">{t('intake.tri.yes')}</option>
-              <option value="no">{t('intake.tri.no')}</option>
-            </select>
-          )}
-        </EField>
-      </div>
+      <PillGroup name={id('hasWealth')} legend={isChild ? t('intake.wealth.askChild') : t('intake.wealth.ask')} value={p.hasWealth}
+        options={[['yes', t('intake.tri.yes')], ['no', t('intake.tri.no')]]} onChange={(v) => onChange({ hasWealth: v as PersonForm['hasWealth'] })} />
       {p.hasWealth === 'yes' && (
         <div className="grid">
           {WEALTH_FIELDS.map((k) => (
@@ -193,7 +189,6 @@ export function PersonFields(props: PersonFieldsProps) {
         </div>
       )}
       <ZakatBadge badge={props.badge} />
-      {props.onRemove && <button type="button" className="danger" onClick={props.onRemove}>{t('intake.remove')}</button>}
     </fieldset>
   );
 }

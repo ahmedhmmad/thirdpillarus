@@ -4,8 +4,13 @@ import { Link } from 'react-router-dom';
 import { ageOn, FAMILY_TYPES, type FamilyType } from '@bms/shared';
 import { api } from '../../api/client';
 import { useCountries } from '../../api/hooks';
+import { screenCountry } from '../../app/workspace-model';
+import { useWorkspace } from '../../app/workspace';
+import { WorkspaceNotice } from '../../app/WorkspaceGate';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { PageHeader } from '../../ui/PageHeader';
+import { TableWrap } from '../../ui/TableWrap';
 import { countriesWith, useMe } from '../auth/me';
 import { Address } from './Address';
 import { Children } from './Children';
@@ -20,6 +25,7 @@ import { Err, PersonFields } from './PersonFields';
 import { useIntakeDraft } from './useIntakeDraft';
 import { classifyApiError, validateForm, type ApiFailure, type DuplicateMatch, type Problem } from './validate';
 import { adultBadge, childBadge, useZakatInputs } from './zakat';
+import './intake.css';
 
 const uuid = (): string => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 const LOCKED_GENDER: FamilyType[] = ['single_mother', 'single_father', 'two_parents'];
@@ -159,7 +165,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 
   return (
     <form className="intake" noValidate onSubmit={(e) => { e.preventDefault(); void submit(false); }}>
-      <p aria-live="polite" data-testid="draft-status" data-state={draft.status}>
+      <p className="in-meta" aria-live="polite" data-testid="draft-status" data-state={draft.status}>
         {t('intake.draft.note')} {draft.status !== 'idle' && `· ${t(`intake.draft.${draft.status}`)}`}
       </p>
       {draft.status === 'error' && draft.failure && draft.failure.kind !== 'id' && (
@@ -167,13 +173,16 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
       )}
 
       <Section n={sec()} title={t('intake.s.familyType')}>
-        <fieldset>
-          <legend>{t('intake.chooseOne')}</legend>
-          {FAMILY_TYPES.map((ft) => (
-            <label key={ft} style={{ display: 'block' }}>
-              <input type="radio" name="familyType" value={ft} checked={type === ft} onChange={() => { setTouched(true); setForm((f) => applyFamilyType(f, ft)); }} /> {t(`intake.familyType.${ft}`)}
-            </label>
-          ))}
+        {/* Intake.dc.html draws the family types as large selectable cards; they stay real radios (arrow keys, labels). */}
+        <fieldset className="in-ftype-group">
+          <legend className="label">{t('intake.chooseOne')}</legend>
+          <div className="in-ftypes">
+            {FAMILY_TYPES.map((ft) => (
+              <label key={ft} className="in-ftype">
+                <input type="radio" name="familyType" value={ft} checked={type === ft} onChange={() => { setTouched(true); setForm((f) => applyFamilyType(f, ft)); }} /> <span>{t(`intake.familyType.${ft}`)}</span>
+              </label>
+            ))}
+          </div>
           <Err k={errors.familyType} />
         </fieldset>
       </Section>
@@ -198,7 +207,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
               {...(i > 0 ? { onRemove: () => update((f) => ({ adults: f.adults.filter((x) => x.key !== a.key), unticked: f.unticked.filter((k) => k !== a.key) })) } : {})}
             />
           ))}
-          {type !== 'elderly' && <button type="button" onClick={() => update((f) => ({ adults: [...f.adults, newPerson('a')] }))}>{t('intake.adult.add')}</button>}
+          {type !== 'elderly' && <button type="button" className="in-add" onClick={() => update((f) => ({ adults: [...f.adults, newPerson('a')] }))}>{t('intake.adult.add')}</button>}
           <Err k={errors['units']} />
         </Section>
       )}
@@ -229,8 +238,10 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 
       {type !== '' && (
         <Section n={sec()} title={t('intake.s.notes')}>
-          <label className="label" htmlFor="in-notes">{t('intake.notes.label')}</label>
-          <textarea id="in-notes" dir="auto" rows={4} value={form.caseWorkerNotes} onChange={(e) => update({ caseWorkerNotes: e.target.value })} />
+          <div className="field">
+            <label className="label" htmlFor="in-notes">{t('intake.notes.label')}</label>
+            <textarea id="in-notes" dir="auto" rows={4} value={form.caseWorkerNotes} onChange={(e) => update({ caseWorkerNotes: e.target.value })} />
+          </div>
         </Section>
       )}
 
@@ -249,44 +260,63 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
       )}
 
       {type !== '' && (
-        <div className="card" data-testid="units-preview">
+        <div className="card emphasis" data-testid="units-preview">
           <h2>{t('intake.units.title')} · <span data-testid="units-count">{units.length}</span></h2>
-          <ul>
+          <ul className="in-units">
             {units.map((u, i) => (
-              <li key={u.memberKeys.join('|')}>{t(u.kind === 'main' ? 'intake.unit.main' : `intake.unit.${u.linkReason}`, { n: i + 1 })} · {t('intake.units.head', { name: unitHeadLabel(u.headKey) })}</li>
+              <li key={u.memberKeys.join('|')} className="tile">
+                <strong>{t(u.kind === 'main' ? 'intake.unit.main' : `intake.unit.${u.linkReason}`, { n: i + 1 })}</strong> · {t('intake.units.head', { name: unitHeadLabel(u.headKey) })}
+              </li>
             ))}
           </ul>
         </div>
       )}
 
       {duplicates && (
-        <div className="card" role="alertdialog" aria-label={t('intake.dup.title')} data-testid="duplicates">
+        <div className="notice error in-dup" role="alertdialog" aria-label={t('intake.dup.title')} data-testid="duplicates">
           <h2>{t('intake.dup.title')}</h2>
           <p>{t('intake.dup.help')}</p>
-          <ul>
-            {duplicates.map((d, i) => (
-              <li key={`${d.householdId}-${i}`}>
-                {d.refCode ? <Ltr>{d.refCode}</Ltr> : t('intake.dup.noRef')} · <span dir="auto">{d.personName}</span> · {t(`intake.dup.on.${d.matchedOn}`)}
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="primary" disabled={submitting} onClick={() => void submit(true)}>{t('intake.dup.anyway')}</button>{' '}
-          <button type="button" onClick={() => setDuplicates(null)}>{t('common.cancel')}</button>
+          <TableWrap>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('beneficiaries.col.ref')}</th>
+                  <th scope="col">{t('beneficiaries.col.name')}</th>
+                  <th scope="col">{t('intake.dup.matchedOn')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {duplicates.map((d, i) => (
+                  <tr key={`${d.householdId}-${i}`}>
+                    <td>{d.refCode ? <Ltr>{d.refCode}</Ltr> : t('intake.dup.noRef')}</td>
+                    <td><span dir="auto">{d.personName}</span></td>
+                    <td>{t(`intake.dup.on.${d.matchedOn}`)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+          <div className="in-actions">
+            <button type="button" onClick={() => setDuplicates(null)}>{t('common.cancel')}</button>
+            <button type="button" className="primary" disabled={submitting} onClick={() => void submit(true)}>{t('intake.dup.anyway')}</button>
+          </div>
         </div>
       )}
 
       {type !== '' && (
-        <div>
-          {!consentComplete(form) && <p>{t(form.unticked.length > 0 ? 'intake.blocked.consent' : 'intake.blocked.ack')}</p>}
+        <div className="in-footer">
+          {!consentComplete(form) && <p className="in-meta">{t(form.unticked.length > 0 ? 'intake.blocked.consent' : 'intake.blocked.ack')}</p>}
           {uniqueSummary.length > 0 && (
-            <div role="alert" className="error" data-testid="problems">
+            <div role="alert" className="notice error" data-testid="problems">
               <p>{t('intake.blocked.fix')}</p>
               <ul>{uniqueSummary.map((s) => <li key={s}>{s}</li>)}</ul>
             </div>
           )}
           {failureMessage && <Notice kind="error">{failureMessage}</Notice>}
-          <Link to="/beneficiaries">{t('common.cancel')}</Link>{' '}
-          <button type="submit" className="primary" disabled={!canSubmit}>{t('intake.submit')}</button>
+          <div className="in-actions">
+            <Link to="/beneficiaries" className="in-cancel">{t('common.cancel')}</Link>
+            <button type="submit" className="primary large" disabled={!canSubmit}>{t('intake.submit')}</button>
+          </div>
         </div>
       )}
     </form>
@@ -296,30 +326,21 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 export function Intake() {
   const { t } = useTranslation();
   const me = useMe().data;
-  const allowed = countriesWith(me, 'intake');
+  const at = screenCountry(useWorkspace().value, countriesWith(me, 'intake'));
   const countries = useCountries().data?.items;
-  const [picked, setPicked] = useState<string | null>(null);
-  const country = allowed.find((c) => c.countryId === picked) ?? allowed[0];
   return (
-    <section>
-      <h1>{t('intake.title')}</h1>
-      <p>{t('intake.sub')}</p>
-      {!countries ? (
+    <section className="page">
+      <div className="in-header">
+        <PageHeader title={t('intake.title')} />
+        <p className="in-sub">{t('intake.sub')}</p>
+      </div>
+      {at.kind !== 'ok' ? (
+        <WorkspaceNotice kind={at.kind} />
+      ) : !countries ? (
         <p>{t('common.loading')}</p>
-      ) : !country ? (
-        <p role="alert">{t('common.forbidden')}</p>
       ) : (
-        <>
-          {allowed.length > 1 && (
-            <div className="field">
-              <label className="label" htmlFor="in-country">{t('intake.country')}</label>
-              <select id="in-country" value={country.countryId} onChange={(e) => setPicked(e.target.value)}>
-                {allowed.map((c) => <option key={c.countryId} value={c.countryId}>{countries?.find((x) => x.id === c.countryId)?.nameEn ?? c.code}</option>)}
-              </select>
-            </div>
-          )}
-          <IntakeFormView key={country.countryId} country={country} />
-        </>
+        // Keyed by country: a workspace switch starts a fresh form; each country's draft stays saved as before.
+        <IntakeFormView key={at.country.countryId} country={at.country} />
       )}
     </section>
   );

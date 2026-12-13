@@ -271,7 +271,7 @@ test('recording a wakalah sends scopes, consent method, wording version and onBe
   const form = page.getByRole('form', { name: 'Record wakalah terms for this person' });
   await form.getByLabel('Rent and housing').check();
   await form.getByLabel('For themselves and their minor children').check();
-  await form.getByLabel('How consent was given').selectOption('signature');
+  await form.getByRole('group', { name: 'How consent was given' }).getByRole('radio', { name: 'Signature' }).check();
   await form.getByLabel('Omar').check();
   await form.getByRole('button', { name: 'Record wakalah' }).click();
   await expect.poll(() => seen.some((r) => r.method === 'POST' && r.path === `/api/persons/${P1}/wakalah`)).toBe(true);

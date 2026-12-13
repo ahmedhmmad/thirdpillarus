@@ -1,0 +1,38 @@
+/*
+ * The sign-in page (Login.dc.html): a navy brand pane and a cream form pane, side by side, wrapping on phones.
+ * Values come only from tokens.css; logical properties only.
+ */
+.login {
+  display: flex;
+  flex-wrap: wrap;
+  min-block-size: 100vh;
+  background: var(--c-cream);
+  color: var(--c-ink);
+}
+
+.login-brand,
+.login-pane {
+  box-sizing: border-box;
+  flex: 1 1 420px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-48) var(--sp-32);
+}
+
+.login-brand { background: var(--c-navy); }
+.login-brand img { display: block; inline-size: 100%; max-inline-size: 520px; block-size: auto; }
+
+.login-pane { background: var(--c-cream); }
+
+.login-form {
+  inline-size: 100%;
+  max-inline-size: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-20);
+}
+
+.login-head { display: flex; flex-direction: column; gap: var(--sp-6); }
+.login .login-form h1 { margin: 0; font-size: var(--fs-h1-login); }
+.login-form .notice { overflow-wrap: anywhere; }

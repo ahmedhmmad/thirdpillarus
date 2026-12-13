@@ -4,8 +4,9 @@ import { financeMe, mockApi } from './helpers';
 test.use({ locale: 'ar-EG' });
 
 test('arabic user gets dir=rtl and chevrons flip', async ({ page }) => {
-  await mockApi(page, { ...financeMe, locale: 'ar', countries: [{ ...financeMe.countries[0]!, permissions: [...financeMe.countries[0]!.permissions, 'beneficiaries'] }] }); // signed in, stored locale ar
-  await page.goto('/');
+  await mockApi(page, { ...financeMe, locale: 'ar', countries: [{ ...financeMe.countries[0]!, permissions: [...financeMe.countries[0]!.permissions, 'beneficiaries', 'records'] }] }); // signed in, stored locale ar
+  // The sidebar has no chevrons (Sidebar.dc.html); the household page's back link carries one.
+  await page.goto('/beneficiaries/not-a-household');
   const html = page.locator('html');
   await expect(html).toHaveAttribute('dir', 'rtl');
   await expect(html).toHaveAttribute('lang', 'ar');

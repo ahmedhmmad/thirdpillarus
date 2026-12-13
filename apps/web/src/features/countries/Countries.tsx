@@ -3,10 +3,13 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
 import { nameFor, useCountries, type CountryRow } from '../../api/hooks';
+import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { PageHeader } from '../../ui/PageHeader';
 import { TextInput } from '../../ui/inputs';
 import { countriesWith, useMe } from '../auth/me';
+import './countries.css';
 
 function Editor({ country }: { country: CountryRow }) {
   const { t } = useTranslation();
@@ -31,18 +34,18 @@ function Editor({ country }: { country: CountryRow }) {
   };
   const base = `/api/countries/${country.id}`;
   return (
-    <div className="card manage">
+    <div className="tile ct-editor">
       <Field id={`cr-${country.id}`} label={t('common.reason')}>{(id) => <TextInput id={id} value={reason} onValueChange={setReason} />}</Field>
       {missing && <Notice kind="error">{t('common.reasonRequired')}</Notice>}
       <div className="grid">
         <Field id={`ck-${country.id}`} label={t('countries.settingKey')}>{(id) => <input id={id} dir="ltr" value={key} onChange={(e) => setKey(e.target.value)} />}</Field>
         <Field id={`cv-${country.id}`} label={t('countries.settingValue')}>{(id) => <TextInput id={id} value={value} onValueChange={setValue} />}</Field>
       </div>
-      <button type="button" disabled={!key.trim()} onClick={() => guarded(() => api(base + '/settings', { method: 'PATCH', json: { settings: { [key.trim()]: value }, reason } }))}>{t('countries.saveSetting')}</button>
+      <button type="button" className="neutral compact" disabled={!key.trim()} onClick={() => guarded(() => api(base + '/settings', { method: 'PATCH', json: { settings: { [key.trim()]: value }, reason } }))}>{t('countries.saveSetting')}</button>
       <p>
         {country.lockedAt
           ? <button type="button" onClick={() => guarded(() => api<{ unlocked: boolean }>(`${base}/unlock`, { method: 'POST', json: {} }), false)}>{t('countries.unlock')}</button>
-          : <button type="button" className="danger" onClick={() => guarded(() => api(`${base}/lock`, { json: { reason } }))}>{t('countries.lock')}</button>}
+          : <button type="button" className="danger compact" onClick={() => guarded(() => api(`${base}/lock`, { json: { reason } }))}>{t('countries.lock')}</button>}
       </p>
       {m.isError && <Notice kind="error">{t('common.error')}</Notice>}
       {msg && <Notice kind="ok">{msg}</Notice>}
@@ -58,26 +61,41 @@ export function Countries() {
   const editable = new Set(countriesWith(me, 'country_settings').map((c) => c.countryId));
   return (
     <section>
-      <h1>{t('countries.title')}</h1>
+      <PageHeader eyebrow={t('nav.admin')} title={t('countries.title')} />
       {q.isPending ? <p>{t('common.loading')}</p> : q.isError ? <Notice kind="error">{t('common.error')}</Notice> : (
-        <table className="table">
-          <thead><tr><th>{t('countries.code')}</th><th>{t('countries.name')}</th><th>{t('countries.currency')}</th><th>{t('countries.timeZone')}</th><th>{t('countries.settings')}</th><th /></tr></thead>
-          <tbody>
-            {q.data.items.map((c) => (
-              <tr key={c.id}>
-                <td><Ltr>{c.code}</Ltr></td>
-                <td>{nameFor(c, i18n.language)}{c.lockedAt ? ` (${t('common.locked')})` : ''}</td>
-                <td><Ltr>{c.currency}</Ltr></td>
-                <td><Ltr>{c.timeZone}</Ltr></td>
-                <td>{Object.keys(c.settings).length ? <Ltr>{JSON.stringify(c.settings)}</Ltr> : t('countries.noSettings')}</td>
-                <td>
-                  {editable.has(c.id) && <button type="button" onClick={() => setOpen(open === c.id ? null : c.id)}>{t('countries.edit')}</button>}
-                  {open === c.id && <Editor country={c} />}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="ct-grid">
+          {q.data.items.map((c) => {
+            const entries = Object.entries(c.settings);
+            return (
+              <article key={c.id} className="card ct-card">
+                <div className="ct-head">
+                  <h2>{nameFor(c, i18n.language)}</h2>
+                  {c.lockedAt && <Badge tone="neutral">{t('common.locked')}</Badge>}
+                </div>
+                <dl className="ct-pairs">
+                  <div><dt>{t('countries.code')}</dt><dd><Ltr>{c.code}</Ltr></dd></div>
+                  <div><dt>{t('countries.currency')}</dt><dd><Ltr>{c.currency}</Ltr></dd></div>
+                  <div><dt>{t('countries.phoneCode')}</dt><dd><Ltr>{c.phoneCode}</Ltr></dd></div>
+                  <div><dt>{t('countries.timeZone')}</dt><dd><Ltr>{c.timeZone}</Ltr></dd></div>
+                  <div className="ct-wide">
+                    <dt>{t('countries.settings')}</dt>
+                    <dd className="ct-settings">
+                      {entries.length
+                        ? entries.map(([k, v]) => <Badge key={k} tone="info"><Ltr>{k}: {JSON.stringify(v)}</Ltr></Badge>)
+                        : <Badge tone="muted">{t('countries.noSettings')}</Badge>}
+                    </dd>
+                  </div>
+                </dl>
+                {editable.has(c.id) && (
+                  <div className="ct-actions">
+                    <button type="button" className="neutral compact" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)}>{t('countries.edit')}</button>
+                  </div>
+                )}
+                {open === c.id && <Editor country={c} />}
+              </article>
+            );
+          })}
+        </div>
       )}
     </section>
   );

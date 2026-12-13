@@ -1,0 +1,20 @@
+/* Countries (CountrySettings.dc.html): one card per country in a grid of 380px-minimum columns. Tokens only. */
+
+.ct-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: var(--sp-18); align-items: start; }
+
+.ct-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-10); }
+.ct-head h2 { margin: 0; overflow-wrap: anywhere; }
+
+.ct-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: var(--sp-12) var(--sp-14); margin: 0; }
+.ct-pairs > div { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+.ct-pairs .ct-wide { grid-column: 1 / -1; }
+.ct-pairs dt { font-size: var(--fs-meta); font-weight: 600; color: var(--c-slate); }
+.ct-pairs dd { margin: 0; font-size: var(--fs-body); font-weight: 700; color: var(--c-ink); overflow-wrap: anywhere; }
+
+.ct-settings { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
+.ct-settings .badge { white-space: normal; overflow-wrap: anywhere; }
+
+.ct-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin: 0; }
+
+.ct-editor { gap: var(--sp-12); }
+.ct-editor .grid { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }

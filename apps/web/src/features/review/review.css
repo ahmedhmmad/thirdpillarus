@@ -1,0 +1,31 @@
+/* Needs review and Completed reviews (NeedsReview.dc.html, CompletedReviews.dc.html). Tokens only. */
+
+.rv-page { display: flex; flex-direction: column; gap: var(--sp-20); min-inline-size: 0; }
+.rv-intro { margin: 0; color: var(--c-slate); }
+.rv-scope { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.rv-kinds { gap: var(--sp-8); }
+
+/* One card per item: the kind chip, name and reference on the first line, meta under it, actions at the inline end. */
+.rv-item { gap: var(--sp-12); padding-block: var(--sp-16); padding-inline: var(--sp-20); }
+.rv-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-12); }
+.rv-main { display: flex; flex-direction: column; gap: var(--sp-4); flex: 1 1 22rem; min-inline-size: 0; }
+.rv-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.rv-name { margin: 0; font-family: inherit; font-size: var(--fs-body); font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
+.rv-ref { font-size: var(--fs-small); color: var(--c-slate-2); }
+.rv-meta { margin: 0; font-size: var(--fs-meta); color: var(--c-slate); overflow-wrap: anywhere; }
+.rv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.rv-deny { border-color: var(--c-red); color: var(--c-red); }
+.rv-open { display: inline-flex; align-items: center; min-block-size: var(--h-control-sm); padding-inline: var(--sp-12); border: 1px solid var(--c-control-line); border-radius: var(--r-md); font-size: var(--fs-control); font-weight: 700; text-decoration: none; }
+.rv-more { align-self: center; }
+
+/* The decision panel: a tile inside the card. */
+.rv-panel { display: flex; flex-direction: column; gap: var(--sp-14); padding: var(--sp-16); }
+/* An application decision is tinted by mode, as in NeedsReview.dc.html, so the reviewer sees what they are confirming. */
+.rv-panel[data-mode='approve'] { background: var(--tone-info-soft); border-color: var(--tone-info-line); }
+.rv-panel[data-mode='waiting_list'] { background: var(--tone-warn-bg); border-color: var(--tone-warn-line); }
+.rv-panel[data-mode='deny'] { background: var(--tone-danger-bg); border-color: var(--tone-danger-line); }
+.rv-panel h3 { margin: 0; font-size: var(--fs-large); color: var(--c-navy); }
+.rv-panel fieldset { display: flex; flex-direction: column; gap: var(--sp-8); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.rv-panel legend { padding: 0; margin-block-end: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+.rv-help { margin: 0; font-size: var(--fs-meta); color: var(--c-slate); }
+.rv-panel-actions { display: flex; flex-wrap: wrap; gap: var(--sp-10); }

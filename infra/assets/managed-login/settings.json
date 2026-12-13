@@ -1,0 +1,47 @@
+{
+  "categories": {
+    "global": { "colorSchemeMode": "LIGHT" }
+  },
+  "componentClasses": {
+    "buttons": { "borderRadius": 8.0 },
+    "focusState": { "lightMode": { "borderColor": "1a1f36ff" } },
+    "input": {
+      "borderRadius": 8.0,
+      "lightMode": { "defaults": { "backgroundColor": "ffffffff", "borderColor": "958a76ff" } }
+    },
+    "inputLabel": { "lightMode": { "textColor": "2b3150ff" } },
+    "link": {
+      "lightMode": { "defaults": { "textColor": "02155aff" }, "hover": { "textColor": "8a5a1fff" } }
+    },
+    "statusIndicator": {
+      "lightMode": {
+        "error": { "backgroundColor": "fbe3deff", "borderColor": "7a2414ff", "indicatorColor": "7a2414ff" }
+      }
+    }
+  },
+  "components": {
+    "alert": {
+      "borderRadius": 8.0,
+      "lightMode": { "error": { "backgroundColor": "fbe3deff", "borderColor": "7a2414ff" } }
+    },
+    "form": {
+      "borderRadius": 8.0,
+      "lightMode": { "backgroundColor": "ffffffff", "borderColor": "e6ded0ff" },
+      "logo": { "enabled": true, "formInclusion": "IN", "location": "CENTER", "position": "TOP" }
+    },
+    "pageBackground": {
+      "image": { "enabled": false },
+      "lightMode": { "color": "fdf5e8ff" }
+    },
+    "pageText": {
+      "lightMode": { "bodyColor": "1a1f36ff", "descriptionColor": "4a5068ff", "headingColor": "02155aff" }
+    },
+    "primaryButton": {
+      "lightMode": {
+        "active": { "backgroundColor": "1a1f36ff", "textColor": "fdf5e8ff" },
+        "defaults": { "backgroundColor": "02155aff", "textColor": "fdf5e8ff" },
+        "hover": { "backgroundColor": "1a1f36ff", "textColor": "fdf5e8ff" }
+      }
+    }
+  }
+}

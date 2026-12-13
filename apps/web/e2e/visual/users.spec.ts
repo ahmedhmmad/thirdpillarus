@@ -1,0 +1,94 @@
+import { expect } from '@playwright/test';
+import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
+import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
+import { adminMe, GZ, mockApi } from '../helpers';
+import { expectContrast, expectFocusVisible } from './a11y';
+import { LONG_AR_NAME } from './fixtures';
+import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
+
+const NAVY = 'rgb(2, 21, 90)';
+
+const USERS = {
+  items: [
+    { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', email: 'long.name.worker@example.org', nameEn: 'Worker With A Rather Long English Name', nameAr: LONG_AR_NAME, locale: 'ar', deactivatedAt: null, createdAt: '2026-01-01T00:00:00Z', roles: [{ countryId: GZ, role: 'case_worker' }] },
+    { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccd', email: 'gone@example.org', nameEn: 'Gone Person', nameAr: null, locale: 'en', deactivatedAt: '2026-06-01T00:00:00Z', createdAt: '2026-01-01T00:00:00Z', roles: [] },
+  ],
+  nextCursor: null,
+};
+
+forEachLook('users', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(adminMe, lang), { 'GET /api/users': USERS });
+  await page.goto('/users');
+  await expect(page.locator('.page-header h1')).toHaveText(T.users.title);
+  await expect(page.locator('.page-header .eyebrow')).toHaveText(T.nav.admin);
+
+  // The table sits in a card, inside .table-wrap; names and emails are stacked; roles and status are badges.
+  const wrap = page.locator('.card .table-wrap');
+  await expect(wrap.locator('table.table')).toBeVisible();
+  await expect(wrap).toHaveCSS('overflow-x', 'auto');
+  await expect(wrap.locator('.badge.tone-info').first()).toBeVisible();
+  await expect(wrap.locator('.badge.tone-neutral')).toHaveText(T.users.deactivated);
+  await expect(wrap.locator('.us-user-name').first()).toHaveText(lang === 'ar' ? LONG_AR_NAME : USERS.items[0]!.nameEn);
+  await expect(wrap.locator('.us-user-email').first()).toHaveText(USERS.items[0]!.email);
+  await expectNoPageOverflow(page);
+  if (vp === 'mobile') {
+    const { scroll, client } = await wrap.evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth }));
+    expect(scroll, 'the table scrolls inside its wrapper').toBeGreaterThan(client);
+  }
+
+  // The add-user card: pill tabs, the selected one navy; fields in an auto-fit grid of 220px minimum columns.
+  const tablist = page.getByRole('tablist', { name: T.users.addUser, exact: true });
+  await expect(tablist).toHaveClass(/tabs-pills/);
+  const invite = tablist.getByRole('tab', { name: T.users.inviteTab, exact: true });
+  await expect(invite).toHaveAttribute('aria-selected', 'true');
+  await expect(invite).toHaveCSS('background-color', NAVY);
+  await expect(tablist.getByRole('tab', { name: T.users.createTab, exact: true })).not.toHaveCSS('background-color', NAVY);
+  await expect(page.locator('.us-add .grid').first()).toHaveCSS('grid-template-columns', /px/);
+  await expectFocusVisible(page, invite);
+
+  // Manage: the grant and override sections are tiles; the first role select shows a focus ring.
+  await page.getByRole('button', { name: T.users.manage, exact: true }).first().click();
+  await expect(page.locator('.manage .tile')).toHaveCount(2);
+  await expectFocusVisible(page, page.locator('.manage select').nth(1));
+  await expectNoClippedText(page, '.table td, .badge');
+  await expectNoPageOverflow(page);
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `users-${lang}-${vp}`);
+
+  // Create tab: the same grid, the temporary password field reads left to right.
+  await page.getByRole('tab', { name: T.users.createTab, exact: true }).click();
+  await expect(page.getByRole('tab', { name: T.users.createTab, exact: true })).toHaveCSS('background-color', NAVY);
+  await page.getByRole('button', { name: T.users.generate, exact: true }).click();
+  await expect(page.getByLabel(T.users.tempPassword)).toHaveAttribute('dir', 'ltr');
+  await expectNoPageOverflow(page);
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // The generated password is random on every run: mask it, as the shown-once card below does.
+  await snap(page, `users-create-${lang}-${vp}`, { mask: [page.getByLabel(T.users.tempPassword)] });
+
+  // Shown once: the emphasis card with the password at 22px / 700, isolated left to right.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await mockApi(page, withLang(adminMe, lang), { 'GET /api/users': USERS, 'POST /api/users/create': USERS.items[0]! });
+  await page.goto('/users');
+  await page.getByRole('tab', { name: T.users.createTab, exact: true }).click();
+  await page.getByLabel(T.users.email, { exact: true }).fill('direct@example.org');
+  await page.getByLabel(T.users.nameEn, { exact: true }).fill('Direct Person');
+  await page.getByRole('button', { name: T.users.addGrant, exact: true }).click();
+  await page.getByRole('button', { name: T.users.generate, exact: true }).click();
+  await page.getByRole('button', { name: T.users.createButton, exact: true }).click();
+  const shown = page.getByRole('region', { name: T.users.created, exact: true });
+  await expect(shown).toHaveClass(/emphasis/);
+  await expect(shown).toHaveCSS('border-top-width', '2px');
+  const pw = page.getByLabel(T.users.passwordOnce);
+  await expect(pw).toHaveAttribute('dir', 'ltr');
+  await expect(pw).toHaveCSS('font-size', '22px');
+  await expect(pw).toHaveCSS('font-weight', '700');
+  await expectNoClippedText(page, '.emphasis *');
+  await expectNoPageOverflow(page);
+  await expectContrast(page, 'main.app-main *');
+  await expectFocusVisible(page, shown.getByRole('button').first());
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `users-shown-${lang}-${vp}`, { mask: [pw] });
+});

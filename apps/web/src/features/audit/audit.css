@@ -1,0 +1,11 @@
+/* Audit log (AuditLog.dc.html): one table in a card; action is a badge, changed fields are chips. Tokens only. */
+
+.au-list { padding-block: var(--sp-4); padding-inline: var(--sp-20); }
+.au-table { min-inline-size: 56rem; }
+.au-when { white-space: nowrap; color: var(--c-slate); }
+.au-what { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); }
+.au-fields { gap: var(--sp-6); }
+.au-context { font-size: var(--fs-meta); color: var(--c-ink); overflow-wrap: anywhere; }
+/* Masked values keep their *** and read slate. */
+.au-masked { font-size: var(--fs-meta); color: var(--c-slate); overflow-wrap: anywhere; }
+.au-more { justify-self: start; align-self: start; }

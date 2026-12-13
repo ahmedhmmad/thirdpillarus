@@ -4,11 +4,16 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { IMPORT_FIELDS, type ImportField } from '@bms/shared';
 import { api } from '../../api/client';
-import { nameFor, useCountries } from '../../api/hooks';
+import { screenCountry } from '../../app/workspace-model';
+import { useWorkspace } from '../../app/workspace';
+import { WorkspaceGate } from '../../app/WorkspaceGate';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { PageHeader } from '../../ui/PageHeader';
+import { TableWrap } from '../../ui/TableWrap';
 import { formatNumber, type Lang } from '../../i18n/format';
 import { useMe } from '../auth/me';
+import './import.css';
 import { csvProblem, guessMapping, importErrorKey, loadMapping, mappingBody, parseHeader, rowMessageKey, saveMapping, type Columns } from './import-model';
 
 type Matched = 'id' | 'phone' | 'name_dob';
@@ -30,15 +35,20 @@ export const POLL_MS = 2000;
 const DUP_KEY: Record<Matched, string> = { id: 'import.dupId', phone: 'import.dupPhone', name_dob: 'import.dupNameDob' };
 
 export function Import() {
-  const { t, i18n } = useTranslation();
-  const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
+  const { t } = useTranslation();
   const me = useMe().data;
-  const qc = useQueryClient();
-  const countries = useCountries().data?.items;
   // An import creates households that skip the intake form, so it needs both permissions in the same country.
   const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('beneficiaries') && c.permissions.includes('approve_applications'));
-  const [pick, setPick] = useState('');
-  const country = allowed.find((c) => c.countryId === pick) ?? allowed[0];
+  const at = screenCountry(useWorkspace().value, allowed);
+  if (at.kind !== 'ok') return <WorkspaceGate className="im-page" title={t('import.title')} kind={at.kind} forbidden={t('import.forbidden')} />;
+  // Keyed by country: a workspace switch drops the chosen file, the mapping and the batch, so nothing is sent under the new country.
+  return <ImportFlow key={at.country.countryId} country={at.country} />;
+}
+
+function ImportFlow({ country }: { country: { countryId: string } }) {
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
+  const qc = useQueryClient();
 
   // The file object lives only here until it is uploaded. Only the header names are read; no row is parsed in the browser.
   const [file, setFile] = useState<File | null>(null);
@@ -62,7 +72,7 @@ export function Import() {
     setFileError(null);
     setHeaders(null);
     setFile(null);
-    if (!f || !country) return;
+    if (!f) return;
     const problem = csvProblem(f);
     if (problem) return setFileError(problem);
     const hs = parseHeader(await f.slice(0, 64 * 1024).text());
@@ -72,7 +82,7 @@ export function Import() {
     setColumns({ ...guessMapping(hs), ...loadMapping(country.countryId, hs) });
   };
 
-  const hdr = { 'x-country-id': country?.countryId ?? '' };
+  const hdr = { 'x-country-id': country.countryId };
   const mapping = mappingBody(columns, includeDuplicates);
   const upload = useMutation({
     mutationFn: () => {
@@ -80,7 +90,7 @@ export function Import() {
       return api<View>(`/api/imports?${q}`, { method: 'POST', body: file!, headers: { ...hdr, 'content-type': 'text/csv' } });
     },
     onSuccess: (v) => {
-      if (country) saveMapping(country.countryId, columns);
+      saveMapping(country.countryId, columns);
       setFile(null); // the file is not kept once it is on the server
       setBatch(v);
     },
@@ -110,44 +120,25 @@ export function Import() {
   });
   const view = polled.data && batch && polled.data.id === batch.id && (batch.commitRequested || polled.data.commitRequested) ? { ...polled.data, report: batch.report } : batch;
 
-  if (!country) {
-    return (
-      <section>
-        <h1>{t('import.title')}</h1>
-        <p role="alert">{t('import.forbidden')}</p>
-      </section>
-    );
-  }
   const step = !headers && !batch ? 'upload' : !batch ? 'mapping' : view?.commitRequested ? 'commit' : 'report';
   const STEPS = ['upload', 'mapping', 'report', 'commit'] as const;
   const clean = view !== null && view.report.errors.length === 0 && (view.status === 'validated' || view.status === 'failed');
   const num = (n: number) => formatNumber(n, lang);
 
   return (
-    <section>
-      <h1>{t('import.title')}</h1>
-      <p>{t('import.intro')}</p>
-      <ol className="chips" aria-label={t('import.title')}>
+    <section className="im-page">
+      <PageHeader title={t('import.title')} />
+      <p className="im-intro">{t('import.intro')}</p>
+      <ol className="chips im-steps" aria-label={t('import.title')}>
         {STEPS.map((s) => <li key={s} aria-current={s === step ? 'step' : undefined}>{s === step ? <strong>{t(`import.steps.${s}`)}</strong> : t(`import.steps.${s}`)}</li>)}
       </ol>
 
       {step === 'upload' && (
-        <div className="card">
-          {allowed.length > 1 && (
-            <div className="field">
-              <label className="label" htmlFor="im-country">{t('import.country')}</label>
-              <select id="im-country" value={country.countryId} onChange={(e) => setPick(e.target.value)}>
-                {allowed.map((c) => {
-                  const row = countries?.find((x) => x.id === c.countryId);
-                  return <option key={c.countryId} value={c.countryId}>{row ? nameFor(row, lang) : c.code}</option>;
-                })}
-              </select>
-            </div>
-          )}
+        <div className="card im-upload">
           <div className="field">
             <label className="label" htmlFor="im-file">{t('import.file')}</label>
             <input id="im-file" type="file" accept=".csv,text/csv" onChange={(e) => void choose(e.target.files?.[0])} aria-invalid={fileError ? true : undefined} />
-            <p>{t('import.fileHelp')}</p>
+            <p className="im-help">{t('import.fileHelp')}</p>
           </div>
           {fileError && <Notice kind="error">{t(fileError)}</Notice>}
         </div>
@@ -156,28 +147,34 @@ export function Import() {
       {step === 'mapping' && headers && (
         <form className="card" onSubmit={(e) => { e.preventDefault(); if (mapping && file && !upload.isPending) upload.mutate(); }}>
           <h2>{t('import.mappingTitle')}</h2>
-          <p>{t('import.mappingHelp')}</p>
-          <div className="grid">
-            {IMPORT_FIELDS.map((f: ImportField) => (
-              <div className="field" key={f}>
-                <label className="label" htmlFor={`im-map-${f}`}>{t(`import.fields.${f}`)}</label>
-                <select id={`im-map-${f}`} value={columns[f] ?? ''} onChange={(e) => setColumns((c) => ({ ...c, [f]: e.target.value }))}>
-                  <option value="">{t('import.notMapped')}</option>
-                  {headers.map((h) => <option key={h} value={h}>{h}</option>)}
-                </select>
-              </div>
-            ))}
-          </div>
-          {!mapping && <p role="alert" className="error">{t('import.required')}</p>}
-          <label style={{ display: 'block' }}>
+          <p className="im-help">{t('import.mappingHelp')}</p>
+          <TableWrap>
+            <table className="table im-mapping">
+              <tbody>
+                {IMPORT_FIELDS.map((f: ImportField) => (
+                  <tr key={f}>
+                    <th scope="row"><label className="label" htmlFor={`im-map-${f}`}>{t(`import.fields.${f}`)}</label></th>
+                    <td>
+                      <select id={`im-map-${f}`} value={columns[f] ?? ''} onChange={(e) => setColumns((c) => ({ ...c, [f]: e.target.value }))}>
+                        <option value="">{t('import.notMapped')}</option>
+                        {headers.map((h) => <option key={h} value={h}>{h}</option>)}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+          {!mapping && <Notice kind="error">{t('import.required')}</Notice>}
+          <label className="im-check">
             <input type="checkbox" checked={includeDuplicates} onChange={(e) => setIncludeDuplicates(e.target.checked)} /> {t('import.includeDuplicates')}
           </label>
-          <p>{t('import.includeDuplicatesHelp')}</p>
+          <p className="im-help">{t('import.includeDuplicatesHelp')}</p>
           {upload.isError && <Notice kind="error">{t(importErrorKey(upload.error))}</Notice>}
-          <p>
-            <button type="submit" className="primary" disabled={!mapping || upload.isPending}>{upload.isPending ? t('import.uploading') : t('import.upload')}</button>{' '}
-            <button type="button" onClick={reset}>{t('review.cancel')}</button>
-          </p>
+          <div className="im-actions">
+            <button type="submit" className="primary" disabled={!mapping || upload.isPending}>{upload.isPending ? t('import.uploading') : t('import.upload')}</button>
+            <button type="button" className="neutral" onClick={reset}>{t('review.cancel')}</button>
+          </div>
         </form>
       )}
 
@@ -185,10 +182,10 @@ export function Import() {
         <div className="card">
           <p role="status">{t('import.uploaded', { count: view.rowCount })}</p>
           {view.status === 'uploaded' ? (
-            <p>
-              <button type="button" className="primary" disabled={validate.isPending} onClick={() => validate.mutate()}>{validate.isPending ? t('import.validating') : t('import.validate')}</button>{' '}
-              <button type="button" onClick={reset}>{t('import.startOver')}</button>
-            </p>
+            <div className="im-actions">
+              <button type="button" className="primary" disabled={validate.isPending} onClick={() => validate.mutate()}>{validate.isPending ? t('import.validating') : t('import.validate')}</button>
+              <button type="button" className="neutral" onClick={reset}>{t('import.startOver')}</button>
+            </div>
           ) : (
             <Report view={view} countryId={country.countryId} />
           )}
@@ -197,18 +194,18 @@ export function Import() {
             <>
               {!clean && <Notice kind="error">{t('import.commitBlocked')}</Notice>}
               {commit.isError && <Notice kind="error">{t(importErrorKey(commit.error))}</Notice>}
-              <p>
-                <button type="button" className="primary" disabled={!clean || commit.isPending} onClick={() => commit.mutate()}>{t('import.commit')}</button>{' '}
-                <button type="button" disabled={validate.isPending} onClick={() => validate.mutate()}>{t('import.validate')}</button>{' '}
-                <button type="button" onClick={reset}>{t('import.startOver')}</button>
-              </p>
+              <div className="im-actions">
+                <button type="button" className="primary" disabled={!clean || commit.isPending} onClick={() => commit.mutate()}>{t('import.commit')}</button>
+                <button type="button" className="neutral" disabled={validate.isPending} onClick={() => validate.mutate()}>{t('import.validate')}</button>
+                <button type="button" className="neutral" onClick={reset}>{t('import.startOver')}</button>
+              </div>
             </>
           )}
         </div>
       )}
 
       {step === 'commit' && view && (
-        <div className="card" aria-live="polite">
+        <div className="card im-commit" aria-live="polite">
           {view.status === 'committed' ? (
             <Notice kind="ok">{t('import.done')}</Notice>
           ) : view.status === 'failed' ? (
@@ -216,18 +213,18 @@ export function Import() {
           ) : (
             <p>{t('import.committing')}</p>
           )}
-          <p>
-            <label htmlFor="im-progress">{t('import.progressLabel')}</label>{' '}
+          <div className="im-progress">
+            <label className="label" htmlFor="im-progress">{t('import.progressLabel')}</label>
             <progress id="im-progress" max={view.progress.total} value={view.progress.total - view.progress.ok} />
-          </p>
+          </div>
           <p>{t('import.progress', { done: num(view.progress.total - view.progress.ok), total: num(view.progress.total) })}</p>
           <p>{t('import.summary', { imported: num(view.progress.imported), skipped: num(view.progress.skipped), duplicate: num(view.progress.duplicate), error: num(view.progress.error) })}</p>
           {polled.isError && <Notice kind="error">{t(importErrorKey(polled.error))}</Notice>}
           {(view.status === 'committed' || view.status === 'failed') && (
-            <p>
-              {view.status === 'failed' && <><button type="button" className="primary" disabled={commit.isPending} onClick={() => commit.mutate()}>{t('import.commit')}</button>{' '}</>}
-              <button type="button" onClick={reset}>{t('import.startOver')}</button>
-            </p>
+            <div className="im-actions">
+              {view.status === 'failed' && <button type="button" className="primary" disabled={commit.isPending} onClick={() => commit.mutate()}>{t('import.commit')}</button>}
+              <button type="button" className="neutral" onClick={reset}>{t('import.startOver')}</button>
+            </div>
           )}
         </div>
       )}
@@ -235,35 +232,56 @@ export function Import() {
   );
 }
 
+/** "Row 4": the number is isolated left to right (digits stay LTR in Arabic), the words around it follow the language. */
+function RowNo({ n }: { n: number }) {
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
+  const [before = '', after = ''] = t('import.rowNo', { row: '\u0001' }).split('\u0001');
+  return <>{before}<bdi dir="ltr">{formatNumber(n, lang)}</bdi>{after}</>;
+}
+
 /** The dry-run result: every row with its row number. The API never echoes ID numbers, and nothing here shows or stores them. */
 function Report({ view, countryId }: { view: View; countryId: string }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   return (
-    <div>
+    <div className="im-report">
       <h2>{t('import.reportTitle')}</h2>
-      <p>{t('import.okRows', { count: view.report.ok })}</p>
-      <h3>{t('import.errorsTitle')}</h3>
-      {view.report.errors.length === 0 ? <p>{t('import.errorsNone')}</p> : (
-        <ul data-testid="report-errors">
-          {view.report.errors.map((e) => (
-            <li key={e.row}>
-              <strong>{t('import.rowNo', { row: formatNumber(e.row, lang) })}</strong>: {e.messages.map((m) => { const r = rowMessageKey(m); return t(r.key, { code: r.code }); }).join(' ')}
-            </li>
-          ))}
-        </ul>
-      )}
-      <h3>{t('import.duplicatesTitle')}</h3>
-      {view.report.duplicates.length === 0 ? <p>{t('import.duplicatesNone')}</p> : (
-        <ul data-testid="report-duplicates">
-          {view.report.duplicates.map((d, i) => (
-            <li key={`${d.row}-${d.matchedOn}-${i}`}>
-              <strong>{t('import.rowNo', { row: formatNumber(d.row, lang) })}</strong>: {t(DUP_KEY[d.matchedOn])}{' '}
-              {d.otherRow !== undefined ? t('import.dupOtherRow', { row: formatNumber(d.otherRow, lang) }) : d.householdId ? <Link to={`/beneficiaries/${d.householdId}?country=${countryId}`}>{d.refCode ? <Ltr>{d.refCode}</Ltr> : t('import.dupHousehold')}</Link> : null}
-            </li>
-          ))}
-        </ul>
-      )}
+      <p className="tile im-ok">{t('import.okRows', { count: view.report.ok })}</p>
+      <section className="tile im-section">
+        <h3>{t('import.errorsTitle')}</h3>
+        {view.report.errors.length === 0 ? <p className="im-help">{t('import.errorsNone')}</p> : (
+          <ul className="im-errors" data-testid="report-errors">
+            {view.report.errors.map((e) => (
+              <li key={e.row} className="notice error">
+                <strong><RowNo n={e.row} /></strong>: {e.messages.map((m) => { const r = rowMessageKey(m); return t(r.key, { code: r.code }); }).join(' ')}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="tile im-section">
+        <h3>{t('import.duplicatesTitle')}</h3>
+        {view.report.duplicates.length === 0 ? <p className="im-help">{t('import.duplicatesNone')}</p> : (
+          <div data-testid="report-duplicates">
+            <TableWrap>
+              <table className="table im-dups">
+                <tbody>
+                  {view.report.duplicates.map((d, i) => (
+                    <tr key={`${d.row}-${d.matchedOn}-${i}`}>
+                      <th scope="row"><RowNo n={d.row} />{': '}</th>
+                      <td>
+                        {t(DUP_KEY[d.matchedOn])}{' '}
+                        {d.otherRow !== undefined ? t('import.dupOtherRow', { row: formatNumber(d.otherRow, lang) }) : d.householdId ? <Link to={`/beneficiaries/${d.householdId}?country=${countryId}`}>{d.refCode ? <Ltr>{d.refCode}</Ltr> : t('import.dupHousehold')}</Link> : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

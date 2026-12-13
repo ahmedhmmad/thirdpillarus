@@ -1,0 +1,119 @@
+/* Intake form (Intake.dc.html): one long page of numbered section cards. Values from tokens.css; logical properties only. */
+
+.in-header { display: flex; flex-direction: column; gap: var(--sp-6); }
+.in-sub { margin: 0; color: var(--c-slate); font-size: var(--fs-body); }
+.in-meta { margin: 0; color: var(--c-slate); font-size: var(--fs-meta); }
+
+.intake { display: flex; flex-direction: column; gap: var(--sp-24); min-inline-size: 0; }
+.intake p { margin: 0; }
+.intake fieldset { margin: 0; min-inline-size: 0; }
+.in-ftype-group, .in-scopes { padding: 0; border: 0; }
+.intake legend { padding: 0; }
+
+/* Fields in an even grid; a lone field keeps one column's width. */
+.intake .grid { grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: var(--sp-14) var(--sp-16); }
+/* A full name is one field here (the mockup splits it in three): two wide columns. */
+.intake .grid.in-names { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
+
+/* Phones: a slimmer card, and each person is set off by a rule instead of a tile, so a long name fits in one line. */
+@media (width < 40rem) {
+  .intake .card { padding: var(--sp-12); }
+  .intake .in-person {
+    padding: var(--sp-14) 0 0;
+    border: 0;
+    border-block-start: 2px solid var(--c-tile-line);
+    border-radius: 0;
+    background: transparent;
+  }
+}
+
+/* Section 1: family types as large selectable cards (real radios laid over each card). */
+.in-ftype-group { display: flex; flex-direction: column; gap: var(--sp-10); }
+.in-ftypes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: var(--sp-10); }
+.in-ftype {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--sp-56);
+  padding: var(--sp-14) var(--sp-16);
+  border: 1px solid var(--c-control-line);
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  cursor: pointer;
+}
+.in-ftype > input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  appearance: none;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: transparent;
+  cursor: pointer;
+}
+.in-ftype:has(input:checked) { background: var(--c-navy); border-color: var(--c-navy); color: var(--c-cream); }
+.in-ftype:has(input:focus-visible) { border-color: var(--c-navy); }
+/* Forced colours: the chosen card takes the system selection colours, like a chosen pill (components.css). */
+@media (forced-colors: active) {
+  .in-ftype:has(input:checked) { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; }
+  .in-ftype:has(input:checked) > input:focus-visible { outline-color: CanvasText; }
+}
+
+/* Each person: a tile with a header row (title, remove at the inline end). */
+.in-person { display: flex; flex-direction: column; gap: var(--sp-14); padding: var(--sp-18) var(--sp-20); }
+.in-person-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.in-person-head h3 { margin: 0; color: var(--c-navy); font-size: var(--fs-h3); overflow-wrap: anywhere; }
+.in-person .preview { margin-block: 0; font-size: var(--fs-control); color: var(--c-ink-2); }
+.in-parent h3 { margin: 0; color: var(--c-navy); }
+.intake .tile { gap: var(--sp-12); }
+
+/* Checkbox rows: an 18 px box (navy accent, from base) beside its text. */
+.in-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-10);
+  min-block-size: var(--sp-24);
+  font-size: var(--fs-control);
+  color: var(--c-ink);
+  cursor: pointer;
+}
+.in-check > input { flex: none; margin: var(--sp-2) 0 0; }
+.in-check > span { min-inline-size: 0; overflow-wrap: anywhere; }
+
+.in-add { align-self: flex-start; }
+.in-doc-row { align-items: end; }
+.in-doc-row > button { justify-self: start; }
+
+/* Consent: the wording, then one tile per family unit with a row per person. */
+.in-terms { gap: var(--sp-12); }
+.in-terms p { font-size: var(--fs-control); line-height: var(--lh-body); }
+.in-sub-head { margin: 0; color: var(--c-navy); }
+.in-unit { gap: var(--sp-10); }
+.in-unit-title { color: var(--c-navy); font-size: var(--fs-control); }
+.in-consent-row { display: flex; flex-direction: column; gap: var(--sp-8); padding-block-start: var(--sp-10); border-block-start: 1px solid var(--c-tile-line); }
+.in-wakalah { display: flex; flex-direction: column; gap: var(--sp-12); margin-block: 0; }
+.in-scopes { display: flex; flex-wrap: wrap; gap: var(--sp-8) var(--sp-16); }
+.in-scopes > legend { margin-block-end: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+
+/* The units this form will create. */
+.in-units { display: flex; flex-direction: column; gap: var(--sp-10); margin: 0; padding: 0; list-style: none; }
+.in-units > li { display: block; font-size: var(--fs-control); color: var(--c-ink-2); }
+.in-units strong { color: var(--c-navy); }
+
+/* Possible duplicates: an error notice holding a table. */
+.in-dup { display: flex; flex-direction: column; gap: var(--sp-12); padding: var(--sp-16) var(--sp-18); font-weight: 400; }
+.in-dup h2 { margin: 0; color: var(--tone-danger-strong); font-size: var(--fs-h3); }
+.in-dup .table-wrap { background: var(--c-surface); border-radius: var(--r-md); }
+.in-dup .table { color: var(--c-ink); }
+
+/* Footer: problems, then Cancel and Submit at the inline end. */
+.in-footer { display: flex; flex-direction: column; gap: var(--sp-12); }
+.in-footer .notice ul { margin: var(--sp-6) 0 0; padding-inline-start: var(--sp-20); font-weight: 400; }
+.in-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-12) var(--sp-20); }
+.in-cancel { font-weight: 700; text-decoration: none; }
