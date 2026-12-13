@@ -11,7 +11,7 @@ export interface IdentityStackProps extends StackProps {
   config: BmsConfig;
   /** CloudFront domain name (used when no custom appDomain is configured). */
   cloudFrontDomain: string;
-  /** The API host role (compute stack): gets AdminCreateUser/AdminGetUser/AdminDeleteUser on this pool only. */
+  /** The API host role (compute stack): gets AdminCreateUser/AdminGetUser/AdminDeleteUser/AdminSetUserMFAPreference on this pool only. */
   hostRole: iam.IRole;
 }
 
@@ -34,7 +34,7 @@ export class IdentityStack extends Stack {
       selfSignUpEnabled: false,
       signInAliases: { email: true },
       autoVerify: { email: true },
-      mfa: cognito.Mfa.REQUIRED,
+      mfa: cognito.Mfa.OPTIONAL,
       mfaSecondFactor: { otp: true, sms: false },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       passwordPolicy: { minLength: 12, requireDigits: true, requireLowercase: true, requireUppercase: true, requireSymbols: true, tempPasswordValidity: Duration.days(3) },
@@ -53,7 +53,7 @@ export class IdentityStack extends Stack {
     new iam.Policy(this, 'HostUserAdmin', {
       roles: [props.hostRole],
       statements: [new iam.PolicyStatement({
-        actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminDeleteUser'],
+        actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminSetUserMFAPreference'],
         resources: [this.userPool.userPoolArn],
       })],
     });
@@ -94,7 +94,7 @@ export class IdentityStack extends Stack {
       supportedIdentityProviders: providers,
       oAuth: {
         flows: { authorizationCodeGrant: true },
-        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
+        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE, cognito.OAuthScope.COGNITO_ADMIN],
         callbackUrls: [`https://${appDomain}/login`],
         logoutUrls: [`https://${appDomain}/login`],
       },
