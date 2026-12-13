@@ -1,0 +1,11 @@
+/* Two-step sign-in (the account page). Values come only from tokens.css; logical properties only. */
+
+.ac-text { margin: 0; color: var(--c-ink-2); }
+.ac-status { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); font-weight: 700; color: var(--c-ink-2); }
+.ac-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+
+/* The QR code sits on white so every authenticator app can read it, in either direction. */
+.ac-qr { align-self: flex-start; inline-size: 220px; block-size: 220px; padding: var(--sp-8); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-lg); }
+/* The manual key is read aloud or typed: isolated left to right, large, and selectable in one tap. */
+.ac-secret { margin: 0; font-size: var(--fs-secret); font-weight: 700; overflow-wrap: anywhere; user-select: all; }
+input.ac-code { max-inline-size: 12rem; font-size: var(--fs-secret); letter-spacing: 0.2em; text-align: start; }

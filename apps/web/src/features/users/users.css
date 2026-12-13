@@ -23,3 +23,9 @@ input.us-password.us-password { font-size: var(--fs-secret); font-weight: 700; u
 
 /* Revoke / remove buttons inside a role chip are compact (40 px), like the mockup's in-card buttons. */
 .us-add .chip button, .manage .chip button { min-block-size: var(--h-control-sm); padding-inline: var(--sp-10); font-size: var(--fs-meta); }
+
+/* "System Admin (full access)" on the create form: a checkbox with its hint; checked hides the per-country role picker. */
+.us-admin-all { display: flex; flex-direction: column; gap: var(--sp-4); }
+.us-check { display: inline-flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-control); font-weight: 700; color: var(--c-ink-2); }
+.us-check > input { flex: none; margin: 0; }
+.us-confirm { display: flex; flex-direction: column; gap: var(--sp-8); }

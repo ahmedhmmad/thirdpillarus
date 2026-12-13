@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
+import { clearAccessToken } from '../features/auth/cognitoToken';
 import { nameFor, useCountries } from '../api/hooks';
 import { hasPermission, useMe, type Me } from '../features/auth/me';
 import { IconDashboard, IconIntake, IconLock, IconPeople, IconPrograms } from '../ui/icons';
@@ -127,6 +128,7 @@ function ShellLayout() {
             </div>
             <div className="sidebar-user-actions">
               <NotificationBell />
+              <Link to="/account/two-step" className="sidebar-action">{t('nav.twoStep')}</Link>
               <button type="button" className="sidebar-action" onClick={() => void toggle()} data-testid="lang-toggle">
                 {t('lang.switch')}
               </button>
@@ -135,6 +137,7 @@ function ShellLayout() {
                 className="sidebar-action sidebar-signout"
                 onClick={() => {
                   void api('/api/auth/logout', { method: 'POST' }).finally(() => {
+                    clearAccessToken(); // the Cognito access token lives in memory only; drop it with the session
                     qc.clear();
                     navigate('/login', { replace: true });
                   });

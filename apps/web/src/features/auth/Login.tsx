@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { applyDocumentLang } from '../../i18n';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
-import { getSignInAdapter, NotConfiguredError } from './signin';
+import { clearAccessToken } from './cognitoToken';
+import { getSignInAdapter, NotConfiguredError, takeReturnTo } from './signin';
 import './login.css';
 
 export function Login() {
@@ -22,7 +23,8 @@ export function Login() {
     if (!idToken) return;
     await api('/api/auth/exchange', { json: { idToken } });
     qc.removeQueries({ queryKey: ['me'] }); // drop the cached 401 so the shell refetches
-    nav(from && from.startsWith('/') && !from.startsWith('//') ? from : '/', { replace: true });
+    const back = takeReturnTo() ?? from; // returnTo survives the Hosted UI redirect; router state does not
+    nav(back && back.startsWith('/') && !back.startsWith('//') ? back : '/', { replace: true });
   };
 
   const run = async (fn: () => Promise<string | null>) => {
@@ -31,6 +33,7 @@ export function Login() {
     try {
       await finish(await fn());
     } catch (e) {
+      clearAccessToken(); // no session, so no Cognito token either
       setError(
         e instanceof NotConfiguredError ? t('auth.notConfigured')
         : e instanceof ApiError && e.status === 403 ? t('auth.notAllowed')
