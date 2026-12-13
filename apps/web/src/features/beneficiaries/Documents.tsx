@@ -4,14 +4,18 @@ import { useQuery } from '@tanstack/react-query';
 import { DOC_MISSING_REASONS, DOCUMENT_CONTENT_TYPES, MAX_DOCUMENT_BYTES, UploadDocumentSchema } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import type { Page } from '../../api/hooks';
+import { Badge, type Tone } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { TableWrap } from '../../ui/TableWrap';
 import { EField, errorKey, Problem } from './errors';
 import { nameOf, type DocumentRow, type Household } from './types';
 
 interface DocType { id: string; nameAr: string | null; nameEn: string; area: 'general' | 'medical'; active: boolean }
 
 const ALLOWED: readonly string[] = DOCUMENT_CONTENT_TYPES;
+
+const STATUS_TONE: Record<string, Tone> = { uploaded: 'success', requested: 'info', pending_upload: 'neutral' };
 
 /** Client-side file check, the same limits the API enforces. Returns an i18n key, or null when the file is fine. */
 export function fileProblem(file: { type: string; size: number }): string | null {
@@ -47,6 +51,8 @@ export function Documents({ household, countryId, canEdit, onChanged }: { househ
   const usable = (types.data?.items ?? []).filter((d) => d.active && (d.area === 'general' || includeMedical));
   const typeName = (d: DocType) => (lang === 'ar' && d.nameAr) || d.nameEn;
   const person = (id: string) => nameOf(household.members.find((m) => m.id === id), lang);
+  const missing = household.documents.filter((d) => d.status === 'missing');
+  const rows = household.documents.filter((d) => d.status !== 'missing');
 
   const [personId, setPersonId] = useState(household.members[0]?.id ?? '');
   const [typeId, setTypeId] = useState('');
@@ -81,34 +87,54 @@ export function Documents({ household, countryId, canEdit, onChanged }: { househ
   };
 
   return (
-    <div>
-      {household.documents.length === 0 ? <p>{t('beneficiaries.docs.none')}</p> : (
-        <table className="table">
-          <thead><tr><th>{t('beneficiaries.docs.person')}</th><th>{t('beneficiaries.docs.type')}</th><th>{t('beneficiaries.docs.status')}</th><th /></tr></thead>
-          <tbody>
-            {household.documents.map((d: DocumentRow) => (
-              <tr key={d.id}>
-                <td dir="auto">{person(d.personId)}</td>
-                <td dir="auto">{typeName({ ...d.documentType, active: true })}</td>
-                <td>
-                  {t(`beneficiaries.docs.statuses.${d.status}`, { defaultValue: t('beneficiaries.other') })}
-                  {d.status === 'missing' && d.missingReason ? ` · ${t(`intake.docs.reasons.${d.missingReason}`, { defaultValue: t('beneficiaries.other') })}` : ''}
-                  {d.uploadedAt ? <> · <Ltr>{d.uploadedAt.slice(0, 10)}</Ltr></> : null}
-                </td>
-                <td>{d.status === 'uploaded' && <button type="button" onClick={() => void view(d.id)}>{t('beneficiaries.docs.view')}</button>}</td>
-              </tr>
+    <div className="hh-stack">
+      {/* Missing documents need follow-up: a warn tile (HouseholdView.dc.html); the others are a table in a card. */}
+      {missing.length > 0 && (
+        <section className="tile tone-warn" aria-labelledby="hh-missing">
+          <h3 id="hh-missing">{t('beneficiaries.docs.missingTitle')}</h3>
+          <ul className="hh-missing">
+            {missing.map((d) => (
+              <li key={d.id}>
+                <span dir="auto">{person(d.personId)}</span>{' · '}<span dir="auto">{typeName({ ...d.documentType, active: true })}</span>
+                {' · '}{t('beneficiaries.docs.statuses.missing')}
+                {d.missingReason ? ` · ${t(`intake.docs.reasons.${d.missingReason}`, { defaultValue: t('beneficiaries.other') })}` : ''}
+              </li>
             ))}
-          </tbody>
-        </table>
+          </ul>
+        </section>
       )}
-      <Problem k={problem} />
-      {ok && <Notice kind="ok">{t('beneficiaries.saved')}</Notice>}
-      {canEdit && (
-        <div>
-          <button type="button" onClick={() => setAdding('upload')}>{t('beneficiaries.docs.upload')}</button>{' '}
-          <button type="button" onClick={() => setAdding('missing')}>{t('beneficiaries.docs.markMissing')}</button>
-        </div>
-      )}
+      <div className="card">
+        {household.documents.length === 0 ? <p className="empty">{t('beneficiaries.docs.none')}</p> : rows.length > 0 && (
+          <TableWrap>
+            <table className="table">
+              <thead><tr><th>{t('beneficiaries.docs.person')}</th><th>{t('beneficiaries.docs.type')}</th><th>{t('beneficiaries.docs.status')}</th><th /></tr></thead>
+              <tbody>
+                {rows.map((d: DocumentRow) => (
+                  <tr key={d.id}>
+                    <td dir="auto" className="hh-name">{person(d.personId)}</td>
+                    <td dir="auto">{typeName({ ...d.documentType, active: true })}</td>
+                    <td>
+                      <span className="hh-status">
+                        <Badge tone={STATUS_TONE[d.status] ?? 'neutral'}>{t(`beneficiaries.docs.statuses.${d.status}`, { defaultValue: t('beneficiaries.other') })}</Badge>
+                        {d.uploadedAt ? <Ltr>{d.uploadedAt.slice(0, 10)}</Ltr> : null}
+                      </span>
+                    </td>
+                    <td>{d.status === 'uploaded' && <button type="button" className="compact" onClick={() => void view(d.id)}>{t('beneficiaries.docs.view')}</button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+        <Problem k={problem} />
+        {ok && <Notice kind="ok">{t('beneficiaries.saved')}</Notice>}
+        {canEdit && (
+          <div className="hh-actions">
+            <button type="button" onClick={() => setAdding('upload')}>{t('beneficiaries.docs.upload')}</button>
+            <button type="button" className="neutral" onClick={() => setAdding('missing')}>{t('beneficiaries.docs.markMissing')}</button>
+          </div>
+        )}
+      </div>
       {canEdit && adding && (
         <form className="card" noValidate aria-label={t(adding === 'upload' ? 'beneficiaries.docs.upload' : 'beneficiaries.docs.markMissing')} onSubmit={(e) => { e.preventDefault(); if (adding === 'upload') upload(); else markMissing(); }}>
           {types.isError && <Notice kind="error">{t('intake.docs.unavailable')}</Notice>}
@@ -139,9 +165,11 @@ export function Documents({ household, countryId, canEdit, onChanged }: { househ
               </EField>
             )}
           </div>
-          {adding === 'upload' && <p>{t('beneficiaries.docs.limits')}</p>}
-          <button type="submit" className="primary" disabled={busy}>{t('common.save')}</button>{' '}
-          <button type="button" onClick={reset}>{t('common.cancel')}</button>
+          {adding === 'upload' && <p className="hh-muted">{t('beneficiaries.docs.limits')}</p>}
+          <div className="hh-actions">
+            <button type="submit" className="primary" disabled={busy}>{t('common.save')}</button>
+            <button type="button" onClick={reset}>{t('common.cancel')}</button>
+          </div>
         </form>
       )}
     </div>

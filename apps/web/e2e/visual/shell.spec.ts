@@ -176,10 +176,10 @@ forEachLook('shell', async ({ page, lang, vp }) => {
   await expect(page).toHaveURL(/\/review\?kind=safeguarding_visit&mine=true$/);
   await expect(views.getByRole('link', { name: T.nav.review, exact: true })).toHaveAttribute('aria-current', 'page');
 
-  // The household page's back link carries the chevron, mirrored in Arabic; Beneficiaries stays current.
+  // The household page's back link reads "All beneficiaries" (Profile.dc.html) and carries the chevron, mirrored in Arabic; Beneficiaries stays current.
   await page.goto('/beneficiaries/not-a-household');
   const back = mainOf(page).locator('a.back-link');
-  await expect(back).toHaveText(T.nav.beneficiaries);
+  await expect(back).toHaveText(T.nav.allBeneficiaries);
   const flip = await back.locator('.chevron').evaluate((e) => getComputedStyle(e).transform);
   expect(flip).toBe(lang === 'ar' ? 'matrix(-1, 0, 0, 1, 0, 0)' : 'none');
   await expect(mainNav(page, T).getByRole('link', { name: T.nav.beneficiaries, exact: true })).toHaveAttribute('aria-current', 'page');

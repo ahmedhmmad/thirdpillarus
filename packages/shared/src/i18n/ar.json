@@ -603,6 +603,7 @@
       "view": "عرض",
       "upload": "رفع مستند",
       "markMissing": "تسجيل مستند ناقص",
+      "missingTitle": "مستندات ناقصة",
       "file": "الملف",
       "limits": "JPEG أو PNG أو WebP أو PDF، حتى 10 ميغابايت.",
       "errType": "يمكن رفع ملفات JPEG أو PNG أو WebP أو PDF فقط.",

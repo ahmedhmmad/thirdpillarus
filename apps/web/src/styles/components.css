@@ -54,6 +54,8 @@ main { padding-block: var(--sp-32) var(--sp-56); padding-inline: var(--sp-40); }
   border: 1px solid var(--c-tile-line);
   border-radius: var(--r-lg);
 }
+/* A tile that needs follow-up (missing documents, possible duplicates). */
+.tile.tone-warn { background: var(--tone-warn-bg); border-color: var(--tone-warn-line); color: var(--tone-warn-strong); }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--sp-12); align-items: start; }
 
@@ -292,4 +294,5 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 
 /* ---------- Back links (a chevron that points back, mirrored in RTL) ---------- */
-.back-link { display: inline-flex; align-items: center; gap: var(--sp-6); font-weight: 600; }
+/* Profile.dc.html: "← All beneficiaries", 14 px 600, no underline. */
+.back-link { display: inline-flex; align-items: center; align-self: flex-start; gap: var(--sp-6); font-size: var(--fs-control); font-weight: 600; text-decoration: none; }
