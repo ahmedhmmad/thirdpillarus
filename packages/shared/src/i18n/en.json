@@ -683,6 +683,8 @@
       "help": "These rules decide each person's zakat status. There are no defaults: fill in every field. Every change is logged and starts a recheck of the people it affects.",
       "scope": "Applies to",
       "scopeGlobal": "All countries without their own version",
+      "nisabTitle": "Nisab",
+      "rulesTitle": "Rules applied",
       "none": "No version exists for this scope yet. Until one is saved, every person is shown as needs review.",
       "goldGrams": "Gold nisab (grams)",
       "silverGrams": "Silver nisab (grams)",
@@ -784,7 +786,8 @@
       "version": "Wording {version}",
       "draft": "Draft wording: the sharia reviewer must approve it before it is final.",
       "wordingTitle": "Authorization text (read aloud to the person)",
-      "unlocks": "Scopes"
+      "unlocks": "Scopes",
+      "consentTitle": "Consent"
     },
     "wording": {
       "intro": "I, {name}, {guardian, select, yes {for myself and as guardian of my minor children named above} other {for myself}}, appoint Third Pillar as my agent (wakil) to receive zakat given to me{guardian, select, yes { and to my minor children} other {}}. Its receipt counts as {guardian, select, yes {our receipt} other {my receipt}}, and the money becomes {guardian, select, yes {our property} other {my property}}. I authorize Third Pillar to hold this money in trust (amanah) and spend it on my behalf on:",

@@ -23,12 +23,12 @@ function LatinInput({ value, onValueChange, ...rest }: { value: string; onValueC
   return <input {...rest} type="text" dir="ltr" value={value} onChange={onChange} />;
 }
 
-export function ZakatBadge({ badge }: { badge: Badge }) {
+export function ZakatBadge({ badge, className = '' }: { badge: Badge; className?: string }) {
   const { t } = useTranslation();
-  if (badge.kind === 'neutral') return <p className="preview" data-testid="zakat-badge" data-state="neutral">{t('intake.zakat.label')}: {t('intake.zakat.afterSubmit')}</p>;
+  if (badge.kind === 'neutral') return <p className={`preview ${className}`.trim()} data-testid="zakat-badge" data-state="neutral">{t('intake.zakat.label')}: {t('intake.zakat.afterSubmit')}</p>;
   const reason = badge.outcome === 'needs_review' && badge.reason ? t(`intake.zakat.reason.${badge.reason}`, { defaultValue: '' }) : '';
   return (
-    <p className="preview" data-testid="zakat-badge" data-state={badge.outcome}>
+    <p className={`preview ${className}`.trim()} data-testid="zakat-badge" data-state={badge.outcome}>
       {t('intake.zakat.label')}: {t(`intake.zakat.outcome.${badge.outcome}`)}
       {badge.outcome === 'eligible' && badge.closeToNisab ? ` · ${t('intake.zakat.close')}` : ''}
       {reason ? ` · ${reason}` : ''}

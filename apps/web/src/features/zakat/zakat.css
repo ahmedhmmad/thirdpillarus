@@ -1,0 +1,106 @@
+/* Zakat settings (ZakatSettings.dc.html), the assessment (ZakatAssessment.dc.html) and the wakalah form (WakalahForm.dc.html). Tokens only. */
+
+/* ---------- Settings: one 780 px column of cards ---------- */
+.zs-page { max-inline-size: 780px; }
+.zs-help { margin: 0; color: var(--c-slate); }
+.zs-form { display: flex; flex-direction: column; gap: var(--sp-20); }
+.zs-form .grid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--sp-16); }
+.zs-note { margin: 0; font-size: var(--fs-meta); color: var(--c-slate); }
+.zs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10); }
+.zs-form .card.emphasis ul { margin: 0; padding-inline-start: var(--sp-20); display: flex; flex-direction: column; gap: var(--sp-6); }
+.zs-history { margin-block-start: var(--sp-8); }
+.zs-form > button[type='submit'] { align-self: flex-start; }
+
+/* ---------- Assessment (inside the person panel) ---------- */
+.zk-assess, .zk-wakalah { display: flex; flex-direction: column; gap: var(--sp-12); min-inline-size: 0; }
+.zk-assess > h4, .zk-wakalah > h4 { margin: 0; font-size: var(--fs-large); color: var(--c-navy); }
+.zk-assess p, .zk-wakalah p { margin: 0; }
+.zk-form { display: flex; flex-direction: column; gap: var(--sp-14); min-inline-size: 0; }
+.zk-form .grid { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--sp-14); }
+.zk-label { margin: 0; font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+
+/* The live outcome: the mockup's tones. */
+.zk-outcome {
+  margin: 0;
+  padding: var(--sp-14) var(--sp-16);
+  border: 1px solid var(--c-tile-line);
+  border-radius: var(--r-xl);
+  background: var(--c-tile);
+  color: var(--c-ink);
+  font-weight: 700;
+}
+.zk-outcome[data-state='eligible'] { background: var(--tone-solid-bg); border-color: var(--tone-solid-bg); color: var(--tone-solid-fg); }
+.zk-outcome[data-state='eligible']::first-line { color: var(--c-gold); }
+.zk-outcome[data-state='needs_review'] { background: var(--tone-warn-bg); border-color: var(--tone-warn-line); color: var(--tone-warn-strong); }
+.zk-outcome[data-state^='not_eligible'] { background: var(--tone-danger-bg); border-color: var(--tone-danger-line); color: var(--tone-danger-strong); }
+
+/* ---------- Wakalah ---------- */
+.zk-records { margin: 0; padding-inline-start: var(--sp-20); display: flex; flex-direction: column; gap: var(--sp-8); }
+.zk-top { counter-reset: zk; display: flex; flex-direction: column; gap: var(--sp-14); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.zk-top > legend { padding: 0; margin-block-end: var(--sp-8); font-size: var(--fs-large); font-weight: 700; color: var(--c-navy); }
+.zk-version { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+
+/* Numbered sections, as cards. A fieldset legend is floated so it sits inside the card instead of on its border. */
+.zk-sec { display: block; counter-increment: zk; min-inline-size: 0; padding: var(--sp-16); margin: 0; }
+.zk-sec > legend, .zk-sec > h5 { float: inline-start; inline-size: 100%; box-sizing: border-box; margin: 0 0 var(--sp-12); padding: 0; font-family: var(--font-latin-head); font-size: var(--fs-large); font-weight: 700; color: var(--c-navy); }
+:root[lang='ar'] .zk-sec > legend, :root[lang='ar'] .zk-sec > h5 { font-family: var(--font-arabic); }
+.zk-sec > legend::before, .zk-sec > h5::before { content: counter(zk) '. '; }
+.zk-sec > legend + *, .zk-sec > h5 + * { clear: both; }
+.zk-sec > * + :not(legend) { margin-block-start: var(--sp-12); }
+.zk-sub { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.zk-sub > legend { padding: 0; font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+
+/* Real radios, drawn as pills. The input covers the pill, so keyboard focus and clicks land on it. */
+.zk-choices { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.zk-choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--h-control-sm);
+  padding-inline: var(--sp-16);
+  border: 1px solid var(--c-control-line);
+  border-radius: var(--r-pill);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  cursor: pointer;
+}
+.zk-choice > input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  appearance: none;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  cursor: pointer;
+}
+.zk-choice:has(input:checked) { background: var(--c-navy); border-color: var(--c-navy); color: var(--c-cream); }
+.zk-choice:has(input:focus-visible) { border-color: var(--c-navy); }
+
+/* Scope choices: a box per option. */
+.zk-scopes { display: flex; flex-direction: column; gap: var(--sp-8); }
+.zk-scope {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+  min-block-size: var(--h-control);
+  padding: var(--sp-8) var(--sp-12);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-lg);
+  font-weight: 600;
+  color: var(--c-navy);
+}
+.zk-scope:has(input:checked) { background: var(--c-tile); border-color: var(--c-navy); }
+.zk-scope input { flex: none; }
+
+/* The read-aloud text is a tile; the Arabic block reads right to left at body line height. */
+.zk-wording { gap: var(--sp-8); line-height: var(--lh-body); font-size: var(--fs-large); }
+.zk-wording p, .zk-wording ul { margin: 0; }
+.zk-wording ul { padding-inline-start: var(--sp-20); }
+.zk-wording[lang='ar'] { font-family: var(--font-arabic); }
+.zk-wording + .zk-wording { margin-block-start: var(--sp-12); }

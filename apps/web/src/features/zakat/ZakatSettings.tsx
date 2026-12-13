@@ -6,11 +6,14 @@ import { api } from '../../api/client';
 import { useCountries, nameFor } from '../../api/hooks';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { PageHeader } from '../../ui/PageHeader';
+import { TableWrap } from '../../ui/TableWrap';
 import { NumberInput, TextInput } from '../../ui/inputs';
 import { initialScope } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
 import { countriesWith, useMe } from '../auth/me';
 import { EField, errorKey, issueKey, Problem } from '../beneficiaries/errors';
+import './zakat.css';
 
 interface Version {
   id: string;
@@ -101,11 +104,13 @@ export function ZakatSettings() {
   const versions = history.data?.versions ?? [];
   const current = history.data?.current;
   return (
-    <section>
-      <h1>{t('zakat.settings.title')}</h1>
-      <p>{t('zakat.settings.help')}</p>
-      <form noValidate aria-label={t('zakat.settings.title')} onSubmit={(e) => { e.preventDefault(); if (valid && fresh) saveM.mutate(); }}>
-        <div className="grid">
+    <section className="page zs-page">
+      <PageHeader title={t('zakat.settings.title')} />
+      <p className="zs-help">{t('zakat.settings.help')}</p>
+      <form className="zs-form" noValidate aria-label={t('zakat.settings.title')} onSubmit={(e) => { e.preventDefault(); if (valid && fresh) saveM.mutate(); }}>
+        <div className="card">
+          <h2>{t('zakat.settings.nisabTitle')}</h2>
+          <div className="grid">
           <EField id={id('scope')} label={t('zakat.settings.scope')}>
             {(i, a) => (
               <select id={i} {...a} value={f.scope} onChange={(e) => edit({ scope: e.target.value })}>
@@ -121,22 +126,30 @@ export function ZakatSettings() {
           <EField id={id('silver')} label={t('zakat.settings.silverGrams')} err={grams(f.silver)}>{(i, a) => <NumberInput id={i} {...a} value={f.silver} onValueChange={(v) => edit({ silver: v })} />}</EField>
           {choose('metal', t('zakat.settings.metal'), [['gold', t('zakat.settings.metals.gold')], ['silver', t('zakat.settings.metals.silver')]])}
           {choose('source', t('zakat.settings.priceSource'), [['global', t('zakat.settings.sources.global')], ['local', t('zakat.settings.sources.local')]])}
+          </div>
+        </div>
+        <div className="card">
+          <h2>{t('zakat.settings.rulesTitle')}</h2>
+          <div className="grid">
           {choose('banu', t('zakat.settings.banu'), [['yes', t('zakat.settings.banuYes')], ['no', t('zakat.settings.banuNo')]])}
           {choose('reassess', t('zakat.settings.reassess'), [['adhoc', t('zakat.settings.adhoc')], ...([6, 12, 24] as const).map((n): [string, string] => [String(n), t('zakat.settings.months', { n })])])}
           {choose('childRule', t('zakat.settings.childRule'), [['follow_guardian', t('zakat.settings.childRules.follow_guardian')], ['own_wealth_only', t('zakat.settings.childRules.own_wealth_only')]])}
+          </div>
+          <p className="zs-note">{t('zakat.settings.localHelp')}</p>
+          <div className="grid">
+            <EField id={id('reason')} label={t('zakat.settings.reason')}>{(i, a) => <TextInput id={i} {...a} value={f.reason} onValueChange={(v) => edit({ reason: v })} />}</EField>
+            <EField id={id('reference')} label={t('zakat.settings.reference')}>{(i, a) => <TextInput id={i} {...a} value={f.reference} onValueChange={(v) => edit({ reference: v })} />}</EField>
+          </div>
         </div>
-        <p><small>{t('zakat.settings.localHelp')}</small></p>
-        <EField id={id('reason')} label={t('zakat.settings.reason')}>{(i, a) => <TextInput id={i} {...a} value={f.reason} onValueChange={(v) => edit({ reason: v })} />}</EField>
-        <EField id={id('reference')} label={t('zakat.settings.reference')}>{(i, a) => <TextInput id={i} {...a} value={f.reference} onValueChange={(v) => edit({ reference: v })} />}</EField>
 
-        <p>
+        <div className="zs-actions">
           <button type="button" disabled={!valid || previewM.isPending} onClick={() => previewM.mutate()}>
             {previewM.isPending ? t('zakat.settings.previewing') : t('zakat.settings.preview')}
           </button>
-        </p>
+        </div>
         <Problem k={previewM.isError ? errorKey(previewM.error) : null} />
         {fresh && previewed && (
-          <div className="preview" data-testid="settings-preview" role="status">
+          <div className="card emphasis" data-testid="settings-preview" role="status">
             <h2>{t('zakat.settings.previewTitle')}</h2>
             <ul>
               <li>{t('zakat.settings.becomeEligible', { count: previewed.counts.becomeEligible })}</li>
@@ -145,17 +158,17 @@ export function ZakatSettings() {
             </ul>
           </div>
         )}
-        {!fresh && <p><small>{previewed ? t('zakat.settings.previewStale') : t('zakat.settings.previewFirst')}</small></p>}
+        {!fresh && <p className="zs-note">{previewed ? t('zakat.settings.previewStale') : t('zakat.settings.previewFirst')}</p>}
         <Problem k={saveM.isError ? errorKey(saveM.error) : null} />
         {saved && <Notice kind="ok">{t('zakat.settings.saved')}</Notice>}
         <button type="submit" className="primary" disabled={!valid || !fresh || saveM.isPending}>{t('zakat.settings.save')}</button>
       </form>
 
-      <h2>{t('zakat.settings.history')}</h2>
+      <h2 className="zs-history">{t('zakat.settings.history')}</h2>
       {history.isError && <Notice kind="error">{t(errorKey(history.error))}</Notice>}
       {history.isSuccess && versions.length === 0 && <p>{t('zakat.settings.none')}</p>}
       {versions.length > 0 && (
-        <table className="table" aria-label={t('zakat.settings.history')}>
+        <TableWrap><table className="table" aria-label={t('zakat.settings.history')}>
           <thead>
             <tr>
               {['date', 'gold', 'silver', 'metal', 'source', 'banu', 'reassess', 'childRule', 'reason', 'reference'].map((c) => <th key={c}>{t(`zakat.settings.col.${c}`)}</th>)}
@@ -177,7 +190,7 @@ export function ZakatSettings() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></TableWrap>
       )}
     </section>
   );

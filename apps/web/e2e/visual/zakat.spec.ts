@@ -1,0 +1,158 @@
+import { expect, type Request } from '@playwright/test';
+import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
+import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
+import { EG, mockApi } from '../helpers';
+import { expectContrast, expectFocusVisible } from './a11y';
+import { LONG_AR_NAME, REF } from './fixtures';
+import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
+
+const P1 = 'f1111111-1111-4111-8111-111111111111';
+const P2 = 'f2222222-2222-4222-8222-222222222222';
+const H1 = 'a1111111-1111-4111-8111-111111111111';
+const meWith = (permissions: string[]) => ({
+  id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email: 'u@example.org', name_ar: 'موظف', name_en: 'Staff', locale: 'en', isSystemAdmin: false,
+  countries: [{ countryId: EG, code: 'EG', roles: ['x'], permissions }],
+});
+const person = (id: string, over: Record<string, unknown> = {}) => ({
+  id, roleInHousehold: 'child', nameAr: null, nameEn: 'Child', dob: '2018-05-05', gender: 'male', maritalStatus: null, idLast4: null, deceased: false,
+  relationToHead: null, schooling: null, phones: [], determination: null, wakalahScopes: [], ...over,
+});
+const household = {
+  id: H1, refCode: REF, status: 'active', familyType: 'single_mother', intakeSource: 'staff', approvedAt: '2026-12-01T00:00:00Z', createdAt: '2026-11-01T00:00:00Z',
+  members: [person(P1, { roleInHousehold: 'head', nameAr: LONG_AR_NAME, nameEn: null, dob: '1990-01-01', gender: 'female' }), person(P2, { nameAr: 'عمر', nameEn: 'Omar' })],
+  links: [], notes: [], documents: [],
+};
+const version = {
+  id: 's1', countryId: null, goldNisabGrams: '87.48', silverNisabGrams: '612.36', thresholdMetal: 'gold', priceSource: 'global', banuHashimMayReceive: false,
+  reassessMonths: 12, childRule: 'follow_guardian', reason: 'حكم العالم الشرعي في المسألة', reference: 'Fatwa 12', effectiveFrom: '2026-01-01T00:00:00Z', createdAt: '2026-01-01T00:00:00Z',
+};
+const past = { id: 'a1', answers: { muslim: 'yes', sayyid: 'no', wealth: null }, outcome: 'eligible', reasons: [], closeToNisab: true, kind: 'intake', detail: 'تفاصيل التقييم الأول', createdAt: '2026-12-01T00:00:00Z', createdBy: null };
+
+forEachLook('zakat-settings', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(meWith(['zakat_settings']), lang), {
+    'GET /api/zakat/settings': { current: version, versions: [version] },
+    'POST /api/zakat/settings': (r: Request) => (new URL(r.url()).searchParams.get('preview') === 'true' ? { becomeEligible: 3, becomeIneligible: 2, ineligibleWithBalance: 1 } : { id: 's9' }),
+  });
+  await page.goto('/zakat-settings');
+  await expect(page.locator('.page-header h1')).toHaveText(T.zakat.settings.title);
+
+  // ZakatSettings.dc.html: a 780 px form column; "Nisab" and "Rules applied" are cards with an auto-fit grid of fields.
+  const form = page.getByRole('form', { name: T.zakat.settings.title });
+  const col = (await form.boundingBox())!;
+  expect(col.width).toBeLessThanOrEqual(780 + 1);
+  const cards = form.locator('.card');
+  await expect(cards.nth(0).locator('h2')).toHaveText(T.zakat.settings.nisabTitle);
+  await expect(cards.nth(1).locator('h2')).toHaveText(T.zakat.settings.rulesTitle);
+  await expect(cards.nth(0).locator('.grid')).toHaveCSS('display', 'grid');
+
+  await page.getByLabel(T.zakat.settings.goldGrams).fill('87.48');
+  await page.getByLabel(T.zakat.settings.silverGrams).fill('612.36');
+  await page.getByLabel(T.zakat.settings.metal).selectOption('gold');
+  await page.getByLabel(T.zakat.settings.priceSource).selectOption('global');
+  await page.getByLabel(T.zakat.settings.banu).selectOption('no');
+  await page.getByLabel(T.zakat.settings.reassess).selectOption('adhoc');
+  await page.getByLabel(T.zakat.settings.childRule).selectOption('follow_guardian');
+  await page.getByLabel(T.zakat.settings.reason).fill('Scholar ruling');
+  await page.getByLabel(T.zakat.settings.reference).fill('Fatwa 13');
+  await page.getByRole('button', { name: T.zakat.settings.preview }).click();
+  const preview = page.getByTestId('settings-preview');
+  await expect(preview).toHaveClass(/emphasis/);
+  await expect(preview).toHaveCSS('border-top-width', '2px');
+
+  // The history is a table inside a scroll wrapper.
+  await expect(page.locator('.table-wrap > table.table')).toBeVisible();
+  await expect(page.locator('.table-wrap')).toHaveCSS('overflow-x', 'auto');
+
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.card *, .table td');
+  await expectContrast(page, 'main.app-main *');
+  await expectFocusVisible(page, page.getByRole('button', { name: T.zakat.settings.save }));
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `zakat-settings-${lang}-${vp}`, { fullPage: true });
+});
+
+forEachLook('assessment', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(meWith(['dashboard', 'beneficiaries', 'records', 'records_edit', 'zakat_assessment']), lang), {
+    [`GET /api/households/${H1}`]: household,
+    [`GET /api/persons/${P1}/wakalah`]: [],
+    [`GET /api/persons/${P1}/assessments`]: { current: null, items: [past] },
+    'GET /api/zakat/settings': { current: version, versions: [version] },
+  });
+  await page.goto(`/beneficiaries/${H1}?country=${EG}`);
+  await page.getByRole('row').nth(1).getByRole('button', { name: T.beneficiaries.person.open }).click();
+  const panel = page.getByTestId('person-panel');
+
+  // ZakatAssessment.dc.html: the live outcome box takes the review tone for an unsure answer.
+  const form = panel.getByRole('form', { name: T.zakat.assess.title });
+  await form.getByLabel(T.zakat.assess.muslim).selectOption('unsure');
+  await form.getByLabel(T.zakat.assess.sayyid).selectOption('no');
+  const box = form.getByTestId('zakat-badge');
+  await expect(box).toHaveAttribute('data-state', 'needs_review');
+  await expect(box).toHaveCSS('background-color', 'rgb(251, 235, 211)');
+  await expect(box).toHaveCSS('border-top-color', 'rgb(240, 211, 166)');
+  await expect(box).toHaveCSS('color', 'rgb(77, 48, 8)');
+  await form.getByLabel(T.intake.wealth.ask, { exact: true }).selectOption('no');
+  await form.getByLabel(T.zakat.assess.muslim).selectOption('no');
+  await expect(box).toHaveCSS('background-color', 'rgb(251, 227, 222)');
+  await expect(box).toHaveCSS('border-top-color', 'rgb(240, 194, 184)');
+  await form.getByLabel(T.zakat.assess.muslim).selectOption('unsure');
+
+  // The history table scrolls inside the panel instead of overflowing it.
+  const wrap = panel.locator('[data-testid="assessment"] .table-wrap');
+  await expect(wrap).toHaveCSS('overflow-x', 'auto');
+  const p = (await panel.boundingBox())!;
+  const w = (await wrap.boundingBox())!;
+  expect(w.x).toBeGreaterThanOrEqual(p.x - 1);
+  expect(w.x + w.width).toBeLessThanOrEqual(p.x + p.width + 1);
+
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '[data-testid="assessment"] *');
+  await expectContrast(page, '[data-testid="assessment"] *');
+  await expectFocusVisible(page, form.getByRole('button', { name: T.zakat.assess.save }));
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `assessment-${lang}-${vp}`, { fullPage: true });
+});
+
+forEachLook('wakalah', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(meWith(['dashboard', 'beneficiaries', 'records', 'records_edit']), lang), {
+    [`GET /api/households/${H1}`]: household,
+    [`GET /api/persons/${P1}/wakalah`]: [],
+  });
+  await page.goto(`/beneficiaries/${H1}?country=${EG}`);
+  await page.getByRole('row').nth(1).getByRole('button', { name: T.beneficiaries.person.open }).click();
+  const form = page.getByRole('form', { name: T.intake.wakalah.record });
+
+  // WakalahForm.dc.html: numbered sections; the read-aloud text is a tile, Arabic right to left at body line height.
+  await expect(form.locator('.zk-sec')).toHaveCount(4);
+  const arText = form.getByTestId('wording-ar');
+  await expect(arText).toHaveClass(/tile/);
+  await expect(arText).toHaveAttribute('dir', 'rtl');
+  const lh = await arText.evaluate((el) => ({ line: parseFloat(getComputedStyle(el).lineHeight), size: parseFloat(getComputedStyle(el).fontSize) }));
+  expect(lh.line / lh.size).toBeCloseTo(lang === 'ar' ? 1.8 : 1.5, 1);
+  await expectNoClippedText(page, '[data-testid^="wording-"], [data-testid^="wording-"] *');
+
+  // The signing radios stay radios, drawn as pills.
+  const guardian = form.getByLabel(T.zakat.wakalah.guardian);
+  await expect(guardian).toHaveAttribute('type', 'radio');
+  await guardian.check();
+  const pill = form.locator('label.zk-choice').filter({ hasText: T.zakat.wakalah.guardian });
+  await expect(pill).toHaveCSS('background-color', 'rgb(2, 21, 90)');
+  await expect(pill).toHaveCSS('border-radius', '999px');
+  await expect(form.getByLabel(T.zakat.wakalah.self)).not.toBeChecked();
+  await page.keyboard.press('ArrowUp');
+  await expect(form.getByLabel(T.zakat.wakalah.self)).toBeChecked();
+
+  // Witness fields appear under the consent method.
+  await form.getByLabel(T.intake.wakalah.method).selectOption('verbal_witness');
+  await expect(form.getByLabel(T.intake.wakalah.witness1)).toBeVisible();
+
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.zk-sec *');
+  await expectContrast(page, '[data-testid="wakalah"] *');
+  await expectFocusVisible(page, form.getByLabel(T.zakat.wakalah.self));
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `wakalah-${lang}-${vp}`, { fullPage: true });
+});
