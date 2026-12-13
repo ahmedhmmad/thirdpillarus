@@ -373,6 +373,16 @@ describe('deploy role', () => {
     expect(ctx).toContain('WebBucket');
     expect(ctx).not.toMatch(/FilesBucket|AuditBucket/);
   });
+  it('reads the origin settings and writes only the origin certificate parameters (renewal)', () => {
+    const get = stmts().find((x) => x.Action === 'ssm:GetParameter');
+    const res = JSON.stringify(get.Resource);
+    for (const n of ['origin-tls/cert', 'origin-tls/key', 'origin-protocol', 'origin-domain', 'app-base-url']) expect(res).toContain(`:parameter/bms/${n}`);
+    expect(get.Resource).toHaveLength(5);
+    const put = stmts().find((x) => x.Action === 'ssm:PutParameter');
+    expect(put.Resource).toHaveLength(2);
+    expect(JSON.stringify(put.Resource)).toMatch(/parameter\/bms\/origin-tls\/cert.*parameter\/bms\/origin-tls\/key/);
+    expect(JSON.stringify(stmts())).not.toMatch(/parameter\/bms\/(db|origin-secret)/);
+  });
   it('outputs what the pipeline needs', () => {
     const keys = Object.keys(t.deploy.toJSON().Outputs);
     for (const k of ['ApiRepoUri', 'WorkerRepoUri', 'InstanceId', 'WebBucket', 'DistributionId', 'DeployRoleArn']) expect(keys).toContain(k);

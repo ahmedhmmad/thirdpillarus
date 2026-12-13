@@ -75,6 +75,15 @@ export class DeployStack extends Stack {
         StringLike: { 'kms:EncryptionContext:aws:s3:arn': [edge.webBucket.bucketArn, `${edge.webBucket.bucketArn}/*`] },
       },
     }));
+    // Origin certificate renewal (.github/workflows/renew-origin-cert.yml): reads the origin settings and the current
+    // certificate, writes the new one. SecureStrings use the AWS-managed aws/ssm key, usable through SSM by this role.
+    const param = (n: string) => `arn:${this.partition}:ssm:${this.region}:${this.account}:parameter/bms/${n}`;
+    const tlsParams = [param('origin-tls/cert'), param('origin-tls/key')];
+    p(new iam.PolicyStatement({
+      actions: ['ssm:GetParameter'],
+      resources: [...tlsParams, param('origin-protocol'), param('origin-domain'), param('app-base-url')],
+    }));
+    p(new iam.PolicyStatement({ actions: ['ssm:PutParameter'], resources: tlsParams }));
     p(new iam.PolicyStatement({
       actions: ['cloudfront:CreateInvalidation'],
       resources: [`arn:${this.partition}:cloudfront::${this.account}:distribution/${edge.distribution.distributionId}`],
