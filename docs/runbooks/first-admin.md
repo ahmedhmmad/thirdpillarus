@@ -125,8 +125,8 @@ A System Admin has full access to the whole system: `system_admin` in every coun
 this from the Users screen, signed in as a System Admin:
 
 - **New person:** in the create form, tick "System Admin (full access to the whole system)".
-- **Existing user:** press "Make System Admin (full access)" and give a reason. Only the countries the person does not
-  already hold are added, with one audit row per new grant.
+- **Existing user:** give a reason, press "Make System Admin (full access)", then confirm "Yes, make System Admin".
+  Only the countries the person does not already hold are added, with one audit row per new grant.
 - The minimum-System-Admins floor still applies when revoking.
 
 ### Two-step sign-in (TOTP) is optional
@@ -135,5 +135,8 @@ Each person turns it on or off on the "Two-step sign-in" page (sidebar link, `/a
 enter a 6-digit code. People who sign in with Google or Microsoft manage it in that account instead. Anyone who had
 already set up an authenticator keeps it until they turn it off.
 
-If someone loses their phone, a System Admin presses "Reset two-step sign-in" on the Users screen. The reset is audited;
-the person can then sign in with their password and set it up again.
+If someone loses their phone, a System Admin presses "Reset two-step sign-in" on the Users screen. The reset needs a
+reason (the Reason field at the top of the Manage panel) and a confirmation ("Yes, reset"). It is audited with that
+reason; the person can then sign in with their password and set it up again. An admin may reset their own two-step
+sign-in this way too (for example after replacing their phone while still signed in). A person who has no password
+sign-in here (Google or Microsoft) is refused with a clear message: their account provider manages it.
