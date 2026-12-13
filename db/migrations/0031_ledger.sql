@@ -48,7 +48,9 @@ create table ledger_journals (
   scope text check (scope in ('orphan', 'rent', 'school', 'other')),
   rate_id uuid references rates (id),
   memo text,
-  created_by uuid default app.setting_uuid('app.user_id'),
+  -- the posting user, always app.user_id: set by the stamp trigger whatever the insert says (Task 6: nobody approves
+  -- a reversal of their own entry)
+  created_by uuid not null,
   -- set to the transaction time on insert (lines may only be added in the journal's own transaction)
   created_at timestamptz not null default now(),
   check (kind <> 'receipt' or donor_ref is not null),
@@ -75,12 +77,18 @@ create index ledger_entries_journal on ledger_entries (journal_id);
 -- account statements
 create index ledger_entries_account on ledger_entries (account_id, id);
 
--- ---- journals: created_at is the transaction time, whatever the insert says.
+-- ---- journals: created_by is the session user and created_at the transaction time, whatever the insert says.
 create function app.ledger_journal_stamp() returns trigger
 language plpgsql
 set search_path = pg_catalog
 as $$
+declare
+  v_user uuid := app.setting_uuid('app.user_id');
 begin
+  if v_user is null then
+    raise exception 'a journal needs the posting user (app.user_id is not set)' using errcode = '42501';
+  end if;
+  new.created_by := v_user;
   new.created_at := now();
   return new;
 end $$;
@@ -285,7 +293,7 @@ begin
   if v_country is null or not (v_country = any (v_scope)) then
     raise exception 'person % is not in your countries', p_person using errcode = '42501';
   end if;
-  perform 1 from public.ledger_accounts a where a.person_id = p_person and a.kind = 'held' order by a.id for update;
+  perform 1 from public.ledger_accounts a where a.person_id = p_person and a.kind = 'held' order by a.id for no key update;
   select string_agg(a.currency || ' ' || a.balance_minor, ', ' order by a.currency) into v_left
     from public.ledger_accounts a
    where a.person_id = p_person and a.kind = 'held' and a.closed_at is null and a.balance_minor <> 0;
@@ -299,6 +307,25 @@ begin
 end $$;
 revoke all on function app.close_held_accounts(uuid) from public;
 grant execute on function app.close_held_accounts(uuid) to app_api;
+
+-- Row-lock accounts before posting (Task 4: person accounts, ordered by id, so concurrent postings queue). app_api has
+-- no UPDATE grant, and PostgreSQL needs one for a locking SELECT, so the lock is taken here.
+create function app.lock_ledger_accounts(p_ids uuid[]) returns void
+language plpgsql security definer
+set search_path = pg_catalog
+as $$
+declare
+  v_scope uuid[] := app.staff_country_ids();
+begin
+  if cardinality(v_scope) = 0 or exists (
+       select 1 from unnest(coalesce(p_ids, '{}'::uuid[])) as i (id)
+        where not exists (select 1 from public.ledger_accounts a where a.id = i.id and a.country_id = any (v_scope))) then
+    raise exception 'ledger accounts outside your countries' using errcode = '42501';
+  end if;
+  perform 1 from public.ledger_accounts a where a.id = any (p_ids) order by a.id for no key update;
+end $$;
+revoke all on function app.lock_ledger_accounts(uuid[]) from public;
+grant execute on function app.lock_ledger_accounts(uuid[]) to app_api;
 
 select app.attach_audit('ledger_accounts');
 select app.attach_audit('ledger_journals');

@@ -32,8 +32,9 @@ describe('held-zakat ledger schema', () => {
     (await sql<Row>`select app.ensure_account(${country}::uuid, ${kind}, ${person}::uuid, ${currency}) as id`.execute(k)).rows[0]!.id;
 
   /** Posts one journal and its lines as app_api in one transaction. */
-  const post = (person: string, lines: Line[], extra: Record<string, unknown> = { kind: 'receipt', donor_ref: 'D-2214' }) =>
-    api.transaction().execute(async (trx) => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const post = (person: string, lines: Line[], extra: Record<string, unknown> = { kind: 'receipt', donor_ref: 'D-2214' }, k: Kysely<any> = api) =>
+    k.transaction().execute(async (trx) => {
       const cols = { country_id: gz, person_id: person, ...extra };
       const names = Object.keys(cols);
       const j = (await sql<Row>`insert into ledger_journals (${sql.raw(names.join(', '))}) values (${sql.join(Object.values(cols))}) returning id`.execute(trx)).rows[0]!.id as string;
@@ -267,5 +268,42 @@ describe('held-zakat ledger schema', () => {
     await funded(700);
     const n = await admin<Row>(db.url, `select table_name, count(*)::int n from audit_log where table_name in ('ledger_accounts','ledger_journals','ledger_entries') group by 1 order by 1`);
     expect(n.map((r) => r.table_name)).toEqual(['ledger_accounts', 'ledger_entries', 'ledger_journals']);
+  });
+
+  it('lock_ledger_accounts row-locks accounts for app_api: a concurrent posting waits for the commit', async () => {
+    const { p, held, zr } = await funded(1000);
+    const due = await ensure(api, 'payout_due', p, 'ILS');
+    // A plain locking SELECT needs UPDATE privilege, which app_api does not hold.
+    await expect(sql`select 1 from ledger_accounts where id = ${held}::uuid for no key update`.execute(api)).rejects.toThrow(/permission denied/);
+    const other = db.asRole('app_api', [gz], U);
+    await sql`set lock_timeout = '300ms'`.execute(other);
+    await api.transaction().execute(async (trx) => {
+      await sql`select app.lock_ledger_accounts(${[held, due]}::uuid[])`.execute(trx);
+      await expect(post(p, [{ account: held, currency: 'ILS', amount: 5 }, { account: zr, currency: 'ILS', amount: -5 }], undefined, other))
+        .rejects.toMatchObject({ code: '55P03' }); // lock_not_available: it waited on the lock
+    });
+    await post(p, [{ account: held, currency: 'ILS', amount: 5 }, { account: zr, currency: 'ILS', amount: -5 }], undefined, other);
+    expect(await balance(held)).toBe(1005);
+  });
+
+  it('lock_ledger_accounts refuses accounts outside the session countries', async () => {
+    const pWb = await newPerson(wb);
+    const heldWb = await ensure(db.asRole('app_api', [wb], U), 'held', pWb, 'ILS', wb);
+    const { held } = await funded(10);
+    await expect(sql`select app.lock_ledger_accounts(${[held, heldWb]}::uuid[])`.execute(api)).rejects.toMatchObject({ code: '42501' });
+    await expect(sql`select app.lock_ledger_accounts(${[held]}::uuid[])`.execute(db.asRole('app_api', [], U))).rejects.toMatchObject({ code: '42501' });
+    await expect(sql`select app.lock_ledger_accounts(${[held]}::uuid[])`.execute(db.asRole('app_worker'))).rejects.toThrow(/permission denied for function/);
+    await sql`select app.lock_ledger_accounts(${[held]}::uuid[])`.execute(api);
+  });
+
+  it('journal created_by is always the session user and never null', async () => {
+    const p = await newPerson();
+    const held = await ensure(api, 'held', p, 'ILS');
+    const zr = await ensure(api, 'zakat_received', null, 'ILS');
+    const lines = [{ account: held, currency: 'ILS', amount: 10 }, { account: zr, currency: 'ILS', amount: -10 }];
+    const forged = '00000000-0000-0000-0000-000000000099';
+    const j = await post(p, lines, { kind: 'receipt', donor_ref: 'D-7', created_by: forged });
+    expect((await admin<Row>(db.url, `select created_by from ledger_journals where id = $1`, [j]))[0]!.created_by).toBe(U);
+    await expect(post(p, lines, { kind: 'receipt', donor_ref: 'D-7' }, db.asRole('app_api', [gz], ''))).rejects.toMatchObject({ code: '42501' });
   });
 });
