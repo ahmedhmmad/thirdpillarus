@@ -42,10 +42,19 @@ or `aws sesv2 get-email-identity --email-identity example.org --query DkimAttrib
 MAIL FROM: set the custom MAIL FROM domain `mail.example.org` on the SES identity (console, "Custom MAIL FROM domain")
 after the identity exists.
 
-App domain (optional): request an ACM certificate **in us-east-1** for `app.example.org` (DNS validation) and add it,
-with `app.example.org` as an alternate domain name, to the distribution. The CDK edge stack does not yet manage an
-alternate domain or certificate; until it does, keep using the CloudFront address as the app address (skip
-`appDomain`), or treat the alias as a follow-up code change. Everything else in this runbook works without it.
+App domain (optional): request an ACM certificate **in us-east-1** for `app.example.org` (DNS validation), publish its
+validation CNAME and wait for "Issued":
+
+```bash
+aws acm request-certificate --region us-east-1 --domain-name app.example.org --validation-method DNS
+aws acm describe-certificate --region us-east-1 --certificate-arn <arn> \
+  --query 'Certificate.[Status,DomainValidationOptions[0].ResourceRecord]'   # add the CNAME; repeat until ISSUED
+```
+
+Then deploy with `-c appDomain=app.example.org -c appCertificateArn=<arn>` (step 3): the edge stack adds the alternate
+domain and certificate to the distribution (the CloudFront address keeps working too), and Cognito's callback and
+sign-out URLs move to the app domain. Sign-in then works only from the app domain. Everything else in this runbook works
+without it.
 
 Check: `dig +short origin.example.org` returns `<EIP>`; SES shows the domain "Verified" with DKIM "Successful".
 
@@ -98,7 +107,7 @@ Set the context for staging (in `cdk.json` `context`, or on the command line):
 - `originDomain=origin.example.org`
 - `sesDomain=example.org` **without** `sesCognito=false`, only after step 1a shows Verified (and
   `emailFrom=no-reply@example.org` if a different sender on that domain is wanted)
-- `appDomain=app.example.org` only if step 1's alias is live; Cognito callback and sign-out URLs come from it (or from
+- `appDomain=app.example.org` and `appCertificateArn=<arn>` once the certificate is Issued; Cognito callback and sign-out URLs come from it (or from
   the CloudFront domain when absent). No manual Cognito edits.
 
 Order, with the SSM values of step 4 already written (they are read only at the next render):

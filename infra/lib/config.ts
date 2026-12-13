@@ -17,8 +17,13 @@ export interface BmsConfig {
    * In http mode it may be omitted: the Elastic IP's public DNS name (ec2-a-b-c-d.compute-1.amazonaws.com) is used.
    */
   originDomain?: string;
-  /** Public app domain; defaults to the CloudFront domain when omitted. */
+  /** Public app domain (a CNAME to the distribution); defaults to the CloudFront domain when omitted. */
   appDomain?: string;
+  /**
+   * ACM certificate for appDomain, in us-east-1 (CloudFront reads certificates only there). Required with appDomain:
+   * the certificate is requested and DNS-validated out of band, because the domain's DNS is not in Route 53.
+   */
+  appCertificateArn?: string;
   alertEmail: string;
   /**
    * SES sending domain (Cognito email). Required for prod. Staging may omit it before the domain exists: Cognito then
@@ -78,6 +83,11 @@ export function resolveOriginProtocol(config: BmsConfig): OriginProtocol {
     throw new Error('crossAccountCopyVaultArn is prod-only: staging does not copy cross-account');
   }
   if (config.envName === 'prod' && config.sesCognito === false) throw new Error('sesCognito=false is not allowed for prod');
+  if (config.appDomain && !config.appCertificateArn) throw new Error('appCertificateArn is required with appDomain');
+  if (config.appCertificateArn && !config.appDomain) throw new Error('appCertificateArn requires appDomain');
+  if (config.appCertificateArn && !config.appCertificateArn.startsWith('arn:aws:acm:us-east-1:')) {
+    throw new Error('appCertificateArn must be an ACM certificate in us-east-1 (CloudFront)');
+  }
   if (p === 'https' && !config.originDomain) {
     throw new Error('originDomain is required when originProtocol=https');
   }
