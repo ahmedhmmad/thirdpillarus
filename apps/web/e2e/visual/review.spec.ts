@@ -19,8 +19,12 @@ const item = (id: string, over: Record<string, unknown> = {}) => ({
   person: null, zakat: null, assignedTo: null, createdAt: '2026-12-01T10:00:00Z', decidedAt: null, decidedBy: null, decision: null, ...over,
 });
 const programs = { items: [{ id: PROG, code: 'food', nameAr: 'غذاء', nameEn: 'Food', active: true, countryIds: [EG] }], nextCursor: null };
-const DENIED = item('c2222222-2222-4222-8222-222222222222', { status: 'done', decidedAt: new Date().toISOString(), decidedBy: 'someone-else', decision: { decision: 'deny' } });
-const APPROVED = item('c1111111-1111-4111-8111-111111111111', { status: 'done', decidedAt: new Date().toISOString(), decidedBy: ME_ID, decision: { decision: 'approve' } });
+const DECIDED_AT = new Date().toISOString();
+const DENIED = item('c2222222-2222-4222-8222-222222222222', { status: 'done', decidedAt: DECIDED_AT, decidedBy: 'someone-else', decision: { decision: 'deny' } });
+const APPROVED = item('c1111111-1111-4111-8111-111111111111', { status: 'done', decidedAt: DECIDED_AT, decidedBy: ME_ID, decision: { decision: 'approve' } });
+// NeedsReview.dc.html tints the decision panel by mode: approve #F3F5FB, waiting list warn, deny danger (tokens).
+const PANEL_TINT = { approve: 'rgb(243, 245, 251)', waiting_list: 'rgb(251, 235, 211)', deny: 'rgb(251, 227, 222)' } as const;
+const PANEL_LINE = { approve: 'rgb(213, 220, 240)', waiting_list: 'rgb(240, 211, 166)', deny: 'rgb(240, 194, 184)' } as const;
 
 forEachLook('review', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
@@ -44,9 +48,14 @@ forEachLook('review', async ({ page, lang, vp }) => {
   await expect(card).toHaveClass(/\bcard\b/);
   await expect(card.locator('.badge.compact')).toHaveCount(1);
 
-  // The decision panel is a tile; the programs are pills (real checkboxes); Confirm is primary.
-  await page.getByRole('button', { name: T.review.approve, exact: true }).click();
+  // The decision panel is a tile tinted by mode; the programs are pills (real checkboxes); Confirm is primary.
   const panel = page.locator('form.tile');
+  for (const [mode, name] of [['waiting_list', T.review.waitingList], ['deny', T.review.deny], ['approve', T.review.approve]] as const) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(panel).toHaveAttribute('data-mode', mode);
+    await expect(panel).toHaveCSS('background-color', PANEL_TINT[mode]);
+    await expect(panel).toHaveCSS('border-top-color', PANEL_LINE[mode]);
+  }
   await expect(panel).toBeVisible();
   const FOOD = lang === 'ar' ? 'غذاء' : 'Food';
   const food = panel.locator('label.pill-choice', { has: page.getByLabel(FOOD) });

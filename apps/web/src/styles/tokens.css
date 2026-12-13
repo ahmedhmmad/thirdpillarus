@@ -32,6 +32,9 @@
   /* Tones: background / text / border */
   --tone-info-bg: #E3E8F7;
   --tone-info-fg: #02155A;
+  /* The approve decision panel (NeedsReview.dc.html): a lighter info tint and its border. */
+  --tone-info-soft: #F3F5FB;
+  --tone-info-line: #D5DCF0;
   --tone-solid-bg: #02155A;
   --tone-solid-fg: #FDF5E8;
   --tone-warn-bg: #FBEBD3;

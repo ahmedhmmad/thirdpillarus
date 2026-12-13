@@ -50,6 +50,9 @@ export const TEXT_PAIRS: ReadonlyArray<[fg: string, bg: string]> = [
   ['--tone-success-fg', '--tone-success-bg'],
   ['--tone-success-strong-fg', '--tone-success-strong-bg'],
   ['--tone-tag-fg', '--tone-tag-bg'],
+  // The review decision panel, tinted by mode: its title (navy), labels (ink-2), help (slate) and required mark (red).
+  ...(['--tone-info-soft', '--tone-warn-bg', '--tone-danger-bg'] as const).flatMap((bg) =>
+    (['--c-navy', '--c-ink-2', '--c-slate', '--c-red'] as const).map((fg): [string, string] => [fg, bg])),
 ];
 
 /** Component-boundary pairs, each needs at least 3:1 (WCAG 1.4.11). */

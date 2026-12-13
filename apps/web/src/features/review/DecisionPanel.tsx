@@ -26,9 +26,12 @@ const ZAKAT_OUTCOMES = ['eligible', 'not_eligible_nisab', 'not_eligible_banu_has
 
 interface Props { item: QueueItem; countryId: string; onClose: () => void }
 
-/** The shell of every panel: a form with the item's own mutation, its translated error, and Cancel. */
-function PanelForm({ id, title, confirm, body, mutation, onClose, children }: {
-  id: string; title: string; confirm: string; body: unknown; mutation: { isPending: boolean; isError: boolean; error: unknown; mutate: () => void }; onClose: () => void; children: ReactNode;
+/**
+ * The shell of every panel: a form with the item's own mutation, its translated error, and Cancel. An application
+ * decision tints the panel by its mode (NeedsReview.dc.html): approve info, waiting list warn, deny danger.
+ */
+function PanelForm({ id, title, confirm, body, mutation, onClose, mode, children }: {
+  id: string; title: string; mode?: 'approve' | 'waiting_list' | 'deny'; confirm: string; body: unknown; mutation: { isPending: boolean; isError: boolean; error: unknown; mutate: () => void }; onClose: () => void; children: ReactNode;
 }) {
   const { t } = useTranslation();
   const submit = (e: FormEvent) => {
@@ -36,7 +39,7 @@ function PanelForm({ id, title, confirm, body, mutation, onClose, children }: {
     if (body && !mutation.isPending) mutation.mutate();
   };
   return (
-    <form className="tile rv-panel" id={id} onSubmit={submit} aria-label={title}>
+    <form className="tile rv-panel" id={id} data-mode={mode} onSubmit={submit} aria-label={title}>
       <h3>{title}</h3>
       {children}
       {mutation.isError && <Notice kind="error">{t(reviewErrorKey(mutation.error))}</Notice>}
@@ -79,7 +82,7 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
   const confirm = t(mode === 'approve' ? 'review.confirmApprove' : mode === 'waiting_list' ? 'review.confirmWaiting' : 'review.confirmDeny');
   const commentRequired = mode === 'deny' && reason === 'other';
   return (
-    <PanelForm id={`panel-${item.id}`} title={title} confirm={confirm} body={body} mutation={m} onClose={onClose}>
+    <PanelForm id={`panel-${item.id}`} title={title} confirm={confirm} body={body} mutation={m} onClose={onClose} mode={mode}>
       {mode === 'deny' ? (
         <Field id={`reason-${item.id}`} label={t('review.denyReason')}>
           {(id) => (
