@@ -63,6 +63,9 @@ function setup(opts: Opts = {}) {
 }
 
 const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+/** Picks an answer pill: a radio inside the group named by the question. */
+const answer = (scope: Pick<typeof screen, 'getByRole'>, question: string, option: string) =>
+  fireEvent.click(within(scope.getByRole('group', { name: question })).getByRole('radio', { name: option }));
 const adult1 = () => within(screen.getByRole('group', { name: 'Adult 1' }));
 const choose = async (label: string) => fireEvent.click(vi.isFakeTimers() ? screen.getByLabelText(label) : await screen.findByLabelText(label));
 const draftBodies = (calls: Call[]) => calls.filter((c) => c.path.startsWith('/api/intake/drafts') && c.method !== 'GET' && !c.path.endsWith('/submit'));
@@ -80,20 +83,20 @@ async function fillSingleMother() {
   await choose('Single mother with children');
   change(adult1().getByLabelText('Name (English)'), 'Fatima');
   change(adult1().getByLabelText('Date of birth'), '1990-01-01');
-  change(adult1().getByLabelText('Is this person Muslim?'), 'yes');
-  change(adult1().getByLabelText('Is this person Sayyid / Sharif (descendant of the Prophet)?'), 'no');
-  change(adult1().getByLabelText('Does this person have any income or assets?'), 'no');
+  answer(adult1(), 'Is this person Muslim?', 'Yes');
+  answer(adult1(), 'Is this person Sayyid / Sharif (descendant of the Prophet)?', 'No');
+  answer(adult1(), 'Does this person have any income or assets?', 'No');
   change(screen.getByLabelText('Governorate / city'), 'Gaza');
   change(screen.getByLabelText('Area / neighbourhood'), 'Rimal');
   change(screen.getByLabelText('Current living situation'), 'renting');
   change(screen.getByLabelText('Other parent\'s current status'), 'deceased');
-  change(screen.getByLabelText('Is the children\'s father Sayyid / Sharif (Banu Hashim)?'), 'no');
+  answer(screen, 'Is the children\'s father Sayyid / Sharif (Banu Hashim)?', 'No');
   fireEvent.click(screen.getByRole('button', { name: 'Add a child or dependent' }));
   const kid = within(screen.getByRole('group', { name: 'Dependent 1' }));
   change(kid.getByLabelText('Name (English)'), 'Omar');
   change(kid.getByLabelText('Date of birth'), '2018-05-05');
   change(kid.getByLabelText('Sex'), 'male');
-  change(kid.getByLabelText('Is this child Muslim?'), 'yes');
+  answer(kid, 'Is this child Muslim?', 'Yes');
   fireEvent.click(screen.getByLabelText(/I have read the wakalah/));
   fireEvent.click(screen.getByLabelText('I have read the privacy notice'));
 }
@@ -216,10 +219,23 @@ describe('intake form', () => {
     expect(screen.getByTestId('units-count').textContent).toBe('2');
   });
 
+  it('tells screen readers which fields are required, not only with the red mark', async () => {
+    setup();
+    await choose('Single mother with children');
+    expect(adult1().getByLabelText('Date of birth').getAttribute('aria-required')).toBe('true');
+    expect(screen.getByLabelText('Governorate / city').getAttribute('aria-required')).toBe('true');
+    expect(adult1().getByLabelText('Phone number').getAttribute('aria-required')).toBeNull();
+    const muslim = within(adult1().getByRole('group', { name: 'Is this person Muslim?' })).getAllByRole('radio') as HTMLInputElement[];
+    expect(muslim.map((r) => r.required)).toEqual([true, true, true]);
+    expect(muslim.some((r) => r.checked)).toBe(false); // no answer yet, as the old empty option
+    const wealth = within(adult1().getByRole('group', { name: 'Does this person have any income or assets?' })).getAllByRole('radio') as HTMLInputElement[];
+    expect(wealth.map((r) => r.required)).toEqual([false, false]);
+  });
+
   it('shows a neutral state when the user cannot read zakat settings', async () => {
     setup();
     await choose('Single mother with children');
-    change(adult1().getByLabelText('Is this person Muslim?'), 'yes');
+    answer(adult1(), 'Is this person Muslim?', 'Yes');
     expect(adult1().getByTestId('zakat-badge').getAttribute('data-state')).toBe('neutral');
     expect(adult1().getByTestId('zakat-badge').textContent).toMatch(/assessed after submit/);
   });
@@ -233,11 +249,11 @@ describe('intake form', () => {
     });
     await choose('Single mother with children');
     const who = adult1();
-    change(who.getByLabelText('Is this person Muslim?'), 'unsure');
-    change(who.getByLabelText('Is this person Sayyid / Sharif (descendant of the Prophet)?'), 'no');
-    change(who.getByLabelText('Does this person have any income or assets?'), 'no');
+    answer(who, 'Is this person Muslim?', 'Not sure');
+    answer(who, 'Is this person Sayyid / Sharif (descendant of the Prophet)?', 'No');
+    answer(who, 'Does this person have any income or assets?', 'No');
     await waitFor(() => expect(who.getByTestId('zakat-badge').getAttribute('data-state')).toBe('needs_review'));
-    change(who.getByLabelText('Is this person Muslim?'), 'yes');
+    answer(who, 'Is this person Muslim?', 'Yes');
     await waitFor(() => expect(who.getByTestId('zakat-badge').getAttribute('data-state')).toBe('eligible'));
   });
 });

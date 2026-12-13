@@ -8,7 +8,7 @@ import { Ltr } from '../../ui/Ltr';
 import { TextInput } from '../../ui/inputs';
 import { check, EField, errorKey, Problem } from '../beneficiaries/errors';
 import { nameOf, type Member, type WakalahRow } from '../beneficiaries/types';
-import { PillGroup } from './PillGroup';
+import { PillGroup } from '../../ui/PillGroup';
 import { WAKALAH_VERSION } from '../intake/model';
 import './zakat.css';
 
@@ -137,10 +137,10 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
 
             <fieldset className="card zk-sec">
               <legend>{t('zakat.wakalah.signingAs')}</legend>
-              <div className="zk-choices">
-                <label className="zk-choice"><input type="radio" name={`${pre}-signing`} checked={signing === 'self'} onChange={() => setSigning('self')} /><span>{t('zakat.wakalah.self')}</span></label>
+              <div className="pill-choices">
+                <label className="pill-choice zk-choice"><input type="radio" name={`${pre}-signing`} checked={signing === 'self'} onChange={() => setSigning('self')} /><span>{t('zakat.wakalah.self')}</span></label>
                 {minors.length > 0 && (
-                  <label className="zk-choice"><input type="radio" name={`${pre}-signing`} checked={signing === 'guardian'} onChange={() => setSigning('guardian')} /><span>{t('zakat.wakalah.guardian')}</span></label>
+                  <label className="pill-choice zk-choice"><input type="radio" name={`${pre}-signing`} checked={signing === 'guardian'} onChange={() => setSigning('guardian')} /><span>{t('zakat.wakalah.guardian')}</span></label>
                 )}
               </div>
               {guardian && (

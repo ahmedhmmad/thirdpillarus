@@ -50,38 +50,6 @@
 .zk-sub { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .zk-sub > legend { padding: 0; font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
 
-/* Real radios, drawn as pills. The input covers the pill, so keyboard focus and clicks land on it. */
-.zk-choices { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
-.zk-choice {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  min-block-size: var(--h-control-sm);
-  padding-inline: var(--sp-16);
-  border: 1px solid var(--c-control-line);
-  border-radius: var(--r-pill);
-  background: var(--c-surface);
-  color: var(--c-ink);
-  font-size: var(--fs-meta);
-  font-weight: 700;
-  cursor: pointer;
-}
-.zk-choice > input[type='radio'] {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  margin: 0;
-  appearance: none;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: transparent;
-  cursor: pointer;
-}
-.zk-choice:has(input:checked) { background: var(--c-navy); border-color: var(--c-navy); color: var(--c-cream); }
-.zk-choice:has(input:focus-visible) { border-color: var(--c-navy); }
-
 /* Scope choices: a box per option. */
 .zk-scopes { display: flex; flex-direction: column; gap: var(--sp-8); }
 .zk-scope {
@@ -106,6 +74,3 @@
 .zk-wording + .zk-wording { margin-block-start: var(--sp-12); }
 
 /* A pill group inside a form: a fieldset whose legend is the question. */
-.zk-group { display: flex; flex-direction: column; gap: var(--sp-8); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
-.zk-group > legend { padding: 0; margin-block-end: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
-.zk-group .field-error { margin-block-start: var(--sp-2); }

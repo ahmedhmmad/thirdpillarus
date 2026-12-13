@@ -12,7 +12,7 @@ import type { Member } from '../beneficiaries/types';
 import { zakatKey } from '../beneficiaries/zakat';
 import { ZakatBadge } from '../intake/PersonFields';
 import { newPerson, WEALTH_FIELDS, wealthPayload } from '../intake/model';
-import { PillGroup } from './PillGroup';
+import { PillGroup } from '../../ui/PillGroup';
 import { adultBadge, useZakatInputs } from '../intake/zakat';
 import './zakat.css';
 

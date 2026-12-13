@@ -157,6 +157,41 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 .segmented .pill[aria-pressed='false'] { border-color: transparent; }
 
+/* A radio group drawn as pills (ui/PillGroup.tsx). The input covers the pill, so keyboard focus and clicks land on it. */
+.pill-group { display: flex; flex-direction: column; gap: var(--sp-8); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.pill-group > legend { padding: 0; margin-block-end: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+.pill-group .field-error { margin-block-start: var(--sp-2); }
+.pill-choices { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.pill-choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--h-control-sm);
+  padding-inline: var(--sp-16);
+  border: 1px solid var(--c-control-line);
+  border-radius: var(--r-pill);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  cursor: pointer;
+}
+.pill-choice > input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  appearance: none;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  cursor: pointer;
+}
+.pill-choice:has(input:checked) { background: var(--c-navy); border-color: var(--c-navy); color: var(--c-cream); }
+.pill-choice:has(input:focus-visible) { border-color: var(--c-navy); }
+
 /* ---------- Badges and chips ---------- */
 .badge {
   display: inline-block;

@@ -45,23 +45,31 @@ forEachLook('intake', async ({ page, lang, vp }) => {
   await expect(a1.locator('.grid').first()).toHaveCSS('display', 'grid');
   const req = a1.locator('label', { hasText: I.person.dob }).locator('.required');
   await expect(req).toHaveCSS('color', RED);
+  // The red mark is aria-hidden: screen readers learn "required" from the control (aria-required, or required radios).
+  await expect(a1.getByLabel(I.person.dob)).toHaveAttribute('aria-required', 'true');
+  await expect(a1.getByRole('group', { name: I.person.muslim }).getByRole('radio', { name: I.tri.yes, exact: true })).toHaveJSProperty('required', true);
+  // Intake.dc.html: yes/no answers are pills (real radios); none is chosen yet, and a chosen one turns navy.
+  const muslimPills = a1.getByRole('group', { name: I.person.muslim }).locator('label.pill-choice');
+  await expect(muslimPills).toHaveCount(3);
+  await expect(muslimPills.first()).not.toHaveCSS('background-color', NAVY);
 
   await a1.getByLabel(I.person.nameAr).fill(LONG_AR_NAME);
   await a1.getByLabel(I.person.dob).fill('1990-01-01');
-  await a1.getByLabel(I.person.muslim).selectOption('yes');
-  await a1.getByLabel(I.person.sayyid).selectOption('no');
-  await a1.getByLabel(I.wealth.ask).selectOption('no');
+  await a1.getByRole('group', { name: I.person.muslim }).getByRole('radio', { name: I.tri.yes, exact: true }).check();
+  await expect(muslimPills.first()).toHaveCSS('background-color', NAVY);
+  await a1.getByRole('group', { name: I.person.sayyid }).getByRole('radio', { name: I.tri.no, exact: true }).check();
+  await a1.getByRole('group', { name: I.wealth.ask }).getByRole('radio', { name: I.tri.no, exact: true }).check();
   await page.getByLabel(I.address.governorate).fill('Cairo');
   await page.getByLabel(I.address.area).fill('Giza');
   await page.getByLabel(I.address.housing).selectOption('renting');
   await page.getByLabel(I.father.status).selectOption('deceased');
-  await page.getByLabel(I.father.sayyid).selectOption('no');
+  await page.getByRole('group', { name: I.father.sayyid }).getByRole('radio', { name: I.tri.no, exact: true }).check();
   await page.getByRole('button', { name: I.child.add }).click();
   const kid = person(page, 1);
   await kid.getByLabel(I.person.nameEn).fill('Omar');
   await kid.getByLabel(I.person.dob).fill('2018-05-05');
   await kid.getByLabel(I.person.gender).selectOption('male');
-  await kid.getByLabel(I.person.muslimChild).selectOption('yes');
+  await kid.getByRole('group', { name: I.person.muslimChild }).getByRole('radio', { name: I.tri.yes, exact: true }).check();
   await page.getByLabel(I.consent.wakalahAck.split('(')[0]!.trim()).check();
   const privacy = page.getByLabel(I.consent.privacyAck);
   await privacy.check();

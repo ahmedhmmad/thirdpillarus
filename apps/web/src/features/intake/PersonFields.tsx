@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { ageOn } from '@bms/shared';
 import { Field, type FieldA11y } from '../../ui/Field';
 import { NumberInput, TextInput, useLatinDigits } from '../../ui/inputs';
+import { PillGroup } from '../../ui/PillGroup';
 import { idState, WEALTH_FIELDS, type PersonForm } from './model';
 import type { Badge } from './zakat';
 
@@ -71,15 +72,10 @@ export function PersonFields(props: PersonFieldsProps) {
   const id = (f: string) => `${p.key}-${f}`;
   const age = p.dob ? ageOn(p.dob, new Date()) : null;
   const idProblem = idState(p.idNumber) === 'invalid' ? 'intake.err.idRange' : e.idNumber;
+  // Intake.dc.html: yes/no answers as pills. No pill checked is the old empty option; values are unchanged.
   const tri = (field: 'muslim' | 'sayyid', label: string) => (
-    <EField id={id(field)} label={label} err={e[field]} required>
-      {(fid, a) => (
-        <select id={fid} {...a} value={p[field]} onChange={(ev) => onChange({ [field]: ev.target.value } as Partial<PersonForm>)}>
-          <option value="">{t('intake.choose')}</option>
-          {TRI.map((v) => <option key={v} value={v}>{t(`intake.tri.${v}`)}</option>)}
-        </select>
-      )}
-    </EField>
+    <PillGroup name={id(field)} legend={label} value={p[field]} required err={e[field]}
+      options={TRI.map((v) => [v, t(`intake.tri.${v}`)] as const)} onChange={(v) => onChange({ [field]: v } as Partial<PersonForm>)} />
   );
 
   return (
@@ -158,9 +154,9 @@ export function PersonFields(props: PersonFieldsProps) {
             )}
           </EField>
         )}
-        {tri('muslim', isChild ? t('intake.person.muslimChild') : t('intake.person.muslim'))}
-        {!isChild && tri('sayyid', t('intake.person.sayyid'))}
       </div>
+      {tri('muslim', isChild ? t('intake.person.muslimChild') : t('intake.person.muslim'))}
+      {!isChild && tri('sayyid', t('intake.person.sayyid'))}
 
       {isChild && age !== null && age >= 15 && (p.maritalStatus === 'divorced' || p.maritalStatus === 'widowed') && (
         <label className="in-check"><input type="checkbox" checked={p.hasChildrenWithThem} onChange={(ev) => onChange({ hasChildrenWithThem: ev.target.checked })} /> {t('intake.child.hasChildren')}</label>
@@ -181,17 +177,8 @@ export function PersonFields(props: PersonFieldsProps) {
         <label className="in-check"><input type="checkbox" checked={p.ownUnit} onChange={(ev) => onChange({ ownUnit: ev.target.checked, ownUnitSet: true })} /> {t('intake.person.ownUnit')}</label>
       )}
 
-      <div className="grid">
-        <EField id={id('hasWealth')} label={isChild ? t('intake.wealth.askChild') : t('intake.wealth.ask')}>
-          {(fid) => (
-            <select id={fid} value={p.hasWealth} onChange={(ev) => onChange({ hasWealth: ev.target.value as PersonForm['hasWealth'] })}>
-              <option value="">{t('intake.choose')}</option>
-              <option value="yes">{t('intake.tri.yes')}</option>
-              <option value="no">{t('intake.tri.no')}</option>
-            </select>
-          )}
-        </EField>
-      </div>
+      <PillGroup name={id('hasWealth')} legend={isChild ? t('intake.wealth.askChild') : t('intake.wealth.ask')} value={p.hasWealth}
+        options={[['yes', t('intake.tri.yes')], ['no', t('intake.tri.no')]]} onChange={(v) => onChange({ hasWealth: v as PersonForm['hasWealth'] })} />
       {p.hasWealth === 'yes' && (
         <div className="grid">
           {WEALTH_FIELDS.map((k) => (

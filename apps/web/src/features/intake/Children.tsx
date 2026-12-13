@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { PARENT_STATUS } from '@bms/shared';
 import { TextInput } from '../../ui/inputs';
+import { PillGroup } from '../../ui/PillGroup';
 import { newPerson, type FormPatch, type IntakeForm, type PersonForm, type StatusForm } from './model';
 import { Err, EField, PersonFields } from './PersonFields';
 import type { Badge } from './zakat';
@@ -45,28 +46,22 @@ export function Children({ form, onChange, memberErrors, errors, badgeOf, others
   const setCaretaker = (patch: Partial<IntakeForm['caretaker']>) => onChange((f) => ({ caretaker: { ...f.caretaker, ...patch } }));
   const father = (patch: Partial<StatusForm>) => onChange((f) => ({ father: { ...f.father, ...patch } }));
   const sayyid = (
-    <EField id="fa-sayyid" label={t('intake.father.sayyid')} err={errors.fatherSayyid} required>
-      {(id, a) => (
-        <select id={id} {...a} value={form.fatherSayyid} onChange={(e) => onChange({ fatherSayyid: e.target.value as IntakeForm['fatherSayyid'] })}>
-          <option value="">{t('intake.choose')}</option>
-          {(['yes', 'no', 'unsure'] as const).map((v) => <option key={v} value={v}>{t(`intake.tri.${v}`)}</option>)}
-        </select>
-      )}
-    </EField>
+    <PillGroup name="fa-sayyid" legend={t('intake.father.sayyid')} value={form.fatherSayyid} required err={errors.fatherSayyid}
+      options={(['yes', 'no', 'unsure'] as const).map((v) => [v, t(`intake.tri.${v}`)] as const)} onChange={(v) => onChange({ fatherSayyid: v as IntakeForm['fatherSayyid'] })} />
   );
   return (
     <>
       {(type === 'single_mother' || type === 'single_father') && (
         <div className="tile in-parent">
           <h3>{t(type === 'single_mother' ? 'intake.father.title' : 'intake.mother.title')}</h3>
-          <div className="grid">{sayyid}</div>
+          {sayyid}
           <StatusFields idp="fatherDetails" label={t('intake.father.status')} value={form.father} onChange={father} errors={errors} />
         </div>
       )}
       {(type === 'kin' || type === 'nonkin') && (
         <div className="tile in-parent">
           <h3>{t('intake.caretaker.title')}</h3>
-          <div className="grid">{sayyid}</div>
+          {sayyid}
           <div className="grid">
             {type === 'kin' && (
               <EField id="ct-rel" label={t('intake.caretaker.relationship')} err={errors['caretaker.relationship']} required>
