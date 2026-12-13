@@ -12,6 +12,10 @@ export interface IdentityProvider {
   getUser(email: string): Promise<{ sub?: string } | null>;
   /** Removes an identity (compensation for a failed invite). */
   deleteUser(email: string): Promise<void>;
+  /** Two-step (TOTP) status. `applicable` is false when there is no native Cognito user (federated sign-in or none). */
+  getMfa(email: string): Promise<{ applicable: boolean; enabled: boolean }>;
+  /** Switches the person's TOTP off so they can enrol again. Throws an error named UserNotFoundException when there is no native user. */
+  resetMfa(email: string): Promise<void>;
 }
 /** Thrown by createUser when the identity already exists (e.g. left over from an earlier failed invite). */
 export class IdentityExistsError extends Error {

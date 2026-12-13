@@ -245,6 +245,54 @@ export class UsersService {
     });
   }
 
+  /** Two-step status of the signed-in person, read from the identity provider by the email on their users row. */
+  async mfaStatus(ctx: RequestCtx): Promise<{ applicable: boolean; enabled: boolean }> {
+    const email = await withTx(ctx, async (tx) => {
+      const r = await sql<{ email: string }>`select email::text as email from users where id = ${ctx.userId}::uuid`.execute(tx);
+      return r.rows[0]?.email;
+    });
+    if (!email) throw new NotFoundException({ error: 'user_not_found', message: 'Your user record could not be found.' });
+    try {
+      return await this.idp.getMfa(email);
+    } catch (e) {
+      throw this.idpUnavailable(e);
+    }
+  }
+
+  /**
+   * Admin reset of a person's two-step sign-in so they can enrol again. Reads the user, calls the identity provider,
+   * and only then audits: if the provider refuses or fails, nothing is audited. A deactivated user may still be reset.
+   */
+  resetMfa(ctx: RequestCtx, userId: string, input: { reason: string }): Promise<{ ok: true }> {
+    return withTx(ctx, async (tx) => {
+      const r = await sql<{ email: string }>`select email::text as email from users where id = ${userId}::uuid`.execute(tx);
+      const email = r.rows[0]?.email;
+      if (!email) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      try {
+        await this.idp.resetMfa(email);
+      } catch (e) {
+        if ((e as { name?: string }).name === 'UserNotFoundException') {
+          throw new ConflictException({
+            error: 'mfa_not_applicable',
+            message: 'This user signs in with Google or Microsoft, so two-step sign-in is managed by that account.',
+          });
+        }
+        throw this.idpUnavailable(e);
+      }
+      await sql`select app.audit_business('mfa_reset', ${input.reason}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
+      return { ok: true } as const;
+    });
+  }
+
+  private idpUnavailable(e: unknown): BadGatewayException {
+    // Name only: the SDK error carries request metadata that is not ours to log.
+    this.log.error(`identity provider call failed: ${(e as { name?: string }).name ?? 'error'}`);
+    return new BadGatewayException({
+      error: 'identity_provider_unavailable',
+      message: 'The sign-in service did not answer. Please try again in a moment.',
+    });
+  }
+
   private async requireUser(tx: Parameters<Parameters<typeof withTx>[1]>[0], userId: string): Promise<void> {
     const r = await sql`select 1 from users where id = ${userId}`.execute(tx);
     if (!r.rows.length) throw new NotFoundException('user not found');

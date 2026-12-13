@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { ApiBody, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
+import { ApiBody, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
 import {
   CreateUserSchema, DeactivateSchema, GrantRoleSchema, InviteUserSchema, OverrideSchema, PERMISSIONS, RevokeRoleSchema, ROLES, uuidSchema,
   type CreateUserInput, type DeactivateInput, type GrantRoleInput, type InviteUserInput, type OverrideInput, type Page, type PageQuery,
@@ -100,6 +100,14 @@ export class UsersController {
   @ApiBody({ type: OverrideDoc })
   override(@Param('id', uuidParam) id: string, @Body(new ZodPipe(OverrideSchema)) body: OverrideInput, @Req() req: { ctx: RequestCtx }) {
     return this.users.setOverride(req.ctx, id, body);
+  }
+
+  @Post(':id/mfa-reset')
+  @Permission('users', 'global')
+  @ApiBody({ type: ReasonDoc })
+  @ApiOkResponse({ schema: { type: 'object', required: ['ok'], properties: { ok: { type: 'boolean', enum: [true] } } } })
+  mfaReset(@Param('id', uuidParam) id: string, @Body(new ZodPipe(DeactivateSchema)) body: DeactivateInput, @Req() req: { ctx: RequestCtx }) {
+    return this.users.resetMfa(req.ctx, id, body);
   }
 
   @Post(':id/deactivate')

@@ -1,5 +1,5 @@
 import {
-  AdminCreateUserCommand, AdminDeleteUserCommand, AdminGetUserCommand, CognitoIdentityProviderClient,
+  AdminCreateUserCommand, AdminDeleteUserCommand, AdminGetUserCommand, AdminSetUserMFAPreferenceCommand, CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { IdentityExistsError, WeakPasswordError, type IdentityProvider } from './identity.ports';
 
@@ -56,5 +56,21 @@ export class CognitoIdentityProvider implements IdentityProvider {
     } catch (e) {
       if (errName(e) !== 'UserNotFoundException') throw e;
     }
+  }
+
+  async getMfa(email: string): Promise<{ applicable: boolean; enabled: boolean }> {
+    try {
+      const out = await this.client.send(new AdminGetUserCommand({ UserPoolId: this.userPoolId, Username: email }));
+      return { applicable: true, enabled: (out.UserMFASettingList ?? []).includes('SOFTWARE_TOKEN_MFA') };
+    } catch (e) {
+      if (errName(e) === 'UserNotFoundException') return { applicable: false, enabled: false };
+      throw e;
+    }
+  }
+
+  async resetMfa(email: string): Promise<void> {
+    await this.client.send(new AdminSetUserMFAPreferenceCommand({
+      UserPoolId: this.userPoolId, Username: email, SoftwareTokenMfaSettings: { Enabled: false, PreferredMfa: false },
+    }));
   }
 }

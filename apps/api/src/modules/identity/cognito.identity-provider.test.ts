@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AdminCreateUserCommand } from '@aws-sdk/client-cognito-identity-provider';
+import { AdminCreateUserCommand, AdminSetUserMFAPreferenceCommand } from '@aws-sdk/client-cognito-identity-provider';
 import { CognitoIdentityProvider } from './cognito.identity-provider';
 import { IdentityExistsError, WeakPasswordError } from './identity.ports';
 
@@ -43,5 +43,36 @@ describe('CognitoIdentityProvider.createUser', () => {
   it('maps UsernameExistsException to IdentityExistsError', async () => {
     const { p } = stubbed(() => { throw Object.assign(new Error('exists'), { name: 'UsernameExistsException' }); });
     await expect(p.createUser('d@example.org', { temporaryPassword: 'Abcdefgh123!' })).rejects.toBeInstanceOf(IdentityExistsError);
+  });
+});
+
+describe('CognitoIdentityProvider two-step status', () => {
+  it('getMfa: enabled when the settings list holds SOFTWARE_TOKEN_MFA', async () => {
+    const { p } = stubbed(() => ({ UserMFASettingList: ['SOFTWARE_TOKEN_MFA'] }));
+    expect(await p.getMfa('a@example.org')).toEqual({ applicable: true, enabled: true });
+  });
+  it('getMfa: disabled when the list is empty or absent', async () => {
+    expect(await stubbed(() => ({ UserMFASettingList: [] })).p.getMfa('a@example.org')).toEqual({ applicable: true, enabled: false });
+    expect(await stubbed(() => ({})).p.getMfa('a@example.org')).toEqual({ applicable: true, enabled: false });
+  });
+  it('getMfa: UserNotFoundException means not applicable', async () => {
+    const { p } = stubbed(() => { throw Object.assign(new Error('nope'), { name: 'UserNotFoundException' }); });
+    expect(await p.getMfa('g@example.org')).toEqual({ applicable: false, enabled: false });
+  });
+  it('getMfa: other errors propagate', async () => {
+    const { p } = stubbed(() => { throw Object.assign(new Error('boom'), { name: 'InternalErrorException' }); });
+    await expect(p.getMfa('a@example.org')).rejects.toThrow('boom');
+  });
+  it('resetMfa: sends the exact preference body', async () => {
+    const { p, sent } = stubbed(() => ({}));
+    await p.resetMfa('a@example.org');
+    expect(sent[0]).toBeInstanceOf(AdminSetUserMFAPreferenceCommand);
+    expect((sent[0] as AdminSetUserMFAPreferenceCommand).input).toEqual({
+      UserPoolId: 'eu-west-1_TESTPOOL1', Username: 'a@example.org', SoftwareTokenMfaSettings: { Enabled: false, PreferredMfa: false },
+    });
+  });
+  it('resetMfa: UserNotFoundException propagates (the service maps it)', async () => {
+    const { p } = stubbed(() => { throw Object.assign(new Error('nope'), { name: 'UserNotFoundException' }); });
+    await expect(p.resetMfa('g@example.org')).rejects.toMatchObject({ name: 'UserNotFoundException' });
   });
 });

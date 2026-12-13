@@ -15,6 +15,10 @@ export class FakeIdentityProvider implements IdentityProvider {
   returnSub = true;
   /** Delay before createUser answers (the identity already exists meanwhile), to interleave concurrent requests. */
   delayMs = 0;
+  /** emails whose TOTP is on (only meaningful for emails in `users`) */
+  mfaOn = new Set<string>();
+  /** emails resetMfa was called for */
+  mfaResets: string[] = [];
   private seq = 0;
   createUser(email: string, opts: { temporaryPassword?: string } = {}): Promise<{ sub?: string }> {
     if (this.fail) return Promise.reject(new Error('idp down'));
@@ -36,6 +40,17 @@ export class FakeIdentityProvider implements IdentityProvider {
     this.users.delete(email);
     this.tempPasswords.delete(email);
     this.deleted.push(email);
+    return Promise.resolve();
+  }
+  getMfa(email: string): Promise<{ applicable: boolean; enabled: boolean }> {
+    if (this.fail) return Promise.reject(new Error('idp down'));
+    return Promise.resolve({ applicable: this.users.has(email), enabled: this.users.has(email) && this.mfaOn.has(email) });
+  }
+  resetMfa(email: string): Promise<void> {
+    if (this.fail) return Promise.reject(new Error('idp down'));
+    if (!this.users.has(email)) return Promise.reject(Object.assign(new Error('User does not exist.'), { name: 'UserNotFoundException' }));
+    this.mfaOn.delete(email);
+    this.mfaResets.push(email);
     return Promise.resolve();
   }
 }
