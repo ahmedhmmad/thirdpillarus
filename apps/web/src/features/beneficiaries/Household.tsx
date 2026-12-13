@@ -179,6 +179,7 @@ export function Household() {
   const changed = () => void qc.invalidateQueries({ queryKey: ['household', id] });
   const head = h.members.find((m) => m.roleInHousehold === 'head');
   const sel = h.members.find((m) => m.id === selected);
+  const wide = !sel;
   const tabs: Tab[] = ['family', 'notes', 'documents', ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
 
   return (
@@ -202,28 +203,36 @@ export function Household() {
       <div role="tabpanel" id="tabpanel" className="hh-panel-body" aria-labelledby={`tab-${tab}`}>
         {tab === 'family' && (
           <>
-            {/* HouseholdView.dc.html: the members table, with the selected person's panel beside it (below it on phones). */}
+            {/* HouseholdView.dc.html: the members list, with the selected person's panel beside it (below it on phones).
+                The select button leads each row. While a person is open, the list is compact: the ID, zakat and wakalah
+                columns are left out because the panel shows them (masked ID, zakat status, the wakalah records). */}
             <div className="split hh-family">
               <div className="card hh-members">
                 <TableWrap>
                   <table className="table hh-table">
                     <thead>
                       <tr>
-                        <th>{t('beneficiaries.col.name')}</th><th>{t('beneficiaries.member.role')}</th><th>{t('intake.person.dob')}</th><th>{t('intake.person.idNumber')}</th>
-                        <th>{t('intake.person.phone')}</th><th>{t('beneficiaries.col.zakat')}</th><th>{t('beneficiaries.wakalah.title')}</th><th />
+                        <th /><th>{t('beneficiaries.col.name')}</th><th>{t('beneficiaries.member.role')}</th><th>{t('intake.person.dob')}</th>
+                        {wide && <th>{t('intake.person.idNumber')}</th>}
+                        <th>{t('intake.person.phone')}</th>
+                        {wide && <><th>{t('beneficiaries.col.zakat')}</th><th>{t('beneficiaries.wakalah.title')}</th></>}
                       </tr>
                     </thead>
                     <tbody>
                       {h.members.map((m) => (
                         <tr key={m.id} aria-current={m.id === selected ? 'true' : undefined}>
+                          <td><button type="button" className="compact" onClick={() => setSelected(m.id)}>{t('beneficiaries.person.open')}</button></td>
                           <td dir="auto" className="hh-name">{nameOf(m, lang)}{m.deceased ? ` (${t('beneficiaries.person.deceasedTag')})` : ''}</td>
                           <td>{t(`beneficiaries.roles.${m.roleInHousehold}`, { defaultValue: t('beneficiaries.other') })}</td>
                           <td>{m.dob ? <Ltr>{m.dob}</Ltr> : ''}</td>
-                          <td>{m.idLast4 ? <Ltr>{`••••${m.idLast4}`}</Ltr> : ''}</td>
+                          {wide && <td>{m.idLast4 ? <Ltr>{`••••${m.idLast4}`}</Ltr> : ''}</td>}
                           <td>{m.phones.map((p) => <div key={p}><Ltr>{p}</Ltr></div>)}</td>
-                          <td><ZakatStatus status={m.determination?.status} expired={m.determination?.expired ?? false} /></td>
-                          <td data-testid="wakalah-scopes">{m.wakalahScopes.map((s) => t(`intake.wakalah.scope.${s}`, { defaultValue: t('beneficiaries.other') })).join(', ') || t('beneficiaries.wakalah.none')}</td>
-                          <td><button type="button" className="compact" onClick={() => setSelected(m.id)}>{t('beneficiaries.person.open')}</button></td>
+                          {wide && (
+                            <>
+                              <td><ZakatStatus status={m.determination?.status} expired={m.determination?.expired ?? false} /></td>
+                              <td data-testid="wakalah-scopes">{m.wakalahScopes.map((s) => t(`intake.wakalah.scope.${s}`, { defaultValue: t('beneficiaries.other') })).join(', ') || t('beneficiaries.wakalah.none')}</td>
+                            </>
+                          )}
                         </tr>
                       ))}
                     </tbody>

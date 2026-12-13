@@ -80,6 +80,19 @@ forEachLook('household', async ({ page, lang, vp }) => {
   await expect(masked).toHaveCSS('direction', 'ltr');
   if (vp === 'desktop') {
     await expectInlineOrder(page, table, panel);
+    // Every member's select button is visible beside the panel, with no sideways scrolling of the list.
+    const wrap = table.locator('.table-wrap');
+    const scroll = await wrap.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(scroll.scroll, 'the members list needs no horizontal scroll').toBeLessThanOrEqual(scroll.client);
+    const w = (await wrap.boundingBox())!;
+    const buttons = table.getByRole('button', { name: T.beneficiaries.person.open });
+    await expect(buttons).toHaveCount(household.members.length);
+    for (const b of await buttons.all()) {
+      const box = (await b.boundingBox())!;
+      expect(box.x, 'select button starts inside the list').toBeGreaterThanOrEqual(w.x - 1);
+      expect(box.x + box.width, 'select button ends inside the list').toBeLessThanOrEqual(w.x + w.width + 1);
+      expect(box.x + box.width, 'select button is inside the viewport').toBeLessThanOrEqual(page.viewportSize()!.width);
+    }
   } else {
     const t = (await table.boundingBox())!;
     const p = (await panel.boundingBox())!;
