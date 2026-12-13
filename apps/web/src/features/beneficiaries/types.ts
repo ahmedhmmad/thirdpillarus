@@ -34,7 +34,7 @@ export interface Member {
 export interface DocumentRow {
   id: string;
   personId: string;
-  documentType: { id: string; nameAr: string; nameEn: string; area: 'general' | 'medical' };
+  documentType: { id: string; nameAr: string; nameEn: string; area: 'general' | 'medical' | 'assistance' };
   status: string;
   missingReason: string | null;
   contentType: string | null;

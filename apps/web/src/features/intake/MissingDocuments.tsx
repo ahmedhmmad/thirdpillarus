@@ -7,7 +7,7 @@ import type { Page } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
 import type { IntakeForm } from './model';
 
-interface DocType { id: string; nameAr: string | null; nameEn: string; area: 'general' | 'medical'; active: boolean }
+interface DocType { id: string; nameAr: string | null; nameEn: string; area: 'general' | 'medical' | 'assistance'; active: boolean }
 
 /**
  * Required documents the family cannot supply now. The document types are fetched only when staff start marking one

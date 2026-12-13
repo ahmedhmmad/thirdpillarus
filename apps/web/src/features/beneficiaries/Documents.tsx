@@ -11,7 +11,7 @@ import { TableWrap } from '../../ui/TableWrap';
 import { EField, errorKey, Problem } from './errors';
 import { nameOf, type DocumentRow, type Household } from './types';
 
-interface DocType { id: string; nameAr: string | null; nameEn: string; area: 'general' | 'medical'; active: boolean }
+interface DocType { id: string; nameAr: string | null; nameEn: string; area: 'general' | 'medical' | 'assistance'; active: boolean }
 
 const ALLOWED: readonly string[] = DOCUMENT_CONTENT_TYPES;
 
@@ -48,7 +48,7 @@ export function Documents({ household, countryId, canEdit, onChanged }: { househ
   const includeMedical = household.medicalNeeds !== undefined;
   const [adding, setAdding] = useState<'upload' | 'missing' | null>(null);
   const types = useQuery({ queryKey: ['document-types'], queryFn: () => api<Page<DocType>>('/api/document-types'), enabled: canEdit && adding !== null, retry: false, staleTime: 30 * 60_000 });
-  const usable = (types.data?.items ?? []).filter((d) => d.active && (d.area === 'general' || includeMedical));
+  const usable = (types.data?.items ?? []).filter((d) => d.active && (d.area === 'general' || (d.area === 'medical' && includeMedical)));
   const typeName = (d: DocType) => (lang === 'ar' && d.nameAr) || d.nameEn;
   const person = (id: string) => nameOf(household.members.find((m) => m.id === id), lang);
   const missing = household.documents.filter((d) => d.status === 'missing');

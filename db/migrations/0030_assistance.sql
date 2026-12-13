@@ -111,8 +111,10 @@ create table assistance_events (
   check (reverses_event_id is null or amount_minor < 0),
   check (funding_source <> 'held_trust' or fund = 'zakat'),
   check (fund <> 'zakat' or eligibility_id is not null or flag_needs_review),
-  check ((rate_id is null) = (usd_amount_minor is null)),
-  check ((rate_id is null) = (usd_per_unit is null)),
+  -- USD has an implicit rate of exactly 1 and no rates row; any other currency stores its rate by id and value, or none yet.
+  check (case when currency = 'USD'
+              then rate_id is null and usd_per_unit = 1 and usd_amount_minor = amount_minor and not flag_pending_rate
+              else (rate_id is null) = (usd_amount_minor is null) and (rate_id is null) = (usd_per_unit is null) end),
   check (type <> 'other' or type_other is not null),
   check (method <> 'in_kind' or (item is not null and quantity is not null)),
   check (not flag_duplicate or duplicate_reason is not null),
@@ -148,7 +150,7 @@ create table event_resolutions (
 create index event_resolutions_event on event_resolutions (country_id, event_id, created_at);
 
 -- ---- guards
--- Insert: a new event is recorded, and it is pending a rate exactly when it has none.
+-- Insert: a new event is recorded, and (USD aside: the row check covers it) it is pending a rate exactly when it has none.
 create function app.assistance_event_insert_guard() returns trigger
 language plpgsql
 set search_path = pg_catalog
@@ -157,7 +159,7 @@ begin
   if new.status <> 'recorded' then
     raise exception 'a new assistance event must be recorded' using errcode = '23514';
   end if;
-  if new.flag_pending_rate <> (new.rate_id is null) then
+  if new.currency <> 'USD' and new.flag_pending_rate <> (new.rate_id is null) then
     raise exception 'flag_pending_rate must be set exactly when rate_id is null' using errcode = '23514';
   end if;
   return new;
@@ -244,14 +246,13 @@ grant select, insert on assistance_events to app_api;
 grant select on event_resolutions to app_api;
 
 -- ---- the definer functions
--- Caller scope: an API session carries app.country_ids and may act on its countries' events only; the worker's sweep
--- has no country scope (app_worker cannot read the table, so this function is its only way in).
-create function app.resolve_event_flag(p_event uuid, p_flag text, p_reason text) returns void
+-- The logic of a flag resolution. No grants: only the definer wrappers call it (app.resolve_event_flag for the API; Task 8
+-- adds a worker-only sweep wrapper). p_actor is the user who resolved it, null for the worker.
+create function app.resolve_event_flag_internal(p_event uuid, p_flag text, p_reason text, p_actor uuid) returns void
 language plpgsql security definer
 set search_path = pg_catalog
 as $$
 declare
-  v_scope uuid[] := app.staff_country_ids();
   e public.assistance_events;
   v_rate_id uuid;
   v_rate numeric;
@@ -264,7 +265,7 @@ begin
     raise exception 'reason_required: a reason is required' using errcode = 'BR422';
   end if;
   select * into e from public.assistance_events where id = p_event for update;
-  if not found or (cardinality(v_scope) > 0 and not (e.country_id = any (v_scope))) then
+  if not found then
     raise exception 'assistance event % not found', p_event using errcode = 'P0002';
   end if;
   if not (case p_flag when 'pending_rate' then e.flag_pending_rate
@@ -297,14 +298,31 @@ begin
   where id = p_event;
   perform set_config('app.flag_resolution', 'off', true);
 
-  insert into public.event_resolutions (country_id, event_id, flag, reason, usd_amount_minor, rate_id)
-  values (e.country_id, p_event, p_flag, p_reason, v_usd, v_rate_id);
+  insert into public.event_resolutions (country_id, event_id, flag, reason, usd_amount_minor, rate_id, resolved_by)
+  values (e.country_id, p_event, p_flag, p_reason, v_usd, v_rate_id, p_actor);
   perform app.audit_business('event_flag_cleared', p_reason, jsonb_build_object(
     'countryId', e.country_id, 'eventId', p_event, 'flag', p_flag,
-    'usdAmountMinor', v_usd::text, 'rateId', v_rate_id));
+    'usdAmountMinor', v_usd::text, 'rateId', v_rate_id, 'resolvedBy', p_actor));
+end $$;
+revoke all on function app.resolve_event_flag_internal(uuid, text, text, uuid) from public;
+
+-- The API entry point: the event must be in the session's country scope (an empty scope is refused).
+create function app.resolve_event_flag(p_event uuid, p_flag text, p_reason text) returns void
+language plpgsql security definer
+set search_path = pg_catalog
+as $$
+declare
+  v_scope uuid[] := app.staff_country_ids();
+  v_country uuid;
+begin
+  select e.country_id into v_country from public.assistance_events e where e.id = p_event;
+  if cardinality(v_scope) = 0 or v_country is null or not (v_country = any (v_scope)) then
+    raise exception 'assistance event % is not in your countries', p_event using errcode = '42501';
+  end if;
+  perform app.resolve_event_flag_internal(p_event, p_flag, p_reason, app.setting_uuid('app.user_id'));
 end $$;
 revoke all on function app.resolve_event_flag(uuid, text, text) from public;
-grant execute on function app.resolve_event_flag(uuid, text, text) to app_api, app_worker;
+grant execute on function app.resolve_event_flag(uuid, text, text) to app_api;
 
 -- Called only by the reversal service, in the transaction that inserts the reversal event.
 create function app.mark_event_reversed(p_event uuid) returns void

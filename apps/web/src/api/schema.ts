@@ -2260,7 +2260,7 @@ export interface operations {
                     nameAr: string;
                     nameEn: string;
                     /** @enum {string} */
-                    area: "general" | "medical";
+                    area: "general" | "medical" | "assistance";
                 };
             };
         };

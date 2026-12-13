@@ -124,8 +124,8 @@ describe('assistance events schema', () => {
 
   it('the resolution setting does not outlive the function within the transaction', async () => {
     const [e] = await event({ flag_duplicate: true, duplicate_reason: 'r' });
-    await expect(admin(db.url, `begin; select app.resolve_event_flag('${e!.id}', 'duplicate', 'ok'); update assistance_events set flag_pending_rate = false where id = '${e!.id}'; commit;`))
-      .rejects.toMatchObject({ code: '42501' });
+    await expect(admin(db.url, `begin; select app.resolve_event_flag_internal('${e!.id}', 'duplicate', 'ok', null); update assistance_events set flag_pending_rate = false where id = '${e!.id}'; commit;`))
+      .rejects.toThrow(/change only through app.resolve_event_flag/);
   });
 
   it('rounds half to even and uses JOD minor digits', async () => {
@@ -134,7 +134,7 @@ describe('assistance events schema', () => {
     const r = await admin<Row>(db.url, `select app.usd_minor(1005, 'JOD', 1.41)::text a, app.usd_minor(125, 'USD', 0.1)::text b, app.usd_minor(135, 'USD', 0.1)::text c, app.usd_minor(-135, 'USD', 0.1)::text d`);
     expect(r[0]).toEqual({ a: '142', b: '12', c: '14', d: '-14' });
     const [e] = await event({ currency: 'JOD', amount_minor: 1005 });
-    await sql`select app.resolve_event_flag(${e!.id}::uuid, 'pending_rate', 'rate entered')`.execute(db.asRole('app_worker'));
+    await sql`select app.resolve_event_flag(${e!.id}::uuid, 'pending_rate', 'rate entered')`.execute(db.asRole('app_api', [gz], U));
     expect((await admin<Row>(db.url, `select usd_amount_minor::int u from assistance_events where id = $1`, [e!.id]))[0]!.u).toBe(142);
   });
 
@@ -154,7 +154,7 @@ describe('assistance events schema', () => {
     const [e] = await event({ country_id: wb, household_id: hhWb, person_id: pWb, collected_by_person_id: pWb });
     const gzApi = db.asRole('app_api', [gz], U);
     expect((await sql`select id from assistance_events where id = ${e!.id}::uuid`.execute(gzApi)).rows).toEqual([]);
-    await expect(sql`select app.resolve_event_flag(${e!.id}::uuid, 'pending_rate', 'x')`.execute(gzApi)).rejects.toThrow(/not found/);
+    await expect(sql`select app.resolve_event_flag(${e!.id}::uuid, 'pending_rate', 'x')`.execute(gzApi)).rejects.toMatchObject({ code: '42501' });
     await expect(sql`select app.mark_event_reversed(${e!.id}::uuid)`.execute(gzApi)).rejects.toThrow(/not found/);
     const wbApi = db.asRole('app_api', [wb], U);
     expect((await sql`select id from assistance_events where id = ${e!.id}::uuid`.execute(wbApi)).rows).toHaveLength(1);
@@ -172,6 +172,30 @@ describe('assistance events schema', () => {
     await expect(sql`select app.mark_event_reversed(${e!.id}::uuid)`.execute(db.asRole('app_worker'))).rejects.toThrow(/permission denied/);
     // Without the definer, even the owner cannot flip status back.
     await expect(admin(db.url, `begin; select set_config('app.reversal','on',true); update assistance_events set status = 'recorded' where id = '${e!.id}'; commit;`)).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('resolve_event_flag needs a country scope holding the event; the internal function and the worker get no execute', async () => {
+    const [e] = await event({ flag_duplicate: true, duplicate_reason: 'r' });
+    await expect(sql`select app.resolve_event_flag(${e!.id}::uuid, 'duplicate', 'x')`.execute(db.asRole('app_api', [], U))).rejects.toMatchObject({ code: '42501' });
+    await expect(sql`select app.resolve_event_flag(gen_random_uuid(), 'duplicate', 'x')`.execute(db.asRole('app_api', [gz], U))).rejects.toMatchObject({ code: '42501' });
+    await expect(sql`select app.resolve_event_flag_internal(${e!.id}::uuid, 'duplicate', 'x', null)`.execute(db.asRole('app_api', [gz], U))).rejects.toThrow(/permission denied for function/);
+    const worker = db.asRole('app_worker');
+    await expect(sql`select app.resolve_event_flag(${e!.id}::uuid, 'duplicate', 'x')`.execute(worker)).rejects.toThrow(/permission denied for function/);
+    await expect(sql`select app.resolve_event_flag_internal(${e!.id}::uuid, 'duplicate', 'x', null)`.execute(worker)).rejects.toThrow(/permission denied for function/);
+    expect((await admin<Row>(db.url, `select flag_duplicate from assistance_events where id = $1`, [e!.id]))[0]!.flag_duplicate).toBe(true);
+  });
+
+  it('USD uses an implicit rate of 1: usd = amount, no rates row, never pending', async () => {
+    const [u] = await event({ currency: 'USD', amount_minor: 12345, flag_pending_rate: false, usd_per_unit: '1', usd_amount_minor: 12345 });
+    expect([u!.rate_id, u!.usd_per_unit, u!.usd_amount_minor, u!.flag_pending_rate]).toEqual([null, '1.0000000000', '12345', false]);
+    await expect(event({ currency: 'USD', amount_minor: 100, flag_pending_rate: true })).rejects.toThrow(/check constraint/);
+    await expect(event({ currency: 'USD', amount_minor: 100, flag_pending_rate: true, usd_per_unit: '1', usd_amount_minor: 100 })).rejects.toThrow(/check constraint/);
+    await expect(event({ currency: 'USD', amount_minor: 100, flag_pending_rate: false, usd_per_unit: '1', usd_amount_minor: 99 })).rejects.toThrow(/check constraint/);
+    await expect(event({ currency: 'USD', amount_minor: 100, flag_pending_rate: false, usd_per_unit: '1', usd_amount_minor: 100, rate_id: rate })).rejects.toThrow(/check constraint/);
+    // its reversal copies the implicit rate and negates
+    const [rev] = await event({ currency: 'USD', amount_minor: -12345, reverses_event_id: u!.id, flag_pending_rate: false, usd_per_unit: '1', usd_amount_minor: -12345 });
+    expect(rev!.usd_amount_minor).toBe('-12345');
+    await expect(sql`select app.resolve_event_flag(${u!.id}::uuid, 'pending_rate', 'x')`.execute(db.asRole('app_api', [gz], U))).rejects.toThrow(/flag not set/);
   });
 
   it('event_resolutions rows are immutable', async () => {
@@ -195,10 +219,20 @@ describe('assistance events schema', () => {
     expect((await sql<Row>`select one_off from programs where id = ${program}::uuid`.execute(api)).rows).toEqual([{ one_off: false }]);
   });
 
-  it('an assistance document is readable without the medical permission', async () => {
+  it('a proof_of_delivery document is visible to a records session in its country; medical rows stay gated', async () => {
     const [t] = await admin<Row>(db.url, `select id from document_types where area = 'assistance'`);
-    const [d] = await admin<Row>(db.url, `insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason) values ($1,$2,$3,$4,'assistance','missing','lost') returning id`, [gz, hhGz, pGz, t!.id]);
-    expect((await sql`select id from documents where id = ${d!.id}::uuid`.execute(db.asRole('app_api', [gz], U))).rows).toHaveLength(1);
+    const [m] = await admin<Row>(db.url, `select id from document_types where area = 'medical' limit 1`);
+    const doc = (type: string, area: string) => admin<Row>(db.url, `insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason) values ($1,$2,$3,$4,$5,'missing','lost') returning id`, [gz, hhGz, pGz, type, area]);
+    const [d] = await doc(t!.id, 'assistance');
+    const [med] = await doc(m!.id, 'medical');
+    // A records user: country scope, no medical countries.
+    const records = db.asRole('app_api', [gz], U);
+    expect((await sql`select id from documents where id = ${d!.id}::uuid`.execute(records)).rows).toHaveLength(1);
+    expect((await sql`select id from documents where id = ${med!.id}::uuid`.execute(records)).rows).toEqual([]);
+    expect((await sql`select id from documents where id = ${d!.id}::uuid`.execute(db.asRole('app_api', [wb], U))).rows).toEqual([]);
+    const withMedical = db.asRole('app_api', [gz], U);
+    await sql`select set_config('app.medical_country_ids', ${gz}, false)`.execute(withMedical);
+    expect((await sql`select id from documents where id = ${med!.id}::uuid`.execute(withMedical)).rows).toHaveLength(1);
     await event({ proof_document_id: d!.id });
   });
 
