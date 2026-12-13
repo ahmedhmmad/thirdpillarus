@@ -6,7 +6,7 @@ import { IMPORT_FIELDS, type ImportField } from '@bms/shared';
 import { api } from '../../api/client';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
-import { EmptyState } from '../../ui/EmptyState';
+import { WorkspaceGate } from '../../app/WorkspaceGate';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
@@ -40,14 +40,7 @@ export function Import() {
   // An import creates households that skip the intake form, so it needs both permissions in the same country.
   const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('beneficiaries') && c.permissions.includes('approve_applications'));
   const at = screenCountry(useWorkspace().value, allowed);
-  if (at.kind !== 'ok') {
-    return (
-      <section className="im-page">
-        <PageHeader title={t('import.title')} />
-        {at.kind === 'pick' ? <EmptyState>{t('shell.pickCountry')}</EmptyState> : <p role="alert">{t('import.forbidden')}</p>}
-      </section>
-    );
-  }
+  if (at.kind !== 'ok') return <WorkspaceGate className="im-page" title={t('import.title')} kind={at.kind} forbidden={t('import.forbidden')} />;
   // Keyed by country: a workspace switch drops the chosen file, the mapping and the batch, so nothing is sent under the new country.
   return <ImportFlow key={at.country.countryId} country={at.country} />;
 }

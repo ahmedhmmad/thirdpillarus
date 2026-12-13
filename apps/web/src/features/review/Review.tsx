@@ -7,6 +7,7 @@ import { api } from '../../api/client';
 import { type Page } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
+import { WorkspaceGate } from '../../app/WorkspaceGate';
 import { Badge, reviewTone, zakatTone } from '../../ui/Badge';
 import { EmptyState } from '../../ui/EmptyState';
 import { Notice } from '../../ui/Field';
@@ -28,14 +29,7 @@ export function Review() {
   const me = useMe().data;
   const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('beneficiaries') || c.permissions.includes('zakat_review'));
   const at = screenCountry(useWorkspace().value, allowed);
-  if (at.kind !== 'ok') {
-    return (
-      <section className="rv-page">
-        <PageHeader title={t('review.title')} />
-        {at.kind === 'pick' ? <EmptyState>{t('shell.pickCountry')}</EmptyState> : <p role="alert">{t('common.forbidden')}</p>}
-      </section>
-    );
-  }
+  if (at.kind !== 'ok') return <WorkspaceGate className="rv-page" title={t('review.title')} kind={at.kind} />;
   // Keyed by country: a workspace switch closes any open decision panel and starts the queue afresh.
   return <ReviewQueue key={at.country.countryId} country={at.country} />;
 }

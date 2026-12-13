@@ -6,7 +6,7 @@ import { api } from '../../api/client';
 import { useCountries } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
-import { EmptyState } from '../../ui/EmptyState';
+import { WorkspaceNotice } from '../../app/WorkspaceGate';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
@@ -334,10 +334,8 @@ export function Intake() {
         <PageHeader title={t('intake.title')} />
         <p className="in-sub">{t('intake.sub')}</p>
       </div>
-      {at.kind === 'pick' ? (
-        <EmptyState>{t('shell.pickCountry')}</EmptyState>
-      ) : at.kind === 'forbidden' ? (
-        <p role="alert">{t('common.forbidden')}</p>
+      {at.kind !== 'ok' ? (
+        <WorkspaceNotice kind={at.kind} />
       ) : !countries ? (
         <p>{t('common.loading')}</p>
       ) : (

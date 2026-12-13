@@ -7,6 +7,7 @@ import { api } from '../../api/client';
 import { nameFor, type Page } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
+import { WorkspaceGate } from '../../app/WorkspaceGate';
 import { EmptyState } from '../../ui/EmptyState';
 import { Badge, householdTone } from '../../ui/Badge';
 import { PageHeader } from '../../ui/PageHeader';
@@ -30,14 +31,7 @@ export function Beneficiaries() {
   const { t } = useTranslation();
   const me = useMe().data;
   const at = screenCountry(useWorkspace().value, countriesWith(me, 'beneficiaries'));
-  if (at.kind !== 'ok') {
-    return (
-      <section>
-        <h1>{t('beneficiaries.title')}</h1>
-        {at.kind === 'pick' ? <EmptyState>{t('shell.pickCountry')}</EmptyState> : <p role="alert">{t('common.forbidden')}</p>}
-      </section>
-    );
-  }
+  if (at.kind !== 'ok') return <WorkspaceGate className="bn-page" eyebrow={t('beneficiaries.eyebrow')} title={t('beneficiaries.title')} kind={at.kind} />;
   // Keyed by country: a workspace switch starts the list afresh, so nothing from one country is sent under another.
   return <BeneficiaryList key={at.country.countryId} country={at.country} />;
 }
