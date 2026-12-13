@@ -63,12 +63,34 @@ const MESSAGES: Record<string, string> = {
   proof_document: 'the proof document is not an assistance document of this household',
 };
 
-interface EventRow {
+/** An event row as `eventCols` reads it. */
+export interface EventRow {
   id: string; person_id: string; collected_by_person_id: string; program_id: string; type: AssistanceType; type_other: string | null;
   method: AssistanceMethod; item: string | null; quantity: number | null; amount_minor: string; currency: CurrencyCode;
   usd_amount_minor: string | null; fund: Fund; funding_source: FundingSource; event_date: string; status: 'recorded' | 'reversed';
   flag_pending_rate: boolean; flag_needs_review: boolean; flag_duplicate: boolean; reverses_event_id: string | null;
   journal_id: string | null; created_by: string; created_at: Date;
+}
+
+/** Every column an event view needs, for a query over assistance_events aliased `e`. */
+export const eventCols = sql`
+  e.id, e.person_id, e.collected_by_person_id, e.program_id, e.type, e.type_other, e.method, e.item, e.quantity,
+  e.amount_minor::text as amount_minor, trim(e.currency) as currency, e.usd_amount_minor::text as usd_amount_minor, e.fund,
+  e.funding_source, to_char(e.event_date, 'YYYY-MM-DD') as event_date, e.status, e.flag_pending_rate, e.flag_needs_review,
+  e.flag_duplicate, e.reverses_event_id, e.created_by, e.created_at,
+  (select j.id from ledger_journals j where j.event_id = e.id and j.kind = 'spend' order by j.created_at limit 1) as journal_id`;
+
+export function toEventView(e: EventRow): AssistanceEventView {
+  const set: Record<EventFlag, boolean> = { pending_rate: e.flag_pending_rate, needs_review: e.flag_needs_review, duplicate: e.flag_duplicate };
+  return {
+    id: e.id, personId: e.person_id, collectedByPersonId: e.collected_by_person_id, programId: e.program_id, type: e.type,
+    typeOther: e.type_other, method: e.method, item: e.item, quantity: e.quantity,
+    amount: Money.fromMinor(BigInt(e.amount_minor), e.currency).toString(), currency: e.currency,
+    usdAmount: e.usd_amount_minor === null ? null : Money.fromMinor(BigInt(e.usd_amount_minor), 'USD').toString(),
+    fund: e.fund, fundingSource: e.funding_source, eventDate: e.event_date, status: e.status,
+    flags: EVENT_FLAGS.filter((f) => set[f]), reversesEventId: e.reverses_event_id, journalId: e.journal_id,
+    createdBy: e.created_by, createdAt: e.created_at.toISOString(),
+  };
 }
 
 @Injectable()
@@ -159,25 +181,10 @@ export class AssistanceService {
     });
   }
 
-  private async view(tx: Kysely<DB>, id: string): Promise<AssistanceEventView> {
-    const r = await sql<EventRow>`
-      select e.id, e.person_id, e.collected_by_person_id, e.program_id, e.type, e.type_other, e.method, e.item, e.quantity,
-             e.amount_minor::text as amount_minor, trim(e.currency) as currency, e.usd_amount_minor::text as usd_amount_minor, e.fund,
-             e.funding_source, to_char(e.event_date, 'YYYY-MM-DD') as event_date, e.status, e.flag_pending_rate, e.flag_needs_review,
-             e.flag_duplicate, e.reverses_event_id, e.created_by, e.created_at,
-             (select j.id from ledger_journals j where j.event_id = e.id and j.kind = 'spend' order by j.created_at limit 1) as journal_id
-      from assistance_events e where e.id = ${id}::uuid`.execute(tx);
-    const e = r.rows[0]!;
-    const set: Record<EventFlag, boolean> = { pending_rate: e.flag_pending_rate, needs_review: e.flag_needs_review, duplicate: e.flag_duplicate };
-    return {
-      id: e.id, personId: e.person_id, collectedByPersonId: e.collected_by_person_id, programId: e.program_id, type: e.type,
-      typeOther: e.type_other, method: e.method, item: e.item, quantity: e.quantity,
-      amount: Money.fromMinor(BigInt(e.amount_minor), e.currency).toString(), currency: e.currency,
-      usdAmount: e.usd_amount_minor === null ? null : Money.fromMinor(BigInt(e.usd_amount_minor), 'USD').toString(),
-      fund: e.fund, fundingSource: e.funding_source, eventDate: e.event_date, status: e.status,
-      flags: EVENT_FLAGS.filter((f) => set[f]), reversesEventId: e.reverses_event_id, journalId: e.journal_id,
-      createdBy: e.created_by, createdAt: e.created_at.toISOString(),
-    };
+  /** One event's view, read in the caller's transaction (RLS applies). */
+  async view(tx: Kysely<DB>, id: string): Promise<AssistanceEventView> {
+    const r = await sql<EventRow>`select ${eventCols} from assistance_events e where e.id = ${id}::uuid`.execute(tx);
+    return toEventView(r.rows[0]!);
   }
 
   /** Today in the country's time zone. */

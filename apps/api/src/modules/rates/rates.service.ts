@@ -6,6 +6,7 @@ import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { RECHECK_ENQUEUE, type RecheckEnqueue } from '../notify/recheck.port';
+import { SWEEP_ENQUEUE, type SweepEnqueue } from '../notify/sweep.port';
 
 export const RATE_ALERTS = Symbol('BMS_RATE_ALERTS');
 /** Wired to Finance email by NotifyModule (FinanceRateAlerts); tests use a recording fake. */
@@ -78,6 +79,7 @@ export class RatesService {
   constructor(
     @Inject(RATE_ALERTS) private readonly alerts: RateAlerts,
     @Optional() @Inject(RECHECK_ENQUEUE) private readonly recheck?: RecheckEnqueue,
+    @Optional() @Inject(SWEEP_ENQUEUE) private readonly sweep?: SweepEnqueue,
   ) {}
 
   async enter(ctx: RequestCtx, input: EnterInput): Promise<RateRow> {
@@ -143,6 +145,15 @@ export class RatesService {
         await sql`select app.confirm_day(${date}::date, ${countryId}::uuid, ${JSON.stringify(reasons)}::jsonb)`.execute(tx);
         // New confirmed rates can move people across the nisab: the worker rechecks, queued in this same transaction.
         await this.recheck?.enqueue(tx, { countryId, reason: 'rates' });
+        // Events saved without a rate get their USD value once a confirmed rate covers them: one sweep per FX currency
+        // confirmed for the day (FX rates are global only; metals never price an event).
+        if (this.sweep && countryId === null) {
+          const fx = await sql<{ currency: string }>`
+            select distinct trim(currency) as currency from rates
+            where rate_date = ${date}::date and country_id is null and status = 'confirmed' and currency not in ('XAU', 'XAG')
+            order by 1`.execute(tx);
+          for (const r of fx.rows) await this.sweep.enqueue(tx, { currency: r.currency });
+        }
       });
     } catch (e) {
       if (pgCode(e) === 'BR422') {

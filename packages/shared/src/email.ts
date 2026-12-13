@@ -23,6 +23,12 @@ export type ImportCommitJob = { batchId: string };
 export type ZakatRecheckReason = 'rates' | 'settings' | 'daily';
 /** Job payload of `zakat.recheck`: countryId null = every country. */
 export type ZakatRecheckJob = { countryId: string | null; reason: ZakatRecheckReason };
+/** Resolves the pending_rate flag of events a confirmed rate now covers (app.sweep_pending_rates). */
+export const PENDING_RATE_SWEEP_QUEUE = 'money.pending-rate-sweep';
+/** Job payload of `money.pending-rate-sweep`: currency null = every currency (the daily 02:30 UTC run). */
+export type PendingRateSweepJob = { currency: string | null };
+/** The singleton key of a sweep: at most one waiting sweep per currency (the queue policy is `stately`). */
+export const pendingRateSweepKey = (currency: string | null): string => currency ?? '*';
 /** Completed jobs stay queryable for this long (pg-boss 12 has no separate archive). */
 export const JOB_RETENTION_SECONDS = 14 * 24 * 60 * 60;
 

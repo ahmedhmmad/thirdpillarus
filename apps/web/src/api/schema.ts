@@ -964,6 +964,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/money/flagged": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FlagsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assistance-events/{id}/resolve": {
         parameters: {
             query?: never;
@@ -973,23 +989,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["MoneyStubsController_resolveFlag"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/money/flagged": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["MoneyStubsController_flagged"];
-        put?: never;
-        post?: never;
+        post: operations["FlagsController_resolve"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3546,10 +3546,109 @@ export interface operations {
             };
         };
     };
-    MoneyStubsController_resolveFlag: {
+    FlagsController_list: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                /** @description Only events with this flag */
+                flag?: "pending_rate" | "needs_review" | "duplicate";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Oldest first. Country Managers: every flag; Finance: pending_rate and held-trust rows; both: the union. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * Format: uuid
+                             * @description The person the aid is for
+                             */
+                            personId: string;
+                            /**
+                             * Format: uuid
+                             * @description The household member who received it
+                             */
+                            collectedByPersonId: string;
+                            /** Format: uuid */
+                            programId: string;
+                            /** @enum {string} */
+                            type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                            typeOther: string | null;
+                            /** @enum {string} */
+                            method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                            item: string | null;
+                            quantity: number | null;
+                            /**
+                             * @description Decimal string in the currency's digits; negative on a reversal
+                             * @example 555.00
+                             */
+                            amount: string;
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description USD value; null while pending a rate
+                             * @example 150.00
+                             */
+                            usdAmount: string | null;
+                            /** @enum {string} */
+                            fund: "zakat" | "sadaqah";
+                            /** @enum {string} */
+                            fundingSource: "pool" | "held_trust";
+                            /** @example 2026-12-01 */
+                            eventDate: string;
+                            /** @enum {string} */
+                            status: "recorded" | "reversed";
+                            flags: ("pending_rate" | "needs_review" | "duplicate")[];
+                            /** Format: uuid */
+                            reversesEventId: string | null;
+                            /**
+                             * Format: uuid
+                             * @description The held-trust spend journal; null for pool events
+                             */
+                            journalId: string | null;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            person: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            householdRefCode: string | null;
+                            program: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string;
+                                nameEn: string;
+                            };
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    FlagsController_resolve: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3563,32 +3662,116 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The event after the flag is cleared */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description The person the aid is for
+                         */
+                        personId: string;
+                        /**
+                         * Format: uuid
+                         * @description The household member who received it
+                         */
+                        collectedByPersonId: string;
+                        /** Format: uuid */
+                        programId: string;
+                        /** @enum {string} */
+                        type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                        typeOther: string | null;
+                        /** @enum {string} */
+                        method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                        item: string | null;
+                        quantity: number | null;
+                        /**
+                         * @description Decimal string in the currency's digits; negative on a reversal
+                         * @example 555.00
+                         */
+                        amount: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                        /**
+                         * @description USD value; null while pending a rate
+                         * @example 150.00
+                         */
+                        usdAmount: string | null;
+                        /** @enum {string} */
+                        fund: "zakat" | "sadaqah";
+                        /** @enum {string} */
+                        fundingSource: "pool" | "held_trust";
+                        /** @example 2026-12-01 */
+                        eventDate: string;
+                        /** @enum {string} */
+                        status: "recorded" | "reversed";
+                        flags: ("pending_rate" | "needs_review" | "duplicate")[];
+                        /** Format: uuid */
+                        reversesEventId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The held-trust spend journal; null for pool events
+                         */
+                        journalId: string | null;
+                        /** Format: uuid */
+                        createdBy: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                    };
+                };
             };
-        };
-    };
-    MoneyStubsController_flagged: {
-        parameters: {
-            query?: {
-                /** @description Default 50, max 200 */
-                limit?: unknown;
-                cursor?: unknown;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
+            /** @description country_manager_required (flag, approverRole), own_entry (createdKind event, approverRole country_manager) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** @enum {string} */
+                        flag?: "pending_rate" | "needs_review" | "duplicate";
+                        /** @enum {string} */
+                        approverRole?: "country_manager";
+                        /** @enum {string} */
+                        createdKind?: "event";
+                    };
+                };
+            };
+            /** @description event_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description use_rates (flag, currency, eventDate): pending_rate is resolved when Finance confirms a rate; flag_not_set (flag); held_review_not_available (flag, fundingSource): a held-trust needs_review is resolved in the field-app phase (plan call 12) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** @enum {string} */
+                        flag?: "pending_rate" | "needs_review" | "duplicate";
+                        currency?: string;
+                        eventDate?: string;
+                        /** @enum {string} */
+                        fundingSource?: "held_trust";
+                    };
+                };
             };
         };
     };

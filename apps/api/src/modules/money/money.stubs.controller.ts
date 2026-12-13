@@ -1,8 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars -- stub handlers only declare params so pipes and OpenAPI see them */
-import { Body, Controller, Get, NotImplementedException, Param, Post, Query } from '@nestjs/common';
-import { ApiBody, ApiQuery } from '@nestjs/swagger';
-import { EVENT_FLAGS, ResolveFlagSchema, uuidSchema, type ResolveFlagInput } from '@bms/shared';
-import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
+import { Controller, Get, NotImplementedException, Param, Query } from '@nestjs/common';
+import { ApiQuery } from '@nestjs/swagger';
+import { uuidSchema } from '@bms/shared';
 import { AnyPermission, Permission } from '../../platform/permission';
 import { ZodPipe } from '../../platform/zod.pipe';
 
@@ -11,38 +10,18 @@ import { ZodPipe } from '../../platform/zod.pipe';
  * permission and request schema so web work can start. Each handler answers 501 until its task lands; each task moves
  * its routes out (Task 4: the ledger receipt, opening-balance and conversion writes are in LedgerController; Task 5:
  * logging and checking assistance events are in AssistanceController; Task 6: reversals are in ReversalController; Task 7:
- * revoke-payout and payout-due are in LedgerController).
+ * revoke-payout and payout-due are in LedgerController; Task 8: the flagged list and flag resolution are in FlagsController).
  */
 const todo = (): never => {
   throw new NotImplementedException('not implemented yet');
 };
 const uuidParam = new ZodPipe(uuidSchema);
-const obj = (properties: Record<string, SchemaObject>, required: string[] = []) => ({ type: 'object' as const, properties, required });
-const str = { type: 'string' };
-
-const resolveBody = obj({ flag: { type: 'string', enum: [...EVENT_FLAGS] }, reason: { ...str, minLength: 5 } }, ['flag', 'reason']);
 
 const LEDGER_ANY = ['ledger_record_spend', 'ledger_payout_revoke'] as ['ledger_record_spend', 'ledger_payout_revoke'];
 
 @Controller('api')
 export class MoneyStubsController {
-  // ---- assistance events (Task 8)
-  @Post('assistance-events/:id/resolve')
-  @Permission('approve_overrides', 'country')
-  @ApiBody({ schema: resolveBody })
-  resolveFlag(@Param('id', uuidParam) _id: string, @Body(new ZodPipe(ResolveFlagSchema)) _body: ResolveFlagInput): never {
-    return todo();
-  }
-
   // ---- reads (Task 9)
-  @Get('money/flagged')
-  @AnyPermission(['approve_overrides', 'ledger_record_spend'], 'country')
-  @ApiQuery({ name: 'cursor', required: false })
-  @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
-  flagged(@Query() _q: Record<string, string>): never {
-    return todo();
-  }
-
   @Get('persons/:id/money')
   @Permission('records', 'country')
   personMoney(@Param('id', uuidParam) _id: string): never {

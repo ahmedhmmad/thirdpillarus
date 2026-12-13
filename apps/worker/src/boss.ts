@@ -1,10 +1,14 @@
 import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
-import { AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, ZAKAT_RECHECK_QUEUE, type ImportCommitJob, type ZakatRecheckJob } from '@bms/shared';
+import {
+  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  type ImportCommitJob, type PendingRateSweepJob, type ZakatRecheckJob,
+} from '@bms/shared';
 import { jsonAlert, type AlertHook, type EmailSender } from './email-ports';
 import { exportAuditDay, type ObjectStore } from './jobs/audit-export';
 import { commitImport, markImportFailed } from './jobs/import-commit';
+import { sweepPendingRates } from './jobs/pending-rate-sweep';
 import { sendEmail } from './jobs/send-email';
 import { markExpiredForReview, recheck } from './jobs/zakat-recheck';
 
@@ -43,6 +47,10 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(AUDIT_EXPORT_QUEUE, { retryLimit: 3, retryDelay: 300, expireInSeconds: 900, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(ZAKAT_RECHECK_QUEUE, { retryLimit: 3, retryDelay: 300, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(IMPORT_COMMIT_QUEUE, { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  // stately: at most one waiting sweep per currency (singleton key), so a burst of rate confirmations queues one sweep.
+  await boss.createQueue(PENDING_RATE_SWEEP_QUEUE, {
+    policy: 'stately', retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 900, deleteAfterSeconds: JOB_RETENTION_SECONDS,
+  });
   await boss.createQueue(FAILED_WATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   const c = new pg.Client({ connectionString });
   await c.connect();
@@ -155,6 +163,11 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
         throw e;
       }
     }
+  });
+  // Daily at 02:30 UTC over every currency; the API also queues a sweep per currency when Finance confirms rates.
+  await boss.schedule(PENDING_RATE_SWEEP_QUEUE, '30 2 * * *', { currency: null } satisfies PendingRateSweepJob, { tz: 'UTC', singletonKey: pendingRateSweepKey(null) });
+  await boss.work<PendingRateSweepJob>(PENDING_RATE_SWEEP_QUEUE, async (batch) => {
+    for (const job of batch) await sweepPendingRates({ db: deps.db }, job.data);
   });
   await boss.schedule(FAILED_WATCH_QUEUE, '*/5 * * * *', null, { tz: 'UTC' });
   await boss.work(FAILED_WATCH_QUEUE, async () => {

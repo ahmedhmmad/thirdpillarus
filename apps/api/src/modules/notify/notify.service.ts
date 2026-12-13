@@ -2,7 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CompiledQuery, sql, type Kysely } from 'kysely';
 import { PgBoss } from 'pg-boss';
 import {
-  EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, STAFF_EMAIL_TEMPLATES, STAFF_EMAIL_VARS, ZAKAT_RECHECK_QUEUE, type ImportCommitJob, type StaffEmailTemplate, type StaffEmailVars, type ZakatRecheckJob,
+  EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, STAFF_EMAIL_TEMPLATES, STAFF_EMAIL_VARS, ZAKAT_RECHECK_QUEUE,
+  pendingRateSweepKey, type ImportCommitJob, type PendingRateSweepJob, type StaffEmailTemplate, type StaffEmailVars, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 
@@ -62,6 +63,16 @@ export class NotifyService {
   async queueZakatRecheck(tx: Kysely<DB>, job: ZakatRecheckJob): Promise<void> {
     const jobId = await this.boss.send(ZAKAT_RECHECK_QUEUE, job, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
     if (!jobId) throw new Error('pg-boss did not accept the zakat recheck job');
+  }
+
+  /**
+   * Queues a pending-rate sweep for one currency in the caller's transaction. The queue is `stately` and the singleton key
+   * is the currency, so while a sweep for it is already waiting pg-boss inserts nothing (no job id): that one will do.
+   */
+  async queuePendingRateSweep(tx: Kysely<DB>, job: PendingRateSweepJob): Promise<void> {
+    await this.boss.send(PENDING_RATE_SWEEP_QUEUE, job, {
+      db: kyselyBossDb(tx), singletonKey: pendingRateSweepKey(job.currency), deleteAfterSeconds: JOB_RETENTION_SECONDS,
+    });
   }
 
   /** Queues the commit of a validated import batch in the caller's transaction: the request flag and the job commit together, or neither does. */
