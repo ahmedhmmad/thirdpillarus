@@ -820,6 +820,278 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ledger/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MoneyStubsController_receipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/opening-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MoneyStubsController_openingBalance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/conversions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MoneyStubsController_conversion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistance-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MoneyStubsController_logAssistance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistance-events/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MoneyStubsController_checkAssistance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistance-events/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MoneyStubsController_resolveFlag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reversals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MoneyStubsController_listReversals"];
+        put?: never;
+        post: operations["MoneyStubsController_requestReversal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reversals/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MoneyStubsController_decideReversal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/revoke-payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MoneyStubsController_revokePayout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/payout-due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MoneyStubsController_payoutDue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/flagged": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MoneyStubsController_flagged"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/persons/{id}/money": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MoneyStubsController_personMoney"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/assistance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MoneyStubsController_householdAssistance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/holders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MoneyStubsController_holders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/persons/{id}/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MoneyStubsController_journal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/persons/{id}/statement.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MoneyStubsController_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/counters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MoneyStubsController_counters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -913,7 +1185,7 @@ export interface components {
             /** Format: uuid */
             countryId: string;
             /** @enum {string} */
-            permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review";
+            permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log";
             /** @enum {string} */
             effect: "grant" | "revoke";
             reason: string;
@@ -2334,6 +2606,520 @@ export interface operations {
         };
     };
     ImportController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_receipt: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    personId: string;
+                    money: {
+                        /** @example 500.500 */
+                        amount: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                    };
+                    /**
+                     * @description Donor code, never a name
+                     * @example D-2214
+                     */
+                    donorRef: string;
+                    /** @example 2026-12-01 */
+                    receivedOn: string;
+                    /** @enum {string} */
+                    scope: "orphan" | "rent" | "school" | "other";
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_openingBalance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    personId: string;
+                    money: {
+                        /** @example 500.500 */
+                        amount: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                    };
+                    sourceRef: string;
+                    /** @example 2026-12-01 */
+                    asOf: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_conversion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    personId: string;
+                    from: {
+                        /** @example 500.500 */
+                        amount: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                    };
+                    /** @enum {string} */
+                    toCurrency: "USD" | "EGP" | "ILS" | "JOD";
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_logAssistance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description The person the aid is for
+                     */
+                    personId: string;
+                    /**
+                     * Format: uuid
+                     * @description The household member who received it
+                     */
+                    collectedByPersonId: string;
+                    /** Format: uuid */
+                    programId: string;
+                    /** @enum {string} */
+                    type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                    /** @description Required when type is other */
+                    typeOther?: string;
+                    /** @enum {string} */
+                    method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                    /** @description Required when method is in_kind */
+                    item?: string;
+                    /** @description Required when method is in_kind */
+                    quantity?: number;
+                    money: {
+                        /** @example 500.500 */
+                        amount: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                    };
+                    /** @enum {string} */
+                    fund: "zakat" | "sadaqah";
+                    /**
+                     * @description held_trust requires fund zakat
+                     * @enum {string}
+                     */
+                    fundingSource: "pool" | "held_trust";
+                    /** @example 2026-12-01 */
+                    eventDate: string;
+                    reference?: string;
+                    notes?: string;
+                    /** Format: uuid */
+                    proofDocumentId?: string;
+                    /** @description Required to save over a duplicate warning */
+                    duplicateReason?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_checkAssistance: {
+        parameters: {
+            query: {
+                currency?: unknown;
+                eventDate?: unknown;
+                fundingSource?: unknown;
+                fund?: unknown;
+                method?: unknown;
+                type: unknown;
+                programId: unknown;
+                personId: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_resolveFlag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    flag: "pending_rate" | "needs_review" | "duplicate";
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_listReversals: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                status?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_requestReversal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    target: "event" | "journal";
+                    /** Format: uuid */
+                    targetId: string;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_decideReversal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approve" | "reject";
+                    /** @description Required on reject */
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_revokePayout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    wakalahId: string;
+                    reason: string;
+                    /** @enum {string} */
+                    method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                    reference?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_payoutDue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    personId: string;
+                    /** @enum {string} */
+                    currency: "USD" | "EGP" | "ILS" | "JOD";
+                    /** @enum {string} */
+                    method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                    reference?: string;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_flagged: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_personMoney: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_householdAssistance: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_holders: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_journal: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_statement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MoneyStubsController_counters: {
         parameters: {
             query?: never;
             header?: never;

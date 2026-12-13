@@ -53,6 +53,19 @@ export class Money {
     if (other.currency !== this.currency) throw new CurrencyMismatchError(this.currency, other.currency);
     return new Money(this.minor + other.minor, this.currency);
   }
+
+  sub(other: Money): Money {
+    if (other.currency !== this.currency) throw new CurrencyMismatchError(this.currency, other.currency);
+    return new Money(this.minor - other.minor, this.currency);
+  }
+
+  negate(): Money {
+    return new Money(-this.minor, this.currency);
+  }
+
+  isPositive(): boolean {
+    return this.minor > 0n;
+  }
 }
 
 /** Converts to USD cents using a numeric(20,10) rate given as text; rounds half to even. */

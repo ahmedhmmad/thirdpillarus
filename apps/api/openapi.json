@@ -1745,6 +1745,879 @@
           }
         }
       }
+    },
+    "/api/ledger/receipts": {
+      "post": {
+        "operationId": "MoneyStubsController_receipt",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "money": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "string",
+                        "example": "500.500"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "USD",
+                          "EGP",
+                          "ILS",
+                          "JOD"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ]
+                  },
+                  "donorRef": {
+                    "type": "string",
+                    "example": "D-2214",
+                    "description": "Donor code, never a name"
+                  },
+                  "receivedOn": {
+                    "type": "string",
+                    "example": "2026-12-01"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "orphan",
+                      "rent",
+                      "school",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "personId",
+                  "money",
+                  "donorRef",
+                  "receivedOn",
+                  "scope"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ledger/opening-balances": {
+      "post": {
+        "operationId": "MoneyStubsController_openingBalance",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "money": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "string",
+                        "example": "500.500"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "USD",
+                          "EGP",
+                          "ILS",
+                          "JOD"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ]
+                  },
+                  "sourceRef": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "asOf": {
+                    "type": "string",
+                    "example": "2026-12-01"
+                  }
+                },
+                "required": [
+                  "personId",
+                  "money",
+                  "sourceRef",
+                  "asOf"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ledger/conversions": {
+      "post": {
+        "operationId": "MoneyStubsController_conversion",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "from": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "string",
+                        "example": "500.500"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "USD",
+                          "EGP",
+                          "ILS",
+                          "JOD"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ]
+                  },
+                  "toCurrency": {
+                    "type": "string",
+                    "enum": [
+                      "USD",
+                      "EGP",
+                      "ILS",
+                      "JOD"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "personId",
+                  "from",
+                  "toCurrency",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/assistance-events": {
+      "post": {
+        "operationId": "MoneyStubsController_logAssistance",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The person the aid is for"
+                  },
+                  "collectedByPersonId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The household member who received it"
+                  },
+                  "programId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "monthly_cash",
+                      "food_parcel",
+                      "rent",
+                      "sponsorship_stipend",
+                      "medical",
+                      "education",
+                      "winter_kit",
+                      "other"
+                    ]
+                  },
+                  "typeOther": {
+                    "type": "string",
+                    "description": "Required when type is other"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "mobile_wallet",
+                      "cash",
+                      "bank_transfer",
+                      "voucher",
+                      "in_kind"
+                    ]
+                  },
+                  "item": {
+                    "type": "string",
+                    "description": "Required when method is in_kind"
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Required when method is in_kind"
+                  },
+                  "money": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "string",
+                        "example": "500.500"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "USD",
+                          "EGP",
+                          "ILS",
+                          "JOD"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ]
+                  },
+                  "fund": {
+                    "type": "string",
+                    "enum": [
+                      "zakat",
+                      "sadaqah"
+                    ]
+                  },
+                  "fundingSource": {
+                    "type": "string",
+                    "enum": [
+                      "pool",
+                      "held_trust"
+                    ],
+                    "description": "held_trust requires fund zakat"
+                  },
+                  "eventDate": {
+                    "type": "string",
+                    "example": "2026-12-01"
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "proofDocumentId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "duplicateReason": {
+                    "type": "string",
+                    "description": "Required to save over a duplicate warning"
+                  }
+                },
+                "required": [
+                  "personId",
+                  "collectedByPersonId",
+                  "programId",
+                  "type",
+                  "method",
+                  "money",
+                  "fund",
+                  "fundingSource",
+                  "eventDate"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/assistance-events/check": {
+      "get": {
+        "operationId": "MoneyStubsController_checkAssistance",
+        "parameters": [
+          {
+            "name": "currency",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "eventDate",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "fundingSource",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "fund",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "type",
+            "required": true,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "programId",
+            "required": true,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "personId",
+            "required": true,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/assistance-events/{id}/resolve": {
+      "post": {
+        "operationId": "MoneyStubsController_resolveFlag",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "flag": {
+                    "type": "string",
+                    "enum": [
+                      "pending_rate",
+                      "needs_review",
+                      "duplicate"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5
+                  }
+                },
+                "required": [
+                  "flag",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/reversals": {
+      "post": {
+        "operationId": "MoneyStubsController_requestReversal",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "event",
+                      "journal"
+                    ]
+                  },
+                  "targetId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10
+                  }
+                },
+                "required": [
+                  "target",
+                  "targetId",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      },
+      "get": {
+        "operationId": "MoneyStubsController_listReversals",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/reversals/{id}/decision": {
+      "post": {
+        "operationId": "MoneyStubsController_decideReversal",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "reject"
+                    ]
+                  },
+                  "comment": {
+                    "type": "string",
+                    "description": "Required on reject"
+                  }
+                },
+                "required": [
+                  "decision"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ledger/revoke-payout": {
+      "post": {
+        "operationId": "MoneyStubsController_revokePayout",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "wakalahId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "mobile_wallet",
+                      "cash",
+                      "bank_transfer",
+                      "voucher",
+                      "in_kind"
+                    ]
+                  },
+                  "reference": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "wakalahId",
+                  "reason",
+                  "method"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ledger/payout-due": {
+      "post": {
+        "operationId": "MoneyStubsController_payoutDue",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "USD",
+                      "EGP",
+                      "ILS",
+                      "JOD"
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "mobile_wallet",
+                      "cash",
+                      "bank_transfer",
+                      "voucher",
+                      "in_kind"
+                    ]
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "personId",
+                  "currency",
+                  "method",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/money/flagged": {
+      "get": {
+        "operationId": "MoneyStubsController_flagged",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/money": {
+      "get": {
+        "operationId": "MoneyStubsController_personMoney",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/assistance": {
+      "get": {
+        "operationId": "MoneyStubsController_householdAssistance",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ledger/holders": {
+      "get": {
+        "operationId": "MoneyStubsController_holders",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ledger/persons/{id}/journal": {
+      "get": {
+        "operationId": "MoneyStubsController_journal",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ledger/persons/{id}/statement.csv": {
+      "get": {
+        "operationId": "MoneyStubsController_statement",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ledger/counters": {
+      "get": {
+        "operationId": "MoneyStubsController_counters",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "info": {
@@ -2037,7 +2910,8 @@
               "ledger_record_spend",
               "ledger_payout_revoke",
               "users",
-              "zakat_review"
+              "zakat_review",
+              "assistance_log"
             ]
           },
           "effect": {

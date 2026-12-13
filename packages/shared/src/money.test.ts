@@ -81,6 +81,21 @@ describe('toUsdMinor', () => {
   });
 });
 
+describe('Money negate, isPositive, sub', () => {
+  it('subtracts exactly', () => {
+    expect(Money.parse('5.00', 'ILS').sub(Money.parse('5.01', 'ILS')).toString()).toBe('-0.01');
+  });
+  it('sub throws across currencies', () => {
+    expect(() => Money.parse('1', 'EGP').sub(Money.parse('1', 'ILS'))).toThrow(CurrencyMismatchError);
+  });
+  it('negate and isPositive', () => {
+    expect(Money.parse('1.5', 'USD').negate().toString()).toBe('-1.50');
+    expect(Money.parse('1.5', 'USD').isPositive()).toBe(true);
+    expect(Money.parse('0', 'USD').isPositive()).toBe(false);
+    expect(Money.parse('-1', 'USD').isPositive()).toBe(false);
+  });
+});
+
 describe('MoneySchema', () => {
   it('accepts valid money DTOs', () => {
     expect(MoneySchema.parse({ amount: '12.34', currency: 'USD' })).toEqual({ amount: '12.34', currency: 'USD' });

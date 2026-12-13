@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import {
+  LogAssistanceSchema, ReceiptSchema, OpeningBalanceSchema, ConversionSchema, RevokePayoutSchema,
+  ReversalRequestSchema, ReversalDecisionSchema, ResolveFlagSchema,
+} from './money';
+import { ROLE_PERMISSIONS, PERMISSIONS, LOCKED } from '../permissions';
+
+const id = '11111111-1111-4111-8111-111111111111';
+const base = {
+  personId: id, collectedByPersonId: id, programId: id, type: 'monthly_cash', method: 'cash',
+  money: { amount: '500.500', currency: 'JOD' }, fund: 'zakat', fundingSource: 'pool', eventDate: '2026-12-01',
+};
+
+describe('LogAssistanceSchema', () => {
+  it('accepts a valid JOD event', () => expect(LogAssistanceSchema.safeParse(base).success).toBe(true));
+  it('rejects too many decimals and zero', () => {
+    expect(LogAssistanceSchema.safeParse({ ...base, money: { amount: '12.3456', currency: 'JOD' } }).success).toBe(false);
+    expect(LogAssistanceSchema.safeParse({ ...base, money: { amount: '0', currency: 'JOD' } }).success).toBe(false);
+    expect(LogAssistanceSchema.safeParse({ ...base, money: { amount: '-5', currency: 'JOD' } }).success).toBe(false);
+  });
+  it('rejects held_trust with sadaqah', () => {
+    expect(LogAssistanceSchema.safeParse({ ...base, fund: 'sadaqah', fundingSource: 'held_trust' }).success).toBe(false);
+    expect(LogAssistanceSchema.safeParse({ ...base, fundingSource: 'held_trust' }).success).toBe(true);
+  });
+  it('requires typeOther for other, item and quantity for in_kind', () => {
+    expect(LogAssistanceSchema.safeParse({ ...base, type: 'other' }).success).toBe(false);
+    expect(LogAssistanceSchema.safeParse({ ...base, type: 'other', typeOther: 'Funeral' }).success).toBe(true);
+    expect(LogAssistanceSchema.safeParse({ ...base, method: 'in_kind' }).success).toBe(false);
+    expect(LogAssistanceSchema.safeParse({ ...base, method: 'in_kind', item: 'Blanket' }).success).toBe(false);
+    expect(LogAssistanceSchema.safeParse({ ...base, method: 'in_kind', item: 'Blanket', quantity: 2 }).success).toBe(true);
+    expect(LogAssistanceSchema.safeParse({ ...base, method: 'in_kind', item: 'Blanket', quantity: 0 }).success).toBe(false);
+  });
+});
+
+describe('ledger schemas', () => {
+  const money = { amount: '10.00', currency: 'ILS' };
+  it('ReceiptSchema donorRef is a code only', () => {
+    const r = { personId: id, money, receivedOn: '2026-12-01', scope: 'orphan' };
+    expect(ReceiptSchema.safeParse({ ...r, donorRef: 'D-2214' }).success).toBe(true);
+    expect(ReceiptSchema.safeParse({ ...r, donorRef: 'D 2214' }).success).toBe(false);
+    expect(ReceiptSchema.safeParse({ ...r, donorRef: 'Ahmed Ali' }).success).toBe(false);
+  });
+  it('opening, conversion, revoke', () => {
+    expect(OpeningBalanceSchema.safeParse({ personId: id, money, sourceRef: 'ledger-2025', asOf: '2026-01-01' }).success).toBe(true);
+    expect(OpeningBalanceSchema.safeParse({ personId: id, money, sourceRef: '', asOf: '2026-01-01' }).success).toBe(false);
+    expect(ConversionSchema.safeParse({ personId: id, from: money, toCurrency: 'USD', reason: 'x' }).success).toBe(true);
+    expect(RevokePayoutSchema.safeParse({ wakalahId: id, reason: 'x', method: 'cash' }).success).toBe(true);
+  });
+});
+
+describe('reversal schemas', () => {
+  it('request needs a 10 char reason', () => {
+    expect(ReversalRequestSchema.safeParse({ target: 'event', targetId: id, reason: 'too short' }).success).toBe(false);
+    expect(ReversalRequestSchema.safeParse({ target: 'event', targetId: id, reason: 'entered twice by mistake' }).success).toBe(true);
+  });
+  it('decision needs a comment on reject', () => {
+    expect(ReversalDecisionSchema.safeParse({ decision: 'reject' }).success).toBe(false);
+    expect(ReversalDecisionSchema.safeParse({ decision: 'reject', comment: 'no' }).success).toBe(true);
+    expect(ReversalDecisionSchema.safeParse({ decision: 'approve' }).success).toBe(true);
+  });
+  it('resolve flag', () => {
+    expect(ResolveFlagSchema.safeParse({ flag: 'duplicate', reason: 'abcd' }).success).toBe(false);
+    expect(ResolveFlagSchema.safeParse({ flag: 'duplicate', reason: 'checked' }).success).toBe(true);
+  });
+});
+
+describe('assistance_log permission', () => {
+  it('is held by case_worker and country_manager only, and not locked', () => {
+    expect(PERMISSIONS).toContain('assistance_log');
+    expect(ROLE_PERMISSIONS.case_worker).toContain('assistance_log');
+    expect(ROLE_PERMISSIONS.country_manager).toContain('assistance_log');
+    expect(ROLE_PERMISSIONS.system_admin).not.toContain('assistance_log');
+    expect(ROLE_PERMISSIONS.finance).not.toContain('assistance_log');
+    expect(LOCKED.assistance_log).toBeUndefined();
+  });
+});
