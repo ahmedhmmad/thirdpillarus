@@ -9,7 +9,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { ReferenceModule } from './modules/reference/reference.module';
 import { ZakatModule } from './modules/zakat/zakat.module';
 import { FamiliesModule } from './modules/families/families.module';
-import { MoneyStubsModule } from './modules/money/money.stubs.module';
+import { MoneyModule } from './modules/money/money.module';
 import { PlatformModule, type PlatformOptions } from './platform/platform.module';
 
 export type AppOptions = PlatformOptions & {
@@ -38,7 +38,7 @@ export class AppModule {
         AuditModule,
         ZakatModule,
         FamiliesModule,
-        MoneyStubsModule,
+        MoneyModule,
       ],
     };
   }

@@ -1749,7 +1749,7 @@
     },
     "/api/ledger/receipts": {
       "post": {
-        "operationId": "MoneyStubsController_receipt",
+        "operationId": "LedgerController_receipt",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -1836,7 +1836,7 @@
     },
     "/api/ledger/opening-balances": {
       "post": {
-        "operationId": "MoneyStubsController_openingBalance",
+        "operationId": "LedgerController_openingBalance",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -1909,7 +1909,7 @@
     },
     "/api/ledger/conversions": {
       "post": {
-        "operationId": "MoneyStubsController_conversion",
+        "operationId": "LedgerController_conversion",
         "parameters": [
           {
             "name": "Idempotency-Key",

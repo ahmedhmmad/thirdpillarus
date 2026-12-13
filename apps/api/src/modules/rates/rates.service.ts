@@ -173,6 +173,16 @@ export class RatesService {
     return { id: found.row.id, usdPerUnit: found.row.usd_per_unit, stale: found.stale };
   }
 
+  /**
+   * The global confirmed rate of `currency` on or before `date`, inside the caller's transaction (corrections replace
+   * originals). No stale alert: the caller decides what to do with an old rate.
+   */
+  async rateOn(tx: Kysely<DB>, currency: string, date: string): Promise<{ id: string; usdPerUnit: string; rateDate: string } | null> {
+    checkDate(date);
+    const row = await this.latestConfirmed(tx, currency, date, null);
+    return row ? { id: row.id, usdPerUnit: row.usd_per_unit, rateDate: row.rate_date } : null;
+  }
+
   private async latestConfirmed(tx: Kysely<DB>, currency: string, date: string, countryId: string | null, strictlyBefore = false, withGlobal = false): Promise<DbRate | undefined> {
     const cmp = strictlyBefore ? sql`<` : sql`<=`;
     const r = await sql<DbRate>`

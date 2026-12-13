@@ -829,7 +829,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["MoneyStubsController_receipt"];
+        post: operations["LedgerController_receipt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -845,7 +845,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["MoneyStubsController_openingBalance"];
+        post: operations["LedgerController_openingBalance"];
         delete?: never;
         options?: never;
         head?: never;
@@ -861,7 +861,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["MoneyStubsController_conversion"];
+        post: operations["LedgerController_conversion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2622,7 +2622,7 @@ export interface operations {
             };
         };
     };
-    MoneyStubsController_receipt: {
+    LedgerController_receipt: {
         parameters: {
             query?: never;
             header: {
@@ -2665,7 +2665,7 @@ export interface operations {
             };
         };
     };
-    MoneyStubsController_openingBalance: {
+    LedgerController_openingBalance: {
         parameters: {
             query?: never;
             header: {
@@ -2701,7 +2701,7 @@ export interface operations {
             };
         };
     };
-    MoneyStubsController_conversion: {
+    LedgerController_conversion: {
         parameters: {
             query?: never;
             header: {

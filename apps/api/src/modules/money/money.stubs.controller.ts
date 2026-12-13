@@ -2,11 +2,9 @@
 import { Body, Controller, Get, NotImplementedException, Param, Post, Query } from '@nestjs/common';
 import { ApiBody, ApiQuery } from '@nestjs/swagger';
 import {
-  ASSISTANCE_METHODS, ASSISTANCE_TYPES, CURRENCY_CODES, EVENT_FLAGS, FUNDING_SOURCES, FUNDS, REVERSAL_TARGETS, WAKALAH_SCOPES,
-  ConversionSchema, LogAssistanceSchema, OpeningBalanceSchema, ReceiptSchema, ResolveFlagSchema, ReversalDecisionSchema,
-  ReversalRequestSchema, RevokePayoutSchema, uuidSchema,
-  type ConversionInput, type LogAssistanceInput, type OpeningBalanceInput, type ReceiptInput, type ResolveFlagInput,
-  type ReversalDecisionInput, type ReversalRequestInput, type RevokePayoutInput,
+  ASSISTANCE_METHODS, ASSISTANCE_TYPES, CURRENCY_CODES, EVENT_FLAGS, FUNDING_SOURCES, FUNDS, REVERSAL_TARGETS,
+  LogAssistanceSchema, ResolveFlagSchema, ReversalDecisionSchema, ReversalRequestSchema, RevokePayoutSchema, uuidSchema,
+  type LogAssistanceInput, type ResolveFlagInput, type ReversalDecisionInput, type ReversalRequestInput, type RevokePayoutInput,
 } from '@bms/shared';
 import { z } from 'zod';
 import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
@@ -15,7 +13,8 @@ import { ZodPipe } from '../../platform/zod.pipe';
 
 /**
  * TEMPORARY (Task 1, deleted in Task 9): publishes every Phase 3a route (Tasks 4 to 9) in OpenAPI with its real
- * permission and request schema so web work can start. Each handler answers 501 until its task lands.
+ * permission and request schema so web work can start. Each handler answers 501 until its task lands; each task moves
+ * its routes out (Task 4: the ledger receipt, opening-balance and conversion writes are in LedgerController).
  */
 const todo = (): never => {
   throw new NotImplementedException('not implemented yet');
@@ -51,15 +50,6 @@ const logBody = obj(
   },
   ['personId', 'collectedByPersonId', 'programId', 'type', 'method', 'money', 'fund', 'fundingSource', 'eventDate'],
 );
-const receiptBody = obj(
-  {
-    personId: uuid, money, donorRef: { ...str, example: 'D-2214', description: 'Donor code, never a name' }, receivedOn: date,
-    scope: { type: 'string', enum: [...WAKALAH_SCOPES] }, note: str,
-  },
-  ['personId', 'money', 'donorRef', 'receivedOn', 'scope'],
-);
-const openingBody = obj({ personId: uuid, money, sourceRef: { ...str, maxLength: 100 }, asOf: date }, ['personId', 'money', 'sourceRef', 'asOf']);
-const conversionBody = obj({ personId: uuid, from: money, toCurrency: currency, reason: str }, ['personId', 'from', 'toCurrency', 'reason']);
 const revokePayoutBody = obj({ wakalahId: uuid, reason: str, method, reference: str }, ['wakalahId', 'reason', 'method']);
 const payoutDueBody = obj({ personId: uuid, currency, method, reference: str, reason: str }, ['personId', 'currency', 'method', 'reason']);
 const reversalBody = obj(
@@ -76,31 +66,6 @@ const LEDGER_ANY = ['ledger_record_spend', 'ledger_payout_revoke'] as ['ledger_r
 
 @Controller('api')
 export class MoneyStubsController {
-  // ---- ledger writes (Task 4)
-  @Post('ledger/receipts')
-  @Permission('ledger_record_spend', 'country')
-  @Idempotent()
-  @ApiBody({ schema: receiptBody })
-  receipt(@Body(new ZodPipe(ReceiptSchema)) _body: ReceiptInput): never {
-    return todo();
-  }
-
-  @Post('ledger/opening-balances')
-  @Permission('ledger_record_spend', 'country')
-  @Idempotent()
-  @ApiBody({ schema: openingBody })
-  openingBalance(@Body(new ZodPipe(OpeningBalanceSchema)) _body: OpeningBalanceInput): never {
-    return todo();
-  }
-
-  @Post('ledger/conversions')
-  @Permission('ledger_record_spend', 'country')
-  @Idempotent()
-  @ApiBody({ schema: conversionBody })
-  conversion(@Body(new ZodPipe(ConversionSchema)) _body: ConversionInput): never {
-    return todo();
-  }
-
   // ---- assistance events (Tasks 5 and 6)
   @Post('assistance-events')
   @AnyPermission(['assistance_log', 'ledger_record_spend'], 'country')
