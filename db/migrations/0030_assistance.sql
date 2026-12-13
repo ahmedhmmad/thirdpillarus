@@ -32,7 +32,10 @@ drop policy country_scope on documents;
 create policy country_scope on documents for all to app_api
   using (country_id = any (((select app.staff_country_ids())::uuid[])) and (area <> 'medical' or app.can_medical(country_id)))
   with check (country_id = any (((select app.staff_country_ids())::uuid[])) and (area <> 'medical' or app.can_medical(country_id)));
+-- Seed rows are not business events: like earlier seed migrations, keep them out of the audit log.
+alter table document_types disable trigger audit_row;
 insert into document_types (name_en, name_ar, area) values ('Proof of Delivery', 'إثبات التسليم', 'assistance');
+alter table document_types enable trigger audit_row;
 
 -- ---- USD conversion: minor units x rate (numeric(20,10)) -> USD cents, half to even. The SQL twin of toUsdMinor
 -- in packages/shared/src/money.ts (minor digits from the currencies table).
