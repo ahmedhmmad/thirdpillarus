@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{id}/system-admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UsersController_grantSystemAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{id}/roles/{countryId}/{role}": {
         parameters: {
             query?: never;
@@ -922,7 +938,13 @@ export interface components {
              * @enum {string}
              */
             locale: "ar" | "en";
+            /** @description May be empty only when systemAdmin is true */
             roles: components["schemas"]["RoleGrantDoc"][];
+            /**
+             * @description System Admin in every country
+             * @default false
+             */
+            systemAdmin: boolean;
             /**
              * Format: password
              * @description Temporary password (Cognito pool policy: 12+ characters, upper and lower case, digit, symbol). Never stored or returned; 422 weak_password otherwise.
@@ -1339,6 +1361,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    UsersController_grantSystemAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonDoc"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                        added: number;
+                    };
+                };
             };
         };
     };

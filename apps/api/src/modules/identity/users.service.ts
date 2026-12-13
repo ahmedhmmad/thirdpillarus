@@ -3,7 +3,7 @@ import {
 } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  LOCKED, TemporaryPasswordSchema, type CreateUserInput, type DeactivateInput, type GrantRoleInput, type InviteUserInput,
+  LOCKED, TemporaryPasswordSchema, type CreateUserInput, type DeactivateInput, type GrantRoleInput, type GrantSystemAdminInput, type InviteUserInput,
   type OverrideInput, type Page, type PageQuery, type RevokeRoleInput, type Role,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
@@ -96,12 +96,16 @@ export class UsersService {
     const row = await this.provision(ctx, input, input.temporaryPassword, async (tx, u) => {
       for (const g of grants) {
         await sql`insert into user_country_roles (user_id, country_id, role, created_by)
-                  values (${u.id}, ${g.countryId}, ${g.role}, ${ctx.userId})`.execute(tx);
+                  values (${u.id}, ${g.countryId}, ${g.role}, ${ctx.userId})
+                  on conflict (user_id, country_id, role) do nothing`.execute(tx);
         await sql`select app.audit_business('role_change', ${CREATED_REASON},
           ${JSON.stringify({ action: 'grant', userId: u.id, countryId: g.countryId, role: g.role })}::jsonb)`.execute(tx);
       }
+      if (input.systemAdmin) await this.grantSystemAdminEverywhere(tx, ctx, u.id, CREATED_REASON);
     });
-    return { ...toUser(row), roles: grants.map((g) => ({ countryId: g.countryId, role: g.role })) };
+    const roles = await withTx(ctx, async (tx) => (await sql<{ country_id: string; role: string }>`
+      select country_id, role from user_country_roles where user_id = ${row.id} order by country_id, role`.execute(tx)).rows);
+    return { ...toUser(row), roles: roles.map((r) => ({ countryId: r.country_id, role: r.role })) };
   }
 
   /**
@@ -188,6 +192,28 @@ export class UsersService {
       }
       return { ok: true } as const;
     });
+  }
+
+  /** System Admin in every country the user lacks it in; answers how many were added. */
+  grantSystemAdmin(ctx: RequestCtx, userId: string, input: GrantSystemAdminInput): Promise<{ ok: true; added: number }> {
+    return withTx(ctx, async (tx) => {
+      const r = await sql`select 1 from users where id = ${userId}::uuid and deactivated_at is null`.execute(tx);
+      if (!r.rows.length) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      return { ok: true, added: await this.grantSystemAdminEverywhere(tx, ctx, userId, input.reason) } as const;
+    });
+  }
+
+  /** Inserts system_admin for every row of countries the user lacks, one audit row per row inserted. */
+  private async grantSystemAdminEverywhere(tx: Kysely<DB>, ctx: RequestCtx, userId: string, reason: string): Promise<number> {
+    const ins = await sql<{ country_id: string }>`
+      insert into user_country_roles (user_id, country_id, role, created_by)
+      select ${userId}::uuid, c.id, 'system_admin', ${ctx.userId}::uuid from countries c
+      on conflict (user_id, country_id, role) do nothing returning country_id`.execute(tx);
+    for (const { country_id: countryId } of ins.rows) {
+      await sql`select app.audit_business('role_change', ${reason},
+        ${JSON.stringify({ action: 'grant', userId, countryId, role: 'system_admin', via: 'all-countries' })}::jsonb)`.execute(tx);
+    }
+    return ins.rows.length;
   }
 
   revokeRole(ctx: RequestCtx, userId: string, countryId: string, role: Role, input: RevokeRoleInput): Promise<{ ok: true }> {

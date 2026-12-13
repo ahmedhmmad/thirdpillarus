@@ -35,6 +35,25 @@ describe('POST /api/users/create: direct creation with a temporary password', ()
     roles: [{ countryId: gz, role: 'case_worker' }, { countryId: eg, role: 'view_only' }], ...extra,
   });
 
+  it('systemAdmin: true with no roles makes the person System Admin in every country, audited', async () => {
+    const all = await h.admin<{ id: string }>(`select id from countries`);
+    const res = await create(admin, { email: 'allsa@example.org', nameEn: 'All SA', locale: 'en', temporaryPassword: PW, roles: [], systemAdmin: true }).expect(201);
+    const held = await h.admin<{ country_id: string }>(
+      `select country_id from user_country_roles where user_id = $1 and role = 'system_admin'`, [res.body.id]);
+    expect(held.map((r) => r.country_id).sort()).toEqual(all.map((r) => r.id).sort());
+    const audits = await h.admin(`select 1 from audit_log where kind = 'business' and action = 'role_change' and context->>'userId' = $1`, [res.body.id]);
+    expect(audits).toHaveLength(all.length);
+    const s = await h.login({ email: 'allsa@example.org', sub: h.idp.users.get('allsa@example.org')! });
+    const me = await h.get('/api/me', s).expect(200);
+    expect(me.body.isSystemAdmin).toBe(true);
+  });
+
+  it('refuses no roles and no systemAdmin with a clear message', async () => {
+    const res = await create(admin, { email: 'none@example.org', nameEn: 'None', locale: 'en', temporaryPassword: PW, roles: [] });
+    expect([400, 422]).toContain(res.status);
+    expect(JSON.stringify(res.body)).toContain('Choose at least one role, or make the person a System Admin.');
+  });
+
   it('needs an Idempotency-Key', async () => {
     await h.post('/api/users/create', admin, body('nokey@example.org')).expect(400);
   });

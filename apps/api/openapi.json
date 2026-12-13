@@ -383,6 +383,50 @@
         }
       }
     },
+    "/api/users/{id}/system-admin": {
+      "post": {
+        "operationId": "UsersController_grantSystemAdmin",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "added"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "added": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/users/{id}/roles/{countryId}/{role}": {
       "delete": {
         "operationId": "UsersController_revoke",
@@ -2010,11 +2054,16 @@
             "default": "ar"
           },
           "roles": {
-            "minItems": 1,
+            "description": "May be empty only when systemAdmin is true",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RoleGrantDoc"
             }
+          },
+          "systemAdmin": {
+            "type": "boolean",
+            "default": false,
+            "description": "System Admin in every country"
           },
           "temporaryPassword": {
             "type": "string",

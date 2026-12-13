@@ -28,6 +28,10 @@ export const OverrideSchema = z.object({
 });
 export type OverrideInput = z.output<typeof OverrideSchema>;
 
+/** System Admin in every country for an existing user. */
+export const GrantSystemAdminSchema = z.object({ reason: reasonSchema });
+export type GrantSystemAdminInput = z.output<typeof GrantSystemAdminSchema>;
+
 export const DeactivateSchema = z.object({ reason: reasonSchema });
 export type DeactivateInput = z.output<typeof DeactivateSchema>;
 
@@ -37,7 +41,12 @@ export type DeactivateInput = z.output<typeof DeactivateSchema>;
  * answers 422 `weak_password`.
  */
 export const CreateUserSchema = InviteUserSchema.extend({
-  roles: z.array(z.object({ countryId: uuidSchema, role: z.enum(ROLES) })).min(1).max(50),
+  roles: z.array(z.object({ countryId: uuidSchema, role: z.enum(ROLES) })).min(0).max(50),
+  /** System Admin in every country, on top of any per-country roles. */
+  systemAdmin: z.boolean().default(false),
   temporaryPassword: z.string().max(1024),
+}).refine((v) => v.roles.length > 0 || v.systemAdmin, {
+  path: ['roles'],
+  message: 'Choose at least one role, or make the person a System Admin.',
 });
 export type CreateUserInput = z.output<typeof CreateUserSchema>;
