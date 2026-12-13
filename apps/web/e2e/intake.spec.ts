@@ -65,8 +65,10 @@ test('a 409 lists the possible duplicates, and Submit anyway resubmits with conf
   await expect(list).toBeVisible();
   await expect(list).toContainText('TP-EG-00001');
   await expect(list).toContainText('فاطمة');
-  // the draft was saved (with the ID as Latin digits) before the submit
-  const saved = seen.find((r) => r.method === 'POST' && r.path === '/api/intake/drafts');
+  // the draft was saved (with the ID as Latin digits) before the submit. An autosave can create the draft (POST)
+  // before the ID is typed, so read the last draft save (POST or PUT; the submit itself is routed above, not recorded).
+  const saves = seen.filter((r) => (r.method === 'POST' && r.path === '/api/intake/drafts') || (r.method === 'PUT' && /^\/api\/intake\/drafts\/[^/?]+$/.test(r.path)));
+  const saved = saves[saves.length - 1];
   expect(saved?.headers['x-country-id']).toBe(EG);
   expect(JSON.stringify(saved?.body)).toContain('"idNumber":"2980101010101"');
   expect(bodies[0]).toEqual({});
