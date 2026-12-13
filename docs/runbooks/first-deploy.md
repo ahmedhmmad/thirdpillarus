@@ -38,7 +38,22 @@ Edge note: when the CloudFront distribution changes, the OriginSecretSync resour
 
 Rollback: there is one path. If the new tag is not healthy, deploy.sh restores the tag that was running before the release and the job fails. A failed migration never touches running containers. A migration that already ran stays applied, which is why it must be backward-compatible.
 
-## Staging without a domain (temporary exception)
+## Staging deploy context (current)
+
+Since 2026-12-13 staging runs on its domain: viewers use `https://app.thirdpillar.us` and CloudFront reaches the host
+over HTTPS at `origin.thirdpillar.us` (`switch-to-domain.md`). **Every** staging `cdk` command uses this context:
+
+```bash
+STAGING_CTX="-c env=staging -c account=479323463192 -c originProtocol=https -c originDomain=origin.thirdpillar.us -c sesDomain=thirdpillar.us -c sesCognito=false -c appDomain=app.thirdpillar.us -c appCertificateArn=arn:aws:acm:us-east-1:479323463192:certificate/b5de075e-b350-42d3-86ad-2bc4940fd989"
+cd infra && npx cdk diff -e bms-staging-<stack> $STAGING_CTX   # then the same with deploy
+```
+
+A command with `-c originProtocol=http`, or without `originDomain`/`appDomain`/`appCertificateArn`, would move staging
+back to the HTTP origin or drop the app domain (Cognito would then redirect to the CloudFront address). Always run
+`cdk diff` first: on an unchanged stack it must show no differences. `sesCognito=false` stays until Cognito is moved to
+SES (`switch-to-domain.md` step 1a(d)).
+
+## Staging without a domain (temporary exception; staging left it on 2026-12-13)
 
 Staging may deploy before the organization's domain exists. Production cannot: synth throws for `env=prod` with
 `originProtocol=http` or without `originDomain`.
@@ -118,7 +133,7 @@ Order:
 2. Wait one day after the last write/backup (or remove locked versions with `--bypass-governance-retention` as
    `BmsAdmin`). Empty the files, audit and trail buckets (all versions) and delete the recovery points in
    `bms-staging` and `bms-staging-dr`.
-3. `npx cdk destroy --all -c env=staging -c originProtocol=http -c account=479323463192 ...`.
+3. `npx cdk destroy --all $STAGING_CTX` (the context from "Staging deploy context" above).
 
 What remains afterwards, to delete by hand if wanted:
 
@@ -139,7 +154,8 @@ Essentials, so there is no plan change. Fonts cannot be set in managed login (ac
 
 - Deploy (operator step, like the other infra changes here; the GitHub pipeline only ships the app and never runs cdk).
   Sign in as the admin SSO profile (`aws sso login`), then check first and deploy:
-  `cd infra && npx cdk diff -e bms-staging-identity -c env=staging -c originProtocol=http -c account=479323463192 -c sesDomain=thirdpillar.us -c sesCognito=false`
+  `cd infra && npx cdk diff -e bms-staging-identity $STAGING_CTX` (the context from "Staging deploy context" above; the
+  branding was first deployed on 2026-12-13, while staging was still in HTTP mode)
   The diff should show only `LoginBranding` added and the `HostedUi` domain modified (`ManagedLoginVersion`); then run the
   same command with `deploy` in place of `diff`. `-e` (--exclusively) matters: identity depends on edge and compute,
   and edge's OriginSecretSync changes on every synth, so without it those stacks would deploy too. `sesDomain` is needed

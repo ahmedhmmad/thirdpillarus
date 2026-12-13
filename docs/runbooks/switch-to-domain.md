@@ -1,5 +1,9 @@
 # Switch staging from the no-domain mode to HTTPS on the real domain
 
+> **Staging status:** switched on 2026-12-13 (`app.thirdpillar.us`, origin `origin.thirdpillar.us`). The current deploy
+> context is in `first-deploy.md`, "Staging deploy context". Sections 2 (renewal) and 3 (the security group note) apply
+> to every later run, including prod.
+
 Staging can run before the organization's domain exists (see `first-deploy.md`, "Staging without a domain"). In that
 mode viewers use the CloudFront `*.cloudfront.net` address over HTTPS, CloudFront reaches the EC2 host over **HTTP on
 port 80** at the Elastic IP's AWS DNS name (`ec2-a-b-c-d.compute-1.amazonaws.com`), and the host SG admits port 80
@@ -90,14 +94,36 @@ would break the "CloudFront only" rule. DNS-01 inside Caddy would need a custom 
 and DNS API credentials living on the host, a larger blast radius than an operator-held credential. If that trade-off is
 later accepted, it is a Caddyfile snippet change (a `tls { dns <provider> ... }` block) plus a custom image.
 
+DNS for thirdpillar.us is on Cloudflare. The operator holds a Cloudflare API token limited to the one zone with
+**Zone: DNS: Edit** and **Zone: Zone: Read** (lego needs Read to find the zone), 1-year expiry, no IP filter, stored
+outside the repo (on the operator machine: `%USERPROFILE%\.secrets\cloudflare-dns-token.txt`). lego writes and removes
+the `_acme-challenge` TXT record itself. No email is needed for the ACME account.
+
 ```bash
-# On an operator machine with DNS API access, e.g. lego (any ACME DNS-01 client works):
-lego --email ops@example.org --dns <provider> --domains origin.example.org run
-aws ssm put-parameter --region us-east-1 --type SecureString --overwrite --name /bms/origin-tls/cert --value "$(cat .lego/certificates/origin.example.org.crt)"
-aws ssm put-parameter --region us-east-1 --type SecureString --overwrite --name /bms/origin-tls/key  --value "$(cat .lego/certificates/origin.example.org.key)"
+# lego from https://github.com/go-acme/lego/releases (check the zip against the release checksums file)
+export CF_DNS_API_TOKEN="$(tr -d '\r\n ' < ~/.secrets/cloudflare-dns-token.txt)"
+lego run --accept-tos --account-id bms-staging --dns cloudflare --dns.resolvers 1.1.1.1:53 \
+  --domains origin.example.org --path ~/.secrets/lego
 ```
 
-Renew before 90 days (same commands with `renew`, then step 5's Caddy refresh).
+**SSM size limit:** a standard parameter holds at most 4 KB. The Let's Encrypt chain lego writes (leaf, YE1, Root YE
+cross-signed by ISRG Root X2, ISRG Root X2 cross-signed by X1) is about 4.9 KB. Store the first three certificates only:
+CloudFront trusts ISRG Root X2, and the last one is only for clients that trust X1 alone. (Advanced parameters would
+avoid the trim but cost money.)
+
+```bash
+C=~/.secrets/lego/certificates/origin.example.org.crt
+awk '/BEGIN CERTIFICATE/{n++} n<=3' "$C" > ~/.secrets/lego/origin-chain.pem     # leaf + 2 intermediates, < 4 KB
+aws ssm put-parameter --region us-east-1 --type SecureString --overwrite --name /bms/origin-tls/cert --value "$(cat ~/.secrets/lego/origin-chain.pem)"
+aws ssm put-parameter --region us-east-1 --type SecureString --overwrite --name /bms/origin-tls/key  --value "$(cat ~/.secrets/lego/certificates/origin.example.org.key)"
+```
+
+If the chain lego returns changes shape, check the subjects (`openssl x509 -noout -subject -issuer` on each) before
+trimming. After the switch, `/api/me` through CloudFront answering 401 (not 502) proves CloudFront accepts the chain.
+
+Renew before 90 days: the same lego command with `renew` in place of `run`, the same trim and the two `put-parameter`
+calls, then step 5's refresh. The staging certificate issued on 2026-12-13 expires on 2027-03-13 (renew by
+2027-02-11); the Cloudflare token expires on 2027-12-13.
 
 ## 3. CDK context changes (redeploy)
 
@@ -129,6 +155,17 @@ npx cdk deploy -e bms-staging-identity $CTX   # Cognito sends through the verifi
 `/api` fails until the network deploy and step 5 complete. Deploying network last keeps port 80 open (and the old origin
 working) during CloudFront's propagation, so the window is the network update plus step 5. Run step 5 immediately.
 Staging only; acceptable.
+
+**Security group rule limit:** CloudFront's origin-facing prefix list counts as many rules, and CloudFormation adds the
+443 rule before it removes the 80 rule, so the network deploy can fail with "The maximum number of rules per security
+group has been reached" and roll back (as on 2026-12-13). Port 80 is unused once the edge change is live, so revoke it by
+hand and deploy network again; the cleanup step then finds it already gone:
+
+```bash
+aws ec2 revoke-security-group-ingress --region us-east-1 --group-id <HostSg id> \
+  --ip-permissions 'IpProtocol=tcp,FromPort=80,ToPort=80,PrefixListIds=[{PrefixListId=pl-3b927c52}]'
+npx cdk deploy -e bms-staging-network $CTX
+```
 
 ## 4. SSM updates
 
@@ -169,6 +206,10 @@ aws cloudfront wait distribution-deployed --id "$DIST"
 aws lambda invoke --region us-east-1 --function-name "$FN" --cli-binary-format raw-in-base64-out --payload '{}' /dev/stdout
 aws cloudfront wait distribution-deployed --id "$DIST"
 ```
+
+Expect `/api` to answer **403 for up to 5 minutes** after the second rotation: the API caches the accepted values for
+5 minutes (`origin.guard.ts`), and two rotations in a row move past both cached values. It recovers by itself. (On
+Windows Git Bash, `/dev/stdout` is not a valid output file for the AWS CLI; give a real file path instead.)
 
 (The payload `{}` is what the 30-day schedule sends: the handler rotates. Each call repairs any SSM/CloudFront mismatch
 first.)
