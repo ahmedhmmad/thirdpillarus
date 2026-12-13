@@ -900,22 +900,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/assistance-events/{id}/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["MoneyStubsController_resolveFlag"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/reversals": {
         parameters: {
             query?: never;
@@ -923,9 +907,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["MoneyStubsController_listReversals"];
+        get: operations["ReversalController_list"];
         put?: never;
-        post: operations["MoneyStubsController_requestReversal"];
+        post: operations["ReversalController_request"];
         delete?: never;
         options?: never;
         head?: never;
@@ -941,7 +925,23 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["MoneyStubsController_decideReversal"];
+        post: operations["ReversalController_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistance-events/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MoneyStubsController_resolveFlag"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2833,38 +2833,14 @@ export interface operations {
             };
         };
     };
-    MoneyStubsController_resolveFlag: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @enum {string} */
-                    flag: "pending_rate" | "needs_review" | "duplicate";
-                    reason: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MoneyStubsController_listReversals: {
+    ReversalController_list: {
         parameters: {
             query?: {
                 /** @description Default 50, max 200 */
                 limit?: unknown;
                 cursor?: unknown;
-                status?: unknown;
+                /** @description open (default): oldest first; done and rejected: newest first */
+                status?: "open" | "done" | "rejected";
             };
             header?: never;
             path?: never;
@@ -2876,11 +2852,91 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            status: "open" | "done" | "rejected";
+                            /** @enum {string} */
+                            target: "event" | "journal";
+                            /** Format: uuid */
+                            targetId: string;
+                            reason: string;
+                            original: {
+                                /**
+                                 * @description 'event', or the journal kind
+                                 * @enum {string}
+                                 */
+                                kind: "event" | "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                                /** @enum {string|null} */
+                                fundingSource: "pool" | "held_trust" | null;
+                                /**
+                                 * @description Decimal string. A journal's first person-account line (its effect on the person's balance)
+                                 * @example -555.00
+                                 */
+                                amount: string;
+                                /** @enum {string} */
+                                currency: "USD" | "EGP" | "ILS" | "JOD";
+                                /** @description Events only; null while pending a rate */
+                                usdAmount: string | null;
+                                /**
+                                 * @description Event date, or the journal date in the country
+                                 * @example 2026-12-01
+                                 */
+                                date: string;
+                                person: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    nameAr: string | null;
+                                    nameEn: string | null;
+                                    householdRefCode: string | null;
+                                };
+                            };
+                            /** @description Approvals this reversal needs (plan call 10) */
+                            needs: ("country_manager" | "finance")[];
+                            /** @description Approvals still missing (empty once closed) */
+                            waitingFor: ("country_manager" | "finance")[];
+                            approvals: {
+                                manager: {
+                                    /** Format: uuid */
+                                    by: string;
+                                    /** Format: date-time */
+                                    at: string;
+                                } | null;
+                                finance: {
+                                    /** Format: uuid */
+                                    by: string;
+                                    /** Format: date-time */
+                                    at: string;
+                                } | null;
+                            };
+                            rejected: {
+                                /** Format: uuid */
+                                by: string;
+                                /** Format: date-time */
+                                at: string;
+                                comment: string;
+                            } | null;
+                            /** Format: uuid */
+                            requestedBy: string;
+                            /** Format: uuid */
+                            reversalEventId: string | null;
+                            /** Format: uuid */
+                            reversalJournalId: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
             };
         };
     };
-    MoneyStubsController_requestReversal: {
+    ReversalController_request: {
         parameters: {
             query?: never;
             header: {
@@ -2906,11 +2962,117 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "open" | "done" | "rejected";
+                        /** @enum {string} */
+                        target: "event" | "journal";
+                        /** Format: uuid */
+                        targetId: string;
+                        reason: string;
+                        original: {
+                            /**
+                             * @description 'event', or the journal kind
+                             * @enum {string}
+                             */
+                            kind: "event" | "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                            /** @enum {string|null} */
+                            fundingSource: "pool" | "held_trust" | null;
+                            /**
+                             * @description Decimal string. A journal's first person-account line (its effect on the person's balance)
+                             * @example -555.00
+                             */
+                            amount: string;
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /** @description Events only; null while pending a rate */
+                            usdAmount: string | null;
+                            /**
+                             * @description Event date, or the journal date in the country
+                             * @example 2026-12-01
+                             */
+                            date: string;
+                            person: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                                householdRefCode: string | null;
+                            };
+                        };
+                        /** @description Approvals this reversal needs (plan call 10) */
+                        needs: ("country_manager" | "finance")[];
+                        /** @description Approvals still missing (empty once closed) */
+                        waitingFor: ("country_manager" | "finance")[];
+                        approvals: {
+                            manager: {
+                                /** Format: uuid */
+                                by: string;
+                                /** Format: date-time */
+                                at: string;
+                            } | null;
+                            finance: {
+                                /** Format: uuid */
+                                by: string;
+                                /** Format: date-time */
+                                at: string;
+                            } | null;
+                        };
+                        rejected: {
+                            /** Format: uuid */
+                            by: string;
+                            /** Format: date-time */
+                            at: string;
+                            comment: string;
+                        } | null;
+                        /** Format: uuid */
+                        requestedBy: string;
+                        /** Format: uuid */
+                        reversalEventId: string | null;
+                        /** Format: uuid */
+                        reversalJournalId: string | null;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description reversal_open (with openRequestId) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: uuid */
+                        openRequestId?: string | null;
+                    };
+                };
+            };
+            /** @description not_reversible, already_reversed (with targetKind), use_event (with eventId) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        targetKind?: string;
+                        /** Format: uuid */
+                        eventId?: string | null;
+                    };
+                };
             };
         };
     };
-    MoneyStubsController_decideReversal: {
+    ReversalController_decide: {
         parameters: {
             query?: never;
             header: {
@@ -2927,6 +3089,146 @@ export interface operations {
                     decision: "approve" | "reject";
                     /** @description Required on reject */
                     comment?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "open" | "done" | "rejected";
+                        /** @enum {string} */
+                        target: "event" | "journal";
+                        /** Format: uuid */
+                        targetId: string;
+                        reason: string;
+                        original: {
+                            /**
+                             * @description 'event', or the journal kind
+                             * @enum {string}
+                             */
+                            kind: "event" | "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                            /** @enum {string|null} */
+                            fundingSource: "pool" | "held_trust" | null;
+                            /**
+                             * @description Decimal string. A journal's first person-account line (its effect on the person's balance)
+                             * @example -555.00
+                             */
+                            amount: string;
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /** @description Events only; null while pending a rate */
+                            usdAmount: string | null;
+                            /**
+                             * @description Event date, or the journal date in the country
+                             * @example 2026-12-01
+                             */
+                            date: string;
+                            person: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                                householdRefCode: string | null;
+                            };
+                        };
+                        /** @description Approvals this reversal needs (plan call 10) */
+                        needs: ("country_manager" | "finance")[];
+                        /** @description Approvals still missing (empty once closed) */
+                        waitingFor: ("country_manager" | "finance")[];
+                        approvals: {
+                            manager: {
+                                /** Format: uuid */
+                                by: string;
+                                /** Format: date-time */
+                                at: string;
+                            } | null;
+                            finance: {
+                                /** Format: uuid */
+                                by: string;
+                                /** Format: date-time */
+                                at: string;
+                            } | null;
+                        };
+                        rejected: {
+                            /** Format: uuid */
+                            by: string;
+                            /** Format: date-time */
+                            at: string;
+                            comment: string;
+                        } | null;
+                        /** Format: uuid */
+                        requestedBy: string;
+                        /** Format: uuid */
+                        reversalEventId: string | null;
+                        /** Format: uuid */
+                        reversalJournalId: string | null;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description own_entry (createdKind, approverRole), same_approver (approvedSide, missingRole), waiting_for_other_side (missingRole, yourSide, yourSideState) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** @enum {string} */
+                        createdKind?: "event" | "journal";
+                        /** @enum {string} */
+                        approverRole?: "country_manager" | "finance";
+                        /** @enum {string} */
+                        approvedSide?: "manager" | "finance";
+                        /** @enum {string|null} */
+                        missingRole?: "country_manager" | "finance" | null;
+                        /** @enum {string} */
+                        yourSide?: "manager" | "finance";
+                        /** @enum {string} */
+                        yourSideState?: "not_needed" | "already_approved";
+                    };
+                };
+            };
+            /** @description reversal_closed (status), receipt_spent (journalKind), insufficient_balance, account_closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        status?: string | null;
+                        journalKind?: string;
+                    };
+                };
+            };
+        };
+    };
+    MoneyStubsController_resolveFlag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    flag: "pending_rate" | "needs_review" | "duplicate";
+                    reason: string;
                 };
             };
         };

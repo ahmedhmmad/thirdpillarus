@@ -2245,48 +2245,9 @@
         }
       }
     },
-    "/api/assistance-events/{id}/resolve": {
-      "post": {
-        "operationId": "MoneyStubsController_resolveFlag",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "flag": {
-                    "type": "string",
-                    "enum": [
-                      "pending_rate",
-                      "needs_review",
-                      "duplicate"
-                    ]
-                  },
-                  "reason": {
-                    "type": "string",
-                    "minLength": 5
-                  }
-                },
-                "required": [
-                  "flag",
-                  "reason"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        }
-      }
-    },
     "/api/reversals": {
       "post": {
-        "operationId": "MoneyStubsController_requestReversal",
+        "operationId": "ReversalController_request",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2318,7 +2279,8 @@
                   },
                   "reason": {
                     "type": "string",
-                    "minLength": 10
+                    "minLength": 10,
+                    "maxLength": 1000
                   }
                 },
                 "required": [
@@ -2332,12 +2294,318 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "done",
+                        "rejected"
+                      ]
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "event",
+                        "journal"
+                      ]
+                    },
+                    "targetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "original": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "event",
+                            "receipt",
+                            "spend",
+                            "payout",
+                            "conversion",
+                            "reversal",
+                            "opening_balance"
+                          ],
+                          "description": "'event', or the journal kind"
+                        },
+                        "fundingSource": {
+                          "type": "string",
+                          "enum": [
+                            "pool",
+                            "held_trust"
+                          ],
+                          "nullable": true
+                        },
+                        "amount": {
+                          "type": "string",
+                          "example": "-555.00",
+                          "description": "Decimal string. A journal's first person-account line (its effect on the person's balance)"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "USD",
+                            "EGP",
+                            "ILS",
+                            "JOD"
+                          ]
+                        },
+                        "usdAmount": {
+                          "type": "string",
+                          "description": "Events only; null while pending a rate",
+                          "nullable": true
+                        },
+                        "date": {
+                          "type": "string",
+                          "example": "2026-12-01",
+                          "description": "Event date, or the journal date in the country"
+                        },
+                        "person": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "householdRefCode": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nameAr",
+                            "nameEn",
+                            "householdRefCode"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "fundingSource",
+                        "amount",
+                        "currency",
+                        "usdAmount",
+                        "date",
+                        "person"
+                      ]
+                    },
+                    "needs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "country_manager",
+                          "finance"
+                        ]
+                      },
+                      "description": "Approvals this reversal needs (plan call 10)"
+                    },
+                    "waitingFor": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "country_manager",
+                          "finance"
+                        ]
+                      },
+                      "description": "Approvals still missing (empty once closed)"
+                    },
+                    "approvals": {
+                      "type": "object",
+                      "properties": {
+                        "manager": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "at"
+                          ],
+                          "nullable": true
+                        },
+                        "finance": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "at"
+                          ],
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "manager",
+                        "finance"
+                      ]
+                    },
+                    "rejected": {
+                      "type": "object",
+                      "properties": {
+                        "by": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "comment": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "at",
+                        "comment"
+                      ],
+                      "nullable": true
+                    },
+                    "requestedBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "reversalEventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "reversalJournalId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "target",
+                    "targetId",
+                    "reason",
+                    "original",
+                    "needs",
+                    "waitingFor",
+                    "approvals",
+                    "rejected",
+                    "requestedBy",
+                    "reversalEventId",
+                    "reversalJournalId",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "reversal_open (with openRequestId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "openRequestId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "not_reversible, already_reversed (with targetKind), use_event (with eventId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "targetKind": {
+                      "type": "string"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
           }
         }
       },
       "get": {
-        "operationId": "MoneyStubsController_listReversals",
+        "operationId": "ReversalController_list",
         "parameters": [
           {
             "name": "limit",
@@ -2356,19 +2624,292 @@
             "name": "status",
             "required": false,
             "in": "query",
-            "schema": {}
+            "description": "open (default): oldest first; done and rejected: newest first",
+            "schema": {
+              "enum": [
+                "open",
+                "done",
+                "rejected"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "open",
+                              "done",
+                              "rejected"
+                            ]
+                          },
+                          "target": {
+                            "type": "string",
+                            "enum": [
+                              "event",
+                              "journal"
+                            ]
+                          },
+                          "targetId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "original": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "event",
+                                  "receipt",
+                                  "spend",
+                                  "payout",
+                                  "conversion",
+                                  "reversal",
+                                  "opening_balance"
+                                ],
+                                "description": "'event', or the journal kind"
+                              },
+                              "fundingSource": {
+                                "type": "string",
+                                "enum": [
+                                  "pool",
+                                  "held_trust"
+                                ],
+                                "nullable": true
+                              },
+                              "amount": {
+                                "type": "string",
+                                "example": "-555.00",
+                                "description": "Decimal string. A journal's first person-account line (its effect on the person's balance)"
+                              },
+                              "currency": {
+                                "type": "string",
+                                "enum": [
+                                  "USD",
+                                  "EGP",
+                                  "ILS",
+                                  "JOD"
+                                ]
+                              },
+                              "usdAmount": {
+                                "type": "string",
+                                "description": "Events only; null while pending a rate",
+                                "nullable": true
+                              },
+                              "date": {
+                                "type": "string",
+                                "example": "2026-12-01",
+                                "description": "Event date, or the journal date in the country"
+                              },
+                              "person": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "nameAr": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "nameEn": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "householdRefCode": {
+                                    "type": "string",
+                                    "nullable": true
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "nameAr",
+                                  "nameEn",
+                                  "householdRefCode"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "fundingSource",
+                              "amount",
+                              "currency",
+                              "usdAmount",
+                              "date",
+                              "person"
+                            ]
+                          },
+                          "needs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "country_manager",
+                                "finance"
+                              ]
+                            },
+                            "description": "Approvals this reversal needs (plan call 10)"
+                          },
+                          "waitingFor": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "country_manager",
+                                "finance"
+                              ]
+                            },
+                            "description": "Approvals still missing (empty once closed)"
+                          },
+                          "approvals": {
+                            "type": "object",
+                            "properties": {
+                              "manager": {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "at"
+                                ],
+                                "nullable": true
+                              },
+                              "finance": {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "at"
+                                ],
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "manager",
+                              "finance"
+                            ]
+                          },
+                          "rejected": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "comment": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "comment"
+                            ],
+                            "nullable": true
+                          },
+                          "requestedBy": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reversalEventId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "reversalJournalId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "status",
+                          "target",
+                          "targetId",
+                          "reason",
+                          "original",
+                          "needs",
+                          "waitingFor",
+                          "approvals",
+                          "rejected",
+                          "requestedBy",
+                          "reversalEventId",
+                          "reversalJournalId",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/reversals/{id}/decision": {
       "post": {
-        "operationId": "MoneyStubsController_decideReversal",
+        "operationId": "ReversalController_decide",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2401,6 +2942,388 @@
                 },
                 "required": [
                   "decision"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "done",
+                        "rejected"
+                      ]
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "event",
+                        "journal"
+                      ]
+                    },
+                    "targetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "original": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "event",
+                            "receipt",
+                            "spend",
+                            "payout",
+                            "conversion",
+                            "reversal",
+                            "opening_balance"
+                          ],
+                          "description": "'event', or the journal kind"
+                        },
+                        "fundingSource": {
+                          "type": "string",
+                          "enum": [
+                            "pool",
+                            "held_trust"
+                          ],
+                          "nullable": true
+                        },
+                        "amount": {
+                          "type": "string",
+                          "example": "-555.00",
+                          "description": "Decimal string. A journal's first person-account line (its effect on the person's balance)"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "USD",
+                            "EGP",
+                            "ILS",
+                            "JOD"
+                          ]
+                        },
+                        "usdAmount": {
+                          "type": "string",
+                          "description": "Events only; null while pending a rate",
+                          "nullable": true
+                        },
+                        "date": {
+                          "type": "string",
+                          "example": "2026-12-01",
+                          "description": "Event date, or the journal date in the country"
+                        },
+                        "person": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "householdRefCode": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nameAr",
+                            "nameEn",
+                            "householdRefCode"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "fundingSource",
+                        "amount",
+                        "currency",
+                        "usdAmount",
+                        "date",
+                        "person"
+                      ]
+                    },
+                    "needs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "country_manager",
+                          "finance"
+                        ]
+                      },
+                      "description": "Approvals this reversal needs (plan call 10)"
+                    },
+                    "waitingFor": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "country_manager",
+                          "finance"
+                        ]
+                      },
+                      "description": "Approvals still missing (empty once closed)"
+                    },
+                    "approvals": {
+                      "type": "object",
+                      "properties": {
+                        "manager": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "at"
+                          ],
+                          "nullable": true
+                        },
+                        "finance": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "at"
+                          ],
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "manager",
+                        "finance"
+                      ]
+                    },
+                    "rejected": {
+                      "type": "object",
+                      "properties": {
+                        "by": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "comment": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "at",
+                        "comment"
+                      ],
+                      "nullable": true
+                    },
+                    "requestedBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "reversalEventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "reversalJournalId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "target",
+                    "targetId",
+                    "reason",
+                    "original",
+                    "needs",
+                    "waitingFor",
+                    "approvals",
+                    "rejected",
+                    "requestedBy",
+                    "reversalEventId",
+                    "reversalJournalId",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "own_entry (createdKind, approverRole), same_approver (approvedSide, missingRole), waiting_for_other_side (missingRole, yourSide, yourSideState)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "createdKind": {
+                      "type": "string",
+                      "enum": [
+                        "event",
+                        "journal"
+                      ]
+                    },
+                    "approverRole": {
+                      "type": "string",
+                      "enum": [
+                        "country_manager",
+                        "finance"
+                      ]
+                    },
+                    "approvedSide": {
+                      "type": "string",
+                      "enum": [
+                        "manager",
+                        "finance"
+                      ]
+                    },
+                    "missingRole": {
+                      "type": "string",
+                      "enum": [
+                        "country_manager",
+                        "finance"
+                      ],
+                      "nullable": true
+                    },
+                    "yourSide": {
+                      "type": "string",
+                      "enum": [
+                        "manager",
+                        "finance"
+                      ]
+                    },
+                    "yourSideState": {
+                      "type": "string",
+                      "enum": [
+                        "not_needed",
+                        "already_approved"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "reversal_closed (status), receipt_spent (journalKind), insufficient_balance, account_closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "journalKind": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistance-events/{id}/resolve": {
+      "post": {
+        "operationId": "MoneyStubsController_resolveFlag",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "flag": {
+                    "type": "string",
+                    "enum": [
+                      "pending_rate",
+                      "needs_review",
+                      "duplicate"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5
+                  }
+                },
+                "required": [
+                  "flag",
+                  "reason"
                 ]
               }
             }

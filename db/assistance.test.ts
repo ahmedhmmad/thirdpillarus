@@ -5,10 +5,12 @@ import { startTestDb, type TestDb } from '@bms/test-db';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-async function admin<T extends pg.QueryResultRow>(url: string, text: string, params: unknown[] = []): Promise<T[]> {
+async function admin<T extends pg.QueryResultRow>(url: string, text: string, params: unknown[] = [], user?: string): Promise<T[]> {
   const c = new pg.Client({ connectionString: url });
   await c.connect();
   try {
+    // An event insert needs the logging user (0032 sets created_by from it).
+    if (user) await c.query(`select set_config('app.user_id', $1, false)`, [user]);
     return (await c.query<T>(text, params)).rows;
   } finally {
     await c.end();
@@ -29,7 +31,7 @@ describe('assistance events schema', () => {
       event_date: '2031-03-10', flag_pending_rate: true, ...over,
     };
     const cols = Object.keys(v);
-    return admin<Row>(db.url, `insert into assistance_events (${cols.join(', ')}) values (${cols.map((_, i) => `$${i + 1}`).join(', ')}) returning *`, Object.values(v));
+    return admin<Row>(db.url, `insert into assistance_events (${cols.join(', ')}) values (${cols.map((_, i) => `$${i + 1}`).join(', ')}) returning *`, Object.values(v), U);
   };
 
   beforeAll(async () => {

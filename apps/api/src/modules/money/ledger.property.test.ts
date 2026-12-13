@@ -6,6 +6,7 @@ import { Money, type CurrencyCode } from '@bms/shared';
 import { startHarness } from '../../../test/harness';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { LedgerService } from './ledger.service';
+import { ReversalService } from './reversal.service';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 type Op =
@@ -19,13 +20,15 @@ const CURRENCIES: CurrencyCode[] = ['ILS', 'JOD'];
 /**
  * Any sequence of receipts, spends and reversals of earlier journals keeps every journal balanced per currency and every
  * held balance equal to the sum of its entries and >= 0; reversing everything returns every balance to zero.
- * Reversals go through LedgerService.post (kind 'reversal', negated lines); Task 6 re-runs this through ReversalService.
+ * Reversals go through ReversalService.reverseJournal (each line of the journal read back and negated, as an approved
+ * reversal request posts it).
  */
 describe('ledger property', () => {
   let h: H;
   let gz: string;
   let ctx: RequestCtx;
   let ledger: LedgerService;
+  let reversals: ReversalService;
 
   beforeAll(async () => {
     h = await startHarness();
@@ -33,6 +36,7 @@ describe('ledger property', () => {
     const u = await h.newUser([[gz, 'finance']]);
     ctx = { userId: u.id, countryIds: [gz], requestId: 'prop' };
     ledger = h.app.get(LedgerService);
+    reversals = h.app.get(ReversalService);
   });
   afterAll(() => h?.stop());
 
@@ -59,9 +63,14 @@ describe('ledger property', () => {
     { kind: (heldDelta > 0n ? 'zakat_received' : 'zakat_paid_out') as 'zakat_received' | 'zakat_paid_out', money: Money.fromMinor(-heldDelta, currency) },
   ];
 
-  async function reverse(personId: string, j: Posted): Promise<string | null> {
-    const orig = lines(j.currency, j.heldDelta).map((l) => ({ ...l, money: l.money.negate() }));
-    return post(personId, { kind: 'reversal', personId, reversesJournalId: j.id, lines: orig });
+  /** Reverses through ReversalService.reverseJournal (the posting an approved request makes); a spent receipt is null. */
+  async function reverse(_personId: string, j: Posted): Promise<string | null> {
+    try {
+      return await withTx({ ...ctx, requestId: randomUUID() }, (tx) => reversals.reverseJournal(tx, ctx, j.id));
+    } catch (e) {
+      if (e instanceof ConflictException && ['insufficient_balance', 'receipt_spent'].includes((e.getResponse() as { error: string }).error)) return null;
+      throw e;
+    }
   }
 
   async function checkInvariants(personId: string, model: Map<CurrencyCode, bigint>) {

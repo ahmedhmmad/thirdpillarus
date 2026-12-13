@@ -119,7 +119,7 @@ describe('migrations', () => {
 
   it('Phase 3a money tables force RLS and carry the audit trigger', async () => {
     await migrate(db.url);
-    const tables = ['assistance_events', 'event_resolutions', 'ledger_accounts', 'ledger_entries', 'ledger_journals'];
+    const tables = ['assistance_events', 'event_resolutions', 'ledger_accounts', 'ledger_entries', 'ledger_journals', 'reversal_requests'];
     const rows = await query<{ relname: string; rls: boolean; force: boolean; audited: boolean }>(
       db.url,
       `select c.relname, c.relrowsecurity rls, c.relforcerowsecurity force,

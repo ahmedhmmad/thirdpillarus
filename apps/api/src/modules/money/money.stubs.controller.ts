@@ -2,9 +2,9 @@
 import { Body, Controller, Get, NotImplementedException, Param, Post, Query } from '@nestjs/common';
 import { ApiBody, ApiQuery } from '@nestjs/swagger';
 import {
-  ASSISTANCE_METHODS, CURRENCY_CODES, EVENT_FLAGS, REVERSAL_TARGETS,
-  ResolveFlagSchema, ReversalDecisionSchema, ReversalRequestSchema, RevokePayoutSchema, uuidSchema,
-  type ResolveFlagInput, type ReversalDecisionInput, type ReversalRequestInput, type RevokePayoutInput,
+  ASSISTANCE_METHODS, CURRENCY_CODES, EVENT_FLAGS,
+  ResolveFlagSchema, RevokePayoutSchema, uuidSchema,
+  type ResolveFlagInput, type RevokePayoutInput,
 } from '@bms/shared';
 import { z } from 'zod';
 import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
@@ -15,7 +15,7 @@ import { ZodPipe } from '../../platform/zod.pipe';
  * TEMPORARY (Task 1, deleted in Task 9): publishes every Phase 3a route (Tasks 4 to 9) in OpenAPI with its real
  * permission and request schema so web work can start. Each handler answers 501 until its task lands; each task moves
  * its routes out (Task 4: the ledger receipt, opening-balance and conversion writes are in LedgerController; Task 5:
- * logging and checking assistance events are in AssistanceController).
+ * logging and checking assistance events are in AssistanceController; Task 6: reversals are in ReversalController).
  */
 const todo = (): never => {
   throw new NotImplementedException('not implemented yet');
@@ -30,14 +30,6 @@ const method = { type: 'string', enum: [...ASSISTANCE_METHODS] };
 
 const revokePayoutBody = obj({ wakalahId: uuid, reason: str, method, reference: str }, ['wakalahId', 'reason', 'method']);
 const payoutDueBody = obj({ personId: uuid, currency, method, reference: str, reason: str }, ['personId', 'currency', 'method', 'reason']);
-const reversalBody = obj(
-  { target: { type: 'string', enum: [...REVERSAL_TARGETS] }, targetId: uuid, reason: { ...str, minLength: 10 } },
-  ['target', 'targetId', 'reason'],
-);
-const decisionBody = obj(
-  { decision: { type: 'string', enum: ['approve', 'reject'] }, comment: { ...str, description: 'Required on reject' } },
-  ['decision'],
-);
 const resolveBody = obj({ flag: { type: 'string', enum: [...EVENT_FLAGS] }, reason: { ...str, minLength: 5 } }, ['flag', 'reason']);
 
 const LEDGER_ANY = ['ledger_record_spend', 'ledger_payout_revoke'] as ['ledger_record_spend', 'ledger_payout_revoke'];
@@ -49,32 +41,6 @@ export class MoneyStubsController {
   @Permission('approve_overrides', 'country')
   @ApiBody({ schema: resolveBody })
   resolveFlag(@Param('id', uuidParam) _id: string, @Body(new ZodPipe(ResolveFlagSchema)) _body: ResolveFlagInput): never {
-    return todo();
-  }
-
-  // ---- reversals (Task 7)
-  @Post('reversals')
-  @AnyPermission(['assistance_log', 'approve_overrides', 'ledger_record_spend', 'ledger_payout_revoke'], 'country')
-  @Idempotent()
-  @ApiBody({ schema: reversalBody })
-  requestReversal(@Body(new ZodPipe(ReversalRequestSchema)) _body: ReversalRequestInput): never {
-    return todo();
-  }
-
-  @Post('reversals/:id/decision')
-  @AnyPermission(['approve_overrides', 'ledger_record_spend', 'ledger_payout_revoke'], 'country')
-  @Idempotent()
-  @ApiBody({ schema: decisionBody })
-  decideReversal(@Param('id', uuidParam) _id: string, @Body(new ZodPipe(ReversalDecisionSchema)) _body: ReversalDecisionInput): never {
-    return todo();
-  }
-
-  @Get('reversals')
-  @AnyPermission(['assistance_log', 'approve_overrides', 'ledger_record_spend', 'ledger_payout_revoke'], 'country')
-  @ApiQuery({ name: 'status', required: false })
-  @ApiQuery({ name: 'cursor', required: false })
-  @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
-  listReversals(@Query() _q: Record<string, string>): never {
     return todo();
   }
 
