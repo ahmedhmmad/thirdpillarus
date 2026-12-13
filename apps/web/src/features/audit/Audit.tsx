@@ -5,7 +5,7 @@ import { useCountries, type Page } from '../../api/hooks';
 import { formatDate, type Lang } from '../../i18n/format';
 import { Badge, type Tone } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
-import { Ltr } from '../../ui/Ltr';
+import { DateText, Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import './audit.css';
@@ -48,7 +48,7 @@ export function Audit() {
                   const ctx = r.context ? JSON.stringify(r.context) : '';
                   return (
                     <tr key={r.id}>
-                      <td className="au-when"><Ltr>{formatDate(new Date(r.at), zoneOf(r), viewerTz, lang)}</Ltr></td>
+                      <td className="au-when"><DateText>{formatDate(new Date(r.at), zoneOf(r), viewerTz, lang)}</DateText></td>
                       <td>{r.userId ? <Ltr>{r.userId.slice(0, 8)}</Ltr> : t('audit.system')}</td>
                       <td>{t(r.kind === 'row' ? 'audit.row' : 'audit.business')}</td>
                       <td>

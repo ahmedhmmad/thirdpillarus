@@ -117,6 +117,53 @@ export async function expectNoClippedText(page: Page, selector: string): Promise
   expect(clipped, `clipped text:\n${clipped.join('\n')}`).toEqual([]);
 }
 
+/**
+ * The element's text has `parts` in this logical order, and they are drawn in reading order: left to right in LTR,
+ * right to left in RTL (the page's direction). This catches a localized string forced into the wrong direction,
+ * which keeps the text but scrambles where its words land (e.g. an Arabic date wrapped in dir="ltr").
+ */
+export async function expectReadsInOrder(page: Page, el: Locator, parts: string[]): Promise<void> {
+  const rtl = (await page.locator('html').getAttribute('dir')) === 'rtl';
+  const found = await el.evaluate((root, wanted) => {
+    const nodes: Text[] = [];
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) nodes.push(n as Text);
+    const text = nodes.map((n) => n.data).join('');
+    // A text offset to (node, offset in that node).
+    const at = (i: number): [Text, number] => {
+      let rest = i;
+      for (const n of nodes) {
+        if (rest <= n.data.length) return [n, rest];
+        rest -= n.data.length;
+      }
+      const last = nodes[nodes.length - 1]!;
+      return [last, last.data.length];
+    };
+    const out: Array<{ part: string; index: number; center: number }> = [];
+    let from = 0;
+    for (const part of wanted) {
+      const index = text.indexOf(part, from);
+      if (index < 0) {
+        out.push({ part, index, center: Number.NaN });
+        continue;
+      }
+      from = index + part.length;
+      const range = document.createRange();
+      range.setStart(...at(index));
+      range.setEnd(...at(index + part.length));
+      const box = range.getBoundingClientRect();
+      out.push({ part, index, center: box.left + box.width / 2 });
+    }
+    return { text, out };
+  }, parts);
+  for (const f of found.out) expect(f.index, `"${f.part}" appears, in order, in "${found.text}"`).toBeGreaterThanOrEqual(0);
+  for (let i = 1; i < found.out.length; i += 1) {
+    const [a, b] = [found.out[i - 1]!, found.out[i]!];
+    if (rtl) expect(a.center, `RTL: "${a.part}" is drawn right of "${b.part}" in "${found.text}"`).toBeGreaterThan(b.center);
+    else expect(a.center, `LTR: "${a.part}" is drawn left of "${b.part}" in "${found.text}"`).toBeLessThan(b.center);
+  }
+}
+
 /** In LTR `first` is left of `second`; in RTL it is right of it. */
 export async function expectInlineOrder(page: Page, first: Locator, second: Locator): Promise<void> {
   const rtl = (await page.locator('html').getAttribute('dir')) === 'rtl';

@@ -3,7 +3,7 @@ import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { adminMe, countries, GZ, mockApi } from '../helpers';
 import { expectContrast, expectFocusVisible } from './a11y';
-import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
+import { expectNoClippedText, expectNoPageOverflow, expectReadsInOrder, forEachLook, snap, withLang } from './visual';
 
 const base = { before: null, after: null, userId: null, requestId: null, rowId: null, reason: null, context: null };
 const AUDIT = {
@@ -33,9 +33,14 @@ forEachLook('audit', async ({ page, lang, vp }) => {
     expect(scroll, 'the table scrolls inside its wrapper').toBeGreaterThan(client);
   }
 
-  // Time is left to right and never wraps; the action is a badge by kind; changed fields are chips.
+  // The time never wraps and keeps its language's order: in Arabic the day, month, year, time and zone label read
+  // right to left (Latin digits inside), not forced into one LTR run. The action is a badge by kind; changed fields are chips.
   await expect(rows.first().locator('.au-when')).toHaveCSS('white-space', 'nowrap');
-  await expect(rows.first().locator('.au-when bdi')).toHaveCSS('direction', 'ltr');
+  const when = rows.first().locator('.au-when bdi');
+  await expect(when).toHaveCSS('direction', lang === 'ar' ? 'rtl' : 'ltr');
+  // 10:00Z is 12:00 in Gaza; the zone label follows when the viewer's zone differs.
+  const zone = (await when.textContent())?.includes('(') ? [lang === 'ar' ? 'بتوقيت غزة' : 'Gaza time'] : [];
+  await expectReadsInOrder(page, when, [...(lang === 'ar' ? ['10', 'ديسمبر', '2026', '12:00'] : ['Dec', '10', '2026', '12:00']), ...zone]);
   const update = rows.first().locator('.badge');
   await expect(update).toHaveText('UPDATE');
   await expect(update).toHaveClass(/tone-warn/);

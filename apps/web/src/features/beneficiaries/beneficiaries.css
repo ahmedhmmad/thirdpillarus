@@ -26,4 +26,5 @@
 .bn-name:hover { color: var(--c-brass); }
 .bn-programs { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
 .bn-more { align-self: center; }
-.bn-approved { white-space: nowrap; color: var(--c-slate); direction: ltr; text-align: end; }
+/* The date keeps its own language's order (DateText, not forced LTR); `num` aligns the column to the end. */
+.bn-approved { white-space: nowrap; color: var(--c-slate); }
