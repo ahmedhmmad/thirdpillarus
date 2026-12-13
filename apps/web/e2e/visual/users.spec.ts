@@ -47,9 +47,9 @@ forEachLook('users', async ({ page, lang, vp }) => {
   await expect(page.locator('.us-add .grid').first()).toHaveCSS('grid-template-columns', /px/);
   await expectFocusVisible(page, invite);
 
-  // Manage: the grant and override sections are tiles; the first role select shows a focus ring.
+  // Manage: the grant, override and full-access sections are tiles; the first role select shows a focus ring.
   await page.getByRole('button', { name: T.users.manage, exact: true }).first().click();
-  await expect(page.locator('.manage .tile')).toHaveCount(2);
+  await expect(page.locator('.manage .tile')).toHaveCount(3);
   await expectFocusVisible(page, page.locator('.manage select').nth(1));
   await expectNoClippedText(page, '.table td, .badge');
   await expectNoPageOverflow(page);

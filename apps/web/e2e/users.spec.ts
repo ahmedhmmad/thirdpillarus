@@ -147,7 +147,7 @@ test.describe('admin creates a user with a temporary password', () => {
     await page.getByRole('button', { name: /Remove/ }).click();
     await page.getByLabel('Temporary password').fill('Strong-Enough-123');
     await page.getByRole('button', { name: 'Create user' }).click();
-    await expect(page.getByText('Add at least one role.')).toBeVisible();
+    await expect(page.getByText('Choose at least one role, or make the person a System Admin.')).toBeVisible();
     expect(seen.filter((r) => r.path === '/api/users/create')).toHaveLength(0);
   });
 

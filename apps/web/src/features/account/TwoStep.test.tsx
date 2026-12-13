@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../../../packages/shared/src/i18n/en.json';
 import { createI18n } from '../../i18n';
-import { clearAccessToken, setAccessToken } from '../auth/cognitoToken';
+import { clearAccessToken, getAccessToken, setAccessToken } from '../auth/cognitoToken';
 import { setSignInAdapter } from '../auth/signin';
 import * as cognito from './cognitoMfa';
 import { TwoStep } from './TwoStep';
@@ -20,10 +20,10 @@ vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async () => 'data:image/p
 
 const me = { id: 'u1', email: 'sara@example.org', name_ar: null, name_en: 'Sara', locale: 'en', isSystemAdmin: false, countries: [] };
 
-function setup(status: { applicable: boolean; enabled: boolean } | { status: number; body: unknown }) {
+function setup(status: { applicable: boolean; enabled: boolean } | { status: number; body: unknown }, opts: { meNever?: boolean } = {}) {
   vi.stubGlobal('fetch', vi.fn(async (path: string) => {
     const p = new URL(path, 'http://localhost').pathname;
-    if (p === '/api/me') return new Response(JSON.stringify(me), { status: 200 });
+    if (p === '/api/me') return opts.meNever ? new Promise<Response>(() => {}) : new Response(JSON.stringify(me), { status: 200 });
     if (p === '/api/me/mfa') {
       return 'status' in status ? new Response(JSON.stringify(status.body), { status: status.status }) : new Response(JSON.stringify(status), { status: 200 });
     }
@@ -39,6 +39,12 @@ function setup(status: { applicable: boolean; enabled: boolean } | { status: num
 }
 
 const mocked = vi.mocked(cognito);
+/** A token signed in for some time already (not one from a sign-in just now). */
+function oldToken() {
+  const t0 = Date.now();
+  setAccessToken('ACCESS-TOKEN');
+  vi.spyOn(Date, 'now').mockImplementation(() => t0 + 10 * 60_000);
+}
 let setItem: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
@@ -93,6 +99,40 @@ describe('two-step sign-in page', () => {
     expect(mocked.verifySoftwareToken).toHaveBeenCalledWith('ACCESS-TOKEN', '123456');
     expect(mocked.setTotpEnabled).toHaveBeenCalledWith('ACCESS-TOKEN', true);
     expect(screen.getByText(en.twoStep.on)).toBeTruthy();
+    // the token is dropped after the change: another change needs a new sign-in
+    expect(getAccessToken()).toBeNull();
+    expect(screen.getByRole('button', { name: en.twoStep.signInAgain })).toBeTruthy();
+  });
+
+  it('turn on waits for the account to load (no empty QR label)', async () => {
+    setAccessToken('ACCESS-TOKEN');
+    setup({ applicable: true, enabled: false }, { meNever: true });
+    const btn = await screen.findByRole('button', { name: en.twoStep.turnOn });
+    expect((btn as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('code accepted but the last step failed: says so, and a retry only finishes the last step', async () => {
+    setAccessToken('ACCESS-TOKEN');
+    mocked.associateSoftwareToken.mockResolvedValue('SECRETKEY234');
+    mocked.verifySoftwareToken.mockResolvedValue(undefined);
+    mocked.setTotpEnabled.mockRejectedValueOnce(new cognito.CognitoError('InternalErrorException')).mockResolvedValueOnce(undefined);
+    setup({ applicable: true, enabled: false });
+    fireEvent.click(await screen.findByRole('button', { name: en.twoStep.turnOn }));
+    fireEvent.change(await screen.findByLabelText(en.twoStep.code), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: en.twoStep.verify }));
+    expect(await screen.findByText(en.twoStep.err.lastStep)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: en.twoStep.verify }));
+    expect(await screen.findByText(en.twoStep.turnedOn)).toBeTruthy();
+    expect(mocked.verifySoftwareToken).toHaveBeenCalledTimes(1);
+    expect(mocked.setTotpEnabled).toHaveBeenCalledTimes(2);
+  });
+
+  it('closing the page drops the access token', async () => {
+    setAccessToken('ACCESS-TOKEN');
+    const view = setup({ applicable: true, enabled: false });
+    await screen.findByRole('button', { name: en.twoStep.turnOn });
+    view.unmount();
+    await waitFor(() => expect(getAccessToken()).toBeNull());
   });
 
   it('a wrong code shows the bad-code text and keeps the setup open', async () => {
@@ -110,13 +150,22 @@ describe('two-step sign-in page', () => {
   });
 
   it('an expired token asks to sign in again', async () => {
-    setAccessToken('ACCESS-TOKEN');
+    oldToken();
     mocked.associateSoftwareToken.mockRejectedValue(new cognito.CognitoError('NotAuthorizedException'));
     setSignInAdapter({ signIn: vi.fn(async () => null), resume: async () => null });
     setup({ applicable: true, enabled: false });
     fireEvent.click(await screen.findByRole('button', { name: en.twoStep.turnOn }));
     expect(await screen.findByText(en.twoStep.err.signInAgain)).toBeTruthy();
     expect(screen.getByRole('button', { name: en.twoStep.signInAgain })).toBeTruthy();
+  });
+
+  it('refused right after signing in again: a plain error, not another sign-in loop', async () => {
+    setAccessToken('ACCESS-TOKEN'); // just obtained
+    mocked.associateSoftwareToken.mockRejectedValue(new cognito.CognitoError('NotAuthorizedException'));
+    setup({ applicable: true, enabled: false });
+    fireEvent.click(await screen.findByRole('button', { name: en.twoStep.turnOn }));
+    expect(await screen.findByText(en.twoStep.err.generic)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en.twoStep.signInAgain })).toBeNull();
   });
 
   it('on: turn off asks to confirm, then turns it off', async () => {
@@ -131,6 +180,13 @@ describe('two-step sign-in page', () => {
     await waitFor(() => expect(mocked.setTotpEnabled).toHaveBeenCalledWith('ACCESS-TOKEN', false));
     expect(await screen.findByText(en.twoStep.turnedOff)).toBeTruthy();
     expect(screen.getByText(en.twoStep.off)).toBeTruthy();
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('no account record (404) shows the two-step text, not the users-page text', async () => {
+    setup({ status: 404, body: { error: 'user_not_found', message: 'User not found' } });
+    expect(await screen.findByText(en.twoStep.err.noRecord)).toBeTruthy();
+    expect(screen.queryByText(en.users.err.userNotFound)).toBeNull();
   });
 
   it('a status refusal shows its text by code, never the code', async () => {

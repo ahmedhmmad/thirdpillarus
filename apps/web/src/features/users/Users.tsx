@@ -98,7 +98,7 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
     try {
       await api('/api/users/create', {
         headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() },
-        json: { email, nameEn, locale, roles: systemAdmin ? [] : grants, systemAdmin, temporaryPassword: password, ...(nameAr.trim() ? { nameAr } : {}) },
+        json: { email, nameEn, locale, roles: systemAdmin ? [] : grants, ...(systemAdmin ? { systemAdmin: true } : {}), temporaryPassword: password, ...(nameAr.trim() ? { nameAr } : {}) },
       });
       setShown({ email: email.trim().toLowerCase(), password });
       setCopied(false);
@@ -230,6 +230,7 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
   const [missing, setMissing] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmAdmin, setConfirmAdmin] = useState(false);
 
   /** Each action may return its own success text; otherwise "Saved." */
   const run = useMutation({
@@ -310,9 +311,18 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
       <div className="tile">
       <h3>{t('users.accessTitle')}</h3>
       <div className="us-actions">
-        <button type="button" disabled={run.isPending} onClick={() => guarded(makeSystemAdmin)}>{t('users.makeSystemAdmin')}</button>
-        {!confirmReset && <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmReset(true); }}>{t('users.resetMfa')}</button>}
+        {!confirmAdmin && <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmReset(false); setConfirmAdmin(true); }}>{t('users.makeSystemAdmin')}</button>}
+        {!confirmReset && <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmAdmin(false); setConfirmReset(true); }}>{t('users.resetMfa')}</button>}
       </div>
+      {confirmAdmin && (
+        <div role="group" aria-labelledby={`admin-q-${user.id}`} className="us-confirm">
+          <p id={`admin-q-${user.id}`} className="us-hint">{t('users.makeSystemAdminConfirm', { email: user.email })}</p>
+          <div className="us-actions">
+            <button type="button" className="primary" disabled={run.isPending} onClick={() => { setConfirmAdmin(false); guarded(makeSystemAdmin); }}>{t('users.makeSystemAdminYes')}</button>
+            <button type="button" onClick={() => setConfirmAdmin(false)}>{t('common.cancel')}</button>
+          </div>
+        </div>
+      )}
       {confirmReset && (
         <div role="group" aria-labelledby={`reset-q-${user.id}`} className="us-confirm">
           <p id={`reset-q-${user.id}`} className="us-hint">{t('users.resetMfaConfirm', { email: user.email })}</p>

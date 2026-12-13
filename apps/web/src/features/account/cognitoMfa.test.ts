@@ -58,6 +58,7 @@ describe('Cognito MFA calls (plain fetch)', () => {
     expect(twoStepErrorKey(new CognitoError('CodeMismatchException'))).toBe('twoStep.err.badCode');
     expect(twoStepErrorKey(new CognitoError('EnableSoftwareTokenMFAException'))).toBe('twoStep.err.badCode');
     expect(twoStepErrorKey(new CognitoError('NotAuthorizedException'))).toBe('twoStep.err.signInAgain');
+    expect(twoStepErrorKey(new CognitoError('NotAuthorizedException'), true)).toBe('twoStep.err.generic');
     expect(twoStepErrorKey(new CognitoError('LimitExceededException'))).toBe('twoStep.err.generic');
     expect(twoStepErrorKey(new Error('network'))).toBe('twoStep.err.generic');
   });

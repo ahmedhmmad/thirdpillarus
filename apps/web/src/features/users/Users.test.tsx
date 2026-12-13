@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -65,6 +65,20 @@ describe('create user: System Admin in all countries', () => {
     expect(create.body).toMatchObject({ email: 'new@example.org', systemAdmin: true, roles: [] });
   });
 
+  it('without the box, the create body has no systemAdmin field (unchanged from before)', async () => {
+    const calls = setup();
+    fireEvent.click(screen.getByRole('tab', { name: en.users.createTab }));
+    await screen.findByRole('option', { name: 'Gaza' });
+    change(screen.getByLabelText(en.users.email), 'new@example.org');
+    change(screen.getByLabelText(en.users.nameEn), 'New');
+    change(screen.getByLabelText(en.users.tempPassword), 'Abcdefgh1234!');
+    fireEvent.click(screen.getByRole('button', { name: en.users.addGrant }));
+    fireEvent.click(screen.getByRole('button', { name: en.users.createButton }));
+    await screen.findByText(en.users.created);
+    const create = calls.find((c) => c.path === '/api/users/create')!;
+    expect(create.body).not.toHaveProperty('systemAdmin');
+  });
+
   it('without the box, no roles is refused before sending, with the new text', async () => {
     const calls = setup();
     fireEvent.click(screen.getByRole('tab', { name: en.users.createTab }));
@@ -83,12 +97,25 @@ describe('manage user', () => {
     change(screen.getByLabelText(en.common.reason), 'Lost phone');
   }
 
-  it('makes the user System Admin in all countries and says how many were added', async () => {
+  it('makes the user System Admin in all countries after a confirmation, and says how many were added', async () => {
     const calls = setup({ 'POST /api/users/u2/system-admin': () => ({ body: { ok: true, added: 3 } }) });
     await openManage();
     fireEvent.click(screen.getByRole('button', { name: en.users.makeSystemAdmin }));
+    expect(calls.some((c) => c.path === '/api/users/u2/system-admin')).toBe(false);
+    expect(screen.getByText('Give omar@example.org full access to the whole system, in every country?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: en.users.makeSystemAdminYes }));
     expect(await screen.findByText('System Admin added in 3 countries.')).toBeTruthy();
     expect(calls.find((c) => c.path === '/api/users/u2/system-admin')!.body).toEqual({ reason: 'Lost phone' });
+  });
+
+  it('make System Admin can be cancelled, and nothing is sent', async () => {
+    const calls = setup();
+    await openManage();
+    fireEvent.click(screen.getByRole('button', { name: en.users.makeSystemAdmin }));
+    const group = screen.getByRole('group', { name: 'Give omar@example.org full access to the whole system, in every country?' });
+    fireEvent.click(within(group).getByRole('button', { name: en.common.cancel }));
+    expect(screen.queryByRole('button', { name: en.users.makeSystemAdminYes })).toBeNull();
+    expect(calls.some((c) => c.path === '/api/users/u2/system-admin')).toBe(false);
   });
 
   it('reset two-step asks to confirm, then shows the refusal text by code', async () => {
@@ -103,7 +130,7 @@ describe('manage user', () => {
   });
 
   it('reset two-step success says what happens next', async () => {
-    setup({ 'POST /api/users/u2/mfa-reset': () => ({ status: 201, body: { ok: true } }) });
+    setup({ 'POST /api/users/u2/mfa-reset': () => ({ status: 200, body: { ok: true } }) });
     await openManage();
     fireEvent.click(screen.getByRole('button', { name: en.users.resetMfa }));
     fireEvent.click(screen.getByRole('button', { name: en.users.resetMfaYes }));

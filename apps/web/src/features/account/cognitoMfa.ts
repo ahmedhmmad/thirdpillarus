@@ -58,10 +58,13 @@ export async function setTotpEnabled(accessToken: string, enabled: boolean, regi
   await call('SetUserMFAPreference', { AccessToken: accessToken, SoftwareTokenMfaSettings: { Enabled: enabled, PreferredMfa: enabled } }, region);
 }
 
-/** The i18n key for a failure on the two-step page. Never Cognito's own text. */
-export function twoStepErrorKey(e: unknown): string {
+/**
+ * The i18n key for a failure on the two-step page. Never Cognito's own text. `freshToken`: the token comes from a
+ * sign-in just now, so a NotAuthorizedException is not an old sign-in; asking to sign in again would only loop.
+ */
+export function twoStepErrorKey(e: unknown, freshToken = false): string {
   if (!(e instanceof CognitoError)) return 'twoStep.err.generic';
   if (e.type === 'CodeMismatchException' || e.type === 'EnableSoftwareTokenMFAException') return 'twoStep.err.badCode';
-  if (e.type === 'NotAuthorizedException') return 'twoStep.err.signInAgain';
+  if (e.type === 'NotAuthorizedException') return freshToken ? 'twoStep.err.generic' : 'twoStep.err.signInAgain';
   return 'twoStep.err.generic';
 }

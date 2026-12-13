@@ -27,8 +27,16 @@ export function takeReturnTo(): string | null {
   return isLocalPath(p) ? p : null;
 }
 
-/** aws.cognito.signin.user.admin lets the browser manage the person's own two-step sign-in with Cognito. */
-export const SCOPES = 'openid email profile aws.cognito.signin.user.admin';
+/** The two-step sign-in page: the only place that signs in with the Cognito self-service scope. */
+export const TWO_STEP_PATH = '/account/two-step';
+/** A normal sign-in: identity only, and no access token is kept. */
+export const SCOPES = 'openid email profile';
+/**
+ * Only the two-step page's "Sign in again to continue" asks for aws.cognito.signin.user.admin, which lets the browser
+ * manage the person's own two-step sign-in with Cognito. That token is held in memory for that page only.
+ */
+export const TWO_STEP_SCOPES = `${SCOPES} aws.cognito.signin.user.admin`;
+const forTwoStep = (returnTo: string | null | undefined): boolean => returnTo === TWO_STEP_PATH;
 const b64url = (buf: ArrayBuffer): string =>
   btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -44,7 +52,7 @@ export function hostedUiAdapter(cfg: HostedUiConfig): SignInAdapter {
       if (isLocalPath(returnTo)) sessionStorage.setItem(RETURN_KEY, returnTo);
       else sessionStorage.removeItem(RETURN_KEY);
       const q = new URLSearchParams({
-        response_type: 'code', client_id: cfg.clientId, redirect_uri: cfg.redirectUri, scope: SCOPES,
+        response_type: 'code', client_id: cfg.clientId, redirect_uri: cfg.redirectUri, scope: forTwoStep(returnTo) ? TWO_STEP_SCOPES : SCOPES,
         code_challenge_method: 'S256', code_challenge: challenge,
       });
       window.location.assign(`https://${cfg.domain}/oauth2/authorize?${q}`);
@@ -64,7 +72,9 @@ export function hostedUiAdapter(cfg: HostedUiConfig): SignInAdapter {
       });
       if (!res.ok) throw new Error(`token endpoint ${res.status}`);
       const tokens = (await res.json()) as { id_token?: string; access_token?: string };
-      setAccessToken(tokens.access_token ?? null); // memory only (cognitoToken.ts)
+      // Keep the access token (memory only, cognitoToken.ts) only for the two-step page's own sign-in. returnTo is
+      // peeked here, not taken: the login page reads it once after the exchange.
+      setAccessToken(forTwoStep(sessionStorage.getItem(RETURN_KEY)) ? tokens.access_token ?? null : null);
       return tokens.id_token ?? null;
     },
   };
