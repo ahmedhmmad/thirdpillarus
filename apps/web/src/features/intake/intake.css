@@ -59,6 +59,11 @@
 }
 .in-ftype:has(input:checked) { background: var(--c-navy); border-color: var(--c-navy); color: var(--c-cream); }
 .in-ftype:has(input:focus-visible) { border-color: var(--c-navy); }
+/* Forced colours: the chosen card takes the system selection colours, like a chosen pill (components.css). */
+@media (forced-colors: active) {
+  .in-ftype:has(input:checked) { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; }
+  .in-ftype:has(input:checked) > input:focus-visible { outline-color: CanvasText; }
+}
 
 /* Each person: a tile with a header row (title, remove at the inline end). */
 .in-person { display: flex; flex-direction: column; gap: var(--sp-14); padding: var(--sp-18) var(--sp-20); }

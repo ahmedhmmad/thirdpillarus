@@ -333,3 +333,22 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 /* ---------- Back links (a chevron that points back, mirrored in RTL) ---------- */
 /* Profile.dc.html: "← All beneficiaries", 14 px 600, no underline. */
 .back-link { display: inline-flex; align-items: center; align-self: flex-start; gap: var(--sp-6); font-size: var(--fs-control); font-weight: 600; text-decoration: none; }
+
+/* ---------- Forced colours (Windows High Contrast) ---------- */
+/*
+ * Forced colours replace fills and border colours, so a chosen pill or pill tab drawn only in navy would look
+ * unchosen. There it takes the system selection colours (Highlight), as a selected list item does. System colour
+ * keywords are not raw colours: the user's theme supplies them. Last in the file, so it wins over the styles above.
+ */
+@media (forced-colors: active) {
+  .pill-choice:has(input:checked), .pill[aria-pressed='true'], .tabs-pills [role='tab'][aria-selected='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  /* Opting out of forced colours also keeps the token focus ring colour, which a dark theme could hide. */
+  .pill-choice:has(input:checked) > input:focus-visible,
+  .pill[aria-pressed='true']:focus-visible,
+  .tabs-pills [role='tab'][aria-selected='true']:focus-visible { outline-color: CanvasText; }
+}
