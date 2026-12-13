@@ -1,4 +1,5 @@
 import { CustomResource, Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as events from 'aws-cdk-lib/aws-events';
@@ -97,6 +98,10 @@ export class EdgeStack extends Stack {
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       defaultRootObject: 'index.html',
       minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
+      // Custom app address (config guards require both together). The CloudFront domain keeps working as well.
+      ...(config.appDomain && config.appCertificateArn
+        ? { domainNames: [config.appDomain], certificate: acm.Certificate.fromCertificateArn(this, 'AppCert', config.appCertificateArn) }
+        : {}),
       // HTML shell and SPA routes: never cached, so a deploy is visible immediately.
       defaultBehavior: {
         ...staticBase,

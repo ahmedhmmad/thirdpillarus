@@ -36,6 +36,7 @@ export function configFromContext(ctx: (k: string) => string | undefined): BmsCo
     originProtocol: originProtocol as OriginProtocol,
     originDomain: ctx('originDomain') ?? (dummy && https ? 'origin.example.org' : undefined),
     appDomain: ctx('appDomain'),
+    appCertificateArn: ctx('appCertificateArn'),
     alertEmail: ctx('alertEmail') ?? 'alerts@example.org',
     sesDomain: ctx('sesDomain') ?? (dummy && https ? 'example.org' : undefined),
     sesCognito: bool('sesCognito'),

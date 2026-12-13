@@ -18,6 +18,7 @@ beforeAll(() => {
     microsoftClientId: 'm-client',
     microsoftTenantId: 'tenant-id',
     appDomain: 'app.example.org',
+    appCertificateArn: 'arn:aws:acm:us-east-1:000000000000:certificate/app',
   });
   t = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Template.fromStack(v)])) as typeof t;
 });
@@ -187,6 +188,26 @@ describe('edge', () => {
         CustomHeadersConfig: { Items: [{ Header: 'Cache-Control', Value: 'no-cache', Override: true }] },
       }),
     });
+  });
+
+  it('answers on the app domain with its us-east-1 certificate (SNI, TLS 1.2+)', () => {
+    const cfg = dist().Properties.DistributionConfig;
+    expect(cfg.Aliases).toEqual(['app.example.org']);
+    expect(cfg.ViewerCertificate).toEqual({
+      AcmCertificateArn: 'arn:aws:acm:us-east-1:000000000000:certificate/app',
+      MinimumProtocolVersion: 'TLSv1.2_2021',
+      SslSupportMethod: 'sni-only',
+    });
+  });
+
+  it('has no alias without an app domain, and the domain and certificate come together', () => {
+    const base = { envName: 'staging' as const, account: '000000000000', originProtocol: 'http' as const, alertEmail: 'a@b.c' };
+    const bare = Template.fromStack(buildApp(base).edge);
+    const cfg = (Object.values(bare.findResources('AWS::CloudFront::Distribution'))[0] as any).Properties.DistributionConfig;
+    expect(cfg.Aliases).toBeUndefined();
+    expect(() => buildApp({ ...base, appDomain: 'app.example.org' })).toThrow(/appCertificateArn is required/);
+    expect(() => buildApp({ ...base, appCertificateArn: 'arn:aws:acm:us-east-1:0:certificate/x' })).toThrow(/requires appDomain/);
+    expect(() => buildApp({ ...base, appDomain: 'app.example.org', appCertificateArn: 'arn:aws:acm:eu-west-1:0:certificate/x' })).toThrow(/us-east-1/);
   });
 
   it('rotates the origin secret every 30 days with a scoped Lambda', () => {
