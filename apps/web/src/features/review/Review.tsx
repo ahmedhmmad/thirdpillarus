@@ -7,14 +7,17 @@ import { api } from '../../api/client';
 import { type Page } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
+import { Badge, reviewTone, zakatTone } from '../../ui/Badge';
 import { EmptyState } from '../../ui/EmptyState';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { PageHeader } from '../../ui/PageHeader';
 import { localeFor, type Lang } from '../../i18n/format';
 import { hasPermission, useMe, type Me } from '../auth/me';
 import { nameOf } from '../beneficiaries/types';
 import { ZakatStatus } from '../beneficiaries/zakat';
 import { ApplicationPanel, SafeguardingPanel, ZakatPanel, type QueueItem } from './DecisionPanel';
+import './review.css';
 import { canUndo, reviewErrorKey } from './review-model';
 
 type Mode = 'approve' | 'waiting_list' | 'deny' | 'visit' | 'zakat';
@@ -27,8 +30,8 @@ export function Review() {
   const at = screenCountry(useWorkspace().value, allowed);
   if (at.kind !== 'ok') {
     return (
-      <section>
-        <h1>{t('review.title')}</h1>
+      <section className="rv-page">
+        <PageHeader title={t('review.title')} />
         {at.kind === 'pick' ? <EmptyState>{t('shell.pickCountry')}</EmptyState> : <p role="alert">{t('common.forbidden')}</p>}
       </section>
     );
@@ -90,56 +93,70 @@ function ReviewQueue({ country }: { country: { countryId: string } }) {
     return i.kind === 'safeguarding_visit' ? 'review.result.visit' : i.kind === 'zakat_review' ? 'review.result.zakat' : null;
   };
 
+  const kindTone = { application: 'info', safeguarding_visit: 'warn', missing_documents: 'neutral', zakat_review: 'tag' } as const;
+  const pill = (on: boolean) => ({ className: 'pill', 'aria-pressed': on, type: 'button' as const });
+
   return (
-    <section>
-      <h1>{t('review.title')}</h1>
-      <p>{t('review.intro')}</p>
-      <div className="grid">
-        <div className="field" role="group" aria-label={t('review.scope')}>
-          <button type="button" aria-pressed={!mine} className={!mine ? 'primary' : ''} onClick={() => setParam('mine', '')}>{t('review.allCountry')}</button>{' '}
-          <button type="button" aria-pressed={mine} className={mine ? 'primary' : ''} onClick={() => setParam('mine', 'true')}>{t('review.mine')}</button>
-        </div>
-      </div>
-      <ul className="chips" aria-label={t('review.kindsLabel')}>
-        <li><button type="button" aria-pressed={kind === ''} className={kind === '' ? 'primary' : ''} onClick={() => setParam('kind', '')}>{t('review.allKinds')}</button></li>
+    <section className="rv-page">
+      <PageHeader
+        title={t('review.title')}
+        actions={(
+          <div className="rv-scope" role="group" aria-label={t('review.scope')}>
+            <button {...pill(!mine)} onClick={() => setParam('mine', '')}>{t('review.allCountry')}</button>
+            <button {...pill(mine)} onClick={() => setParam('mine', 'true')}>{t('review.mine')}</button>
+          </div>
+        )}
+      />
+      <p className="rv-intro">{t('review.intro')}</p>
+      <ul className="chips rv-kinds" aria-label={t('review.kindsLabel')}>
+        <li><button {...pill(kind === '')} onClick={() => setParam('kind', '')}>{t('review.allKinds')}</button></li>
         {REVIEW_KINDS.map((k) => (
-          <li key={k}><button type="button" aria-pressed={kind === k} className={kind === k ? 'primary' : ''} onClick={() => setParam('kind', k)}>{t(`review.kinds.${k}`)}</button></li>
+          <li key={k}><button {...pill(kind === k)} onClick={() => setParam('kind', k)}>{t(`review.kinds.${k}`)}</button></li>
         ))}
       </ul>
 
       {list.isError && <Notice kind="error">{t(reviewErrorKey(list.error))}</Notice>}
       {undo.isError && <Notice kind="error">{t(reviewErrorKey(undo.error))}</Notice>}
       {list.isPending && !list.isError && <p>{t('common.loading')}</p>}
-      {list.data && items.length === 0 && <p>{t('review.empty')}</p>}
+      {list.data && items.length === 0 && <EmptyState>{t('review.empty')}</EmptyState>}
       {items.map((i) => {
         const isApprover = can(me, country.countryId, 'approve_applications');
         const result = resultKey(i);
+        const outcome = i.decision?.decision ?? i.decision?.outcome ?? '';
+        const tone = i.kind === 'zakat_review' ? zakatTone(outcome) : reviewTone(i.kind === 'application' ? (i.decision?.decision ?? 'approve') : outcome);
         return (
-          <article key={i.id} className="card" data-testid="review-item" data-kind={i.kind}>
-            <p><strong>{t(`review.kinds.${i.kind}`)}</strong></p>
-            <p dir="auto">{nameOf(i.household.head, lang) || t('review.noHead')} {i.household.refCode ? <Ltr>{i.household.refCode}</Ltr> : <span>({t('review.noRef')})</span>}</p>
-            {i.person && <p>{t('review.person')}: <span dir="auto">{nameOf(i.person, lang)}</span></p>}
-            {i.zakat && <p>{t('review.zakatNow')}: <ZakatStatus status={i.zakat.status} /></p>}
-            <p>{i.status === 'open' ? t('review.waitingSince', { date: day(i.createdAt) }) : t('review.decidedOn', { date: i.decidedAt ? day(i.decidedAt) : '' })}</p>
-            {i.status === 'done' && result && <p><span className="chip" data-testid="review-result">{t(result)}</span></p>}
-            <p>
-              {i.status === 'open' && i.kind === 'application' && isApprover && (
-                <>
-                  <button type="button" onClick={() => setPanel({ id: i.id, mode: 'approve' })}>{t('review.approve')}</button>{' '}
-                  <button type="button" onClick={() => setPanel({ id: i.id, mode: 'waiting_list' })}>{t('review.waitingList')}</button>{' '}
-                  <button type="button" className="danger" onClick={() => setPanel({ id: i.id, mode: 'deny' })}>{t('review.deny')}</button>{' '}
-                </>
-              )}
-              {i.status === 'open' && i.kind === 'safeguarding_visit' && isApprover && <button type="button" onClick={() => setPanel({ id: i.id, mode: 'visit' })}>{t('review.recordVisit')}</button>}
-              {i.status === 'open' && i.kind === 'zakat_review' && can(me, country.countryId, 'zakat_review') && <button type="button" onClick={() => setPanel({ id: i.id, mode: 'zakat' })}>{t('review.decideZakat')}</button>}
-              {canUndo(i, me?.id) && isApprover && <button type="button" disabled={undo.isPending} onClick={() => undo.mutate(i.id)}>{t('review.undo')}</button>}{' '}
-              {hasPermission(me, 'records') && <Link to={`/beneficiaries/${i.household.id}?country=${country.countryId}`}>{t('review.openRecord')}</Link>}
-            </p>
+          <article key={i.id} className="card rv-item" data-testid="review-item" data-kind={i.kind}>
+            <div className="rv-row">
+              <div className="rv-main">
+                <div className="rv-title">
+                  <Badge tone={kindTone[i.kind]} compact>{t(`review.kinds.${i.kind}`)}</Badge>
+                  <h3 className="rv-name" dir="auto">{nameOf(i.household.head, lang) || t('review.noHead')}</h3>
+                  <span className="rv-ref">{i.household.refCode ? <Ltr>{i.household.refCode}</Ltr> : <span>({t('review.noRef')})</span>}</span>
+                </div>
+                {i.person && <p className="rv-meta">{t('review.person')}: <span dir="auto">{nameOf(i.person, lang)}</span></p>}
+                {i.zakat && <p className="rv-meta">{t('review.zakatNow')}: <ZakatStatus status={i.zakat.status} /></p>}
+                <p className="rv-meta">{i.status === 'open' ? t('review.waitingSince', { date: day(i.createdAt) }) : t('review.decidedOn', { date: i.decidedAt ? day(i.decidedAt) : '' })}</p>
+              </div>
+              <div className="rv-actions">
+                {i.status === 'done' && result && <span data-testid="review-result"><Badge tone={tone}>{t(result)}</Badge></span>}
+                {i.status === 'open' && i.kind === 'application' && isApprover && (
+                  <>
+                    <button type="button" className="primary compact" onClick={() => setPanel({ id: i.id, mode: 'approve' })}>{t('review.approve')}</button>
+                    <button type="button" className="compact" onClick={() => setPanel({ id: i.id, mode: 'waiting_list' })}>{t('review.waitingList')}</button>
+                    <button type="button" className="compact rv-deny" onClick={() => setPanel({ id: i.id, mode: 'deny' })}>{t('review.deny')}</button>
+                  </>
+                )}
+                {i.status === 'open' && i.kind === 'safeguarding_visit' && isApprover && <button type="button" className="primary compact" onClick={() => setPanel({ id: i.id, mode: 'visit' })}>{t('review.recordVisit')}</button>}
+                {i.status === 'open' && i.kind === 'zakat_review' && can(me, country.countryId, 'zakat_review') && <button type="button" className="primary compact" onClick={() => setPanel({ id: i.id, mode: 'zakat' })}>{t('review.decideZakat')}</button>}
+                {canUndo(i, me?.id) && isApprover && <button type="button" className="quiet" disabled={undo.isPending} onClick={() => undo.mutate(i.id)}>{t('review.undo')}</button>}
+                {hasPermission(me, 'records') && <Link className="rv-open" to={`/beneficiaries/${i.household.id}?country=${country.countryId}`}>{t('review.openRecord')}</Link>}
+              </div>
+            </div>
             {panel?.id === i.id && (panel.mode === 'visit' ? <SafeguardingPanel item={i} countryId={country.countryId} onClose={close} /> : panel.mode === 'zakat' ? <ZakatPanel item={i} countryId={country.countryId} onClose={close} /> : <ApplicationPanel item={i} countryId={country.countryId} mode={panel.mode} onClose={close} />)}
           </article>
         );
       })}
-      {list.hasNextPage && <button type="button" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{t('common.loadMore')}</button>}
+      {list.hasNextPage && <button type="button" className="neutral rv-more" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{t('common.loadMore')}</button>}
     </section>
   );
 }

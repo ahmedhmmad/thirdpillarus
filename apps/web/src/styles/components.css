@@ -177,7 +177,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   font-weight: 700;
   cursor: pointer;
 }
-.pill-choice > input[type='radio'] {
+.pill-choice > input[type='radio'], .pill-choice > input[type='checkbox'] {
   position: absolute;
   inset: 0;
   inline-size: 100%;

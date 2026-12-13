@@ -1,0 +1,30 @@
+/* Import families (no mockup page): the shared look. An upload card, the column mapping as a table, the report as cards. Tokens only. */
+
+.im-page { display: flex; flex-direction: column; gap: var(--sp-20); min-inline-size: 0; }
+.im-intro, .im-help { margin: 0; color: var(--c-slate); }
+.im-help { font-size: var(--fs-meta); }
+
+/* The four steps: the current one is a navy pill. */
+.im-steps li { display: inline-flex; align-items: center; min-block-size: var(--h-control-sm); padding-inline: var(--sp-14); border: 1px solid var(--c-control-line); border-radius: var(--r-pill); background: var(--c-surface); color: var(--c-ink); font-size: var(--fs-meta); font-weight: 700; }
+.im-steps li[aria-current='step'] { background: var(--c-navy); border-color: var(--c-navy); color: var(--c-cream); }
+.im-steps li[aria-current='step'] strong { font-weight: 700; }
+
+.im-upload input[type='file'] { max-inline-size: 100%; font-size: var(--fs-control); color: var(--c-ink); }
+
+.im-mapping th { inline-size: 40%; border-block-end: 1px solid var(--c-line-soft); vertical-align: middle; }
+.im-mapping td { vertical-align: middle; }
+.im-mapping select { inline-size: 100%; }
+.im-check { display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+.im-actions { display: flex; flex-wrap: wrap; gap: var(--sp-10); }
+
+.im-report { display: flex; flex-direction: column; gap: var(--sp-14); }
+.im-report > h2 { margin: 0; }
+.im-ok { margin: 0; font-weight: 700; color: var(--c-ink); }
+.im-section { display: flex; flex-direction: column; gap: var(--sp-10); }
+.im-section h3 { margin: 0; font-size: var(--fs-large); color: var(--c-navy); }
+.im-errors { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-8); }
+.im-errors li { font-weight: 600; overflow-wrap: anywhere; }
+.im-dups th { inline-size: 1%; white-space: nowrap; font-size: var(--fs-control); font-weight: 700; color: var(--c-ink); border-block-end: 1px solid var(--c-line-soft); }
+
+.im-progress { display: flex; flex-direction: column; gap: var(--sp-6); }
+.im-progress progress { inline-size: 100%; accent-color: var(--c-navy); }

@@ -36,14 +36,14 @@ function PanelForm({ id, title, confirm, body, mutation, onClose, children }: {
     if (body && !mutation.isPending) mutation.mutate();
   };
   return (
-    <form className="card" id={id} onSubmit={submit} aria-label={title}>
+    <form className="tile rv-panel" id={id} onSubmit={submit} aria-label={title}>
       <h3>{title}</h3>
       {children}
       {mutation.isError && <Notice kind="error">{t(reviewErrorKey(mutation.error))}</Notice>}
-      <p>
-        <button type="submit" className="primary" disabled={!body || mutation.isPending}>{mutation.isPending ? t('review.working') : confirm}</button>{' '}
-        <button type="button" onClick={onClose}>{t('review.cancel')}</button>
-      </p>
+      <div className="rv-panel-actions">
+        <button type="submit" className="primary" disabled={!body || mutation.isPending}>{mutation.isPending ? t('review.working') : confirm}</button>
+        <button type="button" className="neutral" onClick={onClose}>{t('review.cancel')}</button>
+      </div>
     </form>
   );
 }
@@ -99,17 +99,20 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
               <p>{t('common.loading')}</p>
             ) : (
               <>
-                <p>{t('review.programsHelp')}</p>
-                {list.map((p) => (
-                  <label key={p.id} style={{ display: 'block' }}>
-                    <input type="checkbox" checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} /> <span dir="auto">{nameFor(p, lang)}</span>
-                  </label>
-                ))}
+                <p className="rv-help">{t('review.programsHelp')}</p>
+                <div className="pill-choices">
+                  {list.map((p) => (
+                    <label key={p.id} className="pill-choice">
+                      <input type="checkbox" checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} /><span dir="auto">{nameFor(p, lang)}</span>
+                    </label>
+                  ))}
+                </div>
               </>
             )}
           </fieldset>
           <fieldset>
             <legend>{t('review.meetingTitle')}</legend>
+            <div className="grid">
             <Field id={`mdate-${item.id}`} label={t('review.meetingDate')}>
               {(id) => <input id={id} type="date" dir="ltr" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />}
             </Field>
@@ -122,6 +125,7 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
                 </select>
               )}
             </Field>
+            </div>
           </fieldset>
         </>
       )}
@@ -154,7 +158,7 @@ export function SafeguardingPanel({ item, countryId, onClose }: Props) {
           </select>
         )}
       </Field>
-      {outcome === 'concerns' && <p>{t('review.concernsHelp')}</p>}
+      {outcome === 'concerns' && <p className="rv-help">{t('review.concernsHelp')}</p>}
       <Field id={`comment-${item.id}`} label={t(outcome === 'concerns' ? 'review.commentRequired' : 'review.comment')}>
         {(id) => <textarea id={id} dir="auto" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />}
       </Field>
