@@ -69,3 +69,15 @@ describe('hosted UI sign-in', () => {
     for (let i = 0; i < sessionStorage.length; i++) expect(sessionStorage.getItem(sessionStorage.key(i)!)).not.toContain('ACCESS-SECRET');
   });
 });
+
+describe('hosted UI sign-out', () => {
+  it('ends the Cognito session too, so the next sign-in asks for credentials again', () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign, origin: 'http://localhost', search: '' });
+    expect(hostedUiAdapter(cfg).signOut?.()).toBe(true);
+    const url = new URL(assign.mock.calls[0]![0] as string);
+    expect(url.origin + url.pathname).toBe('https://auth.example.com/logout');
+    expect(url.searchParams.get('client_id')).toBe('client-1');
+    expect(url.searchParams.get('logout_uri')).toBe('http://localhost/login');
+  });
+});

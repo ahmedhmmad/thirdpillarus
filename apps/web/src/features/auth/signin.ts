@@ -12,6 +12,11 @@ export interface SignInAdapter {
   signIn(returnTo?: string): Promise<string | null>;
   /** Completes a redirect-based sign-in on return (/login?code=...). Null when there is nothing to complete. */
   resume(): Promise<string | null>;
+  /**
+   * Ends the identity provider's own session (the Hosted UI cookie), so the next sign-in asks for credentials again.
+   * Returns true when the browser is being redirected away; adapters without such a session omit it.
+   */
+  signOut?(): boolean;
 }
 
 const VERIFIER_KEY = 'bms.pkce';
@@ -76,6 +81,13 @@ export function hostedUiAdapter(cfg: HostedUiConfig): SignInAdapter {
       // peeked here, not taken: the login page reads it once after the exchange.
       setAccessToken(forTwoStep(sessionStorage.getItem(RETURN_KEY)) ? tokens.access_token ?? null : null);
       return tokens.id_token ?? null;
+    },
+    signOut() {
+      // The Hosted UI remembers the person in its own cookie; without this, "Sign in" after "Sign out" goes straight
+      // back in. logout_uri must be one of the app client's logout URLs (identity-stack: https://<appDomain>/login).
+      const q = new URLSearchParams({ client_id: cfg.clientId, logout_uri: cfg.redirectUri });
+      window.location.assign(`https://${cfg.domain}/logout?${q}`);
+      return true;
     },
   };
 }
