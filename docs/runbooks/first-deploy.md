@@ -33,6 +33,22 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    step 4: `first-admin.md`. It refuses once an active System Admin exists; every later account is created from the
    Users screen.
 
+### Phase 3a (money) operator notes
+
+- **Worker job `money.pending-rate-sweep`.** The worker (not the API) schedules it daily at 02:30 UTC (pg-boss cron), and
+  the API also queues a sweep per currency when Finance confirms rates. It gives a USD value to events saved as
+  `pending_rate` once a confirmed rate exists. Nothing to configure: after the first deploy of this release, check the
+  worker log that the schedule was created.
+- **Sharia review before real money is held.** The seeded `wakalah_scope_uses` mapping (`orphan` covers sponsorship
+  stipend, monthly cash, education, food parcel and winter kit; `rent` covers rent; `school` covers education; `other`
+  covers other; every payment method allowed, in-kind included) and the wakalah wording text need review by the Sharia
+  reviewer. Changing the mapping is a data migration, not a code change. Hold off on receipts and held spends in
+  production until the review is done.
+- **Mark one-off programs.** Existing and new programs are monthly by default. A user with the `programs` permission
+  (System Admin) opens Programs and ticks the one-off checkbox on each program that is a one-off (the same call is
+  `PATCH /api/programs/:id` with `{"oneOff": true}`). Only one-off programs appear in the One-off mode of Log assistance,
+  and they skip the enrollment check.
+
 Migration rule (every release): migrations must be backward-compatible with the previous release, because old and new API containers run side by side during a deploy. Add, backfill, then remove in a later release.
 Edge note: when the CloudFront distribution changes, the OriginSecretSync resource re-sets the origin header, and `/api` may return 403 for a short window.
 
