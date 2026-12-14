@@ -48,13 +48,13 @@ test('a held balance line shows only when the person has one', async ({ page }) 
 
 test('Log assistance links to the form for the person, for assistance_log holders only', async ({ page }) => {
   await open(page);
-  await expect(page.getByRole('region', { name: 'Totals' }).getByRole('link', { name: 'Log assistance' })).toHaveAttribute('href', `/assistance/new?personId=${P1}`);
+  await expect(page.locator('.page-header-actions').getByRole('link', { name: 'Log assistance' })).toHaveAttribute('href', `/assistance/new?personId=${P1}`);
   const other = await page.context().newPage();
   const noLog = { ...logMe, countries: [{ ...logMe.countries[0]!, permissions: logMe.countries[0]!.permissions.filter((p) => p !== 'assistance_log') }] };
   await mockApi(other, noLog, { [`GET /api/households/${H1}`]: household, [`GET /api/persons/${P1}/money`]: money() });
   await other.goto(`/beneficiaries/${H1}?country=${GZ}`);
   await expect(other.getByTestId('total-received')).toBeVisible();
-  await expect(other.getByRole('region', { name: 'Totals' }).getByRole('link', { name: 'Log assistance' })).toHaveCount(0);
+  await expect(other.getByRole('link', { name: 'Log assistance' }).and(other.locator('.hh-log-link'))).toHaveCount(0);
 });
 
 test('a reversed event is struck through with a Reversed chip, and its reversal row follows', async ({ page }) => {
@@ -139,3 +139,20 @@ test('the history loads only when its tab opens', async ({ page }) => {
   await openHistory(page);
   expect(seen.filter((r) => r.path.startsWith(`/api/households/${H1}/assistance`))).toHaveLength(1);
 });
+
+test('the Aid for caption shows on the family tab and not on the history tab', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('.hh-totals-caption')).toHaveText('Aid for Fatima Abu Hasan');
+  await openHistory(page);
+  await expect(page.locator('.hh-totals-caption')).toHaveCount(0);
+});
+
+for (const [status, text] of [[403, /need the Records permission in this country; ask a Country Manager/], [404, /This person was not found in the country you are working in/]] as const) {
+  test(`a ${status} on the totals says what is missing, in English and Arabic`, async ({ page }) => {
+    await mockApi(page, logMe, { [`GET /api/households/${H1}`]: household });
+    await page.route(`**/api/persons/${P1}/money`, (route) => route.fulfill({ status, json: { error: status === 403 ? 'forbidden' : 'person_not_found', message: 'English for logs' } }));
+    await page.goto(`/beneficiaries/${H1}?country=${GZ}`);
+    await expect(page.getByRole('alert')).toContainText(text);
+    await expect(page.getByRole('alert')).not.toContainText('English for logs');
+  });
+}

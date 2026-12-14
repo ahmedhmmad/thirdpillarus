@@ -1,8 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { CurrencyCode } from '@bms/shared';
-import { api } from '../../api/client';
+import { api, ApiError } from '../../api/client';
 import { formatDay, type Lang } from '../../i18n/format';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
@@ -16,14 +15,17 @@ const isZero = (amount: string) => /^0+(\.0+)?$/.test(amount);
  * "Assistance events". Money is kept per person (the person the aid is for), so the tiles follow the selected family member
  * and start on the head of household. The query is the one Log assistance uses, so a saved event refreshes both.
  */
-export function Totals({ person, countryId, local, lang, canLog }: { person: Member; countryId: string; local: CurrencyCode; lang: Lang; canLog: boolean }) {
+export function Totals({ person, countryId, local, lang, caption }: { person: Member; countryId: string; local: CurrencyCode; lang: Lang; caption: boolean }) {
   const { t } = useTranslation();
   const q = useQuery({
     queryKey: ['person-money', countryId, person.id],
     queryFn: () => api<ProfileMoney>(`/api/persons/${encodeURIComponent(person.id)}/money`, { headers: { 'x-country-id': countryId } }),
     retry: false,
   });
-  if (q.isError) return <Notice kind="error">{t('profileMoney.loadFailed')}</Notice>;
+  if (q.isError) {
+    const status = q.error instanceof ApiError ? q.error.status : 0;
+    return <Notice kind="error">{t(status === 403 ? 'profileMoney.err.forbidden' : status === 404 ? 'profileMoney.err.notFound' : 'profileMoney.loadFailed')}</Notice>;
+  }
   const m = q.data;
   if (!m?.totals) return null;
   const { totals } = m;
@@ -34,10 +36,7 @@ export function Totals({ person, countryId, local, lang, canLog }: { person: Mem
   const held = (m.held ?? []).filter((h) => !isZero(h.held) || !isZero(h.payoutDue));
   return (
     <section className="hh-totals-wrap" aria-label={t('profileMoney.totals')}>
-      <div className="hh-totals-head">
-        <span className="hh-muted" dir="auto">{t('profileMoney.forPerson', { name: nameOf(person, lang) })}</span>
-        {canLog && <Link to={`/assistance/new?personId=${encodeURIComponent(person.id)}`} className="hh-log-link">{t('profileMoney.logAssistance')}</Link>}
-      </div>
+      {caption && <span className="hh-muted hh-totals-caption" dir="auto">{t('profileMoney.forPerson', { name: nameOf(person, lang) })}</span>}
       <div className="hh-totals">
         <div className="hh-total" data-testid="total-received">
           <span className="hh-total-label">{t('profileMoney.received')}</span>

@@ -81,7 +81,20 @@ forEachLook('household', async ({ page, lang, vp }) => {
   await expect(received.locator('.hh-total-figure bdi')).toHaveCSS('direction', 'ltr');
   await expect(totals.getByTestId('total-events')).toContainText('14');
   await expect(totals.getByTestId('held-line')).toContainText(T.profileMoney.held);
-  await expect(totals.getByRole('link', { name: T.profileMoney.logAssistance })).toHaveAttribute('href', `/assistance/new?personId=${P1}`);
+  // "Log assistance" (Profile.dc.html:45): in the header action row, sand (#EFD3B0) with navy 700 text and a 16 px plus, 44 px tall, radius 8.
+  await expect(totals.getByRole('link', { name: T.profileMoney.logAssistance })).toHaveCount(0);
+  const log = page.locator('.page-header-actions').getByRole('link', { name: T.profileMoney.logAssistance });
+  await expect(log).toHaveAttribute('href', `/assistance/new?personId=${P1}`);
+  await expect(log).toHaveCSS('background-color', 'rgb(239, 211, 176)');
+  await expect(log).toHaveCSS('color', 'rgb(2, 21, 90)');
+  await expect(log).toHaveCSS('font-weight', '700');
+  await expect(log).toHaveCSS('height', '44px');
+  await expect(log).toHaveCSS('border-top-left-radius', '8px');
+  await expect(log.locator('svg')).toHaveAttribute('width', '16');
+  const lb = (await log.boundingBox())!;
+  const hb = (await page.locator('.page-header').boundingBox())!;
+  expect(lb.y, 'the button sits in the header').toBeGreaterThanOrEqual(hb.y - 1);
+  expect(lb.y + lb.height, 'the button sits in the header').toBeLessThanOrEqual(hb.y + hb.height + 1);
 
   // Section tabs: underline style on a 1 px --c-line rail; the selected tab has a 3 px navy underline.
   const tablist = page.getByRole('tablist');

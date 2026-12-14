@@ -1163,7 +1163,11 @@
     "heldClosed": "account closed",
     "payoutDue": "{amount} {currency} to pay out",
     "logAssistance": "Log assistance",
-    "loadFailed": "The aid totals could not load. Reload the page; if it keeps happening, tell your administrator."
+    "loadFailed": "The aid totals could not load. Reload the page; if it keeps happening, tell your administrator.",
+    "err": {
+      "forbidden": "You do not have permission to see aid totals. They need the Records permission in this country; ask a Country Manager for access.",
+      "notFound": "This person was not found in the country you are working in. Check the country workspace and open the family again."
+    }
   },
   "history": {
     "title": "Assistance history",

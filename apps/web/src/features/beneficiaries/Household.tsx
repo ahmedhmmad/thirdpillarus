@@ -7,7 +7,7 @@ import { api, ApiError } from '../../api/client';
 import { useCountries } from '../../api/hooks';
 import { Badge, householdTone } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
-import { Chevron } from '../../ui/icons';
+import { Chevron, IconPlus } from '../../ui/icons';
 import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
@@ -186,13 +186,17 @@ export function Household() {
   const sel = h.members.find((m) => m.id === selected);
   const wide = !sel;
   const canLog = perms.includes('assistance_log');
+  const subject = sel ?? head ?? h.members[0];
   const tabs: Tab[] = ['family', 'notes', 'documents', 'history', ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
 
   return (
     <section className="page hh-page">
       {back(`/beneficiaries?country=${countryId}`)}
       <div className="hh-head">
-        <PageHeader eyebrow={t('beneficiaries.household')} title={nameOf(head, lang) || t('beneficiaries.noHead')} titleDir="auto" />
+        <PageHeader eyebrow={t('beneficiaries.household')} title={nameOf(head, lang) || t('beneficiaries.noHead')} titleDir="auto"
+          actions={canLog && subject ? (
+            <Link to={`/assistance/new?personId=${encodeURIComponent(subject.id)}`} className="hh-log-link"><IconPlus />{t('profileMoney.logAssistance')}</Link>
+          ) : undefined} />
         <p className="hh-summary">
           <Badge tone="muted">{h.refCode ? <Ltr>{h.refCode}</Ltr> : t('beneficiaries.noRef')}</Badge>
           <Badge tone={householdTone(h.status)}>{t(`beneficiaries.statuses.${h.status}`, { defaultValue: t('beneficiaries.other') })}</Badge>
@@ -201,7 +205,7 @@ export function Household() {
         </p>
       </div>
 
-      {(sel ?? head ?? h.members[0]) && <Totals person={(sel ?? head ?? h.members[0])!} countryId={countryId} local={currency as CurrencyCode} lang={(lang === 'ar' ? 'ar' : 'en') as Lang} canLog={canLog} />}
+      {subject && <Totals person={subject} countryId={countryId} local={currency as CurrencyCode} lang={(lang === 'ar' ? 'ar' : 'en') as Lang} caption={tab !== 'history'} />}
 
       <div role="tablist" className="hh-tabs" aria-label={t('beneficiaries.household')}>
         {tabs.map((k) => (

@@ -49,10 +49,9 @@
 
 /* Totals (Profile.dc.html "Totals": auto-fit tiles of 190 px+, white, 1 px line, radius 12, padding 18, 28 px figure). */
 .hh-totals-wrap { display: flex; flex-direction: column; gap: var(--sp-12); }
-.hh-totals-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-12); }
 .hh-log-link {
-  display: inline-flex; align-items: center; box-sizing: border-box; min-block-size: var(--h-control); padding-inline: var(--sp-18);
-  border-radius: var(--r-md); background: var(--c-navy); color: var(--c-cream); font-weight: 700; text-decoration: none;
+  display: inline-flex; align-items: center; gap: var(--sp-6); box-sizing: border-box; block-size: 44px; padding-inline: var(--sp-18);
+  border-radius: var(--r-md); background: var(--c-gold); color: var(--c-navy); font-weight: 700; text-decoration: none;
 }
 .hh-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: var(--sp-16); }
 .hh-total { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-18); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-xl); min-inline-size: 0; }
@@ -74,4 +73,4 @@
 .hh-history-table tr.is-reversed td:not(.hh-ev-status):not(.hh-ev-action) { text-decoration: line-through; color: var(--c-slate-2); }
 .hh-reverse { gap: var(--sp-12); }
 .hh-needs { margin: 0; font-size: var(--fs-control); }
-.hh-totals-head > span { overflow-wrap: anywhere; min-inline-size: 0; }
+.hh-totals-caption { overflow-wrap: anywhere; min-inline-size: 0; }
