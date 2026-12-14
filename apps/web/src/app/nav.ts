@@ -21,8 +21,9 @@ const canImport = (me: Me | undefined) =>
   Boolean(me?.countries.some((c) => c.permissions.includes('beneficiaries') && c.permissions.includes('approve_applications')));
 
 /** The Money view of Needs review: Country Managers (approve_overrides) and Finance (a ledger permission). */
-export const MONEY_PERMISSIONS = ['approve_overrides', 'ledger_record_spend', 'ledger_payout_revoke'] as const;
-const canSeeMoney = (me: Me | undefined) => MONEY_PERMISSIONS.some((p) => hasPermission(me, p));
+export const MONEY_PERMS = ['approve_overrides', 'ledger_record_spend', 'ledger_payout_revoke'] as const;
+export const canSeeMoney = (perms: readonly string[]): boolean => MONEY_PERMS.some((p) => perms.includes(p));
+const meCanSeeMoney = (me: Me | undefined) => MONEY_PERMS.some((p) => hasPermission(me, p));
 
 /** Beneficiary views, with today's gates. Completed reviews is the review queue's `?view=done`. */
 export function viewTabs(me: Me | undefined): Tab[] {
@@ -33,7 +34,7 @@ export function viewTabs(me: Me | undefined): Tab[] {
     tabs.push({ to: '/review', labelKey: 'nav.review' });
     tabs.push({ to: '/review?view=done', labelKey: 'nav.reviewDone' });
   }
-  if (canSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.reviewMoney' });
+  if (meCanSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.reviewMoney' });
   if (canImport(me)) tabs.push({ to: '/import', labelKey: 'nav.import' });
   return tabs;
 }
@@ -47,8 +48,15 @@ export function adminHome(me: Me | undefined): string {
 export function beneficiariesHome(me: Me | undefined): string | null {
   if (hasPermission(me, 'beneficiaries')) return '/beneficiaries';
   if (hasPermission(me, 'zakat_review')) return '/review';
-  if (canSeeMoney(me)) return '/review?view=money';
   return null;
+}
+
+/**
+ * Where the sidebar's "Needs review" item leads for a user with money-review access but no queue access (Finance), or null.
+ * Everyone with the queue reaches Needs review through Beneficiaries.
+ */
+export function moneyReviewHome(me: Me | undefined): string | null {
+  return meCanSeeMoney(me) && beneficiariesHome(me) === null ? '/review?view=money' : null;
 }
 
 /** The Review page's reading of `view`: `done` or `money`, or anything else as open (''). */

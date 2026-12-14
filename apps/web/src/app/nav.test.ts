@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { adminMe, caseWorkerMe, EG, financeMe } from '../../e2e/helpers';
 import type { Me } from '../features/auth/me';
-import { adminHome, adminTabs, beneficiariesHome, isCurrentTab, ledgerHome, logAssistanceHome, tabHref, viewTabs } from './nav';
+import { adminHome, adminTabs, beneficiariesHome, isCurrentTab, ledgerHome, logAssistanceHome, moneyReviewHome, tabHref, viewTabs } from './nav';
 
 const withPerms = (permissions: string[]): Me =>
   ({ ...financeMe, locale: 'en', countries: [{ countryId: EG, code: 'EG', roles: ['x'], permissions }] }) as Me;
@@ -34,7 +34,7 @@ describe('admin tab row', () => {
 describe('beneficiary views row', () => {
   it('beneficiariesHome is /review for a zakat_review-only user and null without either permission', () => {
     expect(beneficiariesHome(withPerms(['zakat_review']))).toBe('/review');
-    expect(beneficiariesHome(withPerms(['dashboard', 'rates']))).toBeNull();
+    expect(beneficiariesHome(financeMe as Me)).toBeNull();
     expect(beneficiariesHome(caseWorkerMe as Me)).toBe('/beneficiaries');
   });
 
@@ -109,11 +109,14 @@ describe('Wakalah & held zakat nav item', () => {
 });
 
 describe('Money tab', () => {
-  it('Case Worker has no Money tab; Country Manager and Finance do, and Finance reaches it from Beneficiaries', () => {
+  it('Case Worker has no Money tab; Country Manager and Finance do, and Finance reaches it from the sidebar Needs review item, not Beneficiaries', () => {
     expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.reviewMoney');
     expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney']);
     expect(viewTabs(financeMe as Me)).toEqual([{ to: '/review?view=money', labelKey: 'nav.reviewMoney' }]);
-    expect(beneficiariesHome(financeMe as Me)).toBe('/review?view=money');
+    expect(beneficiariesHome(financeMe as Me)).toBeNull();
+    expect(moneyReviewHome(financeMe as Me)).toBe('/review?view=money');
+    expect(moneyReviewHome(withPerms(['beneficiaries', 'approve_overrides']))).toBeNull();
+    expect(moneyReviewHome(caseWorkerMe as Me)).toBeNull();
   });
   it('the Money view is its own current tab', () => {
     expect(isCurrentTab('/review?view=money', '/review', '?view=money')).toBe(true);

@@ -1,4 +1,5 @@
 import { ApiError } from '../../api/client';
+import { canSeeMoney } from '../../app/nav';
 import { reversalErrorText } from '../assistance/money-model';
 import type { Text } from '../assistance/log-model';
 import { bodyOf, errorKey } from '../beneficiaries/errors';
@@ -60,9 +61,7 @@ export function reviewErrorKey(e: unknown): string {
 
 // ---- The Money tab ----
 
-export const MONEY_PERMS = ['approve_overrides', 'ledger_record_spend', 'ledger_payout_revoke'] as const;
-/** The Money tab: a Country Manager (approve_overrides) or Finance (a ledger permission). */
-export const canSeeMoney = (perms: readonly string[]): boolean => MONEY_PERMS.some((p) => perms.includes(p));
+export { canSeeMoney };
 /** The application, safeguarding and zakat queue: Finance alone has no part in it. */
 export const canReviewQueue = (perms: readonly string[]): boolean => perms.includes('beneficiaries') || perms.includes('zakat_review');
 
@@ -111,15 +110,24 @@ export const resolveBody = (flag: EventFlag, reason: string) => (reason.trim().l
 
 export type SideState = 'waiting' | 'given' | 'given_by_you';
 /** The approvals a request needs, in order, each with whether it is given (and whether by the signed-in user). */
-export function approvalSides(v: Pick<ReversalItem, 'needs' | 'approvals'>, userId: string | undefined, _perms: readonly string[]): Array<{ role: Role; state: SideState }> {
+export function approvalSides(v: Pick<ReversalItem, 'needs' | 'approvals'>, userId: string | undefined): Array<{ role: Role; state: SideState }> {
   return v.needs.map((role) => {
     const a = role === 'country_manager' ? v.approvals.manager : v.approvals.finance;
     return { role, state: !a ? 'waiting' : a.by === userId ? 'given_by_you' : 'given' };
   });
 }
 
-/** Approve/Reject are offered while the user holds the permission for a side still waiting. The server checks everything again. */
-export function canDecide(v: Pick<ReversalItem, 'waitingFor'>, perms: readonly string[]): boolean {
+/** The side this user already approved, if any. Nobody gives both approvals, so they cannot decide the other side. */
+export function approvedByYou(v: Pick<ReversalItem, 'approvals'>, userId: string | undefined): Role | null {
+  if (!userId) return null;
+  if (v.approvals.manager?.by === userId) return 'country_manager';
+  if (v.approvals.finance?.by === userId) return 'finance';
+  return null;
+}
+
+/** Approve/Reject are offered while the user holds the permission of a side still waiting and has not approved the other side. The server checks everything again. */
+export function canDecide(v: Pick<ReversalItem, 'waitingFor' | 'approvals'>, userId: string | undefined, perms: readonly string[]): boolean {
+  if (approvedByYou(v, userId)) return false;
   return v.waitingFor.some((r) => (r === 'country_manager' ? perms.includes('approve_overrides') : perms.includes('ledger_record_spend') || perms.includes('ledger_payout_revoke')));
 }
 

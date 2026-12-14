@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
 import { createI18n } from '../../i18n';
 import {
-  approvalSides, approveBody, canDecide, canReviewQueue, canSeeMoney, canUndo, denyBody, keyFor, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, reviewErrorKey, safeguardingBody, zakatBody,
+  approvalSides, approveBody, approvedByYou, canDecide, canReviewQueue, canSeeMoney, canUndo, denyBody, keyFor, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, reviewErrorKey, safeguardingBody, zakatBody,
 } from './review-model';
 
 const meeting = { date: '2026-12-10', method: 'in_person' as const };
@@ -108,13 +108,17 @@ describe('reversal approvals', () => {
   });
   it('lists each needed side with who gave it, and what the user can still decide', () => {
     const held = view(['country_manager', 'finance'], 'me', null);
-    expect(approvalSides(held, 'me', ['approve_overrides'])).toEqual([
+    expect(approvalSides(held, 'me')).toEqual([
       { role: 'country_manager', state: 'given_by_you' }, { role: 'finance', state: 'waiting' },
     ]);
-    expect(canDecide(held, ['approve_overrides'])).toBe(false);
-    expect(canDecide(held, ['approve_overrides', 'ledger_record_spend'])).toBe(true);
-    expect(canDecide(view(['country_manager'], null, null), ['approve_overrides'])).toBe(true);
-    expect(canDecide(view(['country_manager'], null, null), ['ledger_record_spend'])).toBe(false);
+    expect(canDecide(held, 'me', ['approve_overrides'])).toBe(false);
+    // one person cannot give both sides: having approved the Country Manager side, the Finance side is not theirs to decide
+    expect(canDecide(held, 'me', ['approve_overrides', 'ledger_record_spend'])).toBe(false);
+    expect(approvedByYou(held, 'me')).toBe('country_manager');
+    expect(canDecide(held, 'other', ['ledger_record_spend'])).toBe(true);
+    expect(canDecide(view(['country_manager', 'finance'], null, null), 'me', ['approve_overrides', 'ledger_record_spend'])).toBe(true);
+    expect(canDecide(view(['country_manager'], null, null), 'me', ['approve_overrides'])).toBe(true);
+    expect(canDecide(view(['country_manager'], null, null), 'me', ['ledger_record_spend'])).toBe(false);
     expect(approvalSides(view(['finance'], null, 'x'), 'me', [])).toEqual([{ role: 'finance', state: 'given' }]);
   });
 });

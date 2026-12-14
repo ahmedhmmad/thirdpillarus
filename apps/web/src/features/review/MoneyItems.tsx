@@ -12,7 +12,7 @@ import { Ltr } from '../../ui/Ltr';
 import { newIdempotencyKey } from '../assistance/log-model';
 import { nameOf } from '../beneficiaries/types';
 import {
-  approvalSides, canDecide, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, RESOLVE_REASON_MIN,
+  approvalSides, approvedByYou, canDecide, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, RESOLVE_REASON_MIN,
   type EventFlag, type FlaggedEvent, type ReversalItem,
 } from './review-model';
 
@@ -61,7 +61,7 @@ function ListFooter({ q }: { q: ReturnType<typeof useMoneyList>['q'] }) {
 
 const typeLabel = (t: (k: string) => string, e: Pick<FlaggedEvent, 'type' | 'typeOther'>) => (e.type === 'other' && e.typeOther ? e.typeOther : t(`assistance.types.${e.type}`));
 
-function FlaggedList({ countryId, perms, lang }: ListProps) {
+function FlaggedList({ countryId, userId, perms, lang }: ListProps) {
   const { t } = useTranslation();
   const { q, items } = useMoneyList<FlaggedEvent>(countryId, 'flagged', '/api/money/flagged');
   return (
@@ -69,16 +69,18 @@ function FlaggedList({ countryId, perms, lang }: ListProps) {
       <h2 id="rv-flagged-h" className="rv-section">{t('review.money.flaggedTitle')}</h2>
       {q.isPending && !q.isError && <p>{t('common.loading')}</p>}
       {q.data && items.length === 0 && <EmptyState>{t('review.money.emptyFlagged')}</EmptyState>}
-      {items.map((e) => <FlaggedCard key={e.id} e={e} countryId={countryId} perms={perms} lang={lang} label={typeLabel(t, e)} />)}
+      {items.map((e) => <FlaggedCard key={e.id} e={e} countryId={countryId} userId={userId} perms={perms} lang={lang} label={typeLabel(t, e)} />)}
       <ListFooter q={q} />
     </section>
   );
 }
 
-function FlaggedCard({ e, countryId, perms, lang, label }: { e: FlaggedEvent; countryId: string; perms: readonly string[]; lang: Lang; label: string }) {
+function FlaggedCard({ e, countryId, userId, perms, lang, label }: { e: FlaggedEvent; countryId: string; userId: string | undefined; perms: readonly string[]; lang: Lang; label: string }) {
   const { t } = useTranslation();
   const manager = perms.includes('approve_overrides');
   const [open, setOpen] = useState<EventFlag | null>(null);
+  const own = userId !== undefined && e.createdBy === userId;
+  const resolvable = e.flags.filter((f) => resolvableFlag(f, e.fundingSource));
   return (
     <article className="card rv-item" data-testid="money-flagged-item">
       <div className="rv-row">
@@ -94,11 +96,12 @@ function FlaggedCard({ e, countryId, perms, lang, label }: { e: FlaggedEvent; co
           <p className="rv-meta" dir="auto">{t('review.money.program')}: {lang === 'ar' ? e.program.nameAr : e.program.nameEn}</p>
           {e.flags.includes('pending_rate') && <p className="rv-meta" data-testid="waiting-rate">{t('review.money.pendingRate', { currency: e.currency })}</p>}
           {e.flags.includes('needs_review') && e.fundingSource === 'held_trust' && <p className="rv-meta">{t('review.money.heldReview')}</p>}
-          {!manager && e.flags.some((f) => resolvableFlag(f, e.fundingSource)) && <p className="rv-meta">{t('review.money.managerOnly')}</p>}
+          {!manager && resolvable.length > 0 && <p className="rv-meta">{t('review.money.managerOnly')}</p>}
+          {manager && own && resolvable.length > 0 && <p className="rv-meta" data-testid="own-event">{t('review.money.ownEvent')}</p>}
         </div>
-        {manager && (
+        {manager && !own && (
           <div className="rv-actions">
-            {e.flags.filter((f) => resolvableFlag(f, e.fundingSource)).map((f) => (
+            {resolvable.map((f) => (
               <button key={f} type="button" className="primary compact" aria-expanded={open === f} onClick={() => setOpen(open === f ? null : f)}>
                 {e.flags.length > 1 ? `${t('review.money.resolve')}: ${t(`history.flag.${f}`)}` : t('review.money.resolve')}
               </button>
@@ -180,11 +183,12 @@ function ReversalCard({ r, countryId, userId, perms, lang }: { r: ReversalItem; 
       await qc.invalidateQueries({ queryKey: ['review-money', countryId, 'reversals'] });
     },
   });
-  const sides = approvalSides(r, userId, perms);
+  const sides = approvalSides(r, userId);
   const both = r.needs.length > 1;
   const needsKey = both ? 'both' : r.needs[0] === 'finance' ? 'finance' : 'manager';
-  const decidable = canDecide(r, perms);
+  const decidable = canDecide(r, userId, perms);
   const missing = r.waitingFor[0];
+  const mineSide = approvedByYou(r, userId);
   const failure = decide.isError ? moneyErrorText(decide.error, 'decide') : null;
   const o = r.original;
   const kindLabel = t(`review.money.kind.${o.kind}`, { defaultValue: o.kind });
@@ -217,7 +221,8 @@ function ReversalCard({ r, countryId, userId, perms, lang }: { r: ReversalItem; 
               ))}
             </ul>
             {missing && <p className="rv-meta" data-testid="waiting-for">{t('review.money.waitingFor', { role: missing })}</p>}
-            {missing && !decidable && <p className="rv-meta">{t('review.money.cannotDecide', { role: missing })}</p>}
+            {missing && mineSide && <p className="rv-meta" data-testid="approved-by-you">{t('review.money.alreadyApproved', { approved: mineSide, missing })}</p>}
+            {missing && !mineSide && !decidable && <p className="rv-meta">{t('review.money.cannotDecide', { role: missing })}</p>}
           </div>
         </div>
         {decidable && (

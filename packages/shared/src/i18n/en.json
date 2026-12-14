@@ -966,7 +966,9 @@
         "flagNotSet": "This event no longer has that flag, so there is nothing to resolve. Reload the list.",
         "ownEntry": "You logged this event, so you cannot resolve its flag. Another Country Manager must resolve it.",
         "eventNotFound": "This event is not in the country you are working in. Check the country workspace and reload the list."
-      }
+      },
+      "alreadyApproved": "You already approved as {approved, select, finance {Finance} other {Country Manager}}. A different person with {missing, select, finance {Finance} other {Country Manager}} access must approve the {missing, select, finance {Finance} other {Country Manager}} side.",
+      "ownEvent": "You logged this event, so you cannot resolve its flag. Another Country Manager must resolve it."
     }
   },
   "import": {

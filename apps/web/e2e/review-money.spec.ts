@@ -82,11 +82,20 @@ test('on a held-trust reversal the Country Manager sees "Waiting for Finance" af
   await expect(card.getByTestId('waiting-for')).toHaveText('Waiting for Finance');
   await expect(card).toContainText('Country Manager: approved by you');
   await expect(card.getByRole('button', { name: 'Approve' })).toHaveCount(0);
-  await expect(card).toContainText('You do not hold that access');
+  await expect(card).toContainText('You already approved as Country Manager. A different person with Finance access must approve the Finance side.');
 });
 
-test('one person holding both roles who tries the second side is told what is missing, in English and Arabic', async ({ page }) => {
+test('a person holding both roles who already approved one side is offered no Approve button and is told who must approve the other', async ({ page }) => {
   const v = reversal(R2, 'held_trust', { waitingFor: ['finance'], approvals: { manager: { by: ME_ID, at: '2026-12-12T10:00:00Z' }, finance: null } });
+  await open(page, meWith(BOTH, ['country_manager', 'finance']), { reversals: [v], flagged: [] });
+  const card = page.getByTestId('money-reversal-item');
+  await expect(card.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+  await expect(card.getByTestId('approved-by-you')).toHaveText('You already approved as Country Manager. A different person with Finance access must approve the Finance side.');
+});
+
+test('if the list was stale, the server refusal for the second side is told in English with what is missing', async ({ page }) => {
+  const v = reversal(R2, 'held_trust');
   await open(page, meWith(BOTH, ['country_manager', 'finance']), { reversals: [v], flagged: [] }, {});
   await page.route(`**/api/reversals/${R2}/decision`, (r) => r.fulfill({ status: 403, json: { error: 'same_approver', approvedSide: 'manager', missingRole: 'finance', message: 'English API text' } }));
   await page.getByRole('button', { name: 'Approve' }).click();
@@ -96,9 +105,15 @@ test('one person holding both roles who tries the second side is told what is mi
   await expect(page.getByText('English API text')).toHaveCount(0);
 });
 
-test('the same refusal in Arabic', async ({ page }) => {
-  const v = reversal(R2, 'held_trust', { waitingFor: ['finance'], approvals: { manager: { by: ME_ID, at: '2026-12-12T10:00:00Z' }, finance: null } });
-  await open(page, meWith(BOTH, ['country_manager', 'finance'], 'ar'), { reversals: [v], flagged: [] });
+test('the same refusal in Arabic, and the note before any attempt', async ({ page }) => {
+  const done = reversal(R2, 'held_trust', { waitingFor: ['finance'], approvals: { manager: { by: ME_ID, at: '2026-12-12T10:00:00Z' }, finance: null } });
+  await open(page, meWith(BOTH, ['country_manager', 'finance'], 'ar'), { reversals: [done], flagged: [] });
+  await expect(page.getByTestId('approved-by-you')).toContainText('لقد وافقت بصفتك مدير البلد');
+  await expect(page.getByRole('button', { name: 'موافقة', exact: true })).toHaveCount(0);
+  const state = { reversals: [reversal(R2, 'held_trust')], flagged: [] };
+  await page.unroute('**/api/reversals*').catch(() => undefined);
+  await page.route('**/api/reversals?*', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { items: state.reversals, nextCursor: null } }) : r.fallback()));
+  await page.goto('/review?view=money');
   await page.route(`**/api/reversals/${R2}/decision`, (r) => r.fulfill({ status: 403, json: { error: 'same_approver', approvedSide: 'manager', missingRole: 'finance' } }));
   await page.getByRole('button', { name: 'موافقة', exact: true }).click();
   const alert = page.getByRole('alert').filter({ hasText: 'لقد وافقت عليه بصفتك مدير البلد' });
@@ -167,4 +182,27 @@ test('a stale cursor says the list changed', async ({ page }) => {
   await page.goto('/review?view=money');
   await page.getByRole('button', { name: 'Load more' }).click();
   await expect(page.getByText('The list changed. Reload to start from the first page.')).toBeVisible();
+});
+
+test('own event: no Resolve button, with a note saying who must resolve it', async ({ page }) => {
+  const state = { reversals: [], flagged: [flagged(E1, ['duplicate'], { createdBy: ME_ID })] };
+  await open(page, meWith(CM, ['country_manager']), state);
+  const item = page.getByTestId('money-flagged-item');
+  await expect(item).toHaveCount(1);
+  await expect(item.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
+  await expect(item.getByTestId('own-event')).toHaveText('You logged this event, so you cannot resolve its flag. Another Country Manager must resolve it.');
+});
+
+test('Finance has a Needs review sidebar item, no Beneficiaries item, and cannot open beneficiary pages by URL', async ({ page }) => {
+  const seen = await mockApi(page, meWith(FINANCE, ['finance']), { 'GET /api/money/flagged': { items: [], nextCursor: null }, 'GET /api/reversals': { items: [], nextCursor: null } });
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await expect(nav.getByRole('link', { name: 'Beneficiaries' })).toHaveCount(0);
+  await nav.getByRole('link', { name: 'Needs review' }).click();
+  await expect(page).toHaveURL(/\/review\?view=money/);
+  for (const path of ['/beneficiaries', '/beneficiaries/a1111111-1111-4111-8111-111111111111']) {
+    await page.goto(path);
+    await expect(page.getByText('You do not have permission to view this.')).toBeVisible();
+  }
+  expect(seen.filter((r) => /\/api\/(households|beneficiaries)/.test(r.path))).toEqual([]);
 });
