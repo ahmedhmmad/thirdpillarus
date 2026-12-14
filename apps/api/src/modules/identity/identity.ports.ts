@@ -1,17 +1,26 @@
 import type { Kysely } from 'kysely';
 import type { DB } from '../../platform/db';
+/**
+ * Who to look up for two-step sign-in: the sub bound on the users row (cognito_sub), or the email only while no sub
+ * is bound yet (the person has not signed in). Username = sub ?? email.
+ */
+export interface IdentityRef { sub: string | null; email: string }
 /** Creates the login identity (Cognito user) for an invited person. */
 export interface IdentityProvider {
   /**
    * Must not send any email itself: the invite mail comes from InviteMailer. `sub` is returned when known.
-   * With `temporaryPassword` the person signs in with it, and the hosted UI forces a new password and TOTP setup at
-   * first sign-in. Throws WeakPasswordError when the pool policy rejects it. Implementations never log the value.
+   * With `temporaryPassword` the person signs in with it, and the hosted UI forces a new password at
+   * first sign-in (TOTP is optional and chosen by the person). Throws WeakPasswordError when the pool policy rejects it. Implementations never log the value.
    */
   createUser(email: string, opts?: { temporaryPassword?: string }): Promise<{ sub?: string }>;
   /** Looks up an existing identity; null when there is none. */
   getUser(email: string): Promise<{ sub?: string } | null>;
   /** Removes an identity (compensation for a failed invite). */
   deleteUser(email: string): Promise<void>;
+  /** Two-step (TOTP) status. `applicable` is false when there is no native Cognito user (federated sign-in or none). */
+  getMfa(ref: IdentityRef): Promise<{ applicable: boolean; enabled: boolean }>;
+  /** Switches the person's TOTP off so they can enrol again. Throws an error named UserNotFoundException when there is no native user. */
+  resetMfa(ref: IdentityRef): Promise<void>;
 }
 /** Thrown by createUser when the identity already exists (e.g. left over from an earlier failed invite). */
 export class IdentityExistsError extends Error {

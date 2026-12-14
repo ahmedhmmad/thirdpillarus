@@ -34,6 +34,8 @@ const LogAssistance = lazy(() => import('../features/assistance/LogAssistance').
 // Wakalah & held zakat (money, Phase 3a) is Finance's screen and stays out of the starting bundle.
 const Ledger = lazy(() => import('../features/ledger/Ledger').then((m) => ({ default: m.Ledger })));
 const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((m) => ({ default: m.LedgerPerson })));
+// Two-step sign-in pulls in the QR code library; it stays out of the starting bundle.
+const TwoStep = lazy(() => import('../features/account/TwoStep').then((m) => ({ default: m.TwoStep })));
 
 // The component gallery (/__ui) is for visual tests only: e2e builds register it, release builds emit no chunk for it.
 // The condition is replaced at build time, so a release build drops the import (and the chunk) entirely.
@@ -88,6 +90,7 @@ export const routes: RouteObject[] = [
           { path: '/programs', element: <RequirePermission permission="programs" title="programs.title"><Programs /></RequirePermission> },
           { path: '/rates', handle: ADMIN, element: <Rates /> },
           { path: '/audit', handle: ADMIN, element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
+          { path: '/account/two-step', element: <Suspense fallback={<Loading />}><TwoStep /></Suspense> },
         ],
       },
     ],

@@ -1,8 +1,8 @@
-import { Body, Controller, Delete, Get, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { ApiBody, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
+import { ApiBody, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
 import {
-  CreateUserSchema, DeactivateSchema, GrantRoleSchema, InviteUserSchema, OverrideSchema, PERMISSIONS, RevokeRoleSchema, ROLES, uuidSchema,
-  type CreateUserInput, type DeactivateInput, type GrantRoleInput, type InviteUserInput, type OverrideInput, type Page, type PageQuery,
+  CreateUserSchema, DeactivateSchema, GrantRoleSchema, GrantSystemAdminSchema, InviteUserSchema, OverrideSchema, PERMISSIONS, RevokeRoleSchema, ROLES, uuidSchema,
+  type CreateUserInput, type DeactivateInput, type GrantRoleInput, type GrantSystemAdminInput, type InviteUserInput, type OverrideInput, type Page, type PageQuery,
   type RevokeRoleInput, type Role,
 } from '@bms/shared';
 import { z } from 'zod';
@@ -26,7 +26,8 @@ class RoleGrantDoc {
   @ApiProperty({ type: String, enum: [...ROLES] }) role!: string;
 }
 class CreateUserDoc extends InviteDoc {
-  @ApiProperty({ type: [RoleGrantDoc], minItems: 1 }) roles!: RoleGrantDoc[];
+  @ApiProperty({ type: [RoleGrantDoc], description: 'May be empty only when systemAdmin is true' }) roles!: RoleGrantDoc[];
+  @ApiPropertyOptional({ type: Boolean, default: false, description: 'System Admin in every country' }) systemAdmin?: boolean;
   @ApiProperty({
     type: String, format: 'password', writeOnly: true,
     description: 'Temporary password (Cognito pool policy: 12+ characters, upper and lower case, digit, symbol). Never stored or returned; 422 weak_password otherwise.',
@@ -82,6 +83,17 @@ export class UsersController {
     return this.users.grantRole(req.ctx, id, body);
   }
 
+  @Post(':id/system-admin')
+  @HttpCode(200)
+  @Permission('users', 'global')
+  @ApiBody({ type: ReasonDoc })
+  @ApiOkResponse({
+    schema: { type: 'object', required: ['ok', 'added'], properties: { ok: { type: 'boolean', enum: [true] }, added: { type: 'integer', minimum: 0 } } },
+  })
+  grantSystemAdmin(@Param('id', uuidParam) id: string, @Body(new ZodPipe(GrantSystemAdminSchema)) body: GrantSystemAdminInput, @Req() req: { ctx: RequestCtx }) {
+    return this.users.grantSystemAdmin(req.ctx, id, body);
+  }
+
   @Delete(':id/roles/:countryId/:role')
   @Permission('users', 'global')
   @ApiBody({ type: ReasonDoc })
@@ -100,6 +112,15 @@ export class UsersController {
   @ApiBody({ type: OverrideDoc })
   override(@Param('id', uuidParam) id: string, @Body(new ZodPipe(OverrideSchema)) body: OverrideInput, @Req() req: { ctx: RequestCtx }) {
     return this.users.setOverride(req.ctx, id, body);
+  }
+
+  @Post(':id/mfa-reset')
+  @HttpCode(200)
+  @Permission('users', 'global')
+  @ApiBody({ type: ReasonDoc })
+  @ApiOkResponse({ schema: { type: 'object', required: ['ok'], properties: { ok: { type: 'boolean', enum: [true] } } } })
+  mfaReset(@Param('id', uuidParam) id: string, @Body(new ZodPipe(DeactivateSchema)) body: DeactivateInput, @Req() req: { ctx: RequestCtx }) {
+    return this.users.resetMfa(req.ctx, id, body);
   }
 
   @Post(':id/deactivate')

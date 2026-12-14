@@ -28,7 +28,8 @@
     "reviewDone": "Completed reviews",
     "logAssistance": "Log assistance",
     "ledger": "Wakalah & held zakat",
-    "reviewMoney": "Money"
+    "reviewMoney": "Money",
+    "twoStep": "Two-step sign-in"
   },
   "shell": {
     "logoHome": "Third Pillar home",
@@ -108,7 +109,7 @@
     "addGrant": "Add role",
     "removeGrant": "Remove",
     "removeGrantAria": "Remove {role} in {country}",
-    "needGrant": "Add at least one role.",
+    "needGrant": "Choose at least one role, or make the person a System Admin.",
     "tempPassword": "Temporary password",
     "passwordPolicy": "At least 12 characters, with an upper-case and a lower-case letter, a digit and a symbol.",
     "generate": "Generate",
@@ -120,7 +121,23 @@
     "copy": "Copy",
     "copied": "Copied",
     "hidePassword": "Done",
-    "mustChange": "At first sign-in they must choose a new password and set up an authenticator app. The temporary password expires after 3 days. It will not be shown again."
+    "mustChange": "At first sign-in they must choose a new password. The temporary password expires after 3 days. It will not be shown again. Two-step sign-in is optional: they can turn it on later under Two-step sign-in.",
+    "systemAdminAll": "System Admin (full access to the whole system)",
+    "systemAdminAllHint": "Same access as the first admin: can run everything, in every country.",
+    "accessTitle": "Full access and sign-in",
+    "makeSystemAdmin": "Make System Admin (full access)",
+    "makeSystemAdminConfirm": "Give {email} full access to the whole system, in every country?",
+    "makeSystemAdminYes": "Yes, make System Admin",
+    "systemAdminAdded": "{count, plural, =0 {Already a System Admin in every country. Nothing was added.} one {System Admin added in # country.} other {System Admin added in # countries.}}",
+    "resetMfa": "Reset two-step sign-in",
+    "resetMfaConfirm": "Reset two-step sign-in for {email}? Their authenticator app will stop working for this account and they will sign in with their password only, until they turn two-step sign-in on again.",
+    "resetMfaYes": "Yes, reset",
+    "resetMfaDone": "Two-step sign-in was reset. They now sign in with their password only and can turn it on again under Two-step sign-in.",
+    "err": {
+      "userNotFound": "This user was not found or is deactivated. Refresh the list and try again.",
+      "mfaNotApplicable": "This person has no password sign-in here (for example Google or Microsoft), so two-step sign-in is managed by that account.",
+      "idpUnavailable": "The sign-in service did not answer, so nothing was changed. Try again in a few minutes; if it keeps failing, tell the system administrator."
+    }
   },
   "roles": {
     "system_admin": "System admin",
@@ -1503,6 +1520,37 @@
       "forbidden": "You do not have permission to request or decide reversals in this country. Ask a Country Manager or Finance user for access.",
       "network": "Could not reach the server. Check the connection and press Send request again; it will not be sent twice.",
       "unknown": "The request could not be sent because of a problem on our side. Try again; if it keeps happening, tell your administrator."
+    }
+  },
+  "twoStep": {
+    "eyebrow": "Your account",
+    "title": "Two-step sign-in",
+    "intro": "Two-step sign-in asks for a 6-digit code from an authenticator app on your phone after your password. It is optional, and it makes your account much harder to break into.",
+    "statusLabel": "Status",
+    "on": "On",
+    "off": "Off",
+    "notApplicable": "You have no password sign-in here (for example Google or Microsoft), so two-step sign-in is managed by that account.",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "signInNeeded": "For your security, sign in again before changing two-step sign-in. You will come back to this page.",
+    "signInAgain": "Sign in again to continue",
+    "scan": "Scan this QR code with an authenticator app, for example Google Authenticator or Microsoft Authenticator.",
+    "qrAlt": "QR code for your authenticator app",
+    "manual": "Cannot scan it? Type this key into the app instead:",
+    "code": "6-digit code from the app",
+    "verify": "Verify and turn on",
+    "working": "Working...",
+    "confirmOff": "Turn off two-step sign-in? You will sign in with your password only.",
+    "confirmOffYes": "Yes, turn off",
+    "turnedOn": "Two-step sign-in is on. When you sign in, you will be asked for a code from the app.",
+    "turnedOff": "Two-step sign-in is off. You sign in with your password only.",
+    "err": {
+      "badCode": "That code is not right. Check that the time on your phone is correct, then try again with the newest code.",
+      "codeFormat": "Enter the 6 digits shown in the app.",
+      "signInAgain": "Your sign-in is too old for this step. Sign in again to continue; you will come back here.",
+      "generic": "Two-step sign-in could not be changed, so nothing was changed. Try again in a few minutes; if it keeps failing, tell the system administrator.",
+      "lastStep": "Your code was accepted, but the last step did not finish, so two-step sign-in is not on yet. Select Verify and turn on again to finish; you do not need a new code.",
+      "noRecord": "Your account was not found, so two-step sign-in cannot be shown. Sign out and sign in again; if it keeps happening, tell the system administrator."
     }
   }
 }

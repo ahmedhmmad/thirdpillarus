@@ -8,9 +8,11 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    (`access.md`, "Order"; `backup-account.md`, gated section steps 1-1a). All steps below run as `BmsAdmin` via
    `aws sso login`, starting with `npx cdk bootstrap aws://479323463192/us-east-1 aws://479323463192/us-west-2`.
 1. `cdk deploy` the stacks (network, data, compute, edge, identity, backup, monitoring) for `-c env=staging|prod`.
-   The API host role's Cognito permissions (AdminCreateUser, AdminGetUser, AdminDeleteUser, for invites and direct
-   user creation) come with the identity stack, scoped to its user pool, so no extra step or ordering is needed: deploy
-   the stacks in the usual order and the grant exists once identity is deployed.
+   The API host role's Cognito permissions (AdminCreateUser, AdminGetUser, AdminDeleteUser, AdminSetUserMFAPreference, for invites, direct
+   user creation and the two-step reset) come with the identity stack, scoped to its user pool, so no extra step is needed
+   for the grant: it exists once identity is deployed. On a first deploy the usual order is enough. For a release that
+   changes the identity stack together with the API or web (for example optional two-step sign-in), follow the deploy
+   order in "Optional two-step sign-in (2026-12-14)" below: identity first, then API, then web.
    The host AMI is pinned in the committed `infra/cdk.context.json` (a new AMI would otherwise replace the host on any infra deploy). A new account (prod) gets its entry on its first `cdk synth`/`deploy`: commit that change. To move to a newer AMI deliberately (OS patches, about quarterly), `npx cdk context --reset <key>` and deploy: this replaces the host, so update the `INSTANCE_ID` environment variable afterwards.
 2. The `bms-<env>-deploy` stack creates the GitHub OIDC deploy role (`bms-<env>-github-deploy`) and prints the stack outputs the pipeline needs. Deploy it with `-c githubRepo=ahmedhmmad@9095455/thirdpillarus@1491001273` (the SHA-1 repo; never the archived `thirdpillarus-sha256-old`). The repo uses GitHub immutable OIDC subjects (`gh api repos/<owner>/<repo>/actions/oidc/customization/sub` shows the prefix), so trust is `repo:<owner>@<owner id>/<repo>@<repo id>:environment:<env>` and a renamed or re-created repo cannot take the role over; if staging and prod share an account, pass `-c githubOidcProviderArn=<arn>` to the second one). In GitHub Settings > Environments create `staging` and `prod`, and **require reviewers on `prod`** (it is also the only gate on the role, since the trust condition is the environment name). Set environment variables from the stack outputs: `AWS_DEPLOY_ROLE_ARN` (DeployRoleArn), `INSTANCE_ID`, `WEB_BUCKET`, `DISTRIBUTION_ID`, and `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REGION` (identity stack outputs). The role is scoped to this environment's ECR repos, `ssm:SendCommand` on this instance and AWS-RunShellScript, the web bucket and one distribution. Prod can be dispatched manually only from `main`.
 3. `infra/scripts/seed-params.sh`, then set `/bms/db/host`, `/bms/cognito/*`, `/bms/audit-bucket` (data stack output `AuditBucketName`), `/bms/app-base-url` (`https://` + the app or CloudFront domain), `/bms/email-from`, `/bms/origin-protocol` (`https`), `/bms/origin-domain`, `/bms/origin-tls/{cert,key}`.
@@ -179,6 +181,26 @@ Essentials, so there is no plan change. Fonts cannot be set in managed login (ac
   same command with `deploy` in place of `diff`. `-e` (--exclusively) matters: identity depends on edge and compute,
   and edge's OriginSecretSync changes on every synth, so without it those stacks would deploy too. `sesDomain` is needed
   so the SES identity is not shown as destroyed. Nothing is replaced.
+- Optional two-step sign-in (2026-12-14): the pool's MFA is OPTIONAL (TOTP only), an email change only takes effect
+  once the new address is verified (`keepOriginal: email`), and the web client gains the scope
+  `aws.cognito.signin.user.admin` (requested only by the two-step page's "Sign in again to continue").
+  **Deploy the identity stack BEFORE the web build that requests the new scope**, otherwise that sign-in fails. The
+  Playwright visual snapshots for the sidebar, the Users create form and the Manage tile change and need updating.
+  - **Pre-deploy check (staging first, then prod), BEFORE switching MFA from REQUIRED to OPTIONAL.** With REQUIRED,
+    Cognito challenges every user; with OPTIONAL it only challenges users whose TOTP is enabled in their MFA settings.
+    For an existing admin who enrolled an authenticator:
+    `aws cognito-idp admin-get-user --user-pool-id <pool id> --username <email>` and confirm `UserMFASettingList`
+    contains `SOFTWARE_TOKEN_MFA`. If it is empty or missing, run for each enrolled user, before the switch:
+    `aws cognito-idp admin-set-user-mfa-preference --user-pool-id <pool id> --username <email> --software-token-mfa-settings Enabled=true,PreferredMfa=true`
+    (otherwise OPTIONAL silently stops asking them for a code). Check again with `admin-get-user`.
+  - **Release checklist, in this order:**
+    1. Identity stack: `cd infra && npx cdk diff -e bms-<env>-identity $STAGING_CTX` (the prod context for prod); the diff must show the user pool
+       **updated in place** (`MfaConfiguration`, `UserAttributeUpdateSettings`) and the web client's
+       `AllowedOAuthScopes` modified, with no replacement. Then the same command with `deploy`.
+    2. API release (the `/api/me/mfa` and `/api/users/:id/mfa-reset` routes, and the System Admin route).
+    3. Web release (the two-step page, which requests the new scope).
+    4. On the environment: an enrolled admin is still asked for a code at sign-in; the two-step page opens, offers
+       "Sign in again to continue", and comes back to the page.
 - Expect a brief gap: the domain switches to managed login v2 before the branding resource exists, so sign-in may be
   briefly unavailable during the deploy and users may have to sign in again. Deploy at a quiet time.
 - Check on staging: `/login` > Sign in shows the logo, cream page and navy button, and the Google and Microsoft buttons

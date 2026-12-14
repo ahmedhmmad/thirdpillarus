@@ -220,13 +220,13 @@ describe('edge', () => {
 });
 
 describe('identity', () => {
-  it('grants the API host role AdminCreateUser/AdminGetUser/AdminDeleteUser on this user pool only', () => {
+  it('grants the API host role AdminCreateUser/AdminGetUser/AdminDeleteUser/AdminSetUserMFAPreference on this user pool only', () => {
     const policies = Object.values(t.identity.findResources('AWS::IAM::Policy')) as any[];
     const stmts = policies.flatMap((p) => [p.Properties.PolicyDocument.Statement].flat().map((st: any) => ({ st, roles: p.Properties.Roles })))
       .filter(({ st }) => [st.Action].flat().some((a: string) => a.startsWith('cognito-idp:')));
     expect(stmts).toHaveLength(1);
     const { st, roles } = stmts[0]!;
-    expect([...st.Action].sort()).toEqual(['cognito-idp:AdminCreateUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminGetUser']);
+    expect([...st.Action].sort()).toEqual(['cognito-idp:AdminCreateUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminSetUserMFAPreference']);
     expect(st.Effect).toBe('Allow');
     const poolId = Object.keys(t.identity.findResources('AWS::Cognito::UserPool'))[0];
     expect(st.Resource).toEqual({ 'Fn::GetAtt': [poolId, 'Arn'] });
@@ -235,11 +235,23 @@ describe('identity', () => {
     expect(JSON.stringify(roles)).toContain('compute');
   });
 
-  it('Cognito MfaConfiguration ON with TOTP only', () => {
+  it('Cognito MFA is OPTIONAL with TOTP only', () => {
     t.identity.hasResourceProperties('AWS::Cognito::UserPool', {
-      MfaConfiguration: 'ON',
+      MfaConfiguration: 'OPTIONAL',
       EnabledMfas: ['SOFTWARE_TOKEN_MFA'],
       AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+    });
+  });
+
+  it('an email change takes effect only after the new address is verified', () => {
+    t.identity.hasResourceProperties('AWS::Cognito::UserPool', {
+      UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: ['email'] },
+    });
+  });
+
+  it('web client allows the Cognito self-service scope alongside openid/email/profile', () => {
+    t.identity.hasResourceProperties('AWS::Cognito::UserPoolClient', {
+      AllowedOAuthScopes: Match.arrayWith(['openid', 'email', 'profile', 'aws.cognito.signin.user.admin']),
     });
   });
 

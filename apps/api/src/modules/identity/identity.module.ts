@@ -3,6 +3,7 @@ import type { AuthOptions } from '../auth/auth.config';
 import { OutboxInviteMailer } from '../notify/notify.adapters';
 import { CognitoIdentityProvider } from './cognito.identity-provider';
 import { IDENTITY_PROVIDER, INVITE_MAILER, type IdentityProvider, type InviteMailer } from './identity.ports';
+import { MfaController } from '../auth/mfa.controller';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 
@@ -20,7 +21,7 @@ export class IdentityModule {
   static register(opts: IdentityOptions): DynamicModule {
     return {
       module: IdentityModule,
-      controllers: [UsersController],
+      controllers: [UsersController, MfaController],
       providers: [
         UsersService,
         { provide: IDENTITY_PROVIDER, useFactory: () => opts.identityProvider ?? new CognitoIdentityProvider(opts.auth.userPoolId, opts.auth.region) },

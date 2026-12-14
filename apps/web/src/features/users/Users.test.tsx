@@ -1,0 +1,139 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import en from '../../../../../packages/shared/src/i18n/en.json';
+import { createI18n } from '../../i18n';
+import { Users } from './Users';
+
+const GZ = '11111111-1111-4111-8111-111111111111';
+const countries = { items: [{ id: GZ, code: 'GZ', nameAr: 'غزة', nameEn: 'Gaza', currency: 'ILS', phoneCode: '+970', timeZone: 'Asia/Gaza', settings: {}, lockedAt: null }], nextCursor: null };
+const users = { items: [{ id: 'u2', email: 'omar@example.org', nameEn: 'Omar', nameAr: null, locale: 'en', deactivatedAt: null, roles: [] }], nextCursor: null };
+
+type Reply = { status?: number; body?: unknown };
+interface Call { method: string; path: string; body: unknown }
+
+function setup(routes: Record<string, () => Reply> = {}) {
+  const calls: Call[] = [];
+  const all: Record<string, () => Reply> = {
+    'GET /api/users': () => ({ body: users }),
+    'GET /api/countries': () => ({ body: countries }),
+    'POST /api/users/create': () => ({ status: 201, body: { id: 'new' } }),
+    ...routes,
+  };
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit = {}) => {
+    const url = new URL(path, 'http://localhost');
+    const method = (init.method ?? 'GET').toUpperCase();
+    calls.push({ method, path: url.pathname, body: typeof init.body === 'string' ? JSON.parse(init.body) : null });
+    const h = all[`${method} ${url.pathname}`];
+    const r = h ? h() : { status: 404, body: { message: 'no route' } };
+    return new Response(JSON.stringify(r.body ?? {}), { status: r.status ?? 200 });
+  }));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <I18nextProvider i18n={createI18n('en')}>
+        <MemoryRouter><Users /></MemoryRouter>
+      </I18nextProvider>
+    </QueryClientProvider>,
+  );
+  return calls;
+}
+
+const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('create user: System Admin in all countries', () => {
+  it('hides the role picker and sends systemAdmin with no roles', async () => {
+    const calls = setup();
+    fireEvent.click(screen.getByRole('tab', { name: en.users.createTab }));
+    await screen.findByRole('option', { name: 'Gaza' });
+    change(screen.getByLabelText(en.users.email), 'new@example.org');
+    change(screen.getByLabelText(en.users.nameEn), 'New Admin');
+    change(screen.getByLabelText(en.users.tempPassword), 'Abcdefgh1234!');
+    expect(screen.getByRole('button', { name: en.users.addGrant })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(en.users.systemAdminAll));
+    expect(screen.getByText(en.users.systemAdminAllHint)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en.users.addGrant })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en.users.createButton }));
+    await screen.findByText(en.users.created);
+    const create = calls.find((c) => c.path === '/api/users/create')!;
+    expect(create.body).toMatchObject({ email: 'new@example.org', systemAdmin: true, roles: [] });
+  });
+
+  it('without the box, the create body has no systemAdmin field (unchanged from before)', async () => {
+    const calls = setup();
+    fireEvent.click(screen.getByRole('tab', { name: en.users.createTab }));
+    await screen.findByRole('option', { name: 'Gaza' });
+    change(screen.getByLabelText(en.users.email), 'new@example.org');
+    change(screen.getByLabelText(en.users.nameEn), 'New');
+    change(screen.getByLabelText(en.users.tempPassword), 'Abcdefgh1234!');
+    fireEvent.click(screen.getByRole('button', { name: en.users.addGrant }));
+    fireEvent.click(screen.getByRole('button', { name: en.users.createButton }));
+    await screen.findByText(en.users.created);
+    const create = calls.find((c) => c.path === '/api/users/create')!;
+    expect(create.body).not.toHaveProperty('systemAdmin');
+  });
+
+  it('without the box, no roles is refused before sending, with the new text', async () => {
+    const calls = setup();
+    fireEvent.click(screen.getByRole('tab', { name: en.users.createTab }));
+    change(screen.getByLabelText(en.users.email), 'new@example.org');
+    change(screen.getByLabelText(en.users.nameEn), 'New');
+    change(screen.getByLabelText(en.users.tempPassword), 'Abcdefgh1234!');
+    fireEvent.click(screen.getByRole('button', { name: en.users.createButton }));
+    expect(await screen.findByText(en.users.needGrant)).toBeTruthy();
+    expect(calls.some((c) => c.path === '/api/users/create')).toBe(false);
+  });
+});
+
+describe('manage user', () => {
+  async function openManage() {
+    fireEvent.click(await screen.findByRole('button', { name: en.users.manage }));
+    change(screen.getByLabelText(en.common.reason), 'Lost phone');
+  }
+
+  it('makes the user System Admin in all countries after a confirmation, and says how many were added', async () => {
+    const calls = setup({ 'POST /api/users/u2/system-admin': () => ({ body: { ok: true, added: 3 } }) });
+    await openManage();
+    fireEvent.click(screen.getByRole('button', { name: en.users.makeSystemAdmin }));
+    expect(calls.some((c) => c.path === '/api/users/u2/system-admin')).toBe(false);
+    expect(screen.getByText('Give omar@example.org full access to the whole system, in every country?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: en.users.makeSystemAdminYes }));
+    expect(await screen.findByText('System Admin added in 3 countries.')).toBeTruthy();
+    expect(calls.find((c) => c.path === '/api/users/u2/system-admin')!.body).toEqual({ reason: 'Lost phone' });
+  });
+
+  it('make System Admin can be cancelled, and nothing is sent', async () => {
+    const calls = setup();
+    await openManage();
+    fireEvent.click(screen.getByRole('button', { name: en.users.makeSystemAdmin }));
+    const group = screen.getByRole('group', { name: 'Give omar@example.org full access to the whole system, in every country?' });
+    fireEvent.click(within(group).getByRole('button', { name: en.common.cancel }));
+    expect(screen.queryByRole('button', { name: en.users.makeSystemAdminYes })).toBeNull();
+    expect(calls.some((c) => c.path === '/api/users/u2/system-admin')).toBe(false);
+  });
+
+  it('reset two-step asks to confirm, then shows the refusal text by code', async () => {
+    const calls = setup({ 'POST /api/users/u2/mfa-reset': () => ({ status: 409, body: { error: 'mfa_not_applicable', message: 'x' } }) });
+    await openManage();
+    fireEvent.click(screen.getByRole('button', { name: en.users.resetMfa }));
+    expect(calls.some((c) => c.path === '/api/users/u2/mfa-reset')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: en.users.resetMfaYes }));
+    expect(await screen.findByText(en.users.err.mfaNotApplicable)).toBeTruthy();
+    expect(screen.queryByText(/mfa_not_applicable/)).toBeNull();
+    expect(calls.find((c) => c.path === '/api/users/u2/mfa-reset')!.body).toEqual({ reason: 'Lost phone' });
+  });
+
+  it('reset two-step success says what happens next', async () => {
+    setup({ 'POST /api/users/u2/mfa-reset': () => ({ status: 200, body: { ok: true } }) });
+    await openManage();
+    fireEvent.click(screen.getByRole('button', { name: en.users.resetMfa }));
+    fireEvent.click(screen.getByRole('button', { name: en.users.resetMfaYes }));
+    await waitFor(() => expect(screen.getByText(en.users.resetMfaDone)).toBeTruthy());
+  });
+});
