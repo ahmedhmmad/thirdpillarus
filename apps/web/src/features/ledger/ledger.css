@@ -1,0 +1,93 @@
+/* Wakalah & held zakat (WakalahLedger.dc.html): key figures, the authorizations table and one person's held-zakat ledger. Tokens only. */
+
+.lg-page { gap: var(--sp-20); }
+.lg-sub { margin: 0; color: var(--c-slate); }
+.lg-header-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--h-control);
+  padding-inline: var(--sp-18);
+  border-radius: var(--r-md);
+  background: var(--c-navy);
+  color: var(--c-cream);
+  font-weight: 700;
+  text-decoration: none;
+}
+.lg-header-link:hover { color: var(--c-cream); text-decoration: underline; }
+
+/* ---------- Key figures ---------- */
+.lg-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--sp-16); }
+.lg-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-18);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-xl);
+  background: var(--c-surface);
+  min-inline-size: 0;
+}
+.lg-kpi-label { font-size: var(--fs-control); font-weight: 600; color: var(--c-slate); }
+.lg-kpi-value {
+  font-family: var(--font-latin-head);
+  font-size: var(--fs-tile);
+  font-weight: var(--fw-display);
+  line-height: var(--lh-head);
+  color: var(--c-navy);
+  overflow-wrap: anywhere;
+}
+:root[lang='ar'] .lg-kpi-value { font-family: var(--font-arabic); }
+.lg-kpi-sub { font-size: var(--fs-meta); color: var(--c-slate-2); }
+
+/* ---------- Tables ---------- */
+.lg-card { gap: var(--sp-12); padding: var(--sp-22); }
+.lg-card > h2 { margin: 0; }
+.lg-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-12); }
+.lg-search .field { flex: 1 1 260px; }
+.lg-name { font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
+.lg-ref { display: block; font-size: var(--fs-small); color: var(--c-slate-2); font-family: var(--font-mono, ui-monospace, Menlo, monospace); }
+.lg-scopes { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.lg-table { min-inline-size: 820px; }
+.lg-strong { font-weight: 700; }
+.lg-note { display: block; font-size: var(--fs-meta); color: var(--c-slate-2); overflow-wrap: anywhere; }
+.lg-held-line { display: block; }
+.lg-paid { font-size: var(--fs-meta); font-weight: 400; color: var(--c-slate-2); }
+.lg-more { align-self: flex-start; }
+.lg-empty { margin: 0; color: var(--c-slate); }
+
+/* ---------- One person's ledger ---------- */
+.lg-ledger { gap: var(--sp-14); }
+.lg-ledger-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--sp-12); }
+.lg-ledger-title { display: flex; flex-direction: column; gap: var(--sp-4); min-inline-size: 0; }
+.lg-ledger-title h2 { margin: 0; overflow-wrap: anywhere; }
+.lg-ledger-meta { font-size: var(--fs-control); color: var(--c-slate); }
+.lg-balance { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); }
+.lg-balance-label { font-size: var(--fs-meta); color: var(--c-slate); }
+.lg-balance-figure {
+  font-family: var(--font-latin-head);
+  font-size: var(--fs-tile);
+  font-weight: var(--fw-display);
+  line-height: var(--lh-head);
+  color: var(--c-navy);
+}
+:root[lang='ar'] .lg-balance-figure { font-family: var(--font-arabic); }
+.lg-balance-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-8); }
+.lg-balance-due { font-size: var(--fs-meta); font-weight: 700; color: var(--tone-warn-fg); }
+.lg-actions { display: flex; flex-wrap: wrap; gap: var(--sp-10); }
+.lg-actions button, .lg-actions .lg-btn { min-block-size: var(--h-control); padding-inline: var(--sp-16); }
+.lg-btn-danger { border-color: var(--c-red); color: var(--c-red); }
+.lg-saved { margin: 0; font-weight: 700; color: var(--tone-success-fg); }
+.lg-back { align-self: flex-start; }
+
+/* ---------- Form panels ---------- */
+.lg-panel { gap: var(--sp-16); border: 2px solid var(--c-navy); }
+.lg-panel > h3 { margin: 0; }
+.lg-panel-help { margin: 0; font-size: var(--fs-control); color: var(--c-slate); }
+.lg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--sp-16); }
+.lg-wide { grid-column: 1 / -1; }
+.lg-panel-actions { display: flex; flex-wrap: wrap; gap: var(--sp-12); justify-content: flex-end; }
+.lg-panel-actions button { min-block-size: var(--h-button-md); padding-inline: var(--sp-20); }
+.lg-confirm { gap: var(--sp-8); }
+.lg-confirm ul { margin: 0; padding-inline-start: var(--sp-20); }
+.lg-confirm li { font-weight: 700; }
+.lg-dup { margin: 0; padding: var(--sp-10) var(--sp-14); border-radius: var(--r-md); background: var(--tone-warn-bg); color: var(--tone-warn-strong); font-size: var(--fs-control); }

@@ -1872,6 +1872,13 @@
             "schema": {}
           },
           {
+            "name": "personId",
+            "required": false,
+            "in": "query",
+            "description": "Only this person (the ledger page of one person reads its own row)",
+            "schema": {}
+          },
+          {
             "name": "q",
             "required": false,
             "in": "query",

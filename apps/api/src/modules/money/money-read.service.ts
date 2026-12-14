@@ -321,10 +321,11 @@ export class MoneyReadService {
    * Persons of the country with any wakalah or person ledger account, in name order (keyset on the name, ar-x-icu, then
    * id). `q` matches every word against the name words through app.person_ids_by_name (0035; the Phase 2 trigram match).
    */
-  async holders(ctx: RequestCtx, countryId: string, q: PageQuery & { cursor?: string; q?: string }): Promise<Page<HolderView>> {
+  async holders(ctx: RequestCtx, countryId: string, q: PageQuery & { cursor?: string; q?: string; personId?: string }): Promise<Page<HolderView>> {
     const after = cursorValue(q.cursor, (v) => v !== null);
     return withTx(ctx, async (tx) => {
       const search = q.q ? sql`and p.id = any (array(select app.person_ids_by_name(${countryId}::uuid, ${q.q}::text)))` : sql``;
+      const only = q.personId ? sql`and p.id = ${q.personId}::uuid` : sql``;
       const keyset = after
         ? sql`and (coalesce(p.name_ar, p.name_en) collate "ar-x-icu", p.id) > (${after.value}::text collate "ar-x-icu", ${after.id}::uuid)`
         : sql``;
@@ -334,7 +335,7 @@ export class MoneyReadService {
         where p.country_id = ${countryId}::uuid
           and (exists (select 1 from wakalah_authorizations w where w.person_id = p.id)
                or exists (select 1 from ledger_accounts a where a.person_id = p.id))
-          ${search} ${keyset}
+          ${search} ${only} ${keyset}
         order by coalesce(p.name_ar, p.name_en) collate "ar-x-icu", p.id
         limit ${q.limit + 1}`.execute(tx);
       const page = toKeyPage(r.rows, q, (x) => [x.sort_name]);

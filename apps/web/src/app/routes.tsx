@@ -10,7 +10,7 @@ import { Programs } from '../features/programs/Programs';
 import { Rates } from '../features/rates/Rates';
 import { Users } from '../features/users/Users';
 import { PageHeader } from '../ui/PageHeader';
-import type { Section } from './nav';
+import { LEDGER_PERMISSIONS, type Section } from './nav';
 import { Shell } from './Shell';
 
 export interface RouteHandle { section: Section }
@@ -30,6 +30,10 @@ const Import = lazy(() => import('../features/import/Import').then((m) => ({ def
 
 // Log assistance (money, Phase 3a) stays out of the starting bundle.
 const LogAssistance = lazy(() => import('../features/assistance/LogAssistance').then((m) => ({ default: m.LogAssistance })));
+
+// Wakalah & held zakat (money, Phase 3a) is Finance's screen and stays out of the starting bundle.
+const Ledger = lazy(() => import('../features/ledger/Ledger').then((m) => ({ default: m.Ledger })));
+const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((m) => ({ default: m.LedgerPerson })));
 
 // The component gallery (/__ui) is for visual tests only: e2e builds register it, release builds emit no chunk for it.
 // The condition is replaced at build time, so a release build drops the import (and the chunk) entirely.
@@ -76,6 +80,8 @@ export const routes: RouteObject[] = [
           { path: '/import', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Import /></Suspense> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
           { path: '/assistance/new', element: <RequirePermission permission="assistance_log" title="assistance.title"><Suspense fallback={<Loading />}><LogAssistance /></Suspense></RequirePermission> },
+          { path: '/ledger', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><Ledger /></Suspense></RequirePermission> },
+          { path: '/ledger/:personId', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><LedgerPerson /></Suspense></RequirePermission> },
           { path: '/zakat-settings', handle: ADMIN, element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
           { path: '/users', handle: ADMIN, element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
           { path: '/countries', handle: ADMIN, element: <Countries /> },

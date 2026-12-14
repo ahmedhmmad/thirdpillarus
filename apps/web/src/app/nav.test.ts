@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { adminMe, caseWorkerMe, EG, financeMe } from '../../e2e/helpers';
 import type { Me } from '../features/auth/me';
-import { adminHome, adminTabs, beneficiariesHome, isCurrentTab, logAssistanceHome, tabHref, viewTabs } from './nav';
+import { adminHome, adminTabs, beneficiariesHome, isCurrentTab, ledgerHome, logAssistanceHome, tabHref, viewTabs } from './nav';
 
 const withPerms = (permissions: string[]): Me =>
   ({ ...financeMe, locale: 'en', countries: [{ countryId: EG, code: 'EG', roles: ['x'], permissions }] }) as Me;
@@ -94,5 +94,16 @@ describe('Log assistance', () => {
     expect(logAssistanceHome(financeMe as Me)).toBeNull();
     expect(logAssistanceHome(adminMe as Me)).toBeNull();
     expect(logAssistanceHome(undefined)).toBeNull();
+  });
+});
+
+describe('Wakalah & held zakat nav item', () => {
+  it('shows for either ledger permission (Finance holds both) and is hidden for everyone else', () => {
+    expect(ledgerHome(withPerms(['ledger_record_spend']))).toBe('/ledger');
+    expect(ledgerHome(withPerms(['ledger_payout_revoke']))).toBe('/ledger');
+    expect(ledgerHome(adminMe as Me)).toBeNull();
+    expect(ledgerHome(caseWorkerMe as Me)).toBeNull();
+    expect(ledgerHome(withPerms(['assistance_log', 'rates']))).toBeNull();
+    expect(ledgerHome(undefined)).toBeNull();
   });
 });

@@ -26,7 +26,8 @@
     "viewsLabel": "Beneficiary views",
     "allBeneficiaries": "All beneficiaries",
     "reviewDone": "Completed reviews",
-    "logAssistance": "Log assistance"
+    "logAssistance": "Log assistance",
+    "ledger": "Wakalah & held zakat"
   },
   "shell": {
     "logoHome": "Third Pillar home",
@@ -1004,7 +1005,188 @@
         "revoked_since_newer": "The wakalah in force on {date} was revoked on {revokedOn}, and this person's current wakalah starts on {newerWakalahFrom}, after that date. Zakat can be held for them only from {newerWakalahFrom}: check the date, or use {newerWakalahFrom} or later.",
         "scope_not_covered": "This person's wakalah in force on {date} does not cover {scope}. Record a wakalah that covers it, or choose a scope their wakalah covers.",
         "none_on_date": "This person had no wakalah in force on {date}, so zakat cannot be held for them for that date. Record a wakalah first; back-date its start if it was signed earlier."
-      }
+      },
+      "field": {
+        "date": "Enter the date as year-month-day.",
+        "donorRef": "Use the donor code only: letters, a dash and numbers, for example D-2214. Never a name."
+      },
+      "futureDate": "The date is after today. Money is recorded for a day that has already begun; correct the date.",
+      "sameCurrency": "Choose a target currency different from the one you are converting from.",
+      "noRate": "There is no confirmed rate for {from} or {to} on or before today, so the conversion cannot be priced. Enter and confirm the missing rate under Rates, then try again.",
+      "conversionTooSmall": "This amount converts to zero in the target currency. Enter a larger amount.",
+      "insufficientBalance": "{action, select, convert {The held balance in {from} is smaller than the amount to convert. Lower the amount; the current balance is shown above the ledger.} spend {The held balance is smaller than this spend. Lower the amount, or record the receipt first.} other {The held balance is too small for this posting. Check the balance shown above the ledger.}}",
+      "accountClosed": "The held account for this person is closed: it was closed when their last wakalah was revoked and the balance was paid out. Record a new wakalah for them first (this reopens the account), then try again.",
+      "nothingDue": "Nothing is owed to this person in {currency}: the amount to pay out is already zero. Reload the page to see the current balances.",
+      "wakalahNotFound": "This wakalah is not in the country you are working in. Check the country workspace and reload the page.",
+      "wakalahRevoked": "This wakalah was already revoked on {date}. There is nothing left to revoke; reload the page to see the current state.",
+      "heldBalance": "This person still has held zakat. Revoking their last wakalah needs the balance paid out first: use Revoke wakalah & pay out balance.",
+      "personNotFound": "This person is not in the country you are working in. Check the country workspace and open the ledger again.",
+      "keyReused": "This form was already used to send a different entry. Close it and open the form again.",
+      "keyRequired": "The request was missing its save key. Reload the page and try again.",
+      "notEligible": "This person is not zakat-eligible on this date, so zakat held for them cannot be spent. They need an eligible zakat assessment first; ask a case worker or reviewer.",
+      "wakalahScope": "This person's wakalah does not cover this kind of aid with this payment method. Choose another type, or record a wakalah that covers it.",
+      "spendNoWakalah": "No wakalah was in force for this person on {date}, so zakat held for them cannot be spent on that date. Record a wakalah first (back-date its start if it was signed earlier), or choose another date.",
+      "notEnrolled": "The family is not enrolled in this program, so monthly aid cannot be paid under it. Choose a one-off program, or ask a case worker to enroll the family.",
+      "programCountry": "This program does not run in this country. Choose another program.",
+      "personHousehold": "The person who receives the aid is not in this person's household. Check the family and try again.",
+      "forbiddenFund": "Spending zakat held for a person needs Finance access. Ask a user with Finance access.",
+      "duplicate": "A similar payment was already logged for this person on {previousDate}. If this one is separate, say why in the reason field and save again.",
+      "invalidCursor": "The list changed. Reload to start from the first page.",
+      "validation": "Some details were not accepted. Check the fields above and try again.",
+      "forbidden": "{need, select, payout {Revoking a wakalah with payout and paying out what is owed need Finance access. Ask a user with Finance access.} read {Reading the wakalah ledger needs Finance access. Ask a Country Manager to grant it.} other {Receipts, spends, opening balances and conversions are Finance actions. Ask a user with Finance access.}}",
+      "network": "{action, select, load {Could not reach the server. Check the connection and reload the page.} other {Could not reach the server. Check the connection and press the button again; it will not be saved twice.}}",
+      "unknown": "This could not be saved because of a problem on our side. Try again; it will not be saved twice. If it keeps happening, tell your administrator.",
+      "load": "The ledger could not load. Reload the page; if it keeps happening, tell your administrator.",
+      "programs": "The program list could not load. Close this form and open it again."
+    },
+    "eyebrow": "Amanah · zakat received as agent",
+    "title": "Wakalah & held zakat",
+    "intro": "Money here already belongs to the beneficiary. It is held in trust and spent only as their wakalah allows.",
+    "authorize": "Authorize at intake",
+    "reload": "Reload",
+    "kpi": {
+      "label": "Key figures",
+      "active": "Active wakalahs",
+      "activeSub": "wakalahs in force today in {country}",
+      "held": "Zakat held in trust",
+      "heldSub": "owned by beneficiaries, not the charity; amounts waiting to be paid out are not included",
+      "expiring": "Expiring in 30 days",
+      "expiringSub": "wakalahs ending within 30 days · renew before next payment",
+      "missing": "Missing, needed",
+      "missingSub": "persons with no wakalah in force · zakat blocked until signed"
+    },
+    "authorizations": "Authorizations",
+    "search": "Find a beneficiary",
+    "searchPlaceholder": "Search by name",
+    "col": {
+      "beneficiary": "Beneficiary",
+      "covers": "Covers",
+      "status": "Status",
+      "until": "Valid until",
+      "held": "Held balance",
+      "date": "Date",
+      "entry": "Entry",
+      "scope": "Under wakalah for",
+      "received": "Received",
+      "spent": "Spent for her",
+      "balance": "Balance"
+    },
+    "status": {
+      "active": "Active",
+      "expiresSoon": "Expires soon",
+      "missing": "Missing – zakat blocked",
+      "revoked": "Revoked",
+      "expired": "Expired",
+      "future": "Not started yet"
+    },
+    "noEnd": "Until revoked",
+    "paidOut": "(paid out)",
+    "noMatches": "No beneficiary with a wakalah or held zakat matches this search.",
+    "none": "No wakalah or held zakat has been recorded in this country yet.",
+    "back": "All wakalahs",
+    "ledgerTitle": "Held zakat ledger · {name}",
+    "ledgerTitleNoName": "Held zakat ledger",
+    "meta": "Wakalah in force since {date} · covers {scopes}",
+    "metaNone": "No wakalah is in force for this person.",
+    "balanceLabel": "Balance held for her",
+    "closed": "Closed",
+    "closedNote": "The wakalah was revoked and the balance paid out.",
+    "ledgerTable": "Held zakat ledger entries",
+    "entry": {
+      "receipt": "Zakat received as her agent (tamlik)",
+      "spend": "Paid from the held balance",
+      "payout": "Balance paid out to her",
+      "conversion": "Converted to another currency",
+      "reversal": "Reversal of an earlier entry",
+      "opening_balance": "Opening balance",
+      "dueAccount": "to pay out"
+    },
+    "note": {
+      "donor": "Donor {ref}",
+      "source": "Source {ref}",
+      "method": "{method, select, mobile_wallet {Mobile wallet} cash {Cash in hand} bank_transfer {Bank transfer} voucher {Voucher} other {{method}}}",
+      "reference": "Reference {ref}",
+      "reason": "{reason}",
+      "note": "{note}"
+    },
+    "noEntries": "Nothing has been recorded on this person's ledger yet.",
+    "action": {
+      "spend": "Spend from held balance",
+      "receipt": "Record receipt",
+      "opening": "Opening balance",
+      "convert": "Convert",
+      "statement": "Download statement",
+      "payoutDue": "Pay out what is owed",
+      "revoke": "Revoke wakalah & pay out balance"
+    },
+    "saving": "Saving…",
+    "saved": {
+      "receipt": "Receipt recorded. The balance and the ledger are updated.",
+      "opening": "Opening balance recorded. The balance and the ledger are updated.",
+      "convert": "Conversion recorded. The balances and the ledger are updated.",
+      "spend": "Spend recorded from the held balance. The balance and the ledger are updated.",
+      "revoke": "Wakalah revoked. Any held balance was paid out and the account closed.",
+      "payoutDue": "Payout recorded. The amount owed is now zero."
+    },
+    "f": {
+      "amount": "Amount",
+      "currency": "Currency",
+      "note": "Note",
+      "reason": "Reason"
+    },
+    "receipt": {
+      "title": "Record receipt",
+      "help": "Zakat received as this person's agent. It is held for them under their wakalah.",
+      "donor": "Donor reference code",
+      "donorHelp": "Use the donor's code only (for example D-2214). Never write a donor's name or other personal details.",
+      "date": "Received on",
+      "scope": "Under wakalah for",
+      "submit": "Record receipt"
+    },
+    "opening": {
+      "title": "Opening balance",
+      "help": "Zakat already held for this person before the system. Enter one balance per currency, with where it comes from.",
+      "source": "Source reference",
+      "asOf": "Balance as of",
+      "submit": "Record opening balance"
+    },
+    "convert": {
+      "title": "Convert held balance",
+      "help": "Changes part of a held balance into another currency at today's confirmed rates, through USD. The amount you get is shown in the ledger.",
+      "from": "Convert from",
+      "to": "Convert to",
+      "submit": "Convert"
+    },
+    "spend": {
+      "title": "Spend from held balance",
+      "help": "Pay out of the zakat held for this person, as their wakalah allows. The aid is logged as received by them.",
+      "program": "Program",
+      "submit": "Spend from held balance",
+      "note": "The wakalah must cover this kind of aid and this person must be zakat-eligible on the date; if not, you will be told which one is missing."
+    },
+    "payout": {
+      "method": "How it is paid out"
+    },
+    "revoke": {
+      "title": "Revoke wakalah & pay out balance",
+      "help": "Revoking this person's last wakalah pays out everything held for them and closes the account. You confirm the amounts on the next step.",
+      "none": "This person has no wakalah that can still be revoked.",
+      "continue": "Continue",
+      "which": "Wakalah to revoke",
+      "option": "Started {from} · {scopes}",
+      "confirmTitle": "Confirm: revoke and pay out",
+      "confirmPay": "Revoke and pay out",
+      "confirmRevoke": "Revoke wakalah",
+      "willPay": "This revokes the wakalah and pays out the full held balance ({method}):",
+      "willClose": "The held account is then closed with a zero balance. This cannot be undone here; a payout can only be reversed by a Finance reversal request.",
+      "nothingHeld": "This revokes the wakalah. Nothing is held for this person, so nothing is paid out.",
+      "otherStays": "This revokes this wakalah only. The person has another wakalah that stays in force, so the held balance is not paid out."
+    },
+    "payoutDue": {
+      "title": "Pay out what is owed",
+      "help": "A spend was reversed after the account closed, so {amount} is owed to this person. It is paid out in full.",
+      "none": "Nothing is owed to this person.",
+      "submit": "Pay out"
     }
   },
   "assistance": {

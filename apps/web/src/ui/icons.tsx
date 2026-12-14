@@ -62,6 +62,16 @@ export function IconHeart() {
   );
 }
 
+/** An open ledger book (Wakalah & held zakat). */
+export function IconLedger() {
+  return (
+    <Icon>
+      <path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z" />
+      <path d="M12 6v14" />
+    </Icon>
+  );
+}
+
 export function IconLock() {
   return (
     <Icon>

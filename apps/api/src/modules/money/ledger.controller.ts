@@ -140,8 +140,8 @@ const personNotFound = { status: 404, description: 'person_not_found (personId)'
 
 const LEDGER_ANY = ['ledger_record_spend', 'ledger_payout_revoke'] as ['ledger_record_spend', 'ledger_payout_revoke'];
 const cursor = z.string().min(1).max(2048).optional();
-const HoldersQuerySchema = PageQuerySchema.extend({ cursor, q: z.string().trim().min(1).max(200).optional() });
-type HoldersQuery = PageQuery & { cursor?: string; q?: string };
+const HoldersQuerySchema = PageQuerySchema.extend({ cursor, q: z.string().trim().min(1).max(200).optional(), personId: uuidSchema.optional() });
+type HoldersQuery = PageQuery & { cursor?: string; q?: string; personId?: string };
 const JournalQuerySchema = PageQuerySchema.extend({ cursor });
 type JournalQuery = PageQuery & { cursor?: string };
 const uuidParam = new ZodPipe(uuidSchema);
@@ -171,6 +171,7 @@ export class LedgerController {
   @Get('ledger/holders')
   @AnyPermission(LEDGER_ANY, 'country')
   @ApiQuery({ name: 'q', required: false, description: 'Name search: every word matches a name word (Arabic letter variants folded)' })
+  @ApiQuery({ name: 'personId', required: false, description: 'Only this person (the ledger page of one person reads its own row)' })
   @ApiQuery({ name: 'cursor', required: false })
   @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
   @ApiOkResponse({ schema: pageOf(holderView), description: 'Persons with any wakalah or held/payout-due account, in name order' })

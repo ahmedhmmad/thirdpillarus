@@ -2720,6 +2720,8 @@ export interface operations {
                 /** @description Default 50, max 200 */
                 limit?: unknown;
                 cursor?: unknown;
+                /** @description Only this person (the ledger page of one person reads its own row) */
+                personId?: unknown;
                 /** @description Name search: every word matches a name word (Arabic letter variants folded) */
                 q?: unknown;
             };

@@ -285,6 +285,18 @@ describe('money read APIs', () => {
       expect(text).not.toContain('asthma');
     });
 
+    it('personId returns only that person (the ledger page of one person), or nothing for a person with no wakalah or account', async () => {
+      const hh = await household();
+      const fatima = await person(hh.id, 'فاطمة', 'Fatima One');
+      const none = await person(hh.id, 'لا أحد', 'Nobody Two');
+      await wakalah(fatima, { scopes: ['orphan'] });
+      const res = await get(fin1, `/api/ledger/holders?personId=${fatima}`).expect(200);
+      expect(res.body.items.map((i: Row) => i.personId)).toEqual([fatima]);
+      expect(res.body.items[0].wakalahs).toHaveLength(1);
+      expect((await get(fin1, `/api/ledger/holders?personId=${none}`).expect(200)).body.items).toEqual([]);
+      await get(fin1, '/api/ledger/holders?personId=not-a-uuid').expect(422);
+    });
+
     it('lists only persons with a wakalah or ledger account, in name order, keyset paged; needs a ledger permission', async () => {
       const hh = await household();
       const none = await person(hh.id, 'لا شيء', 'Nobody');

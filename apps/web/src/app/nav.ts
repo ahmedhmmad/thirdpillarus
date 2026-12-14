@@ -70,6 +70,14 @@ export function tabHref(to: string, pathname: string, search: string): string {
   return query ? `${pathname}?${query}` : pathname;
 }
 
+/** The ledger permissions: either one opens the Wakalah & held zakat screens (Finance holds both). */
+export const LEDGER_PERMISSIONS = ['ledger_record_spend', 'ledger_payout_revoke'] as const;
+
+/** Where "Wakalah & held zakat" leads, or null when the item is hidden (Finance only, not System Admin). */
+export function ledgerHome(me: Me | undefined): string | null {
+  return LEDGER_PERMISSIONS.some((p) => hasPermission(me, p)) ? '/ledger' : null;
+}
+
 /**
  * Where "Log assistance" leads, or null when the item is hidden. In 3a it needs `assistance_log` (Case Worker, Country
  * Manager); Finance's held-trust spends start from the ledger page instead.
