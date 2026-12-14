@@ -101,25 +101,36 @@ describe('Phase 3a money journey', () => {
     const [evJournals] = await h.admin<{ n: string }>(`select count(*)::text as n from ledger_journals where person_id = $1`, [mother]);
     expect(evJournals!.n).toBe('0');
 
-    // Audit: one row per write, by the right actor, never a duplicate insert row for the same record.
-    const audit = (table: string, rowId: string) =>
-      h.admin<{ user_id: string }>(`select user_id from audit_log where table_name = $1 and row_id = $2 and action = 'INSERT'`, [table, rowId]);
-    const one = async (table: string, rowId: string, actor: string) => expect(await audit(table, rowId), `${table} ${rowId}`).toEqual([{ user_id: actor }]);
-    await one('assistance_events', spend.body.id, ids.finance);
-    await one('assistance_events', sadaqah.body.id, ids.caseWorker);
-    await one('assistance_events', done.body.reversalEventId, ids.cm);
-    await one('reversal_requests', req.body.id, ids.caseWorker);
-    await one('ledger_journals', receipt.body.id, ids.finance);
-    const jr = await h.admin<{ id: string; kind: string }>(`select id, kind from ledger_journals where person_id = $1`, [child]);
-    for (const j of jr) await one('ledger_journals', j.id, ids.finance);
-    const dupes = await h.admin(
-      `select table_name, row_id from audit_log where action = 'INSERT' and kind = 'row' and table_name in ('assistance_events','ledger_journals','ledger_entries','reversal_requests')
-       group by table_name, row_id having count(*) > 1`);
-    expect(dupes).toEqual([]);
-    const entryCount = await h.admin<{ n: string }>(`select count(*)::text as n from ledger_entries e join ledger_journals j on j.id = e.journal_id where j.person_id = $1`, [child]);
-    const entryAudit = await h.admin<{ n: string }>(
-      `select count(*)::text as n from audit_log where table_name = 'ledger_entries' and action = 'INSERT' and row_id in (select e.id::text from ledger_entries e join ledger_journals j on j.id = e.journal_id where j.person_id = $1)`, [child]);
-    expect(entryAudit[0]!.n).toBe(entryCount[0]!.n);
-    expect(spend.body.id).toBeTruthy();
+    // The wakalah is revoked, with the payout in the same write.
+    const [wk] = await h.admin<{ revoked: boolean }>(`select revoked_at is not null as revoked from wakalah_authorizations where id = $1`, [w!.id]);
+    expect(wk!.revoked).toBe(true);
+
+    // Audit: the exact set of row-audit entries (action and actor, in order) for every record the journey touched.
+    // A missing, extra or duplicated row fails. The wakalah was inserted by the test setup, so its INSERT has no user.
+    const who = new Map<string | null, string>([[ids.finance, 'finance'], [ids.caseWorker, 'caseWorker'], [ids.cm, 'cm'], [null, 'setup']]);
+    const rows = await h.admin<{ table_name: string; row_id: string; action: string; user_id: string | null }>(
+      `select table_name, row_id, action, user_id from audit_log
+        where kind = 'row' and table_name in ('assistance_events','ledger_journals','ledger_entries','ledger_accounts','reversal_requests','wakalah_authorizations')
+        order by id`);
+    const actual: Record<string, string[]> = {};
+    for (const r of rows) (actual[`${r.table_name}:${r.row_id}`] ??= []).push(`${r.action}:${who.get(r.user_id) ?? r.user_id}`);
+
+    const expected: Record<string, string[]> = {};
+    const expect1 = (table: string, id: string, actions: string[]) => { expected[`${table}:${id}`] = actions; };
+    expect1('wakalah_authorizations', w!.id, ['INSERT:setup', 'UPDATE:finance']);
+    expect1('assistance_events', spend.body.id, ['INSERT:finance']);
+    expect1('assistance_events', sadaqah.body.id, ['INSERT:caseWorker', 'UPDATE:cm']); // becomes reversed
+    expect1('assistance_events', done.body.reversalEventId, ['INSERT:cm']);
+    expect1('reversal_requests', req.body.id, ['INSERT:caseWorker', 'UPDATE:cm', 'UPDATE:cm']); // approved, then done
+    for (const j of await h.admin<{ id: string }>(`select id from ledger_journals`)) expect1('ledger_journals', j.id, ['INSERT:finance']);
+    for (const e of await h.admin<{ id: string }>(`select id from ledger_entries`)) expect1('ledger_entries', e.id, ['INSERT:finance']);
+    for (const a of await h.admin<{ id: string; kind: string }>(`select id, kind from ledger_accounts`)) {
+      // The held account: created, balance after receipt, spend and payout, then closed. Organization accounts have no cached balance.
+      expect1('ledger_accounts', a.id, a.kind === 'held'
+        ? ['INSERT:finance', 'UPDATE:finance', 'UPDATE:finance', 'UPDATE:finance', 'UPDATE:finance']
+        : ['INSERT:finance']);
+    }
+    expect(Object.keys(expected)).toHaveLength(1 + 3 + 1 + 3 + 6 + 3); // wakalah, events, request, journals, entries, accounts
+    expect(actual).toEqual(expected);
   });
 });

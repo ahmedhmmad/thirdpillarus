@@ -15,7 +15,6 @@ Each line says what was decided, why, and what it costs if wrong. Review and ove
 - **R4. Rate lookup inside a transaction.** `RatesService` gets a tx-taking lookup rather than nesting transactions. Cost: a small refactor.
 - **R5. The API enqueues the sweep through an optional `SWEEP_ENQUEUE` port** in the notify module; the queue and schedule live in the worker's `boss.ts`. Why: the existing enqueue pattern. Cost: none.
 - **R22. Migrations were renumbered:** Task 7 is 0033, Task 8 is 0034, Task 9 is 0035 (the plan said 0033 and 0034 for Tasks 8 and 9). Cost: plan text is out of date.
-- **R18. Migration 0032 was edited in place** (branch only, never applied) to keep 0033 and 0034 for later tasks. From the first merge on, migrations are append-only again.
 
 ## Money rules
 - **R6. USD events use an implicit rate of exactly 1** (no rates row: `rate_id` null, `usd_per_unit` 1, USD amount equals the amount, never `pending_rate`). Why: the spec's "no rate" case only makes sense for non-USD, and a USD event stuck pending forever would be wrong. Cost: a check-constraint carve-out for USD.
@@ -30,7 +29,7 @@ Each line says what was decided, why, and what it costs if wrong. Review and ove
 - **R15. `assistance_events.created_by` is stamped from `app.user_id`** (0032 replaces the insert guard; not null). Why: the own-entry rule relies on it. Cost: fixture updates.
 - **R16. One person may not approve both sides of a held-trust reversal** (403 `same_approver`). Why: separation of duties. Cost: two different approvers are needed.
 - **R17. Reversal targets:** a `journal` target with an `event_id` is 422 `use_event`; reversing a receipt or opening balance whose money is spent is 409 `receipt_spent`. Cost: none.
-- **R18 (rules). The database forces reversals through an approved request.** `mark_event_reversed` needs a fully approved open request and a matching reversal row (currency, person, rate id, rate, negated USD); a reversal journal insert needs a fully approved open request for the journal or its event. Why: the invariants must hold even if the service is bypassed. Cost: fixture work.
+- **R18. The database forces reversals through an approved request.** The fix was made inside migration 0032, edited in place (branch only, never applied) to keep 0033 and 0034 for later tasks; from the first merge on, migrations are append-only again. `mark_event_reversed` needs a fully approved open request and a matching reversal row (currency, person, rate id, rate, negated USD); a reversal journal insert needs a fully approved open request for the journal or its event. Why: the invariants must hold even if the service is bypassed. Cost: fixture work.
 - **R19. Reversal refusals carry specific codes and fields** (`missingRole` on a finished side, structured fields on the `own_entry` and `same_approver` races, stable codes on the 404s, a specific message for a receipt on a closed account). Why: the user rule. Cost: more codes.
 - **R20. Resolving `pending_rate` on an event with a reversal partner resolves both at the same rate** in one call, so the pair nets to zero. Cost: redefined `resolve_event_flag_internal` in 0032.
 - **R21. A new wakalah for a person whose held accounts were closed reopens them** through a definer function, so later receipts work and history stays in one account. Cost: one function and a hook on wakalah creation.
@@ -73,3 +72,12 @@ Final wave or later (code):
 - **Web (other):** figures show decimals where the mockup shows whole figures; the year figure cents and zakat line wording; the programs list truncates at 200; `useRef` lazy init; split `LogAssistance.tsx`; the Arabic draft marker; the open reversal is not remembered after reload; the requester name on reversal cards needs an API change; `Household.tsx` cleanup; the `IconPlus` placement; `nothing_due` and `no_wakalah` keys are not wired; `validation_failed` `invalid_cursor` needs an en and ar key; a stray `[]` argument in `review.test.ts:122`.
 - **Audit of Task 4 and 5 messages** (`no_wakalah`, `wakalah_scope`, `not_eligible`, `not_enrolled`, `insufficient_balance`, `account_closed`, `forbidden_fund`, `possible_duplicate`, `future_date`, `proof_document`, `person_household`, conversion errors) for the user rule is in the final wave.
 - **Merge gate:** the visual suite in check mode before merge (Task 13 rewrote 14 baselines without a check run).
+
+More deferred minors (from the reviews):
+- **Task 2.1:** the audit-export fix leaves a naming note on `audit_row`.
+- **Task 3:** `lock_ledger_accounts(NULL)` locks nothing (harmless).
+- **Task 4:** the concurrency test's `pg_stat_activity` assertion is unfiltered; the person lookup is duplicated in `post`, and its `_ctx` parameter is unused.
+- **Task 5:** the time-zone test does not tell local midnight from UTC midnight (the code is correct); the duplicate check shows the previous event's amount (matches profile visibility).
+- **Task 9:** the schema helpers are repeated and could be shared.
+- **Trust model:** the whole money design relies on the API setting `app.user_id` on every request (journal and event `created_by`, the own-entry rule); anything that writes without it is refused or unattributed.
+- **For the user to do:** delete the leftover folder `F:/tp3b` (an unregistered temporary checkout with `node_modules`); the controller's safety check will not delete it.
