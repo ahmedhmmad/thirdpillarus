@@ -1636,7 +1636,6 @@
     "already_closed": "This distribution is already closed.",
     "not_closed": "This distribution is not closed, so there is nothing to reopen.",
     "reopen_needs_lead": "Reopening needs the {needsPermission} permission. Ask a Country Manager.",
-    "ruling_pending": "This decision is waiting for the scholars' ruling on {needsRuling}. Keep the item open; only Justified can be chosen now.",
     "own_entry": "You made this override, so someone else must decide it. Ask another {needsRole}.",
     "already_decided": "This item was already decided at {previousAt}. Reload the page.",
     "not_a_duplicate": "This collection is not a second collection, so it has no duplicate decision."

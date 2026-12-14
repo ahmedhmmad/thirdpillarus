@@ -6104,8 +6104,10 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    decision: "justified" | "staff_error" | "fraud";
-                    note: string;
+                    outcome: "keep_as_recorded" | "move_to_sadaqah" | "reverse";
+                    /** @enum {string} */
+                    reason?: "staff_error" | "fraud" | "other";
+                    note?: string;
                 };
             };
         };

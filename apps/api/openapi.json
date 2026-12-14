@@ -7828,12 +7828,20 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "decision": {
+                  "outcome": {
                     "type": "string",
                     "enum": [
-                      "justified",
+                      "keep_as_recorded",
+                      "move_to_sadaqah",
+                      "reverse"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
                       "staff_error",
-                      "fraud"
+                      "fraud",
+                      "other"
                     ]
                   },
                   "note": {
@@ -7841,8 +7849,7 @@
                   }
                 },
                 "required": [
-                  "decision",
-                  "note"
+                  "outcome"
                 ]
               }
             }

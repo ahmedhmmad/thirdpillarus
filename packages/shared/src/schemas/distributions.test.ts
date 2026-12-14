@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CollectionInputSchema, CreateDistributionSchema, LocationSchema, MarkInputSchema, AddRecipientsSchema, DuplicateDecisionSchema,
-  ReopenSchema, AID_KIND_MAP, AID_KINDS, SCAN_RESULTS, DUPLICATE_DECISIONS,
+  ReopenSchema, AID_KIND_MAP, AID_KINDS, SCAN_RESULTS, DUPLICATE_OUTCOMES,
 } from './distributions';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -60,10 +60,15 @@ describe('request schemas', () => {
     expect(AddRecipientsSchema.safeParse({ ids: [] }).success).toBe(false);
     expect(AddRecipientsSchema.safeParse({ ids: Array.from({ length: 201 }, () => id) }).success).toBe(false);
   });
-  it('reopen reason min 10, decision note min 5', () => {
+  it('reopen reason min 10, double-collection outcome and reason', () => {
     expect(ReopenSchema.safeParse({ reason: 'too short' }).success).toBe(false);
-    expect(DuplicateDecisionSchema.safeParse({ decision: DUPLICATE_DECISIONS[0], note: 'abcd' }).success).toBe(false);
-    expect(DuplicateDecisionSchema.safeParse({ decision: 'justified', note: 'abcde' }).success).toBe(true);
+    expect(DUPLICATE_OUTCOMES).toEqual(['keep_as_recorded', 'move_to_sadaqah', 'reverse']);
+    expect(DuplicateDecisionSchema.safeParse({ outcome: 'keep_as_recorded' }).success).toBe(true);
+    expect(DuplicateDecisionSchema.safeParse({ outcome: 'move_to_sadaqah' }).success).toBe(false);
+    expect(DuplicateDecisionSchema.safeParse({ outcome: 'reverse', reason: 'fraud' }).success).toBe(true);
+    expect(DuplicateDecisionSchema.safeParse({ outcome: 'reverse', reason: 'other' }).success).toBe(false);
+    expect(DuplicateDecisionSchema.safeParse({ outcome: 'reverse', reason: 'other', note: 'abcde' }).success).toBe(true);
+    expect(DuplicateDecisionSchema.safeParse({ outcome: 'reverse', reason: 'fraud', note: 'abcd' }).success).toBe(false);
   });
   it('maps every aid kind', () => {
     for (const k of AID_KINDS) expect(AID_KIND_MAP[k]).toBeDefined();

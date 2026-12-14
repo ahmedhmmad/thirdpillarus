@@ -16,7 +16,9 @@ export const SCAN_RESULTS = [
   'on_list', 'on_list_other_station', 'not_on_list', 'already_collected', 'revoked', 'not_valid_for_distribution',
   'not_eligible_for_fund', 'unknown_token',
 ] as const;
-export const DUPLICATE_DECISIONS = ['justified', 'staff_error', 'fraud'] as const;
+/** What the reviewer of a double collection decides, and (separately) why it happened. */
+export const DUPLICATE_OUTCOMES = ['keep_as_recorded', 'move_to_sadaqah', 'reverse'] as const;
+export const DUPLICATE_REASONS = ['staff_error', 'fraud', 'other'] as const;
 /** The ScanDistribution mockup's reason lists, as stable codes (the web shows the en or ar label). */
 export const OVERRIDE_REASONS = ['missed_when_built', 'newly_displaced', 'emergency_need', 'supervisor_instruction', 'other'] as const;
 /** (Named apart from the application review's DENY_REASONS.) */
@@ -35,7 +37,8 @@ export type RecipientVia = (typeof RECIPIENT_VIA)[number];
 export type AidKind = (typeof AID_KINDS)[number];
 export type TokenKind = (typeof TOKEN_KINDS)[number];
 export type ScanResultCode = (typeof SCAN_RESULTS)[number];
-export type DuplicateDecision = (typeof DUPLICATE_DECISIONS)[number];
+export type DuplicateOutcome = (typeof DUPLICATE_OUTCOMES)[number];
+export type DuplicateReason = (typeof DUPLICATE_REASONS)[number];
 export type OverrideReason = (typeof OVERRIDE_REASONS)[number];
 export type DistributionDenyReason = (typeof DISTRIBUTION_DENY_REASONS)[number];
 export type PartnerType = (typeof PARTNER_TYPES)[number];
@@ -234,5 +237,19 @@ export type CloseInput = z.output<typeof CloseSchema>;
 export const ReopenSchema = z.object({ reason: z.string().trim().min(10).max(1000) });
 export type ReopenInput = z.output<typeof ReopenSchema>;
 
-export const DuplicateDecisionSchema = z.object({ decision: z.enum(DUPLICATE_DECISIONS), note: z.string().trim().min(5).max(1000) });
+/** The reason is required to move to sadaqah or reverse; "other" needs a note. */
+export const DuplicateDecisionSchema = z
+  .object({
+    outcome: z.enum(DUPLICATE_OUTCOMES),
+    reason: z.enum(DUPLICATE_REASONS).optional(),
+    note: z.string().trim().min(5).max(1000).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.outcome !== 'keep_as_recorded' && v.reason === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['reason'], message: 'say why: staff error, fraud or other' });
+    }
+    if (v.reason === 'other' && v.note === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['note'], message: 'a note is required when the reason is other' });
+    }
+  });
 export type DuplicateDecisionInput = z.output<typeof DuplicateDecisionSchema>;

@@ -46,7 +46,6 @@ export const DISTRIBUTION_ERRORS = {
   not_closed: { status: 409, params: [] },
   reopen_needs_lead: { status: 403, params: ['needsPermission'] },
   // Collected-twice review (Task 10)
-  ruling_pending: { status: 409, params: ['needsRuling'] },
   own_entry: { status: 403, params: ['needsRole'] },
   already_decided: { status: 409, params: ['previousAt'] },
   not_a_duplicate: { status: 409, params: [] },
