@@ -27,7 +27,8 @@
     "allBeneficiaries": "All beneficiaries",
     "reviewDone": "Completed reviews",
     "logAssistance": "Log assistance",
-    "ledger": "Wakalah & held zakat"
+    "ledger": "Wakalah & held zakat",
+    "reviewMoney": "Money"
   },
   "shell": {
     "logoHome": "Third Pillar home",
@@ -905,6 +906,67 @@
       "not_decided": "This item has not been decided.",
       "wrong_kind": "This item is decided in a different way.",
       "not_found": "This item was not found."
+    },
+    "money": {
+      "intro": "Aid that needs a look, and reversal requests waiting for an approval.",
+      "flaggedTitle": "Flagged aid",
+      "reversalsTitle": "Reversal requests",
+      "emptyFlagged": "No aid is flagged.",
+      "emptyReversals": "No reversal requests are waiting.",
+      "for": "For",
+      "program": "Program",
+      "loggedOn": "Date",
+      "pendingRate": "Waiting for a rate. This clears by itself once Finance confirms a {currency} rate on or before this date.",
+      "heldReview": "Zakat held in trust: this review is not available yet. It will be handled when offline events arrive in a later phase.",
+      "managerOnly": "Only a Country Manager can resolve this flag. Ask one to open this screen.",
+      "resolve": "Resolve",
+      "resolveTitle": "Resolve: {flag}",
+      "reasonLabel": "Why is this flag resolved?",
+      "reasonHelp": "At least 5 characters. It is kept with the event.",
+      "reasonShort": "Write at least 5 characters so the record shows why.",
+      "confirmResolve": "Resolve flag",
+      "kind": {
+        "event": "Aid event",
+        "receipt": "Zakat receipt",
+        "spend": "Spend from held zakat",
+        "payout": "Payout",
+        "conversion": "Currency conversion",
+        "reversal": "Reversal",
+        "opening_balance": "Opening balance"
+      },
+      "requestedByYou": "You asked for this reversal",
+      "requestedOn": "Requested {date}",
+      "reasonGiven": "Reason given",
+      "approvalsTitle": "Approvals needed",
+      "role": {
+        "country_manager": "Country Manager",
+        "finance": "Finance"
+      },
+      "state": {
+        "waiting": "waiting",
+        "given": "approved",
+        "given_by_you": "approved by you"
+      },
+      "needs": "{needs, select, both {Needs both a Country Manager and a Finance approval, from two different people.} finance {Needs a Finance approval.} other {Needs a Country Manager approval.}}",
+      "waitingFor": "Waiting for {role, select, finance {Finance} other {Country Manager}}",
+      "cannotDecide": "The approval still missing is {role, select, finance {Finance} other {Country Manager}}. You do not hold that access, so someone who does must decide it.",
+      "approve": "Approve",
+      "reject": "Reject",
+      "rejectTitle": "Reject this reversal",
+      "rejectComment": "Why is it rejected?",
+      "rejectHelp": "Required. The person who asked will read it.",
+      "confirmReject": "Confirm rejection",
+      "working": "Saving...",
+      "cancel": "Cancel",
+      "err": {
+        "load": "The list could not load. Reload the page; if it keeps happening, tell your administrator.",
+        "useRates": "This event is waiting for a {currency} rate, so it cannot be resolved by hand. A Finance user must confirm a rate for {currency} on or before the event date on the Rates screen; the flag then clears itself.",
+        "countryManagerRequired": "Only a Country Manager can resolve this flag. Ask a Country Manager to resolve it.",
+        "heldReviewNotAvailable": "This event was paid from zakat held in trust and needs review. That review is not available yet: it will be handled when offline events arrive in a later phase. Nothing can be done with it now.",
+        "flagNotSet": "This event no longer has that flag, so there is nothing to resolve. Reload the list.",
+        "ownEntry": "You logged this event, so you cannot resolve its flag. Another Country Manager must resolve it.",
+        "eventNotFound": "This event is not in the country you are working in. Check the country workspace and reload the list."
+      }
     }
   },
   "import": {

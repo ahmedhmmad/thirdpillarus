@@ -19,7 +19,8 @@ import { nameOf } from '../beneficiaries/types';
 import { ZakatStatus } from '../beneficiaries/zakat';
 import { ApplicationPanel, SafeguardingPanel, ZakatPanel, type QueueItem } from './DecisionPanel';
 import './review.css';
-import { canUndo, reviewErrorKey } from './review-model';
+import { MoneyItems } from './MoneyItems';
+import { canReviewQueue, canSeeMoney, canUndo, reviewErrorKey } from './review-model';
 
 type Mode = 'approve' | 'waiting_list' | 'deny' | 'visit' | 'zakat';
 const can = (me: Me | undefined, countryId: string, p: string) => Boolean(me?.countries.find((c) => c.countryId === countryId)?.permissions.includes(p));
@@ -27,11 +28,26 @@ const can = (me: Me | undefined, countryId: string, p: string) => Boolean(me?.co
 export function Review() {
   const { t } = useTranslation();
   const me = useMe().data;
-  const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('beneficiaries') || c.permissions.includes('zakat_review'));
+  const allowed = (me?.countries ?? []).filter((c) => canReviewQueue(c.permissions) || canSeeMoney(c.permissions));
+  const [sp] = useSearchParams();
   const at = screenCountry(useWorkspace().value, allowed);
   if (at.kind !== 'ok') return <WorkspaceGate className="rv-page" title={t('review.title')} kind={at.kind} />;
   // Keyed by country: a workspace switch closes any open decision panel and starts the queue afresh.
+  // Finance (no queue permission) always lands on the Money view; the Money view needs approve_overrides or a ledger permission.
+  const perms = at.country.permissions;
+  if (canSeeMoney(perms) && (sp.get('view') === 'money' || !canReviewQueue(perms))) return <MoneyView key={at.country.countryId} countryId={at.country.countryId} perms={perms} />;
   return <ReviewQueue key={at.country.countryId} country={at.country} />;
+}
+
+function MoneyView({ countryId, perms }: { countryId: string; perms: readonly string[] }) {
+  const { t, i18n } = useTranslation();
+  const me = useMe().data;
+  return (
+    <section className="rv-page">
+      <PageHeader title={t('review.title')} />
+      <MoneyItems countryId={countryId} userId={me?.id} perms={perms} lang={(i18n.language === 'ar' ? 'ar' : 'en') as Lang} />
+    </section>
+  );
 }
 
 function ReviewQueue({ country }: { country: { countryId: string } }) {

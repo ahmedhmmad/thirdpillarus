@@ -1,0 +1,246 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Money } from '@bms/shared';
+import { api } from '../../api/client';
+import type { Page } from '../../api/hooks';
+import { formatDay, formatMoney, type Lang } from '../../i18n/format';
+import { Badge } from '../../ui/Badge';
+import { EmptyState } from '../../ui/EmptyState';
+import { Field, Notice } from '../../ui/Field';
+import { Ltr } from '../../ui/Ltr';
+import { newIdempotencyKey } from '../assistance/log-model';
+import { nameOf } from '../beneficiaries/types';
+import {
+  approvalSides, canDecide, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, RESOLVE_REASON_MIN,
+  type EventFlag, type FlaggedEvent, type ReversalItem,
+} from './review-model';
+
+/**
+ * The Money tab of Needs review: flagged assistance events (Resolve with a reason; a missing rate clears itself) and open
+ * reversal requests (Approve / Reject, with the approvals each needs and who gave them). Two lists, two API calls.
+ */
+export function MoneyItems({ countryId, userId, perms, lang }: { countryId: string; userId: string | undefined; perms: readonly string[]; lang: Lang }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <p className="rv-intro">{t('review.money.intro')}</p>
+      <FlaggedList countryId={countryId} userId={userId} perms={perms} lang={lang} />
+      <ReversalList countryId={countryId} userId={userId} perms={perms} lang={lang} />
+    </>
+  );
+}
+
+interface ListProps { countryId: string; userId: string | undefined; perms: readonly string[]; lang: Lang }
+
+function useMoneyList<T>(countryId: string, which: 'flagged' | 'reversals', path: string) {
+  const q = useInfiniteQuery({
+    queryKey: ['review-money', countryId, which],
+    initialPageParam: '',
+    queryFn: ({ pageParam }) => api<Page<T>>(pageParam ? `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(pageParam)}` : path, { headers: { 'x-country-id': countryId } }),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    retry: false,
+  });
+  return { q, items: q.data?.pages.flatMap((p) => p.items) ?? [] };
+}
+
+function ListFooter({ q }: { q: ReturnType<typeof useMoneyList>['q'] }) {
+  const { t } = useTranslation();
+  const err = q.isError ? moneyListErrorText(q.error) : null;
+  return (
+    <>
+      {err && (
+        <Notice kind="error">
+          {t(err.key, err.vars)} <button type="button" className="quiet" onClick={() => void q.refetch()}>{t('history.reload')}</button>
+        </Notice>
+      )}
+      {q.hasNextPage && <button type="button" className="neutral rv-more" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t('common.loadMore')}</button>}
+    </>
+  );
+}
+
+const typeLabel = (t: (k: string) => string, e: Pick<FlaggedEvent, 'type' | 'typeOther'>) => (e.type === 'other' && e.typeOther ? e.typeOther : t(`assistance.types.${e.type}`));
+
+function FlaggedList({ countryId, perms, lang }: ListProps) {
+  const { t } = useTranslation();
+  const { q, items } = useMoneyList<FlaggedEvent>(countryId, 'flagged', '/api/money/flagged');
+  return (
+    <section className="rv-money" aria-labelledby="rv-flagged-h" data-testid="money-flagged">
+      <h2 id="rv-flagged-h" className="rv-section">{t('review.money.flaggedTitle')}</h2>
+      {q.isPending && !q.isError && <p>{t('common.loading')}</p>}
+      {q.data && items.length === 0 && <EmptyState>{t('review.money.emptyFlagged')}</EmptyState>}
+      {items.map((e) => <FlaggedCard key={e.id} e={e} countryId={countryId} perms={perms} lang={lang} label={typeLabel(t, e)} />)}
+      <ListFooter q={q} />
+    </section>
+  );
+}
+
+function FlaggedCard({ e, countryId, perms, lang, label }: { e: FlaggedEvent; countryId: string; perms: readonly string[]; lang: Lang; label: string }) {
+  const { t } = useTranslation();
+  const manager = perms.includes('approve_overrides');
+  const [open, setOpen] = useState<EventFlag | null>(null);
+  return (
+    <article className="card rv-item" data-testid="money-flagged-item">
+      <div className="rv-row">
+        <div className="rv-main">
+          <div className="rv-title">
+            {e.flags.map((f) => <Badge key={f} tone="warn" compact>{t(`history.flag.${f}`)}</Badge>)}
+            <h3 className="rv-name" dir="auto">{nameOf(e.person, lang)}</h3>
+            {e.householdRefCode && <span className="rv-ref"><Ltr>{e.householdRefCode}</Ltr></span>}
+          </div>
+          <p className="rv-meta" dir="auto">
+            {label} · {formatDay(e.eventDate, lang)} · <span className="rv-amount">{formatMoney(Money.parse(e.amount, e.currency), lang)}</span>
+          </p>
+          <p className="rv-meta" dir="auto">{t('review.money.program')}: {lang === 'ar' ? e.program.nameAr : e.program.nameEn}</p>
+          {e.flags.includes('pending_rate') && <p className="rv-meta" data-testid="waiting-rate">{t('review.money.pendingRate', { currency: e.currency })}</p>}
+          {e.flags.includes('needs_review') && e.fundingSource === 'held_trust' && <p className="rv-meta">{t('review.money.heldReview')}</p>}
+          {!manager && e.flags.some((f) => resolvableFlag(f, e.fundingSource)) && <p className="rv-meta">{t('review.money.managerOnly')}</p>}
+        </div>
+        {manager && (
+          <div className="rv-actions">
+            {e.flags.filter((f) => resolvableFlag(f, e.fundingSource)).map((f) => (
+              <button key={f} type="button" className="primary compact" aria-expanded={open === f} onClick={() => setOpen(open === f ? null : f)}>
+                {e.flags.length > 1 ? `${t('review.money.resolve')}: ${t(`history.flag.${f}`)}` : t('review.money.resolve')}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {open && <ResolvePanel key={open} e={e} flag={open} countryId={countryId} onClose={() => setOpen(null)} />}
+    </article>
+  );
+}
+
+function ResolvePanel({ e, flag, countryId, onClose }: { e: FlaggedEvent; flag: EventFlag; countryId: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const key = useRef(newIdempotencyKey());
+  const [reason, setReason] = useState('');
+  const [short, setShort] = useState(false);
+  const body = resolveBody(flag, reason);
+  const m = useMutation({
+    mutationFn: (b: NonNullable<typeof body>) => api(`/api/assistance-events/${e.id}/resolve`, { method: 'POST', headers: { 'x-country-id': countryId, 'Idempotency-Key': key.current }, json: b }),
+    onSuccess: async () => {
+      key.current = newIdempotencyKey();
+      await qc.invalidateQueries({ queryKey: ['review-money', countryId, 'flagged'] });
+      onClose();
+    },
+  });
+  const submit = (ev: FormEvent) => {
+    ev.preventDefault();
+    if (!body) { setShort(true); return; }
+    setShort(false);
+    if (!m.isPending) m.mutate(body);
+  };
+  const failure = m.isError ? moneyErrorText(m.error, 'resolve') : null;
+  const id = `rv-res-${e.id}`;
+  return (
+    <form className="tile rv-panel" noValidate aria-label={t('review.money.resolveTitle', { flag: t(`history.flag.${flag}`) })} onSubmit={submit}>
+      <h3>{t('review.money.resolveTitle', { flag: t(`history.flag.${flag}`) })}</h3>
+      <Field id={id} label={t('review.money.reasonLabel')} error={short ? t('review.money.reasonShort') : undefined}>
+        {(fid, a11y) => <textarea id={fid} dir="auto" rows={3} value={reason} onChange={(ev) => setReason(ev.target.value)} {...a11y} />}
+      </Field>
+      <p className="rv-help">{t('review.money.reasonHelp', { n: RESOLVE_REASON_MIN })}</p>
+      {failure && <Notice kind="error">{t(failure.key, failure.vars)}</Notice>}
+      <div className="rv-panel-actions">
+        <button type="submit" className="primary" disabled={m.isPending}>{m.isPending ? t('review.money.working') : t('review.money.confirmResolve')}</button>
+        <button type="button" className="neutral" onClick={onClose}>{t('review.money.cancel')}</button>
+      </div>
+    </form>
+  );
+}
+
+function ReversalList({ countryId, userId, perms, lang }: ListProps) {
+  const { t } = useTranslation();
+  const { q, items } = useMoneyList<ReversalItem>(countryId, 'reversals', '/api/reversals?status=open');
+  return (
+    <section className="rv-money" aria-labelledby="rv-reversals-h" data-testid="money-reversals">
+      <h2 id="rv-reversals-h" className="rv-section">{t('review.money.reversalsTitle')}</h2>
+      {q.isPending && !q.isError && <p>{t('common.loading')}</p>}
+      {q.data && items.length === 0 && <EmptyState>{t('review.money.emptyReversals')}</EmptyState>}
+      {items.map((r) => <ReversalCard key={r.id} r={r} countryId={countryId} userId={userId} perms={perms} lang={lang} />)}
+      <ListFooter q={q} />
+    </section>
+  );
+}
+
+function ReversalCard({ r, countryId, userId, perms, lang }: { r: ReversalItem; countryId: string; userId: string | undefined; perms: readonly string[]; lang: Lang }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const keys = useRef({ approve: newIdempotencyKey(), reject: newIdempotencyKey() });
+  const [rejecting, setRejecting] = useState(false);
+  const [comment, setComment] = useState('');
+  const [shortComment, setShortComment] = useState(false);
+  const decide = useMutation({
+    mutationFn: (b: { decision: 'approve' | 'reject'; comment?: string }) =>
+      api(`/api/reversals/${r.id}/decision`, { method: 'POST', headers: { 'x-country-id': countryId, 'Idempotency-Key': keys.current[b.decision] }, json: b }),
+    onSuccess: async (_d, b) => {
+      keys.current[b.decision] = newIdempotencyKey();
+      setRejecting(false);
+      await qc.invalidateQueries({ queryKey: ['review-money', countryId, 'reversals'] });
+    },
+  });
+  const sides = approvalSides(r, userId, perms);
+  const both = r.needs.length > 1;
+  const needsKey = both ? 'both' : r.needs[0] === 'finance' ? 'finance' : 'manager';
+  const decidable = canDecide(r, perms);
+  const missing = r.waitingFor[0];
+  const failure = decide.isError ? moneyErrorText(decide.error, 'decide') : null;
+  const o = r.original;
+  const kindLabel = t(`review.money.kind.${o.kind}`, { defaultValue: o.kind });
+  const submitReject = (ev: FormEvent) => {
+    ev.preventDefault();
+    if (!comment.trim()) { setShortComment(true); return; }
+    setShortComment(false);
+    if (!decide.isPending) decide.mutate({ decision: 'reject', comment: comment.trim() });
+  };
+  const id = `rv-rev-${r.id}`;
+  return (
+    <article className="card rv-item" data-testid="money-reversal-item">
+      <div className="rv-row">
+        <div className="rv-main">
+          <div className="rv-title">
+            <Badge tone="info" compact>{kindLabel}</Badge>
+            <h3 className="rv-name" dir="auto">{nameOf(o.person, lang)}</h3>
+            {o.person.householdRefCode && <span className="rv-ref"><Ltr>{o.person.householdRefCode}</Ltr></span>}
+          </div>
+          <p className="rv-meta" dir="auto">{formatDay(o.date, lang)} · <span className="rv-amount">{formatMoney(Money.parse(o.amount, o.currency), lang)}</span></p>
+          <p className="rv-meta" dir="auto">{t('review.money.reasonGiven')}: {r.reason}</p>
+          <p className="rv-meta">{r.requestedBy === userId ? t('review.money.requestedByYou') : t('review.money.requestedOn', { date: formatDay(r.createdAt, lang) })}</p>
+          <div className="rv-needs" data-testid="reversal-approvals">
+            <p className="rv-meta rv-needs-title">{t('review.money.approvalsTitle')}: {t('review.money.needs', { needs: needsKey })}</p>
+            <ul className="chips" aria-label={t('review.money.approvalsTitle')}>
+              {sides.map((s) => (
+                <li key={s.role}>
+                  <Badge tone={s.state === 'waiting' ? 'warn' : 'solid'} compact>{t(`review.money.role.${s.role}`)}: {t(`review.money.state.${s.state}`)}</Badge>
+                </li>
+              ))}
+            </ul>
+            {missing && <p className="rv-meta" data-testid="waiting-for">{t('review.money.waitingFor', { role: missing })}</p>}
+            {missing && !decidable && <p className="rv-meta">{t('review.money.cannotDecide', { role: missing })}</p>}
+          </div>
+        </div>
+        {decidable && (
+          <div className="rv-actions">
+            <button type="button" className="primary compact" disabled={decide.isPending} onClick={() => decide.mutate({ decision: 'approve' })}>{t('review.money.approve')}</button>
+            <button type="button" className="compact rv-deny" aria-expanded={rejecting} onClick={() => setRejecting(!rejecting)}>{t('review.money.reject')}</button>
+          </div>
+        )}
+      </div>
+      {failure && <Notice kind="error">{t(failure.key, failure.vars)}</Notice>}
+      {rejecting && (
+        <form className="tile rv-panel" data-mode="deny" noValidate aria-label={t('review.money.rejectTitle')} onSubmit={submitReject}>
+          <h3>{t('review.money.rejectTitle')}</h3>
+          <Field id={id} label={t('review.money.rejectComment')} error={shortComment ? t('review.money.rejectHelp') : undefined}>
+            {(fid, a11y) => <textarea id={fid} dir="auto" rows={3} value={comment} onChange={(ev) => setComment(ev.target.value)} {...a11y} />}
+          </Field>
+          <p className="rv-help">{t('review.money.rejectHelp')}</p>
+          <div className="rv-panel-actions">
+            <button type="submit" className="primary" disabled={decide.isPending}>{decide.isPending ? t('review.money.working') : t('review.money.confirmReject')}</button>
+            <button type="button" className="neutral" onClick={() => setRejecting(false)}>{t('review.money.cancel')}</button>
+          </div>
+        </form>
+      )}
+    </article>
+  );
+}

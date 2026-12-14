@@ -34,7 +34,7 @@ describe('admin tab row', () => {
 describe('beneficiary views row', () => {
   it('beneficiariesHome is /review for a zakat_review-only user and null without either permission', () => {
     expect(beneficiariesHome(withPerms(['zakat_review']))).toBe('/review');
-    expect(beneficiariesHome(financeMe as Me)).toBeNull();
+    expect(beneficiariesHome(withPerms(['dashboard', 'rates']))).toBeNull();
     expect(beneficiariesHome(caseWorkerMe as Me)).toBe('/beneficiaries');
   });
 
@@ -105,5 +105,19 @@ describe('Wakalah & held zakat nav item', () => {
     expect(ledgerHome(caseWorkerMe as Me)).toBeNull();
     expect(ledgerHome(withPerms(['assistance_log', 'rates']))).toBeNull();
     expect(ledgerHome(undefined)).toBeNull();
+  });
+});
+
+describe('Money tab', () => {
+  it('Case Worker has no Money tab; Country Manager and Finance do, and Finance reaches it from Beneficiaries', () => {
+    expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.reviewMoney');
+    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney']);
+    expect(viewTabs(financeMe as Me)).toEqual([{ to: '/review?view=money', labelKey: 'nav.reviewMoney' }]);
+    expect(beneficiariesHome(financeMe as Me)).toBe('/review?view=money');
+  });
+  it('the Money view is its own current tab', () => {
+    expect(isCurrentTab('/review?view=money', '/review', '?view=money')).toBe(true);
+    expect(isCurrentTab('/review', '/review', '?view=money')).toBe(false);
+    expect(tabHref('/review?view=money', '/review', '?mine=true')).toBe('/review?mine=true&view=money');
   });
 });
