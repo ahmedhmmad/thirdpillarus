@@ -1155,7 +1155,7 @@
       "entry": "Entry",
       "scope": "Under wakalah for",
       "received": "Received",
-      "spent": "Spent for her",
+      "spent": "Spent for this person",
       "balance": "Balance"
     },
     "status": {
@@ -1175,14 +1175,14 @@
     "ledgerTitleNoName": "Held zakat ledger",
     "meta": "Wakalah in force since {date} · covers {scopes}",
     "metaNone": "No wakalah is in force for this person.",
-    "balanceLabel": "Balance held for her",
+    "balanceLabel": "Balance held for this person",
     "closed": "Closed",
     "closedNote": "The wakalah was revoked and the balance paid out.",
     "ledgerTable": "Held zakat ledger entries",
     "entry": {
-      "receipt": "Zakat received as her agent (tamlik)",
+      "receipt": "Zakat received as agent for this person (tamlik)",
       "spend": "Paid from the held balance",
-      "payout": "Balance paid out to her",
+      "payout": "Balance paid out to this person",
       "conversion": "Converted to another currency",
       "reversal": "Reversal of an earlier entry",
       "opening_balance": "Opening balance",
