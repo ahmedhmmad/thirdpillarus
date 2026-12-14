@@ -1037,7 +1037,8 @@
       "network": "{action, select, load {Could not reach the server. Check the connection and reload the page.} other {Could not reach the server. Check the connection and press the button again; it will not be saved twice.}}",
       "unknown": "This could not be saved because of a problem on our side. Try again; it will not be saved twice. If it keeps happening, tell your administrator.",
       "load": "The ledger could not load. Reload the page; if it keeps happening, tell your administrator.",
-      "programs": "The program list could not load. Close this form and open it again."
+      "programs": "The program list could not load. Close this form and open it again.",
+      "noRecord": "This person has no wakalah and no held zakat in this country, so there is no ledger to show. Check the country workspace, or record a wakalah for them at intake first."
     },
     "eyebrow": "Amanah · zakat received as agent",
     "title": "Wakalah & held zakat",
@@ -1177,17 +1178,18 @@
       "confirmTitle": "Confirm: revoke and pay out",
       "confirmPay": "Revoke and pay out",
       "confirmRevoke": "Revoke wakalah",
-      "willPay": "This revokes the wakalah and pays out the full held balance ({method}):",
+      "willPay": "This revokes the wakalah of {name} and pays out the full held balance ({method}):",
       "willClose": "The held account is then closed with a zero balance. This cannot be undone here; a payout can only be reversed by a Finance reversal request.",
-      "nothingHeld": "This revokes the wakalah. Nothing is held for this person, so nothing is paid out.",
-      "otherStays": "This revokes this wakalah only. The person has another wakalah that stays in force, so the held balance is not paid out."
+      "nothingHeld": "This revokes the wakalah of {name}. Nothing is held for them, so nothing is paid out.",
+      "otherStays": "This revokes one wakalah of {name}. They have another wakalah that stays in force, so the held balance is not paid out."
     },
     "payoutDue": {
       "title": "Pay out what is owed",
       "help": "A spend was reversed after the account closed, so {amount} is owed to this person. It is paid out in full.",
       "none": "Nothing is owed to this person.",
       "submit": "Pay out"
-    }
+    },
+    "revokedOn": "Revoked {date}"
   },
   "assistance": {
     "eyebrow": "Assistance event · manual entry",

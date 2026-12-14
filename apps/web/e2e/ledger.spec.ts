@@ -7,7 +7,7 @@ function ledgerState() {
   const state = { held: [bal('324.00')] as Array<Record<string, unknown>>, entries: [...journal.items] as Array<Record<string, unknown>>, revoked: false };
   const row = () => holder(FATIMA, {
     held: state.held,
-    ...(state.revoked ? { status: 'revoked', validUntil: '2027-02-14', wakalahs: [{ id: W_FATIMA, scopes: ['orphan', 'school'], validFrom: '2026-02-14', validUntil: '2027-02-14', status: 'revoked' }] } : {}),
+    ...(state.revoked ? { status: 'revoked', validUntil: '2027-02-14', wakalahs: [{ id: W_FATIMA, scopes: ['orphan', 'school'], validFrom: '2026-02-14', validUntil: '2027-02-14', status: 'revoked', revokedAt: '2026-12-12T10:00:00Z' }] } : {}),
   });
   return { state, row };
 }
@@ -55,6 +55,7 @@ test('Finance sees the nav item, the four counters and the authorizations table'
   await expect(rows.nth(3)).toContainText('Missing – zakat blocked');
   await expect(rows.nth(4)).toContainText('Revoked');
   await expect(rows.nth(4)).toContainText('(paid out)');
+  await expect(rows.nth(4)).toContainText('Revoked Mar 2, 2026');
 });
 
 test('searching sends the name to the holders list', async ({ page }) => {
@@ -151,6 +152,7 @@ test('Revoke & pay out shows the amount per currency in the confirm step, then a
   const confirm = page.getByTestId('revoke-confirm');
   await expect(confirm).toContainText('324.00 USD');
   await expect(confirm).toContainText('100.00 ILS');
+  await expect(confirm).toContainText('wakalah of Fatima Abu Hasan');
   expect(sent).toHaveLength(0); // nothing posted before the confirm
   await page.getByRole('button', { name: 'Revoke and pay out' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Wakalah revoked' })).toBeVisible();
@@ -197,4 +199,35 @@ test('a stale holders cursor says the list changed and offers Reload', async ({ 
   await page.getByRole('button', { name: 'Load more' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'The list changed. Reload to start from the first page.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+});
+
+test('a person with no record gets an explicit message instead of an empty ledger', async ({ page }) => {
+  await mockApi(page, ledgerMe, {
+    'GET /api/ledger/holders': { items: [], nextCursor: null },
+    'GET /api/ledger/persons/f9999999-9999-4999-8999-999999999999/journal': { items: [], nextCursor: null },
+  });
+  await page.goto('/ledger/f9999999-9999-4999-8999-999999999999');
+  await expect(page.getByRole('alert').filter({ hasText: 'This person has no wakalah and no held zakat in this country, so there is no ledger to show.' })).toBeVisible();
+  await expect(page.getByTestId('person-ledger')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Record receipt' })).toHaveCount(0);
+});
+
+test('an unknown person (404) says so and shows no ledger', async ({ page }) => {
+  const id = 'f9999999-9999-4999-8999-999999999999';
+  await mockApi(page, ledgerMe, { 'GET /api/ledger/holders': { items: [], nextCursor: null } });
+  await page.route(`**/api/ledger/persons/${id}/journal*`, (route) => route.fulfill({ status: 404, json: { error: 'person_not_found', message: 'English for logs' } }));
+  await page.goto(`/ledger/${id}`);
+  await expect(page.getByRole('alert').filter({ hasText: 'This person is not in the country you are working in.' })).toBeVisible();
+  await expect(page.getByTestId('person-ledger')).toHaveCount(0);
+});
+
+test('opening Revoke reads the holder row again so the confirm amounts are current', async ({ page }) => {
+  const { seen, state } = await open(page);
+  const before = seen.filter((r) => r.path.startsWith('/api/ledger/holders?personId')).length;
+  state.held = [bal('999.00')];
+  await page.getByRole('button', { name: 'Revoke wakalah & pay out balance' }).click();
+  await page.getByLabel('Reason').fill('Left the program');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByTestId('revoke-confirm')).toContainText('999.00 USD');
+  expect(seen.filter((r) => r.path.startsWith('/api/ledger/holders?personId')).length).toBeGreaterThan(before);
 });

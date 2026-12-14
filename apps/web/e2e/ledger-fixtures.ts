@@ -15,7 +15,7 @@ export const bal = (held: string, over: Record<string, unknown> = {}) => ({ curr
 export const holder = (id: string, over: Record<string, unknown> = {}) => ({
   personId: id, nameAr: null, nameEn: 'Fatima Abu Hasan', householdId: 'b1111111-1111-4111-8111-111111111111', householdRefCode: 'TP-GZ-00418',
   status: 'active', scopes: ['orphan', 'school'], validUntil: '2027-02-14',
-  wakalahs: [{ id: W_FATIMA, scopes: ['orphan', 'school'], validFrom: '2026-02-14', validUntil: '2027-02-14', status: 'active' }],
+  wakalahs: [{ id: W_FATIMA, scopes: ['orphan', 'school'], validFrom: '2026-02-14', validUntil: '2027-02-14', status: 'active', revokedAt: null }],
   held: [bal('324.00')], ...over,
 });
 
@@ -24,12 +24,12 @@ export const holders = {
   items: [
     holder(FATIMA),
     holder(YOUSEF, { nameEn: 'Yousef Darwish', nameAr: 'يوسف درويش', householdRefCode: 'TP-WB-00093', scopes: ['rent'], validUntil: '2027-03-01', held: [bal('1200.00')],
-      wakalahs: [{ id: 'a2', scopes: ['rent'], validFrom: '2026-03-01', validUntil: '2027-03-01', status: 'active' }] }),
+      wakalahs: [{ id: 'a2', scopes: ['rent'], validFrom: '2026-03-01', validUntil: '2027-03-01', status: 'active', revokedAt: null }] }),
     holder('f4444444-4444-4444-8444-444444444444', { nameEn: 'Mona Khalil', nameAr: 'منى خليل', householdRefCode: 'TP-EG-00142', scopes: ['orphan'], validUntil: '2026-12-30', held: [bal('240.00')],
-      wakalahs: [{ id: 'a3', scopes: ['orphan'], validFrom: '2025-12-30', validUntil: '2026-12-30', status: 'active' }] }),
+      wakalahs: [{ id: 'a3', scopes: ['orphan'], validFrom: '2025-12-30', validUntil: '2026-12-30', status: 'active', revokedAt: null }] }),
     holder(NOUR, { nameEn: 'Nour Saleh', nameAr: 'نور صالح', householdRefCode: 'TP-GZ-00611', status: null, scopes: [], validUntil: null, wakalahs: [], held: [bal('0.00')] }),
     holder('f5555555-5555-4555-8555-555555555555', { nameEn: 'Layla Barakat', nameAr: 'ليلى بركات', householdRefCode: 'TP-WB-00041', status: 'revoked', validUntil: '2026-03-02',
-      wakalahs: [{ id: 'a5', scopes: ['orphan'], validFrom: '2025-03-02', validUntil: '2026-03-02', status: 'revoked' }], held: [bal('0.00', { closed: true })] }),
+      wakalahs: [{ id: 'a5', scopes: ['orphan'], validFrom: '2025-03-02', validUntil: '2026-03-02', status: 'revoked', revokedAt: '2026-03-02T10:00:00Z' }], held: [bal('0.00', { closed: true })] }),
   ],
   nextCursor: null,
 };

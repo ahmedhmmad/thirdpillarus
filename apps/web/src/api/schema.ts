@@ -2768,6 +2768,8 @@ export interface operations {
                                 validUntil: string | null;
                                 /** @enum {string} */
                                 status: "active" | "future" | "expired" | "revoked";
+                                /** Format: date-time */
+                                revokedAt: string | null;
                             }[];
                             held: {
                                 /** @enum {string} */

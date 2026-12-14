@@ -68,7 +68,7 @@ export interface HolderView {
   scopes: WakalahScope[];
   /** The latest end of the wakalahs with that status; null if one of them is open-ended (or no wakalah). */
   validUntil: string | null;
-  wakalahs: Array<{ id: string; scopes: WakalahScope[]; validFrom: string; validUntil: string | null; status: WakalahStatus }>;
+  wakalahs: Array<{ id: string; scopes: WakalahScope[]; validFrom: string; validUntil: string | null; status: WakalahStatus; revokedAt: string | null }>;
   held: BalanceView[];
 }
 
@@ -340,8 +340,8 @@ export class MoneyReadService {
         limit ${q.limit + 1}`.execute(tx);
       const page = toKeyPage(r.rows, q, (x) => [x.sort_name]);
       const ids = page.items.map((x) => x.id);
-      const w = ids.length ? await sql<{ id: string; person_id: string; scopes: WakalahScope[]; valid_from: string; valid_until: string | null; status: WakalahStatus }>`
-        select w.id, w.person_id, w.scopes, to_char(w.valid_from, 'YYYY-MM-DD') as valid_from, to_char(w.valid_until, 'YYYY-MM-DD') as valid_until,
+      const w = ids.length ? await sql<{ id: string; person_id: string; scopes: WakalahScope[]; valid_from: string; valid_until: string | null; status: WakalahStatus; revoked_at: Date | null }>`
+        select w.id, w.person_id, w.scopes, w.revoked_at, to_char(w.valid_from, 'YYYY-MM-DD') as valid_from, to_char(w.valid_until, 'YYYY-MM-DD') as valid_until,
                case when w.revoked_at is not null then 'revoked'
                     when w.valid_from > t.today then 'future'
                     when w.valid_until is not null and w.valid_until < t.today then 'expired'
@@ -361,7 +361,7 @@ export class MoneyReadService {
             status: best,
             scopes: [...new Set(top.flatMap((y) => y.scopes))],
             validUntil: top.length === 0 || top.some((y) => y.valid_until === null) ? null : top.map((y) => y.valid_until!).sort().at(-1)!,
-            wakalahs: mine.map((y) => ({ id: y.id, scopes: y.scopes, validFrom: y.valid_from, validUntil: y.valid_until, status: y.status })),
+            wakalahs: mine.map((y) => ({ id: y.id, scopes: y.scopes, validFrom: y.valid_from, validUntil: y.valid_until, status: y.status, revokedAt: y.revoked_at ? y.revoked_at.toISOString() : null })),
             held: balances.get(x.id) ?? [],
           };
         }),

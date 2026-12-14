@@ -42,7 +42,7 @@ function PayoutFields({ f, set, errors, prefix }: { f: PayoutForm; set: <K exten
  * per currency (when this is the person's last live wakalah), before anything is posted. The API revokes, pays out every
  * currency and closes the accounts in one transaction, or does nothing.
  */
-export function RevokePayoutDialog(p: PanelProps & { holder: Holder }) {
+export function RevokePayoutDialog(p: PanelProps & { holder: Holder; name: string; refreshing: boolean }) {
   const { t } = useTranslation();
   const revocable = p.holder.wakalahs.filter((w) => w.status !== 'revoked');
   const [wakalahId, setWakalahId] = useState(revocable.find((w) => w.status === 'active')?.id ?? revocable[0]?.id ?? '');
@@ -91,22 +91,22 @@ export function RevokePayoutDialog(p: PanelProps & { holder: Holder }) {
   }
   return (
     <Panel
-      id="revoke" title={t('ledger.revoke.confirmTitle')} failure={failure} busy={busy} submitLabel={t(amounts.length ? 'ledger.revoke.confirmPay' : 'ledger.revoke.confirmRevoke')}
+      id="revoke" title={t('ledger.revoke.confirmTitle')} failure={failure} busy={busy || p.refreshing} submitLabel={t(amounts.length ? 'ledger.revoke.confirmPay' : 'ledger.revoke.confirmRevoke')}
       onSubmit={() => void post(revokePayload(wakalahId, f))} onClose={() => setConfirming(false)} submitTone="danger"
     >
       <div className="tile tone-warn lg-confirm" data-testid="revoke-confirm">
         {amounts.length > 0 ? (
           <>
-            <p className="lg-panel-help">{t('ledger.revoke.willPay', { method: t(`assistance.methods.${f.method}`) })}</p>
+            <p className="lg-panel-help">{t('ledger.revoke.willPay', { name: p.name, method: t(`assistance.methods.${f.method}`) })}</p>
             <ul>
               {amounts.map((b) => <li key={b.currency}><Ltr>{formatMoney(Money.parse(b.held, b.currency), p.lang)}</Ltr></li>)}
             </ul>
             <p className="lg-panel-help">{t('ledger.revoke.willClose')}</p>
           </>
         ) : lastOne ? (
-          <p className="lg-panel-help">{t('ledger.revoke.nothingHeld')}</p>
+          <p className="lg-panel-help">{t('ledger.revoke.nothingHeld', { name: p.name })}</p>
         ) : (
-          <p className="lg-panel-help">{t('ledger.revoke.otherStays')}</p>
+          <p className="lg-panel-help">{t('ledger.revoke.otherStays', { name: p.name })}</p>
         )}
       </div>
     </Panel>

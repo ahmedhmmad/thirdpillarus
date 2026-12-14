@@ -93,8 +93,8 @@ const holderView = obj(
     validUntil: nullable({ ...date, description: 'Latest end of the wakalahs with that status; null if open-ended' }),
     wakalahs: {
       type: 'array',
-      items: obj({ id: uuid, scopes: { type: 'array', items: scopeEnum }, validFrom: date, validUntil: nullable(date), status: wakalahStatus },
-        ['id', 'scopes', 'validFrom', 'validUntil', 'status']),
+      items: obj({ id: uuid, scopes: { type: 'array', items: scopeEnum }, validFrom: date, validUntil: nullable(date), status: wakalahStatus, revokedAt: nullable(ts) },
+        ['id', 'scopes', 'validFrom', 'validUntil', 'status', 'revokedAt']),
     },
     held: { type: 'array', items: balanceView },
   },

@@ -16,7 +16,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { dollars } from '../assistance/money-model';
 import { hasPermission, useMe } from '../auth/me';
-import { holderName, holderStatus, ledgerCountries, ledgerErrorText, todayIn, type Counters, type Holder } from './ledger-model';
+import { dayIn, holderName, holderStatus, lastRevokedAt, ledgerCountries, ledgerErrorText, todayIn, type Counters, type Holder } from './ledger-model';
 import './ledger.css';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -140,7 +140,7 @@ function LedgerScreen({ countryId }: { countryId: string }) {
                       </div>
                     </td>
                     <td><Badge tone={s.tone}>{t(`ledger.status.${s.key}`)}</Badge></td>
-                    <td className="lg-until">{h.validUntil ? <DateText>{formatDay(h.validUntil, lang)}</DateText> : h.status === 'active' ? t('ledger.noEnd') : '—'}</td>
+                    <td className="lg-until">{h.status === 'revoked' && lastRevokedAt(h) ? t('ledger.revokedOn', { date: dayIn(lastRevokedAt(h)!, country?.timeZone ?? 'UTC', lang) }) : h.validUntil ? <DateText>{formatDay(h.validUntil, lang)}</DateText> : h.status === 'active' ? t('ledger.noEnd') : '—'}</td>
                     <td className="num lg-strong"><HeldCell held={h.held} lang={lang} /></td>
                   </tr>
                 );

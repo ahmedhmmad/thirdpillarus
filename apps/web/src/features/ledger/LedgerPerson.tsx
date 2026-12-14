@@ -93,7 +93,12 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
     void qc.invalidateQueries({ queryKey: ['ledger-counters', countryId] });
   };
   const panelProps: PanelProps = { countryId, personId, lang, local, today, held, onClose: () => setPanel(null), onDone: done };
-  const open = (p: PanelName) => { setSaved(''); setPanel(panel === p ? null : p); };
+  // The revoke confirm shows what leaves, so the holder row is read afresh when that dialog opens.
+  const open = (p: PanelName) => {
+    setSaved('');
+    setPanel(panel === p ? null : p);
+    if (p === 'revoke' && panel !== p) void holder.refetch();
+  };
 
   // Statement: the CSV of the journal in the user's language (Accept-Language), saved as a file.
   const download = async () => {
@@ -120,6 +125,8 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
     }
   };
 
+  const notFound = loadError instanceof ApiError && loadError.status === 404;
+  const noRecord = !notFound && holder.isSuccess && journal.isSuccess && h === null && entries.length === 0;
   const best = h?.wakalahs.find((w) => w.status === h.status) ?? null;
   const scopes = h?.scopes ?? [];
   const due = dueBalances(held);
@@ -131,6 +138,7 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
       <Link to="/ledger" className="back-link lg-back"><Chevron back />{t('ledger.back')}</Link>
       <PageHeader eyebrow={t('ledger.eyebrow')} title={t('ledger.title')} />
       <p className="lg-sub">{t('ledger.intro')}</p>
+      {noRecord && <Notice kind="error">{t('ledger.err.noRecord')}</Notice>}
       {failure && (
         <Notice kind="error">
           {t(failure.key, failure.vars)}{' '}
@@ -138,6 +146,7 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
         </Notice>
       )}
 
+      {!notFound && !noRecord && (
       <section className="card emphasis lg-card lg-ledger" aria-labelledby="lg-ledger-h" data-testid="person-ledger">
         <div className="lg-ledger-head">
           <div className="lg-ledger-title">
@@ -214,12 +223,13 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
           {canPayout && h && revocable && <button type="button" className="lg-btn-danger" aria-expanded={panel === 'revoke'} onClick={() => open('revoke')}>{t('ledger.action.revoke')}</button>}
         </div>
       </section>
+      )}
 
       {panel === 'spend' && <SpendForm {...panelProps} />}
       {panel === 'receipt' && <ReceiptForm {...panelProps} scopes={scopes.length ? scopes : (best?.scopes ?? [])} />}
       {panel === 'opening' && <OpeningBalanceForm {...panelProps} />}
       {panel === 'convert' && <ConvertForm {...panelProps} />}
-      {panel === 'revoke' && h && <RevokePayoutDialog {...panelProps} holder={h} />}
+      {panel === 'revoke' && h && <RevokePayoutDialog {...panelProps} holder={h} name={name} refreshing={holder.isFetching} />}
       {panel === 'payoutDue' && <PayoutDueDialog {...panelProps} />}
     </section>
   );

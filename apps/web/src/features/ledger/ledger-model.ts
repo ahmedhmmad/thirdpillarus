@@ -23,7 +23,7 @@ export interface Holder {
   status: WakalahStatus | null;
   scopes: WakalahScope[];
   validUntil: string | null;
-  wakalahs: Array<{ id: string; scopes: WakalahScope[]; validFrom: string; validUntil: string | null; status: WakalahStatus }>;
+  wakalahs: Array<{ id: string; scopes: WakalahScope[]; validFrom: string; validUntil: string | null; status: WakalahStatus; revokedAt: string | null }>;
   held: Balance[];
 }
 
@@ -87,6 +87,10 @@ export function holderStatus(h: Pick<Holder, 'status' | 'validUntil'>, today: st
         : { key: 'active', tone: 'solid' };
   }
 }
+
+/** When the person's wakalah was last revoked (a revoked holder's row shows "Revoked <date>"), or null. */
+export const lastRevokedAt = (h: Pick<Holder, 'wakalahs'>): string | null =>
+  h.wakalahs.map((w) => w.revokedAt).filter((v): v is string => v !== null).sort().at(-1) ?? null;
 
 /** The amount of a Money-like string in the currency's own decimals, grouped ("1,200.00"). */
 export function amountText(amount: string, currency: CurrencyCode): string {

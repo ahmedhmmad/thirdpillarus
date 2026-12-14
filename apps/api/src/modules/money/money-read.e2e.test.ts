@@ -276,6 +276,7 @@ describe('money read APIs', () => {
         held: [{ currency: 'USD', held: '50.00', payoutDue: '0.00', closed: false }],
       });
       expect(res.body.items[0].wakalahs).toHaveLength(2);
+      expect(res.body.items[0].wakalahs.every((w: Row) => w.revokedAt === null)).toBe(true);
       expect(res.body.items[0].wakalahs.map((w: Row) => w.status).sort()).toEqual(['active', 'expired']);
 
       const all = await get(fin1, '/api/ledger/holders?limit=200').expect(200);
@@ -295,6 +296,15 @@ describe('money read APIs', () => {
       expect(res.body.items[0].wakalahs).toHaveLength(1);
       expect((await get(fin1, `/api/ledger/holders?personId=${none}`).expect(200)).body.items).toEqual([]);
       await get(fin1, '/api/ledger/holders?personId=not-a-uuid').expect(422);
+    });
+
+    it('a revoked wakalah row carries when it was revoked, others carry null', async () => {
+      const hh = await household();
+      const p = await person(hh.id, 'ليلى بركات', 'Layla Barakat');
+      const w = await wakalah(p, { scopes: ['orphan'] });
+      await h.admin("update wakalah_authorizations set revoked_at = '2026-03-02T10:00:00Z', revoked_by = gen_random_uuid(), revoke_reason = 'left' where id = $1", [w]);
+      const res = await get(fin1, `/api/ledger/holders?personId=${p}`).expect(200);
+      expect(res.body.items[0]).toMatchObject({ status: 'revoked', wakalahs: [{ id: w, status: 'revoked', revokedAt: '2026-03-02T10:00:00.000Z' }] });
     });
 
     it('lists only persons with a wakalah or ledger account, in name order, keyset paged; needs a ledger permission', async () => {

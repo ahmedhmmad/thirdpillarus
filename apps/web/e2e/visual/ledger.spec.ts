@@ -34,6 +34,8 @@ forEachLook('ledger', async ({ page, lang, vp }) => {
   await expect(chip(0)).toHaveCSS('background-color', 'rgb(2, 21, 90)');
   await expect(chip(2)).toHaveCSS('background-color', 'rgb(251, 235, 211)');
   await expect(chip(3)).toHaveCSS('background-color', 'rgb(251, 227, 222)');
+  // A revoked row says when: "Revoked <date>" in Valid until.
+  await expect(page.locator('tbody tr').nth(4).locator('.lg-until')).toContainText(lang === 'ar' ? 'أُلغيت' : 'Revoked Mar 2, 2026');
   // The held balance is the last column, aligned to the inline end.
   await expect(page.locator('tbody tr').first().locator('td').last()).toHaveCSS('text-align', 'end');
 
