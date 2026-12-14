@@ -324,5 +324,16 @@ describe('logging assistance', () => {
       await log(caseWorker, event(head, { type: 'other' })).expect(422);
       await check(caseWorker, { personId: head, programId: oneOff, type: 'nope' }).expect(422);
     });
+
+    it('a too-large amount or quantity is 422 validation_failed with the amount_too_large message, not a 500', async () => {
+      const { head } = await household();
+      const big = await log(caseWorker, event(head, { money: { amount: '99999999999999999999.99', currency: 'ILS' } })).expect(422);
+      expect(big.body).toMatchObject({ error: 'validation_failed', issues: [{ path: ['money', 'amount'], message: expect.stringMatching(/^amount_too_large:/) }] });
+      // 10^13 minor units fit in bigint but exceed the cap by one
+      await log(caseWorker, event(head, { money: { amount: '100000000000.01', currency: 'USD' } })).expect(422);
+      const qty = await log(caseWorker, event(head, { method: 'in_kind', item: 'Blanket', quantity: 100001 })).expect(422);
+      expect(qty.body.issues[0].message).toMatch(/^quantity_too_large:/);
+      expect(await h.admin(`select 1 from assistance_events where person_id = $1`, [head])).toHaveLength(0);
+    });
   });
 });

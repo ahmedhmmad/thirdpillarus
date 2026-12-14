@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
 import { createI18n } from '../../i18n';
 import {
-  emptyForm, logErrorText, missingRequired, newIdempotencyKey, perUsd, toPayload, usdEquivalent, validateForm, zakatOptionState, type LogForm,
+  emptyForm, localEquivalent, logErrorText, missingRequired, newIdempotencyKey, perUsd, toPayload, usdEquivalent, validateForm, zakatOptionState, type LogForm,
 } from './log-model';
 
 const P = '11111111-1111-4111-8111-111111111111';
@@ -92,6 +92,7 @@ describe('logErrorText', () => {
       [422, 'future_date'], [422, 'person_household'], [422, 'program_country'], [422, 'not_enrolled'], [422, 'not_eligible'], [422, 'no_wakalah'],
       [422, 'wakalah_scope'], [422, 'proof_document'], [409, 'possible_duplicate'], [409, 'insufficient_balance'], [409, 'account_closed'],
       [403, 'forbidden_fund'], [404, 'person_not_found'], [422, 'idempotency_key_reused'], [400, 'idempotency_key_required'], [0, 'upload_failed'],
+      [0, 'no_proof_document_type'],
     ];
     const seen = new Set<string>();
     for (const [status, error] of codes) {
@@ -110,8 +111,32 @@ describe('logErrorText', () => {
     expect(text(en, 'en', new TypeError('Failed to fetch'))).toMatch(/will not be saved twice/);
     expect(text(ar, 'ar', new ApiError(500, { error: 'internal_error' }))).not.toBe('assistance.err.unknown');
   });
+  it('too-large amounts and quantities (client and API 422) have their own text', () => {
+    expect(validateForm(form({ amount: '100000000000.01', currency: 'USD' })).amount?.key).toBe('assistance.err.amountTooLarge');
+    expect(validateForm(form({ amount: '100000000000.00', currency: 'USD' })).amount).toBeUndefined();
+    expect(validateForm(form({ method: 'in_kind', item: 'x', quantity: '100001' })).quantity?.key).toBe('assistance.err.quantityTooLarge');
+    const big = new ApiError(422, { error: 'validation_failed', issues: [{ path: ['money', 'amount'], message: 'amount_too_large: x' }] });
+    expect(text(en, 'en', big)).toMatch(/larger than the system accepts/);
+    expect(text(ar, 'ar', big)).not.toMatch(/assistance\.err/);
+    const q = new ApiError(422, { error: 'validation_failed', issues: [{ path: ['quantity'], message: 'quantity_too_large: x' }] });
+    expect(logErrorText(q, 'en').key).toBe('assistance.err.quantityTooLarge');
+  });
+  it('a missing proof document type says to ask an administrator', () => {
+    expect(text(en, 'en', new ApiError(0, { error: 'no_proof_document_type' }))).toMatch(/administrator/);
+  });
   it('maps a validation refusal of the amount to the amount text', () => {
     const e = new ApiError(422, { error: 'validation_failed', issues: [{ path: ['money', 'amount'], message: 'too many decimals' }] });
     expect(logErrorText(e, 'en').key).toBe('assistance.err.validation');
+  });
+});
+
+describe('localEquivalent', () => {
+  it('converts USD to the local currency at the confirmed rate, half to even, in the currency digits', () => {
+    // 0.27027027 USD per ILS is 3.70 ILS per USD: 500.00 USD = 1850.00 ILS
+    expect(localEquivalent('500.00', 'ILS', '0.2702702703')).toBe('1850.00');
+    expect(localEquivalent('٥٠٠٫٠٠', 'ILS', '0.25')).toBe('2000.00');
+    expect(localEquivalent('10.00', 'JOD', '1.41')).toBe('7.092');
+    expect(localEquivalent('abc', 'ILS', '0.27')).toBeNull();
+    expect(localEquivalent('10.00', 'ILS', '0')).toBeNull();
   });
 });

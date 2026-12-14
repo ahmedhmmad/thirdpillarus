@@ -1,5 +1,5 @@
 import {
-  CURRENCY_DIGITS, LogAssistanceSchema, Money, normalizeDigits, toUsdMinor,
+  CURRENCY_DIGITS, LogAssistanceSchema, MAX_AMOUNT_MINOR, MAX_QUANTITY, Money, normalizeDigits, toUsdMinor,
   type AssistanceMethod, type AssistanceType, type CurrencyCode, type Fund, type LogAssistanceInput,
 } from '@bms/shared';
 import { ApiError } from '../../api/client';
@@ -103,9 +103,12 @@ export function validateForm(f: LogForm): FormErrors {
     if (!m) errors.amount = { key: 'assistance.err.amountInvalid', vars: {} };
     else if ((m[2]?.length ?? 0) > digits) errors.amount = { key: 'assistance.err.amountDecimals', vars: { currency: f.currency, digits: String(digits) } };
     else if (!Money.parse(amount, f.currency).isPositive()) errors.amount = { key: 'assistance.err.amountPositive', vars: {} };
+    else if (Money.parse(amount, f.currency).minor > MAX_AMOUNT_MINOR) errors.amount = { key: 'assistance.err.amountTooLarge', vars: {} };
   }
-  if (!errors.quantity && f.method === 'in_kind' && !/^[1-9]\d*$/.test(normalizeDigits(f.quantity.trim()))) {
-    errors.quantity = { key: 'assistance.err.quantity', vars: {} };
+  if (!errors.quantity && f.method === 'in_kind') {
+    const q = normalizeDigits(f.quantity.trim());
+    if (!/^[1-9]\d*$/.test(q)) errors.quantity = { key: 'assistance.err.quantity', vars: {} };
+    else if (Number(q) > MAX_QUANTITY) errors.quantity = { key: 'assistance.err.quantityTooLarge', vars: {} };
   }
   if (Object.keys(errors).length > 0) return errors;
   // Anything else the shared schema refuses (text lengths): a general field text on the first field it names.
@@ -130,6 +133,25 @@ export function usdEquivalent(amount: string, currency: CurrencyCode, usdPerUnit
   try {
     const m = Money.parse(normalizeDigits(amount.trim()), currency);
     return Money.fromMinor(toUsdMinor(m, usdPerUnit), 'USD').toString();
+  } catch {
+    return null;
+  }
+}
+
+/** The local-currency value of a USD amount at a confirmed rate (half to even), e.g. "500.00"; null while the amount is not valid. */
+export function localEquivalent(amount: string, local: CurrencyCode, usdPerUnit: string): string | null {
+  try {
+    const usd = Money.parse(normalizeDigits(amount.trim()), 'USD');
+    const [i = '0', fr = ''] = usdPerUnit.split('.');
+    const rate = BigInt(i + fr.padEnd(10, '0').slice(0, 10)); // 1e-10 USD per local unit
+    if (rate <= 0n || usd.minor < 0n) return null;
+    // local minor = cents / 100 / rate * 10^digits, with rate in 1e-10 units
+    const num = usd.minor * 10n ** BigInt(CURRENCY_DIGITS[local] + 10);
+    const den = 100n * rate;
+    let q = num / den;
+    const r2 = (num % den) * 2n;
+    if (r2 > den || (r2 === den && q % 2n === 1n)) q += 1n;
+    return Money.fromMinor(q, local).toString();
   } catch {
     return null;
   }
@@ -163,6 +185,7 @@ const CODES: Record<string, string> = {
   idempotency_key_reused: 'keyReused',
   idempotency_key_required: 'keyRequired',
   upload_failed: 'uploadFailed',
+  no_proof_document_type: 'noProofType',
   validation_failed: 'validation',
 };
 
@@ -173,13 +196,18 @@ const CODES: Record<string, string> = {
  */
 export function logErrorText(e: unknown, lang: Lang): Text {
   if (!(e instanceof ApiError)) return { key: 'assistance.err.network', vars: {} };
-  const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { error?: unknown; previous?: CheckView['duplicate'] };
+  const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { error?: unknown; previous?: CheckView['duplicate']; issues?: Array<{ message?: string }> };
   const code = typeof b.error === 'string' ? b.error : '';
   if (code === 'possible_duplicate' && b.previous) {
     return {
       key: 'assistance.err.duplicate',
       vars: { date: formatDay(b.previous.eventDate, lang), amount: formatMoney(Money.parse(b.previous.amount, b.previous.currency), lang) },
     };
+  }
+  if (code === 'validation_failed') {
+    const m = b.issues?.[0]?.message ?? '';
+    if (m.startsWith('amount_too_large')) return { key: 'assistance.err.amountTooLarge', vars: {} };
+    if (m.startsWith('quantity_too_large')) return { key: 'assistance.err.quantityTooLarge', vars: {} };
   }
   if (CODES[code]) return { key: `assistance.err.${CODES[code]}`, vars: { date: '', amount: '' } };
   if (e.status === 404) return { key: 'assistance.err.personNotFound', vars: {} };

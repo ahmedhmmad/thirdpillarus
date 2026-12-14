@@ -163,3 +163,33 @@ test('a hard-check refusal from the API is explained in Arabic, not shown as a c
   await expect(page.getByRole('alert').filter({ hasText: 'هذه الأسرة غير مسجلة في هذا البرنامج' })).toBeVisible();
   await expect(page.getByText('not_enrolled')).toHaveCount(0);
 });
+
+test('a USD entry shows the mockup state: local equivalent at the rate set by finance', async ({ page }) => {
+  await open(page);
+  await page.getByLabel('General Cash Assistance · Gaza').check();
+  await page.getByLabel('Assistance type').selectOption('food_parcel');
+  await page.getByLabel('Currency').selectOption('USD');
+  await page.getByLabel('Amount', { exact: true }).fill('500');
+  await expect(page.getByTestId('usd-equivalent')).toHaveText('Local equivalent (rate set by finance, 1 USD = 3.70 ILS)ILS 1850.00');
+});
+
+test('a failed check says what could not be checked and offers a retry', async ({ page }) => {
+  await open(page);
+  // Registered after the mocks, so it answers first; the check only fires once a program and a type are chosen.
+  await page.route('**/api/assistance-events/check*', (route) => route.fulfill({ status: 500, json: { error: 'internal_error' } }));
+  await page.getByLabel('General Cash Assistance · Gaza').check();
+  await page.getByLabel('Assistance type').selectOption('food_parcel');
+  await expect(page.getByTestId('check-failed')).toContainText('could not be checked just now');
+  await expect(page.getByTestId('check-failed').getByRole('button', { name: 'Retry' })).toBeVisible();
+});
+
+test('a personId that is not an active member of the household says so instead of a blank select', async ({ page }) => {
+  await mockApi(page, logMe, {
+    [`GET /api/persons/${P1}/money`]: money(),
+    [`GET /api/households/${H1}`]: { ...household, members: household.members.map((m) => (m.id === P1 ? { ...m, deceased: true } : m)) },
+    'GET /api/programs': programsList,
+    'GET /api/assistance-events/check': checkFor,
+  });
+  await page.goto(`/assistance/new?personId=${P1}`);
+  await expect(page.getByText('This person is not an active member of this household')).toBeVisible();
+});

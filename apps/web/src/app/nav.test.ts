@@ -88,7 +88,7 @@ describe('tab hrefs', () => {
 });
 
 describe('Log assistance', () => {
-  it('is shown with assistance_log only (3a: Finance and the admin do not log from this item)', () => {
+  it('is offered to assistance_log holders only; Finance and the admin do not get it', () => {
     expect(logAssistanceHome(withPerms(['assistance_log']))).toBe('/assistance/new');
     expect(logAssistanceHome(withPerms(['ledger_record_spend']))).toBeNull();
     expect(logAssistanceHome(financeMe as Me)).toBeNull();
@@ -109,7 +109,7 @@ describe('Wakalah & held zakat nav item', () => {
 });
 
 describe('Money tab', () => {
-  it('Case Worker has no Money tab; Country Manager and Finance do, and Finance reaches it from the sidebar Needs review item, not Beneficiaries', () => {
+  it('the Money tab is for the Country Manager and Finance; Finance enters through Needs review, not Beneficiaries', () => {
     expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.reviewMoney');
     expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney']);
     expect(viewTabs(financeMe as Me)).toEqual([{ to: '/review?view=money', labelKey: 'nav.reviewMoney' }]);

@@ -1,5 +1,5 @@
 import {
-  CURRENCY_CODES, CURRENCY_DIGITS, Money, normalizeDigits, PAYOUT_METHODS, WAKALAH_SCOPES,
+  CURRENCY_CODES, CURRENCY_DIGITS, MAX_AMOUNT_MINOR, Money, normalizeDigits, PAYOUT_METHODS, WAKALAH_SCOPES,
   type AssistanceMethod, type AssistanceType, type CurrencyCode, type JournalKind, type PayoutMethod, type WakalahScope,
 } from '@bms/shared';
 import { ApiError } from '../../api/client';
@@ -175,6 +175,7 @@ export function amountProblem(raw: string, currency: CurrencyCode): Text | null 
   const digits = CURRENCY_DIGITS[currency];
   if ((m[2]?.length ?? 0) > digits) return { key: 'assistance.err.amountDecimals', vars: { currency, digits: String(digits) } };
   if (!Money.parse(amount, currency).isPositive()) return { key: 'assistance.err.amountPositive', vars: {} };
+  if (Money.parse(amount, currency).minor > MAX_AMOUNT_MINOR) return { key: 'assistance.err.amountTooLarge', vars: {} };
   return null;
 }
 const moneyOf = (raw: string, currency: CurrencyCode) => ({ amount: normalizeDigits(raw.trim()), currency });
@@ -334,6 +335,7 @@ export function ledgerErrorText(
   const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { error?: unknown; issues?: Array<{ code?: string }>; currency?: unknown; revokedAt?: unknown; previous?: { eventDate?: string; amount?: string; currency?: CurrencyCode } };
   const code = typeof b.error === 'string' ? b.error : '';
   if (code === 'validation_failed') {
+    if ((b.issues?.[0] as { message?: string } | undefined)?.message?.startsWith('amount_too_large')) return { key: 'assistance.err.amountTooLarge', vars: {} };
     return b.issues?.[0]?.code === 'invalid_cursor' ? { key: 'ledger.err.invalidCursor', vars: {} } : { key: 'ledger.err.validation', vars: {} };
   }
   if (code === 'no_wakalah') {

@@ -18,7 +18,7 @@ import { countriesWith, useMe } from '../auth/me';
 import { uploadDocument } from '../beneficiaries/Documents';
 import { nameOf, type Household, type HouseholdRow, type Member } from '../beneficiaries/types';
 import {
-  emptyForm, logErrorText, missingRequired, newIdempotencyKey, todayIn, toPayload, usdEquivalent, perUsd, validateForm, zakatOptionState,
+  emptyForm, logErrorText, missingRequired, newIdempotencyKey, todayIn, toPayload, usdEquivalent, localEquivalent, perUsd, validateForm, zakatOptionState,
   type CheckView, type FormErrors, type LogForm, type Text,
 } from './log-model';
 import './assistance.css';
@@ -76,8 +76,10 @@ function LogScreen({ countryId }: { countryId: string }) {
   const money = useQuery({
     queryKey: ['person-money', countryId, personId],
     queryFn: () => api<PersonMoney>(`/api/persons/${encodeURIComponent(personId)}/money`, { headers }),
-    enabled: Boolean(personId), retry: false,
+    enabled: Boolean(personId), retry: false, staleTime: 0, refetchOnMount: 'always',
   });
+  // Once the person's household is known it is kept, so choosing another member never blanks the household while that member's money loads.
+  useEffect(() => { if (money.data?.householdId) setPickedHousehold(money.data.householdId); }, [money.data?.householdId]);
   const householdId = money.data?.householdId ?? pickedHousehold;
   const household = useQuery({
     queryKey: ['household', countryId, householdId],
@@ -94,6 +96,8 @@ function LogScreen({ countryId }: { countryId: string }) {
     if (!personId && pickedHousehold && head) setPerson(head.id);
   }, [personId, pickedHousehold, head?.id]);
   const forPerson = members.find((m) => m.id === personId);
+  // A personId in the link that is not an active member of the loaded household (a deceased member, or a stale link).
+  const personMissing = Boolean(personId && household.data && !forPerson);
 
   // ---- the form
   const [mode, setMode] = useState<Mode>('oneOff');
@@ -119,6 +123,11 @@ function LogScreen({ countryId }: { countryId: string }) {
       programId: '', fund: forPerson?.determination?.status === 'eligible' && !forPerson.determination.expired ? 'zakat' : 'sadaqah',
     }));
     setDup409(null);
+    // A different person or household is a different request body: a new Idempotency-Key, and no stale failure or proof file.
+    key.current = newIdempotencyKey();
+    proof.current = null;
+    setFailure(null);
+    setSaved(false);
   }, [personId, household.data?.id]);
 
   const programList = (programs.data?.items ?? []).filter((p) => p.active && (p.countryIds?.includes(countryId) ?? true));
@@ -130,11 +139,12 @@ function LogScreen({ countryId }: { countryId: string }) {
   // ---- the save checks without saving (interactive, outside the screen-call budget)
   const checkParams = useMemo(() => {
     if (!form.personId || !form.programId || !form.type) return null;
-    const p = new URLSearchParams({ personId: form.personId, programId: form.programId, type: form.type, fund: form.fund, fundingSource: 'pool', currency: form.currency });
+    // The rate asked for is always the country's local currency: a USD entry shows its local equivalent at that rate.
+    const p = new URLSearchParams({ personId: form.personId, programId: form.programId, type: form.type, fund: form.fund, fundingSource: 'pool', currency: local });
     if (form.method) p.set('method', form.method);
     if (/^\d{4}-\d{2}-\d{2}$/.test(form.eventDate)) p.set('eventDate', form.eventDate);
     return p.toString();
-  }, [form.personId, form.programId, form.type, form.method, form.fund, form.currency, form.eventDate]);
+  }, [form.personId, form.programId, form.type, form.method, form.fund, local, form.eventDate]);
   const check = useQuery({
     queryKey: ['assistance-check', countryId, checkParams],
     queryFn: () => api<CheckView>(`/api/assistance-events/check?${checkParams}`, { headers }),
@@ -181,7 +191,7 @@ function LogScreen({ countryId }: { countryId: string }) {
         else {
           const types = docTypes.data ?? (await qc.fetchQuery({ queryKey: ['document-types'], queryFn: () => api<Page<DocType>>('/api/document-types'), staleTime: 30 * 60_000 }));
           const type = types.items.find((d) => d.area === 'assistance' && d.active);
-          if (!type) throw new ApiError(0, { error: 'upload_failed' });
+          if (!type) throw new ApiError(0, { error: 'no_proof_document_type' });
           proofDocumentId = await uploadDocument(countryId, form.personId, type.id, file);
           proof.current = { file, id: proofDocumentId };
         }
@@ -208,8 +218,15 @@ function LogScreen({ countryId }: { countryId: string }) {
   // ---- the USD equivalent row. The rate reads left to right inside Arabic text (isolated, as formatMoney does).
   const rateText = (per: string, currency: string) => (lang === 'ar' ? `\u20661 USD = ${per} ${currency}\u2069` : `1 USD = ${per} ${currency}`);
   const rate = check.data?.rate ?? null;
+  // The mockup's two states: a local-currency entry shows the USD equivalent, a USD entry shows the local equivalent.
+  const usdMode = form.currency === 'USD' && local !== 'USD';
   const eq = form.currency === 'USD'
-    ? { label: t('assistance.usdAmount'), value: usdEquivalent(form.amount, 'USD', '1') }
+    ? usdMode
+      ? {
+          label: t('assistance.localLabel', { rate: rateText(rate ? perUsd(rate.usdPerUnit) : '…', local) }),
+          value: rate ? localEquivalent(form.amount, local, rate.usdPerUnit) : null,
+        }
+      : { label: t('assistance.usdAmount'), value: usdEquivalent(form.amount, 'USD', '1') }
     : rate
       ? { label: t('assistance.usdLabel', { rate: rateText(perUsd(rate.usdPerUnit), form.currency) }), value: usdEquivalent(form.amount, form.currency, rate.usdPerUnit) }
       : null;
@@ -232,6 +249,7 @@ function LogScreen({ countryId }: { countryId: string }) {
   return (
     <section className="page la-page">
       <PageHeader eyebrow={t('assistance.eyebrow')} title={t('assistance.title')} />
+      {personMissing && <Notice kind="error">{t('assistance.err.personInactive')}</Notice>}
       {loadFailed && <Notice kind="error">{t(money.error instanceof ApiError && money.error.status === 404 ? 'assistance.err.personNotFound' : 'assistance.err.load')}</Notice>}
       <div className="la-layout">
         <form className="la-form" noValidate aria-label={t('assistance.title')} onSubmit={(e) => { e.preventDefault(); void save(false); }}>
@@ -362,7 +380,7 @@ function LogScreen({ countryId }: { countryId: string }) {
 
             <div className="la-eq" data-testid="usd-equivalent">
               {eq ? (
-                <><span>{eq.label}</span><span className="la-eq-value"><Ltr>{eq.value ? dollars(eq.value) : '—'}</Ltr></span></>
+                <><span>{eq.label}</span><span className="la-eq-value"><Ltr>{eq.value ? (usdMode ? `${local} ${eq.value}` : dollars(eq.value)) : '—'}</Ltr></span></>
               ) : check.data ? (
                 <span>{t('assistance.noRate', { currency: form.currency })}</span>
               ) : (
@@ -370,6 +388,12 @@ function LogScreen({ countryId }: { countryId: string }) {
               )}
             </div>
             {rate?.stale && <p className="la-note-warn" role="note">{t('assistance.staleRate')}</p>}
+            {usdMode && check.data && !rate && <p className="la-note-warn" role="note">{t('assistance.noLocalRate', { currency: local })}</p>}
+            {check.isError && (
+              <p role="alert" className="la-msg" data-testid="check-failed">
+                {t('assistance.err.checkFailed')} <button type="button" className="quiet" onClick={() => void check.refetch()}>{t('assistance.err.retry')}</button>
+              </p>
+            )}
 
             <Field id="la-notes" label={t('assistance.notes')}>
               {(id, a) => <textarea id={id} {...a} rows={3} dir="auto" placeholder={t('assistance.notesPlaceholder')} value={form.notes} onChange={(e) => set('notes', e.target.value)} />}

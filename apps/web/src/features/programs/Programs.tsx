@@ -13,9 +13,17 @@ import './programs.css';
 
 interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff?: boolean; countryIds?: string[] }
 
-/** A refused PATCH: its own text (never the API's English message). */
-const patchError = (e: unknown) =>
-  e instanceof ApiError && (e.body as { error?: string } | undefined)?.error === 'program_not_found' ? 'programs.err.notFound' : e instanceof ApiError && e.status === 403 ? 'common.forbidden' : 'common.error';
+/** A refused program write (create, switch frequency, attach): its own text by the API's error code, never its English message. */
+export const programError = (e: unknown, action: 'create' | 'patch' | 'attach'): { key: string; vars: Record<string, string> } => {
+  if (!(e instanceof ApiError)) return { key: 'programs.err.network', vars: {} };
+  const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { error?: string; code?: string };
+  if (b.error === 'program_code_exists') return { key: 'programs.err.codeExists', vars: { code: b.code ?? '' } };
+  if (b.error === 'program_not_found') return { key: 'programs.err.notFound', vars: {} };
+  if (e.status === 403) return { key: 'programs.err.forbidden', vars: {} };
+  if (e.status === 404) return { key: 'programs.err.attachNotFound', vars: {} };
+  if (e.status === 422) return { key: action === 'create' ? 'programs.err.invalid' : 'programs.err.unknown', vars: {} };
+  return { key: 'programs.err.unknown', vars: {} };
+};
 
 export function Programs() {
   const { t, i18n } = useTranslation();
@@ -55,11 +63,12 @@ export function Programs() {
         </div>
         <label className="pg-check"><input type="checkbox" checked={oneOff} onChange={(e) => setOneOff(e.target.checked)} /> <span>{t('programs.oneOffField')}</span></label>
         <div className="pg-actions"><button type="submit" className="primary" disabled={create.isPending}>{t('programs.createButton')}</button></div>
-        {create.isError && <Notice kind="error">{t('common.error')}</Notice>}
+        {create.isError && <Notice kind="error">{t(programError(create.error, 'create').key, programError(create.error, 'create').vars)}</Notice>}
       </form>
       {programs.isPending ? <p>{t('common.loading')}</p> : programs.isError ? <Notice kind="error">{t('common.error')}</Notice> : (
         <div className="card pg-list">
-          {frequency.isError && <Notice kind="error">{t(patchError(frequency.error))}</Notice>}
+          {frequency.isError && <Notice kind="error">{t(programError(frequency.error, 'patch').key, programError(frequency.error, 'patch').vars)}</Notice>}
+          {link.isError && <Notice kind="error">{t(programError(link.error, 'attach').key, programError(link.error, 'attach').vars)}</Notice>}
           <TableWrap>
             <table className="table pg-table">
               <thead><tr><th>{t('programs.code')}</th><th>{t('users.name')}</th><th>{t('programs.countries')}</th><th>{t('programs.frequency')}</th><th>{t('users.status')}</th><th>{t('programs.attach')}</th></tr></thead>

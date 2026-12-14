@@ -46,7 +46,12 @@ export class ProgramsService {
           values (${input.code}, ${input.nameAr}, ${input.nameEn}, ${input.active}, ${input.oneOff}, ${ctx.userId})
           returning id, code, name_ar, name_en, active, one_off`.execute(tx)).rows[0]!));
     } catch (e) {
-      if (pgCode(e) === '23505') throw new ConflictException('a program with this code already exists');
+      if (pgCode(e) === '23505') {
+        throw new ConflictException({
+          error: 'program_code_exists', code: input.code,
+          message: `A program with the code "${input.code}" already exists. Choose a different code for the new program.`,
+        });
+      }
       throw e;
     }
   }

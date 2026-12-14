@@ -168,7 +168,13 @@
     "oneOffField": "One-time program (logged as one-off aid; no enrollment needed)",
     "oneOffToggle": "One time: {name}",
     "err": {
-      "notFound": "This program no longer exists. Reload the page to see the current list."
+      "notFound": "This program no longer exists. Reload the page to see the current list.",
+      "codeExists": "A program with the code \"{code}\" already exists. Choose a different code for the new program.",
+      "forbidden": "You need the Programs permission to change programs. Ask a System Admin for access.",
+      "invalid": "The program was not saved: the code may use only lowercase letters, digits and underscores, and both names are required. Check the fields and try again.",
+      "attachNotFound": "The program or the country could not be found. Reload the page and try again.",
+      "network": "Could not reach the server. Check the connection and try again.",
+      "unknown": "The change could not be saved because of a problem on our side. Try again; if it keeps happening, tell your administrator."
     }
   },
   "rates": {
@@ -1391,8 +1397,16 @@
       "network": "Could not reach the server. Check the connection and press Save again; the event will not be saved twice.",
       "forbidden": "You do not have permission to log assistance in this country. Ask a Country Manager for access.",
       "unknown": "The event could not be saved because of a problem on our side. Try again; if it keeps happening, tell your administrator.",
-      "load": "The form could not load this family's details. Reload the page; if it keeps happening, tell your administrator."
-    }
+      "load": "The form could not load this family's details. Reload the page; if it keeps happening, tell your administrator.",
+      "amountTooLarge": "This amount is larger than the system accepts in one entry. Check the digits and the currency.",
+      "quantityTooLarge": "This quantity is larger than the system accepts (100,000). Check the number.",
+      "checkFailed": "The rate, the zakat state and any blocking reasons could not be checked just now. Try again before saving.",
+      "retry": "Retry",
+      "noProofType": "No proof-of-delivery document type is set up. Ask an administrator to add one under Document types, or save without the file.",
+      "personInactive": "This person is not an active member of this household (they may be recorded as deceased). Choose another member under Given to."
+    },
+    "localLabel": "Local equivalent (rate set by finance, {rate})",
+    "noLocalRate": "No confirmed {currency} rate on or before this date yet, so the local equivalent cannot be shown. The USD event is not affected."
   },
   "profileMoney": {
     "totals": "Totals",

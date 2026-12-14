@@ -37,7 +37,8 @@ describe('countries and programs', () => {
     const cm = await h.login(await h.newUser([[gz, 'country_manager']]));
     await h.post('/api/programs', cm, { code: 'food', nameAr: 'غذاء', nameEn: 'Food' }).expect(403);
     const p = await h.post('/api/programs', a, { code: 'food', nameAr: 'غذاء', nameEn: 'Food' }).expect(201);
-    await h.post('/api/programs', a, { code: 'food', nameAr: 'غذاء', nameEn: 'Food' }).expect(409);
+    const dup = await h.post('/api/programs', a, { code: 'food', nameAr: 'غذاء', nameEn: 'Food' }).expect(409);
+    expect(dup.body).toMatchObject({ error: 'program_code_exists', code: 'food', message: expect.stringContaining('different code') });
     await h.post(`/api/programs/${p.body.id}/countries`, a, { countryId: eg }).expect(201);
     await h.post(`/api/programs/${p.body.id}/countries`, a, { countryId: eg }).expect(201); // idempotent
     expect(await h.admin(`select 1 from program_countries where program_id=$1`, [p.body.id])).toHaveLength(1);
