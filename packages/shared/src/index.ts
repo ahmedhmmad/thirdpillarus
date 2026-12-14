@@ -10,3 +10,4 @@ export * from './password';
 export * from './zakat-engine';
 export * from './family-units';
 export * from './zakat-resolve';
+export * from './scan';

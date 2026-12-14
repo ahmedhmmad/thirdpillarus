@@ -1540,7 +1540,8 @@
                     "enum": [
                       "general",
                       "medical",
-                      "assistance"
+                      "assistance",
+                      "distribution"
                     ]
                   }
                 },
@@ -6488,6 +6489,1394 @@
           }
         }
       }
+    },
+    "/api/locations": {
+      "get": {
+        "operationId": "DistributionsStubsController_listLocations",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "DistributionsStubsController_createLocation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  },
+                  "directions": {
+                    "type": "string"
+                  },
+                  "mapUrl": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "address",
+                  "mapUrl"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/locations/{id}": {
+      "patch": {
+        "operationId": "DistributionsStubsController_patchLocation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  },
+                  "directions": {
+                    "type": "string"
+                  },
+                  "mapUrl": {
+                    "type": "string"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/partners": {
+      "get": {
+        "operationId": "DistributionsStubsController_listPartners",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "DistributionsStubsController_createPartner",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "masjid",
+                      "charity",
+                      "foundation",
+                      "company",
+                      "community_group",
+                      "other"
+                    ]
+                  },
+                  "registrationId": {
+                    "type": "string"
+                  },
+                  "country": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  },
+                  "mediaUrl": {
+                    "type": "string"
+                  },
+                  "contactName": {
+                    "type": "string"
+                  },
+                  "contactEmail": {
+                    "type": "string"
+                  },
+                  "contactPhone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "country",
+                  "address",
+                  "contactName",
+                  "contactEmail",
+                  "contactPhone"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/partners/{id}": {
+      "get": {
+        "operationId": "DistributionsStubsController_getPartner",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "DistributionsStubsController_patchPartner",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "masjid",
+                      "charity",
+                      "foundation",
+                      "company",
+                      "community_group",
+                      "other"
+                    ]
+                  },
+                  "registrationId": {
+                    "type": "string"
+                  },
+                  "country": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  },
+                  "mediaUrl": {
+                    "type": "string"
+                  },
+                  "contactName": {
+                    "type": "string"
+                  },
+                  "contactEmail": {
+                    "type": "string"
+                  },
+                  "contactPhone": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "active"
+                    ]
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/partners/{id}/documents": {
+      "post": {
+        "operationId": "DistributionsStubsController_addPartnerDocument",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "docType": {
+                    "type": "string",
+                    "enum": [
+                      "mou",
+                      "charity_status",
+                      "tax_exemption",
+                      "registration_certificate",
+                      "other_legal"
+                    ]
+                  },
+                  "documentId": {
+                    "type": "string"
+                  },
+                  "signedOn": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "docType",
+                  "documentId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/partners/{id}/snapshot": {
+      "get": {
+        "operationId": "DistributionsStubsController_partnerSnapshot",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/partners": {
+      "put": {
+        "operationId": "DistributionsStubsController_setProgramPartners",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "partnerIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "partnerIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions": {
+      "get": {
+        "operationId": "DistributionsStubsController_listDistributions",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "DistributionsStubsController_createDistribution",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "programId": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "scheduled"
+                    ]
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "startTime": {
+                    "type": "string"
+                  },
+                  "endTime": {
+                    "type": "string"
+                  },
+                  "lateUntil": {
+                    "type": "string"
+                  },
+                  "locationId": {
+                    "type": "string"
+                  },
+                  "fundRule": {
+                    "type": "string",
+                    "enum": [
+                      "zakat_and_sadaqah",
+                      "zakat_only",
+                      "sadaqah_only"
+                    ]
+                  },
+                  "fundingSource": {
+                    "type": "string",
+                    "enum": [
+                      "pool",
+                      "held_trust"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "household",
+                      "person"
+                    ]
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "USD",
+                      "EGP",
+                      "ILS",
+                      "JOD"
+                    ]
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "cash",
+                            "food_parcel",
+                            "clothing_voucher",
+                            "hygiene_kit",
+                            "blankets",
+                            "other_aid"
+                          ]
+                        },
+                        "money": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "EGP",
+                                "ILS",
+                                "JOD"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "amount",
+                            "currency"
+                          ]
+                        },
+                        "item": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "money"
+                      ]
+                    }
+                  },
+                  "disclaimerEn": {
+                    "type": "string"
+                  },
+                  "disclaimerAr": {
+                    "type": "string"
+                  },
+                  "staffIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "programId",
+                  "title",
+                  "status",
+                  "date",
+                  "locationId",
+                  "fundRule",
+                  "fundingSource",
+                  "unit",
+                  "currency",
+                  "items",
+                  "disclaimerEn",
+                  "disclaimerAr"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}": {
+      "get": {
+        "operationId": "DistributionsStubsController_getDistribution",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "DistributionsStubsController_patchDistribution",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "scheduled",
+                      "cancelled"
+                    ]
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "startTime": {
+                    "type": "string"
+                  },
+                  "endTime": {
+                    "type": "string"
+                  },
+                  "lateUntil": {
+                    "type": "string"
+                  },
+                  "locationId": {
+                    "type": "string"
+                  },
+                  "disclaimerEn": {
+                    "type": "string"
+                  },
+                  "disclaimerAr": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "cash",
+                            "food_parcel",
+                            "clothing_voucher",
+                            "hygiene_kit",
+                            "blankets",
+                            "other_aid"
+                          ]
+                        },
+                        "money": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "EGP",
+                                "ILS",
+                                "JOD"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "amount",
+                            "currency"
+                          ]
+                        },
+                        "item": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "money"
+                      ]
+                    }
+                  },
+                  "staffIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/funding": {
+      "put": {
+        "operationId": "DistributionsStubsController_setFunding",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "partnerId": {
+                          "type": "string"
+                        },
+                        "budget": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "EGP",
+                                "ILS",
+                                "JOD"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "amount",
+                            "currency"
+                          ]
+                        },
+                        "fund": {
+                          "type": "string",
+                          "enum": [
+                            "zakat",
+                            "sadaqah"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "partnerId",
+                        "budget",
+                        "fund"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "rows"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/stations": {
+      "post": {
+        "operationId": "DistributionsStubsController_addStation",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/recipients": {
+      "get": {
+        "operationId": "DistributionsStubsController_listRecipients",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "DistributionsStubsController_addRecipients",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/recipients/{rid}": {
+      "delete": {
+        "operationId": "DistributionsStubsController_removeRecipient",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/households/{id}/family-token": {
+      "post": {
+        "operationId": "DistributionsStubsController_issueFamilyToken",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/households/{id}/family-token/revoke": {
+      "post": {
+        "operationId": "DistributionsStubsController_revokeFamilyToken",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/tokens": {
+      "post": {
+        "operationId": "DistributionsStubsController_issueDistributionTokens",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipientIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/collections": {
+      "post": {
+        "operationId": "DistributionsStubsController_recordCollection",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "recipientId": {
+                    "type": "string"
+                  },
+                  "stationId": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "scan",
+                      "manual"
+                    ]
+                  },
+                  "mode": {
+                    "enum": [
+                      "online"
+                    ]
+                  },
+                  "deviceTime": {
+                    "type": "string"
+                  },
+                  "collectedByPersonId": {
+                    "type": "string"
+                  },
+                  "identityChecked": {
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "otherStationReason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "recipientId",
+                  "method",
+                  "mode",
+                  "deviceTime",
+                  "collectedByPersonId",
+                  "identityChecked"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/marks": {
+      "post": {
+        "operationId": "DistributionsStubsController_markRecipient",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipientId": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "denied",
+                      "absent"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "outside_area",
+                      "not_enrolled",
+                      "not_zakat_eligible",
+                      "photo_mismatch",
+                      "similar_aid_this_month",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "recipientId",
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/marks/{recipientId}": {
+      "delete": {
+        "operationId": "DistributionsStubsController_undoMark",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/overrides/add": {
+      "post": {
+        "operationId": "DistributionsStubsController_overrideAdd",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "householdId": {
+                    "type": "string"
+                  },
+                  "personId": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "missed_when_built",
+                      "newly_displaced",
+                      "emergency_need",
+                      "supervisor_instruction",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "markReceived": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "householdId",
+                  "reason",
+                  "markReceived"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/overrides/duplicate": {
+      "post": {
+        "operationId": "DistributionsStubsController_overrideDuplicate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "recipientId": {
+                    "type": "string"
+                  },
+                  "stationId": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "scan",
+                      "manual"
+                    ]
+                  },
+                  "mode": {
+                    "enum": [
+                      "online"
+                    ]
+                  },
+                  "deviceTime": {
+                    "type": "string"
+                  },
+                  "collectedByPersonId": {
+                    "type": "string"
+                  },
+                  "identityChecked": {
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "otherStationReason": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "recipientId",
+                  "method",
+                  "mode",
+                  "deviceTime",
+                  "collectedByPersonId",
+                  "identityChecked",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/scan": {
+      "post": {
+        "operationId": "DistributionsStubsController_scan",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "stationId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/sheet": {
+      "get": {
+        "operationId": "DistributionsStubsController_printSheet",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/signed-sheets": {
+      "get": {
+        "operationId": "DistributionsStubsController_listSignedSheets",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      },
+      "post": {
+        "operationId": "DistributionsStubsController_attachSignedSheet",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "documentId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "documentId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/signed-sheets/{sid}": {
+      "delete": {
+        "operationId": "DistributionsStubsController_removeSignedSheet",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/close": {
+      "post": {
+        "operationId": "DistributionsStubsController_close",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/reopen": {
+      "post": {
+        "operationId": "DistributionsStubsController_reopen",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/funding-summary": {
+      "get": {
+        "operationId": "DistributionsStubsController_fundingSummary",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distribution-review": {
+      "get": {
+        "operationId": "DistributionsStubsController_reviewItems",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distribution-review/duplicates/{collectionId}": {
+      "get": {
+        "operationId": "DistributionsStubsController_reviewPair",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distribution-review/duplicates/{collectionId}/decision": {
+      "post": {
+        "operationId": "DistributionsStubsController_reviewDecide",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "justified",
+                      "staff_error",
+                      "fraud"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "decision",
+                  "note"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
+    },
+    "/api/distribution-review/overrides/{recipientId}/ack": {
+      "post": {
+        "operationId": "DistributionsStubsController_reviewAckOverride",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "not_implemented (temporary stub)"
+          }
+        }
+      }
     }
   },
   "info": {
@@ -6809,7 +8198,8 @@
               "ledger_payout_revoke",
               "users",
               "zakat_review",
-              "assistance_log"
+              "assistance_log",
+              "partners"
             ]
           },
           "effect": {

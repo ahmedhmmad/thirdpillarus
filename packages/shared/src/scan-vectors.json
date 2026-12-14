@@ -1,0 +1,475 @@
+[
+  {
+    "name": "family token, listed, at its station -> on_list",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "on_list",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "family token at another station -> on_list_other_station",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s2",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "on_list_other_station",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "no station scanned -> on_list",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "on_list",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "household not listed -> not_on_list",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1"
+    },
+    "expected": {
+      "result": "not_on_list"
+    }
+  },
+  {
+    "name": "removed recipient -> not_on_list",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "removed",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "not_on_list"
+    }
+  },
+  {
+    "name": "already collected -> already_collected",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "collected",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "already_collected",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "collected wins over other-station",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s2",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "collected",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "already_collected",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "revoked token -> revoked",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": true,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "revoked"
+    }
+  },
+  {
+    "name": "revoked wins over unlisted",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": true,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1"
+    },
+    "expected": {
+      "result": "revoked"
+    }
+  },
+  {
+    "name": "distribution token of this distribution -> on_list",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "distribution",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "tokenDistributionId": "d1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "on_list",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "distribution token of another distribution -> not_valid_for_distribution",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "distribution",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "tokenDistributionId": "d2",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "not_valid_for_distribution"
+    }
+  },
+  {
+    "name": "distribution token of a closed distribution -> not_valid_for_distribution",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "distribution",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "closed",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "tokenDistributionId": "d1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "not_valid_for_distribution"
+    }
+  },
+  {
+    "name": "distribution token, pending distribution -> on_list",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "distribution",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "pending",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "tokenDistributionId": "d1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "on_list",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "zakat only, ineligible -> not_eligible_for_fund",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_only",
+        "eligibleForFund": false
+      }
+    },
+    "expected": {
+      "result": "not_eligible_for_fund",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "zakat only, eligible -> on_list",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_only",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "on_list",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "zakat and sadaqah, ineligible -> on_list (sadaqah)",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": false
+      }
+    },
+    "expected": {
+      "result": "on_list",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "sadaqah only, ineligible -> on_list",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "sadaqah_only",
+        "eligibleForFund": false
+      }
+    },
+    "expected": {
+      "result": "on_list",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "person distribution, listed -> on_list",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "person"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "on_list",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "denied recipient can still be scanned -> on_list",
+    "facts": {
+      "tokenHash": "hhhhhhhh",
+      "tokenKind": "family",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "denied",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "on_list",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "unknown token -> unknown_token",
+    "facts": {
+      "tokenHash": "zzzzzzzz",
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1"
+    },
+    "expected": {
+      "result": "unknown_token"
+    }
+  }
+]

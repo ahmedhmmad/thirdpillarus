@@ -18,8 +18,8 @@ export const MissingDocumentSchema = z.object({
 });
 export type MissingDocumentInput = z.output<typeof MissingDocumentSchema>;
 
-/** 'assistance' holds proof of delivery for assistance events (db/migrations/0030_assistance.sql); only 'medical' needs the medical permission. */
-export const DOCUMENT_AREAS = ['general', 'medical', 'assistance'] as const;
+/** 'assistance' holds proof of delivery for assistance events (db/migrations/0030_assistance.sql); 'distribution' holds signed sheets (Phase 3b); only 'medical' needs the medical permission. */
+export const DOCUMENT_AREAS = ['general', 'medical', 'assistance', 'distribution'] as const;
 export type DocumentArea = (typeof DOCUMENT_AREAS)[number];
 /** Upload fields of the forms; each maps to at most one default document type (db/migrations/0021_documents.sql). */
 export const UPLOAD_FIELDS = [

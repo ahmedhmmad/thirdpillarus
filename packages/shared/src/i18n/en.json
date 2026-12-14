@@ -1602,5 +1602,60 @@
         "notAccepted": "This new password was not accepted; choose a different one. Your password was not changed."
       }
     }
+  },
+  "errors": {
+    "map_url_invalid": "The map link must be an https link from Google Maps ({allowedHosts}). Open the place in Google Maps, use Share, copy the link, and paste it here.",
+    "location_inactive": "The location {locationName} was deactivated, so it cannot be used for a new distribution. Choose another location, or ask a Country Manager to reactivate it.",
+    "partner_incomplete": "This partner cannot be saved as active yet. Fill in: {fields}.",
+    "partner_document_type": "This file is not a partner document type. Choose one of the partner document types and upload again.",
+    "program_country": "The program {programName} does not run in {countryName}. Choose another program, or ask a System Admin to attach it to this country.",
+    "partner_not_linked": "{partnerName} does not fund the program {programName}. Ask a System Admin to link the partner to the program, or choose another partner.",
+    "not_eligible_for_fund": "Not eligible for this fund: {names}. The fund rule is Zakat only. Choose a distribution with Zakat & Sadaqah, or leave them out.",
+    "no_wakalah_for_distribution": "These people have no wakalah in force on the distribution date, so held zakat cannot be paid: {names}. Record a wakalah first, or leave them out.",
+    "insufficient_balance": "The zakat held for {names} is less than the item amount. Lower the amount, leave them out, or ask Finance to check the held balance.",
+    "distribution_closed": "This distribution is closed, so it cannot be changed. Ask someone with the {needsPermission} permission (a Country Manager) to reopen it.",
+    "staff_not_assigned": "You are not assigned to the distribution {distributionRef}. Ask a Country Manager to add you to its staff.",
+    "household_in_distribution": "The household {householdRef} is already in this distribution. Find them in the list instead.",
+    "household_inactive": "The household {householdRef} is not active, so it cannot have a card. Activate the record first.",
+    "token_reissue_closed": "The distribution {distributionRef} is closed, so no new tokens can be issued. Ask a Country Manager to reopen it first.",
+    "already_collected": "Already collected at {at} at {stationName}, recorded by {staffName}. Only a Country Manager can override a second collection.",
+    "not_started": "This distribution starts on {date}. Collections can be recorded from that date.",
+    "collection_window_closed": "Collections for this distribution closed on {until}. Ask a Country Manager to reopen it if a collection is still needed.",
+    "identity_not_checked": "Confirm that the person matches the record (photo or ID) before recording the collection.",
+    "station_reason_required": "This person is listed at a different station than {stationName}. Give the reason they are collecting here.",
+    "collection_id_reused": "This collection id was already used for a different recipient. Reload the page and try again.",
+    "not_assigned": "Only staff assigned to the distribution {distributionRef}, or a Country Manager, can record collections for it. Ask a Country Manager to add you.",
+    "held_duplicate_blocked": "A second collection cannot be recorded on a distribution paid from held zakat. Ask Finance to record the spend on the ledger page.",
+    "override_needs_lead": "A second collection needs a Country Manager. Ask someone with the {needsPermission} permission to override it.",
+    "deny_reason_required": "Choose the reason this person was denied.",
+    "recipient_not_waiting": "This person is already marked {status}. Undo that first if it was a mistake.",
+    "scan_rate_limited": "Too many scans: the limit is {limit} a minute. Wait a moment and scan again.",
+    "document_not_signed_sheet": "This file is not a signed sheet. Upload it again as a signed sheet.",
+    "sheet_not_found": "This signed sheet was not found. Reload the page.",
+    "pending_rate_events": "{count} collections are waiting for an exchange rate, so the distribution cannot close. Ask Finance to enter the rate, then close again.",
+    "already_closed": "This distribution is already closed.",
+    "not_closed": "This distribution is not closed, so there is nothing to reopen.",
+    "reopen_needs_lead": "Reopening needs the {needsPermission} permission. Ask a Country Manager.",
+    "ruling_pending": "This decision is waiting for the scholars' ruling on {needsRuling}. Keep the item open; only Justified can be chosen now.",
+    "own_entry": "You made this override, so someone else must decide it. Ask another {needsRole}.",
+    "already_decided": "This item was already decided at {previousAt}. Reload the page.",
+    "not_a_duplicate": "This collection is not a second collection, so it has no duplicate decision."
+  },
+  "distributions": {
+    "overrideReasons": {
+      "missed_when_built": "Eligible but missed when the list was built",
+      "newly_displaced": "Newly displaced, verified on site",
+      "emergency_need": "Emergency need",
+      "supervisor_instruction": "Supervisor instruction",
+      "other": "Other (see note)"
+    },
+    "denyReasons": {
+      "outside_area": "Lives outside the distribution area",
+      "not_enrolled": "Not enrolled in this program",
+      "not_zakat_eligible": "Not zakat-eligible (zakat-funded)",
+      "photo_mismatch": "ID photo does not match the person",
+      "similar_aid_this_month": "Already received similar aid this month",
+      "other": "Other (see note)"
+    }
   }
 }

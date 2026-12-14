@@ -1,0 +1,62 @@
+import { HttpException } from '@nestjs/common';
+
+/**
+ * Every refusal code of Phase 3b, its HTTP status and the params the web fills into `errors.<code>`
+ * (en.json and ar.json). The body is `{ error, message, params }`; `message` is English for logs and API clients.
+ * errors.i18n.test.ts checks that each code has an en and an ar text carrying every param as `{param}`.
+ */
+export const DISTRIBUTION_ERRORS = {
+  // Locations and partners (Task 2)
+  map_url_invalid: { status: 422, params: ['allowedHosts'] },
+  location_inactive: { status: 422, params: ['locationName'] },
+  partner_incomplete: { status: 422, params: ['fields'] },
+  partner_document_type: { status: 422, params: [] },
+  // Distributions and recipients (Task 4)
+  program_country: { status: 422, params: ['programName', 'countryName'] },
+  partner_not_linked: { status: 422, params: ['partnerName', 'programName'] },
+  not_eligible_for_fund: { status: 422, params: ['names'] },
+  no_wakalah_for_distribution: { status: 422, params: ['names'] },
+  insufficient_balance: { status: 409, params: ['names'] },
+  distribution_closed: { status: 409, params: ['needsPermission'] },
+  staff_not_assigned: { status: 403, params: ['distributionRef'] },
+  household_in_distribution: { status: 409, params: ['householdRef'] },
+  // Digital IDs (Task 5)
+  household_inactive: { status: 422, params: ['householdRef'] },
+  token_reissue_closed: { status: 409, params: ['distributionRef'] },
+  // Collections (Task 6)
+  already_collected: { status: 409, params: ['at', 'stationName', 'staffName'] },
+  not_started: { status: 409, params: ['date'] },
+  collection_window_closed: { status: 409, params: ['until'] },
+  identity_not_checked: { status: 422, params: [] },
+  station_reason_required: { status: 422, params: ['stationName'] },
+  collection_id_reused: { status: 409, params: [] },
+  not_assigned: { status: 403, params: ['distributionRef'] },
+  held_duplicate_blocked: { status: 409, params: [] },
+  override_needs_lead: { status: 403, params: ['needsPermission'] },
+  deny_reason_required: { status: 422, params: [] },
+  recipient_not_waiting: { status: 409, params: ['status'] },
+  // Scan (Task 7)
+  scan_rate_limited: { status: 429, params: ['limit'] },
+  // Sheets (Task 8)
+  document_not_signed_sheet: { status: 422, params: [] },
+  sheet_not_found: { status: 404, params: [] },
+  // Close and reopen (Task 9)
+  pending_rate_events: { status: 409, params: ['count'] },
+  already_closed: { status: 409, params: [] },
+  not_closed: { status: 409, params: [] },
+  reopen_needs_lead: { status: 403, params: ['needsPermission'] },
+  // Collected-twice review (Task 10)
+  ruling_pending: { status: 409, params: ['needsRuling'] },
+  own_entry: { status: 403, params: ['needsRole'] },
+  already_decided: { status: 409, params: ['previousAt'] },
+  not_a_duplicate: { status: 409, params: [] },
+} as const satisfies Record<string, { status: number; params: readonly string[] }>;
+
+export type DistributionErrorCode = keyof typeof DISTRIBUTION_ERRORS;
+
+/** `{ error, message, params }` with the status of the code. */
+export class DistributionError extends HttpException {
+  constructor(readonly code: DistributionErrorCode, message: string, params: Record<string, unknown> = {}) {
+    super({ error: code, message, params }, DISTRIBUTION_ERRORS[code].status);
+  }
+}
