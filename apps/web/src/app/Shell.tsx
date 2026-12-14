@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { clearAccessToken } from '../features/auth/cognitoToken';
+import { getSignInAdapter } from '../features/auth/signin';
 import { nameFor, useCountries } from '../api/hooks';
 import { hasPermission, useMe, type Me } from '../features/auth/me';
 import { IconDashboard, IconHeart, IconIntake, IconLedger, IconLock, IconReview, IconPeople, IconPrograms } from '../ui/icons';
@@ -160,7 +161,8 @@ function ShellLayout() {
                   void api('/api/auth/logout', { method: 'POST' }).finally(() => {
                     clearAccessToken(); // the Cognito access token lives in memory only; drop it with the session
                     qc.clear();
-                    navigate('/login', { replace: true });
+                    // Also end the Hosted UI session; it redirects back to /login. Without one, go there directly.
+                    if (!getSignInAdapter().signOut?.()) navigate('/login', { replace: true });
                   });
                 }}
               >
