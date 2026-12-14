@@ -324,6 +324,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/programs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ProgramsController_patch"];
+        trace?: never;
+    };
     "/api/programs/{id}/countries": {
         parameters: {
             query?: never;
@@ -1208,6 +1224,24 @@ export interface components {
             nameEn: string;
             /** @default true */
             active: boolean;
+            /**
+             * @description One-time aid: listed in One-off mode, no enrollment needed
+             * @default false
+             */
+            oneOff: boolean;
+        };
+        PatchProgramDoc: {
+            /** @description true: a one-time program; false: monthly */
+            oneOff: boolean;
+        };
+        ProgramDoc: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            nameAr: string;
+            nameEn: string;
+            active: boolean;
+            oneOff: boolean;
         };
         AttachDoc: {
             /** Format: uuid */
@@ -1760,6 +1794,36 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchProgramDoc"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramDoc"];
+                };
+            };
+            /** @description program_not_found (programId): the program does not exist */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3354,6 +3418,13 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The person's household
+                         */
+                        householdId: string;
+                        /** @description Programs with an active enrollment of the household or of this person */
+                        enrolledProgramIds: string[];
                         totals: {
                             /**
                              * @description Stored USD of the events for this person plus their reversals (a reversed pair nets to 0); pending_rate events excluded
@@ -3398,6 +3469,112 @@ export interface operations {
                          * @example 465.00
                          */
                         heldUsdApprox: string | null;
+                        /**
+                         * @description The calendar year (country time zone) byProgram covers
+                         * @example 2026
+                         */
+                        year: number;
+                        /** @description This year per program by event date: stored USD (reversals net it, pending_rate excluded), events and pending_rate as in totals */
+                        byProgram: {
+                            program: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string;
+                                nameEn: string;
+                            };
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 150.00
+                             */
+                            usd: string;
+                            events: number;
+                            pendingRateCount: number;
+                        }[];
+                        /** @description The last 4 events of the person (newest first), reversal rows left out */
+                        recent: {
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * Format: uuid
+                             * @description The person the aid is for
+                             */
+                            personId: string;
+                            /**
+                             * Format: uuid
+                             * @description The household member who received it
+                             */
+                            collectedByPersonId: string;
+                            /** Format: uuid */
+                            programId: string;
+                            /** @enum {string} */
+                            type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                            typeOther: string | null;
+                            /** @enum {string} */
+                            method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                            item: string | null;
+                            quantity: number | null;
+                            /**
+                             * @description Decimal string in the currency's digits; negative on a reversal
+                             * @example 555.00
+                             */
+                            amount: string;
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description USD value; null while pending a rate
+                             * @example 150.00
+                             */
+                            usdAmount: string | null;
+                            /** @enum {string} */
+                            fund: "zakat" | "sadaqah";
+                            /** @enum {string} */
+                            fundingSource: "pool" | "held_trust";
+                            /** @example 2026-12-01 */
+                            eventDate: string;
+                            /** @enum {string} */
+                            status: "recorded" | "reversed";
+                            flags: ("pending_rate" | "needs_review" | "duplicate")[];
+                            /** Format: uuid */
+                            reversesEventId: string | null;
+                            /**
+                             * Format: uuid
+                             * @description The held-trust spend journal; null for pool events
+                             */
+                            journalId: string | null;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            program: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string;
+                                nameEn: string;
+                            };
+                            /** @description The person the aid is for */
+                            person: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            /** @description The household member who collected it */
+                            collectedBy: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            /** @description The user who logged it */
+                            loggedBy: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string;
+                            } | null;
+                            /** @description A held-trust spend journal exists */
+                            hasJournal: boolean;
+                        }[];
                     };
                 };
             };

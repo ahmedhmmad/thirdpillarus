@@ -104,7 +104,7 @@ describe('money read APIs', () => {
       const first = await get(caseWorker, `/api/persons/${p}/money`).expect(200);
       expect(first.body).toEqual({
         totals: { usd: '150.00', byCurrency: [{ currency: 'USD', amount: '150.00' }], events: 1, lastEventDate: '2026-11-20', pendingRateCount: 0 },
-        held: [], heldUsdApprox: '0.00',
+        householdId: hh.id, enrolledProgramIds: [], held: [], heldUsdApprox: '0.00', year: expect.any(Number), byProgram: expect.any(Array), recent: expect.any(Array),
       });
 
       // no EGP rate is ever confirmed in this file: the event is pending_rate
@@ -116,6 +116,65 @@ describe('money read APIs', () => {
         events: 2, lastEventDate: '2026-11-25', pendingRateCount: 1,
       });
     });
+
+    it('lists the last 4 events of the person (reversal rows left out) and this year per program in stored USD', async () => {
+      const hh = await household();
+      const mother = await person(hh.id, 'أم', 'Mother');
+      const p = await person(hh.id, 'ابنة', 'Daughter');
+      const [b] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, one_off) values ('RD2','شتاء','Winter',true) returning id`);
+      await h.admin(`insert into program_countries (program_id, country_id) values ($1,$2)`, [b!.id, gz]);
+      // UTC today is never after today in Gaza (UTC+2/+3), so the date is never in the future.
+      const today = new Date().toISOString().slice(0, 10);
+      const year = Number(today.slice(0, 4));
+      const food = await log(caseWorker, pool(p, { eventDate: today, collectedByPersonId: mother })).expect(201);
+      const rent = await log(caseWorker, pool(p, { type: 'rent', money: { amount: '200.00', currency: 'USD' }, eventDate: today })).expect(201);
+      const req = await requestReversal(caseWorker, 'event', rent.body.id).expect(201);
+      await decide(cm, req.body.id).expect(201);
+      const egp = await log(caseWorker, pool(p, { type: 'medical', money: { amount: '500.00', currency: 'EGP' }, eventDate: today })).expect(201);
+      const winter = await log(caseWorker, pool(p, { programId: b!.id, money: { amount: '50.00', currency: 'USD' }, eventDate: today })).expect(201);
+      const old = await log(caseWorker, pool(p, { programId: b!.id, type: 'education', money: { amount: '999.00', currency: 'USD' }, eventDate: `${year - 1}-06-01` })).expect(201);
+
+      const res = await get(caseWorker, `/api/persons/${p}/money`).expect(200);
+      expect(res.body.year).toBe(year);
+      expect(res.body.byProgram).toEqual([
+        { program: { id: program, nameAr: 'مساعدة', nameEn: 'Relief' }, usd: '150.00', events: 2, pendingRateCount: 1 },
+        { program: { id: b!.id, nameAr: 'شتاء', nameEn: 'Winter' }, usd: '50.00', events: 1, pendingRateCount: 0 },
+      ]);
+      expect(res.body.totals.usd).toBe('1199.00'); // all time, as before
+      const recent = res.body.recent as Array<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+      expect(recent.map((e) => e.id)).toEqual([winter.body.id, egp.body.id, rent.body.id, food.body.id]);
+      expect(recent.map((e) => e.id)).not.toContain(old.body.id);
+      expect(recent[2]!.status).toBe('reversed');
+      expect(recent[1]).toMatchObject({ usdAmount: null, flags: ['pending_rate'], amount: '500.00', currency: 'EGP' });
+      expect(recent[3]).toMatchObject({
+        program: { id: program, nameAr: 'مساعدة', nameEn: 'Relief' },
+        person: { id: p, nameAr: 'ابنة', nameEn: 'Daughter' },
+        collectedBy: { id: mother, nameAr: 'أم', nameEn: 'Mother' },
+        loggedBy: { id: caseWorkerId }, hasJournal: false, type: 'food_parcel', usdAmount: '150.00',
+      });
+
+      const empty = await get(caseWorker, `/api/persons/${mother}/money`).expect(200);
+      expect(empty.body).toMatchObject({ year, byProgram: [], recent: [] });
+    });
+
+    it('names the household and the monthly programs the person can receive under (active enrollments of the household or of them)', async () => {
+      const hh = await household();
+      const head = await person(hh.id, 'أم', 'Mother');
+      const kid = await person(hh.id, 'ابن', 'Son');
+      const mk = async (code: string) => (await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en) values ($1,$1,$1) returning id`, [code]))[0]!.id;
+      const [whole, mine, other, ended, waiting] = [await mk('EN1'), await mk('EN2'), await mk('EN3'), await mk('EN4'), await mk('EN5')];
+      const enroll = (personId: string | null, programId: string, status = 'active') =>
+        h.admin(`insert into enrollments (country_id, household_id, person_id, program_id, status) values ($1,$2,$3,$4,$5)`, [gz, hh.id, personId, programId, status]);
+      await enroll(null, whole);
+      await enroll(kid, mine);
+      await enroll(head, other);
+      await enroll(null, ended, 'ended');
+      await enroll(null, waiting, 'waiting_list');
+      const res = await get(caseWorker, `/api/persons/${kid}/money`).expect(200);
+      expect(res.body.householdId).toBe(hh.id);
+      expect([...res.body.enrolledProgramIds].sort()).toEqual([whole, mine].sort());
+    });
+
 
     it('shows held balances and their USD value at the latest confirmed rates; null while a currency has no rate', async () => {
       const p = await person((await household()).id);

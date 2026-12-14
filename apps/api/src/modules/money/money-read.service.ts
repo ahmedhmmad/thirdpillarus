@@ -12,6 +12,10 @@ import { toBalances, type AccountBalanceRow, type BalanceView } from './ledger.s
 
 /** A person's aid totals and held zakat (Profile, Money). Amounts are decimal strings in the currency's digits. */
 export interface PersonMoneyView {
+  /** The person's household (Log assistance opens on a person and needs the household's members). */
+  householdId: string;
+  /** Programs with an active enrollment of the household (person_id null) or of this person: what Monthly program mode lists. */
+  enrolledProgramIds: string[];
   totals: {
     /** Stored USD of every event for the person plus its reversal rows (a reversed pair nets to 0); pending_rate events excluded. */
     usd: string;
@@ -26,6 +30,12 @@ export interface PersonMoneyView {
   held: BalanceView[];
   /** The held balances in USD at the latest confirmed rates (USD = 1), half-even; null if a currency has no confirmed rate. */
   heldUsdApprox: string | null;
+  /** The calendar year (in the country's time zone) that byProgram covers. */
+  year: number;
+  /** This year per program, by event date: stored USD (reversal rows net it; pending_rate excluded), events and pending as in totals. */
+  byProgram: Array<{ program: { id: string; nameAr: string; nameEn: string }; usd: string; events: number; pendingRateCount: number }>;
+  /** The person's last 4 events (newest event date, then newest logged), reversal rows left out; a reversed one has status reversed. */
+  recent: HouseholdEventView[];
 }
 
 export interface NameRef { id: string; nameAr: string | null; nameEn: string | null }
@@ -178,6 +188,19 @@ function csvCell(v: string, text = false): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+type NamedEventRow = EventRow & {
+  program_name_ar: string; program_name_en: string; for_ar: string | null; for_en: string | null; by_ar: string | null; by_en: string | null;
+  user_ar: string | null; user_en: string | null;
+};
+const toHouseholdEvent = (x: NamedEventRow): HouseholdEventView => ({
+  ...toEventView(x),
+  program: { id: x.program_id, nameAr: x.program_name_ar, nameEn: x.program_name_en },
+  person: { id: x.person_id, nameAr: x.for_ar, nameEn: x.for_en },
+  collectedBy: { id: x.collected_by_person_id, nameAr: x.by_ar, nameEn: x.by_en },
+  loggedBy: x.user_en === null ? null : { id: x.created_by, nameAr: x.user_ar, nameEn: x.user_en },
+  hasJournal: x.journal_id !== null,
+});
+
 interface JournalRow {
   entry_id: string; journal_id: string; kind: JournalKind; created_at: Date; stamp: string; created_by: string; account: 'held' | 'payout_due';
   currency: CurrencyCode; amount_minor: string; held_minor: string; due_minor: string; event_id: string | null; reverses_journal_id: string | null;
@@ -196,7 +219,13 @@ export class MoneyReadService {
 
   async personMoney(ctx: RequestCtx, countryId: string, personId: string): Promise<PersonMoneyView> {
     return withTx(ctx, async (tx) => {
-      await this.requirePerson(tx, countryId, personId);
+      const who = await sql<{ household_id: string; programs: string[] }>`
+        select p.household_id,
+               coalesce((select array_agg(distinct en.program_id::text) from enrollments en
+                          where en.country_id = p.country_id and en.household_id = p.household_id and en.status = 'active'
+                            and (en.person_id is null or en.person_id = p.id)), '{}') as programs
+        from persons p where p.id = ${personId}::uuid and p.country_id = ${countryId}::uuid`.execute(tx);
+      if (!who.rows[0]) throw personNotFound(personId);
       const t = await sql<{ usd: string; events: number; last: string | null; pending: number }>`
         select coalesce(sum(e.usd_amount_minor) filter (where not e.flag_pending_rate), 0)::text as usd,
                count(*) filter (where e.status = 'recorded' and e.reverses_event_id is null)::int as events,
@@ -210,7 +239,27 @@ export class MoneyReadService {
       const held = await this.balancesOf(tx, [personId]);
       const balances = held.get(personId) ?? [];
       const row = t.rows[0]!;
+      const y = await sql<{ year: number }>`
+        select extract(year from (now() at time zone time_zone))::int as year from countries where id = ${countryId}::uuid`.execute(tx);
+      const year = y.rows[0]!.year;
+      const p = await sql<{ id: string; name_ar: string; name_en: string; usd: string; events: number; pending: number }>`
+        select pr.id, pr.name_ar, pr.name_en,
+               coalesce(sum(e.usd_amount_minor) filter (where not e.flag_pending_rate), 0)::text as usd,
+               count(*) filter (where e.status = 'recorded' and e.reverses_event_id is null)::int as events,
+               count(*) filter (where e.status = 'recorded' and e.reverses_event_id is null and e.flag_pending_rate)::int as pending
+        from assistance_events e join programs pr on pr.id = e.program_id
+        where e.country_id = ${countryId}::uuid and e.person_id = ${personId}::uuid
+          and e.event_date >= make_date(${year}::int, 1, 1) and e.event_date < make_date(${year}::int + 1, 1, 1)
+        group by pr.id, pr.name_ar, pr.name_en
+        having count(*) filter (where e.status = 'recorded' and e.reverses_event_id is null) > 0
+        order by sum(e.usd_amount_minor) filter (where not e.flag_pending_rate) desc nulls last, pr.name_en, pr.id`.execute(tx);
+      const recent = await this.eventsWithNames(tx, sql`
+        select * from assistance_events e
+        where e.country_id = ${countryId}::uuid and e.person_id = ${personId}::uuid and e.reverses_event_id is null
+        order by e.event_date desc, e.created_at desc, e.id desc limit 4`, sql`e.event_date desc, e.created_at desc, e.id desc`);
       return {
+        householdId: who.rows[0].household_id,
+        enrolledProgramIds: who.rows[0].programs,
         totals: {
           usd: Money.fromMinor(BigInt(row.usd), 'USD').toString(),
           byCurrency: c.rows.map((x) => ({ currency: x.currency, amount: Money.fromMinor(BigInt(x.amount), x.currency).toString() })),
@@ -220,6 +269,12 @@ export class MoneyReadService {
         },
         held: balances,
         heldUsdApprox: await this.usdApprox(tx, countryId, balances.map((b) => Money.parse(b.held, b.currency))),
+        year,
+        byProgram: p.rows.map((x) => ({
+          program: { id: x.id, nameAr: x.name_ar, nameEn: x.name_en },
+          usd: Money.fromMinor(BigInt(x.usd), 'USD').toString(), events: x.events, pendingRateCount: x.pending,
+        })),
+        recent,
       };
     });
   }
@@ -232,34 +287,32 @@ export class MoneyReadService {
       const hh = await sql`select 1 from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
       if (!hh.rows[0]) throw householdNotFound(householdId);
       const keyset = after ? sql`(e.event_date, e.id) < (${after.value}::date, ${after.id}::uuid)` : sql`true`;
-      const r = await sql<EventRow & {
-        program_name_ar: string; program_name_en: string; for_ar: string | null; for_en: string | null; by_ar: string | null; by_en: string | null;
-        user_ar: string | null; user_en: string | null;
-      }>`
-        select ${eventCols}, pr.name_ar as program_name_ar, pr.name_en as program_name_en,
-               pf.name_ar as for_ar, pf.name_en as for_en, pc.name_ar as by_ar, pc.name_en as by_en, u.name_ar as user_ar, u.name_en as user_en
-        from (select * from assistance_events e
-               where e.country_id = ${countryId}::uuid and e.household_id = ${householdId}::uuid and ${keyset}
-               order by e.event_date desc, e.id desc
-               limit ${q.limit + 1}) e
-        join programs pr on pr.id = e.program_id
-        join persons pf on pf.id = e.person_id
-        join persons pc on pc.id = e.collected_by_person_id
-        left join users u on u.id = e.created_by
-        order by e.event_date desc, e.id desc`.execute(tx);
-      const page = toKeyPage(r.rows, q, (x) => [x.event_date]);
-      return {
-        items: page.items.map((x) => ({
-          ...toEventView(x),
-          program: { id: x.program_id, nameAr: x.program_name_ar, nameEn: x.program_name_en },
-          person: { id: x.person_id, nameAr: x.for_ar, nameEn: x.for_en },
-          collectedBy: { id: x.collected_by_person_id, nameAr: x.by_ar, nameEn: x.by_en },
-          loggedBy: x.user_en === null ? null : { id: x.created_by, nameAr: x.user_ar, nameEn: x.user_en },
-          hasJournal: x.journal_id !== null,
-        })),
-        nextCursor: page.nextCursor,
-      };
+      const rows = await this.namedEventRows(tx, sql`
+        select * from assistance_events e
+        where e.country_id = ${countryId}::uuid and e.household_id = ${householdId}::uuid and ${keyset}
+        order by e.event_date desc, e.id desc
+        limit ${q.limit + 1}`, sql`e.event_date desc, e.id desc`);
+      const page = toKeyPage(rows, q, (x) => [x.event_date]);
+      return { items: page.items.map(toHouseholdEvent), nextCursor: page.nextCursor };
     });
+  }
+
+  /** Event rows picked by `picked` (a select over assistance_events aliased e), joined to the names the history shows, in `order`. */
+  private async namedEventRows(tx: Kysely<DB>, picked: RawBuilder<unknown>, order: RawBuilder<unknown>): Promise<NamedEventRow[]> {
+    const r = await sql<NamedEventRow>`
+      select ${eventCols}, pr.name_ar as program_name_ar, pr.name_en as program_name_en,
+             pf.name_ar as for_ar, pf.name_en as for_en, pc.name_ar as by_ar, pc.name_en as by_en, u.name_ar as user_ar, u.name_en as user_en
+      from (${picked}) e
+      join programs pr on pr.id = e.program_id
+      join persons pf on pf.id = e.person_id
+      join persons pc on pc.id = e.collected_by_person_id
+      left join users u on u.id = e.created_by
+      order by ${order}`.execute(tx);
+    return r.rows;
+  }
+
+  private async eventsWithNames(tx: Kysely<DB>, picked: RawBuilder<unknown>, order: RawBuilder<unknown>): Promise<HouseholdEventView[]> {
+    return (await this.namedEventRows(tx, picked, order)).map(toHouseholdEvent);
   }
 
   // ------------------------------------------------------------------------------------------------ GET /ledger/holders

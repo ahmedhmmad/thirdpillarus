@@ -568,6 +568,37 @@
         }
       }
     },
+    "/api/programs/{id}": {
+      "patch": {
+        "operationId": "ProgramsController_patch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchProgramDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "program_not_found (programId): the program does not exist"
+          }
+        }
+      }
+    },
     "/api/programs/{id}/countries": {
       "post": {
         "operationId": "ProgramsController_attach",
@@ -3464,6 +3495,19 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "householdId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "The person's household"
+                    },
+                    "enrolledProgramIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "description": "Programs with an active enrollment of the household or of this person"
+                    },
                     "totals": {
                       "type": "object",
                       "properties": {
@@ -3563,12 +3607,326 @@
                       "example": "465.00",
                       "description": "Held balances in USD at the latest confirmed rates (≈); null when a currency has no confirmed rate",
                       "nullable": true
+                    },
+                    "year": {
+                      "type": "integer",
+                      "example": 2026,
+                      "description": "The calendar year (country time zone) byProgram covers"
+                    },
+                    "byProgram": {
+                      "type": "array",
+                      "description": "This year per program by event date: stored USD (reversals net it, pending_rate excluded), events and pending_rate as in totals",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "program": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string"
+                              },
+                              "nameEn": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ]
+                          },
+                          "usd": {
+                            "type": "string",
+                            "example": "150.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "events": {
+                            "type": "integer"
+                          },
+                          "pendingRateCount": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "program",
+                          "usd",
+                          "events",
+                          "pendingRateCount"
+                        ]
+                      }
+                    },
+                    "recent": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "personId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The person the aid is for"
+                          },
+                          "collectedByPersonId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The household member who received it"
+                          },
+                          "programId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "monthly_cash",
+                              "food_parcel",
+                              "rent",
+                              "sponsorship_stipend",
+                              "medical",
+                              "education",
+                              "winter_kit",
+                              "other"
+                            ]
+                          },
+                          "typeOther": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "mobile_wallet",
+                              "cash",
+                              "bank_transfer",
+                              "voucher",
+                              "in_kind"
+                            ]
+                          },
+                          "item": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "amount": {
+                            "type": "string",
+                            "example": "555.00",
+                            "description": "Decimal string in the currency's digits; negative on a reversal"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "usdAmount": {
+                            "type": "string",
+                            "example": "150.00",
+                            "description": "USD value; null while pending a rate",
+                            "nullable": true
+                          },
+                          "fund": {
+                            "type": "string",
+                            "enum": [
+                              "zakat",
+                              "sadaqah"
+                            ]
+                          },
+                          "fundingSource": {
+                            "type": "string",
+                            "enum": [
+                              "pool",
+                              "held_trust"
+                            ]
+                          },
+                          "eventDate": {
+                            "type": "string",
+                            "example": "2026-12-01"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "recorded",
+                              "reversed"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "pending_rate",
+                                "needs_review",
+                                "duplicate"
+                              ]
+                            }
+                          },
+                          "reversesEventId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "journalId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The held-trust spend journal; null for pool events",
+                            "nullable": true
+                          },
+                          "createdBy": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "program": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string"
+                              },
+                              "nameEn": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ]
+                          },
+                          "person": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ],
+                            "description": "The person the aid is for"
+                          },
+                          "collectedBy": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ],
+                            "description": "The household member who collected it"
+                          },
+                          "loggedBy": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ],
+                            "description": "The user who logged it",
+                            "nullable": true
+                          },
+                          "hasJournal": {
+                            "type": "boolean",
+                            "description": "A held-trust spend journal exists"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "personId",
+                          "collectedByPersonId",
+                          "programId",
+                          "type",
+                          "typeOther",
+                          "method",
+                          "item",
+                          "quantity",
+                          "amount",
+                          "currency",
+                          "usdAmount",
+                          "fund",
+                          "fundingSource",
+                          "eventDate",
+                          "status",
+                          "flags",
+                          "reversesEventId",
+                          "journalId",
+                          "createdBy",
+                          "createdAt",
+                          "program",
+                          "person",
+                          "collectedBy",
+                          "loggedBy",
+                          "hasJournal"
+                        ]
+                      },
+                      "description": "The last 4 events of the person (newest first), reversal rows left out"
                     }
                   },
                   "required": [
+                    "householdId",
+                    "enrolledProgramIds",
                     "totals",
                     "held",
-                    "heldUsdApprox"
+                    "heldUsdApprox",
+                    "year",
+                    "byProgram",
+                    "recent"
                   ]
                 }
               }
@@ -6269,12 +6627,61 @@
           "active": {
             "type": "boolean",
             "default": true
+          },
+          "oneOff": {
+            "type": "boolean",
+            "default": false,
+            "description": "One-time aid: listed in One-off mode, no enrollment needed"
           }
         },
         "required": [
           "code",
           "nameAr",
           "nameEn"
+        ]
+      },
+      "PatchProgramDoc": {
+        "type": "object",
+        "properties": {
+          "oneOff": {
+            "type": "boolean",
+            "description": "true: a one-time program; false: monthly"
+          }
+        },
+        "required": [
+          "oneOff"
+        ]
+      },
+      "ProgramDoc": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "oneOff": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "nameAr",
+          "nameEn",
+          "active",
+          "oneOff"
         ]
       },
       "AttachDoc": {

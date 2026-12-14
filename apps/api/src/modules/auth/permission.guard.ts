@@ -48,7 +48,9 @@ export class PermissionGuard implements CanActivate {
     ctx.zakatReviewCountryIds = (await perms.countriesWith(ctx.userId, 'zakat_review')).filter((c) => open.has(c));
     ctx.beneficiariesCountryIds = (await perms.countriesWith(ctx.userId, 'beneficiaries')).filter((c) => open.has(c));
     ctx.programsCountryIds = (await perms.countriesWith(ctx.userId, 'programs')).filter((c) => open.has(c));
-    ctx.approveCountryIds = (await perms.countriesWith(ctx.userId, 'approve_applications')).filter((c) => open.has(c));
+    // Read-only program readers: approvers, and (for Log assistance) assistance_log and ledger_record_spend holders.
+    const readers = await Promise.all((['approve_applications', 'assistance_log', 'ledger_record_spend'] as const).map((p) => perms.countriesWith(ctx.userId, p)));
+    ctx.programReadCountryIds = [...new Set(readers.flat())].filter((c) => open.has(c));
 
     if (meta.scope === 'global') {
       // Locked countries are absent from ctx.countryIds (admins keep all), so a permission held

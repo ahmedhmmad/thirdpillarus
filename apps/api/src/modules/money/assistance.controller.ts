@@ -49,8 +49,21 @@ const logBody = obj(
 const nullable = (s: SchemaObject): SchemaObject => ({ ...s, nullable: true });
 const decimal = (example: string, description = "Decimal string in the currency's digits") => ({ ...str, example, description });
 const nameRef = obj({ id: uuid, nameAr: nullable(str), nameEn: nullable(str) }, ['id', 'nameAr', 'nameEn']);
+const householdEventView = obj(
+  {
+    ...eventViewProps,
+    program: obj({ id: uuid, nameAr: str, nameEn: str }, ['id', 'nameAr', 'nameEn']),
+    person: { ...nameRef, description: 'The person the aid is for' },
+    collectedBy: { ...nameRef, description: 'The household member who collected it' },
+    loggedBy: nullable({ ...obj({ id: uuid, nameAr: nullable(str), nameEn: str }, ['id', 'nameAr', 'nameEn']), description: 'The user who logged it' }),
+    hasJournal: { type: 'boolean', description: 'A held-trust spend journal exists' },
+  },
+  [...Object.keys(eventViewProps), 'program', 'person', 'collectedBy', 'loggedBy', 'hasJournal'],
+);
 const personMoneyView = obj(
   {
+    householdId: { ...uuid, description: "The person's household" },
+    enrolledProgramIds: { type: 'array', items: uuid, description: 'Programs with an active enrollment of the household or of this person' },
     totals: obj(
       {
         usd: decimal('150.00', 'Stored USD of the events for this person plus their reversals (a reversed pair nets to 0); pending_rate events excluded'),
@@ -63,19 +76,18 @@ const personMoneyView = obj(
     ),
     held: { type: 'array', items: balanceView },
     heldUsdApprox: nullable(decimal('465.00', 'Held balances in USD at the latest confirmed rates (≈); null when a currency has no confirmed rate')),
+    year: { type: 'integer', example: 2026, description: "The calendar year (country time zone) byProgram covers" },
+    byProgram: {
+      type: 'array',
+      description: 'This year per program by event date: stored USD (reversals net it, pending_rate excluded), events and pending_rate as in totals',
+      items: obj(
+        { program: obj({ id: uuid, nameAr: str, nameEn: str }, ['id', 'nameAr', 'nameEn']), usd: decimal('150.00'), events: { type: 'integer' }, pendingRateCount: { type: 'integer' } },
+        ['program', 'usd', 'events', 'pendingRateCount'],
+      ),
+    },
+    recent: { type: 'array', items: householdEventView, description: 'The last 4 events of the person (newest first), reversal rows left out' },
   },
-  ['totals', 'held', 'heldUsdApprox'],
-);
-const householdEventView = obj(
-  {
-    ...eventViewProps,
-    program: obj({ id: uuid, nameAr: str, nameEn: str }, ['id', 'nameAr', 'nameEn']),
-    person: { ...nameRef, description: 'The person the aid is for' },
-    collectedBy: { ...nameRef, description: 'The household member who collected it' },
-    loggedBy: nullable({ ...obj({ id: uuid, nameAr: nullable(str), nameEn: str }, ['id', 'nameAr', 'nameEn']), description: 'The user who logged it' }),
-    hasJournal: { type: 'boolean', description: 'A held-trust spend journal exists' },
-  },
-  [...Object.keys(eventViewProps), 'program', 'person', 'collectedBy', 'loggedBy', 'hasJournal'],
+  ['householdId', 'enrolledProgramIds', 'totals', 'held', 'heldUsdApprox', 'year', 'byProgram', 'recent'],
 );
 const householdPage = obj({ items: { type: 'array', items: householdEventView }, nextCursor: nullable(str) }, ['items', 'nextCursor']);
 /** Every refusal: a stable code, an English message saying why and what is needed, and fields for the translated text. */
