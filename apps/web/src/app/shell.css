@@ -137,6 +137,8 @@
   font-size: var(--fs-control);
   font-weight: 600;
 }
+/* The two-step link sits among the buttons and looks like them. */
+a.sidebar-action { box-sizing: border-box; display: inline-flex; align-items: center; border-radius: var(--r-md); text-decoration: none; }
 .sidebar-action:hover, .bell-button:hover { background: var(--c-on-navy-fill); }
 .sidebar-signout { border-color: transparent; color: var(--c-gold); }
 

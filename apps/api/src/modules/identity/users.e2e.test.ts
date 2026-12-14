@@ -73,6 +73,25 @@ describe('users, roles and overrides', () => {
     expect(await h.admin(`select 1 from user_country_roles where user_id=$1 and country_id=$2`, [target.id, eg])).toHaveLength(1);
   });
 
+  it('system-admin: grants only the missing countries, one audit row each, 403 for non-admin, 404 for unknown', async () => {
+    const all = await h.admin<{ id: string }>(`select id from countries`);
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const target = await h.newUser([[gz, 'system_admin']]);
+    await h.post(`/api/users/${target.id}/system-admin`, a, {}).expect(422); // reason required
+    const res = await h.post(`/api/users/${target.id}/system-admin`, a, { reason: 'runs the whole programme' }).expect(200);
+    expect(res.body).toEqual({ ok: true, added: all.length - 1 });
+    const audits = await h.admin<{ reason: string; context: { via: string; role: string } }>(
+      `select reason, context from audit_log where kind = 'business' and action = 'role_change' and context->>'userId' = $1`, [target.id]);
+    expect(audits).toHaveLength(all.length - 1);
+    expect(audits[0]!.context).toMatchObject({ via: 'all-countries', role: 'system_admin' });
+    const again = await h.post(`/api/users/${target.id}/system-admin`, a, { reason: 'again' }).expect(200);
+    expect(again.body).toEqual({ ok: true, added: 0 });
+    const cm = await h.login(await h.newUser([[gz, 'country_manager']]));
+    await h.post(`/api/users/${target.id}/system-admin`, cm, { reason: 'x y z' }).expect(403);
+    const nf = await h.post(`/api/users/00000000-0000-4000-8000-000000000000/system-admin`, a, { reason: 'nobody here' }).expect(404);
+    expect(nf.body).toMatchObject({ error: 'user_not_found' });
+  });
+
   it('revoking a role removes it and audits with reason', async () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const target = await h.newUser([[gz, 'view_only'], [gz, 'case_worker']]);

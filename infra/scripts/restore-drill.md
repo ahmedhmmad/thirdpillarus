@@ -34,7 +34,7 @@ New host (preferred; tests provisioning): deploy the compute stack with a new co
 
 ## 3. Smoke test
 1. Host-local health: `docker compose exec -T api node -e "fetch('http://127.0.0.1:3000/health').then(r=>console.log(r.status))"` prints 200.
-2. Through CloudFront: open the staging web app, sign in (TOTP) as a test admin, open a list screen; data from before the restore point is present.
+2. Through CloudFront: open the staging web app, sign in as a test admin, open a list screen; data from before the restore point is present.
 3. Direct hit to the host IP on 443 from outside times out or is refused (security group allows CloudFront only).
 4. Audit: confirm the newest audit row is at or just before the restore point (`select max(at) from audit_log;` via a psql session through SSM port-forward).
 5. Worker: no crash-loop in `docker compose ps`; pg-boss queue tables exist.

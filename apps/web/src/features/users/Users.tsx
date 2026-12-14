@@ -10,6 +10,7 @@ import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { TextInput } from '../../ui/inputs';
+import { userErrorKey } from './errors';
 import { isPolicyPassword, newTemporaryPassword } from './password';
 import './users.css';
 
@@ -75,6 +76,7 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
   const [countryId, setCountryId] = useState(countries[0]?.id ?? '');
   const [role, setRole] = useState<string>(ROLES[0]);
   const [grants, setGrants] = useState<Grant[]>([]);
+  const [systemAdmin, setSystemAdmin] = useState(false);
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<CreateError | null>(null);
@@ -90,17 +92,17 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!grants.length) return setError('noRoles');
+    if (!systemAdmin && !grants.length) return setError('noRoles');
     if (!isPolicyPassword(password)) return setError('weak');
     setPending(true);
     try {
       await api('/api/users/create', {
         headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() },
-        json: { email, nameEn, locale, roles: grants, temporaryPassword: password, ...(nameAr.trim() ? { nameAr } : {}) },
+        json: { email, nameEn, locale, roles: systemAdmin ? [] : grants, ...(systemAdmin ? { systemAdmin: true } : {}), temporaryPassword: password, ...(nameAr.trim() ? { nameAr } : {}) },
       });
       setShown({ email: email.trim().toLowerCase(), password });
       setCopied(false);
-      setEmail(''); setNameEn(''); setNameAr(''); setGrants([]); setPassword('');
+      setEmail(''); setNameEn(''); setNameAr(''); setGrants([]); setSystemAdmin(false); setPassword('');
       await qc.invalidateQueries({ queryKey: ['users'] });
     } catch (x) {
       const body = x instanceof ApiError ? (x.body as { error?: string } | null) : null;
@@ -149,6 +151,15 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
         </Field>
       </div>
 
+      <div className="us-admin-all">
+        <label className="us-check">
+          <input type="checkbox" checked={systemAdmin} onChange={(e) => setSystemAdmin(e.target.checked)} aria-describedby="cr-admin-hint" />
+          <span>{t('users.systemAdminAll')}</span>
+        </label>
+        <p id="cr-admin-hint" className="us-hint">{t('users.systemAdminAllHint')}</p>
+      </div>
+
+      {!systemAdmin && (
       <div className="tile">
       <h3>{t('users.roles')}</h3>
       <ul className="chips">
@@ -170,6 +181,7 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
       </div>
       <div className="us-actions"><button type="button" className="compact" onClick={addGrant}>{t('users.addGrant')}</button></div>
       </div>
+      )}
 
       <div className="grid">
         <Field id="cr-pw" label={t('users.tempPassword')}>
@@ -209,28 +221,39 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
+  const base = `/api/users/${user.id}`;
   const [countryId, setCountryId] = useState(countries[0]?.id ?? '');
   const [role, setRole] = useState<string>(ROLES[0]);
   const [ovCountry, setOvCountry] = useState(countries[0]?.id ?? '');
   const [permission, setPermission] = useState<string>(PERMISSIONS[0]);
   const [effect, setEffect] = useState<'grant' | 'revoke'>('grant');
   const [missing, setMissing] = useState(false);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmAdmin, setConfirmAdmin] = useState(false);
 
+  /** Each action may return its own success text; otherwise "Saved." */
   const run = useMutation({
     mutationFn: (fn: () => Promise<unknown>) => fn(),
-    onSuccess: async () => {
-      setDone(true);
+    onSuccess: async (msg) => {
+      setDone(typeof msg === 'string' ? msg : t('users.done'));
       await qc.invalidateQueries({ queryKey: ['users'] });
     },
   });
   const guarded = (fn: () => Promise<unknown>) => {
-    setDone(false);
+    setDone(null);
     if (!reason.trim()) return setMissing(true);
     setMissing(false);
     run.mutate(fn);
   };
-  const base = `/api/users/${user.id}`;
+  const makeSystemAdmin = async () => {
+    const r = await api<{ ok: true; added: number }>(`${base}/system-admin`, { json: { reason } });
+    return t('users.systemAdminAdded', { count: r.added });
+  };
+  const resetMfa = async () => {
+    await api(`${base}/mfa-reset`, { json: { reason } });
+    return t('users.resetMfaDone');
+  };
   const cname = (id: string) => countries.find((c) => c.id === id)?.code ?? id;
   return (
     <div className="card manage">
@@ -285,11 +308,37 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
       <div className="us-actions"><button type="button" onClick={() => guarded(() => api(`${base}/overrides`, { json: { countryId: ovCountry, permission, effect, reason } }))}>{t('users.overrideButton')}</button></div>
       </div>
 
+      <div className="tile">
+      <h3>{t('users.accessTitle')}</h3>
+      <div className="us-actions">
+        {!confirmAdmin && <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmReset(false); setConfirmAdmin(true); }}>{t('users.makeSystemAdmin')}</button>}
+        {!confirmReset && <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmAdmin(false); setConfirmReset(true); }}>{t('users.resetMfa')}</button>}
+      </div>
+      {confirmAdmin && (
+        <div role="group" aria-labelledby={`admin-q-${user.id}`} className="us-confirm">
+          <p id={`admin-q-${user.id}`} className="us-hint">{t('users.makeSystemAdminConfirm', { email: user.email })}</p>
+          <div className="us-actions">
+            <button type="button" className="primary" disabled={run.isPending} onClick={() => { setConfirmAdmin(false); guarded(makeSystemAdmin); }}>{t('users.makeSystemAdminYes')}</button>
+            <button type="button" onClick={() => setConfirmAdmin(false)}>{t('common.cancel')}</button>
+          </div>
+        </div>
+      )}
+      {confirmReset && (
+        <div role="group" aria-labelledby={`reset-q-${user.id}`} className="us-confirm">
+          <p id={`reset-q-${user.id}`} className="us-hint">{t('users.resetMfaConfirm', { email: user.email })}</p>
+          <div className="us-actions">
+            <button type="button" className="danger" disabled={run.isPending} onClick={() => { setConfirmReset(false); guarded(resetMfa); }}>{t('users.resetMfaYes')}</button>
+            <button type="button" onClick={() => setConfirmReset(false)}>{t('common.cancel')}</button>
+          </div>
+        </div>
+      )}
+      </div>
+
       {!user.deactivatedAt && (
         <div className="us-actions"><button type="button" className="danger" onClick={() => guarded(() => api(`${base}/deactivate`, { json: { reason } }))}>{t('users.deactivate')}</button></div>
       )}
-      {run.isError && <Notice kind="error">{t('common.error')}</Notice>}
-      {done && !run.isError && <Notice kind="ok">{t('users.done')}</Notice>}
+      {run.isError && <Notice kind="error">{t(userErrorKey(run.error))}</Notice>}
+      {done && !run.isError && <Notice kind="ok">{done}</Notice>}
     </div>
   );
 }

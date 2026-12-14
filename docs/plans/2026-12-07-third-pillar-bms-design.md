@@ -228,6 +228,7 @@ Each action must pass all three checks:
 
 ### Sessions
 - **Sign-in:** Cognito with required TOTP. Only invited email addresses can sign in.
+  - *Decision 2026-12-14 (user): TOTP is optional for every role, off until each person turns it on under "Two-step sign-in". People who had already enrolled keep it until they turn it off. The line above is the original design.*
 - **Web:** idle timeout after 30 minutes.
 - **Field app:** after an online sign-in, it works offline **until the distribution ends, for up to 72 hours**.
 - **Deactivation:** sessions end within 5 minutes of a user being deactivated.

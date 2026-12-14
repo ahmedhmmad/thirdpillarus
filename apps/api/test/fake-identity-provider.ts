@@ -1,4 +1,4 @@
-import { IdentityExistsError, WeakPasswordError, type IdentityProvider } from '../src/modules/identity/identity.ports';
+import { IdentityExistsError, WeakPasswordError, type IdentityProvider, type IdentityRef } from '../src/modules/identity/identity.ports';
 
 /** In-memory Cognito stand-in: no AWS call is ever made in tests. */
 export class FakeIdentityProvider implements IdentityProvider {
@@ -15,6 +15,10 @@ export class FakeIdentityProvider implements IdentityProvider {
   returnSub = true;
   /** Delay before createUser answers (the identity already exists meanwhile), to interleave concurrent requests. */
   delayMs = 0;
+  /** emails whose TOTP is on (only meaningful for emails in `users`) */
+  mfaOn = new Set<string>();
+  /** emails resetMfa was called for */
+  mfaResets: string[] = [];
   private seq = 0;
   createUser(email: string, opts: { temporaryPassword?: string } = {}): Promise<{ sub?: string }> {
     if (this.fail) return Promise.reject(new Error('idp down'));
@@ -36,6 +40,25 @@ export class FakeIdentityProvider implements IdentityProvider {
     this.users.delete(email);
     this.tempPasswords.delete(email);
     this.deleted.push(email);
+    return Promise.resolve();
+  }
+  /** As Cognito: Username = sub ?? email. The email of the matching identity, or undefined when there is none. */
+  private find(ref: IdentityRef): string | undefined {
+    if (ref.sub === null) return this.users.has(ref.email) ? ref.email : undefined;
+    for (const [email, sub] of this.users) if (sub === ref.sub) return email;
+    return undefined;
+  }
+  getMfa(ref: IdentityRef): Promise<{ applicable: boolean; enabled: boolean }> {
+    if (this.fail) return Promise.reject(new Error('idp down'));
+    const email = this.find(ref);
+    return Promise.resolve({ applicable: email !== undefined, enabled: email !== undefined && this.mfaOn.has(email) });
+  }
+  resetMfa(ref: IdentityRef): Promise<void> {
+    if (this.fail) return Promise.reject(new Error('idp down'));
+    const email = this.find(ref);
+    if (email === undefined) return Promise.reject(Object.assign(new Error('User does not exist.'), { name: 'UserNotFoundException' }));
+    this.mfaOn.delete(email);
+    this.mfaResets.push(email);
     return Promise.resolve();
   }
 }

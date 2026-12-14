@@ -383,6 +383,50 @@
         }
       }
     },
+    "/api/users/{id}/system-admin": {
+      "post": {
+        "operationId": "UsersController_grantSystemAdmin",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "added"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "added": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/users/{id}/roles/{countryId}/{role}": {
       "delete": {
         "operationId": "UsersController_revoke",
@@ -425,6 +469,45 @@
         }
       }
     },
+    "/api/users/{id}/mfa-reset": {
+      "post": {
+        "operationId": "UsersController_mfaReset",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/users/{id}/deactivate": {
       "post": {
         "operationId": "UsersController_deactivate",
@@ -442,6 +525,36 @@
         "responses": {
           "201": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/me/mfa": {
+      "get": {
+        "operationId": "MfaController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "applicable",
+                    "enabled"
+                  ],
+                  "properties": {
+                    "applicable": {
+                      "type": "boolean"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1941,11 +2054,16 @@
             "default": "ar"
           },
           "roles": {
-            "minItems": 1,
+            "description": "May be empty only when systemAdmin is true",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RoleGrantDoc"
             }
+          },
+          "systemAdmin": {
+            "type": "boolean",
+            "default": false,
+            "description": "System Admin in every country"
           },
           "temporaryPassword": {
             "type": "string",

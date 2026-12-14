@@ -1,21 +1,25 @@
 import {
-  AdminCreateUserCommand, AdminDeleteUserCommand, AdminGetUserCommand, CognitoIdentityProviderClient,
+  AdminCreateUserCommand, AdminDeleteUserCommand, AdminGetUserCommand, AdminSetUserMFAPreferenceCommand, CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { IdentityExistsError, WeakPasswordError, type IdentityProvider } from './identity.ports';
+import { IdentityExistsError, WeakPasswordError, type IdentityProvider, type IdentityRef } from './identity.ports';
 
 const subOf = (attrs?: Array<{ Name?: string; Value?: string }>): string | undefined => attrs?.find((a) => a.Name === 'sub')?.Value;
 const errName = (e: unknown): string | undefined => (e as { name?: string }).name;
+/** The bound sub when there is one (it cannot match another person); the email only before the first sign-in. */
+const usernameOf = (ref: IdentityRef): string => ref.sub ?? ref.email;
+/** A Cognito call gives up after this long, so an API request never hangs on it. */
+const TIMEOUT_MS = 5000;
 
 /** AdminCreateUser with the Cognito invite email suppressed: the invite is sent by InviteMailer. */
 export class CognitoIdentityProvider implements IdentityProvider {
   private readonly client: CognitoIdentityProviderClient;
   constructor(private readonly userPoolId: string, region: string) {
-    this.client = new CognitoIdentityProviderClient({ region });
+    this.client = new CognitoIdentityProviderClient({ region, requestHandler: { requestTimeout: TIMEOUT_MS, connectionTimeout: TIMEOUT_MS } });
   }
 
   /**
    * With a temporary password the user is FORCE_CHANGE_PASSWORD: the hosted UI makes them choose a new password at
-   * first sign-in, and the pool's MFA REQUIRED makes them set up TOTP. Cognito still sends no mail (SUPPRESS).
+   * first sign-in. The pool's MFA is OPTIONAL, so TOTP is the person's own choice. Cognito still sends no mail (SUPPRESS).
    */
   async createUser(email: string, opts: { temporaryPassword?: string } = {}): Promise<{ sub?: string }> {
     try {
@@ -56,5 +60,21 @@ export class CognitoIdentityProvider implements IdentityProvider {
     } catch (e) {
       if (errName(e) !== 'UserNotFoundException') throw e;
     }
+  }
+
+  async getMfa(ref: IdentityRef): Promise<{ applicable: boolean; enabled: boolean }> {
+    try {
+      const out = await this.client.send(new AdminGetUserCommand({ UserPoolId: this.userPoolId, Username: usernameOf(ref) }));
+      return { applicable: true, enabled: (out.UserMFASettingList ?? []).includes('SOFTWARE_TOKEN_MFA') };
+    } catch (e) {
+      if (errName(e) === 'UserNotFoundException') return { applicable: false, enabled: false };
+      throw e;
+    }
+  }
+
+  async resetMfa(ref: IdentityRef): Promise<void> {
+    await this.client.send(new AdminSetUserMFAPreferenceCommand({
+      UserPoolId: this.userPoolId, Username: usernameOf(ref), SoftwareTokenMfaSettings: { Enabled: false, PreferredMfa: false },
+    }));
   }
 }

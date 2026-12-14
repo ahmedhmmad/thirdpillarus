@@ -3,7 +3,7 @@ import {
 } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  LOCKED, TemporaryPasswordSchema, type CreateUserInput, type DeactivateInput, type GrantRoleInput, type InviteUserInput,
+  LOCKED, TemporaryPasswordSchema, type CreateUserInput, type DeactivateInput, type GrantRoleInput, type GrantSystemAdminInput, type InviteUserInput,
   type OverrideInput, type Page, type PageQuery, type RevokeRoleInput, type Role,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
@@ -13,7 +13,7 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 import { countActiveAdmins, MIN_SYSTEM_ADMINS } from './admin-floor';
 import { lockEmail } from './email-lock';
 import {
-  IDENTITY_PROVIDER, IdentityExistsError, INVITE_MAILER, WeakPasswordError, type IdentityProvider, type InviteMailer,
+  IDENTITY_PROVIDER, IdentityExistsError, INVITE_MAILER, WeakPasswordError, type IdentityProvider, type IdentityRef, type InviteMailer,
 } from './identity.ports';
 
 /** 422 `weak_password`. `rules` names the unmet policy rules; never the password. */
@@ -41,6 +41,12 @@ interface RawUser { id: string; email: string; name_en: string; name_ar: string 
 const toUser = (r: RawUser): UserRow => ({
   id: r.id, email: r.email, nameEn: r.name_en, nameAr: r.name_ar, locale: r.locale, deactivatedAt: r.deactivated_at, createdAt: r.created_at,
 });
+
+/** The identity-provider lookup for a user: their bound sub, and the email as the fallback before first sign-in. */
+async function identityRefOf(tx: Kysely<DB>, userId: string): Promise<IdentityRef | undefined> {
+  const r = await sql<IdentityRef>`select cognito_sub as sub, email::text as email from users where id = ${userId}::uuid`.execute(tx);
+  return r.rows[0];
+}
 
 const ADMIN_FLOOR_MSG = `at least ${MIN_SYSTEM_ADMINS} active system admins must remain`;
 
@@ -81,8 +87,8 @@ export class UsersService {
   }
 
   /**
-   * Direct creation: the identity gets a temporary password (the hosted UI forces a new one and TOTP setup at first
-   * sign-in), the users row and the role grants are written in one transaction, and no email is sent. The password
+   * Direct creation: the identity gets a temporary password (the hosted UI forces a new one at first
+   * sign-in; TOTP is optional), the users row and the role grants are written in one transaction, and no email is sent. The password
    * goes only to the identity provider: it is not stored, audited, logged or returned.
    */
   async create(ctx: RequestCtx, input: CreateUserInput): Promise<UserRow> {
@@ -96,12 +102,16 @@ export class UsersService {
     const row = await this.provision(ctx, input, input.temporaryPassword, async (tx, u) => {
       for (const g of grants) {
         await sql`insert into user_country_roles (user_id, country_id, role, created_by)
-                  values (${u.id}, ${g.countryId}, ${g.role}, ${ctx.userId})`.execute(tx);
+                  values (${u.id}, ${g.countryId}, ${g.role}, ${ctx.userId})
+                  on conflict (user_id, country_id, role) do nothing`.execute(tx);
         await sql`select app.audit_business('role_change', ${CREATED_REASON},
           ${JSON.stringify({ action: 'grant', userId: u.id, countryId: g.countryId, role: g.role })}::jsonb)`.execute(tx);
       }
+      if (input.systemAdmin) await this.grantSystemAdminEverywhere(tx, ctx, u.id, CREATED_REASON);
     });
-    return { ...toUser(row), roles: grants.map((g) => ({ countryId: g.countryId, role: g.role })) };
+    const roles = await withTx(ctx, async (tx) => (await sql<{ country_id: string; role: string }>`
+      select country_id, role from user_country_roles where user_id = ${row.id} order by country_id, role`.execute(tx)).rows);
+    return { ...toUser(row), roles: roles.map((r) => ({ countryId: r.country_id, role: r.role })) };
   }
 
   /**
@@ -190,6 +200,28 @@ export class UsersService {
     });
   }
 
+  /** System Admin in every country the user lacks it in; answers how many were added. */
+  grantSystemAdmin(ctx: RequestCtx, userId: string, input: GrantSystemAdminInput): Promise<{ ok: true; added: number }> {
+    return withTx(ctx, async (tx) => {
+      const r = await sql`select 1 from users where id = ${userId}::uuid and deactivated_at is null`.execute(tx);
+      if (!r.rows.length) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      return { ok: true, added: await this.grantSystemAdminEverywhere(tx, ctx, userId, input.reason) } as const;
+    });
+  }
+
+  /** Inserts system_admin for every row of countries the user lacks, one audit row per row inserted. */
+  private async grantSystemAdminEverywhere(tx: Kysely<DB>, ctx: RequestCtx, userId: string, reason: string): Promise<number> {
+    const ins = await sql<{ country_id: string }>`
+      insert into user_country_roles (user_id, country_id, role, created_by)
+      select ${userId}::uuid, c.id, 'system_admin', ${ctx.userId}::uuid from countries c
+      on conflict (user_id, country_id, role) do nothing returning country_id`.execute(tx);
+    for (const { country_id: countryId } of ins.rows) {
+      await sql`select app.audit_business('role_change', ${reason},
+        ${JSON.stringify({ action: 'grant', userId, countryId, role: 'system_admin', via: 'all-countries' })}::jsonb)`.execute(tx);
+    }
+    return ins.rows.length;
+  }
+
   revokeRole(ctx: RequestCtx, userId: string, countryId: string, role: Role, input: RevokeRoleInput): Promise<{ ok: true }> {
     return withTx(ctx, async (tx) => {
       if (role === 'system_admin') {
@@ -242,6 +274,53 @@ export class UsersService {
       await sql`update sessions set ended_at = now() where user_id = ${userId} and ended_at is null`.execute(tx);
       await sql`select app.audit_business('user_deactivation', ${input.reason}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
       return { ok: true } as const;
+    });
+  }
+
+  /**
+   * Two-step status of the signed-in person, read from the identity provider by the sub bound on their users row (by
+   * email only while no sub is bound).
+   */
+  async mfaStatus(ctx: RequestCtx): Promise<{ applicable: boolean; enabled: boolean }> {
+    const ref = await withTx(ctx, (tx) => identityRefOf(tx, ctx.userId));
+    if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'Your user record could not be found.' });
+    try {
+      return await this.idp.getMfa(ref);
+    } catch (e) {
+      throw this.idpUnavailable(e);
+    }
+  }
+
+  /**
+   * Admin reset of a person's two-step sign-in so they can enrol again. Reads the user, calls the identity provider,
+   * and only then audits: if the provider refuses or fails, nothing is audited. A deactivated user may still be reset.
+   */
+  resetMfa(ctx: RequestCtx, userId: string, input: { reason: string }): Promise<{ ok: true }> {
+    return withTx(ctx, async (tx) => {
+      const ref = await identityRefOf(tx, userId);
+      if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      try {
+        await this.idp.resetMfa(ref);
+      } catch (e) {
+        if ((e as { name?: string }).name === 'UserNotFoundException') {
+          throw new ConflictException({
+            error: 'mfa_not_applicable',
+            message: 'This user has no password sign-in here (for example Google or Microsoft), so two-step sign-in is managed by that account.',
+          });
+        }
+        throw this.idpUnavailable(e);
+      }
+      await sql`select app.audit_business('mfa_reset', ${input.reason}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
+      return { ok: true } as const;
+    });
+  }
+
+  private idpUnavailable(e: unknown): BadGatewayException {
+    // Name only: the SDK error carries request metadata that is not ours to log.
+    this.log.error(`identity provider call failed: ${(e as { name?: string }).name ?? 'error'}`);
+    return new BadGatewayException({
+      error: 'identity_provider_unavailable',
+      message: 'The sign-in service did not answer. Please try again in a moment.',
     });
   }
 

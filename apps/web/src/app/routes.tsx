@@ -28,6 +28,9 @@ const ZakatSettings = lazy(() => import('../features/zakat/ZakatSettings').then(
 const Review = lazy(() => import('../features/review/Review').then((m) => ({ default: m.Review })));
 const Import = lazy(() => import('../features/import/Import').then((m) => ({ default: m.Import })));
 
+// Two-step sign-in pulls in the QR code library; it stays out of the starting bundle.
+const TwoStep = lazy(() => import('../features/account/TwoStep').then((m) => ({ default: m.TwoStep })));
+
 // The component gallery (/__ui) is for visual tests only: e2e builds register it, release builds emit no chunk for it.
 // The condition is replaced at build time, so a release build drops the import (and the chunk) entirely.
 const Gallery = import.meta.env.VITE_E2E === '1' ? lazy(() => import('../ui/Gallery').then((m) => ({ default: m.Gallery }))) : null;
@@ -78,6 +81,7 @@ export const routes: RouteObject[] = [
           { path: '/programs', element: <RequirePermission permission="programs" title="programs.title"><Programs /></RequirePermission> },
           { path: '/rates', handle: ADMIN, element: <Rates /> },
           { path: '/audit', handle: ADMIN, element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
+          { path: '/account/two-step', element: <Suspense fallback={<Loading />}><TwoStep /></Suspense> },
         ],
       },
     ],

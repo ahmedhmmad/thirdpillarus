@@ -26,7 +26,7 @@ const REASON = 'first System Admin (create-first-admin script)';
 
 /**
  * Creates the first System Admin of a new environment: a Cognito user with a generated temporary password (the hosted
- * UI forces a new password and TOTP setup at first sign-in), the users row bound to its sub, and system_admin in every
+ * UI forces a new password at first sign-in; TOTP is optional), the users row bound to its sub, and system_admin in every
  * country, all in one transaction. Refuses while any active user holds system_admin. If the database step fails, the
  * Cognito user is deleted again.
  *
