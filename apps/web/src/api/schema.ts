@@ -372,6 +372,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/programs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ProgramsController_patch"];
+        trace?: never;
+    };
     "/api/programs/{id}/countries": {
         parameters: {
             query?: never;
@@ -868,6 +884,278 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ledger/holders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_holders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/persons/{id}/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_journal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/persons/{id}/statement.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/counters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_counters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/revoke-payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LedgerController_revokePayout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/payout-due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LedgerController_payoutDue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LedgerController_receipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/opening-balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LedgerController_openingBalance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/conversions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LedgerController_conversion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/persons/{id}/money": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AssistanceController_personMoney"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/assistance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AssistanceController_householdAssistance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistance-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AssistanceController_log"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistance-events/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AssistanceController_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reversals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReversalController_list"];
+        put?: never;
+        post: operations["ReversalController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reversals/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReversalController_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/money/flagged": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FlagsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistance-events/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FlagsController_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -967,7 +1255,7 @@ export interface components {
             /** Format: uuid */
             countryId: string;
             /** @enum {string} */
-            permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review";
+            permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log";
             /** @enum {string} */
             effect: "grant" | "revoke";
             reason: string;
@@ -990,6 +1278,24 @@ export interface components {
             nameEn: string;
             /** @default true */
             active: boolean;
+            /**
+             * @description One-time aid: listed in One-off mode, no enrollment needed
+             * @default false
+             */
+            oneOff: boolean;
+        };
+        PatchProgramDoc: {
+            /** @description true: a one-time program; false: monthly */
+            oneOff: boolean;
+        };
+        ProgramDoc: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            nameAr: string;
+            nameEn: string;
+            active: boolean;
+            oneOff: boolean;
         };
         AttachDoc: {
             /** Format: uuid */
@@ -1624,6 +1930,36 @@ export interface operations {
             };
         };
     };
+    ProgramsController_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchProgramDoc"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramDoc"];
+                };
+            };
+            /** @description program_not_found (programId): the program does not exist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ProgramsController_attach: {
         parameters: {
             query?: never;
@@ -1866,11 +2202,39 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            /** @description wakalah_not_found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description wakalah_revoked (with revokedAt); held_balance: the last active wakalah of a person with zakat held for them (plan call 11). Finance revokes it with POST /api/ledger/revoke-payout. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: date-time */
+                        revokedAt?: string;
+                        balances?: {
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /** @example 324.00 */
+                            amount: string;
+                        }[];
+                        /** @enum {string} */
+                        requiredPermission?: "ledger_payout_revoke";
+                    };
+                };
             };
         };
     };
@@ -2117,7 +2481,7 @@ export interface operations {
                     nameAr: string;
                     nameEn: string;
                     /** @enum {string} */
-                    area: "general" | "medical";
+                    area: "general" | "medical" | "assistance";
                 };
             };
         };
@@ -2476,6 +2840,1764 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    LedgerController_holders: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                /** @description Only this person (the ledger page of one person reads its own row) */
+                personId?: unknown;
+                /** @description Name search: every word matches a name word (Arabic letter variants folded) */
+                q?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Persons with any wakalah or held/payout-due account, in name order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            personId: string;
+                            nameAr: string | null;
+                            nameEn: string | null;
+                            /** Format: uuid */
+                            householdId: string;
+                            householdRefCode: string | null;
+                            /**
+                             * @description The best status among the wakalahs: active, then future, expired, revoked; null with none
+                             * @enum {string|null}
+                             */
+                            status: "active" | "future" | "expired" | "revoked" | null;
+                            /** @description Scopes of the wakalahs with that status */
+                            scopes: ("orphan" | "rent" | "school" | "other")[];
+                            /**
+                             * @description Latest end of the wakalahs with that status; null if open-ended
+                             * @example 2026-12-01
+                             */
+                            validUntil: string | null;
+                            wakalahs: {
+                                /** Format: uuid */
+                                id: string;
+                                scopes: ("orphan" | "rent" | "school" | "other")[];
+                                /** @example 2026-12-01 */
+                                validFrom: string;
+                                /** @example 2026-12-01 */
+                                validUntil: string | null;
+                                /** @enum {string} */
+                                status: "active" | "future" | "expired" | "revoked";
+                                /** Format: date-time */
+                                revokedAt: string | null;
+                            }[];
+                            held: {
+                                /** @enum {string} */
+                                currency: "USD" | "EGP" | "ILS" | "JOD";
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example 576.00
+                                 */
+                                held: string;
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example 0.00
+                                 */
+                                payoutDue: string;
+                                /** @description The held account is closed (plan call 11) */
+                                closed: boolean;
+                            }[];
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description validation_failed with issues[0].code invalid_cursor: the cursor was not issued by this list; reload from the first page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        issues?: {
+                            code: string;
+                            path: string[];
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    LedgerController_journal: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person's held and payout-due entries, oldest first, with running balances */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            entryId: string;
+                            /** Format: uuid */
+                            journalId: string;
+                            /** @enum {string} */
+                            kind: "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** @enum {string} */
+                            account: "held" | "payout_due";
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example -26.00
+                             */
+                            amount: string;
+                            /**
+                             * @description Held balance of this currency after the entry
+                             * @example 374.00
+                             */
+                            heldBalance: string;
+                            /**
+                             * @description Payout-due balance of this currency after the entry
+                             * @example 0.00
+                             */
+                            payoutDueBalance: string;
+                            /** Format: uuid */
+                            eventId: string | null;
+                            /** Format: uuid */
+                            reversesJournalId: string | null;
+                            donorRef: string | null;
+                            sourceRef: string | null;
+                            /** @enum {string|null} */
+                            scope: "orphan" | "rent" | "school" | "other" | null;
+                            /** @description The journal memo, parsed: only these known fields */
+                            memo: {
+                                /** @example 2026-12-01 */
+                                receivedOn?: string;
+                                note?: string;
+                                /** @example 2026-12-01 */
+                                asOf?: string;
+                                reason?: string;
+                                /** @enum {string} */
+                                method?: "mobile_wallet" | "cash" | "bank_transfer" | "voucher";
+                                reference?: string;
+                                /** Format: uuid */
+                                wakalahId?: string;
+                                /** Format: uuid */
+                                reversalRequestId?: string;
+                                /** @example 2026-12-01 */
+                                rateDate?: string;
+                                /** Format: uuid */
+                                fromRateId?: string | null;
+                                fromUsdPerUnit?: string;
+                                /** Format: uuid */
+                                toRateId?: string | null;
+                                toUsdPerUnit?: string;
+                            } | null;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description person_not_found (personId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: uuid */
+                        personId?: string;
+                    };
+                };
+            };
+            /** @description validation_failed with issues[0].code invalid_cursor: the cursor was not issued by this list; reload from the first page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        issues?: {
+                            code: string;
+                            path: string[];
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    LedgerController_statement: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ar for Arabic headers and labels; English otherwise */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The journal rows as CSV: UTF-8 with a BOM, CRLF lines, amounts as decimal strings; sent as an attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description person_not_found (personId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: uuid */
+                        personId?: string;
+                    };
+                };
+            };
+        };
+    };
+    LedgerController_counters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plan call 14: country-level counts, cached per country for 5 minutes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Not revoked, in force today */
+                        activeWakalahs: number;
+                        /** @description Active wakalahs ending within 30 days */
+                        expiringIn30Days: number;
+                        /** @description Eligible persons of active households with no wakalah in force */
+                        missingNeeded: number;
+                        /** @description Open held balances per currency */
+                        held: {
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 1250.500
+                             */
+                            amount: string;
+                        }[];
+                        /**
+                         * @description Held in USD at the latest confirmed rates (≈); null when a currency has no confirmed rate
+                         * @example 2100.00
+                         */
+                        heldUsdApprox: string | null;
+                        /**
+                         * Format: date-time
+                         * @description Cached per country for 5 minutes
+                         */
+                        computedAt: string;
+                    };
+                };
+            };
+        };
+    };
+    LedgerController_revokePayout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    wakalahId: string;
+                    reason: string;
+                    /**
+                     * @description How the money leaves; never in_kind
+                     * @enum {string}
+                     */
+                    method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher";
+                    reference?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        wakalah: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            personId: string;
+                            /** Format: uuid */
+                            signedByPersonId: string;
+                            onBehalfOfMinor: boolean;
+                            scopes: ("orphan" | "rent" | "school" | "other")[];
+                            otherProject: string | null;
+                            wordingVersion: string;
+                            consentMethod: string;
+                            witnessName: string | null;
+                            witnessName2: string | null;
+                            /** Format: uuid */
+                            staffUserId: string;
+                            /** @example 2026-12-01 */
+                            validFrom: string;
+                            /** @example 2026-12-01 */
+                            validUntil: string | null;
+                            /** Format: date-time */
+                            revokedAt: string | null;
+                            /** Format: uuid */
+                            revokedBy: string | null;
+                            revokeReason: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                        };
+                        /** @description One payout journal per currency that had a held balance; empty when another wakalah stays active */
+                        payouts: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                            /** Format: uuid */
+                            personId: string;
+                            /** Format: uuid */
+                            eventId: string | null;
+                            /** Format: uuid */
+                            reversesJournalId: string | null;
+                            donorRef: string | null;
+                            sourceRef: string | null;
+                            /** @enum {string|null} */
+                            scope: "orphan" | "rent" | "school" | "other" | null;
+                            /** Format: uuid */
+                            rateId: string | null;
+                            /** @description JSON text; a payout carries reason, method, reference and (revoke-payout) wakalahId */
+                            memo: string | null;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            lines: {
+                                /** @enum {string} */
+                                account: "held" | "payout_due" | "zakat_received" | "zakat_paid_out" | "fx";
+                                /** @enum {string} */
+                                currency: "USD" | "EGP" | "ILS" | "JOD";
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example -324.00
+                                 */
+                                amount: string;
+                            }[];
+                            /** @description The person's balances after the posting */
+                            balances: {
+                                /** @enum {string} */
+                                currency: "USD" | "EGP" | "ILS" | "JOD";
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example 576.00
+                                 */
+                                held: string;
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example 0.00
+                                 */
+                                payoutDue: string;
+                                /** @description The held account is closed (plan call 11) */
+                                closed: boolean;
+                            }[];
+                        }[];
+                        /** @description True when this was the person's last active wakalah: every held account is now closed */
+                        closed: boolean;
+                        balances: {
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 576.00
+                             */
+                            held: string;
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 0.00
+                             */
+                            payoutDue: string;
+                            /** @description The held account is closed (plan call 11) */
+                            closed: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description wakalah_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description wakalah_revoked (with revokedAt) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: date-time */
+                        revokedAt?: string;
+                    };
+                };
+            };
+        };
+    };
+    LedgerController_payoutDue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    personId: string;
+                    /** @enum {string} */
+                    currency: "USD" | "EGP" | "ILS" | "JOD";
+                    /**
+                     * @description How the money leaves; never in_kind
+                     * @enum {string}
+                     */
+                    method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher";
+                    reference?: string;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                        /** Format: uuid */
+                        personId: string;
+                        /** Format: uuid */
+                        eventId: string | null;
+                        /** Format: uuid */
+                        reversesJournalId: string | null;
+                        donorRef: string | null;
+                        sourceRef: string | null;
+                        /** @enum {string|null} */
+                        scope: "orphan" | "rent" | "school" | "other" | null;
+                        /** Format: uuid */
+                        rateId: string | null;
+                        /** @description JSON text; a payout carries reason, method, reference and (revoke-payout) wakalahId */
+                        memo: string | null;
+                        /** Format: uuid */
+                        createdBy: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        lines: {
+                            /** @enum {string} */
+                            account: "held" | "payout_due" | "zakat_received" | "zakat_paid_out" | "fx";
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example -324.00
+                             */
+                            amount: string;
+                        }[];
+                        /** @description The person's balances after the posting */
+                        balances: {
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 576.00
+                             */
+                            held: string;
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 0.00
+                             */
+                            payoutDue: string;
+                            /** @description The held account is closed (plan call 11) */
+                            closed: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description person_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description nothing_due (with currency) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** @enum {string} */
+                        currency?: "USD" | "EGP" | "ILS" | "JOD";
+                    };
+                };
+            };
+        };
+    };
+    LedgerController_receipt: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    personId: string;
+                    money: {
+                        /** @example 500.500 */
+                        amount: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                    };
+                    /**
+                     * @description Donor code, never a name
+                     * @example D-2214
+                     */
+                    donorRef: string;
+                    /** @example 2026-12-01 */
+                    receivedOn: string;
+                    /** @enum {string} */
+                    scope: "orphan" | "rent" | "school" | "other";
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LedgerController_openingBalance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    personId: string;
+                    money: {
+                        /** @example 500.500 */
+                        amount: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                    };
+                    sourceRef: string;
+                    /** @example 2026-12-01 */
+                    asOf: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LedgerController_conversion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    personId: string;
+                    from: {
+                        /** @example 500.500 */
+                        amount: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                    };
+                    /** @enum {string} */
+                    toCurrency: "USD" | "EGP" | "ILS" | "JOD";
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AssistanceController_personMoney: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The person's household
+                         */
+                        householdId: string;
+                        /** @description Programs with an active enrollment of the household or of this person */
+                        enrolledProgramIds: string[];
+                        totals: {
+                            /**
+                             * @description Stored USD of the events for this person plus their reversals (a reversed pair nets to 0); pending_rate events excluded
+                             * @example 150.00
+                             */
+                            usd: string;
+                            /** @description The same sum per event currency; zero sums left out */
+                            byCurrency: {
+                                /** @enum {string} */
+                                currency: "USD" | "EGP" | "ILS" | "JOD";
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example 500.00
+                                 */
+                                amount: string;
+                            }[];
+                            /** @description Recorded events, not reversed and not reversal rows */
+                            events: number;
+                            /** @example 2026-12-01 */
+                            lastEventDate: string | null;
+                            /** @description Of those, the ones waiting for a rate (not in usd) */
+                            pendingRateCount: number;
+                        };
+                        held: {
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 576.00
+                             */
+                            held: string;
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 0.00
+                             */
+                            payoutDue: string;
+                            /** @description The held account is closed (plan call 11) */
+                            closed: boolean;
+                        }[];
+                        /**
+                         * @description Held balances in USD at the latest confirmed rates (≈); null when a currency has no confirmed rate
+                         * @example 465.00
+                         */
+                        heldUsdApprox: string | null;
+                        /**
+                         * @description The calendar year (country time zone) byProgram covers
+                         * @example 2026
+                         */
+                        year: number;
+                        /** @description This year per program by event date: stored USD (reversals net it, pending_rate excluded), events and pending_rate as in totals */
+                        byProgram: {
+                            program: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string;
+                                nameEn: string;
+                            };
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 150.00
+                             */
+                            usd: string;
+                            events: number;
+                            pendingRateCount: number;
+                        }[];
+                        /** @description The last 4 events of the person (newest first), reversal rows left out */
+                        recent: {
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * Format: uuid
+                             * @description The person the aid is for
+                             */
+                            personId: string;
+                            /**
+                             * Format: uuid
+                             * @description The household member who received it
+                             */
+                            collectedByPersonId: string;
+                            /** Format: uuid */
+                            programId: string;
+                            /** @enum {string} */
+                            type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                            typeOther: string | null;
+                            /** @enum {string} */
+                            method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                            item: string | null;
+                            quantity: number | null;
+                            /**
+                             * @description Decimal string in the currency's digits; negative on a reversal
+                             * @example 555.00
+                             */
+                            amount: string;
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description USD value; null while pending a rate
+                             * @example 150.00
+                             */
+                            usdAmount: string | null;
+                            /** @enum {string} */
+                            fund: "zakat" | "sadaqah";
+                            /** @enum {string} */
+                            fundingSource: "pool" | "held_trust";
+                            /** @example 2026-12-01 */
+                            eventDate: string;
+                            /** @enum {string} */
+                            status: "recorded" | "reversed";
+                            flags: ("pending_rate" | "needs_review" | "duplicate")[];
+                            /** Format: uuid */
+                            reversesEventId: string | null;
+                            /**
+                             * Format: uuid
+                             * @description The held-trust spend journal; null for pool events
+                             */
+                            journalId: string | null;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            program: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string;
+                                nameEn: string;
+                            };
+                            /** @description The person the aid is for */
+                            person: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            /** @description The household member who collected it */
+                            collectedBy: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            /** @description The user who logged it */
+                            loggedBy: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string;
+                            } | null;
+                            /** @description A held-trust spend journal exists */
+                            hasJournal: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description person_not_found (personId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: uuid */
+                        personId?: string;
+                    };
+                };
+            };
+        };
+    };
+    AssistanceController_householdAssistance: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first (event date, then id), reversal rows included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * Format: uuid
+                             * @description The person the aid is for
+                             */
+                            personId: string;
+                            /**
+                             * Format: uuid
+                             * @description The household member who received it
+                             */
+                            collectedByPersonId: string;
+                            /** Format: uuid */
+                            programId: string;
+                            /** @enum {string} */
+                            type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                            typeOther: string | null;
+                            /** @enum {string} */
+                            method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                            item: string | null;
+                            quantity: number | null;
+                            /**
+                             * @description Decimal string in the currency's digits; negative on a reversal
+                             * @example 555.00
+                             */
+                            amount: string;
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description USD value; null while pending a rate
+                             * @example 150.00
+                             */
+                            usdAmount: string | null;
+                            /** @enum {string} */
+                            fund: "zakat" | "sadaqah";
+                            /** @enum {string} */
+                            fundingSource: "pool" | "held_trust";
+                            /** @example 2026-12-01 */
+                            eventDate: string;
+                            /** @enum {string} */
+                            status: "recorded" | "reversed";
+                            flags: ("pending_rate" | "needs_review" | "duplicate")[];
+                            /** Format: uuid */
+                            reversesEventId: string | null;
+                            /**
+                             * Format: uuid
+                             * @description The held-trust spend journal; null for pool events
+                             */
+                            journalId: string | null;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            program: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string;
+                                nameEn: string;
+                            };
+                            /** @description The person the aid is for */
+                            person: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            /** @description The household member who collected it */
+                            collectedBy: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            /** @description The user who logged it */
+                            loggedBy: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string;
+                            } | null;
+                            /** @description A held-trust spend journal exists */
+                            hasJournal: boolean;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description household_not_found (householdId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: uuid */
+                        householdId?: string;
+                    };
+                };
+            };
+            /** @description validation_failed with issues[0].code invalid_cursor: the cursor was not issued by this list; reload from the first page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        issues?: {
+                            code?: string;
+                            path?: string[];
+                            message?: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    AssistanceController_log: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description The person the aid is for
+                     */
+                    personId: string;
+                    /**
+                     * Format: uuid
+                     * @description The household member who received it
+                     */
+                    collectedByPersonId: string;
+                    /** Format: uuid */
+                    programId: string;
+                    /** @enum {string} */
+                    type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                    /** @description Required when type is other */
+                    typeOther?: string;
+                    /** @enum {string} */
+                    method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                    /** @description Required when method is in_kind */
+                    item?: string;
+                    /** @description Required when method is in_kind */
+                    quantity?: number;
+                    money: {
+                        /** @example 500.500 */
+                        amount: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                    };
+                    /** @enum {string} */
+                    fund: "zakat" | "sadaqah";
+                    /**
+                     * @description held_trust requires fund zakat
+                     * @enum {string}
+                     */
+                    fundingSource: "pool" | "held_trust";
+                    /** @example 2026-12-01 */
+                    eventDate: string;
+                    reference?: string;
+                    notes?: string;
+                    /** Format: uuid */
+                    proofDocumentId?: string;
+                    /** @description Required to save over a duplicate warning */
+                    duplicateReason?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AssistanceController_check: {
+        parameters: {
+            query: {
+                currency?: "USD" | "EGP" | "ILS" | "JOD";
+                /** @description Default: today in the country */
+                eventDate?: string;
+                fundingSource?: "pool" | "held_trust";
+                fund?: "zakat" | "sadaqah";
+                /** @description Absent: any method of the type counts for the wakalah scope */
+                method?: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                programId: string;
+                personId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReversalController_list: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                /** @description open (default): oldest first; done and rejected: newest first */
+                status?: "open" | "done" | "rejected";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            status: "open" | "done" | "rejected";
+                            /** @enum {string} */
+                            target: "event" | "journal";
+                            /** Format: uuid */
+                            targetId: string;
+                            reason: string;
+                            original: {
+                                /**
+                                 * @description 'event', or the journal kind
+                                 * @enum {string}
+                                 */
+                                kind: "event" | "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                                /** @enum {string|null} */
+                                fundingSource: "pool" | "held_trust" | null;
+                                /**
+                                 * @description Decimal string. A journal's first person-account line (its effect on the person's balance)
+                                 * @example -555.00
+                                 */
+                                amount: string;
+                                /** @enum {string} */
+                                currency: "USD" | "EGP" | "ILS" | "JOD";
+                                /** @description Events only; null while pending a rate */
+                                usdAmount: string | null;
+                                /**
+                                 * @description Event date, or the journal date in the country
+                                 * @example 2026-12-01
+                                 */
+                                date: string;
+                                person: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    nameAr: string | null;
+                                    nameEn: string | null;
+                                    householdRefCode: string | null;
+                                };
+                            };
+                            /** @description Approvals this reversal needs (plan call 10) */
+                            needs: ("country_manager" | "finance")[];
+                            /** @description Approvals still missing (empty once closed) */
+                            waitingFor: ("country_manager" | "finance")[];
+                            approvals: {
+                                manager: {
+                                    /** Format: uuid */
+                                    by: string;
+                                    /** Format: date-time */
+                                    at: string;
+                                } | null;
+                                finance: {
+                                    /** Format: uuid */
+                                    by: string;
+                                    /** Format: date-time */
+                                    at: string;
+                                } | null;
+                            };
+                            rejected: {
+                                /** Format: uuid */
+                                by: string;
+                                /** Format: date-time */
+                                at: string;
+                                comment: string;
+                            } | null;
+                            /** Format: uuid */
+                            requestedBy: string;
+                            /** Format: uuid */
+                            reversalEventId: string | null;
+                            /** Format: uuid */
+                            reversalJournalId: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    ReversalController_request: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    target: "event" | "journal";
+                    /** Format: uuid */
+                    targetId: string;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "open" | "done" | "rejected";
+                        /** @enum {string} */
+                        target: "event" | "journal";
+                        /** Format: uuid */
+                        targetId: string;
+                        reason: string;
+                        original: {
+                            /**
+                             * @description 'event', or the journal kind
+                             * @enum {string}
+                             */
+                            kind: "event" | "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                            /** @enum {string|null} */
+                            fundingSource: "pool" | "held_trust" | null;
+                            /**
+                             * @description Decimal string. A journal's first person-account line (its effect on the person's balance)
+                             * @example -555.00
+                             */
+                            amount: string;
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /** @description Events only; null while pending a rate */
+                            usdAmount: string | null;
+                            /**
+                             * @description Event date, or the journal date in the country
+                             * @example 2026-12-01
+                             */
+                            date: string;
+                            person: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                                householdRefCode: string | null;
+                            };
+                        };
+                        /** @description Approvals this reversal needs (plan call 10) */
+                        needs: ("country_manager" | "finance")[];
+                        /** @description Approvals still missing (empty once closed) */
+                        waitingFor: ("country_manager" | "finance")[];
+                        approvals: {
+                            manager: {
+                                /** Format: uuid */
+                                by: string;
+                                /** Format: date-time */
+                                at: string;
+                            } | null;
+                            finance: {
+                                /** Format: uuid */
+                                by: string;
+                                /** Format: date-time */
+                                at: string;
+                            } | null;
+                        };
+                        rejected: {
+                            /** Format: uuid */
+                            by: string;
+                            /** Format: date-time */
+                            at: string;
+                            comment: string;
+                        } | null;
+                        /** Format: uuid */
+                        requestedBy: string;
+                        /** Format: uuid */
+                        reversalEventId: string | null;
+                        /** Format: uuid */
+                        reversalJournalId: string | null;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description event_not_found, journal_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description reversal_open (with openRequestId) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: uuid */
+                        openRequestId?: string | null;
+                    };
+                };
+            };
+            /** @description not_reversible, already_reversed (with targetKind), use_event (with eventId) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        targetKind?: string;
+                        /** Format: uuid */
+                        eventId?: string | null;
+                    };
+                };
+            };
+        };
+    };
+    ReversalController_decide: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approve" | "reject";
+                    /** @description Required on reject */
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        status: "open" | "done" | "rejected";
+                        /** @enum {string} */
+                        target: "event" | "journal";
+                        /** Format: uuid */
+                        targetId: string;
+                        reason: string;
+                        original: {
+                            /**
+                             * @description 'event', or the journal kind
+                             * @enum {string}
+                             */
+                            kind: "event" | "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                            /** @enum {string|null} */
+                            fundingSource: "pool" | "held_trust" | null;
+                            /**
+                             * @description Decimal string. A journal's first person-account line (its effect on the person's balance)
+                             * @example -555.00
+                             */
+                            amount: string;
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /** @description Events only; null while pending a rate */
+                            usdAmount: string | null;
+                            /**
+                             * @description Event date, or the journal date in the country
+                             * @example 2026-12-01
+                             */
+                            date: string;
+                            person: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                                householdRefCode: string | null;
+                            };
+                        };
+                        /** @description Approvals this reversal needs (plan call 10) */
+                        needs: ("country_manager" | "finance")[];
+                        /** @description Approvals still missing (empty once closed) */
+                        waitingFor: ("country_manager" | "finance")[];
+                        approvals: {
+                            manager: {
+                                /** Format: uuid */
+                                by: string;
+                                /** Format: date-time */
+                                at: string;
+                            } | null;
+                            finance: {
+                                /** Format: uuid */
+                                by: string;
+                                /** Format: date-time */
+                                at: string;
+                            } | null;
+                        };
+                        rejected: {
+                            /** Format: uuid */
+                            by: string;
+                            /** Format: date-time */
+                            at: string;
+                            comment: string;
+                        } | null;
+                        /** Format: uuid */
+                        requestedBy: string;
+                        /** Format: uuid */
+                        reversalEventId: string | null;
+                        /** Format: uuid */
+                        reversalJournalId: string | null;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                    };
+                };
+            };
+            /** @description own_entry (createdKind, approverRole), same_approver (approvedSide, missingRole), waiting_for_other_side (missingRole, yourSide, yourSideState) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** @enum {string} */
+                        createdKind?: "event" | "journal";
+                        /** @enum {string} */
+                        approverRole?: "country_manager" | "finance";
+                        /** @enum {string} */
+                        approvedSide?: "manager" | "finance";
+                        /** @enum {string|null} */
+                        missingRole?: "country_manager" | "finance" | null;
+                        /** @enum {string} */
+                        yourSide?: "manager" | "finance";
+                        /** @enum {string} */
+                        yourSideState?: "not_needed" | "already_approved";
+                    };
+                };
+            };
+            /** @description reversal_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description reversal_closed (status), receipt_spent (journalKind), account_closed (journalKind, reason held_account_closed for a receipt or opening balance), insufficient_balance */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        status?: string | null;
+                        journalKind?: string;
+                        reason?: string;
+                    };
+                };
+            };
+        };
+    };
+    FlagsController_list: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                /** @description Only events with this flag */
+                flag?: "pending_rate" | "needs_review" | "duplicate";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Oldest first. Country Managers: every flag; Finance: pending_rate and held-trust rows; both: the union. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * Format: uuid
+                             * @description The person the aid is for
+                             */
+                            personId: string;
+                            /**
+                             * Format: uuid
+                             * @description The household member who received it
+                             */
+                            collectedByPersonId: string;
+                            /** Format: uuid */
+                            programId: string;
+                            /** @enum {string} */
+                            type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                            typeOther: string | null;
+                            /** @enum {string} */
+                            method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                            item: string | null;
+                            quantity: number | null;
+                            /**
+                             * @description Decimal string in the currency's digits; negative on a reversal
+                             * @example 555.00
+                             */
+                            amount: string;
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description USD value; null while pending a rate
+                             * @example 150.00
+                             */
+                            usdAmount: string | null;
+                            /** @enum {string} */
+                            fund: "zakat" | "sadaqah";
+                            /** @enum {string} */
+                            fundingSource: "pool" | "held_trust";
+                            /** @example 2026-12-01 */
+                            eventDate: string;
+                            /** @enum {string} */
+                            status: "recorded" | "reversed";
+                            flags: ("pending_rate" | "needs_review" | "duplicate")[];
+                            /** Format: uuid */
+                            reversesEventId: string | null;
+                            /**
+                             * Format: uuid
+                             * @description The held-trust spend journal; null for pool events
+                             */
+                            journalId: string | null;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            person: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            householdRefCode: string | null;
+                            program: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string;
+                                nameEn: string;
+                            };
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    FlagsController_resolve: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    flag: "pending_rate" | "needs_review" | "duplicate";
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The event after the flag is cleared */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description The person the aid is for
+                         */
+                        personId: string;
+                        /**
+                         * Format: uuid
+                         * @description The household member who received it
+                         */
+                        collectedByPersonId: string;
+                        /** Format: uuid */
+                        programId: string;
+                        /** @enum {string} */
+                        type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                        typeOther: string | null;
+                        /** @enum {string} */
+                        method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                        item: string | null;
+                        quantity: number | null;
+                        /**
+                         * @description Decimal string in the currency's digits; negative on a reversal
+                         * @example 555.00
+                         */
+                        amount: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                        /**
+                         * @description USD value; null while pending a rate
+                         * @example 150.00
+                         */
+                        usdAmount: string | null;
+                        /** @enum {string} */
+                        fund: "zakat" | "sadaqah";
+                        /** @enum {string} */
+                        fundingSource: "pool" | "held_trust";
+                        /** @example 2026-12-01 */
+                        eventDate: string;
+                        /** @enum {string} */
+                        status: "recorded" | "reversed";
+                        flags: ("pending_rate" | "needs_review" | "duplicate")[];
+                        /** Format: uuid */
+                        reversesEventId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The held-trust spend journal; null for pool events
+                         */
+                        journalId: string | null;
+                        /** Format: uuid */
+                        createdBy: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description country_manager_required (flag, approverRole), own_entry (createdKind event, approverRole country_manager) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** @enum {string} */
+                        flag?: "pending_rate" | "needs_review" | "duplicate";
+                        /** @enum {string} */
+                        approverRole?: "country_manager";
+                        /** @enum {string} */
+                        createdKind?: "event";
+                    };
+                };
+            };
+            /** @description event_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description use_rates (flag, currency, eventDate): pending_rate is resolved when Finance confirms a rate; flag_not_set (flag); held_review_not_available (flag, fundingSource): a held-trust needs_review is resolved in the field-app phase (plan call 12) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** @enum {string} */
+                        flag?: "pending_rate" | "needs_review" | "duplicate";
+                        currency?: string;
+                        eventDate?: string;
+                        /** @enum {string} */
+                        fundingSource?: "held_trust";
+                    };
+                };
             };
         };
     };

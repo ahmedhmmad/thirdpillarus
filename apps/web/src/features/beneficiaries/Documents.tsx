@@ -11,7 +11,7 @@ import { TableWrap } from '../../ui/TableWrap';
 import { EField, errorKey, Problem } from './errors';
 import { nameOf, type DocumentRow, type Household } from './types';
 
-interface DocType { id: string; nameAr: string | null; nameEn: string; area: 'general' | 'medical'; active: boolean }
+interface DocType { id: string; nameAr: string | null; nameEn: string; area: 'general' | 'medical' | 'assistance'; active: boolean }
 
 const ALLOWED: readonly string[] = DOCUMENT_CONTENT_TYPES;
 
@@ -27,9 +27,9 @@ export function fileProblem(file: { type: string; size: number }): string | null
 
 /**
  * Presigned upload: ask the API for a URL, PUT the file straight to storage with the same Content-Type
- * (the browser sets Content-Length from the file; nothing else is sent), then confirm.
+ * (the browser sets Content-Length from the file; nothing else is sent), then confirm. Returns the document id.
  */
-export async function uploadDocument(countryId: string, personId: string, documentTypeId: string, file: File): Promise<void> {
+export async function uploadDocument(countryId: string, personId: string, documentTypeId: string, file: File): Promise<string> {
   const headers = { 'x-country-id': countryId };
   const r = await api<{ documentId: string; uploadUrl: string }>(`/api/persons/${encodeURIComponent(personId)}/documents`, { headers, json: { documentTypeId, contentType: file.type, size: file.size } });
   let put: Response;
@@ -40,6 +40,7 @@ export async function uploadDocument(countryId: string, personId: string, docume
   }
   if (!put.ok) throw new ApiError(put.status, { error: 'upload_failed' });
   await api(`/api/documents/${encodeURIComponent(r.documentId)}/confirm`, { headers, json: {} });
+  return r.documentId;
 }
 
 export function Documents({ household, countryId, canEdit, onChanged }: { household: Household; countryId: string; canEdit: boolean; onChanged: () => void }) {
@@ -48,7 +49,7 @@ export function Documents({ household, countryId, canEdit, onChanged }: { househ
   const includeMedical = household.medicalNeeds !== undefined;
   const [adding, setAdding] = useState<'upload' | 'missing' | null>(null);
   const types = useQuery({ queryKey: ['document-types'], queryFn: () => api<Page<DocType>>('/api/document-types'), enabled: canEdit && adding !== null, retry: false, staleTime: 30 * 60_000 });
-  const usable = (types.data?.items ?? []).filter((d) => d.active && (d.area === 'general' || includeMedical));
+  const usable = (types.data?.items ?? []).filter((d) => d.active && (d.area === 'general' || (d.area === 'medical' && includeMedical)));
   const typeName = (d: DocType) => (lang === 'ar' && d.nameAr) || d.nameEn;
   const person = (id: string) => nameOf(household.members.find((m) => m.id === id), lang);
   const missing = household.documents.filter((d) => d.status === 'missing');

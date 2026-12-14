@@ -117,6 +117,19 @@ describe('migrations', () => {
     ]);
   });
 
+  it('Phase 3a money tables force RLS and carry the audit trigger', async () => {
+    await migrate(db.url);
+    const tables = ['assistance_events', 'event_resolutions', 'ledger_accounts', 'ledger_entries', 'ledger_journals', 'reversal_requests'];
+    const rows = await query<{ relname: string; rls: boolean; force: boolean; audited: boolean }>(
+      db.url,
+      `select c.relname, c.relrowsecurity rls, c.relforcerowsecurity force,
+              exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'audit_row') audited
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relname in (${tables.map((t) => `'${t}'`).join(',')}) order by c.relname`,
+    );
+    expect(rows).toEqual(tables.map((relname) => ({ relname, rls: true, force: true, audited: true })));
+  });
+
   it('migrates a database where the app_* roles already exist', async () => {
     const other = await startTestDb();
     try {

@@ -6,7 +6,7 @@ import { api } from '../../api/client';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { TextInput } from '../../ui/inputs';
-import { check, EField, errorKey, Problem } from '../beneficiaries/errors';
+import { check, EField, errorKey, errorVars, Problem } from '../beneficiaries/errors';
 import { nameOf, type Member, type WakalahRow } from '../beneficiaries/types';
 import { PillGroup } from '../../ui/PillGroup';
 import { WAKALAH_VERSION } from '../intake/model';
@@ -60,6 +60,7 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
   const [kids, setKids] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
+  const [failureVars, setFailureVars] = useState<Record<string, string>>({});
   const [revoking, setRevoking] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [reasonErr, setReasonErr] = useState<string | undefined>();
@@ -98,7 +99,7 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
       await api(`/api/wakalah/${encodeURIComponent(id)}/revoke`, { method: 'POST', headers: { 'x-country-id': countryId }, json: { reason: reason.trim() } });
       setRevoking(null); setReason('');
       await done();
-    } catch (e) { setFailure(errorKey(e)); }
+    } catch (e) { setFailure(errorKey(e)); setFailureVars(errorVars(e, i18n.language === 'ar' ? 'ar' : 'en')); }
   };
 
   const active = (Array.isArray(rows.data) ? rows.data : []).filter(isActive);
@@ -125,7 +126,7 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
           </li>
         ))}
       </ul>
-      <Problem k={failure} />
+      <Problem k={failure} vars={failureVars} />
       {canEdit && adult && (
         <form className="zk-form" noValidate aria-label={t('intake.wakalah.record')} onSubmit={(e) => { e.preventDefault(); void record(); }}>
           <fieldset className="zk-top">

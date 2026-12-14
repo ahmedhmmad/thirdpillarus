@@ -53,6 +53,25 @@ export function IconPrograms() {
   );
 }
 
+/** A heart (Sidebar.dc.html, Log assistance). */
+export function IconHeart() {
+  return (
+    <Icon>
+      <path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z" />
+    </Icon>
+  );
+}
+
+/** An open ledger book (Wakalah & held zakat). */
+export function IconLedger() {
+  return (
+    <Icon>
+      <path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z" />
+      <path d="M12 6v14" />
+    </Icon>
+  );
+}
+
 export function IconLock() {
   return (
     <Icon>
@@ -101,6 +120,15 @@ export function IconBell() {
  * A small directional chevron (12 px). It points forward (`>` in LTR), or backward with `back`;
  * `[dir='rtl'] .chevron` mirrors it, so it always points the reading way.
  */
+/** The mockup's 16 px plus (stroke 2.2) used on header actions. */
+export function IconPlus() {
+  return (
+    <svg className="icon" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
 export function Chevron({ back }: { back?: boolean }) {
   return (
     <svg className="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">

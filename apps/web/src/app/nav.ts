@@ -20,6 +20,11 @@ export function adminTabs(me: Me | undefined): Tab[] {
 const canImport = (me: Me | undefined) =>
   Boolean(me?.countries.some((c) => c.permissions.includes('beneficiaries') && c.permissions.includes('approve_applications')));
 
+/** The Money view of Needs review: Country Managers (approve_overrides) and Finance (a ledger permission). */
+export const MONEY_PERMS = ['approve_overrides', 'ledger_record_spend', 'ledger_payout_revoke'] as const;
+export const canSeeMoney = (perms: readonly string[]): boolean => MONEY_PERMS.some((p) => perms.includes(p));
+const meCanSeeMoney = (me: Me | undefined) => MONEY_PERMS.some((p) => hasPermission(me, p));
+
 /** Beneficiary views, with today's gates. Completed reviews is the review queue's `?view=done`. */
 export function viewTabs(me: Me | undefined): Tab[] {
   const tabs: Tab[] = [];
@@ -29,6 +34,7 @@ export function viewTabs(me: Me | undefined): Tab[] {
     tabs.push({ to: '/review', labelKey: 'nav.review' });
     tabs.push({ to: '/review?view=done', labelKey: 'nav.reviewDone' });
   }
+  if (meCanSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.reviewMoney' });
   if (canImport(me)) tabs.push({ to: '/import', labelKey: 'nav.import' });
   return tabs;
 }
@@ -45,8 +51,19 @@ export function beneficiariesHome(me: Me | undefined): string | null {
   return null;
 }
 
-/** The Review page's reading of `view`: `done`, or anything else as open (''). */
-const viewOf = (params: URLSearchParams): string => (params.get('view') === 'done' ? 'done' : '');
+/**
+ * Where the sidebar's "Needs review" item leads for a user with money-review access but no queue access (Finance), or null.
+ * Everyone with the queue reaches Needs review through Beneficiaries.
+ */
+export function moneyReviewHome(me: Me | undefined): string | null {
+  return meCanSeeMoney(me) && beneficiariesHome(me) === null ? '/review?view=money' : null;
+}
+
+/** The Review page's reading of `view`: `done` or `money`, or anything else as open (''). */
+const viewOf = (params: URLSearchParams): string => {
+  const v = params.get('view');
+  return v === 'done' || v === 'money' ? v : '';
+};
 
 /** A tab is current when the path matches and so does its `view` (Needs review vs Completed reviews). */
 export function isCurrentTab(to: string, pathname: string, search: string): boolean {
@@ -68,4 +85,20 @@ export function tabHref(to: string, pathname: string, search: string): string {
   else next.delete('view');
   const query = next.toString();
   return query ? `${pathname}?${query}` : pathname;
+}
+
+/** The ledger permissions: either one opens the Wakalah & held zakat screens (Finance holds both). */
+export const LEDGER_PERMISSIONS = ['ledger_record_spend', 'ledger_payout_revoke'] as const;
+
+/** Where "Wakalah & held zakat" leads, or null when the item is hidden (Finance only, not System Admin). */
+export function ledgerHome(me: Me | undefined): string | null {
+  return LEDGER_PERMISSIONS.some((p) => hasPermission(me, p)) ? '/ledger' : null;
+}
+
+/**
+ * Where "Log assistance" leads, or null when the item is hidden. In 3a it needs `assistance_log` (Case Worker, Country
+ * Manager); Finance's held-trust spends start from the ledger page instead.
+ */
+export function logAssistanceHome(me: Me | undefined): string | null {
+  return hasPermission(me, 'assistance_log') ? '/assistance/new' : null;
 }

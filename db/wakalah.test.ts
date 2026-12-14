@@ -59,7 +59,7 @@ describe('wakalah schema', () => {
     await expect(sql`select id from wakalah_authorizations`.execute(db.asRole('app_worker', [gz]))).rejects.toMatchObject({ code: '42501' });
   });
 
-  it('has an empty global scope-use table readable by the api', async () => {
-    expect((await sql`select * from wakalah_scope_uses`.execute(db.asRole('app_api', [gz]))).rows).toEqual([]);
+  it('has a global scope-use table readable by the api (seeded by 0030_assistance)', async () => {
+    expect((await sql`select * from wakalah_scope_uses where scope = 'rent'`.execute(db.asRole('app_api', [gz]))).rows).toHaveLength(5);
   });
 });

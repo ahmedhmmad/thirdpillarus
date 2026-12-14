@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { z } from 'zod';
+import { Money, type CurrencyCode } from '@bms/shared';
 import { ApiError } from '../../api/client';
+import { formatMoney, type Lang } from '../../i18n/format';
 import { Field, type FieldA11y } from '../../ui/Field';
 
 const MESSAGES: Record<string, string> = {
@@ -54,6 +56,10 @@ const CODES: Record<string, string> = {
   not_uploaded: 'beneficiaries.err.notUploaded',
   possible_duplicate: 'beneficiaries.err.duplicate',
   'wakalah already revoked': 'beneficiaries.err.alreadyRevoked',
+  wakalah_revoked: 'beneficiaries.err.alreadyRevoked',
+  wakalah_not_found: 'beneficiaries.err.notFound',
+  person_not_found: 'beneficiaries.err.notFound',
+  held_balance: 'beneficiaries.err.heldBalance',
   'no id number on file': 'beneficiaries.err.noId',
   no_assessment: 'beneficiaries.err.noAssessment',
   no_settings: 'beneficiaries.err.noSettings',
@@ -82,6 +88,16 @@ export function errorKey(e: unknown): string {
   return 'common.error';
 }
 
+/** Values the error's i18n text needs, filled from the API's structured fields (held_balance: the amounts still held). */
+export function errorVars(e: unknown, lang: Lang): Record<string, string> {
+  const body = bodyOf(e);
+  if (body.error === 'held_balance' && Array.isArray(body.balances)) {
+    const amounts = (body.balances as Array<{ currency: CurrencyCode; amount: string }>).map((b) => formatMoney(Money.parse(b.amount, b.currency), lang));
+    return { amounts: amounts.join(lang === 'ar' ? '، ' : ', ') };
+  }
+  return {};
+}
+
 export interface DuplicateMatch { personId: string; householdId: string; refCode: string | null; personName: string }
 export const duplicatesOf = (e: unknown): DuplicateMatch[] | null =>
   e instanceof ApiError && e.status === 409 && bodyOf(e).error === 'possible_duplicate' && Array.isArray(bodyOf(e).matches) ? (bodyOf(e).matches as DuplicateMatch[]) : null;
@@ -92,7 +108,7 @@ export function EField({ id, label, err, children }: { id: string; label: string
   return <Field id={id} label={label} error={err ? t(err) : undefined}>{children}</Field>;
 }
 
-export function Problem({ k }: { k: string | null | undefined }) {
+export function Problem({ k, vars }: { k: string | null | undefined; vars?: Record<string, string> }) {
   const { t } = useTranslation();
-  return k ? <p role="alert" className="error">{t(k)}</p> : null;
+  return k ? <p role="alert" className="error">{t(k, vars)}</p> : null;
 }

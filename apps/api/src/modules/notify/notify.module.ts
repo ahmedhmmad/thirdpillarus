@@ -1,12 +1,13 @@
 import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { PgBoss } from 'pg-boss';
-import type { ZakatRecheckJob } from '@bms/shared';
+import type { PendingRateSweepJob, ZakatRecheckJob } from '@bms/shared';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import type { Kysely } from 'kysely';
 import { kyselyBossDb, NotifyService, PG_BOSS } from './notify.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 import { RECHECK_ENQUEUE } from './recheck.port';
+import { SWEEP_ENQUEUE } from './sweep.port';
 import { APP_BASE_URL, FinanceRateAlerts, OutboxInviteMailer } from './notify.adapters';
 
 export interface NotifyOptions {
@@ -30,8 +31,9 @@ export class NotifyModule {
         OutboxInviteMailer,
         FinanceRateAlerts,
         { provide: RECHECK_ENQUEUE, inject: [NotifyService], useFactory: (n: NotifyService) => ({ enqueue: (tx: Kysely<DB>, job: ZakatRecheckJob) => n.queueZakatRecheck(tx, job) }) },
+        { provide: SWEEP_ENQUEUE, inject: [NotifyService], useFactory: (n: NotifyService) => ({ enqueue: (tx: Kysely<DB>, job: PendingRateSweepJob) => n.queuePendingRateSweep(tx, job) }) },
       ],
-      exports: [NotifyService, OutboxInviteMailer, FinanceRateAlerts, APP_BASE_URL, RECHECK_ENQUEUE],
+      exports: [NotifyService, OutboxInviteMailer, FinanceRateAlerts, APP_BASE_URL, RECHECK_ENQUEUE, SWEEP_ENQUEUE],
     };
   }
 }

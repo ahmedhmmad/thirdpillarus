@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { adminMe, caseWorkerMe, EG, financeMe } from '../../e2e/helpers';
 import type { Me } from '../features/auth/me';
-import { adminHome, adminTabs, beneficiariesHome, isCurrentTab, tabHref, viewTabs } from './nav';
+import { adminHome, adminTabs, beneficiariesHome, isCurrentTab, ledgerHome, logAssistanceHome, moneyReviewHome, tabHref, viewTabs } from './nav';
 
 const withPerms = (permissions: string[]): Me =>
   ({ ...financeMe, locale: 'en', countries: [{ countryId: EG, code: 'EG', roles: ['x'], permissions }] }) as Me;
@@ -84,5 +84,43 @@ describe('tab hrefs', () => {
   it('to another page, the tab link stays as it is', () => {
     expect(tabHref('/review?view=done', '/beneficiaries', '?q=ali')).toBe('/review?view=done');
     expect(tabHref('/import', '/review', '?kind=x')).toBe('/import');
+  });
+});
+
+describe('Log assistance', () => {
+  it('is offered to assistance_log holders only; Finance and the admin do not get it', () => {
+    expect(logAssistanceHome(withPerms(['assistance_log']))).toBe('/assistance/new');
+    expect(logAssistanceHome(withPerms(['ledger_record_spend']))).toBeNull();
+    expect(logAssistanceHome(financeMe as Me)).toBeNull();
+    expect(logAssistanceHome(adminMe as Me)).toBeNull();
+    expect(logAssistanceHome(undefined)).toBeNull();
+  });
+});
+
+describe('Wakalah & held zakat nav item', () => {
+  it('shows for either ledger permission (Finance holds both) and is hidden for everyone else', () => {
+    expect(ledgerHome(withPerms(['ledger_record_spend']))).toBe('/ledger');
+    expect(ledgerHome(withPerms(['ledger_payout_revoke']))).toBe('/ledger');
+    expect(ledgerHome(adminMe as Me)).toBeNull();
+    expect(ledgerHome(caseWorkerMe as Me)).toBeNull();
+    expect(ledgerHome(withPerms(['assistance_log', 'rates']))).toBeNull();
+    expect(ledgerHome(undefined)).toBeNull();
+  });
+});
+
+describe('Money tab', () => {
+  it('the Money tab is for the Country Manager and Finance; Finance enters through Needs review, not Beneficiaries', () => {
+    expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.reviewMoney');
+    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney']);
+    expect(viewTabs(financeMe as Me)).toEqual([{ to: '/review?view=money', labelKey: 'nav.reviewMoney' }]);
+    expect(beneficiariesHome(financeMe as Me)).toBeNull();
+    expect(moneyReviewHome(financeMe as Me)).toBe('/review?view=money');
+    expect(moneyReviewHome(withPerms(['beneficiaries', 'approve_overrides']))).toBeNull();
+    expect(moneyReviewHome(caseWorkerMe as Me)).toBeNull();
+  });
+  it('the Money view is its own current tab', () => {
+    expect(isCurrentTab('/review?view=money', '/review', '?view=money')).toBe(true);
+    expect(isCurrentTab('/review', '/review', '?view=money')).toBe(false);
+    expect(tabHref('/review?view=money', '/review', '?mine=true')).toBe('/review?mine=true&view=money');
   });
 });

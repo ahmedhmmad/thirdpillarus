@@ -29,3 +29,10 @@
 .rv-panel legend { padding: 0; margin-block-end: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
 .rv-help { margin: 0; font-size: var(--fs-meta); color: var(--c-slate); }
 .rv-panel-actions { display: flex; flex-wrap: wrap; gap: var(--sp-10); }
+
+/* The Money tab: the same cards and panels, in two titled lists. */
+.rv-money { display: flex; flex-direction: column; gap: var(--sp-12); min-inline-size: 0; }
+.rv-section { margin: 0; font-size: var(--fs-large); color: var(--c-navy); }
+.rv-amount { font-weight: 700; color: var(--c-ink-2); unicode-bidi: plaintext; }
+.rv-needs { display: flex; flex-direction: column; gap: var(--sp-8); }
+.rv-needs-title { font-weight: 600; }

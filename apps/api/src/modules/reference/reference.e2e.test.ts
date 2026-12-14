@@ -37,7 +37,8 @@ describe('countries and programs', () => {
     const cm = await h.login(await h.newUser([[gz, 'country_manager']]));
     await h.post('/api/programs', cm, { code: 'food', nameAr: 'غذاء', nameEn: 'Food' }).expect(403);
     const p = await h.post('/api/programs', a, { code: 'food', nameAr: 'غذاء', nameEn: 'Food' }).expect(201);
-    await h.post('/api/programs', a, { code: 'food', nameAr: 'غذاء', nameEn: 'Food' }).expect(409);
+    const dup = await h.post('/api/programs', a, { code: 'food', nameAr: 'غذاء', nameEn: 'Food' }).expect(409);
+    expect(dup.body).toMatchObject({ error: 'program_code_exists', code: 'food', message: expect.stringContaining('different code') });
     await h.post(`/api/programs/${p.body.id}/countries`, a, { countryId: eg }).expect(201);
     await h.post(`/api/programs/${p.body.id}/countries`, a, { countryId: eg }).expect(201); // idempotent
     expect(await h.admin(`select 1 from program_countries where program_id=$1`, [p.body.id])).toHaveLength(1);
@@ -61,9 +62,42 @@ describe('countries and programs', () => {
     expect(res.body.items.map((p: { id: string }) => p.id)).toEqual([inGz]);
     expect(res.body.items[0].countryIds).toEqual([gz]);
     expect((await h.get('/api/programs', a).expect(200)).body.items.map((p: { id: string }) => p.id)).toEqual(expect.arrayContaining([inGz, inEg, off]));
-    await h.get('/api/programs', cw).expect(403);
+    // Case Workers (assistance_log) and Finance (ledger_record_spend) read the same way, for Log assistance.
+    expect((await h.get('/api/programs', cw).expect(200)).body.items.map((p: { id: string }) => p.id)).toEqual([inGz]);
+    const fin = await h.login(await h.newUser([[gz, 'finance']]));
+    expect((await h.get('/api/programs', fin).expect(200)).body.items.map((p: { id: string }) => p.id)).toEqual([inGz]);
+    const viewer = await h.login(await h.newUser([[gz, 'view_only']]));
+    await h.get('/api/programs', viewer).expect(403);
     await h.post('/api/programs', cmGz, { code: 'x', nameAr: 'x', nameEn: 'x' }).expect(403);
+    await h.post('/api/programs', cw, { code: 'x', nameAr: 'x', nameEn: 'x' }).expect(403);
     await h.post(`/api/programs/${inGz}/countries`, cmGz, { countryId: eg }).expect(403);
+  });
+
+  it('programs: one-off is set on create (default monthly) and flipped by PATCH with programs only; audited', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const cw = await h.login(await h.newUser([[gz, 'case_worker']]));
+    const monthly = await h.post('/api/programs', a, { code: 'pt_monthly', nameAr: 'ش', nameEn: 'Monthly' }).expect(201);
+    expect(monthly.body.oneOff).toBe(false);
+    const once = await h.post('/api/programs', a, { code: 'pt_once', nameAr: 'م', nameEn: 'Once', oneOff: true }).expect(201);
+    expect(once.body.oneOff).toBe(true);
+    await h.post(`/api/programs/${once.body.id}/countries`, a, { countryId: gz }).expect(201);
+    const cwRow = (await h.get('/api/programs', cw).expect(200)).body.items.find((p: { id: string }) => p.id === once.body.id);
+    expect(cwRow.oneOff).toBe(true);
+
+    await h.patch(`/api/programs/${monthly.body.id}`, cw, { oneOff: true }).expect(403);
+    const flipped = await h.patch(`/api/programs/${monthly.body.id}`, a, { oneOff: true }).expect(200);
+    expect(flipped.body).toMatchObject({ id: monthly.body.id, oneOff: true });
+    expect((await h.admin<{ one_off: boolean }>(`select one_off from programs where id=$1`, [monthly.body.id]))[0]!.one_off).toBe(true);
+    const audit = await h.admin<{ n: number }>(
+      `select count(*)::int as n from audit_log where table_name='programs' and row_id=$1 and action='UPDATE' and changed_fields = '{one_off}'`, [monthly.body.id]);
+    expect(audit[0]!.n).toBe(1);
+
+    await h.patch(`/api/programs/${monthly.body.id}`, a, {}).expect(422);
+    await h.patch(`/api/programs/${monthly.body.id}`, a, { oneOff: 'yes' }).expect(422);
+    const none = '00000000-0000-4000-8000-000000000000';
+    const missing = await h.patch(`/api/programs/${none}`, a, { oneOff: true }).expect(404);
+    expect(missing.body).toMatchObject({ error: 'program_not_found', programId: none });
+    expect(missing.body.message).toMatch(/program/i);
   });
 
   it("lock ends that country's sessions (non-admins whose countries are all locked)", async () => {

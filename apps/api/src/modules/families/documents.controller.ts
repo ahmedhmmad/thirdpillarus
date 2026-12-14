@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Headers, Inject, Param, Patch, Post, Req } from '@nestjs/common';
 import { ApiBody } from '@nestjs/swagger';
 import {
+  DOCUMENT_AREAS,
   DocumentTypeCreateSchema,
   DocumentTypePatchSchema,
   MissingDocumentSchema,
@@ -38,7 +39,7 @@ export class DocumentsController {
 
   @Post('document-types')
   @Permission('document_types', 'global')
-  @ApiBody({ schema: obj({ nameAr: str, nameEn: str, area: { type: 'string', enum: ['general', 'medical'] } }, ['nameAr', 'nameEn', 'area']) })
+  @ApiBody({ schema: obj({ nameAr: str, nameEn: str, area: { type: 'string', enum: [...DOCUMENT_AREAS] } }, ['nameAr', 'nameEn', 'area']) })
   createType(@Body(new ZodPipe(DocumentTypeCreateSchema)) body: DocumentTypeCreateInput, @Req() req: { ctx: RequestCtx }) {
     return this.documents.createType(req.ctx, body);
   }

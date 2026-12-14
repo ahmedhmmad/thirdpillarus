@@ -12,3 +12,6 @@
 .pg-countries .badge { white-space: normal; }
 .pg-attach { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 .pg-attach select { min-block-size: var(--h-control-sm); }
+.pg-check { display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-control); color: var(--c-ink); }
+.pg-check input { flex: none; }
+.pg-freq { min-block-size: var(--h-control-sm); white-space: nowrap; }

@@ -5,6 +5,8 @@ export const PERMISSIONS = [
   'approve_applications', 'approve_overrides', 'rates', 'ledger_record_spend', 'ledger_payout_revoke',
   // Added in Phase 1: user administration, and read-only zakat review for the Sharia reviewer.
   'users', 'zakat_review',
+  // Added in Phase 3a: logging assistance events (Case Worker, Country Manager; not locked).
+  'assistance_log',
 ] as const;
 export type PermissionName = (typeof PERMISSIONS)[number];
 
@@ -22,10 +24,10 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionName[]> = {
   ],
   country_manager: [
     'dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'distributions', 'locations', 'messages', 'export',
-    'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides',
+    'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides', 'assistance_log',
   ],
   finance: ['dashboard', 'rates', 'ledger_record_spend', 'ledger_payout_revoke'],
-  case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'zakat_assessment', 'distributions'],
+  case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'zakat_assessment', 'distributions', 'assistance_log'],
   intake_only: ['intake'],
   view_only: ['dashboard', 'beneficiaries', 'records'],
   sharia_reviewer: ['zakat_settings', 'zakat_review'],

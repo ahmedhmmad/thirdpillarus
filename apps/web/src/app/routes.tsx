@@ -10,7 +10,7 @@ import { Programs } from '../features/programs/Programs';
 import { Rates } from '../features/rates/Rates';
 import { Users } from '../features/users/Users';
 import { PageHeader } from '../ui/PageHeader';
-import type { Section } from './nav';
+import { LEDGER_PERMISSIONS, type Section } from './nav';
 import { Shell } from './Shell';
 
 export interface RouteHandle { section: Section }
@@ -28,6 +28,12 @@ const ZakatSettings = lazy(() => import('../features/zakat/ZakatSettings').then(
 const Review = lazy(() => import('../features/review/Review').then((m) => ({ default: m.Review })));
 const Import = lazy(() => import('../features/import/Import').then((m) => ({ default: m.Import })));
 
+// Log assistance (money, Phase 3a) stays out of the starting bundle.
+const LogAssistance = lazy(() => import('../features/assistance/LogAssistance').then((m) => ({ default: m.LogAssistance })));
+
+// Wakalah & held zakat (money, Phase 3a) is Finance's screen and stays out of the starting bundle.
+const Ledger = lazy(() => import('../features/ledger/Ledger').then((m) => ({ default: m.Ledger })));
+const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((m) => ({ default: m.LedgerPerson })));
 // Two-step sign-in pulls in the QR code library; it stays out of the starting bundle.
 const TwoStep = lazy(() => import('../features/account/TwoStep').then((m) => ({ default: m.TwoStep })));
 
@@ -75,6 +81,9 @@ export const routes: RouteObject[] = [
           { path: '/review', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Review /></Suspense> },
           { path: '/import', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Import /></Suspense> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
+          { path: '/assistance/new', element: <RequirePermission permission="assistance_log" title="assistance.title"><Suspense fallback={<Loading />}><LogAssistance /></Suspense></RequirePermission> },
+          { path: '/ledger', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><Ledger /></Suspense></RequirePermission> },
+          { path: '/ledger/:personId', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><LedgerPerson /></Suspense></RequirePermission> },
           { path: '/zakat-settings', handle: ADMIN, element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
           { path: '/users', handle: ADMIN, element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
           { path: '/countries', handle: ADMIN, element: <Countries /> },

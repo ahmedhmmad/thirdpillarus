@@ -89,3 +89,54 @@ forEachLook('review', async ({ page, lang, vp }) => {
   await expect(page.getByTestId('review-item').first().locator('.rv-meta')).toContainText(lang === 'ar' ? '2026' : 'Dec 12, 2026');
   await snap(page, `review-done-${lang}-${vp}`, { fullPage: true });
 });
+
+// The Money view (no mockup page: it reuses the Needs review card, chip, tile and pill classes; plan call 16).
+const moneyMe = { ...me, countries: [{ countryId: EG, code: 'EG', roles: ['country_manager', 'finance'], permissions: [...me.countries[0]!.permissions, 'approve_overrides', 'ledger_record_spend'] }] };
+const MONEY_PERSON = { id: 'a2222222-2222-4222-8222-222222222222', nameAr: LONG_AR_NAME, nameEn: LONG_AR_NAME, householdRefCode: 'TP-EG-00418' };
+const heldReversal = {
+  id: 'c2222222-2222-4222-8222-222222222222', status: 'open', target: 'event', targetId: 'e1', reason: 'Logged against the wrong family; the aid went to the neighbour.',
+  original: { kind: 'event', fundingSource: 'held_trust', amount: '-555.00', currency: 'EGP', usdAmount: '11.10', date: '2026-12-01', person: MONEY_PERSON },
+  needs: ['country_manager', 'finance'], waitingFor: ['finance'], approvals: { manager: { by: ME_ID, at: '2026-12-11T10:00:00Z' }, finance: null },
+  rejected: null, requestedBy: 'someone-else', reversalEventId: null, reversalJournalId: null, createdAt: '2026-12-05T10:00:00Z', updatedAt: '2026-12-05T10:00:00Z',
+};
+const poolReversal = {
+  ...heldReversal, id: 'c1111111-1111-4111-8111-111111111111', original: { ...heldReversal.original, fundingSource: 'pool' },
+  needs: ['country_manager'], waitingFor: ['country_manager'], approvals: { manager: null, finance: null },
+};
+const flaggedEvent = (id: string, flags: string[]) => ({
+  id, type: 'food_parcel', typeOther: null, amount: '555.00', currency: 'EGP', usdAmount: '11.10', fundingSource: 'pool', eventDate: '2026-12-01', flags,
+  createdBy: 'someone-else', person: { id: MONEY_PERSON.id, nameAr: LONG_AR_NAME, nameEn: LONG_AR_NAME }, householdRefCode: 'TP-EG-00418', program: { id: PROG, nameAr: 'غذاء', nameEn: 'Food' },
+});
+
+forEachLook('review-money', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(moneyMe, lang), {
+    'GET /api/money/flagged': { items: [flaggedEvent('b1111111-1111-4111-8111-111111111111', ['duplicate']), flaggedEvent('b2222222-2222-4222-8222-222222222222', ['pending_rate'])], nextCursor: null },
+    'GET /api/reversals': { items: [poolReversal, heldReversal], nextCursor: null },
+  });
+  await page.goto('/review?view=money');
+  await expect(page.getByTestId('money-reversal-item')).toHaveCount(2);
+  const tab = page.getByRole('navigation', { name: T.nav.viewsLabel }).getByRole('link', { name: T.nav.reviewMoney });
+  await expect(tab).toHaveAttribute('aria-current', 'page');
+
+  // The Money tab uses the same card, tile and compact badge classes as the queue; approvals are chips.
+  await expect(page.getByTestId('money-flagged-item').first()).toHaveClass(/\bcard\b/);
+  await expect(page.getByTestId('money-reversal-item').first().locator('.badge.compact')).not.toHaveCount(0);
+  const approved = page.getByTestId('money-reversal-item').nth(1).locator('.badge', { hasText: T.review.money.state.given_by_you });
+  await expect(approved).toHaveCSS('background-color', NAVY);
+  await expect(page.getByTestId('money-reversal-item').nth(1).locator('.badge', { hasText: T.review.money.state.waiting })).toHaveCSS('background-color', 'rgb(251, 235, 211)');
+
+  await page.getByRole('button', { name: T.review.money.resolve, exact: true }).click();
+  await page.getByRole('button', { name: T.review.money.reject, exact: true }).first().click();
+  const panels = page.locator('form.tile');
+  await expect(panels).toHaveCount(2);
+  await expect(panels.last()).toHaveCSS('background-color', 'rgb(251, 227, 222)');
+  const confirm = page.getByRole('button', { name: T.review.money.confirmResolve });
+  await expect(confirm).toHaveCSS('background-color', NAVY);
+
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.card h3, .badge');
+  await expectFocusVisible(page, confirm);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `review-money-${lang}-${vp}`, { fullPage: true });
+});

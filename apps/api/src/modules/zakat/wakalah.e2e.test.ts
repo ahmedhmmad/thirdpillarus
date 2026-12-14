@@ -86,9 +86,34 @@ describe('wakalah authorizations', () => {
     expect(res.body.revokedAt).toBeTruthy();
     expect((await rows(f.mother))[0]).toMatchObject({ revoke_reason: 'asked to stop' });
     expect((await inGz(h.get(`/api/persons/${f.mother}/wakalah`, worker)).expect(200)).body[0].active).toBe(false);
-    await revoke(worker, id).expect(409);
-    await revoke(worker, randomUUID()).expect(404);
+    const again = await revoke(worker, id).expect(409);
+    expect(again.body).toMatchObject({ error: 'wakalah_revoked', revokedAt: res.body.revokedAt, message: expect.stringMatching(/^This wakalah was already revoked/) });
+    const missing = await revoke(worker, randomUUID()).expect(404);
+    expect(missing.body).toMatchObject({ error: 'wakalah_not_found', message: expect.stringMatching(/does not exist in the selected country/) });
     await revoke(worker, id, {}).expect(422);
+  });
+
+  it('refuses to revoke the last active wakalah while zakat is held (409 held_balance); a new wakalah reopens closed held accounts', async () => {
+    const fin = await h.login(await h.newUser([[gz, 'finance']]));
+    const f = await family(0);
+    const dated = { ...terms, validFrom: '2026-01-01' };
+    const [first, second] = [(await post(worker, f.mother, dated).expect(201)).body[0].id as string, (await post(worker, f.mother, dated).expect(201)).body[0].id as string];
+    const receipt = (amount: string) => inGz(h.post('/api/ledger/receipts', fin, {
+      personId: f.mother, money: { amount, currency: 'JOD' }, donorRef: 'D-1', receivedOn: '2026-12-01', scope: 'orphan',
+    })).set('Idempotency-Key', randomUUID());
+    await receipt('12.500').expect(201);
+    // Not the last one: revoked as before.
+    await revoke(worker, first).expect(201);
+    const res = await revoke(worker, second).expect(409);
+    expect(res.body).toMatchObject({ error: 'held_balance', balances: [{ currency: 'JOD', amount: '12.500' }], requiredPermission: 'ledger_payout_revoke' });
+    expect(res.body.message).toMatch(/^This person still has 12\.500 JOD of held zakat\./);
+    expect((await rows(f.mother))[1]).toMatchObject({ revoked_at: null });
+
+    await inGz(h.post('/api/ledger/revoke-payout', fin, { wakalahId: second, reason: 'moved away', method: 'cash' })).set('Idempotency-Key', randomUUID()).expect(201);
+    expect((await receipt('1.000').expect(422)).body).toMatchObject({ error: 'no_wakalah', reason: 'revoked_since' });
+    expect((await h.admin<{ closed: boolean }>(`select closed_at is not null as closed from ledger_accounts where person_id = $1 and kind = 'held'`, [f.mother]))[0]!.closed).toBe(true);
+    await post(worker, f.mother, dated).expect(201);
+    await receipt('1.000').expect(201);
   });
 
   it('is not active once valid_until has passed or before valid_from', async () => {

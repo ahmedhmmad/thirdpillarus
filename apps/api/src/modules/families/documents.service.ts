@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import type {
+  DocumentArea,
   DocumentTypeCreateInput,
   DocumentTypePatchInput,
   MissingDocumentInput,
@@ -18,7 +19,7 @@ export interface DocumentTypeDto {
   id: string;
   nameAr: string;
   nameEn: string;
-  area: 'general' | 'medical';
+  area: DocumentArea;
   active: boolean;
   /** Upload fields of the forms that default to this type. */
   defaultFor: string[];
@@ -27,7 +28,7 @@ export interface DocumentTypeDto {
 export interface DocumentDto {
   id: string;
   personId: string;
-  documentType: { id: string; nameAr: string; nameEn: string; area: 'general' | 'medical' };
+  documentType: { id: string; nameAr: string; nameEn: string; area: DocumentArea };
   status: string;
   missingReason: string | null;
   contentType: string | null;
@@ -64,7 +65,7 @@ export class DocumentsService {
   }
 
   private async typeRows(tx: Kysely<DB>, id?: string): Promise<DocumentTypeDto[]> {
-    const r = await sql<{ id: string; name_ar: string; name_en: string; area: 'general' | 'medical'; active: boolean; default_for: string[] }>`
+    const r = await sql<{ id: string; name_ar: string; name_en: string; area: DocumentArea; active: boolean; default_for: string[] }>`
       select t.id, t.name_ar, t.name_en, t.area, t.active,
              coalesce((select array_agg(f.field order by f.field) from upload_field_defaults f where f.document_type_id = t.id), '{}') as default_for
       from document_types t
@@ -134,7 +135,7 @@ export class DocumentsService {
     const p = await sql<{ id: string; household_id: string }>`
       select id, household_id from persons where id = ${personId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
     if (p.rows.length === 0) throw new NotFoundException('person not found');
-    const t = await sql<{ id: string; area: 'general' | 'medical'; active: boolean }>`select id, area, active from document_types where id = ${typeId}::uuid`.execute(tx);
+    const t = await sql<{ id: string; area: DocumentArea; active: boolean }>`select id, area, active from document_types where id = ${typeId}::uuid`.execute(tx);
     const type = t.rows[0];
     if (!type || (type.area === 'medical' && !holdsMedical(ctx, countryId))) throw new NotFoundException('document type not found');
     if (forUpload && !type.active) throw new UnprocessableEntityException({ error: 'inactive_document_type' });
@@ -209,7 +210,7 @@ export class DocumentsService {
    * Opens the household's `missing_documents` review item, or reuses the open one. A MEDICAL document marked missing opens nothing:
    * the queue is read without `medical`, so an item would show that the household has medical records.
    */
-  protected async afterMarkedMissing(tx: Kysely<DB>, doc: { documentId: string; personId: string; householdId: string; countryId: string; documentTypeId: string; area: 'general' | 'medical' }): Promise<void> {
+  protected async afterMarkedMissing(tx: Kysely<DB>, doc: { documentId: string; personId: string; householdId: string; countryId: string; documentTypeId: string; area: DocumentArea }): Promise<void> {
     if (doc.area !== 'general') return;
     await openReviewItem(tx, 'missing_documents', { countryId: doc.countryId, householdId: doc.householdId });
   }
@@ -240,7 +241,7 @@ export class DocumentsService {
   /** Documents of one household. Medical documents come back only when the caller holds `medical` (RLS says so too). */
   async forHousehold(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, householdId: string): Promise<DocumentDto[]> {
     const medical = holdsMedical(ctx, countryId);
-    const r = await sql<{ id: string; person_id: string; type_id: string; name_ar: string; name_en: string; area: 'general' | 'medical'; status: string; missing_reason: string | null; content_type: string | null; size_bytes: string | null; uploaded_at: Date | null }>`
+    const r = await sql<{ id: string; person_id: string; type_id: string; name_ar: string; name_en: string; area: DocumentArea; status: string; missing_reason: string | null; content_type: string | null; size_bytes: string | null; uploaded_at: Date | null }>`
       select d.id, d.person_id, t.id as type_id, t.name_ar, t.name_en, t.area, d.status, d.missing_reason, d.content_type, d.size_bytes::text, d.uploaded_at
       from documents d join document_types t on t.id = d.document_type_id
       where d.household_id = ${householdId}::uuid and d.country_id = ${countryId}::uuid and (d.area = 'general' or ${medical}::boolean)

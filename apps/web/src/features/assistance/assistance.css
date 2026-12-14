@@ -1,0 +1,139 @@
+/* Log assistance (LogAssistance.dc.html): the form (two cards and the save row) and the aside (year card, last events, duplicate check). Tokens only. */
+
+.la-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-20); }
+.la-form { flex: 2 1 520px; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--sp-20); }
+.la-aside { flex: 1 1 300px; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--sp-16); }
+.la-card { gap: var(--sp-18); }
+.la-card > h2 { margin: 0; }
+.la-help { margin: 0; font-size: var(--fs-control); color: var(--c-slate); }
+.la-help.la-small { font-size: var(--fs-meta); }
+
+/* ---------- Who received it ---------- */
+.la-selected, .la-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  padding: var(--sp-14) var(--sp-16);
+  border-radius: var(--r-lg);
+}
+.la-selected { border: 2px solid var(--c-navy); background: var(--tone-info-soft); }
+.la-selected-text { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+.la-selected-name { font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
+.la-selected-meta { font-size: var(--fs-meta); color: var(--c-slate); }
+.la-selected button.quiet { min-block-size: var(--h-control); padding-inline: var(--sp-12); color: var(--c-navy); }
+.la-results { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-8); }
+.la-results li { border: 1px solid var(--c-line); background: var(--c-surface); }
+.la-pair { display: flex; flex-direction: column; gap: var(--sp-18); }
+.la-note-warn {
+  margin: 0;
+  padding: var(--sp-6) var(--sp-10);
+  border-radius: var(--r-sm);
+  background: var(--tone-warn-bg);
+  color: var(--tone-warn-strong);
+  font-size: var(--fs-meta);
+}
+
+/* ---------- Mode, program choice and the form grid ---------- */
+.la-modes .pill { min-block-size: var(--h-control); }
+.la-programs { display: flex; flex-direction: column; gap: var(--sp-8); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.la-programs > legend { padding: 0; margin-block-end: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+.la-program-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--sp-10); }
+.la-program {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-10);
+  box-sizing: border-box;
+  min-block-size: var(--h-choice);
+  padding-block: var(--sp-8);
+  padding-inline: var(--sp-14);
+  border: 1px solid var(--c-control-line);
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
+  font-weight: 600;
+  color: var(--c-ink);
+  cursor: pointer;
+}
+.la-program:has(input:checked) { border: 2px solid var(--c-navy); padding-inline: calc(var(--sp-14) - 1px); font-weight: 700; color: var(--c-navy); }
+.la-program input { flex: none; }
+.la-program span { overflow-wrap: anywhere; }
+.la-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--sp-16); }
+.la-fund-note { font-size: var(--fs-meta); font-weight: 600; color: var(--c-red); }
+.la-fund-ok { font-size: var(--fs-meta); color: var(--c-navy); }
+.la-file { box-sizing: border-box; padding: var(--sp-10); border: 1px dashed var(--c-control-line); border-radius: var(--r-md); background: var(--c-surface); font: inherit; font-size: var(--fs-control); max-inline-size: 100%; }
+
+/* The USD equivalent row: a tile with the label at the start and the figure at the end. */
+.la-eq {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  padding: var(--sp-12) var(--sp-16);
+  border: 1px solid var(--c-tile-line);
+  border-radius: var(--r-lg);
+  background: var(--c-tile);
+  font-size: var(--fs-body);
+}
+.la-eq-value { font-weight: 700; color: var(--c-navy); }
+
+/* ---------- Save row ---------- */
+.la-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-12); }
+.la-msg { flex: 1 1 100%; margin: 0; text-align: end; font-weight: 700; color: var(--c-red); }
+.la-saved { flex: 1 1 100%; margin: 0; text-align: end; font-weight: 700; color: var(--tone-success-fg); }
+.la-btn { min-block-size: var(--h-button-md); padding-inline: var(--sp-20); font-weight: 700; }
+.la-btn.primary { padding-inline: var(--sp-22); }
+/* Required fields missing: the mockup's greyed Save (it still answers a click with the list of what is missing). */
+.la-btn.primary.la-blocked { background: var(--tone-muted-bg); color: var(--tone-muted-fg); border-color: var(--c-control-line); }
+
+/* ---------- Aside ---------- */
+.la-year {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-12);
+  padding: var(--sp-22);
+  border-radius: var(--r-xl);
+  background: var(--c-navy);
+  color: var(--c-cream);
+}
+.la-year-eyebrow {
+  font-family: var(--font-eyebrow);
+  font-size: var(--fs-eyebrow);
+  font-weight: var(--fw-eyebrow);
+  letter-spacing: var(--ls-eyebrow);
+  text-transform: var(--tt-eyebrow);
+  color: var(--c-gold);
+  overflow-wrap: anywhere;
+}
+.la-year-figure { font-family: var(--font-latin-head); font-size: var(--fs-kpi); font-weight: var(--fw-display); line-height: var(--lh-head); }
+:root[lang='ar'] .la-year-figure { font-family: var(--font-arabic); }
+.la-year-meta { font-size: var(--fs-control); color: var(--c-on-navy-meta); overflow-wrap: anywhere; }
+
+.la-recent { gap: var(--sp-4); padding: var(--sp-22); }
+.la-recent > h2 { margin: 0 0 var(--sp-6); font-size: var(--fs-h2-aside); }
+.la-recent ul { margin: 0; padding: 0; list-style: none; }
+.la-recent li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  padding-block: var(--sp-10);
+  border-block-end: 1px solid var(--c-line-soft);
+  font-size: var(--fs-control);
+}
+.la-recent-text { display: flex; flex-direction: column; min-inline-size: 0; }
+.la-recent-type { font-weight: 600; }
+.la-recent-meta { font-size: var(--fs-meta); color: var(--c-slate-2); }
+.la-recent-amount { font-weight: 700; text-align: end; }
+.la-recent li.is-reversed .la-recent-amount { text-decoration: line-through; }
+
+.la-dup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding: var(--sp-18);
+  border: 1px solid var(--tone-warn-line);
+  border-radius: var(--r-xl);
+  background: var(--tone-warn-bg);
+}
+.la-dup-title { font-weight: 700; color: var(--tone-warn-fg); }
+.la-dup-text { font-size: var(--fs-control); color: var(--tone-warn-strong); }

@@ -1,4 +1,7 @@
 import { ApiError } from '../../api/client';
+import { canSeeMoney } from '../../app/nav';
+import { reversalErrorText } from '../assistance/money-model';
+import type { Text } from '../assistance/log-model';
 import { bodyOf, errorKey } from '../beneficiaries/errors';
 
 export type Meeting = { date: string; method: 'in_person' | 'video' };
@@ -54,4 +57,111 @@ export function reviewErrorKey(e: unknown): string {
   if (typeof code === 'string' && CODES.has(code)) return `review.err.${code}`;
   if (e.status === 404) return 'review.err.not_found';
   return errorKey(e);
+}
+
+// ---- The Money tab ----
+
+export { canSeeMoney };
+/** The application, safeguarding and zakat queue: Finance alone has no part in it. */
+export const canReviewQueue = (perms: readonly string[]): boolean => perms.includes('beneficiaries') || perms.includes('zakat_review');
+
+export type EventFlag = 'pending_rate' | 'needs_review' | 'duplicate';
+export type Role = 'country_manager' | 'finance';
+
+/** GET /api/money/flagged, one row. */
+export interface FlaggedEvent {
+  id: string;
+  type: string;
+  typeOther: string | null;
+  amount: string;
+  currency: import('@bms/shared').CurrencyCode;
+  usdAmount: string | null;
+  fundingSource: 'pool' | 'held_trust';
+  eventDate: string;
+  flags: EventFlag[];
+  createdBy: string;
+  person: { id: string; nameAr: string | null; nameEn: string | null };
+  householdRefCode: string | null;
+  program: { id: string; nameAr: string; nameEn: string };
+}
+
+/** GET /api/reversals, one row (the parts the tab reads). */
+export interface ReversalItem {
+  id: string;
+  status: 'open' | 'done' | 'rejected';
+  reason: string;
+  original: {
+    kind: string; fundingSource: 'pool' | 'held_trust' | null; amount: string; currency: import('@bms/shared').CurrencyCode; date: string;
+    person: { id: string; nameAr: string | null; nameEn: string | null; householdRefCode: string | null };
+  };
+  needs: Role[];
+  waitingFor: Role[];
+  approvals: { manager: { by: string; at: string } | null; finance: { by: string; at: string } | null };
+  requestedBy: string;
+  createdAt: string;
+}
+
+/** Only a Country Manager resolves a flag, and the sweep resolves pending_rate; a held-trust needs_review waits for the field-app phase. */
+export const resolvableFlag = (flag: EventFlag, fundingSource: 'pool' | 'held_trust'): boolean =>
+  flag === 'duplicate' || (flag === 'needs_review' && fundingSource === 'pool');
+
+export const RESOLVE_REASON_MIN = 5;
+export const resolveBody = (flag: EventFlag, reason: string) => (reason.trim().length < RESOLVE_REASON_MIN ? null : { flag, reason: reason.trim() });
+
+export type SideState = 'waiting' | 'given' | 'given_by_you';
+/** The approvals a request needs, in order, each with whether it is given (and whether by the signed-in user). */
+export function approvalSides(v: Pick<ReversalItem, 'needs' | 'approvals'>, userId: string | undefined): Array<{ role: Role; state: SideState }> {
+  return v.needs.map((role) => {
+    const a = role === 'country_manager' ? v.approvals.manager : v.approvals.finance;
+    return { role, state: !a ? 'waiting' : a.by === userId ? 'given_by_you' : 'given' };
+  });
+}
+
+/** The side this user already approved, if any. Nobody gives both approvals, so they cannot decide the other side. */
+export function approvedByYou(v: Pick<ReversalItem, 'approvals'>, userId: string | undefined): Role | null {
+  if (!userId) return null;
+  if (v.approvals.manager?.by === userId) return 'country_manager';
+  if (v.approvals.finance?.by === userId) return 'finance';
+  return null;
+}
+
+/** Approve/Reject are offered while the user holds the permission of a side still waiting and has not approved the other side. The server checks everything again. */
+export function canDecide(v: Pick<ReversalItem, 'waitingFor' | 'approvals'>, userId: string | undefined, perms: readonly string[]): boolean {
+  if (approvedByYou(v, userId)) return false;
+  return v.waitingFor.some((r) => (r === 'country_manager' ? perms.includes('approve_overrides') : perms.includes('ledger_record_spend') || perms.includes('ledger_payout_revoke')));
+}
+
+const FLAG_ERRORS: Record<string, string> = {
+  use_rates: 'useRates',
+  country_manager_required: 'countryManagerRequired',
+  held_review_not_available: 'heldReviewNotAvailable',
+  flag_not_set: 'flagNotSet',
+};
+
+/**
+ * The text for a failed resolve or decision, from the API's stable `error` code and structured fields. Flag codes have
+ * their own texts under `review.money.err`; every reversal and decision code is the one in the beneficiaries feature
+ * (`reversalErrorText`). A flag's own_entry reads as a resolution, not a reversal.
+ */
+export function moneyErrorText(e: unknown, action: 'resolve' | 'decide'): Text {
+  if (e instanceof ApiError) {
+    const b = bodyOf(e);
+    const code = typeof b.error === 'string' ? b.error : '';
+    const own = (v: unknown) => (v === 'finance' ? 'finance' : 'manager');
+    if (action === 'resolve' && code === 'own_entry') return { key: 'review.money.err.ownEntry', vars: { approver: own(b.approverRole) } };
+    if (action === 'resolve' && code === 'event_not_found') return { key: 'review.money.err.eventNotFound', vars: {} };
+    if (FLAG_ERRORS[code]) {
+      return { key: `review.money.err.${FLAG_ERRORS[code]}`, vars: { flag: typeof b.flag === 'string' ? b.flag : '', currency: typeof b.currency === 'string' ? b.currency : '' } };
+    }
+  }
+  return reversalErrorText(e);
+}
+
+/** A list that failed to load: a stale cursor says to reload from the first page; anything else is a general load failure. */
+export function moneyListErrorText(e: unknown): Text {
+  if (e instanceof ApiError) {
+    const issues = bodyOf(e).issues;
+    if (Array.isArray(issues) && (issues[0] as { code?: string } | undefined)?.code === 'invalid_cursor') return { key: 'reversal.err.invalidCursor', vars: {} };
+  }
+  return { key: 'review.money.err.load', vars: {} };
 }

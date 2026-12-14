@@ -58,7 +58,8 @@ for (const route of ROUTES) {
   forEachLook(`sweep ${route.split('?')[0]}`, async ({ page, lang }) => {
     await mockApi(page, withLang(ALL, lang), {
       'GET /api/households': EMPTY, 'GET /api/review': EMPTY, [`GET /api/households/${H1}`]: household,
-      [`GET /api/persons/${P1}/wakalah`]: [], 'GET /api/zakat/settings': { current: version, versions: [version] },
+      [`GET /api/persons/${P1}/wakalah`]: [], 'GET /api/ledger/holders': EMPTY, [`GET /api/ledger/persons/${P1}/journal`]: EMPTY,
+      'GET /api/ledger/counters': { activeWakalahs: 0, expiringIn30Days: 0, missingNeeded: 0, held: [], heldUsdApprox: null, computedAt: '2026-12-12T09:00:00Z' }, 'GET /api/zakat/settings': { current: version, versions: [version] },
     });
     await page.goto(route);
     await expect(page.locator('h1').first()).toBeVisible();

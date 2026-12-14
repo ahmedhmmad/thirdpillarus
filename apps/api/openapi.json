@@ -681,6 +681,37 @@
         }
       }
     },
+    "/api/programs/{id}": {
+      "patch": {
+        "operationId": "ProgramsController_patch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchProgramDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "program_not_found (programId): the program does not exist"
+          }
+        }
+      }
+    },
     "/api/programs/{id}/countries": {
       "post": {
         "operationId": "ProgramsController_attach",
@@ -1065,8 +1096,84 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "404": {
+            "description": "wakalah_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "wakalah_revoked (with revokedAt); held_balance: the last active wakalah of a person with zakat held for them (plan call 11). Finance revokes it with POST /api/ledger/revoke-payout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "revokedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "balances": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "currency",
+                          "amount"
+                        ],
+                        "properties": {
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "amount": {
+                            "type": "string",
+                            "example": "324.00"
+                          }
+                        }
+                      }
+                    },
+                    "requiredPermission": {
+                      "type": "string",
+                      "enum": [
+                        "ledger_payout_revoke"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1338,7 +1445,8 @@
                     "type": "string",
                     "enum": [
                       "general",
-                      "medical"
+                      "medical",
+                      "assistance"
                     ]
                   }
                 },
@@ -1858,6 +1966,4434 @@
           }
         }
       }
+    },
+    "/api/ledger/holders": {
+      "get": {
+        "operationId": "LedgerController_holders",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "personId",
+            "required": false,
+            "in": "query",
+            "description": "Only this person (the ledger page of one person reads its own row)",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name search: every word matches a name word (Arabic letter variants folded)",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Persons with any wakalah or held/payout-due account, in name order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "personId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "nameAr": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "nameEn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "householdId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "householdRefCode": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "active",
+                              "future",
+                              "expired",
+                              "revoked"
+                            ],
+                            "description": "The best status among the wakalahs: active, then future, expired, revoked; null with none",
+                            "nullable": true
+                          },
+                          "scopes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "orphan",
+                                "rent",
+                                "school",
+                                "other"
+                              ]
+                            },
+                            "description": "Scopes of the wakalahs with that status"
+                          },
+                          "validUntil": {
+                            "type": "string",
+                            "example": "2026-12-01",
+                            "description": "Latest end of the wakalahs with that status; null if open-ended",
+                            "nullable": true
+                          },
+                          "wakalahs": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "scopes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "orphan",
+                                      "rent",
+                                      "school",
+                                      "other"
+                                    ]
+                                  }
+                                },
+                                "validFrom": {
+                                  "type": "string",
+                                  "example": "2026-12-01"
+                                },
+                                "validUntil": {
+                                  "type": "string",
+                                  "example": "2026-12-01",
+                                  "nullable": true
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "active",
+                                    "future",
+                                    "expired",
+                                    "revoked"
+                                  ]
+                                },
+                                "revokedAt": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "nullable": true
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "scopes",
+                                "validFrom",
+                                "validUntil",
+                                "status",
+                                "revokedAt"
+                              ]
+                            }
+                          },
+                          "held": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "USD",
+                                    "EGP",
+                                    "ILS",
+                                    "JOD"
+                                  ]
+                                },
+                                "held": {
+                                  "type": "string",
+                                  "example": "576.00",
+                                  "description": "Decimal string in the currency's digits"
+                                },
+                                "payoutDue": {
+                                  "type": "string",
+                                  "example": "0.00",
+                                  "description": "Decimal string in the currency's digits"
+                                },
+                                "closed": {
+                                  "type": "boolean",
+                                  "description": "The held account is closed (plan call 11)"
+                                }
+                              },
+                              "required": [
+                                "currency",
+                                "held",
+                                "payoutDue",
+                                "closed"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "personId",
+                          "nameAr",
+                          "nameEn",
+                          "householdId",
+                          "householdRefCode",
+                          "status",
+                          "scopes",
+                          "validUntil",
+                          "wakalahs",
+                          "held"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed with issues[0].code invalid_cursor: the cursor was not issued by this list; reload from the first page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "path",
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledger/persons/{id}/journal": {
+      "get": {
+        "operationId": "LedgerController_journal",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The person's held and payout-due entries, oldest first, with running balances",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "entryId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "journalId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "receipt",
+                              "spend",
+                              "payout",
+                              "conversion",
+                              "reversal",
+                              "opening_balance"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "createdBy": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "account": {
+                            "type": "string",
+                            "enum": [
+                              "held",
+                              "payout_due"
+                            ]
+                          },
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "amount": {
+                            "type": "string",
+                            "example": "-26.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "heldBalance": {
+                            "type": "string",
+                            "example": "374.00",
+                            "description": "Held balance of this currency after the entry"
+                          },
+                          "payoutDueBalance": {
+                            "type": "string",
+                            "example": "0.00",
+                            "description": "Payout-due balance of this currency after the entry"
+                          },
+                          "eventId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "reversesJournalId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "donorRef": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "sourceRef": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "scope": {
+                            "type": "string",
+                            "enum": [
+                              "orphan",
+                              "rent",
+                              "school",
+                              "other"
+                            ],
+                            "nullable": true
+                          },
+                          "memo": {
+                            "type": "object",
+                            "properties": {
+                              "receivedOn": {
+                                "type": "string",
+                                "example": "2026-12-01"
+                              },
+                              "note": {
+                                "type": "string"
+                              },
+                              "asOf": {
+                                "type": "string",
+                                "example": "2026-12-01"
+                              },
+                              "reason": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "mobile_wallet",
+                                  "cash",
+                                  "bank_transfer",
+                                  "voucher"
+                                ]
+                              },
+                              "reference": {
+                                "type": "string"
+                              },
+                              "wakalahId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "reversalRequestId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "rateDate": {
+                                "type": "string",
+                                "example": "2026-12-01"
+                              },
+                              "fromRateId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "nullable": true
+                              },
+                              "fromUsdPerUnit": {
+                                "type": "string"
+                              },
+                              "toRateId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "nullable": true
+                              },
+                              "toUsdPerUnit": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [],
+                            "description": "The journal memo, parsed: only these known fields",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "entryId",
+                          "journalId",
+                          "kind",
+                          "createdAt",
+                          "createdBy",
+                          "account",
+                          "currency",
+                          "amount",
+                          "heldBalance",
+                          "payoutDueBalance",
+                          "eventId",
+                          "reversesJournalId",
+                          "donorRef",
+                          "sourceRef",
+                          "scope",
+                          "memo"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "person_not_found (personId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "personId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed with issues[0].code invalid_cursor: the cursor was not issued by this list; reload from the first page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "path",
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledger/persons/{id}/statement.csv": {
+      "get": {
+        "operationId": "LedgerController_statement",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar for Arabic headers and labels; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The journal rows as CSV: UTF-8 with a BOM, CRLF lines, amounts as decimal strings; sent as an attachment",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "person_not_found (personId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "personId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledger/counters": {
+      "get": {
+        "operationId": "LedgerController_counters",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Plan call 14: country-level counts, cached per country for 5 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "activeWakalahs": {
+                      "type": "integer",
+                      "description": "Not revoked, in force today"
+                    },
+                    "expiringIn30Days": {
+                      "type": "integer",
+                      "description": "Active wakalahs ending within 30 days"
+                    },
+                    "missingNeeded": {
+                      "type": "integer",
+                      "description": "Eligible persons of active households with no wakalah in force"
+                    },
+                    "held": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "amount": {
+                            "type": "string",
+                            "example": "1250.500",
+                            "description": "Decimal string in the currency's digits"
+                          }
+                        },
+                        "required": [
+                          "currency",
+                          "amount"
+                        ]
+                      },
+                      "description": "Open held balances per currency"
+                    },
+                    "heldUsdApprox": {
+                      "type": "string",
+                      "example": "2100.00",
+                      "description": "Held in USD at the latest confirmed rates (≈); null when a currency has no confirmed rate",
+                      "nullable": true
+                    },
+                    "computedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Cached per country for 5 minutes"
+                    }
+                  },
+                  "required": [
+                    "activeWakalahs",
+                    "expiringIn30Days",
+                    "missingNeeded",
+                    "held",
+                    "heldUsdApprox",
+                    "computedAt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledger/revoke-payout": {
+      "post": {
+        "operationId": "LedgerController_revokePayout",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "wakalahId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "mobile_wallet",
+                      "cash",
+                      "bank_transfer",
+                      "voucher"
+                    ],
+                    "description": "How the money leaves; never in_kind"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "wakalahId",
+                  "reason",
+                  "method"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "wakalah": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "personId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "signedByPersonId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "onBehalfOfMinor": {
+                          "type": "boolean"
+                        },
+                        "scopes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "orphan",
+                              "rent",
+                              "school",
+                              "other"
+                            ]
+                          }
+                        },
+                        "otherProject": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "wordingVersion": {
+                          "type": "string"
+                        },
+                        "consentMethod": {
+                          "type": "string"
+                        },
+                        "witnessName": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "witnessName2": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "staffUserId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "validFrom": {
+                          "type": "string",
+                          "example": "2026-12-01"
+                        },
+                        "validUntil": {
+                          "type": "string",
+                          "example": "2026-12-01",
+                          "nullable": true
+                        },
+                        "revokedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "revokedBy": {
+                          "type": "string",
+                          "format": "uuid",
+                          "nullable": true
+                        },
+                        "revokeReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "personId",
+                        "signedByPersonId",
+                        "onBehalfOfMinor",
+                        "scopes",
+                        "otherProject",
+                        "wordingVersion",
+                        "consentMethod",
+                        "witnessName",
+                        "witnessName2",
+                        "staffUserId",
+                        "validFrom",
+                        "validUntil",
+                        "revokedAt",
+                        "revokedBy",
+                        "revokeReason",
+                        "createdAt"
+                      ]
+                    },
+                    "payouts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "receipt",
+                              "spend",
+                              "payout",
+                              "conversion",
+                              "reversal",
+                              "opening_balance"
+                            ]
+                          },
+                          "personId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "eventId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "reversesJournalId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "donorRef": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "sourceRef": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "scope": {
+                            "type": "string",
+                            "enum": [
+                              "orphan",
+                              "rent",
+                              "school",
+                              "other"
+                            ],
+                            "nullable": true
+                          },
+                          "rateId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "memo": {
+                            "type": "string",
+                            "description": "JSON text; a payout carries reason, method, reference and (revoke-payout) wakalahId",
+                            "nullable": true
+                          },
+                          "createdBy": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "lines": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "account": {
+                                  "type": "string",
+                                  "enum": [
+                                    "held",
+                                    "payout_due",
+                                    "zakat_received",
+                                    "zakat_paid_out",
+                                    "fx"
+                                  ]
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "USD",
+                                    "EGP",
+                                    "ILS",
+                                    "JOD"
+                                  ]
+                                },
+                                "amount": {
+                                  "type": "string",
+                                  "example": "-324.00",
+                                  "description": "Decimal string in the currency's digits"
+                                }
+                              },
+                              "required": [
+                                "account",
+                                "currency",
+                                "amount"
+                              ]
+                            }
+                          },
+                          "balances": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "USD",
+                                    "EGP",
+                                    "ILS",
+                                    "JOD"
+                                  ]
+                                },
+                                "held": {
+                                  "type": "string",
+                                  "example": "576.00",
+                                  "description": "Decimal string in the currency's digits"
+                                },
+                                "payoutDue": {
+                                  "type": "string",
+                                  "example": "0.00",
+                                  "description": "Decimal string in the currency's digits"
+                                },
+                                "closed": {
+                                  "type": "boolean",
+                                  "description": "The held account is closed (plan call 11)"
+                                }
+                              },
+                              "required": [
+                                "currency",
+                                "held",
+                                "payoutDue",
+                                "closed"
+                              ]
+                            },
+                            "description": "The person's balances after the posting"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "personId",
+                          "eventId",
+                          "reversesJournalId",
+                          "donorRef",
+                          "sourceRef",
+                          "scope",
+                          "rateId",
+                          "memo",
+                          "createdBy",
+                          "createdAt",
+                          "lines",
+                          "balances"
+                        ]
+                      },
+                      "description": "One payout journal per currency that had a held balance; empty when another wakalah stays active"
+                    },
+                    "closed": {
+                      "type": "boolean",
+                      "description": "True when this was the person's last active wakalah: every held account is now closed"
+                    },
+                    "balances": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "held": {
+                            "type": "string",
+                            "example": "576.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "payoutDue": {
+                            "type": "string",
+                            "example": "0.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "closed": {
+                            "type": "boolean",
+                            "description": "The held account is closed (plan call 11)"
+                          }
+                        },
+                        "required": [
+                          "currency",
+                          "held",
+                          "payoutDue",
+                          "closed"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "wakalah",
+                    "payouts",
+                    "closed",
+                    "balances"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "wakalah_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "wakalah_revoked (with revokedAt)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "revokedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledger/payout-due": {
+      "post": {
+        "operationId": "LedgerController_payoutDue",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "USD",
+                      "EGP",
+                      "ILS",
+                      "JOD"
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "mobile_wallet",
+                      "cash",
+                      "bank_transfer",
+                      "voucher"
+                    ],
+                    "description": "How the money leaves; never in_kind"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "personId",
+                  "currency",
+                  "method",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "receipt",
+                        "spend",
+                        "payout",
+                        "conversion",
+                        "reversal",
+                        "opening_balance"
+                      ]
+                    },
+                    "personId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "reversesJournalId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "donorRef": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "sourceRef": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "orphan",
+                        "rent",
+                        "school",
+                        "other"
+                      ],
+                      "nullable": true
+                    },
+                    "rateId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "memo": {
+                      "type": "string",
+                      "description": "JSON text; a payout carries reason, method, reference and (revoke-payout) wakalahId",
+                      "nullable": true
+                    },
+                    "createdBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "account": {
+                            "type": "string",
+                            "enum": [
+                              "held",
+                              "payout_due",
+                              "zakat_received",
+                              "zakat_paid_out",
+                              "fx"
+                            ]
+                          },
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "amount": {
+                            "type": "string",
+                            "example": "-324.00",
+                            "description": "Decimal string in the currency's digits"
+                          }
+                        },
+                        "required": [
+                          "account",
+                          "currency",
+                          "amount"
+                        ]
+                      }
+                    },
+                    "balances": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "held": {
+                            "type": "string",
+                            "example": "576.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "payoutDue": {
+                            "type": "string",
+                            "example": "0.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "closed": {
+                            "type": "boolean",
+                            "description": "The held account is closed (plan call 11)"
+                          }
+                        },
+                        "required": [
+                          "currency",
+                          "held",
+                          "payoutDue",
+                          "closed"
+                        ]
+                      },
+                      "description": "The person's balances after the posting"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "personId",
+                    "eventId",
+                    "reversesJournalId",
+                    "donorRef",
+                    "sourceRef",
+                    "scope",
+                    "rateId",
+                    "memo",
+                    "createdBy",
+                    "createdAt",
+                    "lines",
+                    "balances"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "person_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "nothing_due (with currency)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "USD",
+                        "EGP",
+                        "ILS",
+                        "JOD"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledger/receipts": {
+      "post": {
+        "operationId": "LedgerController_receipt",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "money": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "string",
+                        "example": "500.500"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "USD",
+                          "EGP",
+                          "ILS",
+                          "JOD"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ]
+                  },
+                  "donorRef": {
+                    "type": "string",
+                    "example": "D-2214",
+                    "description": "Donor code, never a name"
+                  },
+                  "receivedOn": {
+                    "type": "string",
+                    "example": "2026-12-01"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "orphan",
+                      "rent",
+                      "school",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "personId",
+                  "money",
+                  "donorRef",
+                  "receivedOn",
+                  "scope"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ledger/opening-balances": {
+      "post": {
+        "operationId": "LedgerController_openingBalance",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "money": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "string",
+                        "example": "500.500"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "USD",
+                          "EGP",
+                          "ILS",
+                          "JOD"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ]
+                  },
+                  "sourceRef": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "asOf": {
+                    "type": "string",
+                    "example": "2026-12-01"
+                  }
+                },
+                "required": [
+                  "personId",
+                  "money",
+                  "sourceRef",
+                  "asOf"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/ledger/conversions": {
+      "post": {
+        "operationId": "LedgerController_conversion",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "from": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "string",
+                        "example": "500.500"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "USD",
+                          "EGP",
+                          "ILS",
+                          "JOD"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ]
+                  },
+                  "toCurrency": {
+                    "type": "string",
+                    "enum": [
+                      "USD",
+                      "EGP",
+                      "ILS",
+                      "JOD"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "personId",
+                  "from",
+                  "toCurrency",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/money": {
+      "get": {
+        "operationId": "AssistanceController_personMoney",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "householdId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "The person's household"
+                    },
+                    "enrolledProgramIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "description": "Programs with an active enrollment of the household or of this person"
+                    },
+                    "totals": {
+                      "type": "object",
+                      "properties": {
+                        "usd": {
+                          "type": "string",
+                          "example": "150.00",
+                          "description": "Stored USD of the events for this person plus their reversals (a reversed pair nets to 0); pending_rate events excluded"
+                        },
+                        "byCurrency": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "currency": {
+                                "type": "string",
+                                "enum": [
+                                  "USD",
+                                  "EGP",
+                                  "ILS",
+                                  "JOD"
+                                ]
+                              },
+                              "amount": {
+                                "type": "string",
+                                "example": "500.00",
+                                "description": "Decimal string in the currency's digits"
+                              }
+                            },
+                            "required": [
+                              "currency",
+                              "amount"
+                            ]
+                          },
+                          "description": "The same sum per event currency; zero sums left out"
+                        },
+                        "events": {
+                          "type": "integer",
+                          "description": "Recorded events, not reversed and not reversal rows"
+                        },
+                        "lastEventDate": {
+                          "type": "string",
+                          "example": "2026-12-01",
+                          "nullable": true
+                        },
+                        "pendingRateCount": {
+                          "type": "integer",
+                          "description": "Of those, the ones waiting for a rate (not in usd)"
+                        }
+                      },
+                      "required": [
+                        "usd",
+                        "byCurrency",
+                        "events",
+                        "lastEventDate",
+                        "pendingRateCount"
+                      ]
+                    },
+                    "held": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "held": {
+                            "type": "string",
+                            "example": "576.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "payoutDue": {
+                            "type": "string",
+                            "example": "0.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "closed": {
+                            "type": "boolean",
+                            "description": "The held account is closed (plan call 11)"
+                          }
+                        },
+                        "required": [
+                          "currency",
+                          "held",
+                          "payoutDue",
+                          "closed"
+                        ]
+                      }
+                    },
+                    "heldUsdApprox": {
+                      "type": "string",
+                      "example": "465.00",
+                      "description": "Held balances in USD at the latest confirmed rates (≈); null when a currency has no confirmed rate",
+                      "nullable": true
+                    },
+                    "year": {
+                      "type": "integer",
+                      "example": 2026,
+                      "description": "The calendar year (country time zone) byProgram covers"
+                    },
+                    "byProgram": {
+                      "type": "array",
+                      "description": "This year per program by event date: stored USD (reversals net it, pending_rate excluded), events and pending_rate as in totals",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "program": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string"
+                              },
+                              "nameEn": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ]
+                          },
+                          "usd": {
+                            "type": "string",
+                            "example": "150.00",
+                            "description": "Decimal string in the currency's digits"
+                          },
+                          "events": {
+                            "type": "integer"
+                          },
+                          "pendingRateCount": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "program",
+                          "usd",
+                          "events",
+                          "pendingRateCount"
+                        ]
+                      }
+                    },
+                    "recent": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "personId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The person the aid is for"
+                          },
+                          "collectedByPersonId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The household member who received it"
+                          },
+                          "programId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "monthly_cash",
+                              "food_parcel",
+                              "rent",
+                              "sponsorship_stipend",
+                              "medical",
+                              "education",
+                              "winter_kit",
+                              "other"
+                            ]
+                          },
+                          "typeOther": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "mobile_wallet",
+                              "cash",
+                              "bank_transfer",
+                              "voucher",
+                              "in_kind"
+                            ]
+                          },
+                          "item": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "amount": {
+                            "type": "string",
+                            "example": "555.00",
+                            "description": "Decimal string in the currency's digits; negative on a reversal"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "usdAmount": {
+                            "type": "string",
+                            "example": "150.00",
+                            "description": "USD value; null while pending a rate",
+                            "nullable": true
+                          },
+                          "fund": {
+                            "type": "string",
+                            "enum": [
+                              "zakat",
+                              "sadaqah"
+                            ]
+                          },
+                          "fundingSource": {
+                            "type": "string",
+                            "enum": [
+                              "pool",
+                              "held_trust"
+                            ]
+                          },
+                          "eventDate": {
+                            "type": "string",
+                            "example": "2026-12-01"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "recorded",
+                              "reversed"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "pending_rate",
+                                "needs_review",
+                                "duplicate"
+                              ]
+                            }
+                          },
+                          "reversesEventId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "journalId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The held-trust spend journal; null for pool events",
+                            "nullable": true
+                          },
+                          "createdBy": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "program": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string"
+                              },
+                              "nameEn": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ]
+                          },
+                          "person": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ],
+                            "description": "The person the aid is for"
+                          },
+                          "collectedBy": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ],
+                            "description": "The household member who collected it"
+                          },
+                          "loggedBy": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ],
+                            "description": "The user who logged it",
+                            "nullable": true
+                          },
+                          "hasJournal": {
+                            "type": "boolean",
+                            "description": "A held-trust spend journal exists"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "personId",
+                          "collectedByPersonId",
+                          "programId",
+                          "type",
+                          "typeOther",
+                          "method",
+                          "item",
+                          "quantity",
+                          "amount",
+                          "currency",
+                          "usdAmount",
+                          "fund",
+                          "fundingSource",
+                          "eventDate",
+                          "status",
+                          "flags",
+                          "reversesEventId",
+                          "journalId",
+                          "createdBy",
+                          "createdAt",
+                          "program",
+                          "person",
+                          "collectedBy",
+                          "loggedBy",
+                          "hasJournal"
+                        ]
+                      },
+                      "description": "The last 4 events of the person (newest first), reversal rows left out"
+                    }
+                  },
+                  "required": [
+                    "householdId",
+                    "enrolledProgramIds",
+                    "totals",
+                    "held",
+                    "heldUsdApprox",
+                    "year",
+                    "byProgram",
+                    "recent"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "person_not_found (personId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "personId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/households/{id}/assistance": {
+      "get": {
+        "operationId": "AssistanceController_householdAssistance",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first (event date, then id), reversal rows included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "personId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The person the aid is for"
+                          },
+                          "collectedByPersonId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The household member who received it"
+                          },
+                          "programId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "monthly_cash",
+                              "food_parcel",
+                              "rent",
+                              "sponsorship_stipend",
+                              "medical",
+                              "education",
+                              "winter_kit",
+                              "other"
+                            ]
+                          },
+                          "typeOther": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "mobile_wallet",
+                              "cash",
+                              "bank_transfer",
+                              "voucher",
+                              "in_kind"
+                            ]
+                          },
+                          "item": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "amount": {
+                            "type": "string",
+                            "example": "555.00",
+                            "description": "Decimal string in the currency's digits; negative on a reversal"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "usdAmount": {
+                            "type": "string",
+                            "example": "150.00",
+                            "description": "USD value; null while pending a rate",
+                            "nullable": true
+                          },
+                          "fund": {
+                            "type": "string",
+                            "enum": [
+                              "zakat",
+                              "sadaqah"
+                            ]
+                          },
+                          "fundingSource": {
+                            "type": "string",
+                            "enum": [
+                              "pool",
+                              "held_trust"
+                            ]
+                          },
+                          "eventDate": {
+                            "type": "string",
+                            "example": "2026-12-01"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "recorded",
+                              "reversed"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "pending_rate",
+                                "needs_review",
+                                "duplicate"
+                              ]
+                            }
+                          },
+                          "reversesEventId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "journalId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The held-trust spend journal; null for pool events",
+                            "nullable": true
+                          },
+                          "createdBy": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "program": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string"
+                              },
+                              "nameEn": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ]
+                          },
+                          "person": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ],
+                            "description": "The person the aid is for"
+                          },
+                          "collectedBy": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ],
+                            "description": "The household member who collected it"
+                          },
+                          "loggedBy": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ],
+                            "description": "The user who logged it",
+                            "nullable": true
+                          },
+                          "hasJournal": {
+                            "type": "boolean",
+                            "description": "A held-trust spend journal exists"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "personId",
+                          "collectedByPersonId",
+                          "programId",
+                          "type",
+                          "typeOther",
+                          "method",
+                          "item",
+                          "quantity",
+                          "amount",
+                          "currency",
+                          "usdAmount",
+                          "fund",
+                          "fundingSource",
+                          "eventDate",
+                          "status",
+                          "flags",
+                          "reversesEventId",
+                          "journalId",
+                          "createdBy",
+                          "createdAt",
+                          "program",
+                          "person",
+                          "collectedBy",
+                          "loggedBy",
+                          "hasJournal"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "household_not_found (householdId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "householdId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed with issues[0].code invalid_cursor: the cursor was not issued by this list; reload from the first page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": []
+                      }
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistance-events": {
+      "post": {
+        "operationId": "AssistanceController_log",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The person the aid is for"
+                  },
+                  "collectedByPersonId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The household member who received it"
+                  },
+                  "programId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "monthly_cash",
+                      "food_parcel",
+                      "rent",
+                      "sponsorship_stipend",
+                      "medical",
+                      "education",
+                      "winter_kit",
+                      "other"
+                    ]
+                  },
+                  "typeOther": {
+                    "type": "string",
+                    "description": "Required when type is other"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "mobile_wallet",
+                      "cash",
+                      "bank_transfer",
+                      "voucher",
+                      "in_kind"
+                    ]
+                  },
+                  "item": {
+                    "type": "string",
+                    "description": "Required when method is in_kind"
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Required when method is in_kind"
+                  },
+                  "money": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "string",
+                        "example": "500.500"
+                      },
+                      "currency": {
+                        "type": "string",
+                        "enum": [
+                          "USD",
+                          "EGP",
+                          "ILS",
+                          "JOD"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "currency"
+                    ]
+                  },
+                  "fund": {
+                    "type": "string",
+                    "enum": [
+                      "zakat",
+                      "sadaqah"
+                    ]
+                  },
+                  "fundingSource": {
+                    "type": "string",
+                    "enum": [
+                      "pool",
+                      "held_trust"
+                    ],
+                    "description": "held_trust requires fund zakat"
+                  },
+                  "eventDate": {
+                    "type": "string",
+                    "example": "2026-12-01"
+                  },
+                  "reference": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "proofDocumentId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "duplicateReason": {
+                    "type": "string",
+                    "description": "Required to save over a duplicate warning"
+                  }
+                },
+                "required": [
+                  "personId",
+                  "collectedByPersonId",
+                  "programId",
+                  "type",
+                  "method",
+                  "money",
+                  "fund",
+                  "fundingSource",
+                  "eventDate"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/assistance-events/check": {
+      "get": {
+        "operationId": "AssistanceController_check",
+        "parameters": [
+          {
+            "name": "currency",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "USD",
+                "EGP",
+                "ILS",
+                "JOD"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "eventDate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "2026-12-01"
+            },
+            "description": "Default: today in the country"
+          },
+          {
+            "name": "fundingSource",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pool",
+                "held_trust"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "fund",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "zakat",
+                "sadaqah"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "description": "Absent: any method of the type counts for the wakalah scope",
+            "schema": {
+              "enum": [
+                "mobile_wallet",
+                "cash",
+                "bank_transfer",
+                "voucher",
+                "in_kind"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "monthly_cash",
+                "food_parcel",
+                "rent",
+                "sponsorship_stipend",
+                "medical",
+                "education",
+                "winter_kit",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "programId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "personId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/reversals": {
+      "post": {
+        "operationId": "ReversalController_request",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "event",
+                      "journal"
+                    ]
+                  },
+                  "targetId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "target",
+                  "targetId",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "done",
+                        "rejected"
+                      ]
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "event",
+                        "journal"
+                      ]
+                    },
+                    "targetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "original": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "event",
+                            "receipt",
+                            "spend",
+                            "payout",
+                            "conversion",
+                            "reversal",
+                            "opening_balance"
+                          ],
+                          "description": "'event', or the journal kind"
+                        },
+                        "fundingSource": {
+                          "type": "string",
+                          "enum": [
+                            "pool",
+                            "held_trust"
+                          ],
+                          "nullable": true
+                        },
+                        "amount": {
+                          "type": "string",
+                          "example": "-555.00",
+                          "description": "Decimal string. A journal's first person-account line (its effect on the person's balance)"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "USD",
+                            "EGP",
+                            "ILS",
+                            "JOD"
+                          ]
+                        },
+                        "usdAmount": {
+                          "type": "string",
+                          "description": "Events only; null while pending a rate",
+                          "nullable": true
+                        },
+                        "date": {
+                          "type": "string",
+                          "example": "2026-12-01",
+                          "description": "Event date, or the journal date in the country"
+                        },
+                        "person": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "householdRefCode": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nameAr",
+                            "nameEn",
+                            "householdRefCode"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "fundingSource",
+                        "amount",
+                        "currency",
+                        "usdAmount",
+                        "date",
+                        "person"
+                      ]
+                    },
+                    "needs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "country_manager",
+                          "finance"
+                        ]
+                      },
+                      "description": "Approvals this reversal needs (plan call 10)"
+                    },
+                    "waitingFor": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "country_manager",
+                          "finance"
+                        ]
+                      },
+                      "description": "Approvals still missing (empty once closed)"
+                    },
+                    "approvals": {
+                      "type": "object",
+                      "properties": {
+                        "manager": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "at"
+                          ],
+                          "nullable": true
+                        },
+                        "finance": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "at"
+                          ],
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "manager",
+                        "finance"
+                      ]
+                    },
+                    "rejected": {
+                      "type": "object",
+                      "properties": {
+                        "by": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "comment": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "at",
+                        "comment"
+                      ],
+                      "nullable": true
+                    },
+                    "requestedBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "reversalEventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "reversalJournalId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "target",
+                    "targetId",
+                    "reason",
+                    "original",
+                    "needs",
+                    "waitingFor",
+                    "approvals",
+                    "rejected",
+                    "requestedBy",
+                    "reversalEventId",
+                    "reversalJournalId",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "event_not_found, journal_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "reversal_open (with openRequestId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "openRequestId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "not_reversible, already_reversed (with targetKind), use_event (with eventId)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "targetKind": {
+                      "type": "string"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "ReversalController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "open (default): oldest first; done and rejected: newest first",
+            "schema": {
+              "enum": [
+                "open",
+                "done",
+                "rejected"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "open",
+                              "done",
+                              "rejected"
+                            ]
+                          },
+                          "target": {
+                            "type": "string",
+                            "enum": [
+                              "event",
+                              "journal"
+                            ]
+                          },
+                          "targetId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "original": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "event",
+                                  "receipt",
+                                  "spend",
+                                  "payout",
+                                  "conversion",
+                                  "reversal",
+                                  "opening_balance"
+                                ],
+                                "description": "'event', or the journal kind"
+                              },
+                              "fundingSource": {
+                                "type": "string",
+                                "enum": [
+                                  "pool",
+                                  "held_trust"
+                                ],
+                                "nullable": true
+                              },
+                              "amount": {
+                                "type": "string",
+                                "example": "-555.00",
+                                "description": "Decimal string. A journal's first person-account line (its effect on the person's balance)"
+                              },
+                              "currency": {
+                                "type": "string",
+                                "enum": [
+                                  "USD",
+                                  "EGP",
+                                  "ILS",
+                                  "JOD"
+                                ]
+                              },
+                              "usdAmount": {
+                                "type": "string",
+                                "description": "Events only; null while pending a rate",
+                                "nullable": true
+                              },
+                              "date": {
+                                "type": "string",
+                                "example": "2026-12-01",
+                                "description": "Event date, or the journal date in the country"
+                              },
+                              "person": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "nameAr": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "nameEn": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "householdRefCode": {
+                                    "type": "string",
+                                    "nullable": true
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "nameAr",
+                                  "nameEn",
+                                  "householdRefCode"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "fundingSource",
+                              "amount",
+                              "currency",
+                              "usdAmount",
+                              "date",
+                              "person"
+                            ]
+                          },
+                          "needs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "country_manager",
+                                "finance"
+                              ]
+                            },
+                            "description": "Approvals this reversal needs (plan call 10)"
+                          },
+                          "waitingFor": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "country_manager",
+                                "finance"
+                              ]
+                            },
+                            "description": "Approvals still missing (empty once closed)"
+                          },
+                          "approvals": {
+                            "type": "object",
+                            "properties": {
+                              "manager": {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "at"
+                                ],
+                                "nullable": true
+                              },
+                              "finance": {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "at"
+                                ],
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "manager",
+                              "finance"
+                            ]
+                          },
+                          "rejected": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "comment": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "comment"
+                            ],
+                            "nullable": true
+                          },
+                          "requestedBy": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "reversalEventId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "reversalJournalId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "status",
+                          "target",
+                          "targetId",
+                          "reason",
+                          "original",
+                          "needs",
+                          "waitingFor",
+                          "approvals",
+                          "rejected",
+                          "requestedBy",
+                          "reversalEventId",
+                          "reversalJournalId",
+                          "createdAt",
+                          "updatedAt"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reversals/{id}/decision": {
+      "post": {
+        "operationId": "ReversalController_decide",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "reject"
+                    ]
+                  },
+                  "comment": {
+                    "type": "string",
+                    "description": "Required on reject"
+                  }
+                },
+                "required": [
+                  "decision"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "done",
+                        "rejected"
+                      ]
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "event",
+                        "journal"
+                      ]
+                    },
+                    "targetId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "original": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "event",
+                            "receipt",
+                            "spend",
+                            "payout",
+                            "conversion",
+                            "reversal",
+                            "opening_balance"
+                          ],
+                          "description": "'event', or the journal kind"
+                        },
+                        "fundingSource": {
+                          "type": "string",
+                          "enum": [
+                            "pool",
+                            "held_trust"
+                          ],
+                          "nullable": true
+                        },
+                        "amount": {
+                          "type": "string",
+                          "example": "-555.00",
+                          "description": "Decimal string. A journal's first person-account line (its effect on the person's balance)"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "USD",
+                            "EGP",
+                            "ILS",
+                            "JOD"
+                          ]
+                        },
+                        "usdAmount": {
+                          "type": "string",
+                          "description": "Events only; null while pending a rate",
+                          "nullable": true
+                        },
+                        "date": {
+                          "type": "string",
+                          "example": "2026-12-01",
+                          "description": "Event date, or the journal date in the country"
+                        },
+                        "person": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "householdRefCode": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nameAr",
+                            "nameEn",
+                            "householdRefCode"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "fundingSource",
+                        "amount",
+                        "currency",
+                        "usdAmount",
+                        "date",
+                        "person"
+                      ]
+                    },
+                    "needs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "country_manager",
+                          "finance"
+                        ]
+                      },
+                      "description": "Approvals this reversal needs (plan call 10)"
+                    },
+                    "waitingFor": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "country_manager",
+                          "finance"
+                        ]
+                      },
+                      "description": "Approvals still missing (empty once closed)"
+                    },
+                    "approvals": {
+                      "type": "object",
+                      "properties": {
+                        "manager": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "at"
+                          ],
+                          "nullable": true
+                        },
+                        "finance": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "by",
+                            "at"
+                          ],
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "manager",
+                        "finance"
+                      ]
+                    },
+                    "rejected": {
+                      "type": "object",
+                      "properties": {
+                        "by": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "comment": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "at",
+                        "comment"
+                      ],
+                      "nullable": true
+                    },
+                    "requestedBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "reversalEventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "reversalJournalId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "target",
+                    "targetId",
+                    "reason",
+                    "original",
+                    "needs",
+                    "waitingFor",
+                    "approvals",
+                    "rejected",
+                    "requestedBy",
+                    "reversalEventId",
+                    "reversalJournalId",
+                    "createdAt",
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "own_entry (createdKind, approverRole), same_approver (approvedSide, missingRole), waiting_for_other_side (missingRole, yourSide, yourSideState)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "createdKind": {
+                      "type": "string",
+                      "enum": [
+                        "event",
+                        "journal"
+                      ]
+                    },
+                    "approverRole": {
+                      "type": "string",
+                      "enum": [
+                        "country_manager",
+                        "finance"
+                      ]
+                    },
+                    "approvedSide": {
+                      "type": "string",
+                      "enum": [
+                        "manager",
+                        "finance"
+                      ]
+                    },
+                    "missingRole": {
+                      "type": "string",
+                      "enum": [
+                        "country_manager",
+                        "finance"
+                      ],
+                      "nullable": true
+                    },
+                    "yourSide": {
+                      "type": "string",
+                      "enum": [
+                        "manager",
+                        "finance"
+                      ]
+                    },
+                    "yourSideState": {
+                      "type": "string",
+                      "enum": [
+                        "not_needed",
+                        "already_approved"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "reversal_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "reversal_closed (status), receipt_spent (journalKind), account_closed (journalKind, reason held_account_closed for a receipt or opening balance), insufficient_balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "journalKind": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/money/flagged": {
+      "get": {
+        "operationId": "FlagsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "flag",
+            "required": false,
+            "in": "query",
+            "description": "Only events with this flag",
+            "schema": {
+              "enum": [
+                "pending_rate",
+                "needs_review",
+                "duplicate"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Oldest first. Country Managers: every flag; Finance: pending_rate and held-trust rows; both: the union.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "personId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The person the aid is for"
+                          },
+                          "collectedByPersonId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The household member who received it"
+                          },
+                          "programId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "monthly_cash",
+                              "food_parcel",
+                              "rent",
+                              "sponsorship_stipend",
+                              "medical",
+                              "education",
+                              "winter_kit",
+                              "other"
+                            ]
+                          },
+                          "typeOther": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "mobile_wallet",
+                              "cash",
+                              "bank_transfer",
+                              "voucher",
+                              "in_kind"
+                            ]
+                          },
+                          "item": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "amount": {
+                            "type": "string",
+                            "example": "555.00",
+                            "description": "Decimal string in the currency's digits; negative on a reversal"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "enum": [
+                              "USD",
+                              "EGP",
+                              "ILS",
+                              "JOD"
+                            ]
+                          },
+                          "usdAmount": {
+                            "type": "string",
+                            "example": "150.00",
+                            "description": "USD value; null while pending a rate",
+                            "nullable": true
+                          },
+                          "fund": {
+                            "type": "string",
+                            "enum": [
+                              "zakat",
+                              "sadaqah"
+                            ]
+                          },
+                          "fundingSource": {
+                            "type": "string",
+                            "enum": [
+                              "pool",
+                              "held_trust"
+                            ]
+                          },
+                          "eventDate": {
+                            "type": "string",
+                            "example": "2026-12-01"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "recorded",
+                              "reversed"
+                            ]
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "pending_rate",
+                                "needs_review",
+                                "duplicate"
+                              ]
+                            }
+                          },
+                          "reversesEventId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "journalId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The held-trust spend journal; null for pool events",
+                            "nullable": true
+                          },
+                          "createdBy": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "person": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ]
+                          },
+                          "householdRefCode": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "program": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string"
+                              },
+                              "nameEn": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "personId",
+                          "collectedByPersonId",
+                          "programId",
+                          "type",
+                          "typeOther",
+                          "method",
+                          "item",
+                          "quantity",
+                          "amount",
+                          "currency",
+                          "usdAmount",
+                          "fund",
+                          "fundingSource",
+                          "eventDate",
+                          "status",
+                          "flags",
+                          "reversesEventId",
+                          "journalId",
+                          "createdBy",
+                          "createdAt",
+                          "person",
+                          "householdRefCode",
+                          "program"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistance-events/{id}/resolve": {
+      "post": {
+        "operationId": "FlagsController_resolve",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "flag": {
+                    "type": "string",
+                    "enum": [
+                      "pending_rate",
+                      "needs_review",
+                      "duplicate"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "flag",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The event after the flag is cleared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "personId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "The person the aid is for"
+                    },
+                    "collectedByPersonId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "The household member who received it"
+                    },
+                    "programId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "monthly_cash",
+                        "food_parcel",
+                        "rent",
+                        "sponsorship_stipend",
+                        "medical",
+                        "education",
+                        "winter_kit",
+                        "other"
+                      ]
+                    },
+                    "typeOther": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "mobile_wallet",
+                        "cash",
+                        "bank_transfer",
+                        "voucher",
+                        "in_kind"
+                      ]
+                    },
+                    "item": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "amount": {
+                      "type": "string",
+                      "example": "555.00",
+                      "description": "Decimal string in the currency's digits; negative on a reversal"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "USD",
+                        "EGP",
+                        "ILS",
+                        "JOD"
+                      ]
+                    },
+                    "usdAmount": {
+                      "type": "string",
+                      "example": "150.00",
+                      "description": "USD value; null while pending a rate",
+                      "nullable": true
+                    },
+                    "fund": {
+                      "type": "string",
+                      "enum": [
+                        "zakat",
+                        "sadaqah"
+                      ]
+                    },
+                    "fundingSource": {
+                      "type": "string",
+                      "enum": [
+                        "pool",
+                        "held_trust"
+                      ]
+                    },
+                    "eventDate": {
+                      "type": "string",
+                      "example": "2026-12-01"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "recorded",
+                        "reversed"
+                      ]
+                    },
+                    "flags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "pending_rate",
+                          "needs_review",
+                          "duplicate"
+                        ]
+                      }
+                    },
+                    "reversesEventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "journalId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "The held-trust spend journal; null for pool events",
+                      "nullable": true
+                    },
+                    "createdBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "personId",
+                    "collectedByPersonId",
+                    "programId",
+                    "type",
+                    "typeOther",
+                    "method",
+                    "item",
+                    "quantity",
+                    "amount",
+                    "currency",
+                    "usdAmount",
+                    "fund",
+                    "fundingSource",
+                    "eventDate",
+                    "status",
+                    "flags",
+                    "reversesEventId",
+                    "journalId",
+                    "createdBy",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "country_manager_required (flag, approverRole), own_entry (createdKind event, approverRole country_manager)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "flag": {
+                      "type": "string",
+                      "enum": [
+                        "pending_rate",
+                        "needs_review",
+                        "duplicate"
+                      ]
+                    },
+                    "approverRole": {
+                      "type": "string",
+                      "enum": [
+                        "country_manager"
+                      ]
+                    },
+                    "createdKind": {
+                      "type": "string",
+                      "enum": [
+                        "event"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "event_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "use_rates (flag, currency, eventDate): pending_rate is resolved when Finance confirms a rate; flag_not_set (flag); held_review_not_available (flag, fundingSource): a held-trust needs_review is resolved in the field-app phase (plan call 12)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "flag": {
+                      "type": "string",
+                      "enum": [
+                        "pending_rate",
+                        "needs_review",
+                        "duplicate"
+                      ]
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "eventDate": {
+                      "type": "string"
+                    },
+                    "fundingSource": {
+                      "type": "string",
+                      "enum": [
+                        "held_trust"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "info": {
@@ -2155,7 +6691,8 @@
               "ledger_record_spend",
               "ledger_payout_revoke",
               "users",
-              "zakat_review"
+              "zakat_review",
+              "assistance_log"
             ]
           },
           "effect": {
@@ -2221,12 +6758,61 @@
           "active": {
             "type": "boolean",
             "default": true
+          },
+          "oneOff": {
+            "type": "boolean",
+            "default": false,
+            "description": "One-time aid: listed in One-off mode, no enrollment needed"
           }
         },
         "required": [
           "code",
           "nameAr",
           "nameEn"
+        ]
+      },
+      "PatchProgramDoc": {
+        "type": "object",
+        "properties": {
+          "oneOff": {
+            "type": "boolean",
+            "description": "true: a one-time program; false: monthly"
+          }
+        },
+        "required": [
+          "oneOff"
+        ]
+      },
+      "ProgramDoc": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "oneOff": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "nameAr",
+          "nameEn",
+          "active",
+          "oneOff"
         ]
       },
       "AttachDoc": {

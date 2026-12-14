@@ -74,6 +74,14 @@ describe('jobs.failed-watch', () => {
     await expect(sql`delete from pgboss.job`.execute(api)).rejects.toThrow(/permission denied/i);
   });
 
+  it('the pending-rate sweep queue keeps at most one waiting job per currency (stately)', async () => {
+    const [q] = await admin<{ policy: string }>(`select policy from pgboss.queue where name = 'money.pending-rate-sweep'`);
+    expect(q?.policy).toBe('stately');
+    expect(await boss.send('money.pending-rate-sweep', { currency: 'EGP' }, { singletonKey: 'EGP' })).toEqual(expect.any(String));
+    expect(await boss.send('money.pending-rate-sweep', { currency: 'EGP' }, { singletonKey: 'EGP' })).toBeNull();
+    expect(await boss.send('money.pending-rate-sweep', { currency: 'ILS' }, { singletonKey: 'ILS' })).toEqual(expect.any(String));
+  });
+
   it('every queue is watched, including a failed jobs.failed-watch job', async () => {
     // Simulate a failed watch job directly in pg-boss's table.
     const id = (await admin<{ id: string }>(
