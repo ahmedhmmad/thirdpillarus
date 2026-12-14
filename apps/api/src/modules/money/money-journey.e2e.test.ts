@@ -50,7 +50,7 @@ describe('Phase 3a money journey', () => {
        values ($1,$2,$2,array['orphan'],'v1','signature',gen_random_uuid(),'2020-01-01') returning id`, [gz, child]);
 
     // 1. Finance records a 100.00 USD receipt for the child (orphan wakalah).
-    const receipt = await idem(inGz(h.post('/api/ledger/receipts', finance, {
+    await idem(inGz(h.post('/api/ledger/receipts', finance, {
       personId: child, money: { amount: '100.00', currency: 'USD' }, donorRef: 'D-2214', receivedOn: '2026-11-01', scope: 'orphan',
     }))).expect(201);
 
