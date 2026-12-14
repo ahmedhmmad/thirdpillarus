@@ -50,3 +50,16 @@ export const CreateUserSchema = InviteUserSchema.extend({
   message: 'Choose at least one role, or make the person a System Admin.',
 });
 export type CreateUserInput = z.output<typeof CreateUserSchema>;
+
+/** The signed-in person's own editable profile fields. Strict: email, id and anything else is refused, not ignored. */
+export const UpdateMeSchema = z
+  .object({
+    nameEn: z.string().trim().min(1).max(200).optional(),
+    nameAr: z.string().trim().min(1).max(200).nullable().optional(),
+    locale: z.enum(['ar', 'en']).optional(),
+  })
+  .strict()
+  .refine((v) => v.nameEn !== undefined || v.nameAr !== undefined || v.locale !== undefined, {
+    message: 'Send at least one of nameEn, nameAr or locale.',
+  });
+export type UpdateMeInput = z.output<typeof UpdateMeSchema>;

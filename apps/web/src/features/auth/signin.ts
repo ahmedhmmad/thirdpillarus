@@ -32,16 +32,18 @@ export function takeReturnTo(): string | null {
   return isLocalPath(p) ? p : null;
 }
 
-/** The two-step sign-in page: the only place that signs in with the Cognito self-service scope. */
+/** The old two-step page; it redirects to the Security tab, and a sign-in that still names it gets the same scope. */
 export const TWO_STEP_PATH = '/account/two-step';
+/** The Settings Security tab: the only place that signs in with the Cognito self-service scope. */
+export const SECURITY_PATH = '/settings?tab=security';
 /** A normal sign-in: identity only, and no access token is kept. */
 export const SCOPES = 'openid email profile';
 /**
- * Only the two-step page's "Sign in again to continue" asks for aws.cognito.signin.user.admin, which lets the browser
- * manage the person's own two-step sign-in with Cognito. That token is held in memory for that page only.
+ * Only the Security tab's "Sign in again" asks for aws.cognito.signin.user.admin, which lets the browser
+ * manage the person's own two-step sign-in and password with Cognito. That token is held in memory for that tab only.
  */
 export const TWO_STEP_SCOPES = `${SCOPES} aws.cognito.signin.user.admin`;
-const forTwoStep = (returnTo: string | null | undefined): boolean => returnTo === TWO_STEP_PATH;
+const forTwoStep = (returnTo: string | null | undefined): boolean => returnTo === SECURITY_PATH || returnTo === TWO_STEP_PATH;
 const b64url = (buf: ArrayBuffer): string =>
   btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -77,7 +79,7 @@ export function hostedUiAdapter(cfg: HostedUiConfig): SignInAdapter {
       });
       if (!res.ok) throw new Error(`token endpoint ${res.status}`);
       const tokens = (await res.json()) as { id_token?: string; access_token?: string };
-      // Keep the access token (memory only, cognitoToken.ts) only for the two-step page's own sign-in. returnTo is
+      // Keep the access token (memory only, cognitoToken.ts) only for the Security tab's own sign-in. returnTo is
       // peeked here, not taken: the login page reads it once after the exchange.
       setAccessToken(forTwoStep(sessionStorage.getItem(RETURN_KEY)) ? tokens.access_token ?? null : null);
       return tokens.id_token ?? null;

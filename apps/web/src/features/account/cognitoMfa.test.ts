@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { associateSoftwareToken, CognitoError, setTotpEnabled, twoStepErrorKey, verifySoftwareToken } from './cognitoMfa';
+import { associateSoftwareToken, changePassword, CognitoError, passwordErrorKey, setTotpEnabled, twoStepErrorKey, verifySoftwareToken } from './cognitoMfa';
 
 type Seen = { url: string; target: string | null; contentType: string | null; body: Record<string, unknown> };
 
@@ -61,5 +61,34 @@ describe('Cognito MFA calls (plain fetch)', () => {
     expect(twoStepErrorKey(new CognitoError('NotAuthorizedException'), true)).toBe('twoStep.err.generic');
     expect(twoStepErrorKey(new CognitoError('LimitExceededException'))).toBe('twoStep.err.generic');
     expect(twoStepErrorKey(new Error('network'))).toBe('twoStep.err.generic');
+  });
+});
+
+describe('Cognito ChangePassword', () => {
+  it('posts the token with both passwords', async () => {
+    const seen = stub({ body: {} });
+    await changePassword('tok', 'Old!Passw0rd12', 'New!Passw0rd12', 'eu-west-1');
+    expect(seen[0]!.target).toBe('AWSCognitoIdentityProviderService.ChangePassword');
+    expect(seen[0]!.body).toEqual({ AccessToken: 'tok', PreviousPassword: 'Old!Passw0rd12', ProposedPassword: 'New!Passw0rd12' });
+  });
+
+  it('never puts a password or the token in the error', async () => {
+    stub({ status: 400, body: { __type: 'NotAuthorizedException', message: 'Incorrect username or password.' } });
+    const e = await changePassword('SECRET-TOKEN', 'Old!Passw0rd12', 'New!Passw0rd12', 'eu-west-1').catch((x: unknown) => x);
+    expect(e).toMatchObject({ type: 'NotAuthorizedException' });
+    expect(JSON.stringify(e) + String((e as Error).message)).not.toMatch(/SECRET-TOKEN|Passw0rd12/);
+  });
+
+  it('maps each refusal to its own text key', () => {
+    const k = (t: string, fresh = true) => passwordErrorKey(new CognitoError(t), fresh);
+    expect(k('NotAuthorizedException')).toBe('settings.password.err.wrong');
+    expect(k('NotAuthorizedException', false)).toBe('settings.password.err.signInAgain');
+    expect(k('InvalidPasswordException')).toBe('settings.password.err.policy');
+    expect(k('PasswordHistoryPolicyViolationException')).toBe('settings.password.err.policy');
+    expect(k('InvalidParameterException')).toBe('settings.password.err.notAccepted');
+    expect(k('LimitExceededException')).toBe('settings.password.err.tooMany');
+    expect(k('TooManyRequestsException')).toBe('settings.password.err.tooMany');
+    expect(k('InternalErrorException')).toBe('settings.password.err.generic');
+    expect(passwordErrorKey(new Error('x'), true)).toBe('settings.password.err.generic');
   });
 });

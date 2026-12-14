@@ -28,8 +28,7 @@
     "reviewDone": "Completed reviews",
     "logAssistance": "Log assistance",
     "ledger": "Wakalah & held zakat",
-    "reviewMoney": "Money",
-    "twoStep": "Two-step sign-in"
+    "reviewMoney": "Money"
   },
   "shell": {
     "logoHome": "Third Pillar home",
@@ -1551,6 +1550,57 @@
       "generic": "Two-step sign-in could not be changed, so nothing was changed. Try again in a few minutes; if it keeps failing, tell the system administrator.",
       "lastStep": "Your code was accepted, but the last step did not finish, so two-step sign-in is not on yet. Select Verify and turn on again to finish; you do not need a new code.",
       "noRecord": "Your account was not found, so two-step sign-in cannot be shown. Sign out and sign in again; if it keeps happening, tell the system administrator."
+    }
+  },
+  "settings": {
+    "eyebrow": "Your account",
+    "title": "Settings",
+    "tabsLabel": "Settings sections",
+    "tabs": {
+      "profile": "Profile",
+      "security": "Security"
+    },
+    "profile": {
+      "nameEn": "Name (English)",
+      "nameAr": "Name (Arabic)",
+      "email": "Sign-in email",
+      "emailHint": "Only an administrator can change your sign-in email.",
+      "language": "Language",
+      "languageHint": "The language is saved to your account and used the next time you sign in.",
+      "languageSaved": "Language saved.",
+      "saved": "Your details were saved.",
+      "rolesTitle": "Your access",
+      "rolesHint": "Roles are set by an administrator and cannot be changed here.",
+      "noRoles": "You have no roles yet. Ask an administrator for access.",
+      "err": {
+        "nameRequired": "Enter your name in English.",
+        "invalid": "Those details were not accepted, so nothing was saved. Check the names and try again.",
+        "languageFailed": "The language could not be saved to your account, so it was set back. Try again in a few minutes."
+      }
+    },
+    "password": {
+      "title": "Change password",
+      "intro": "Choose a new password for signing in.",
+      "policy": "At least 12 characters, with an upper-case letter, a lower-case letter, a digit and a symbol.",
+      "current": "Current password",
+      "next": "New password",
+      "confirm": "Confirm new password",
+      "submit": "Change password",
+      "working": "Working...",
+      "done": "Your password was changed. Use it the next time you sign in.",
+      "notApplicable": "You have no password sign-in here (for example Google or Microsoft), so your password is managed by that account.",
+      "signInNeeded": "For your security, sign in again before changing your password. You will come back to this page.",
+      "signInAgain": "Sign in again to change your password",
+      "err": {
+        "mismatch": "The two new passwords are not the same. Type the new password again in both fields.",
+        "policy": "That new password does not meet the rule: at least 12 characters with an upper-case letter, a lower-case letter, a digit and a symbol. Your password was not changed.",
+        "wrong": "Your current password is not right. Your password was not changed.",
+        "tooMany": "Too many attempts. Wait a few minutes, then try again.",
+        "signInAgain": "Your sign-in is too old for this step. Sign in again to continue; you will come back here.",
+        "generic": "Your password could not be changed, so nothing was changed. Try again in a few minutes; if it keeps failing, tell the system administrator.",
+        "required": "Fill in all three password fields.",
+        "notAccepted": "This new password was not accepted; choose a different one. Your password was not changed."
+      }
     }
   }
 }

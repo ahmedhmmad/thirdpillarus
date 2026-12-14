@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAccessToken, getAccessToken } from './cognitoToken';
-import { hostedUiAdapter, takeReturnTo, TWO_STEP_PATH } from './signin';
+import { hostedUiAdapter, SECURITY_PATH, takeReturnTo, TWO_STEP_PATH } from './signin';
 
 const cfg = { domain: 'auth.example.com', clientId: 'client-1', redirectUri: 'http://localhost/login' };
 
@@ -48,6 +48,23 @@ describe('hosted UI sign-in', () => {
     expect(url.searchParams.get('scope')).toBe('openid email profile aws.cognito.signin.user.admin');
     expect(takeReturnTo()).toBe('/account/two-step');
     expect(takeReturnTo()).toBeNull(); // read once
+  });
+
+  it('signing in again for the Security tab asks for the same scope, and keeps the token in memory only', async () => {
+    const url = await startSignIn(SECURITY_PATH);
+    expect(url.searchParams.get('scope')).toBe('openid email profile aws.cognito.signin.user.admin');
+    expect(SECURITY_PATH).toBe('/settings?tab=security');
+    window.history.replaceState(null, '', '/login?code=abc');
+    tokenEndpoint();
+    expect(await hostedUiAdapter(cfg).resume()).toBe('ID');
+    expect(getAccessToken()).toBe('ACCESS-SECRET');
+    expect(takeReturnTo()).toBe('/settings?tab=security');
+  });
+
+  it('the Profile tab and other pages do not get the admin scope', async () => {
+    expect((await startSignIn('/settings')).searchParams.get('scope')).toBe('openid email profile');
+    expect((await startSignIn('/settings?tab=profile')).searchParams.get('scope')).toBe('openid email profile');
+    expect((await startSignIn('/settings?tab=security&x=1')).searchParams.get('scope')).toBe('openid email profile');
   });
 
   it('ignores a returnTo that is not a same-site path', async () => {

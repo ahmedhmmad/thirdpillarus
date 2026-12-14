@@ -65,7 +65,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["MeController_update"];
         trace?: never;
     };
     "/api/notifications": {
@@ -1160,6 +1160,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        UpdateMeDoc: {
+            nameEn?: string;
+            nameAr?: string | null;
+            /** @enum {string} */
+            locale?: "ar" | "en";
+        };
         MetalQuoteDoc: {
             /** @description Decimal text; Arabic-Indic digits accepted */
             price: string;
@@ -1459,6 +1465,45 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        email: string;
+                        name_ar: string | null;
+                        name_en: string;
+                        /** @enum {string} */
+                        locale: "ar" | "en";
+                        isSystemAdmin: boolean;
+                        countries: {
+                            /** Format: uuid */
+                            countryId: string;
+                            code: string;
+                            roles: string[];
+                            permissions: string[];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    MeController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMeDoc"];
+            };
+        };
         responses: {
             200: {
                 headers: {

@@ -78,7 +78,7 @@ describe('two-step sign-in page', () => {
     expect(await screen.findByText(en.twoStep.off)).toBeTruthy();
     expect(screen.queryByRole('button', { name: en.twoStep.turnOn })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: en.twoStep.signInAgain }));
-    expect(signIn).toHaveBeenCalledWith('/account/two-step');
+    expect(signIn).toHaveBeenCalledWith('/settings?tab=security');
   });
 
   it('off with a token: turn on shows the QR and key, then a good code turns it on', async () => {

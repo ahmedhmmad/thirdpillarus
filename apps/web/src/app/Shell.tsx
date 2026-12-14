@@ -150,7 +150,7 @@ function ShellLayout() {
             </div>
             <div className="sidebar-user-actions">
               <NotificationBell />
-              <Link to="/account/two-step" className="sidebar-action">{t('nav.twoStep')}</Link>
+              <Link to="/settings" className="sidebar-action">{t('nav.settings')}</Link>
               <button type="button" className="sidebar-action" onClick={() => void toggle()} data-testid="lang-toggle">
                 {t('lang.switch')}
               </button>

@@ -1,10 +1,11 @@
-import { Controller, Get, Inject, NotFoundException, Req } from '@nestjs/common';
-import { ApiOkResponse } from '@nestjs/swagger';
+import { Body, Controller, Get, Inject, NotFoundException, Patch, Req } from '@nestjs/common';
+import { ApiBody, ApiOkResponse, ApiPropertyOptional } from '@nestjs/swagger';
 import { sql, type Kysely } from 'kysely';
-import type { PermissionName, Role } from '@bms/shared';
+import { UpdateMeSchema, type PermissionName, type Role, type UpdateMeInput } from '@bms/shared';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { Authenticated } from '../../platform/permission';
-import type { RequestCtx } from '../../platform/tx';
+import { withTx, type RequestCtx } from '../../platform/tx';
+import { ZodPipe } from '../../platform/zod.pipe';
 import { PermissionsService } from '../identity/permissions.service';
 
 export interface MeResponse {
@@ -28,6 +29,26 @@ const countrySchema = {
   },
 } as const;
 
+const meResponseSchema = {
+  type: 'object',
+  required: ['id', 'email', 'name_ar', 'name_en', 'locale', 'isSystemAdmin', 'countries'],
+  properties: {
+    id: { type: 'string', format: 'uuid' },
+    email: { type: 'string' },
+    name_ar: { type: 'string', nullable: true },
+    name_en: { type: 'string' },
+    locale: { type: 'string', enum: ['ar', 'en'] },
+    isSystemAdmin: { type: 'boolean' },
+    countries: { type: 'array', items: countrySchema },
+  },
+} as const;
+
+class UpdateMeDoc {
+  @ApiPropertyOptional({ type: String, minLength: 1, maxLength: 200 }) nameEn?: string;
+  @ApiPropertyOptional({ type: String, nullable: true, minLength: 1, maxLength: 200 }) nameAr?: string | null;
+  @ApiPropertyOptional({ type: String, enum: ['ar', 'en'] }) locale?: 'ar' | 'en';
+}
+
 /** The signed-in user's profile and effective permissions per open country; the web shell hides UI from it. */
 @Controller('api/me')
 export class MeController {
@@ -38,21 +59,7 @@ export class MeController {
 
   @Get()
   @Authenticated()
-  @ApiOkResponse({
-    schema: {
-      type: 'object',
-      required: ['id', 'email', 'name_ar', 'name_en', 'locale', 'isSystemAdmin', 'countries'],
-      properties: {
-        id: { type: 'string', format: 'uuid' },
-        email: { type: 'string' },
-        name_ar: { type: 'string', nullable: true },
-        name_en: { type: 'string' },
-        locale: { type: 'string', enum: ['ar', 'en'] },
-        isSystemAdmin: { type: 'boolean' },
-        countries: { type: 'array', items: countrySchema },
-      },
-    },
-  })
+  @ApiOkResponse({ schema: meResponseSchema })
   async me(@Req() req: { ctx: RequestCtx }): Promise<MeResponse> {
     const { userId, countryIds } = req.ctx;
     // users has no RLS for the caller's own row; countries is RLS-scoped to the session's countries.
@@ -72,5 +79,28 @@ export class MeController {
       isSystemAdmin: await this.perms.isSystemAdmin(userId),
       countries: summary.map((c) => ({ ...c, code: code.get(c.countryId) ?? '' })),
     };
+  }
+
+  /** Changes only the caller's own name and language; email and everything else stay as they are. The row audit trigger records it. */
+  @Patch()
+  @Authenticated()
+  @ApiBody({ type: UpdateMeDoc })
+  @ApiOkResponse({ schema: meResponseSchema })
+  async update(@Body(new ZodPipe(UpdateMeSchema)) body: UpdateMeInput, @Req() req: { ctx: RequestCtx }): Promise<MeResponse> {
+    const { userId } = req.ctx;
+    const found = await withTx(req.ctx, async (tx) => {
+      const cur = await sql<{ name_en: string; name_ar: string | null; locale: 'ar' | 'en' }>`
+        select name_en, name_ar, locale from users where id = ${userId}::uuid for update`.execute(tx);
+      const row = cur.rows[0];
+      if (!row) return false;
+      await sql`update users set
+        name_en = ${body.nameEn ?? row.name_en},
+        name_ar = ${body.nameAr === undefined ? row.name_ar : body.nameAr},
+        locale = ${body.locale ?? row.locale}
+        where id = ${userId}::uuid`.execute(tx);
+      return true;
+    });
+    if (!found) throw new NotFoundException({ error: 'user_not_found', message: 'Your user record could not be found.' });
+    return this.me(req);
   }
 }
