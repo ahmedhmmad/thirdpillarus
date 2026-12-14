@@ -84,6 +84,8 @@ describe('Cognito ChangePassword', () => {
     expect(k('NotAuthorizedException')).toBe('settings.password.err.wrong');
     expect(k('NotAuthorizedException', false)).toBe('settings.password.err.signInAgain');
     expect(k('InvalidPasswordException')).toBe('settings.password.err.policy');
+    expect(k('PasswordHistoryPolicyViolationException')).toBe('settings.password.err.policy');
+    expect(k('InvalidParameterException')).toBe('settings.password.err.notAccepted');
     expect(k('LimitExceededException')).toBe('settings.password.err.tooMany');
     expect(k('TooManyRequestsException')).toBe('settings.password.err.tooMany');
     expect(k('InternalErrorException')).toBe('settings.password.err.generic');

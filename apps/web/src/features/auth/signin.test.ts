@@ -64,6 +64,7 @@ describe('hosted UI sign-in', () => {
   it('the Profile tab and other pages do not get the admin scope', async () => {
     expect((await startSignIn('/settings')).searchParams.get('scope')).toBe('openid email profile');
     expect((await startSignIn('/settings?tab=profile')).searchParams.get('scope')).toBe('openid email profile');
+    expect((await startSignIn('/settings?tab=security&x=1')).searchParams.get('scope')).toBe('openid email profile');
   });
 
   it('ignores a returnTo that is not a same-site path', async () => {

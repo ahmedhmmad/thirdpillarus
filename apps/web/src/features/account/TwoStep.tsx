@@ -22,7 +22,7 @@ export const otpauthUri = (email: string, secret: string): string =>
   `otpauth://totp/Third%20Pillar:${encodeURIComponent(email)}?secret=${encodeURIComponent(secret)}&issuer=Third%20Pillar`;
 
 /** A 404 means our API has no record of the person: say so in two-step words, not the users page's. */
-const statusErrorKey = (e: unknown): string =>
+export const statusErrorKey = (e: unknown): string =>
   e instanceof ApiError && e.status === 404 ? 'twoStep.err.noRecord' : userErrorKey(e);
 
 /** Open copies of the page; the token is dropped once none is left (StrictMode unmounts and remounts at once). */

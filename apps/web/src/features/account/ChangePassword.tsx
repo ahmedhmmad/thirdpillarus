@@ -7,7 +7,7 @@ import { clearAccessToken, getAccessToken, isFreshAccessToken, useHasAccessToken
 import { getSignInAdapter, SECURITY_PATH } from '../auth/signin';
 import { isPolicyPassword } from '../users/password';
 import { changePassword, passwordErrorKey } from './cognitoMfa';
-import { MFA_KEY, type MfaStatus } from './TwoStep';
+import { MFA_KEY, statusErrorKey, type MfaStatus } from './TwoStep';
 
 /**
  * Change password, a section of Settings > Security. Talks to Cognito directly with the in-memory access token (see
@@ -55,9 +55,7 @@ export function ChangePassword() {
   return (
     <section className="card st-section" aria-labelledby="pw-title">
       <h2 id="pw-title">{t('settings.password.title')}</h2>
-      {status.isPending || status.isError ? (
-        status.isPending ? <p>{t('common.loading')}</p> : null
-      ) : !s!.applicable ? (
+      {status.isPending ? <p>{t('common.loading')}</p> : status.isError ? <Notice kind="error">{t(statusErrorKey(status.error))}</Notice> : !s!.applicable ? (
         <p className="ac-text">{t('settings.password.notApplicable')}</p>
       ) : (
         <>

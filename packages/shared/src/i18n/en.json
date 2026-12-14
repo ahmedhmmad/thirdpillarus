@@ -1598,7 +1598,8 @@
         "tooMany": "Too many attempts. Wait a few minutes, then try again.",
         "signInAgain": "Your sign-in is too old for this step. Sign in again to continue; you will come back here.",
         "generic": "Your password could not be changed, so nothing was changed. Try again in a few minutes; if it keeps failing, tell the system administrator.",
-        "required": "Fill in all three password fields."
+        "required": "Fill in all three password fields.",
+        "notAccepted": "This new password was not accepted; choose a different one. Your password was not changed."
       }
     }
   }

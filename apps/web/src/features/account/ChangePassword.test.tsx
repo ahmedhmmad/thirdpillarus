@@ -45,6 +45,14 @@ afterEach(() => {
 });
 
 describe('Change password', () => {
+  it('a failed status lookup shows an error notice, not an empty card', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
+    render(<QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><ChangePassword /></I18nextProvider></QueryClientProvider>);
+    expect((await screen.findByRole('alert')).textContent).toBe(en.common.error);
+    vi.unstubAllGlobals();
+  });
+
   it('Google/Microsoft sign-in: explains that the account provider manages the password, no form', () => {
     setup(false);
     expect(screen.getByText(en.settings.password.notApplicable)).toBeTruthy();
@@ -88,12 +96,13 @@ describe('Change password', () => {
     expect(screen.queryByDisplayValue(GOOD)).toBeNull();
   });
 
-  const cases: Array<[string, boolean, 'wrong' | 'policy' | 'tooMany' | 'signInAgain' | 'generic']> = [
+  const cases: Array<[string, boolean, 'wrong' | 'policy' | 'notAccepted' | 'tooMany' | 'signInAgain' | 'generic']> = [
     ['NotAuthorizedException', true, 'wrong'],
     ['NotAuthorizedException', false, 'signInAgain'],
     ['InvalidPasswordException', true, 'policy'],
     ['LimitExceededException', true, 'tooMany'],
     ['TooManyRequestsException', true, 'tooMany'],
+    ['InvalidParameterException', true, 'notAccepted'],
     ['InternalErrorException', true, 'generic'],
   ];
   for (const lang of ['en', 'ar'] as const) {

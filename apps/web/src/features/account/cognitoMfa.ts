@@ -70,7 +70,8 @@ export async function changePassword(accessToken: string, previous: string, prop
 export function passwordErrorKey(e: unknown, freshToken = false): string {
   if (!(e instanceof CognitoError)) return 'settings.password.err.generic';
   if (e.type === 'NotAuthorizedException') return freshToken ? 'settings.password.err.wrong' : 'settings.password.err.signInAgain';
-  if (e.type === 'InvalidPasswordException') return 'settings.password.err.policy';
+  if (e.type === 'InvalidPasswordException' || e.type === 'PasswordHistoryPolicyViolationException') return 'settings.password.err.policy';
+  if (e.type === 'InvalidParameterException') return 'settings.password.err.notAccepted';
   if (e.type === 'LimitExceededException' || e.type === 'TooManyRequestsException') return 'settings.password.err.tooMany';
   return 'settings.password.err.generic';
 }
