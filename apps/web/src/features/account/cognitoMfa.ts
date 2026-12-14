@@ -1,5 +1,5 @@
 /**
- * The person's own two-step sign-in (TOTP), called from the browser straight to Cognito with their access token
+ * The person's own two-step sign-in (TOTP) and password change, called from the browser straight to Cognito with their access token
  * (scope aws.cognito.signin.user.admin). Plain fetch on Cognito's JSON protocol, so the AWS SDK stays out of the web
  * bundle. The token goes only to Cognito; it never appears in an error, a log or storage.
  */
@@ -56,6 +56,23 @@ export async function verifySoftwareToken(accessToken: string, code: string, reg
 /** Turns TOTP on (and preferred) or off for the signed-in person. */
 export async function setTotpEnabled(accessToken: string, enabled: boolean, region = cognitoRegion()): Promise<void> {
   await call('SetUserMFAPreference', { AccessToken: accessToken, SoftwareTokenMfaSettings: { Enabled: enabled, PreferredMfa: enabled } }, region);
+}
+
+/** Changes the signed-in person's password. Neither password nor the token is ever put in an error. */
+export async function changePassword(accessToken: string, previous: string, proposed: string, region = cognitoRegion()): Promise<void> {
+  await call('ChangePassword', { AccessToken: accessToken, PreviousPassword: previous, ProposedPassword: proposed }, region);
+}
+
+/**
+ * The i18n key for a failure on the Change password form. Never Cognito's own text. NotAuthorizedException means the
+ * current password is wrong when the token comes from a sign-in just now (`freshToken`), and an old sign-in otherwise.
+ */
+export function passwordErrorKey(e: unknown, freshToken = false): string {
+  if (!(e instanceof CognitoError)) return 'settings.password.err.generic';
+  if (e.type === 'NotAuthorizedException') return freshToken ? 'settings.password.err.wrong' : 'settings.password.err.signInAgain';
+  if (e.type === 'InvalidPasswordException') return 'settings.password.err.policy';
+  if (e.type === 'LimitExceededException' || e.type === 'TooManyRequestsException') return 'settings.password.err.tooMany';
+  return 'settings.password.err.generic';
 }
 
 /**

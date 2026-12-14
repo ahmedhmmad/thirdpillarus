@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { Audit } from '../features/audit/Audit';
 import { Login } from '../features/auth/Login';
 import { RequirePermission } from '../features/auth/RequirePermission';
@@ -34,8 +34,8 @@ const LogAssistance = lazy(() => import('../features/assistance/LogAssistance').
 // Wakalah & held zakat (money, Phase 3a) is Finance's screen and stays out of the starting bundle.
 const Ledger = lazy(() => import('../features/ledger/Ledger').then((m) => ({ default: m.Ledger })));
 const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((m) => ({ default: m.LedgerPerson })));
-// Two-step sign-in pulls in the QR code library; it stays out of the starting bundle.
-const TwoStep = lazy(() => import('../features/account/TwoStep').then((m) => ({ default: m.TwoStep })));
+// Settings (Profile and Security) stays out of the starting bundle; Security pulls in the QR code library on its own.
+const Settings = lazy(() => import('../features/account/Settings').then((m) => ({ default: m.Settings })));
 
 // The component gallery (/__ui) is for visual tests only: e2e builds register it, release builds emit no chunk for it.
 // The condition is replaced at build time, so a release build drops the import (and the chunk) entirely.
@@ -90,7 +90,8 @@ export const routes: RouteObject[] = [
           { path: '/programs', element: <RequirePermission permission="programs" title="programs.title"><Programs /></RequirePermission> },
           { path: '/rates', handle: ADMIN, element: <Rates /> },
           { path: '/audit', handle: ADMIN, element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
-          { path: '/account/two-step', element: <Suspense fallback={<Loading />}><TwoStep /></Suspense> },
+          { path: '/settings', element: <Suspense fallback={<Loading />}><Settings /></Suspense> },
+          { path: '/account/two-step', element: <Navigate to="/settings?tab=security" replace /> },
         ],
       },
     ],

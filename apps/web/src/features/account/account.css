@@ -9,3 +9,14 @@
 /* The manual key is read aloud or typed: isolated left to right, large, and selectable in one tap. */
 .ac-secret { margin: 0; font-size: var(--fs-secret); font-weight: 700; overflow-wrap: anywhere; user-select: all; }
 input.ac-code { max-inline-size: 12rem; font-size: var(--fs-secret); letter-spacing: 0.2em; text-align: start; }
+
+/* Settings (Profile and Security tabs): sections are cards; forms stack their fields. */
+.st-panel { display: flex; flex-direction: column; gap: var(--sp-16); min-inline-size: 0; }
+.st-section { min-inline-size: 0; }
+.st-form { display: flex; flex-direction: column; gap: var(--sp-12); }
+.st-form .ac-actions { margin-block-start: var(--sp-4); }
+.st-section input, .st-section select { max-inline-size: 28rem; }
+.st-form input[readonly] { background: var(--c-line-soft); color: var(--c-ink-2); }
+.st-roles { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-10); }
+.st-roles li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.st-country { font-weight: 700; color: var(--c-ink-2); }
