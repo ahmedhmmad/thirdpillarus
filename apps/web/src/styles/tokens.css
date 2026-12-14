@@ -114,6 +114,8 @@
   --fs-badge: 12px;
   --fs-eyebrow: 13px;
   --fs-secret: 22px;
+  --fs-kpi: 34px;
+  --fs-h2-aside: 18px;
   --fs-eyebrow-side: 12px;
   --ls-eyebrow: 0.12em;
   --ls-eyebrow-side: 0.14em;
@@ -130,7 +132,9 @@
   --h-control: 44px;
   --h-control-sm: 40px;
   --h-button-lg: 52px;
+  --h-button-md: 48px;
   --h-button-quiet: 36px;
+  --h-choice: 52px;
   --w-popover: 300px;
   --w-sidebar: 248px;
   --w-main-min: 560px;

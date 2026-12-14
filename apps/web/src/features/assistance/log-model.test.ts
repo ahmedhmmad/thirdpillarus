@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { ApiError } from '../../api/client';
+import { createI18n } from '../../i18n';
+import {
+  emptyForm, logErrorText, missingRequired, newIdempotencyKey, perUsd, toPayload, usdEquivalent, validateForm, zakatOptionState, type LogForm,
+} from './log-model';
+
+const P = '11111111-1111-4111-8111-111111111111';
+const C = '22222222-2222-4222-8222-222222222222';
+const G = '33333333-3333-4333-8333-333333333333';
+const form = (over: Partial<LogForm> = {}): LogForm => ({
+  ...emptyForm('ILS', '2026-12-12'), personId: P, collectedByPersonId: C, programId: G, type: 'food_parcel', method: 'cash', amount: '500.00', ...over,
+});
+
+describe('toPayload', () => {
+  it('turns Arabic digits and the Arabic decimal separator into the API amount (JOD has 3 decimals)', () => {
+    expect(toPayload(form({ amount: '٥٠٠٫٥٠٠', currency: 'JOD' })).money).toEqual({ amount: '500.500', currency: 'JOD' });
+  });
+  it('sends only the fields that apply, trimmed; pool funding in 3a', () => {
+    const p = toPayload(form({ reference: '  PAL-PAY 88213 ', notes: '', typeOther: 'ignored', item: 'x', quantity: '2' }));
+    expect(p).toEqual({
+      personId: P, collectedByPersonId: C, programId: G, type: 'food_parcel', method: 'cash', money: { amount: '500.00', currency: 'ILS' },
+      fund: 'sadaqah', fundingSource: 'pool', eventDate: '2026-12-12', reference: 'PAL-PAY 88213',
+    });
+    const other = toPayload(form({ type: 'other', typeOther: ' Glasses ', method: 'in_kind', item: ' Blankets ', quantity: '٣' }));
+    expect(other).toMatchObject({ typeOther: 'Glasses', item: 'Blankets', quantity: 3 });
+    expect(toPayload(form({ duplicateReason: ' second parcel ', proofDocumentId: 'd' }))).toMatchObject({ duplicateReason: 'second parcel', proofDocumentId: 'd' });
+  });
+});
+
+describe('validateForm', () => {
+  it('refuses 12.3456 JOD with a field error that names the decimals, not a rounded amount', () => {
+    const errors = validateForm(form({ amount: '12.3456', currency: 'JOD' }));
+    expect(errors.amount).toEqual({ key: 'assistance.err.amountDecimals', vars: { currency: 'JOD', digits: '3' } });
+  });
+  it('requires a positive amount, and the mockup required fields', () => {
+    expect(validateForm(form({ amount: '0' })).amount?.key).toBe('assistance.err.amountPositive');
+    expect(validateForm(form({ amount: 'abc' })).amount?.key).toBe('assistance.err.amountInvalid');
+    const e = validateForm(form({ type: '', method: '', eventDate: '', amount: '' }));
+    expect(Object.keys(e).sort()).toEqual(['amount', 'eventDate', 'method', 'type']);
+    expect(e.type?.key).toBe('assistance.err.required');
+    expect(validateForm(form({ type: 'other' })).typeOther?.key).toBe('assistance.err.required');
+    const kind = validateForm(form({ method: 'in_kind' }));
+    expect(Object.keys(kind).sort()).toEqual(['item', 'quantity']);
+    expect(validateForm(form())).toEqual({});
+  });
+  it('lists the missing required fields in form order for the summary line', () => {
+    expect(missingRequired(form({ type: '', method: '', eventDate: '' }))).toEqual(['type', 'eventDate', 'method']);
+  });
+});
+
+describe('zakatOptionState', () => {
+  const en = createI18n('en');
+  it('disables Zakat with the mockup note when the person is not eligible on the date', () => {
+    const s = zakatOptionState({ zakat: 'not_eligible', rate: null, duplicate: null, blocking: [] });
+    expect(s.disabled).toBe(true);
+    expect(en.t(s.note!)).toBe('This aid is for someone who is not zakat-eligible, so only Sadaqah can be used. The fund follows the person the aid is for, not the guardian who collects it.');
+  });
+  it('leaves Zakat open when eligible or not yet checked', () => {
+    expect(zakatOptionState({ zakat: 'ok', rate: null, duplicate: null, blocking: [] })).toEqual({ disabled: false, note: null });
+    expect(zakatOptionState(undefined)).toEqual({ disabled: false, note: null });
+  });
+});
+
+describe('idempotency key', () => {
+  it('is a fresh uuid each time it is made', () => {
+    const a = newIdempotencyKey();
+    expect(a).toMatch(/^[0-9a-f-]{36}$/);
+    expect(newIdempotencyKey()).not.toBe(a);
+  });
+});
+
+describe('USD equivalent', () => {
+  it('rounds half to even to cents from the confirmed rate, and shows the local units per USD', () => {
+    expect(usdEquivalent('555.00', 'ILS', '0.2702702703')).toBe('150.00');
+    expect(usdEquivalent('٥٥٥', 'ILS', '0.2702702703')).toBe('150.00');
+    expect(usdEquivalent('12.3456', 'JOD', '1.41')).toBeNull();
+    expect(perUsd('0.2702702703')).toBe('3.70');
+    expect(perUsd('1.41')).toBe('0.71');
+  });
+});
+
+describe('logErrorText', () => {
+  const en = createI18n('en');
+  const ar = createI18n('ar');
+  const text = (i18n: ReturnType<typeof createI18n>, lang: 'en' | 'ar', e: unknown) => {
+    const r = logErrorText(e, lang);
+    return i18n.t(r.key, r.vars);
+  };
+  it('gives every refusal code this screen can receive its own text in both languages, never the API message', () => {
+    const codes: Array<[number, string]> = [
+      [422, 'future_date'], [422, 'person_household'], [422, 'program_country'], [422, 'not_enrolled'], [422, 'not_eligible'], [422, 'no_wakalah'],
+      [422, 'wakalah_scope'], [422, 'proof_document'], [409, 'possible_duplicate'], [409, 'insufficient_balance'], [409, 'account_closed'],
+      [403, 'forbidden_fund'], [404, 'person_not_found'], [422, 'idempotency_key_reused'], [400, 'idempotency_key_required'], [0, 'upload_failed'],
+    ];
+    const seen = new Set<string>();
+    for (const [status, error] of codes) {
+      const r = logErrorText(new ApiError(status, { error, message: 'English for logs' }), 'en');
+      expect(r.key, error).toMatch(/^assistance\.err\./);
+      expect(en.t(r.key)).not.toBe(r.key);
+      expect(ar.t(r.key)).not.toBe(r.key);
+      expect(en.t(r.key, r.vars)).not.toMatch(/English for logs|\{/);
+      seen.add(r.key);
+    }
+    expect(seen.size).toBe(codes.length);
+  });
+  it('says what is needed: enrollment, eligibility on the date, or reaching the server', () => {
+    expect(text(en, 'en', new ApiError(422, { error: 'not_enrolled' }))).toMatch(/not enrolled in this program/);
+    expect(text(en, 'en', new ApiError(422, { error: 'not_eligible' }))).toMatch(/Sadaqah/);
+    expect(text(en, 'en', new TypeError('Failed to fetch'))).toMatch(/will not be saved twice/);
+    expect(text(ar, 'ar', new ApiError(500, { error: 'internal_error' }))).not.toBe('assistance.err.unknown');
+  });
+  it('maps a validation refusal of the amount to the amount text', () => {
+    const e = new ApiError(422, { error: 'validation_failed', issues: [{ path: ['money', 'amount'], message: 'too many decimals' }] });
+    expect(logErrorText(e, 'en').key).toBe('assistance.err.validation');
+  });
+});

@@ -28,6 +28,9 @@ const ZakatSettings = lazy(() => import('../features/zakat/ZakatSettings').then(
 const Review = lazy(() => import('../features/review/Review').then((m) => ({ default: m.Review })));
 const Import = lazy(() => import('../features/import/Import').then((m) => ({ default: m.Import })));
 
+// Log assistance (money, Phase 3a) stays out of the starting bundle.
+const LogAssistance = lazy(() => import('../features/assistance/LogAssistance').then((m) => ({ default: m.LogAssistance })));
+
 // The component gallery (/__ui) is for visual tests only: e2e builds register it, release builds emit no chunk for it.
 // The condition is replaced at build time, so a release build drops the import (and the chunk) entirely.
 const Gallery = import.meta.env.VITE_E2E === '1' ? lazy(() => import('../ui/Gallery').then((m) => ({ default: m.Gallery }))) : null;
@@ -72,6 +75,7 @@ export const routes: RouteObject[] = [
           { path: '/review', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Review /></Suspense> },
           { path: '/import', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Import /></Suspense> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
+          { path: '/assistance/new', element: <RequirePermission permission="assistance_log" title="assistance.title"><Suspense fallback={<Loading />}><LogAssistance /></Suspense></RequirePermission> },
           { path: '/zakat-settings', handle: ADMIN, element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
           { path: '/users', handle: ADMIN, element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
           { path: '/countries', handle: ADMIN, element: <Countries /> },

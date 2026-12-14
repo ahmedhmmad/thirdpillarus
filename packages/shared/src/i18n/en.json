@@ -25,7 +25,8 @@
     "adminLabel": "Admin and settings",
     "viewsLabel": "Beneficiary views",
     "allBeneficiaries": "All beneficiaries",
-    "reviewDone": "Completed reviews"
+    "reviewDone": "Completed reviews",
+    "logAssistance": "Log assistance"
   },
   "shell": {
     "logoHome": "Third Pillar home",
@@ -158,7 +159,15 @@
     "attachButton": "Attach",
     "running": "Running",
     "notOffered": "Not offered",
-    "none": "No countries"
+    "none": "No countries",
+    "frequency": "Frequency",
+    "oneOff": "One time",
+    "monthly": "Monthly",
+    "oneOffField": "One-time program (logged as one-off aid; no enrollment needed)",
+    "oneOffToggle": "One time: {name}",
+    "err": {
+      "notFound": "This program no longer exists. Reload the page to see the current list."
+    }
   },
   "rates": {
     "title": "Rates",
@@ -995,6 +1004,145 @@
         "scope_not_covered": "This person's wakalah in force on {date} does not cover {scope}. Record a wakalah that covers it, or choose a scope their wakalah covers.",
         "none_on_date": "This person had no wakalah in force on {date}, so zakat cannot be held for them for that date. Record a wakalah first; back-date its start if it was signed earlier."
       }
+    }
+  },
+  "assistance": {
+    "eyebrow": "Assistance event · manual entry",
+    "title": "Log assistance",
+    "who": "Who received it",
+    "beneficiary": "Beneficiary",
+    "searchPlaceholder": "Search name, ID or phone",
+    "searching": "Searching…",
+    "noMatches": "No family matches this search.",
+    "results": "Matching families",
+    "choose": "Choose",
+    "change": "Change",
+    "dependents": "{count, plural, one {# dependent} other {# dependents}}",
+    "for": "Aid is for",
+    "givenTo": "Given to",
+    "givenToNote": "Zakat goes to the head of family or a zakat-eligible member. Members not zakat-eligible in their own right (single, 15+, owning nisab) are blocked as recipients of zakat.",
+    "memberHead": "Head of household ({name})",
+    "memberOption": "{name} · {status}",
+    "memberStatus": {
+      "eligible": "zakat eligible",
+      "notEligible": "Sadaqah only",
+      "review": "zakat needs review",
+      "none": "zakat not assessed"
+    },
+    "modeLabel": "How it was given",
+    "mode": {
+      "oneOff": "One-off",
+      "monthly": "Monthly program"
+    },
+    "oneOffTitle": "One-off assistance",
+    "monthlyTitle": "Monthly program",
+    "oneOffHelp": "Aid given at a distribution or as part of a monthly program is marked on that distribution, not here.",
+    "monthlyHelp": "Monthly aid under a program this household is enrolled in.",
+    "programOneOff": "Program (one-time programs only)",
+    "programMonthly": "Program (this household's enrollments)",
+    "programOneOffNote": "Monthly programs are logged under Monthly program, so they are not listed here.",
+    "noOneOffPrograms": "No one-time program runs in this country. An administrator marks a program as one time in Programs.",
+    "noEnrollments": "This household has no active enrollment in a monthly program. Enroll it through the review, or log one-off aid.",
+    "pickPerson": "Choose a beneficiary first.",
+    "type": "Assistance type",
+    "types": {
+      "monthly_cash": "Monthly cash",
+      "food_parcel": "Food parcel",
+      "rent": "Rent / shelter payment",
+      "sponsorship_stipend": "Sponsorship stipend",
+      "medical": "Medical",
+      "education": "Education / school supplies",
+      "winter_kit": "Winter kit",
+      "other": "Other"
+    },
+    "typeOther": "Specify the assistance",
+    "date": "Date given",
+    "amount": "Amount",
+    "currency": "Currency",
+    "currencies": {
+      "ILS": "ILS – Israeli shekel",
+      "USD": "USD – US dollar",
+      "EGP": "EGP – Egyptian pound",
+      "JOD": "JOD – Jordanian dinar"
+    },
+    "local": "{name} (local)",
+    "fund": "Fund source",
+    "funds": {
+      "zakat": "Zakat",
+      "sadaqah": "Sadaqah"
+    },
+    "zakat": {
+      "notEligible": "This aid is for someone who is not zakat-eligible, so only Sadaqah can be used. The fund follows the person the aid is for, not the guardian who collects it.",
+      "eligible": "Zakat-eligible on this date"
+    },
+    "method": "Delivery method",
+    "methods": {
+      "mobile_wallet": "Mobile wallet",
+      "cash": "Cash in hand",
+      "bank_transfer": "Bank transfer",
+      "voucher": "Voucher",
+      "in_kind": "In-kind (goods)"
+    },
+    "item": "Item",
+    "quantity": "Quantity",
+    "inKindNote": "For goods, the amount is their declared value.",
+    "reference": "Receipt / transfer reference",
+    "referencePlaceholder": "e.g. PAL-PAY 88213",
+    "chooseOption": "Choose…",
+    "usdLabel": "USD equivalent (rate set by finance, {rate})",
+    "usdAmount": "Amount in US dollars",
+    "noRate": "No confirmed {currency} rate on or before this date yet. The event is saved now and gets its USD value when Finance confirms a rate.",
+    "staleRate": "The latest confirmed rate is more than 3 days older than this date. Saving is not blocked.",
+    "notes": "Notes",
+    "notesPlaceholder": "Anything the team should know about this assistance",
+    "proof": "Proof of delivery (photo / signed receipt)",
+    "saveAnother": "Save & log another",
+    "save": "Save assistance event",
+    "saving": "Saving…",
+    "missing": "Fill in the required fields: {fields}",
+    "saved": "Saved. You can log the next assistance event for this family.",
+    "duplicateTitle": "Duplicate check",
+    "duplicateNotice": "{type} under {program} was already logged for {name} on {date} ({amount}). Confirm this is a separate payment before saving.",
+    "duplicateReason": "Why is this a separate payment?",
+    "duplicateReasonHelp": "Saving anyway marks the event as a possible duplicate for review.",
+    "yearEyebrow": "{name} · this year",
+    "yearEyebrowNone": "This year",
+    "events": "{count, plural, one {# event} other {# events}}",
+    "pendingRate": "{count, plural, one {# event is} other {# events are}} waiting for a rate and not in this total.",
+    "lastEvents": "Last events",
+    "noEvents": "No assistance logged yet.",
+    "pickFirst": "Choose a beneficiary to see their year total and last events.",
+    "reversed": "Reversed",
+    "approx": "≈ {usd}",
+    "err": {
+      "required": "Required",
+      "amountInvalid": "Enter the amount as a number, for example 500.00.",
+      "amountDecimals": "{currency} amounts have at most {digits} decimals. Remove the extra digits; the amount is never rounded.",
+      "amountPositive": "The amount must be more than zero.",
+      "quantity": "Enter a whole number of items, 1 or more.",
+      "invalid": "Check this field: it is too long or not in the expected form.",
+      "futureDate": "The date given is after today. Aid is logged on the day it was given; check the date.",
+      "personHousehold": "The person who collected the aid is not in this household. Under Given to, choose a member of this household.",
+      "programCountry": "This program does not run in this country. Choose another program, or ask an administrator to attach it to this country in Programs.",
+      "notEnrolled": "This household is not enrolled in this program, so monthly aid cannot be logged under it. Enroll the household through the review, or choose a one-time program.",
+      "notEligible": "The person this aid is for is not zakat-eligible on this date, so Zakat cannot be used. Choose Sadaqah, or ask for a zakat assessment first.",
+      "noWakalah": "Zakat held for this person needs a wakalah in force on this date. Record a wakalah first, or choose Sadaqah.",
+      "wakalahScope": "This person's wakalah does not cover this kind of assistance. Record a wakalah that covers it, or choose Sadaqah.",
+      "proofDocument": "The proof of delivery file does not belong to this household. Choose the file again.",
+      "duplicate": "A similar payment was already logged for this person on {date} ({amount}). Say why this one is separate, then save again.",
+      "duplicateGeneric": "A similar payment was logged for this person in the last 30 days. Say why this one is separate, then save again.",
+      "insufficientBalance": "The zakat held for this person is less than this amount. Lower the amount, or ask Finance to check the held balance.",
+      "accountClosed": "The held zakat account for this person was closed when their wakalah ended. Choose Sadaqah, or ask Finance.",
+      "forbiddenFund": "Spending zakat held for a person needs the Finance role. Choose Zakat or Sadaqah from the pool, or ask a Finance user.",
+      "personNotFound": "This person is not in the country you are working in. Check the country workspace and search again.",
+      "keyReused": "This form was already used to save a different event. Reload the page to start a new entry.",
+      "keyRequired": "The request was missing its save key. Reload the page and try again.",
+      "uploadFailed": "The proof of delivery file could not be uploaded. Use a photo or PDF within the size limit and try again.",
+      "validation": "Some details were not accepted. Check the highlighted fields and try again.",
+      "network": "Could not reach the server. Check the connection and press Save again; the event will not be saved twice.",
+      "forbidden": "You do not have permission to log assistance in this country. Ask a Country Manager for access.",
+      "unknown": "The event could not be saved because of a problem on our side. Try again; if it keeps happening, tell your administrator.",
+      "load": "The form could not load this family's details. Reload the page; if it keeps happening, tell your administrator."
     }
   }
 }

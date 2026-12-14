@@ -69,3 +69,11 @@ export function tabHref(to: string, pathname: string, search: string): string {
   const query = next.toString();
   return query ? `${pathname}?${query}` : pathname;
 }
+
+/**
+ * Where "Log assistance" leads, or null when the item is hidden. In 3a it needs `assistance_log` (Case Worker, Country
+ * Manager); Finance's held-trust spends start from the ledger page instead.
+ */
+export function logAssistanceHome(me: Me | undefined): string | null {
+  return hasPermission(me, 'assistance_log') ? '/assistance/new' : null;
+}

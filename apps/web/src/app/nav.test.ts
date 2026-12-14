@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { adminMe, caseWorkerMe, EG, financeMe } from '../../e2e/helpers';
 import type { Me } from '../features/auth/me';
-import { adminHome, adminTabs, beneficiariesHome, isCurrentTab, tabHref, viewTabs } from './nav';
+import { adminHome, adminTabs, beneficiariesHome, isCurrentTab, logAssistanceHome, tabHref, viewTabs } from './nav';
 
 const withPerms = (permissions: string[]): Me =>
   ({ ...financeMe, locale: 'en', countries: [{ countryId: EG, code: 'EG', roles: ['x'], permissions }] }) as Me;
@@ -84,5 +84,15 @@ describe('tab hrefs', () => {
   it('to another page, the tab link stays as it is', () => {
     expect(tabHref('/review?view=done', '/beneficiaries', '?q=ali')).toBe('/review?view=done');
     expect(tabHref('/import', '/review', '?kind=x')).toBe('/import');
+  });
+});
+
+describe('Log assistance', () => {
+  it('is shown with assistance_log only (3a: Finance and the admin do not log from this item)', () => {
+    expect(logAssistanceHome(withPerms(['assistance_log']))).toBe('/assistance/new');
+    expect(logAssistanceHome(withPerms(['ledger_record_spend']))).toBeNull();
+    expect(logAssistanceHome(financeMe as Me)).toBeNull();
+    expect(logAssistanceHome(adminMe as Me)).toBeNull();
+    expect(logAssistanceHome(undefined)).toBeNull();
   });
 });

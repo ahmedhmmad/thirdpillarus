@@ -5,10 +5,10 @@ import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'rea
 import { api } from '../api/client';
 import { nameFor, useCountries } from '../api/hooks';
 import { hasPermission, useMe, type Me } from '../features/auth/me';
-import { IconDashboard, IconIntake, IconLock, IconPeople, IconPrograms } from '../ui/icons';
+import { IconDashboard, IconHeart, IconIntake, IconLock, IconPeople, IconPrograms } from '../ui/icons';
 import { NotificationBell } from './NotificationBell';
 import { SectionNav } from './SectionNav';
-import { adminHome, beneficiariesHome, type Section } from './nav';
+import { adminHome, beneficiariesHome, logAssistanceHome, type Section } from './nav';
 import { WorkspaceBox, WorkspaceProvider } from './workspace';
 import { applyDocumentLang, LANG_KEY } from '../i18n';
 import type { Lang } from '../i18n/format';
@@ -78,6 +78,7 @@ function ShellLayout() {
   };
 
   const benHome = beneficiariesHome(me);
+  const logHome = logAssistanceHome(me);
   // Beneficiaries is current on its whole section, the household page included (it has no tab row of its own).
   const benCurrent = section === 'beneficiaries' || pathname.startsWith('/beneficiaries');
   const userName = (lang === 'ar' && me?.name_ar) || me?.name_en;
@@ -107,6 +108,12 @@ function ShellLayout() {
               <NavLink to="/intake">
                 <IconIntake />
                 {t('nav.intake')}
+              </NavLink>
+            )}
+            {logHome && (
+              <NavLink to={logHome}>
+                <IconHeart />
+                {t('nav.logAssistance')}
               </NavLink>
             )}
             {hasPermission(me, 'programs') && (

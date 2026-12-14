@@ -27,9 +27,9 @@ export function fileProblem(file: { type: string; size: number }): string | null
 
 /**
  * Presigned upload: ask the API for a URL, PUT the file straight to storage with the same Content-Type
- * (the browser sets Content-Length from the file; nothing else is sent), then confirm.
+ * (the browser sets Content-Length from the file; nothing else is sent), then confirm. Returns the document id.
  */
-export async function uploadDocument(countryId: string, personId: string, documentTypeId: string, file: File): Promise<void> {
+export async function uploadDocument(countryId: string, personId: string, documentTypeId: string, file: File): Promise<string> {
   const headers = { 'x-country-id': countryId };
   const r = await api<{ documentId: string; uploadUrl: string }>(`/api/persons/${encodeURIComponent(personId)}/documents`, { headers, json: { documentTypeId, contentType: file.type, size: file.size } });
   let put: Response;
@@ -40,6 +40,7 @@ export async function uploadDocument(countryId: string, personId: string, docume
   }
   if (!put.ok) throw new ApiError(put.status, { error: 'upload_failed' });
   await api(`/api/documents/${encodeURIComponent(r.documentId)}/confirm`, { headers, json: {} });
+  return r.documentId;
 }
 
 export function Documents({ household, countryId, canEdit, onChanged }: { household: Household; countryId: string; canEdit: boolean; onChanged: () => void }) {
