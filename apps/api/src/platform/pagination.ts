@@ -11,8 +11,13 @@ export const encodeCursor = (id: string): string => Buffer.from(id).toString('ba
 
 const MAX_CURSOR_LENGTH = 2048;
 
-const invalidCursor = (): HttpException =>
-  new HttpException({ error: 'validation_failed', issues: [{ code: 'invalid_cursor', path: ['cursor'], message: 'invalid cursor' }] }, 422);
+/** 422 for a cursor the API did not issue (tampered, truncated or from another list): reload the list from its first page. */
+export const invalidCursor = (): HttpException =>
+  new HttpException({
+    error: 'validation_failed',
+    message: 'This list position is not valid (the link may be old or changed). Reload the list from the first page.',
+    issues: [{ code: 'invalid_cursor', path: ['cursor'], message: 'invalid cursor' }],
+  }, 422);
 
 export function decodeCursor(cursor: string | undefined): string | null {
   if (cursor === undefined) return null;

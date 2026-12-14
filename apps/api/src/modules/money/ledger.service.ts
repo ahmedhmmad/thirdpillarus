@@ -60,6 +60,27 @@ export interface JournalView {
   balances: BalanceView[];
 }
 
+/** A person account row as balances() reads it (ordered by currency). */
+export interface AccountBalanceRow { person_id: string; currency: CurrencyCode; kind: 'held' | 'payout_due'; balance: string; closed: boolean }
+
+/** One person's account rows, ordered by currency, as one BalanceView per currency. */
+export function toBalances(rows: AccountBalanceRow[]): BalanceView[] {
+  const out = new Map<CurrencyCode, BalanceView>();
+  for (const a of rows) {
+    const zero = Money.fromMinor(0n, a.currency).toString();
+    const b = out.get(a.currency) ?? { currency: a.currency, held: zero, payoutDue: zero, closed: false };
+    const amount = Money.fromMinor(BigInt(a.balance), a.currency).toString();
+    if (a.kind === 'held') {
+      b.held = amount;
+      b.closed = a.closed;
+    } else {
+      b.payoutDue = amount;
+    }
+    out.set(a.currency, b);
+  }
+  return [...out.values()];
+}
+
 const D = Decimal.clone({ precision: 50, rounding: Decimal.ROUND_HALF_EVEN });
 // The deferred balance triggers of 0031 and the reversal match of 0032; fired at the end of post() so an unbalanced or
 // unmatched journal fails there, not at commit.
@@ -184,23 +205,10 @@ export class LedgerService {
 
   /** The person's held and payout_due balances per currency. Amounts are decimal strings (see BalanceView). */
   async balances(tx: Kysely<DB>, personId: string): Promise<BalanceView[]> {
-    const r = await sql<{ currency: CurrencyCode; kind: 'held' | 'payout_due'; balance: string; closed: boolean }>`
-      select trim(currency) as currency, kind, balance_minor::text as balance, closed_at is not null as closed
+    const r = await sql<AccountBalanceRow>`
+      select person_id, trim(currency) as currency, kind, balance_minor::text as balance, closed_at is not null as closed
       from ledger_accounts where person_id = ${personId}::uuid and kind in ('held', 'payout_due') order by currency, kind`.execute(tx);
-    const out = new Map<CurrencyCode, BalanceView>();
-    for (const a of r.rows) {
-      const zero = Money.fromMinor(0n, a.currency).toString();
-      const b = out.get(a.currency) ?? { currency: a.currency, held: zero, payoutDue: zero, closed: false };
-      const amount = Money.fromMinor(BigInt(a.balance), a.currency).toString();
-      if (a.kind === 'held') {
-        b.held = amount;
-        b.closed = a.closed;
-      } else {
-        b.payoutDue = amount;
-      }
-      out.set(a.currency, b);
-    }
-    return [...out.values()];
+    return toBalances(r.rows);
   }
 
   /** One journal with its lines and the person's balances after it. */

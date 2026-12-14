@@ -8,16 +8,16 @@ import { FlagsController } from './flags.controller';
 import { FlagsService } from './flags.service';
 import { LedgerController } from './ledger.controller';
 import { LedgerService } from './ledger.service';
-import { MoneyStubsController } from './money.stubs.controller';
+import { MoneyReadService } from './money-read.service';
 import { PayoutService } from './payout.service';
 import { ReversalController } from './reversal.controller';
 import { ReversalService } from './reversal.service';
 
-/** Phase 3a money. MoneyStubsController is TEMPORARY (Task 1): each task moves its routes out; Task 9 deletes it. */
+/** Phase 3a money. */
 @Module({
   imports: [RatesModule, ZakatModule],
-  controllers: [LedgerController, AssistanceController, ReversalController, FlagsController, MoneyStubsController],
-  providers: [LedgerService, AssistanceService, ReversalService, PayoutService, FlagsService, PermissionsService],
+  controllers: [LedgerController, AssistanceController, ReversalController, FlagsController],
+  providers: [LedgerService, AssistanceService, ReversalService, PayoutService, FlagsService, MoneyReadService, PermissionsService],
   exports: [LedgerService],
 })
 export class MoneyModule {}

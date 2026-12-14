@@ -820,6 +820,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ledger/holders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_holders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/persons/{id}/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_journal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/persons/{id}/statement.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/counters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_counters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ledger/revoke-payout": {
         parameters: {
             query?: never;
@@ -894,6 +958,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["LedgerController_conversion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/persons/{id}/money": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AssistanceController_personMoney"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/assistance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AssistanceController_householdAssistance"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -990,102 +1086,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["FlagsController_resolve"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/persons/{id}/money": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["MoneyStubsController_personMoney"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/households/{id}/assistance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["MoneyStubsController_householdAssistance"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/ledger/holders": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["MoneyStubsController_holders"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/ledger/persons/{id}/journal": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["MoneyStubsController_journal"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/ledger/persons/{id}/statement.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["MoneyStubsController_statement"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/ledger/counters": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["MoneyStubsController_counters"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2650,6 +2650,303 @@ export interface operations {
             };
         };
     };
+    LedgerController_holders: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                /** @description Name search: every word matches a name word (Arabic letter variants folded) */
+                q?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Persons with any wakalah or held/payout-due account, in name order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            personId: string;
+                            nameAr: string | null;
+                            nameEn: string | null;
+                            /** Format: uuid */
+                            householdId: string;
+                            householdRefCode: string | null;
+                            /**
+                             * @description The best status among the wakalahs: active, then future, expired, revoked; null with none
+                             * @enum {string|null}
+                             */
+                            status: "active" | "future" | "expired" | "revoked" | null;
+                            /** @description Scopes of the wakalahs with that status */
+                            scopes: ("orphan" | "rent" | "school" | "other")[];
+                            /**
+                             * @description Latest end of the wakalahs with that status; null if open-ended
+                             * @example 2026-12-01
+                             */
+                            validUntil: string | null;
+                            wakalahs: {
+                                /** Format: uuid */
+                                id: string;
+                                scopes: ("orphan" | "rent" | "school" | "other")[];
+                                /** @example 2026-12-01 */
+                                validFrom: string;
+                                /** @example 2026-12-01 */
+                                validUntil: string | null;
+                                /** @enum {string} */
+                                status: "active" | "future" | "expired" | "revoked";
+                            }[];
+                            held: {
+                                /** @enum {string} */
+                                currency: "USD" | "EGP" | "ILS" | "JOD";
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example 576.00
+                                 */
+                                held: string;
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example 0.00
+                                 */
+                                payoutDue: string;
+                                /** @description The held account is closed (plan call 11) */
+                                closed: boolean;
+                            }[];
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description validation_failed with issues[0].code invalid_cursor: the cursor was not issued by this list; reload from the first page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        issues?: {
+                            code: string;
+                            path: string[];
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    LedgerController_journal: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person's held and payout-due entries, oldest first, with running balances */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            entryId: string;
+                            /** Format: uuid */
+                            journalId: string;
+                            /** @enum {string} */
+                            kind: "receipt" | "spend" | "payout" | "conversion" | "reversal" | "opening_balance";
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** @enum {string} */
+                            account: "held" | "payout_due";
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example -26.00
+                             */
+                            amount: string;
+                            /**
+                             * @description Held balance of this currency after the entry
+                             * @example 374.00
+                             */
+                            heldBalance: string;
+                            /**
+                             * @description Payout-due balance of this currency after the entry
+                             * @example 0.00
+                             */
+                            payoutDueBalance: string;
+                            /** Format: uuid */
+                            eventId: string | null;
+                            /** Format: uuid */
+                            reversesJournalId: string | null;
+                            donorRef: string | null;
+                            sourceRef: string | null;
+                            /** @enum {string|null} */
+                            scope: "orphan" | "rent" | "school" | "other" | null;
+                            /** @description The journal memo, parsed: only these known fields */
+                            memo: {
+                                /** @example 2026-12-01 */
+                                receivedOn?: string;
+                                note?: string;
+                                /** @example 2026-12-01 */
+                                asOf?: string;
+                                reason?: string;
+                                /** @enum {string} */
+                                method?: "mobile_wallet" | "cash" | "bank_transfer" | "voucher";
+                                reference?: string;
+                                /** Format: uuid */
+                                wakalahId?: string;
+                                /** Format: uuid */
+                                reversalRequestId?: string;
+                                /** @example 2026-12-01 */
+                                rateDate?: string;
+                                /** Format: uuid */
+                                fromRateId?: string | null;
+                                fromUsdPerUnit?: string;
+                                /** Format: uuid */
+                                toRateId?: string | null;
+                                toUsdPerUnit?: string;
+                            } | null;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description person_not_found (personId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: uuid */
+                        personId?: string;
+                    };
+                };
+            };
+            /** @description validation_failed with issues[0].code invalid_cursor: the cursor was not issued by this list; reload from the first page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        issues?: {
+                            code: string;
+                            path: string[];
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    LedgerController_statement: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ar for Arabic headers and labels; English otherwise */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The journal rows as CSV: UTF-8 with a BOM, CRLF lines, amounts as decimal strings; sent as an attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description person_not_found (personId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: uuid */
+                        personId?: string;
+                    };
+                };
+            };
+        };
+    };
+    LedgerController_counters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plan call 14: country-level counts, cached per country for 5 minutes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Not revoked, in force today */
+                        activeWakalahs: number;
+                        /** @description Active wakalahs ending within 30 days */
+                        expiringIn30Days: number;
+                        /** @description Eligible persons of active households with no wakalah in force */
+                        missingNeeded: number;
+                        /** @description Open held balances per currency */
+                        held: {
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 1250.500
+                             */
+                            amount: string;
+                        }[];
+                        /**
+                         * @description Held in USD at the latest confirmed rates (≈); null when a currency has no confirmed rate
+                         * @example 2100.00
+                         */
+                        heldUsdApprox: string | null;
+                        /**
+                         * Format: date-time
+                         * @description Cached per country for 5 minutes
+                         */
+                        computedAt: string;
+                    };
+                };
+            };
+        };
+    };
     LedgerController_revokePayout: {
         parameters: {
             query?: never;
@@ -3039,6 +3336,225 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AssistanceController_personMoney: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        totals: {
+                            /**
+                             * @description Stored USD of the events for this person plus their reversals (a reversed pair nets to 0); pending_rate events excluded
+                             * @example 150.00
+                             */
+                            usd: string;
+                            /** @description The same sum per event currency; zero sums left out */
+                            byCurrency: {
+                                /** @enum {string} */
+                                currency: "USD" | "EGP" | "ILS" | "JOD";
+                                /**
+                                 * @description Decimal string in the currency's digits
+                                 * @example 500.00
+                                 */
+                                amount: string;
+                            }[];
+                            /** @description Recorded events, not reversed and not reversal rows */
+                            events: number;
+                            /** @example 2026-12-01 */
+                            lastEventDate: string | null;
+                            /** @description Of those, the ones waiting for a rate (not in usd) */
+                            pendingRateCount: number;
+                        };
+                        held: {
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 576.00
+                             */
+                            held: string;
+                            /**
+                             * @description Decimal string in the currency's digits
+                             * @example 0.00
+                             */
+                            payoutDue: string;
+                            /** @description The held account is closed (plan call 11) */
+                            closed: boolean;
+                        }[];
+                        /**
+                         * @description Held balances in USD at the latest confirmed rates (≈); null when a currency has no confirmed rate
+                         * @example 465.00
+                         */
+                        heldUsdApprox: string | null;
+                    };
+                };
+            };
+            /** @description person_not_found (personId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: uuid */
+                        personId?: string;
+                    };
+                };
+            };
+        };
+    };
+    AssistanceController_householdAssistance: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first (event date, then id), reversal rows included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * Format: uuid
+                             * @description The person the aid is for
+                             */
+                            personId: string;
+                            /**
+                             * Format: uuid
+                             * @description The household member who received it
+                             */
+                            collectedByPersonId: string;
+                            /** Format: uuid */
+                            programId: string;
+                            /** @enum {string} */
+                            type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                            typeOther: string | null;
+                            /** @enum {string} */
+                            method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                            item: string | null;
+                            quantity: number | null;
+                            /**
+                             * @description Decimal string in the currency's digits; negative on a reversal
+                             * @example 555.00
+                             */
+                            amount: string;
+                            /** @enum {string} */
+                            currency: "USD" | "EGP" | "ILS" | "JOD";
+                            /**
+                             * @description USD value; null while pending a rate
+                             * @example 150.00
+                             */
+                            usdAmount: string | null;
+                            /** @enum {string} */
+                            fund: "zakat" | "sadaqah";
+                            /** @enum {string} */
+                            fundingSource: "pool" | "held_trust";
+                            /** @example 2026-12-01 */
+                            eventDate: string;
+                            /** @enum {string} */
+                            status: "recorded" | "reversed";
+                            flags: ("pending_rate" | "needs_review" | "duplicate")[];
+                            /** Format: uuid */
+                            reversesEventId: string | null;
+                            /**
+                             * Format: uuid
+                             * @description The held-trust spend journal; null for pool events
+                             */
+                            journalId: string | null;
+                            /** Format: uuid */
+                            createdBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            program: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string;
+                                nameEn: string;
+                            };
+                            /** @description The person the aid is for */
+                            person: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            /** @description The household member who collected it */
+                            collectedBy: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            /** @description The user who logged it */
+                            loggedBy: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string;
+                            } | null;
+                            /** @description A held-trust spend journal exists */
+                            hasJournal: boolean;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description household_not_found (householdId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** Format: uuid */
+                        householdId?: string;
+                    };
+                };
+            };
+            /** @description validation_failed with issues[0].code invalid_cursor: the cursor was not issued by this list; reload from the first page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        issues?: {
+                            code?: string;
+                            path?: string[];
+                            message?: string;
+                        }[];
+                    };
+                };
             };
         };
     };
@@ -3772,120 +4288,6 @@ export interface operations {
                         fundingSource?: "held_trust";
                     };
                 };
-            };
-        };
-    };
-    MoneyStubsController_personMoney: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MoneyStubsController_householdAssistance: {
-        parameters: {
-            query?: {
-                /** @description Default 50, max 200 */
-                limit?: unknown;
-                cursor?: unknown;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MoneyStubsController_holders: {
-        parameters: {
-            query?: {
-                /** @description Default 50, max 200 */
-                limit?: unknown;
-                cursor?: unknown;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MoneyStubsController_journal: {
-        parameters: {
-            query?: {
-                /** @description Default 50, max 200 */
-                limit?: unknown;
-                cursor?: unknown;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MoneyStubsController_statement: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MoneyStubsController_counters: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
