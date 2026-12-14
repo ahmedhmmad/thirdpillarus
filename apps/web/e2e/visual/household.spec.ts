@@ -3,10 +3,11 @@ import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { caseWorkerMe, EG, mockApi } from '../helpers';
 import { expectFocusVisible } from './a11y';
+import { history, money } from '../assistance-fixtures';
 import { LONG_AR_NAME, REF } from './fixtures';
 import { expectInlineOrder, expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
 
-const STAFF = ['dashboard', 'beneficiaries', 'records', 'records_edit', 'intake'];
+const STAFF = ['dashboard', 'beneficiaries', 'records', 'records_edit', 'intake', 'assistance_log'];
 const me = { ...caseWorkerMe, countries: [{ countryId: EG, code: 'EG', roles: ['case_worker'], permissions: STAFF }] };
 
 // The household fixture of e2e/beneficiaries.spec.ts, with the long Arabic head name, the sample ref and one missing document.
@@ -34,7 +35,10 @@ const household = {
 
 forEachLook('household', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
-  await mockApi(page, withLang(me, lang), { [`GET /api/households/${H1}`]: household, [`GET /api/persons/${P1}/wakalah`]: [] });
+  await mockApi(page, withLang(me, lang), { [`GET /api/households/${H1}`]: household, [`GET /api/persons/${P1}/wakalah`]: [],
+    [`GET /api/persons/${P1}/money`]: money({ totals: { usd: '1860.00', byCurrency: [{ currency: 'EGP', amount: '6882.00' }], events: 14, lastEventDate: '2026-10-26', pendingRateCount: 0 }, held: [{ currency: 'EGP', held: '576.00', payoutDue: '0.00', closed: false }], heldUsdApprox: '155.68' }),
+    [`GET /api/households/${H1}/assistance`]: history,
+  });
   await page.goto(`/beneficiaries/${H1}?country=${EG}`);
 
   // The frame (Profile.dc.html): back link, h1 = the head's name, a summary line of badges.
@@ -59,6 +63,25 @@ forEachLook('household', async ({ page, lang, vp }) => {
   await expect(summary.locator('.badge.tone-info')).toHaveText(T.beneficiaries.statuses.active);
   await expect(summary.locator('.badge.tone-tag')).toHaveText(T.intake.familyType.single_mother);
   await expect(summary.getByTestId('zakat-status').locator('.badge.tone-solid')).toBeVisible();
+
+  // Totals (Profile.dc.html "Totals"): white tiles, 1 px line, radius 12, padding 18; 14 px label, 28 px navy figure.
+  const totals = page.getByRole('region', { name: T.profileMoney.totals });
+  const received = totals.getByTestId('total-received');
+  await expect(received).toContainText('EGP 6,882.00');
+  await expect(received).toContainText('≈ $1,860.00');
+  await expect(received).toContainText(T.profileMoney.sinceIntake);
+  await expect(received).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(received).toHaveCSS('border-top-width', '1px');
+  await expect(received).toHaveCSS('border-top-left-radius', '12px');
+  await expect(received).toHaveCSS('padding-top', '18px');
+  await expect(received.locator('.hh-total-label')).toHaveCSS('font-size', '14px');
+  await expect(received.locator('.hh-total-figure')).toHaveCSS('font-size', '28px');
+  await expect(received.locator('.hh-total-figure')).toHaveCSS('font-weight', lang === 'ar' ? '700' : '800');
+  await expect(received.locator('.hh-total-figure')).toHaveCSS('color', 'rgb(2, 21, 90)');
+  await expect(received.locator('.hh-total-figure bdi')).toHaveCSS('direction', 'ltr');
+  await expect(totals.getByTestId('total-events')).toContainText('14');
+  await expect(totals.getByTestId('held-line')).toContainText(T.profileMoney.held);
+  await expect(totals.getByRole('link', { name: T.profileMoney.logAssistance })).toHaveAttribute('href', `/assistance/new?personId=${P1}`);
 
   // Section tabs: underline style on a 1 px --c-line rail; the selected tab has a 3 px navy underline.
   const tablist = page.getByRole('tablist');
@@ -100,7 +123,7 @@ forEachLook('household', async ({ page, lang, vp }) => {
   }
 
   await expectNoPageOverflow(page);
-  await expectNoClippedText(page, '.table td, [role="tab"], .badge, h1');
+  await expectNoClippedText(page, '.table td, [role="tab"], .badge, h1, .hh-total');
   await expectFocusVisible(page, page.getByRole('tab', { name: T.beneficiaries.tabs.documents }));
   await expectFocusVisible(page, page.getByRole('button', { name: T.beneficiaries.person.showId }));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -116,4 +139,35 @@ forEachLook('household', async ({ page, lang, vp }) => {
   await expectNoClippedText(page, '.table td, [role="tab"], .badge, h1');
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `household-documents-${lang}-${vp}`);
+});
+
+// The Assistance history tab (Profile.dc.html "Assistance history"): a card with the wide table; a reversed event struck through.
+forEachLook('household-history', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(me, lang), {
+    [`GET /api/households/${H1}`]: household, [`GET /api/persons/${P1}/wakalah`]: [],
+    [`GET /api/persons/${P1}/money`]: money({ totals: { usd: '150.00', byCurrency: [{ currency: 'EGP', amount: '720.00' }], events: 2, lastEventDate: '2026-10-26', pendingRateCount: 2 } }),
+    [`GET /api/households/${H1}/assistance`]: history,
+  });
+  await page.goto(`/beneficiaries/${H1}?country=${EG}`);
+  await expect(page.getByTestId('pending-rate')).toBeVisible();
+  await page.getByRole('tab', { name: T.history.tab }).click();
+  const card = page.locator('.hh-history');
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText(T.history.title);
+  await expect(card).toHaveCSS('border-top-left-radius', '12px');
+  await expect(card.locator('.table-wrap')).toHaveCSS('overflow-x', 'auto');
+  await expect(card.locator('.table th').first()).toHaveText(T.history.col.date);
+  const old = page.getByTestId('event-e-old');
+  await expect(old).toContainText(T.history.reversed);
+  await expect(old.locator('td').first()).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(page.getByTestId('event-e-ok')).toContainText(T.history.flag.pending_rate);
+  await expect(page.getByTestId('event-e-ok').locator('td.num bdi').first()).toHaveCSS('direction', 'ltr');
+  await page.getByTestId('event-e-ok').getByRole('button', { name: T.history.requestReversal }).click();
+  const panel = page.getByTestId('reverse-panel');
+  await expect(panel).toBeVisible();
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.table td, [role="tab"], .badge, h1, .hh-total, .hh-reverse');
+  await expectFocusVisible(page, panel.getByRole('button', { name: T.reversal.submit }));
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `household-history-${lang}-${vp}`, { fullPage: true });
 });

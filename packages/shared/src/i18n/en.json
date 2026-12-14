@@ -572,7 +572,8 @@
       "family": "Family",
       "notes": "Case notes",
       "documents": "Documents",
-      "medical": "Medical"
+      "medical": "Medical",
+      "history": "Assistance history"
     },
     "person": {
       "noId": "No ID number on file.",
@@ -1143,6 +1144,99 @@
       "forbidden": "You do not have permission to log assistance in this country. Ask a Country Manager for access.",
       "unknown": "The event could not be saved because of a problem on our side. Try again; if it keeps happening, tell your administrator.",
       "load": "The form could not load this family's details. Reload the page; if it keeps happening, tell your administrator."
+    }
+  },
+  "profileMoney": {
+    "totals": "Totals",
+    "forPerson": "Aid for {name}",
+    "received": "Total received",
+    "sinceIntake": "since intake",
+    "rate": "1 USD = {rate} {currency} (average of the rates used)",
+    "otherCurrencies": "Also received: {list}",
+    "events": "Assistance events",
+    "lastOn": "last on {date}",
+    "none": "none yet",
+    "pendingRate": "{count, plural, one {# event is} other {# events are}} pending a rate, not included in USD totals",
+    "held": "Zakat held in trust",
+    "heldLine": "{amount} {currency} held",
+    "heldApprox": "(≈ {usd})",
+    "heldClosed": "account closed",
+    "payoutDue": "{amount} {currency} to pay out",
+    "logAssistance": "Log assistance",
+    "loadFailed": "The aid totals could not load. Reload the page; if it keeps happening, tell your administrator."
+  },
+  "history": {
+    "title": "Assistance history",
+    "note": "Every event is logged manually by staff",
+    "tab": "Assistance history",
+    "empty": "No assistance has been logged for this family yet.",
+    "col": {
+      "date": "Date",
+      "program": "Program",
+      "distribution": "Distribution",
+      "type": "Type",
+      "for": "For (beneficiary)",
+      "collectedBy": "Collected by",
+      "method": "Method",
+      "amount": "Amount",
+      "loggedBy": "Logged by",
+      "status": "Status",
+      "action": "Action"
+    },
+    "manual": "Manual entry",
+    "reversed": "Reversed",
+    "reversal": "Reversal",
+    "flag": {
+      "pending_rate": "Pending rate",
+      "needs_review": "Needs review",
+      "duplicate": "Possible duplicate"
+    },
+    "requestReversal": "Request reversal",
+    "requested": "Reversal requested",
+    "loadMore": "Load more",
+    "reload": "Reload",
+    "err": {
+      "invalidCursor": "The list changed. Reload to start from the first page.",
+      "notFound": "This family is not in the country you are working in. Check the country workspace and open it again.",
+      "load": "The assistance history could not load. Reload the page; if it keeps happening, tell your administrator."
+    }
+  },
+  "reversal": {
+    "title": "Request reversal",
+    "about": "{type} · {date} · {amount}",
+    "reason": "Why should this be reversed?",
+    "reasonHelp": "At least 10 characters. The approver reads this.",
+    "reasonShort": "Write at least 10 characters so the approver knows why.",
+    "needs": {
+      "pool": "A Country Manager must approve this reversal. Nothing changes until they do.",
+      "held": "This aid was paid from zakat held in trust, so it needs both a Country Manager and a Finance approval, from two different people. Nothing changes until both approve."
+    },
+    "submit": "Send request",
+    "sending": "Sending…",
+    "cancel": "Cancel",
+    "done": "Reversal requested. The approvers have been asked to decide it.",
+    "err": {
+      "eventNotFound": "This {kind, select, journal {journal} other {event}} is not in the country you are working in. Check the country workspace and try again.",
+      "journalNotFound": "This journal is not in the country you are working in. Check the country workspace and try again.",
+      "reversalNotFound": "This reversal request is not in the country you are working in. Check the country workspace and try again.",
+      "notReversible": "This {kind, select, journal {journal} other {event}} is itself a reversal, so it cannot be reversed. To restore the original, record it again.",
+      "alreadyReversed": "This {kind, select, journal {journal} other {event}} has already been reversed. There is nothing left to reverse.",
+      "useEvent": "This journal pays for an assistance event. Request a reversal of that event instead; reversing the event also reverses this journal.",
+      "reversalOpen": "This entry already has an open reversal request. Ask the approver to approve or reject that request instead of opening a new one.",
+      "reversalClosed": "This reversal request was already {status, select, rejected {rejected} other {completed}}, so there is nothing left to decide. Open a new request if the entry still needs reversing.",
+      "ownEntry": "You created this {kind, select, journal {journal} other {event}}, so you cannot approve or reject its reversal. Another {approver, select, finance {user with Finance access} other {Country Manager}} must decide it.",
+      "sameApprover": "This reversal needs both a Country Manager and a Finance approval, from two different people. You already approved it as {approved, select, finance {Finance} other {Country Manager}}; a different person with {missing, select, finance {Finance} manager {Country Manager} other {the other role's}} access must approve the other side.",
+      "waitingForOtherSide": "This reversal is waiting for {missing, select, finance {a Finance approval} manager {a Country Manager approval} other {no approval}}. {state, select, not_needed {{yourSide, select, finance {A Finance approval} other {A Country Manager approval}} is not needed for this entry, so there is nothing for you to approve.} other {{yourSide, select, finance {The Finance approval} other {The Country Manager approval}} has already been given by another person.}}",
+      "receiptSpent": "Part of this {journal, select, opening_balance {opening balance} other {receipt}} has already been spent. Reverse those spends first, then reverse the {journal, select, opening_balance {opening balance} other {receipt}}.",
+      "accountClosed": "This person's held-zakat account was closed when their last wakalah was revoked and the balance was paid out, so this {journal, select, opening_balance {opening balance} other {receipt}} can no longer be reversed: the money it brought in already left with that payout. Ask Finance.",
+      "insufficientBalance": "The held zakat for this person is now less than the amount this reversal would take back. Reverse the later spends first, or ask Finance to check the balance.",
+      "keyReused": "This form was already used to send a different request. Close it and open the reversal request again.",
+      "keyRequired": "The request was missing its save key. Reload the page and try again.",
+      "validation": "The request was not accepted. Check the reason (10 characters or more) and try again.",
+      "invalidCursor": "The list changed. Reload to start from the first page.",
+      "forbidden": "You do not have permission to request or decide reversals in this country. Ask a Country Manager or Finance user for access.",
+      "network": "Could not reach the server. Check the connection and press Send request again; it will not be sent twice.",
+      "unknown": "The request could not be sent because of a problem on our side. Try again; if it keeps happening, tell your administrator."
     }
   }
 }

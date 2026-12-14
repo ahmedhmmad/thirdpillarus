@@ -46,3 +46,32 @@
 .hh-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); color: var(--c-slate); }
 .tile.tone-warn > h3 { margin: 0; font-size: var(--fs-control); font-weight: 700; }
 .hh-missing { font-size: var(--fs-control); }
+
+/* Totals (Profile.dc.html "Totals": auto-fit tiles of 190 px+, white, 1 px line, radius 12, padding 18, 28 px figure). */
+.hh-totals-wrap { display: flex; flex-direction: column; gap: var(--sp-12); }
+.hh-totals-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-12); }
+.hh-log-link {
+  display: inline-flex; align-items: center; box-sizing: border-box; min-block-size: var(--h-control); padding-inline: var(--sp-18);
+  border-radius: var(--r-md); background: var(--c-navy); color: var(--c-cream); font-weight: 700; text-decoration: none;
+}
+.hh-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: var(--sp-16); }
+.hh-total { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-18); background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-xl); min-inline-size: 0; }
+.hh-total-label { font-size: var(--fs-control); font-weight: 600; color: var(--c-slate); }
+.hh-total-figure { font-family: var(--font-latin-head); font-size: var(--fs-tile); font-weight: var(--fw-display); line-height: var(--lh-head); color: var(--c-navy); overflow-wrap: anywhere; }
+:root[lang='ar'] .hh-total-figure { font-family: var(--font-arabic); }
+.hh-total-usd { font-size: var(--fs-control); font-weight: 700; color: var(--c-slate); }
+.hh-total-note { font-size: var(--fs-meta); color: var(--c-slate-2); overflow-wrap: anywhere; }
+.hh-total-warn { font-size: var(--fs-meta); font-weight: 600; color: var(--tone-warn-strong); overflow-wrap: anywhere; }
+.hh-held { margin: 0; font-size: var(--fs-control); color: var(--c-slate); overflow-wrap: anywhere; }
+
+/* Assistance history (Profile.dc.html: card, 20 px heading, wide table that scrolls on phones). */
+.hh-history { gap: var(--sp-12); padding: var(--sp-24); }
+.hh-history-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-12); }
+.hh-history-table { min-inline-size: 980px; }
+.hh-history-table td.hh-ev-date { white-space: nowrap; }
+.hh-usd { font-size: var(--fs-meta); font-weight: 600; color: var(--c-slate-2); }
+.hh-chips { display: inline-flex; flex-wrap: wrap; gap: var(--sp-4); }
+.hh-history-table tr.is-reversed td:not(.hh-ev-status):not(.hh-ev-action) { text-decoration: line-through; color: var(--c-slate-2); }
+.hh-reverse { gap: var(--sp-12); }
+.hh-needs { margin: 0; font-size: var(--fs-control); }
+.hh-totals-head > span { overflow-wrap: anywhere; min-inline-size: 0; }

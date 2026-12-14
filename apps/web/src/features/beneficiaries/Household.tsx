@@ -13,15 +13,20 @@ import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { TextInput } from '../../ui/inputs';
 import { countriesWith, useMe } from '../auth/me';
+import type { CurrencyCode } from '@bms/shared';
+import type { Lang } from '../../i18n/format';
+import { canRequestReversal } from '../assistance/money-model';
+import { AssistanceHistory } from './AssistanceHistory';
 import { Documents } from './Documents';
 import { check, EField, errorKey, Problem } from './errors';
 import { Medical } from './Medical';
 import { PersonEditor, PersonPanel } from './PersonPanel';
 import { nameOf, type Household as HouseholdData } from './types';
+import { Totals } from './Totals';
 import { ZakatStatus } from './zakat';
 import './household.css';
 
-type Tab = 'family' | 'notes' | 'documents' | 'medical';
+type Tab = 'family' | 'notes' | 'documents' | 'medical' | 'history';
 
 /**
  * One call. The country is the `country` URL param; a link without it (a notification) tries each country the user may read records in.
@@ -180,7 +185,8 @@ export function Household() {
   const head = h.members.find((m) => m.roleInHousehold === 'head');
   const sel = h.members.find((m) => m.id === selected);
   const wide = !sel;
-  const tabs: Tab[] = ['family', 'notes', 'documents', ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
+  const canLog = perms.includes('assistance_log');
+  const tabs: Tab[] = ['family', 'notes', 'documents', 'history', ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
 
   return (
     <section className="page hh-page">
@@ -194,6 +200,8 @@ export function Household() {
           <span className="hh-zakat">{t('beneficiaries.col.zakat')}: <ZakatStatus status={head?.determination?.status} expired={head?.determination?.expired ?? false} /></span>
         </p>
       </div>
+
+      {(sel ?? head ?? h.members[0]) && <Totals person={(sel ?? head ?? h.members[0])!} countryId={countryId} local={currency as CurrencyCode} lang={(lang === 'ar' ? 'ar' : 'en') as Lang} canLog={canLog} />}
 
       <div role="tablist" className="hh-tabs" aria-label={t('beneficiaries.household')}>
         {tabs.map((k) => (
@@ -264,6 +272,7 @@ export function Household() {
         )}
         {tab === 'notes' && <Notes household={h} countryId={countryId} canEdit={canEdit} onChanged={changed} />}
         {tab === 'documents' && <Documents household={h} countryId={countryId} canEdit={canEdit} onChanged={changed} />}
+        {tab === 'history' && <AssistanceHistory householdId={h.id} countryId={countryId} lang={(lang === 'ar' ? 'ar' : 'en') as Lang} canRequest={canRequestReversal(perms)} />}
         {tab === 'medical' && h.medicalNeeds !== undefined && <Medical household={h} />}
       </div>
     </section>

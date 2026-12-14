@@ -50,3 +50,23 @@ export const checkFor = (req: Request) => {
   const q = new URL(req.url()).searchParams;
   return { zakat: q.get('personId') === P2 ? 'not_eligible' : 'ok', rate: { usdPerUnit: '0.2702702703', stale: false }, duplicate: null, blocking: [] };
 };
+
+const name = (en: string, ar: string | null = null) => ({ nameAr: ar, nameEn: en });
+const row = (id: string, over: Record<string, unknown> = {}) => ({
+  id, personId: P1, collectedByPersonId: P1, programId: MONTHLY, type: 'monthly_cash', typeOther: null, method: 'cash', item: null, quantity: null,
+  amount: '555.00', currency: 'ILS', usdAmount: '150.00', fund: 'sadaqah', fundingSource: 'pool', eventDate: '2026-10-26', status: 'recorded', flags: [],
+  reversesEventId: null, journalId: null, createdBy: 'u1', createdAt: '2026-10-26T10:00:00Z', hasJournal: false,
+  program: { id: MONTHLY, ...name('Widow Support', 'دعم الأرامل') }, person: { id: P1, ...name('Fatima Abu Hasan', 'فاطمة أبو حسن') },
+  collectedBy: { id: P1, ...name('Fatima Abu Hasan', 'فاطمة أبو حسن') }, loggedBy: { id: 'u1', nameAr: null, nameEn: 'Sara' }, ...over,
+});
+/** GET /api/households/:id/assistance: a reversed event with its reversal row, a pending-rate event and a held-trust one. */
+export const history = {
+  items: [
+    row('e-rev', { eventDate: '2026-11-02', amount: '-555.00', usdAmount: '-150.00', reversesEventId: 'e-old' }),
+    row('e-old', { eventDate: '2026-10-26', status: 'reversed' }),
+    row('e-ok', { eventDate: '2026-10-20', type: 'food_parcel', amount: '165.00', usdAmount: null, flags: ['pending_rate'] }),
+    row('e-held', { eventDate: '2026-10-10', fund: 'zakat', fundingSource: 'held_trust', amount: '100.00', usdAmount: '27.03' }),
+  ],
+  nextCursor: null,
+};
+
