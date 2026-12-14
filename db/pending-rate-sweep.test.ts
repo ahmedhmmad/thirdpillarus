@@ -90,6 +90,25 @@ describe('pending-rate sweep (0034)', () => {
     expect(rows).toEqual([{ event_id: rev, usd: '-141' }, { event_id: orig, usd: '141' }]);
   });
 
+  it('one event that fails does not abort the run: the others resolve and the bad one stays pending', async () => {
+    const bad = await pending('ILS', '2031-08-05', 10000);
+    const good = await pending('ILS', '2031-08-06', 10000);
+    await admin(db.url, `insert into rates (rate_date, currency, usd_per_unit, source, status) values ('2031-08-01','ILS',0.3,'manual','confirmed')`);
+    await admin(db.url, `create function public.test_block_event() returns trigger language plpgsql as $$ begin
+      if new.id = '${bad}' then raise exception 'boom'; end if; return new; end $$`);
+    await admin(db.url, `create trigger test_block_event before update on assistance_events for each row execute function public.test_block_event()`);
+    try {
+      expect(await sweep('ILS')).toBe(1);
+    } finally {
+      await admin(db.url, `drop trigger test_block_event on assistance_events; drop function public.test_block_event()`);
+    }
+    expect((await ev(bad)).flag_pending_rate).toBe(true);
+    expect(await ev(good)).toMatchObject({ flag_pending_rate: false, usd: '3000' });
+    // with the fault gone, the next sweep picks the bad one up
+    expect(await sweep('ILS')).toBe(1);
+    expect(await ev(bad)).toMatchObject({ flag_pending_rate: false, usd: '3000' });
+  });
+
   it('a rate replaced by a confirmed correction does not count, as in resolve_event_flag', async () => {
     const e = await pending('ILS', '2031-07-05', 10000);
     const old = (await admin(db.url, `insert into rates (rate_date, currency, usd_per_unit, source, status) values ('2031-07-03','ILS',0.25,'manual','confirmed') returning id`))[0]!.id;

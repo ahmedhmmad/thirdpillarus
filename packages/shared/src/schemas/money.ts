@@ -24,10 +24,17 @@ export type ReversalTarget = (typeof REVERSAL_TARGETS)[number];
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
-/** A MoneySchema whose amount is also greater than zero. */
+/** The largest amount (in minor units) one money request may carry: far below bigint, safe for every report sum. */
+export const MAX_AMOUNT_MINOR = 10_000_000_000_000n;
+/** The largest in-kind quantity one event may carry. */
+export const MAX_QUANTITY = 100_000;
+
+/** A MoneySchema whose amount is also greater than zero and at most MAX_AMOUNT_MINOR minor units. */
 const PositiveMoneySchema = MoneySchema.superRefine((v, ctx) => {
   try {
-    if (!Money.parse(v.amount, v.currency).isPositive()) ctx.addIssue({ code: 'custom', path: ['amount'], message: 'amount must be greater than zero' });
+    const m = Money.parse(v.amount, v.currency);
+    if (!m.isPositive()) ctx.addIssue({ code: 'custom', path: ['amount'], message: 'amount must be greater than zero' });
+    else if (m.minor > MAX_AMOUNT_MINOR) ctx.addIssue({ code: 'custom', path: ['amount'], message: 'amount_too_large: the amount is larger than the system accepts in one entry (10 trillion minor units); check the digits and the currency' });
   } catch {
     // MoneySchema already reported the malformed amount.
   }
@@ -44,7 +51,7 @@ export const LogAssistanceSchema = z
     typeOther: text(200).optional(),
     method: z.enum(ASSISTANCE_METHODS),
     item: text(200).optional(),
-    quantity: z.number().int().min(1).optional(),
+    quantity: z.number().int().min(1).max(MAX_QUANTITY, 'quantity_too_large: the quantity is larger than the system accepts (100000); check the number').optional(),
     money: PositiveMoneySchema,
     fund: z.enum(FUNDS),
     fundingSource: z.enum(FUNDING_SOURCES),

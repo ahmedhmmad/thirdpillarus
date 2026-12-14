@@ -460,13 +460,18 @@ begin
   if p_reason is null or length(trim(p_reason)) = 0 then
     raise exception 'reason_required: a reason is required' using errcode = 'BR422';
   end if;
-  -- lock the event and, for a rate, its pending partner, in id order
+  -- lock the event and, for a rate, its reversal partner, in id order. The partner is found by structure alone
+  -- (reverses_event_id never changes); whether it is still pending is read only after both rows are locked, so a
+  -- concurrent resolve of the partner cannot leave a stale answer here.
   if p_flag = 'pending_rate' then
     select x.id into v_partner from public.assistance_events x
-     where x.flag_pending_rate and x.id <> p_event
+     where x.id <> p_event
        and (x.reverses_event_id = p_event or x.id = (select y.reverses_event_id from public.assistance_events y where y.id = p_event));
   end if;
   perform 1 from public.assistance_events where id in (p_event, v_partner) order by id for update;
+  if v_partner is not null and not (select z.flag_pending_rate from public.assistance_events z where z.id = v_partner) then
+    v_partner := null;
+  end if;
   select * into e from public.assistance_events where id = p_event;
   if not found then
     raise exception 'assistance event % not found', p_event using errcode = 'P0002';

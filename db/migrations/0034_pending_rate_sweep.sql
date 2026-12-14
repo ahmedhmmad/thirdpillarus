@@ -7,7 +7,7 @@
 -- Every event in p_currency (all currencies when null) flagged pending_rate with a confirmed rate on or before its date,
 -- resolved with the reason 'rate confirmed'. The rate rule is resolve_event_flag_internal's: a global rate, not replaced
 -- by a confirmed correction. A row already resolved in this sweep as the reversal partner of another (ruling R20), or by
--- a concurrent sweep, is skipped. Returns the number of the matching events that are now resolved.
+-- a concurrent sweep, is skipped. Any other failure on one event is logged as a warning by event id and the run goes on. Returns the number of the matching events that are now resolved.
 create function app.sweep_pending_rates(p_currency char(3)) returns integer
 language plpgsql security definer
 set search_path = pg_catalog
@@ -27,10 +27,13 @@ begin
     if exists (select 1 from public.assistance_events e where e.id = v_id and e.flag_pending_rate) then
       begin
         perform app.resolve_event_flag_internal(v_id, 'pending_rate', 'rate confirmed', null);
-      exception when sqlstate 'BR422' then
+      exception when others then
         -- cleared since the check (a concurrent sweep): nothing left to do for this row
-        if sqlerrm not like 'flag_not_set:%' then
-          raise;
+        if sqlstate = 'BR422' and sqlerrm like 'flag_not_set:%' then
+          null;
+        else
+          -- one bad event must not abort the run: log it by id and go on; it stays pending for the next sweep
+          raise warning 'pending-rate sweep skipped event %: % (%)', v_id, sqlerrm, sqlstate;
         end if;
       end;
     end if;

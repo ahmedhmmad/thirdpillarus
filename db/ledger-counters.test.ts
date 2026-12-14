@@ -96,7 +96,7 @@ describe('ledger counters and person name search (0035)', () => {
     // another country's wakalah never counts
     await wakalah(gz, await person(gz, await household(gz)), '2020-01-01', null);
 
-    // missing, needed: eligible + active household + no wakalah in force today
+    // missing, needed: eligible + active household + no wakalah in force or signed to start later
     const eligibleNone = await person(wb, hh);
     const eligibleExpired = await person(wb, hh);
     const notEligible = await person(wb, hh);
@@ -116,9 +116,9 @@ describe('ledger counters and person name search (0035)', () => {
     await acct(revoked, 'EGP', 0, true);
 
     expect(await counters(wb)).toEqual({
-      // missing: eligibleNone, and future (its wakalah is not in force today); not open (active), eligibleExpired,
-      // notEligible or inactiveHousehold
-      active_wakalahs: 3, expiring_30_days: 1, missing_needed: 2,
+      // missing: eligibleNone only; not open (active), future (a wakalah signed to start tomorrow is not missing),
+      // eligibleExpired, notEligible or inactiveHousehold
+      active_wakalahs: 3, expiring_30_days: 1, missing_needed: 1,
       held: [{ currency: 'JOD', minor: '1250500' }, { currency: 'USD', minor: '32500' }],
     });
   });

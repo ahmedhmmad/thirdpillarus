@@ -32,6 +32,30 @@ describe('LogAssistanceSchema', () => {
   });
 });
 
+describe('oversized amounts and quantities', () => {
+  it('accepts exactly the cap and refuses one minor unit more, with a message that names the problem', () => {
+    // 10^13 minor units: 100000000000.00 in a 2-digit currency, 10000000000.000 in JOD
+    expect(LogAssistanceSchema.safeParse({ ...base, money: { amount: '10000000000.000', currency: 'JOD' } }).success).toBe(true);
+    const r = LogAssistanceSchema.safeParse({ ...base, money: { amount: '10000000000.001', currency: 'JOD' } });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues[0]).toMatchObject({ path: ['money', 'amount'], message: expect.stringMatching(/^amount_too_large:/) });
+    expect(LogAssistanceSchema.safeParse({ ...base, money: { amount: '99999999999999999999.99', currency: 'ILS' } }).success).toBe(false);
+  });
+  it('applies to receipts, opening balances and conversions too', () => {
+    const big = { amount: '99999999999999999999.99', currency: 'ILS' };
+    expect(ReceiptSchema.safeParse({ personId: id, money: big, donorRef: 'D-1', receivedOn: '2026-12-01', scope: 'orphan' }).success).toBe(false);
+    expect(OpeningBalanceSchema.safeParse({ personId: id, money: big, sourceRef: 'x', asOf: '2026-01-01' }).success).toBe(false);
+    expect(ConversionSchema.safeParse({ personId: id, from: big, toCurrency: 'USD', reason: 'x' }).success).toBe(false);
+  });
+  it('caps the in-kind quantity at 100000', () => {
+    const k = { ...base, method: 'in_kind', item: 'Blanket' };
+    expect(LogAssistanceSchema.safeParse({ ...k, quantity: 100000 }).success).toBe(true);
+    const r = LogAssistanceSchema.safeParse({ ...k, quantity: 100001 });
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues[0]!.message).toMatch(/^quantity_too_large:/);
+  });
+});
+
 describe('ledger schemas', () => {
   const money = { amount: '10.00', currency: 'ILS' };
   it('ReceiptSchema donorRef is a code only', () => {

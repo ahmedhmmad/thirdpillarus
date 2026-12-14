@@ -6,7 +6,7 @@
 --      active_wakalahs      wakalahs not revoked and in force today (the country's time zone)
 --      expiring_30_days     of those, the ones whose valid_until is within the next 30 days (today included)
 --      missing_needed       persons (not deceased) of an active household whose current zakat determination is eligible,
---                           with no wakalah in force today
+--                           with no wakalah in force today and none signed to start later (unrevoked, valid_from after today)
 --      held                 open held balances summed per currency, as [{currency, minor}] with minor a decimal string
 --                           (jsonb numbers would lose precision in JavaScript); currencies summing to zero are left out
 --
@@ -45,7 +45,11 @@ begin
                from public.zakat_eligibility_determinations d
               where d.person_id = p.id
               order by d.valid_from desc, d.created_at desc, d.id limit 1)
-        and not exists (select 1 from active a where a.person_id = p.id))::integer,
+        and not exists (select 1 from active a where a.person_id = p.id)
+        -- a wakalah already signed that starts later is not missing either
+        and not exists (select 1 from public.wakalah_authorizations f
+                         where f.person_id = p.id and f.country_id = p_country and f.revoked_at is null
+                           and f.valid_from > v_today and (f.valid_until is null or f.valid_until >= f.valid_from)))::integer,
     coalesce((
       select jsonb_agg(jsonb_build_object('currency', x.currency, 'minor', x.minor::text) order by x.currency)
         from (select trim(a.currency) as currency, sum(a.balance_minor) as minor
