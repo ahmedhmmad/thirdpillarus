@@ -6796,6 +6796,44 @@
         }
       }
     },
+    "/api/partners/{id}/documents/upload": {
+      "post": {
+        "operationId": "PartnersController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "documentTypeId",
+                  "contentType",
+                  "size"
+                ],
+                "properties": {
+                  "documentTypeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/partners/{id}/documents": {
       "post": {
         "operationId": "PartnersController_addDocument",
@@ -7863,27 +7901,27 @@
     },
     "/api/distributions/{id}/sheet": {
       "get": {
-        "operationId": "DistributionsStubsController_printSheet",
+        "operationId": "SheetsController_printSheet",
         "parameters": [],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/signed-sheets": {
       "get": {
-        "operationId": "DistributionsStubsController_listSignedSheets",
+        "operationId": "SheetsController_list",
         "parameters": [],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       },
       "post": {
-        "operationId": "DistributionsStubsController_attachSignedSheet",
+        "operationId": "SheetsController_attach",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -7904,19 +7942,59 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/signed-sheets/upload": {
+      "post": {
+        "operationId": "SheetsController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "contentType",
+                  "size"
+                ],
+                "properties": {
+                  "contentType": {
+                    "type": "string",
+                    "enum": [
+                      "image/jpeg",
+                      "image/png",
+                      "image/webp",
+                      "application/pdf"
+                    ]
+                  },
+                  "size": {
+                    "type": "integer",
+                    "maximum": 10485760
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/signed-sheets/{sid}": {
       "delete": {
-        "operationId": "DistributionsStubsController_removeSignedSheet",
+        "operationId": "SheetsController_remove",
         "parameters": [],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "204": {
+            "description": ""
           }
         }
       }

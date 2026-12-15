@@ -67,7 +67,8 @@ export class PermissionGuard implements CanActivate {
     const fromHeader = typeof h === 'string' ? h : undefined;
     if (fromParam && fromHeader && fromParam.toLowerCase() !== fromHeader.toLowerCase()) throw new ForbiddenException();
     const countryId = (fromParam ?? fromHeader ?? '').toLowerCase();
-    if (!UUID.test(countryId)) throw new ForbiddenException();
+    // No country (or a malformed one): say so, so a client that forgot the header knows what to send.
+    if (!UUID.test(countryId)) throw new ForbiddenException({ error: 'country_required', message: 'This request needs the x-country-id header with the id of the country you are working in.' });
     // The country must also be one the session is scoped to (locked countries are dropped from ctx).
     if (!ctx.countryIds.includes(countryId)) throw new ForbiddenException();
     const has = await Promise.all(required.map((p) => perms.can(ctx.userId, countryId, p)));

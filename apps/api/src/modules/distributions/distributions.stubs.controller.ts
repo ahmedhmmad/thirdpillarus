@@ -1,7 +1,7 @@
-import { applyDecorators, Body, Controller, Delete, Get, HttpException, Post } from '@nestjs/common';
+import { applyDecorators, Body, Controller, Get, HttpException, Post } from '@nestjs/common';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import {
-  CloseSchema, DuplicateDecisionSchema, ReopenSchema, SignedSheetSchema,
+  CloseSchema, DuplicateDecisionSchema, ReopenSchema,
   type PermissionName,
 } from '@bms/shared';
 import { z, type ZodTypeAny } from 'zod';
@@ -31,16 +31,6 @@ const ack: PermissionName = 'approve_overrides';
 
 @Controller('api')
 export class DistributionsStubsController {
-  // ---- Task 8: print sheet and signed sheets
-  @Get('distributions/:id/sheet') @Permission('distributions', 'country') @stub()
-  printSheet() { return notImplemented(); }
-  @Get('distributions/:id/signed-sheets') @Permission('distributions', 'country') @stub()
-  listSignedSheets() { return notImplemented(); }
-  @Post('distributions/:id/signed-sheets') @Permission('distributions', 'country') @stub(SignedSheetSchema)
-  attachSignedSheet(@Body() _b: unknown) { return notImplemented(); }
-  @Delete('distributions/:id/signed-sheets/:sid') @Permission('distributions', 'country') @stub()
-  removeSignedSheet() { return notImplemented(); }
-
   // ---- Task 9: close, reopen, funding summary
   @Post('distributions/:id/close') @Permission('distributions', 'country') @stub(CloseSchema)
   close(@Body() _b: unknown) { return notImplemented(); }

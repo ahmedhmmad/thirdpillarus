@@ -145,7 +145,7 @@ describe('migrations', () => {
 
   it('Phase 3b distributions force RLS and carry the audit trigger', async () => {
     await migrate(db.url);
-    const tables = ['distribution_funding', 'distribution_items', 'distribution_recipients', 'distribution_staff', 'distribution_stations', 'distributions'];
+    const tables = ['distribution_funding', 'distribution_items', 'distribution_recipients', 'distribution_staff', 'distribution_stations', 'distributions', 'signed_sheets'];
     const rows = await query<{ relname: string; rls: boolean; force: boolean; audited: boolean }>(
       db.url,
       `select c.relname, c.relrowsecurity rls, c.relforcerowsecurity force,

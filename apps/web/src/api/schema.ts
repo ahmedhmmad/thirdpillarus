@@ -1220,6 +1220,22 @@ export interface paths {
         patch: operations["PartnersController_patch"];
         trace?: never;
     };
+    "/api/partners/{id}/documents/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PartnersController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/partners/{id}/documents": {
         parameters: {
             query?: never;
@@ -1531,7 +1547,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_printSheet"];
+        get: operations["SheetsController_printSheet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1547,9 +1563,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_listSignedSheets"];
+        get: operations["SheetsController_list"];
         put?: never;
-        post: operations["DistributionsStubsController_attachSignedSheet"];
+        post: operations["SheetsController_attach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/distributions/{id}/signed-sheets/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SheetsController_upload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1566,7 +1598,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["DistributionsStubsController_removeSignedSheet"];
+        delete: operations["SheetsController_remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5361,6 +5393,32 @@ export interface operations {
             };
         };
     };
+    PartnersController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    documentTypeId: string;
+                    contentType: string;
+                    size: number;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     PartnersController_addDocument: {
         parameters: {
             query?: never;
@@ -5962,7 +6020,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_printSheet: {
+    SheetsController_printSheet: {
         parameters: {
             query?: never;
             header?: never;
@@ -5971,8 +6029,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5980,7 +6037,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_listSignedSheets: {
+    SheetsController_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -5989,8 +6046,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5998,7 +6054,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_attachSignedSheet: {
+    SheetsController_attach: {
         parameters: {
             query?: never;
             header?: never;
@@ -6013,8 +6069,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6022,7 +6077,32 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_removeSignedSheet: {
+    SheetsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    contentType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+                    size: number;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SheetsController_remove: {
         parameters: {
             query?: never;
             header?: never;
@@ -6031,8 +6111,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

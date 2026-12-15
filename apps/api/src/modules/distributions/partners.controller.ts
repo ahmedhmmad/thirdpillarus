@@ -1,13 +1,14 @@
-import { Body, Controller, Get, Inject, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Inject, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBody, ApiQuery } from '@nestjs/swagger';
 import {
-  PageQuerySchema, PartnerDocumentSchema, PartnerPatchSchema, PartnerSchema, ProgramPartnersSchema, uuidSchema,
-  type Page, type PartnerDocumentInput, type PartnerPatchInput, type ProgramPartnersInput,
+  PageQuerySchema, PartnerDocumentSchema, UploadDocumentSchema, PartnerPatchSchema, PartnerSchema, ProgramPartnersSchema, uuidSchema,
+  type Page, type PartnerDocumentInput, type UploadDocumentInput, type PartnerPatchInput, type ProgramPartnersInput,
 } from '@bms/shared';
 import { z } from 'zod';
 import { AnyPermission, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
+import { DocumentsService } from '../families/documents.service';
 import { PartnersService, type PartnerDetail, type PartnerDocumentRow, type PartnerRow, type PartnerSnapshot } from './partners.service';
 
 /**
@@ -30,7 +31,10 @@ const partnerFields = {
 /** Partners are organization-wide: any country the user holds the permission in may read and write them. */
 @Controller('api')
 export class PartnersController {
-  constructor(@Inject(PartnersService) private readonly partners: PartnersService) {}
+  constructor(
+    @Inject(PartnersService) private readonly partners: PartnersService,
+    @Inject(DocumentsService) private readonly documents: DocumentsService,
+  ) {}
 
   @Get('partners')
   @AnyPermission(['partners', 'distributions'], 'country')
@@ -60,6 +64,14 @@ export class PartnersController {
   @ApiBody({ schema: { type: 'object', properties: partnerFields } })
   patch(@Param('id', uuidParam) id: string, @Body(new ZodPipe(PartnerPatchSchema)) body: PartnerPatchInput, @Req() req: { ctx: RequestCtx }): Promise<PartnerRow> {
     return this.partners.patch(req.ctx, id, body);
+  }
+
+  /** A presigned upload of a partner file through the Phase 2 documents path; the row is partner-owned. Finish with POST /api/documents/:id/confirm, then attach. */
+  @Post('partners/:id/documents/upload')
+  @Permission('partners', 'country')
+  @ApiBody({ schema: { type: 'object', required: ['documentTypeId', 'contentType', 'size'], properties: { documentTypeId: { type: 'string', format: 'uuid' }, contentType: str, size: { type: 'integer' } } } })
+  upload(@Param('id', uuidParam) id: string, @Body(new ZodPipe(UploadDocumentSchema)) body: UploadDocumentInput, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<{ documentId: string; uploadUrl: string }> {
+    return this.documents.requestOwnerUpload(req.ctx, c.toLowerCase(), { kind: 'partner', id }, body.documentTypeId, body);
   }
 
   @Post('partners/:id/documents')
