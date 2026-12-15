@@ -212,7 +212,12 @@ export class ReversalService {
 
   /** Opens a request (plan call 10: the database sets which approvals it needs from the target). Any requester may later approve, unless they created the entry. */
   async request(ctx: RequestCtx, countryId: string, input: ReversalRequestInput): Promise<ReversalView> {
-    return this.run(ctx, async (tx) => {
+    return this.run(ctx, (tx) => this.requestIn(tx, countryId, input));
+  }
+
+  /** request, in the caller's transaction (the collected-twice review opens its requests inside its own). */
+  async requestIn(tx: Kysely<DB>, countryId: string, input: ReversalRequestInput): Promise<ReversalView> {
+    {
       if (input.target === 'event') {
         const r = await sql<{ reverses_event_id: string | null; status: string }>`
           select reverses_event_id, status from assistance_events where id = ${input.targetId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
@@ -239,7 +244,7 @@ export class ReversalService {
         values (${countryId}::uuid, ${input.target}, ${input.targetId}::uuid, ${input.reason}, false, false)
         returning id`.execute(tx);
       return this.view(tx, ins.rows[0]!.id);
-    });
+    }
   }
 
   /**
@@ -248,7 +253,12 @@ export class ReversalService {
    * the reversal journal (a restored amount on a closed held account goes to payout_due, plan call 11).
    */
   async decide(ctx: RequestCtx, countryId: string, id: string, input: ReversalDecisionInput, can: ApproverPowers): Promise<ReversalView> {
-    return this.run(ctx, async (tx) => {
+    return this.run(ctx, (tx) => this.decideIn(tx, ctx, countryId, id, input, can));
+  }
+
+  /** decide, in the caller's transaction. */
+  async decideIn(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string, input: ReversalDecisionInput, can: ApproverPowers): Promise<ReversalView> {
+    {
       const r = await this.row(tx, sql`r.id = ${id}::uuid and r.country_id = ${countryId}::uuid`);
       if (!r) throw notFound('reversal');
       if (r.status !== 'open') throw reversalClosed(r.status);
@@ -275,7 +285,7 @@ export class ReversalService {
         select app.decide_reversal(${id}::uuid, ${side}, ${input.decision}, ${input.comment ?? null}) as s`.execute(tx);
       if (d.rows[0]!.s === 'ready') await this.post(tx, ctx, r);
       return this.view(tx, id);
-    });
+    }
   }
 
   /** Keyset list of one status: open oldest first (the Needs review Money tab), done and rejected newest first. */

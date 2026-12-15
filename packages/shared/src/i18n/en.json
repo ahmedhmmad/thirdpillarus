@@ -1664,7 +1664,9 @@
     "reopen_needs_lead": "Reopening needs the {needsPermission} permission. Ask a Country Manager.",
     "own_entry": "You made this override, so someone else must decide it. Ask another {needsRole}.",
     "already_decided": "This item was already decided at {previousAt}. Reload the page.",
-    "not_a_duplicate": "This collection is not a second collection, so it has no duplicate decision."
+    "not_a_duplicate": "This collection is not a second collection, so it has no duplicate decision.",
+    "collection_not_found": "This collection does not exist in this country. Reload the review list; it may belong to another country.",
+    "decision_needs_reopen": "Distribution {distributionRef} is closed, so this decision cannot move or reverse its aid, and nothing was recorded. Ask someone with the {needsPermission} permission (a Country Manager) to reopen the distribution, then decide again. Keeping the aid as recorded can be decided without reopening."
   },
   "distributions": {
     "overrideReasons": {

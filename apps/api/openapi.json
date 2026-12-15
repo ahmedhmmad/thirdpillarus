@@ -8082,30 +8082,658 @@
     },
     "/api/distribution-review": {
       "get": {
-        "operationId": "DistributionsStubsController_reviewItems",
-        "parameters": [],
+        "operationId": "ReviewController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "duplicate",
+                "override",
+                "missing_sheet"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": "Oldest first. Decided duplicates, acknowledged overrides and distributions with a sheet are not listed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "duplicate",
+                              "override",
+                              "missing_sheet"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "distributionId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "distributionRef": {
+                            "type": "string"
+                          },
+                          "distributionTitle": {
+                            "type": "string"
+                          },
+                          "householdId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "householdRef": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "headNameAr": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "headNameEn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "distributionId",
+                          "distributionRef",
+                          "distributionTitle",
+                          "householdId",
+                          "householdRef",
+                          "headNameAr",
+                          "headNameEn",
+                          "at",
+                          "reason"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/distribution-review/duplicates/{collectionId}": {
       "get": {
-        "operationId": "DistributionsStubsController_reviewPair",
+        "operationId": "ReviewController_pair",
         "parameters": [],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": "The duplicate beside the handover it duplicates (first is null when that record is gone), and its decision once made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "distribution": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "ref": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "ref",
+                        "title",
+                        "status"
+                      ]
+                    },
+                    "household": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "ref": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "headNameAr": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "headNameEn": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "ref",
+                        "headNameAr",
+                        "headNameEn"
+                      ]
+                    },
+                    "first": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "receivedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "deviceTime": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "late": {
+                          "type": "boolean"
+                        },
+                        "duplicate": {
+                          "type": "boolean"
+                        },
+                        "reversed": {
+                          "type": "boolean"
+                        },
+                        "overrideReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "station": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "staff": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "name": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "collectedBy": {
+                          "type": "object",
+                          "properties": {
+                            "personId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "personId",
+                            "nameAr",
+                            "nameEn"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "string",
+                                "example": "100.00"
+                              },
+                              "currency": {
+                                "type": "string"
+                              },
+                              "fund": {
+                                "type": "string",
+                                "enum": [
+                                  "zakat",
+                                  "sadaqah"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "recorded",
+                                  "reversed"
+                                ]
+                              },
+                              "item": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "type",
+                              "method",
+                              "amount",
+                              "currency",
+                              "fund",
+                              "status",
+                              "item",
+                              "quantity"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "receivedAt",
+                        "deviceTime",
+                        "late",
+                        "duplicate",
+                        "reversed",
+                        "overrideReason",
+                        "station",
+                        "staff",
+                        "collectedBy",
+                        "items"
+                      ],
+                      "nullable": true
+                    },
+                    "second": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "receivedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "deviceTime": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "late": {
+                          "type": "boolean"
+                        },
+                        "duplicate": {
+                          "type": "boolean"
+                        },
+                        "reversed": {
+                          "type": "boolean"
+                        },
+                        "overrideReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "station": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "staff": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "name": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "collectedBy": {
+                          "type": "object",
+                          "properties": {
+                            "personId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "personId",
+                            "nameAr",
+                            "nameEn"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "string",
+                                "example": "100.00"
+                              },
+                              "currency": {
+                                "type": "string"
+                              },
+                              "fund": {
+                                "type": "string",
+                                "enum": [
+                                  "zakat",
+                                  "sadaqah"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "recorded",
+                                  "reversed"
+                                ]
+                              },
+                              "item": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "type",
+                              "method",
+                              "amount",
+                              "currency",
+                              "fund",
+                              "status",
+                              "item",
+                              "quantity"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "receivedAt",
+                        "deviceTime",
+                        "late",
+                        "duplicate",
+                        "reversed",
+                        "overrideReason",
+                        "station",
+                        "staff",
+                        "collectedBy",
+                        "items"
+                      ]
+                    },
+                    "decision": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "collectionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "enum": [
+                            "keep_as_recorded",
+                            "move_to_sadaqah",
+                            "reverse"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "staff_error",
+                            "fraud",
+                            "other"
+                          ],
+                          "nullable": true
+                        },
+                        "note": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "decidedBy": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "decidedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "reversalRequestIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        },
+                        "sadaqahEventIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        },
+                        "flaggedFraud": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "collectionId",
+                        "outcome",
+                        "reason",
+                        "note",
+                        "decidedBy",
+                        "decidedAt",
+                        "reversalRequestIds",
+                        "sadaqahEventIds",
+                        "flaggedFraud"
+                      ],
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "distribution",
+                    "household",
+                    "first",
+                    "second",
+                    "decision"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "collection_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "not_a_duplicate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/distribution-review/duplicates/{collectionId}/decision": {
       "post": {
-        "operationId": "DistributionsStubsController_reviewDecide",
-        "parameters": [],
+        "operationId": "ReviewController_decide",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -8141,31 +8769,255 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": "The decision. move_to_sadaqah and reverse have opened and approved the 3a reversal requests and (move) added the sadaqah events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "collectionId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "keep_as_recorded",
+                        "move_to_sadaqah",
+                        "reverse"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "staff_error",
+                        "fraud",
+                        "other"
+                      ],
+                      "nullable": true
+                    },
+                    "note": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "decidedBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "decidedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "reversalRequestIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "sadaqahEventIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "flaggedFraud": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "collectionId",
+                    "outcome",
+                    "reason",
+                    "note",
+                    "decidedBy",
+                    "decidedAt",
+                    "reversalRequestIds",
+                    "sadaqahEventIds",
+                    "flaggedFraud"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "own_entry (needsRole): the caller made the override",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "collection_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "already_decided (previousAt), not_a_duplicate, decision_needs_reopen (distributionRef, needsPermission), distribution_cancelled, reversal_open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/distribution-review/overrides/{recipientId}/ack": {
       "post": {
-        "operationId": "DistributionsStubsController_reviewAckOverride",
+        "operationId": "ReviewController_ack",
         "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {},
-                "required": []
+        "responses": {
+          "201": {
+            "description": "The acknowledgement (repeating it returns the first).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "recipientId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "ackedBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "ackedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "recipientId",
+                    "ackedBy",
+                    "ackedAt"
+                  ]
+                }
               }
             }
-          }
-        },
-        "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          },
+          "403": {
+            "description": "own_entry (needsRole): the caller added this family",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "recipient_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
           }
         }
       }

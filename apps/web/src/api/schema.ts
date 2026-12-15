@@ -1675,7 +1675,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_reviewItems"];
+        get: operations["ReviewController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1691,7 +1691,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_reviewPair"];
+        get: operations["ReviewController_pair"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1709,7 +1709,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_reviewDecide"];
+        post: operations["ReviewController_decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1725,7 +1725,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_reviewAckOverride"];
+        post: operations["ReviewController_ack"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6216,7 +6216,52 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_reviewItems: {
+    ReviewController_list: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                kind?: "duplicate" | "override" | "missing_sheet";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Oldest first. Decided duplicates, acknowledged overrides and distributions with a sheet are not listed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** @enum {string} */
+                            kind: "duplicate" | "override" | "missing_sheet";
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            distributionId: string;
+                            distributionRef: string;
+                            distributionTitle: string;
+                            /** Format: uuid */
+                            householdId: string | null;
+                            householdRef: string | null;
+                            headNameAr: string | null;
+                            headNameEn: string | null;
+                            /** Format: date-time */
+                            at: string;
+                            reason: string | null;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    ReviewController_pair: {
         parameters: {
             query?: never;
             header?: never;
@@ -6225,37 +6270,173 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            /** @description The duplicate beside the handover it duplicates (first is null when that record is gone), and its decision once made. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        distribution: {
+                            /** Format: uuid */
+                            id: string;
+                            ref: string;
+                            title: string;
+                            status: string;
+                        };
+                        household: {
+                            /** Format: uuid */
+                            id: string;
+                            ref: string | null;
+                            headNameAr: string | null;
+                            headNameEn: string | null;
+                        };
+                        first: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: date-time */
+                            receivedAt: string;
+                            /** Format: date-time */
+                            deviceTime: string;
+                            late: boolean;
+                            duplicate: boolean;
+                            reversed: boolean;
+                            overrideReason: string | null;
+                            station: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            };
+                            staff: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            };
+                            collectedBy: {
+                                /** Format: uuid */
+                                personId: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            items: {
+                                /** Format: uuid */
+                                eventId: string;
+                                type: string;
+                                method: string;
+                                /** @example 100.00 */
+                                amount: string;
+                                currency: string;
+                                /** @enum {string} */
+                                fund: "zakat" | "sadaqah";
+                                /** @enum {string} */
+                                status: "recorded" | "reversed";
+                                item: string | null;
+                                quantity: number | null;
+                            }[];
+                        } | null;
+                        second: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: date-time */
+                            receivedAt: string;
+                            /** Format: date-time */
+                            deviceTime: string;
+                            late: boolean;
+                            duplicate: boolean;
+                            reversed: boolean;
+                            overrideReason: string | null;
+                            station: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            };
+                            staff: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string | null;
+                            };
+                            collectedBy: {
+                                /** Format: uuid */
+                                personId: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            };
+                            items: {
+                                /** Format: uuid */
+                                eventId: string;
+                                type: string;
+                                method: string;
+                                /** @example 100.00 */
+                                amount: string;
+                                currency: string;
+                                /** @enum {string} */
+                                fund: "zakat" | "sadaqah";
+                                /** @enum {string} */
+                                status: "recorded" | "reversed";
+                                item: string | null;
+                                quantity: number | null;
+                            }[];
+                        };
+                        decision: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            collectionId: string;
+                            /** @enum {string} */
+                            outcome: "keep_as_recorded" | "move_to_sadaqah" | "reverse";
+                            /** @enum {string|null} */
+                            reason: "staff_error" | "fraud" | "other" | null;
+                            note: string | null;
+                            /** Format: uuid */
+                            decidedBy: string;
+                            /** Format: date-time */
+                            decidedAt: string;
+                            reversalRequestIds: string[];
+                            sadaqahEventIds: string[];
+                            flaggedFraud: boolean;
+                        } | null;
+                    };
+                };
             };
-        };
-    };
-    DistributionsStubsController_reviewPair: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            /** @description collection_not_found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description not_a_duplicate */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
             };
         };
     };
-    DistributionsStubsController_reviewDecide: {
+    ReviewController_decide: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -6271,34 +6452,133 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            /** @description The decision. move_to_sadaqah and reverse have opened and approved the 3a reversal requests and (move) added the sadaqah events. */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        collectionId: string;
+                        /** @enum {string} */
+                        outcome: "keep_as_recorded" | "move_to_sadaqah" | "reverse";
+                        /** @enum {string|null} */
+                        reason: "staff_error" | "fraud" | "other" | null;
+                        note: string | null;
+                        /** Format: uuid */
+                        decidedBy: string;
+                        /** Format: date-time */
+                        decidedAt: string;
+                        reversalRequestIds: string[];
+                        sadaqahEventIds: string[];
+                        flaggedFraud: boolean;
+                    };
+                };
+            };
+            /** @description own_entry (needsRole): the caller made the override */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description collection_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description already_decided (previousAt), not_a_duplicate, decision_needs_reopen (distributionRef, needsPermission), distribution_cancelled, reversal_open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
             };
         };
     };
-    DistributionsStubsController_reviewAckOverride: {
+    ReviewController_ack: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": Record<string, never>;
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            /** @description The acknowledgement (repeating it returns the first). */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        recipientId: string;
+                        /** Format: uuid */
+                        ackedBy: string;
+                        /** Format: date-time */
+                        ackedAt: string;
+                    };
+                };
+            };
+            /** @description own_entry (needsRole): the caller added this family */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description recipient_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        params: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
             };
         };
     };

@@ -60,6 +60,9 @@ export const DISTRIBUTION_ERRORS = {
   own_entry: { status: 403, params: ['needsRole'] },
   already_decided: { status: 409, params: ['previousAt'] },
   not_a_duplicate: { status: 409, params: [] },
+  recipient_not_found: { status: 404, params: [] },
+  collection_not_found: { status: 404, params: [] },
+  decision_needs_reopen: { status: 409, params: ['distributionRef', 'needsPermission'] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type DistributionErrorCode = keyof typeof DISTRIBUTION_ERRORS;
