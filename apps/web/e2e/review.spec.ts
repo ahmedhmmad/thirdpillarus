@@ -112,6 +112,13 @@ test('Load more sends the composite cursor, kind chips filter and Assigned to me
   await expect.poll(() => seen.some((r) => r.path.includes('kind=safeguarding_visit'))).toBe(true);
 });
 
+test('?kind=<kind> in the address preselects that kind and asks for it', async ({ page }) => {
+  const seen = await mockApi(page, meWith(APPROVER), { 'GET /api/review': { items: [item(I1)], nextCursor: null } });
+  await page.goto('/review?kind=missing_documents');
+  await expect(page.getByRole('button', { name: 'Missing documents' })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => seen.some((r) => r.path.startsWith('/api/review?') && r.path.includes('kind=missing_documents'))).toBe(true);
+});
+
 test('a Sharia Reviewer sees zakat items and handles no_settings', async ({ page }) => {
   const Z = 'b3333333-3333-4333-8333-333333333333';
   await mockApi(page, meWith(['zakat_review', 'zakat_settings']), {

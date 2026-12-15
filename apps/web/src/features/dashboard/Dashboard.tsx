@@ -1,6 +1,6 @@
-import { DashboardResponseSchema, type DashboardResponse, type Period } from '@bms/shared';
+import { DashboardResponseSchema, RecentSchema, type DashboardResponse, type Period, type Recent } from '@bms/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
@@ -11,8 +11,13 @@ import { Notice } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { countriesWith, useMe } from '../auth/me';
 import { Applications } from './Applications';
-import { asOfText, periodProblem, rangeInfo, readPeriod, STANDARD_PERIODS, writePeriod, type DraftPeriod } from './dashboard-model';
+import { AssistanceByProgram } from './AssistanceByProgram';
+import { Attention } from './Attention';
+import { asOfText, holders, periodProblem, rangeInfo, readPeriod, STANDARD_PERIODS, writePeriod, type DraftPeriod } from './dashboard-model';
 import { KeyFigures } from './KeyFigures';
+import { PartnersTable } from './PartnersTable';
+import { PeopleServed } from './PeopleServed';
+import { PendingApplications, RecentEvents } from './RecentEvents';
 import './dashboard.css';
 
 /** The one period of the page, kept in the URL query (`?period=month` or `?from=&to=`) so a reload keeps it. */
@@ -39,7 +44,9 @@ export function usePeriod(): { period: DraftPeriod; setPeriod: (p: DraftPeriod) 
 interface Scope { id: string; name: string }
 
 /** The figures of the chosen countries and period, and what they show. Reused by the rest of the dashboard (Task 6). */
-export function DashboardView({ data, period, busy, onPick }: { data: DashboardResponse; period: DraftPeriod; busy?: boolean; onPick: (p: Period) => void }) {
+export function DashboardView({ data, period, busy, onPick, recent, canManagePartners }: {
+  data: DashboardResponse; period: DraftPeriod; busy?: boolean; onPick: (p: Period) => void; recent?: Recent; canManagePartners?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const range = rangeInfo(data, lang);
@@ -63,7 +70,14 @@ export function DashboardView({ data, period, busy, onPick }: { data: DashboardR
       )}
       <KeyFigures figures={f} lang={lang} periodText={periodText} countriesText={countriesText} />
       <Applications figures={f} lang={lang} period={period} periodText={periodText} countriesText={countriesText} onPick={onPick} />
-      {/* Task 6: people served, assistance by program and country, partners, needs attention, recent events and pending applications. */}
+      <PartnersTable partners={f.allTime.partners} lang={lang} canManage={Boolean(canManagePartners)} />
+      <PeopleServed reach={f.period.reach} lang={lang} periodText={periodText} />
+      <AssistanceByProgram figures={f} countries={data.countries} lang={lang} periodText={periodText} countriesText={countriesText} />
+      <div className="dash-split">
+        {recent?.events && <RecentEvents events={recent.events} lang={lang} />}
+        <Attention attention={f.current.attention} lang={lang} />
+      </div>
+      {recent?.pendingApplications && <PendingApplications rows={recent.pendingApplications} total={f.current.applicationsPending} lang={lang} />}
     </div>
   );
 }
@@ -81,9 +95,10 @@ export function Dashboard() {
   const [choice, setChoice] = useState<'all' | string>('all');
   const [custom, setCustom] = useState({ from: period.kind === 'custom' ? period.from : '', to: period.kind === 'custom' ? period.to : '' });
 
-  const nameOf = (id: string, code: string) => {
+  // One localized name per country, from the shared countries list: the server's name follows the browser's language header, not the app's.
+  const nameOf = (id: string, fallback: string) => {
     const row = countryNames?.find((c) => c.id === id);
-    return row ? nameFor(row, i18n.language) : code;
+    return row ? nameFor(row, i18n.language) : fallback;
   };
   const scopes: Scope[] = allowed.map((c) => ({ id: c.countryId, name: nameOf(c.countryId, c.code) }));
   const picked = choice !== 'all' && scopes.some((s) => s.id === choice) ? scopes.filter((s) => s.id === choice) : scopes;
@@ -111,6 +126,33 @@ export function Dashboard() {
       return parsed.data;
     },
   });
+
+  const shown = useMemo(
+    () => (query.data ? { ...query.data, countries: query.data.countries.map((c) => ({ ...c, name: nameOf(c.countryId, c.name) })) } : undefined),
+    [query.data, countryNames, i18n.language],
+  );
+
+  // Names of people are permission-gated: only the chosen countries where `records` (events) or `approve_applications` (pending) is held are asked about,
+  // and the header names one of them (the first dashboard country may not hold either).
+  const eventIds = holders(ids, new Set(countriesWith(me, 'records').map((c) => c.countryId)));
+  const appIds = holders(ids, new Set(countriesWith(me, 'approve_applications').map((c) => c.countryId)));
+  const recentIds = ids.filter((id) => eventIds.includes(id) || appIds.includes(id));
+  const recentQuery = useQuery({
+    queryKey: ['dashboard-recent', recentIds, lang],
+    enabled: ready && recentIds.length > 0,
+    placeholderData: keepPreviousData,
+    retry: false,
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      for (const id of recentIds) qs.append('countryIds', id);
+      const raw = await api<unknown>(`/api/dashboard/recent?${qs}`, { headers: { 'x-country-id': recentIds[0]!, 'Accept-Language': lang } });
+      const parsed = RecentSchema.safeParse(raw);
+      if (!parsed.success) throw new Error('recent response shape');
+      return parsed.data;
+    },
+  });
+  const recentError = recentQuery.isError ? (recentQuery.error instanceof ApiError ? apiErrorText(recentQuery.error, t) : t('dashboard.recentFailed')) : null;
+  const canManagePartners = ids.some((id) => countriesWith(me, 'partners').some((c) => c.countryId === id));
 
   const eyebrow = t('dashboard.overview', { month: new Intl.DateTimeFormat(localeFor(lang), { month: 'long', year: 'numeric', numberingSystem: 'latn' }).format(new Date()) });
   const pick = (p: Period) => { setCustom({ from: '', to: '' }); setPeriod(p); };
@@ -163,7 +205,8 @@ export function Dashboard() {
       {problem && <Notice kind="error">{t(`errors.${problem.code}`, problem.params)}</Notice>}
       {ready && query.isPending && <p aria-busy="true">{t('common.loading')}</p>}
       {query.isError && <Notice kind="error">{query.error instanceof ApiError ? apiErrorText(query.error, t) : t('dashboard.loadFailed')}</Notice>}
-      {query.data && !problem && <DashboardView data={query.data} period={period} busy={query.isPlaceholderData} onPick={pick} />}
+      {recentError && !problem && <Notice kind="error">{recentError}</Notice>}
+      {shown && !problem && <DashboardView data={shown} period={period} busy={query.isPlaceholderData} onPick={pick} recent={recentQuery.data} canManagePartners={canManagePartners} />}
     </section>
   );
 }

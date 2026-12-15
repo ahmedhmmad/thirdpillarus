@@ -1,7 +1,7 @@
 import { zeroFigures, stripDistinct, type DashboardFigures, type DashboardResponse } from '@bms/shared';
 import { describe, expect, it } from 'vitest';
 import {
-  asOfText, averageText, grossReversed, percentText, periodProblem, rangeInfo, readPeriod, usdText, writePeriod,
+  asOfText, attentionRows, averageText, barPct, isLate, localTotals, programBars, sharePct, grossReversed, percentText, periodProblem, rangeInfo, readPeriod, usdText, writePeriod,
 } from './dashboard-model';
 
 const figures = (over: (f: DashboardFigures) => void = () => {}): DashboardFigures => {
@@ -119,5 +119,71 @@ describe('periodProblem', () => {
     expect(periodProblem({ kind: 'custom', from: '2026-11-01', to: '2026-11-30' })).toBeNull();
     expect(periodProblem({ kind: 'month' })).toBeNull();
     expect(periodProblem({ kind: 'custom', from: '', to: '' })).toBeNull();
+  });
+});
+
+describe('barPct', () => {
+  it('is relative to the largest and never above 100', () => {
+    expect(barPct(50, 100)).toBe(50);
+    expect(barPct(120, 100)).toBe(100);
+  });
+  it('is 0 for a zero or negative largest, negative values and non-numbers, never NaN', () => {
+    expect(barPct(5, 0)).toBe(0);
+    expect(barPct(5, -3)).toBe(0);
+    expect(barPct(-5, 10)).toBe(0);
+    expect(barPct(Number.NaN, 10)).toBe(0);
+  });
+});
+
+describe('sharePct', () => {
+  it('is a share of the total, or a dash when the total is 0', () => {
+    expect(sharePct(52, 100, 'en')).toBe('52%');
+    expect(sharePct(0, 0, 'en')).toBe('—');
+    expect(sharePct(3, 0, 'ar')).toBe('—');
+  });
+});
+
+describe('programBars', () => {
+  const row = (name: string, net: string) => ({ programId: name, nameEn: name, nameAr: name, events: 1, netUsdMinor: net });
+  it('sorts by net USD descending, bars relative to the first', () => {
+    const r = programBars([row('b', '2500'), row('a', '10000'), row('c', '5000')]);
+    expect(r.map((x) => x.nameEn)).toEqual(['a', 'c', 'b']);
+    expect(r.map((x) => x.pct)).toEqual([100, 50, 25]);
+  });
+  it('a first value of zero or less gives zero-width bars', () => {
+    expect(programBars([row('a', '0'), row('b', '-500')]).map((x) => x.pct)).toEqual([0, 0]);
+    expect(programBars([row('a', '-100'), row('b', '-500')]).map((x) => x.pct)).toEqual([0, 0]);
+    expect(programBars([])).toEqual([]);
+  });
+});
+
+describe('localTotals', () => {
+  it('shows each currency with whole units', () => {
+    expect(localTotals([{ currency: 'EGP', grossMinor: '0', reversedMinor: '0', netMinor: '109642500' }, { currency: 'ILS', grossMinor: '0', reversedMinor: '0', netMinor: '5000' }], 'en')).toBe('EGP 1,096,425 · ILS 50');
+  });
+  it('is empty with nothing given', () => {
+    expect(localTotals([], 'en')).toBe('');
+  });
+});
+
+describe('attentionRows', () => {
+  it('hides rows with 0, sums the rest and links each row', () => {
+    const f = figures((x) => {
+      x.current.attention.openReview.application = 9; x.current.attention.openReview.zakat_review = 3; x.current.attention.distributionsWithoutSheet = 2;
+    });
+    const r = attentionRows(f.current.attention);
+    expect(r.total).toBe(14);
+    expect(r.rows.map((x) => x.to)).toEqual(['/review?kind=application', '/review?kind=zakat_review', '/distributions?filter=without_sheet']);
+  });
+  it('is empty at zero', () => {
+    expect(attentionRows(figures().current.attention)).toEqual({ rows: [], total: 0 });
+  });
+});
+
+describe('isLate', () => {
+  it('is late after 7 days', () => {
+    expect(isLate(8)).toBe(true);
+    expect(isLate(7)).toBe(false);
+    expect(isLate(3)).toBe(false);
   });
 });

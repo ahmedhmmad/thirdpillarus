@@ -1,4 +1,4 @@
-import { averageDays, spanDays, MAX_PERIOD_DAYS, type DashboardFigures, type DashboardResponse, type Period } from '@bms/shared';
+import { averageDays, spanDays, MAX_PERIOD_DAYS, CURRENCY_DIGITS, type CurrencyCode, type DashboardFigures, type DashboardResponse, type Period } from '@bms/shared';
 import { formatDay, localeFor, type Lang } from '../../i18n/format';
 
 export const STANDARD_PERIODS = ['month', 'd30', 'quarter', 'year'] as const;
@@ -81,3 +81,70 @@ export function rangeInfo(data: DashboardResponse, lang: Lang): { same: boolean;
   if (data.combined.sameRange) return { same: true, text, perCountry: [] };
   return { same: false, text, perCountry: data.countries.map((c) => ({ name: c.name, range: rangeOf(c.from, c.to, lang) })) };
 }
+
+/** A bar's width in whole percent of the largest value: never below 0 or above 100, and 0 when the largest is 0 or negative. */
+export function barPct(value: number, max: number): number {
+  if (!Number.isFinite(value) || !Number.isFinite(max) || max <= 0 || value <= 0) return 0;
+  return Math.min(100, Math.round((value / max) * 100));
+}
+
+/** "52%" of `total`, or "—" when the total is 0. */
+export function sharePct(value: number, total: number, lang: Lang): string {
+  if (!Number.isFinite(value) || !Number.isFinite(total) || total <= 0) return '—';
+  return `${new Intl.NumberFormat(localeFor(lang), { numberingSystem: 'latn' }).format(Math.round((value / total) * 100))}%`;
+}
+
+type ByProgram = DashboardFigures['period']['assistance']['byProgram'][number];
+
+/** Programs by net USD, largest first; each bar is relative to the first. A first value of zero or less gives zero-width bars. */
+export function programBars(rows: readonly ByProgram[]): Array<ByProgram & { pct: number }> {
+  const sorted = [...rows].sort((a, b) => {
+    const d = BigInt(b.netUsdMinor) - BigInt(a.netUsdMinor);
+    return d > 0n ? 1 : d < 0n ? -1 : 0;
+  });
+  const top = sorted[0] ? BigInt(sorted[0].netUsdMinor) : 0n;
+  return sorted.map((r) => {
+    const v = BigInt(r.netUsdMinor);
+    // Basis points keep the division exact for large amounts; no Number() of a huge bigint.
+    const pct = top <= 0n || v <= 0n ? 0 : Math.min(100, Number((v * 10000n) / top) / 100);
+    return { ...r, pct: Math.round(pct) };
+  });
+}
+
+/** A country's local net totals per currency, "EGP 1,096,425", joined by " · ". Empty when nothing was given. */
+export function localTotals(byCurrency: DashboardFigures['period']['assistance']['byCurrency'], lang: Lang): string {
+  const parts = byCurrency.map((c) => {
+    const n = BigInt(c.netMinor);
+    const abs = n < 0n ? -n : n;
+    const unit = 10n ** BigInt(CURRENCY_DIGITS[c.currency as CurrencyCode] ?? 2);
+    const whole = (abs + unit / 2n) / unit;
+    return `${c.currency} ${n < 0n && whole > 0n ? '-' : ''}${new Intl.NumberFormat('en', { useGrouping: true }).format(whole)}`;
+  });
+  const text = parts.join(' · ');
+  return lang === 'ar' && text ? `\u2066${text}\u2069` : text;
+}
+
+export type AttentionKey = keyof DashboardFigures['current']['attention']['openReview'] | 'assistanceNeedsReview' | 'duplicates' | 'pendingRateEvents' | 'reversalRequests' | 'distributionsWithoutSheet';
+
+const REVIEW_KINDS_LINKED = ['application', 'missing_documents', 'safeguarding_visit', 'zakat_review'] as const;
+
+/** The "needs attention" rows: only those above zero, each with where it is handled. The total is their sum. */
+export function attentionRows(a: DashboardFigures['current']['attention']): { rows: Array<{ key: AttentionKey; count: number; to: string }>; total: number } {
+  const all: Array<{ key: AttentionKey; count: number; to: string }> = [
+    ...REVIEW_KINDS_LINKED.map((k) => ({ key: k, count: a.openReview[k], to: `/review?kind=${k}` })),
+    { key: 'assistanceNeedsReview', count: a.assistanceNeedsReview, to: '/review?view=money' },
+    { key: 'duplicates', count: a.duplicates, to: '/review?view=distributions' },
+    { key: 'pendingRateEvents', count: a.pendingRateEvents, to: '/review?view=money' },
+    { key: 'reversalRequests', count: a.reversalRequests, to: '/review?view=money' },
+    { key: 'distributionsWithoutSheet', count: a.distributionsWithoutSheet, to: '/distributions?filter=without_sheet' },
+  ];
+  const rows = all.filter((r) => r.count > 0);
+  return { rows, total: rows.reduce((s, r) => s + r.count, 0) };
+}
+
+/** A pending application is late after 7 days of waiting. */
+export const LATE_AFTER_DAYS = 7;
+export const isLate = (waitingDays: number): boolean => waitingDays > LATE_AFTER_DAYS;
+
+/** The countries where a permission is held among the chosen ones (ids only). */
+export const holders = (chosen: readonly string[], held: ReadonlySet<string>): string[] => chosen.filter((id) => held.has(id));

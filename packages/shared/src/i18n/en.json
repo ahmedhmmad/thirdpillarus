@@ -1814,7 +1814,8 @@
         "scheduled": "Scheduled",
         "pending": "Pending",
         "closed": "Closed",
-        "cancelled": "Cancelled"
+        "cancelled": "Cancelled",
+        "without_sheet": "Closed without a signed sheet"
       },
       "searchLabel": "Search distributions",
       "searchPlaceholder": "Search title, program or location",
@@ -2661,7 +2662,44 @@
     "pendingSub": "still waiting for a decision",
     "avgApproved": "Includes the Assessment Meeting",
     "avgWaiting": "Includes the Assessment Meeting",
-    "avgDenied": "Often decided before a meeting (e.g. duplicates)"
+    "avgDenied": "Often decided before a meeting (e.g. duplicates)",
+    "ageBands": {
+      "a0_5": "0–5",
+      "a6_12": "6–12",
+      "a13_17": "13–17",
+      "a18_35": "18–35",
+      "a36_59": "36–59",
+      "a60": "60 and over",
+      "unknown": "Age unknown"
+    },
+    "byCountry": "By country",
+    "eventsCount": "{n} events",
+    "noPrograms": "No assistance has been recorded for this selection yet.",
+    "noPartners": "No partners yet.",
+    "partnerCols": {
+      "partner": "Partner",
+      "programs": "Programs",
+      "distributions": "Distributions",
+      "families": "Families",
+      "people": "People",
+      "aid": "Aid given (USD equiv.)"
+    },
+    "attentionHeading": "{n} items waiting",
+    "attentionHeadingOne": "1 item waiting",
+    "openQueue": "Open review queue",
+    "review": "Review",
+    "noRecent": "No assistance events recorded yet.",
+    "noPending": "No applications are waiting for review.",
+    "pendingNote": "All submitted applications (staff entry or import). The Assessment Meeting is recorded with the decision.",
+    "peopleCount": "{n} people",
+    "recentFailed": "The recent entries could not be loaded.",
+    "sources": {
+      "staff": "Entered by staff",
+      "import": "Imported",
+      "invitation": "Invitation link",
+      "public": "Public link"
+    },
+    "tableOf": "{name} (table)"
   },
   "exports": {
     "title": "Export metrics as PDF",

@@ -32,6 +32,18 @@ test('the list shows counts per status, filters, and the red Missing note for a 
   await expect(page.locator('.dl-row').first()).toContainText('0 of 88 people');
 });
 
+test('?filter=without_sheet opens the list showing only closed distributions without a signed sheet', async ({ page }) => {
+  await mockApi(page, manager, distributionRoutes);
+  await page.goto('/distributions?filter=without_sheet');
+  const pill = page.getByRole('button', { name: new RegExp(en.distributions.list.filter.without_sheet) });
+  await expect(pill).toHaveAttribute('aria-pressed', 'true');
+  const rows = page.locator('.dl-row');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Missing · distribution closed without a signed sheet');
+  await page.getByRole('button', { name: 'All · 5' }).click();
+  await expect(rows).toHaveCount(5);
+});
+
 test('Attach signed sheet uploads, confirms and attaches, then shows the row as complete', async ({ page }) => {
   const id = LIST.items[3]!.id as string;
   const seen = await mockApi(page, manager, {
