@@ -209,6 +209,21 @@ describe('scan resolution', () => {
     await inC(h.post(`/api/distributions/${d.id}/scan-denials`, viewer, { token: tok, reason: 'other' })).expect(403);
   });
 
+  it('a denial is refused on a pending, closed or cancelled distribution and for a station of another distribution', async () => {
+    const d = await dist();
+    const other = await dist();
+    const post = (id: string, o: object) => inC(h.post(`/api/distributions/${id}/scan-denials`, worker, { token: 'tp1.x', reason: 'other', ...o }));
+    await post(d.id, { stationId: other.stations[0]!.id }).expect(422).expect((r) => expect(r.body.error).toBe('station_not_found'));
+    await post(d.id, { stationId: d.stations[0]!.id }).expect(201);
+    const pending = await dist({ status: 'pending' });
+    await post(pending.id, {}).expect(409).expect((r) => expect(r.body.error).toBe('not_scheduled'));
+    await h.admin(`update distributions set status = 'cancelled' where id = $1`, [other.id]);
+    await post(other.id, {}).expect(409).expect((r) => expect(r.body.error).toBe('distribution_cancelled'));
+    await h.admin(`update distributions set status = 'closed' where id = $1`, [d.id]);
+    await post(d.id, {}).expect(409).expect((r) => expect(r.body.error).toBe('distribution_closed'));
+    expect((await logRows(pending.id)).filter((r) => r.result === 'denied')).toHaveLength(0);
+  });
+
   it('the token never reaches the logger', async () => {
     const d = await dist();
     const f = await household('Quiet', true);

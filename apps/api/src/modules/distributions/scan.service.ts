@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
   classifyScan, decideFund, extractToken, Money,
@@ -124,9 +124,16 @@ export class ScanService {
     const token = extractToken(body.token);
     const tokenHash = this.tokens.hash(token);
     return withTx(ctx, async (tx) => {
-      const d = (await sql<{ id: string }>`select id from distributions where id = ${distributionId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+      const d = (await sql<{ id: string; status: DistributionStatus }>`select id, status from distributions where id = ${distributionId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
       if (!d) {
         throw new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
+      }
+      if (d.status === 'cancelled') throw new DistributionError('distribution_cancelled', 'This distribution was cancelled, so nothing can be recorded on it. Create a new distribution instead.');
+      if (d.status === 'closed') throw new DistributionError('distribution_closed', 'This distribution is closed, so it cannot be changed. Ask a Country Manager to reopen it.', { needsPermission: 'approve_overrides' });
+      if (d.status === 'pending') throw new DistributionError('not_scheduled', 'This distribution is still pending, so nothing can be recorded on it yet. Ask whoever manages it to schedule it first.');
+      if (body.stationId) {
+        const st = (await sql`select 1 from distribution_stations where id = ${body.stationId}::uuid and distribution_id = ${distributionId}::uuid`.execute(tx)).rows[0];
+        if (!st) throw new UnprocessableEntityException({ error: 'station_not_found', message: 'This station is not on this distribution. Reload the distribution; it may have been changed.', params: {} });
       }
       const found = await this.tokens.lookup(tx, token);
       const household = found && found.countryId === countryId ? found.householdId : null;
