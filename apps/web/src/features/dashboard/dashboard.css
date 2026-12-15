@@ -85,3 +85,7 @@
   .dash-apps-head > .segmented { inline-size: 100%; }
   .dash-apps .segmented .pill { padding-inline: var(--sp-4); }
 }
+
+/* The figures are a column like the page; while another choice loads, the old figures stay but dimmed. */
+.dash-figures { display: flex; flex-direction: column; gap: var(--sp-24); min-inline-size: 0; }
+.dash-figures.is-busy { opacity: 0.5; }

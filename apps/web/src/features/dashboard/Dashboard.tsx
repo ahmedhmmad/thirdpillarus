@@ -39,16 +39,17 @@ export function usePeriod(): { period: DraftPeriod; setPeriod: (p: DraftPeriod) 
 interface Scope { id: string; name: string }
 
 /** The figures of the chosen countries and period, and what they show. Reused by the rest of the dashboard (Task 6). */
-export function DashboardView({ data, period, countries, onPick }: { data: DashboardResponse; period: DraftPeriod; countries: Scope[]; onPick: (p: Period) => void }) {
+export function DashboardView({ data, period, busy, onPick }: { data: DashboardResponse; period: DraftPeriod; busy?: boolean; onPick: (p: Period) => void }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const range = rangeInfo(data, lang);
   // With different ranges per country the scope label names the period; the table below gives each country's dates.
   const periodText = range.same ? range.text : t(`dashboard.periods.${period.kind}`);
-  const countriesText = countries.length === 1 ? countries[0]!.name : t('dashboard.allCountries');
+  // The country scope comes from the response itself, so figures kept on screen while another choice loads keep their own label.
+  const countriesText = data.countries.length === 1 ? data.countries[0]!.name : t('dashboard.allCountries');
   const f = data.combined.figures;
   return (
-    <>
+    <div className={busy ? 'dash-figures is-busy' : 'dash-figures'} aria-busy={busy ? true : undefined}>
       <p className="dash-asof">{t('dashboard.asOf', { time: asOfText(data.combined.asOf, lang) })}</p>
       {data.stale && <p className="dash-stale" role="status">{t('dashboard.stale', { time: asOfText(data.combined.asOf, lang) })}</p>}
       {!range.same && (
@@ -63,7 +64,7 @@ export function DashboardView({ data, period, countries, onPick }: { data: Dashb
       <KeyFigures figures={f} lang={lang} periodText={periodText} countriesText={countriesText} />
       <Applications figures={f} lang={lang} period={period} periodText={periodText} countriesText={countriesText} onPick={onPick} />
       {/* Task 6: people served, assistance by program and country, partners, needs attention, recent events and pending applications. */}
-    </>
+    </div>
   );
 }
 
@@ -162,7 +163,7 @@ export function Dashboard() {
       {problem && <Notice kind="error">{t(`errors.${problem.code}`, problem.params)}</Notice>}
       {ready && query.isPending && <p aria-busy="true">{t('common.loading')}</p>}
       {query.isError && <Notice kind="error">{query.error instanceof ApiError ? apiErrorText(query.error, t) : t('dashboard.loadFailed')}</Notice>}
-      {query.data && <DashboardView data={query.data} period={period} countries={picked} onPick={pick} />}
+      {query.data && !problem && <DashboardView data={query.data} period={period} busy={query.isPlaceholderData} onPick={pick} />}
     </section>
   );
 }
