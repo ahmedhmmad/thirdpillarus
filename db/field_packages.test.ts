@@ -104,6 +104,16 @@ describe('field packages (0045)', () => {
     expect(await q(egWorker, [eg])).toBe(false);
   });
 
+  it('lets only the owner of a package read its chunks, not other staff of the same country', async () => {
+    const id = await makePackage(worker);
+    await sql`insert into field_package_chunks (package_id, index, body) values (${id}::uuid, 0, '{"index":0,"recipients":[]}'::jsonb)`.execute(as(worker));
+    expect((await sql`select 1 from field_package_chunks where package_id = ${id}::uuid`.execute(as(worker))).rows).toHaveLength(1);
+    expect((await sql`select 1 from field_package_chunks where package_id = ${id}::uuid`.execute(as(other))).rows).toHaveLength(0);
+    expect((await sql`select 1 from field_package_chunks`.execute(as(other))).rows.length).toBe(0);
+    // nor can they add a chunk to it
+    await expect(sql`insert into field_package_chunks (package_id, index, body) values (${id}::uuid, 1, '{}'::jsonb)`.execute(as(other))).rejects.toMatchObject({ code: '42501' });
+  });
+
   it('does not copy chunk bodies into the audit log', async () => {
     expect((await a(`select count(*)::int as n from audit_log where table_name = 'field_package_chunks'`))[0]!.n).toBe(0);
   });

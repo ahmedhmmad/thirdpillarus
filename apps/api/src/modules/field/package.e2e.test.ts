@@ -1,11 +1,11 @@
 import 'reflect-metadata';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PackageChunkSchema, PackageManifestSchema, type PackageManifest } from '@bms/shared';
 import { startHarness } from '../../../test/harness';
 import { publicKeyIdFromSeed, TEST_FIELD_SIGNING_KEY } from '../../config';
-import { thumbnailKey } from './thumbnails';
+import { thumbnailKey, THUMBNAIL_MAX_BYTES } from './thumbnails';
 import { publicKeyFromSeed, verifyManifest } from './signing';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
@@ -46,12 +46,16 @@ describe('field offline package', () => {
     const grain = await sharp({ create: { width: 480, height: 480, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 12 } } }).png().toBuffer();
     return sharp(Buffer.from(`${svg}</svg>`)).composite([{ input: grain, blend: 'overlay' }]).jpeg({ quality: 85 }).toBuffer();
   }
+  /** Photos of random pixels at thumbnail size: they compress about as badly as an image can (a thumbnail of one is over 10 KB at quality 50). */
+  const noisePhoto = (): Promise<Buffer> =>
+    sharp(randomBytes(96 * 96 * 3), { raw: { width: 96, height: 96, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
+
   /** `k` different photos, stored as uploaded files. */
-  async function makePhotos(k: number): Promise<string[]> {
+  async function makePhotos(k: number, make: (seed: number) => Promise<Buffer> = portrait): Promise<string[]> {
     const ids: string[] = [];
     for (let i = 0; i < k; i++) {
       const id = randomUUID();
-      h.files.put(`docs/photo-${id}.jpg`, await portrait(i + 1), 'image/jpeg');
+      h.files.put(`docs/photo-${id}.jpg`, await make(i + 1), 'image/jpeg');
       ids.push(id);
     }
     return ids;
@@ -148,6 +152,7 @@ describe('field offline package', () => {
     expect(a.text).toBe(b.text);
     expect(sha(a.text)).toBe(m.chunkSha256[2]);
     expect(a.headers['content-type']).toMatch(/application\/json/);
+    expect(a.headers['cache-control']).toBe('no-store');
   });
 
   it('holds token hashes and the figures a phone needs, and never a token, an ID number, a phone or a medical key', async () => {
@@ -217,22 +222,32 @@ describe('field offline package', () => {
     expect([...h.files.objects.keys()].length).toBe(putsBefore);
   });
 
-  it('keeps a 500-family package with a thumbnail for every collector within 4 MB', async () => {
+  it('keeps a 500-family package of worst-case (random noise) photos within 4 MB, every thumbnail within its cap', async () => {
     const worker = await phone([[gz, 'case_worker']]);
-    const ids = await makePhotos(12);
+    const ids = await makePhotos(12, noisePhoto);
     const d = await setup(500, { photoIds: ids });
-    const t0 = Date.now();
     const res = await download(worker, d.id);
     expect(res.status).toBe(201);
     const m = PackageManifestSchema.parse(res.body);
     const { texts, recipients } = await fetchAll(worker, m);
     const total = texts.reduce((s, t) => s + Buffer.byteLength(t, 'utf8'), 0) + Buffer.byteLength(JSON.stringify(m), 'utf8');
-    const collectors = recipients.flatMap((r) => r.people.filter((p) => p.mayCollect));
+    const thumbs = recipients.flatMap((r) => r.people.flatMap((p) => (p.thumbnail ? [Buffer.from(p.thumbnail, 'base64')] : [])));
     expect(m.chunkCount).toBe(10);
+    expect(thumbs.every((t) => t.length <= THUMBNAIL_MAX_BYTES)).toBe(true);
+    expect(total).toBeLessThanOrEqual(4 * 1024 * 1024);
+  }, 120_000);
+
+  it('keeps 500 families with the largest allowed thumbnails (head and one collector each) within 4 MB', async () => {
+    const worker = await phone([[gz, 'case_worker']]);
+    // portraits that fit the cap: each thumbnail is as large as the cap lets it be, about
+    const ids = await makePhotos(12, portrait);
+    const d = await setup(500, { photoIds: ids });
+    const m = PackageManifestSchema.parse((await download(worker, d.id)).body);
+    const { texts, recipients } = await fetchAll(worker, m);
+    const total = texts.reduce((s, t) => s + Buffer.byteLength(t, 'utf8'), 0) + Buffer.byteLength(JSON.stringify(m), 'utf8');
+    const collectors = recipients.flatMap((r) => r.people.filter((p) => p.mayCollect));
     expect(collectors).toHaveLength(1000);
     expect(collectors.every((p) => p.thumbnail !== undefined)).toBe(true);
-    const thumbBytes = collectors.reduce((sum, p) => sum + p.thumbnail!.length, 0);
-    console.log(`500-family package: ${total} bytes (${(total / 1024 / 1024).toFixed(2)} MB) in ${m.chunkCount} chunks, thumbnails ${thumbBytes} base64 chars (${Math.round(thumbBytes / collectors.length)} each), ${Date.now() - t0} ms`);
     expect(total).toBeLessThanOrEqual(4 * 1024 * 1024);
   }, 120_000);
 
@@ -313,12 +328,10 @@ describe('field offline package', () => {
     const other = await phone([[gz, 'case_worker']]);
     const d = await setup(60);
     const m = (await download(worker, d.id)).body as PackageManifest;
-    for (const p of [other]) {
-      const r = await chunk(p, m.packageId, 0);
-      expect(r.status).toBe(404);
-      expect(r.body.error).toBe('package_not_found');
-      expect((await p.post(`/api/field/packages/${m.packageId}/complete`)).status).toBe(404);
-    }
+    const stranger = await chunk(other, m.packageId, 0);
+    expect(stranger.status).toBe(404);
+    expect(stranger.body.error).toBe('package_not_found');
+    expect((await other.post(`/api/field/packages/${m.packageId}/complete`)).status).toBe(404);
     // the same user on another registered phone does not get it either
     const second = deviceId();
     const token = await h.loginField(worker.u, second);
@@ -352,13 +365,11 @@ describe('field offline package', () => {
   });
 
   it('is behind the field guard: an unregistered phone is refused', async () => {
-    const worker = await phone([[gz, 'case_worker']]);
     const d = await setup(1);
     const res = await h.withOrigin(h.http().post(`/api/field/distributions/${d.id}/package`)).set('Authorization', `Bearer ${(await h.loginField(await h.newUser([[gz, 'case_worker']]), deviceId()))}`)
       .set('X-App-Version', VERSION).set('x-country-id', gz).send({});
     expect(res.status).toBe(403);
     expect(res.body.error).toBe('device_not_registered');
-    void worker;
   });
 });
 

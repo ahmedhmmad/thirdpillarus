@@ -53,10 +53,11 @@ create policy owner_complete on field_packages for update to app_owner using (tr
 
 alter table field_package_chunks enable row level security;
 alter table field_package_chunks force row level security;
+-- a chunk holds other families' names and faces: it is readable only through a package of the signed-in user
 create policy via_package_read on field_package_chunks for select to app_api
-  using (package_id in (select p.id from field_packages p));
+  using (package_id in (select p.id from field_packages p where p.user_id = app.setting_uuid('app.user_id')));
 create policy via_package_insert on field_package_chunks for insert to app_api
-  with check (package_id in (select p.id from field_packages p));
+  with check (package_id in (select p.id from field_packages p where p.user_id = app.setting_uuid('app.user_id')));
 create policy owner_read on field_package_chunks for select to app_owner using (true);
 
 revoke all on field_packages, field_package_chunks from app_api, app_worker, app_hooks, app_migrator, app_public;

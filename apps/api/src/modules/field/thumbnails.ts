@@ -4,7 +4,9 @@ import type { FileStore } from '../families/file-store';
 
 /** Thumbnails of the people who may collect: 96x96 JPEG at quality 50 (plan call 5), about 2 to 4 KB each. */
 export const THUMBNAIL_SIZE = 96;
-export const THUMBNAIL_QUALITY = 50;
+/** Qualities tried in turn (plan call 5 starts at 50), and the most a thumbnail may weigh: 1000 of them keep a 500-family package under 4 MB. */
+export const THUMBNAIL_QUALITIES = [50, 40, 30] as const;
+export const THUMBNAIL_MAX_BYTES = 2500;
 const CONCURRENCY = 8;
 
 export interface PhotoDocument { id: string; s3Key: string }
@@ -12,9 +14,17 @@ export interface PhotoDocument { id: string; s3Key: string }
 /** The derived key a thumbnail is cached under, by photo document id: a photo is never edited in place, so the cache never goes stale. */
 export const thumbnailKey = (documentId: string): string => `thumbnails/${documentId}-${THUMBNAIL_SIZE}.jpg`;
 
-/** Cuts the thumbnail of a photo: square crop, 96 px, JPEG quality 50, no metadata. */
-export function makeThumbnail(photo: Buffer): Promise<Buffer> {
-  return sharp(photo).rotate().resize(THUMBNAIL_SIZE, THUMBNAIL_SIZE, { fit: 'cover' }).jpeg({ quality: THUMBNAIL_QUALITY }).toBuffer();
+/**
+ * Cuts the thumbnail of a photo: square crop, 96 px, JPEG, no metadata. The quality steps down (50, 40, 30) until it weighs at most
+ * THUMBNAIL_MAX_BYTES; a photo that is still larger has no thumbnail (null) rather than a big one.
+ */
+export async function makeThumbnail(photo: Buffer): Promise<Buffer | null> {
+  const square = sharp(photo).rotate().resize(THUMBNAIL_SIZE, THUMBNAIL_SIZE, { fit: 'cover' });
+  for (const quality of THUMBNAIL_QUALITIES) {
+    const jpeg = await square.clone().jpeg({ quality }).toBuffer();
+    if (jpeg.length <= THUMBNAIL_MAX_BYTES) return jpeg;
+  }
+  return null;
 }
 
 /**
@@ -47,6 +57,7 @@ export class Thumbnails {
       const original = await this.files.get(d.s3Key);
       if (!original) return null;
       const thumb = await makeThumbnail(original);
+      if (!thumb) return null;
       await this.files.putObject(thumbnailKey(d.id), thumb, 'image/jpeg');
       return thumb;
     } catch (e) {
