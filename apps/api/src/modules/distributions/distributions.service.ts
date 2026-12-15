@@ -95,7 +95,8 @@ export async function lockOpenDistribution(tx: Kysely<DB>, countryId: string, id
     select id, status, trim(currency) as currency, unit, fund_rule, funding_source, program_id, to_char(date, 'YYYY-MM-DD') as date, country_id
     from distributions where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx)).rows[0];
   if (!d) throw notFound();
-  if (d.status === 'closed' || d.status === 'cancelled') throw closedError();
+  if (d.status === 'cancelled') throw new DistributionError('distribution_cancelled', 'This distribution was cancelled, so it cannot be changed. Create a new distribution instead.');
+  if (d.status === 'closed') throw closedError();
   return d;
 }
 
@@ -104,6 +105,16 @@ function minorOf(m: MoneyView, currency: CurrencyCode, path: string[]): bigint {
   const minor = Money.parse(m.amount, m.currency).minor;
   if (minor <= 0n) throw invalid('An amount must be greater than zero.', path);
   return minor;
+}
+
+/** The create-time item rules, for PATCH: each aid kind once, and other aid needs a description. */
+function assertItems(items: { kind: string; item?: string }[]): void {
+  const seen = new Set<string>();
+  items.forEach((it, i) => {
+    if (seen.has(it.kind)) throw invalid('Each aid kind can appear once.', ['items', String(i), 'kind']);
+    seen.add(it.kind);
+    if (it.kind === 'other_aid' && it.item === undefined) throw invalid('Other aid needs a description.', ['items', String(i), 'item']);
+  });
 }
 
 @Injectable()
@@ -153,6 +164,7 @@ export class DistributionsService {
       if (input.locationId !== undefined) await this.assertLocation(tx, countryId, input.locationId);
       if (input.staffIds !== undefined) await this.assertStaff(tx, countryId, input.staffIds);
       if (input.items !== undefined) {
+        assertItems(input.items);
         if (d.status !== 'pending' || Number(cur.recipients) > 0) {
           throw invalid('The aid items are fixed once the distribution is scheduled or has recipients. Create a new distribution for different aid.', ['items']);
         }

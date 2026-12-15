@@ -29,7 +29,7 @@ export interface RecipientRow {
 export interface Refusal { id: string; error: DistributionErrorCode; message: string; params: Record<string, unknown> }
 export interface AddResult { added: number; refused: Refusal[] }
 
-interface Beneficiary { key: string; householdId: string; personId: string | null; checkPersonId: string | null; ref: string | null; status: string; name: string }
+interface Beneficiary { deceased?: boolean; key: string; householdId: string; personId: string | null; checkPersonId: string | null; ref: string | null; status: string; name: string }
 
 const ACTIVE_HOUSEHOLD = new Set(['active', 'active_imported']);
 const recipientNotFound = () => new NotFoundException({ error: 'recipient_not_found', message: 'This recipient is not on this distribution. Reload the list; they may have been removed.' });
@@ -55,15 +55,29 @@ export class RecipientsService {
         from distribution_recipients r join households h on h.id = r.household_id
         where r.distribution_id = ${distributionId}::uuid and r.status <> 'removed'
           and ${people ? sql`r.person_id` : sql`r.household_id`} = any (${unique}::uuid[])`.execute(tx)).rows;
-      if (existing.length > 0) {
-        const ref = existing[0]!.ref ?? existing[0]!.key;
-        throw new DistributionError('household_in_distribution', `${people ? 'This person' : 'The household'} ${ref} is already on this distribution. Each one can be listed once; open the recipients list to find them.`, { householdRef: ref });
+      const listed = new Map(existing.map((x) => [x.key, x.ref ?? x.key]));
+      const duplicate = (key: string): Omit<Refusal, 'id'> => {
+        const ref = listed.get(key)!;
+        return {
+          error: 'household_in_distribution',
+          message: `${people ? 'This person' : 'The household'} ${ref} is already on this distribution. Each one can be listed once; open the recipients list to find them.`,
+          params: { householdRef: ref },
+        };
+      };
+      // Only when every requested id is already listed is the whole request a 409; otherwise the rest are added.
+      if (listed.size === unique.length) {
+        const first = duplicate(unique[0]!);
+        throw new DistributionError('household_in_distribution', first.message, first.params);
       }
       const items = (await sql<{ kind: AidKind; amount_minor: string }>`select kind, amount_minor::text from distribution_items where distribution_id = ${distributionId}::uuid`.execute(tx)).rows;
       const itemsTotal = items.reduce((s, i) => s + BigInt(i.amount_minor), 0n);
       const refused: Refusal[] = [];
       const accepted: Beneficiary[] = [];
       for (const b of found) {
+        if (listed.has(b.key)) {
+          refused.push({ id: b.key, ...duplicate(b.key) });
+          continue;
+        }
         const why = await this.refusal(tx, countryId, d, b, items, itemsTotal);
         if (why) refused.push({ id: b.key, ...why });
         else accepted.push(b);
@@ -171,11 +185,11 @@ export class RecipientsService {
 
   /** The person unit: the aid is "for" that person (for example a child), and the fund follows their own determination. */
   private async byPerson(tx: Kysely<DB>, countryId: string, ids: string[]): Promise<Beneficiary[]> {
-    return (await sql<{ id: string; household_id: string; ref: string | null; status: string; name: string }>`
-      select p.id, p.household_id, h.ref_code as ref, h.status, coalesce(p.name_ar, p.name_en) as name
+    return (await sql<{ id: string; household_id: string; ref: string | null; status: string; name: string; deceased: boolean }>`
+      select p.id, p.household_id, h.ref_code as ref, h.status, coalesce(p.name_ar, p.name_en) as name, p.deceased
       from persons p join households h on h.id = p.household_id
       where p.id = any (${ids}::uuid[]) and p.country_id = ${countryId}::uuid`.execute(tx)).rows
-      .map((r) => ({ key: r.id, householdId: r.household_id, personId: r.id, checkPersonId: r.id, ref: r.ref, status: r.status, name: r.name }));
+      .map((r) => ({ key: r.id, householdId: r.household_id, personId: r.id, checkPersonId: r.id, ref: r.ref, status: r.status, name: r.name, deceased: r.deceased }));
   }
 
   /** Why this beneficiary cannot be added (null when they can): eligibility for the fund, then (held trust) wakalah and balance. */
@@ -186,6 +200,9 @@ export class RecipientsService {
   ): Promise<Omit<Refusal, 'id'> | null> {
     if (!ACTIVE_HOUSEHOLD.has(b.status)) {
       return { error: 'household_inactive', message: `The household ${b.ref ?? ''} is not active, so it cannot receive aid. Ask a case worker to reactivate it, or pick another family.`.replace('  ', ' '), params: { householdRef: b.ref ?? b.name } };
+    }
+    if (b.deceased) {
+      return { error: 'person_deceased', message: `${b.name} is recorded as deceased, so they cannot be listed. Ask a case worker to correct the record if that is wrong.`, params: { names: b.name } };
     }
     const heldTrust = d.funding_source === 'held_trust';
     let eligible = false;

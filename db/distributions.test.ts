@@ -76,6 +76,17 @@ describe('distributions schema (0037)', () => {
     await expect(a(`insert into distribution_funding (distribution_id, position, budget_minor) values ($1, 1001, 5)`, [d.id])).rejects.toMatchObject({ code: '23514' });
   });
 
+  it('never deletes the Third Pillar funding row, and deletes partner budgets only until close (0038)', async () => {
+    const d = await dist({ status: 'pending' });
+    await expect(a(`delete from distribution_funding where distribution_id = $1 and partner_id is null`, [d.id])).rejects.toMatchObject({ code: '23514' });
+    const p = (await a(`insert into partners (name, type, status) values ('Budget partner', 'charity', 'draft') returning id`))[0]!.id;
+    await a(`insert into distribution_funding (distribution_id, partner_id, budget_minor, fund, position) values ($1,$2,500,'zakat',1)`, [d.id, p]);
+    await a(`delete from distribution_funding where distribution_id = $1 and partner_id is not null`, [d.id]);
+    await a(`insert into distribution_funding (distribution_id, partner_id, budget_minor, fund, position) values ($1,$2,500,'zakat',1)`, [d.id, p]);
+    await a(`update distributions set status = 'closed', closed_at = now() where id = $1`, [d.id]);
+    await expect(a(`delete from distribution_funding where distribution_id = $1 and partner_id is not null`, [d.id])).rejects.toMatchObject({ code: '23514' });
+  });
+
   it('numbers references DST-GZ-0001, 0002 and never repeats under concurrent calls', async () => {
     const first = (await sql<Row>`select app.next_distribution_ref(${gz}::uuid) as r`.execute(api([gz]))).rows[0]!.r;
     const second = (await sql<Row>`select app.next_distribution_ref(${gz}::uuid) as r`.execute(api([gz]))).rows[0]!.r;

@@ -18,6 +18,8 @@ export const DISTRIBUTION_ERRORS = {
   no_wakalah_for_distribution: { status: 422, params: ['names'] },
   insufficient_balance: { status: 409, params: ['names'] },
   distribution_closed: { status: 409, params: ['needsPermission'] },
+  distribution_cancelled: { status: 409, params: [] },
+  person_deceased: { status: 422, params: ['names'] },
   staff_not_assigned: { status: 403, params: ['distributionRef'] },
   household_in_distribution: { status: 409, params: ['householdRef'] },
   // Digital IDs (Task 5)

@@ -114,6 +114,23 @@ describe('distributions', () => {
     await idem(inC(h.post(`/api/distributions/${d.id}/stations`, worker, { name: 'x' }), gz)).expect(409);
   });
 
+  it('applies the create-time item rules on PATCH: a repeated kind and other aid without a description are 422', async () => {
+    const d = (await create(worker, { status: 'pending' }).expect(201)).body;
+    const m = (amount: string) => ({ amount, currency: 'ILS' });
+    const dup = await inC(h.patch(`/api/distributions/${d.id}`, worker, { items: [{ kind: 'cash', money: m('5.00') }, { kind: 'cash', money: m('6.00') }] }), gz).expect(422);
+    expect(dup.body.error).toBe('validation_failed');
+    const other = await inC(h.patch(`/api/distributions/${d.id}`, worker, { items: [{ kind: 'other_aid', money: m('5.00') }] }), gz).expect(422);
+    expect(other.body.error).toBe('validation_failed');
+  });
+
+  it('tells the user a cancelled distribution is cancelled (not "reopen"), and a closed one to ask a Country Manager', async () => {
+    const d = (await create(worker).expect(201)).body;
+    await h.admin(`update distributions set status = 'cancelled' where id = $1`, [d.id]);
+    const res = await inC(h.patch(`/api/distributions/${d.id}`, worker, { title: 'x' }), gz).expect(409);
+    expect(res.body.error).toBe('distribution_cancelled');
+    expect(res.body.message).not.toMatch(/reopen/i);
+  });
+
   it('pages 50 then 50 in (date desc, id) order without a count', async () => {
     const m = await h.login(await h.newUser([[gz, 'country_manager']]));
     // a country of its own is not available, so page over a title filter

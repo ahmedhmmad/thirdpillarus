@@ -132,6 +132,26 @@ describe('distribution recipients', () => {
     expect((await inC(h.get(`/api/distributions/${d.id}`, worker)).expect(200)).body.recipientsTotal).toBe(1);
   });
 
+  it('adds the new families of a mixed batch and refuses the already listed one per id', async () => {
+    const d = await dist();
+    const a = await household('Amal', true), b = await household('Basma', true);
+    await add(d.id, [a.hh]).expect(201);
+    const res = await add(d.id, [a.hh, b.hh]).expect(201);
+    expect(res.body.added).toBe(1);
+    expect(res.body.refused).toEqual([expect.objectContaining({ id: a.hh, error: 'household_in_distribution', params: { householdRef: a.ref } })]);
+    expect((await inC(h.get(`/api/distributions/${d.id}`, worker)).expect(200)).body.recipientsTotal).toBe(2);
+  });
+
+  it('refuses a deceased person on a person distribution', async () => {
+    const d = await dist({ unit: 'person' });
+    const g = await household('Guardian', true);
+    const kid = await member(g.hh, 'child', 'Gone Child');
+    await h.admin(`update persons set deceased = true where id = $1`, [kid]);
+    const res = await add(d.id, [kid]).expect(201);
+    expect(res.body.added).toBe(0);
+    expect(res.body.refused).toEqual([expect.objectContaining({ id: kid, error: 'person_deceased', params: { names: 'Gone Child' } })]);
+  });
+
   it('removes a waiting recipient only, and refuses changes after close', async () => {
     const d = await dist();
     const a = await household('Amal', true);
