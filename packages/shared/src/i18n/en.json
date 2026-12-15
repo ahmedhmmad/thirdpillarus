@@ -1659,6 +1659,8 @@
     "pending_rate_events": "{count} collections are waiting for an exchange rate, so the distribution cannot close. Ask Finance to enter the rate, then close again.",
     "already_closed": "This distribution is already closed.",
     "not_closed": "This distribution is not closed, so there is nothing to reopen.",
+    "reopen_needs_new_date": "Collections for this distribution ended on {until}, so reopening it would still refuse every collection. Choose a new last collection date, then reopen.",
+    "reopen_date_invalid": "The new last collection date cannot be before {minDate} (today or the distribution date). Choose {minDate} or later.",
     "reopen_needs_lead": "Reopening needs the {needsPermission} permission. Ask a Country Manager.",
     "own_entry": "You made this override, so someone else must decide it. Ask another {needsRole}.",
     "already_decided": "This item was already decided at {previousAt}. Reload the page.",

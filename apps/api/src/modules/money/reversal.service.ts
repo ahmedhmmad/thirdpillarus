@@ -8,6 +8,7 @@ import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { DistributionError } from '../distributions/distributions.errors';
 import { LedgerService, type AccountKind, type Line } from './ledger.service';
 import { mapLedgerError } from './money.errors';
 
@@ -219,6 +220,7 @@ export class ReversalService {
         if (!e) throw notFound('event');
         if (e.reverses_event_id) throw notReversible('event');
         if (e.status !== 'recorded') throw alreadyReversed('event');
+        await this.lockCollectionChain(tx, input.targetId, false);
       } else {
         const r = await sql<{ kind: JournalKind; event_id: string | null; reversed: boolean }>`
           select kind, event_id, exists (select 1 from ledger_journals x where x.reverses_journal_id = j.id) as reversed
@@ -336,7 +338,7 @@ export class ReversalService {
     let eventId: string | null = null;
     let journalId: string | null = null;
     if (r.target === 'event') {
-      await this.lockCollectionChain(tx, r.event_id!);
+      await this.lockCollectionChain(tx, r.event_id!, true);
       // The reversal event: the original's details, rate and pending flag, amounts negated, the other flags clear.
       const ins = await sql<{ id: string }>`
         insert into assistance_events (
@@ -363,12 +365,21 @@ export class ReversalService {
    * Takes the locks a collection takes, in the same order (distribution, then recipient; the definer locks the collection after), before anything
    * of the reversal is written, so a collection and a reversal of the same recipient never wait on each other in a cycle.
    */
-  private async lockCollectionChain(tx: Kysely<DB>, eventId: string): Promise<void> {
+  private async lockCollectionChain(tx: Kysely<DB>, eventId: string, withRecipient: boolean): Promise<void> {
     const c = (await sql<{ distribution_id: string; recipient_id: string; collection_id: string }>`
       select ce.distribution_id, ce.recipient_id, ce.id as collection_id
       from assistance_events e join collection_events ce on ce.id = e.collection_id where e.id = ${eventId}::uuid`.execute(tx)).rows[0];
     if (!c) return;
-    await sql`select 1 from distributions where id = ${c.distribution_id}::uuid for no key update`.execute(tx);
+    const d = (await sql<{ status: string; ref_code: string }>`select status, ref_code from distributions where id = ${c.distribution_id}::uuid for no key update`.execute(tx)).rows[0];
+    // A closed distribution has its partner allocation stored; a reversal now would make that untrue. Asked and approved under the lock.
+    if (d && (d.status === 'closed' || d.status === 'cancelled')) {
+      throw new DistributionError(d.status === 'closed' ? 'distribution_closed' : 'distribution_cancelled',
+        d.status === 'closed'
+          ? `Distribution ${d.ref_code} is closed, so this collection cannot be reversed. Ask a Country Manager to reopen the distribution, then request the reversal again.`
+          : `Distribution ${d.ref_code} was cancelled, so this collection cannot be reversed here.`,
+        d.status === 'closed' ? { needsPermission: 'approve_overrides' } : {});
+    }
+    if (!withRecipient) return;
     await sql`select 1 from distribution_recipients where id = ${c.recipient_id}::uuid for update`.execute(tx);
   }
 

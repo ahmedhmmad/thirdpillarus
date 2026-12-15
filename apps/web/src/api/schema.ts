@@ -6186,6 +6186,7 @@ export interface operations {
             content: {
                 "application/json": {
                     reason: string;
+                    lateUntil?: string;
                 };
             };
         };

@@ -217,6 +217,63 @@ describe('close with allocation, reopen, partner snapshot', () => {
     expect(rows[0]!.event_id).toBe(rows[1]!.event_id);
   });
 
+  const shift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+
+  it('refuses a reversal on a closed distribution, at request and at approval; after reopen it works and the re-close stores a consistent run 2', async () => {
+    const a = await partner('Rev partner');
+    const d = await dist();
+    await inC(h.put(`/api/distributions/${d.id}/funding`, worker, { rows: [{ partnerId: a, budget: { amount: '500.00', currency: 'USD' }, fund: 'sadaqah' }] })).expect(200);
+    const f1 = await household('R1', true);
+    const f2 = await household('R2', true);
+    await add(d.id, [f1.hh, f2.hh]);
+    const c1 = (await collect(d.id, f1)).body.events[0].id as string;
+    const c2 = (await collect(d.id, f2)).body.events[0].id as string;
+    // a request opened before the close, approved after it
+    const early = await idem(inC(h.post('/api/reversals', worker, { target: 'event', targetId: c2, reason: 'recorded for the wrong family' }))).expect(201);
+    await close(d.id).expect(200);
+
+    const refused = await idem(inC(h.post('/api/reversals', worker, { target: 'event', targetId: c1, reason: 'recorded for the wrong family' }))).expect(409);
+    expect(refused.body).toMatchObject({ error: 'distribution_closed', params: { needsPermission: 'approve_overrides' } });
+    expect(refused.body.message).toContain('Ask a Country Manager to reopen');
+    const lateApproval = await idem(inC(h.post(`/api/reversals/${early.body.id}/decision`, manager, { decision: 'approve' }))).expect(409);
+    expect(lateApproval.body.error).toBe('distribution_closed');
+    expect((await h.admin<{ status: string }>(`select status from assistance_events where id = $1`, [c2]))[0]!.status).toBe('recorded');
+    expect((await h.admin(`select 1 from distribution_allocations where distribution_id = $1`, [d.id]))).toHaveLength(2);
+
+    await reopen(d.id, manager).expect(200);
+    await idem(inC(h.post(`/api/reversals/${early.body.id}/decision`, manager, { decision: 'approve' }))).expect(201);
+    await close(d.id).expect(200);
+    const run2 = await allocations(d.id, 2);
+    expect(run2).toHaveLength(1);
+    expect(run2[0]!.household_id).toBe(f1.hh);
+    const sum = (await inC(h.get(`/api/distributions/${d.id}/funding-summary`, worker)).expect(200)).body;
+    expect(sum.funders[0]).toMatchObject({ covered: { amount: '100.00' }, families: 1, unspent: { amount: '400.00' } });
+    const snap = (await inC(h.get(`/api/partners/${a}/snapshot`, manager)).expect(200)).body;
+    expect(snap).toMatchObject({ families: 1, usdTotal: '10000' });
+  });
+
+  it('reopen with the late window already past needs a new last date; a bad date is refused; a good one is saved and collections work again', async () => {
+    const d = await dist();
+    const f = await household('Win', true);
+    await add(d.id, [f.hh]);
+    await h.admin(`update distributions set date = $2 where id = $1`, [d.id, shift(today, -3)]);
+    await close(d.id).expect(200); // no collections: the zero-event close
+    expect(await allocations(d.id)).toHaveLength(0);
+
+    const need = await reopen(d.id, manager).expect(409);
+    expect(need.body).toMatchObject({ error: 'reopen_needs_new_date', params: { until: shift(today, -3) } });
+    expect((await h.admin<{ status: string; allocation_run: number }>(`select status, allocation_run from distributions where id = $1`, [d.id]))[0]).toEqual({ status: 'closed', allocation_run: 1 });
+    const bad = await reopen(d.id, manager, { reason: 'A handover was missing a signature', lateUntil: shift(today, -1) }).expect(422);
+    expect(bad.body).toMatchObject({ error: 'reopen_date_invalid', params: { minDate: today } });
+
+    const ok = await reopen(d.id, manager, { reason: 'A handover was missing a signature', lateUntil: shift(today, 2) }).expect(200);
+    expect(ok.body).toMatchObject({ status: 'scheduled', lateUntil: shift(today, 2), allocationRun: 2 });
+    const col = await collect(d.id, f);
+    expect(col.body.collection.late).toBe(true);
+    const audit = await h.admin<{ context: Record<string, unknown> }>(`select context from audit_log where action = 'distribution_reopened' and context ->> 'distributionId' = $1`, [d.id]);
+    expect(audit[0]!.context).toMatchObject({ oldLateUntil: null, newLateUntil: shift(today, 2) });
+  });
+
   it('refuses a Case Worker of another country on every route with a clear body', async () => {
     const wb = h.country('WB');
     const other = await h.login(await h.newUser([[wb, 'case_worker']]));

@@ -243,7 +243,8 @@ export type SignedSheetInput = z.output<typeof SignedSheetSchema>;
 export const CloseSchema = z.object({ reason: optText(1000) });
 export type CloseInput = z.output<typeof CloseSchema>;
 
-export const ReopenSchema = z.object({ reason: z.string().trim().min(10).max(1000) });
+/** `lateUntil` is a new last collection date; it is required when the old window has already passed. */
+export const ReopenSchema = z.object({ reason: z.string().trim().min(10).max(1000), lateUntil: IsoDateSchema.optional() });
 export type ReopenInput = z.output<typeof ReopenSchema>;
 
 /** The reason is required to move to sadaqah or reverse; "other" needs a note. */

@@ -29,7 +29,7 @@ export interface FundingSummary {
   stored: boolean;
 }
 
-interface Dist { id: string; status: string; currency: Currency; allocation_run: number }
+interface Dist { id: string; status: string; currency: Currency; allocation_run: number; }
 interface Plan { groups: Group[]; placements: { householdId: string; fundingId: string }[]; unspent: Record<string, bigint>; funders: Funder[] }
 
 const distributionNotFound = () => new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
@@ -49,15 +49,15 @@ export class AllocationService {
 
   /** Whole households with their pool events in receive order, and the funders in position order. Held-trust events and duplicate exceptions take no part. */
   private async plan(tx: Kysely<DB>, id: string): Promise<Plan> {
-    const ev = (await sql<{ id: string; household_id: string; amount_minor: string; fund: 'zakat' | 'sadaqah'; received_at: Date }>`
-      select e.id, e.household_id, e.amount_minor::text, e.fund, ce.received_at
+    const ev = (await sql<{ id: string; household_id: string; amount_minor: string; fund: 'zakat' | 'sadaqah'; received_at: string }>`
+      select e.id, e.household_id, e.amount_minor::text, e.fund, to_char(ce.received_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as received_at
         from assistance_events e join collection_events ce on ce.id = e.collection_id
        where e.distribution_id = ${id}::uuid and e.reverses_event_id is null and e.status = 'recorded'
          and e.funding_source = 'pool' and not ce.duplicate and not ce.reversed
        order by ce.received_at, e.household_id, e.id`.execute(tx)).rows;
     const byHousehold = new Map<string, Group>();
     for (const e of ev) {
-      const g = byHousehold.get(e.household_id) ?? { householdId: e.household_id, receivedAt: e.received_at.toISOString(), events: [] };
+      const g = byHousehold.get(e.household_id) ?? { householdId: e.household_id, receivedAt: e.received_at, events: [] };
       g.events.push({ id: e.id, amountMinor: BigInt(e.amount_minor), fund: e.fund });
       byHousehold.set(e.household_id, g);
     }
@@ -108,9 +108,23 @@ export class AllocationService {
       }
       const d = await this.lock(tx, countryId, id);
       if (d.status !== 'closed') throw new DistributionError('not_closed', `This distribution is ${d.status}, not closed, so there is nothing to reopen.`);
+      const t = (await sql<{ date: string; late_until: string | null; today: string }>`
+        select to_char(d.date, 'YYYY-MM-DD') as date, to_char(d.late_until, 'YYYY-MM-DD') as late_until, to_char((now() at time zone c.time_zone)::date, 'YYYY-MM-DD') as today
+          from distributions d join countries c on c.id = d.country_id where d.id = ${id}::uuid`.execute(tx)).rows[0]!;
+      const minDate = t.today > t.date ? t.today : t.date;
+      let lateUntil = t.late_until;
+      if (input.lateUntil !== undefined) {
+        if (input.lateUntil < minDate) {
+          throw new DistributionError('reopen_date_invalid', `The new last collection date cannot be before ${minDate} (today or the distribution date). Choose ${minDate} or later.`, { minDate });
+        }
+        lateUntil = input.lateUntil;
+      } else if (t.today > (t.late_until ?? t.date)) {
+        const until = t.late_until ?? t.date;
+        throw new DistributionError('reopen_needs_new_date', `Collections for this distribution ended on ${until}, so reopening it would still refuse every collection. Choose a new last collection date, then reopen.`, { until });
+      }
       await sql`update distributions set status = 'scheduled', allocation_run = allocation_run + 1, reopened_at = now(), closed_at = null, closed_by = null,
-        closed_without_sheet = false where id = ${id}::uuid`.execute(tx);
-      await sql`select app.audit_business('distribution_reopened', ${input.reason}, ${JSON.stringify({ distributionId: id, countryId, fromRun: d.allocation_run, toRun: d.allocation_run + 1 })}::jsonb)`.execute(tx);
+        closed_without_sheet = false, late_until = ${lateUntil}::date where id = ${id}::uuid`.execute(tx);
+      await sql`select app.audit_business('distribution_reopened', ${input.reason}, ${JSON.stringify({ distributionId: id, countryId, fromRun: d.allocation_run, toRun: d.allocation_run + 1, oldLateUntil: t.late_until, newLateUntil: lateUntil })}::jsonb)`.execute(tx);
       return this.distributions.load(tx, countryId, id);
     });
   }
