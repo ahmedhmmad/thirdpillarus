@@ -1,4 +1,4 @@
-import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { ObjectStore } from './jobs/audit-export';
 
 /** Thin S3 adapter for the Object Lock audit bucket. Not unit-tested. */
@@ -29,5 +29,19 @@ export class S3ObjectStore implements ObjectStore {
       token = out.NextContinuationToken;
     } while (token);
     return keys.sort();
+  }
+}
+
+/** S3 adapter for the files bucket (PDF exports under exports/). Unlike the audit store, a put overwrites: a retried job rewrites its own key. Not unit-tested. */
+export class S3FileStore {
+  private readonly client: S3Client;
+  constructor(private readonly bucket: string, region?: string) {
+    this.client = new S3Client(region ? { region } : {});
+  }
+  async put(key: string, body: Buffer, contentType: string): Promise<void> {
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }));
+  }
+  async delete(key: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 }

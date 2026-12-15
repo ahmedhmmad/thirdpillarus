@@ -83,6 +83,7 @@ fi
   echo "APP_BASE_URL=$APP_BASE_URL"
   echo "SES_FROM=$SES_FROM"
   echo "AUDIT_BUCKET=$AUDIT_BUCKET"
+  echo "FILES_BUCKET=$FILES_BUCKET"
   echo "AWS_REGION=$REGION"
 } > "$OUT/worker.env"
 {
