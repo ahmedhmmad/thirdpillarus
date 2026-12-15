@@ -312,6 +312,29 @@ describe('identity', () => {
     expect(outs).toEqual(expect.arrayContaining(['VITECOGNITOCLIENTID', 'VITECOGNITODOMAIN', 'VITECOGNITOUSERPOOLID', 'VITECOGNITOREGION']));
   });
 
+  it('field client: public, code flow with PKCE, custom-scheme callback, same IdPs as the web client, own output', () => {
+    const clients = Object.entries(t.identity.findResources('AWS::Cognito::UserPoolClient')) as [string, any][];
+    expect(clients).toHaveLength(2);
+    const field = clients.find(([, c]) => (c.Properties.CallbackURLs as string[]).includes('us.thirdpillar.field://auth'));
+    const web = clients.find(([, c]) => (c.Properties.CallbackURLs as string[]).includes('https://app.example.org/login'));
+    expect(field).toBeDefined();
+    const fp = field![1].Properties;
+    expect(fp.GenerateSecret).toBeFalsy();
+    expect(fp.AllowedOAuthFlows).toEqual(['code']);
+    expect([...fp.AllowedOAuthScopes].sort()).toEqual(['email', 'openid', 'profile']);
+    expect(fp.CallbackURLs).toEqual(['us.thirdpillar.field://auth']);
+    expect(fp.LogoutURLs).toEqual(['us.thirdpillar.field://auth']);
+    expect(fp.SupportedIdentityProviders).toEqual(web![1].Properties.SupportedIdentityProviders);
+    expect(Object.keys(t.identity.toJSON().Outputs)).toContain('FieldClientId');
+  });
+
+  it('field app min version parameter is created with 0.0.0; the signing key is never created by CDK', () => {
+    t.identity.hasResourceProperties('AWS::SSM::Parameter', { Name: '/bms/field-app-min-version', Type: 'String', Value: '0.0.0' });
+    for (const tpl of [t.identity, t.data, t.compute]) {
+      expect(JSON.stringify(tpl.toJSON())).not.toContain('field-signing-key');
+    }
+  });
+
   it('IdPs are skipped when client ids are absent', () => {
     const bare = buildApp({ envName: 'staging', account: '000000000000', originDomain: 'o.example.org', alertEmail: 'a@b.c', sesDomain: 'example.org' });
     Template.fromStack(bare.identity).resourceCountIs('AWS::Cognito::UserPoolIdentityProvider', 0);

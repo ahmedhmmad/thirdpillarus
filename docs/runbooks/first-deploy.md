@@ -109,6 +109,30 @@ Edge note: when the CloudFront distribution changes, the OriginSecretSync resour
 
 Rollback: there is one path. If the new tag is not healthy, deploy.sh restores the tag that was running before the release and the job fails. A failed migration never touches running containers. A migration that already ran stays applied, which is why it must be backward-compatible.
 
+### Field app (Phase 3c) operator notes
+
+Parameter names follow the existing convention (`/bms/...`, one environment per account).
+
+1. **Create the signing key (operator, once per environment).** On a trusted machine run
+   `npx tsx scripts/field-signing-key.ts ./field-key.txt`. It writes the private key (Ed25519 seed, base64) only to that
+   file (mode 0600, never overwritten) and prints the public key, the key id and the `put-parameter` command. Never paste the
+   private key into chat, tickets or logs.
+2. **Store it.** `aws ssm put-parameter --name /bms/field-signing-key --type SecureString --value file://./field-key.txt`
+   (add `--overwrite` only when rotating), then delete `field-key.txt`. CDK never creates or holds this value. Keep the
+   printed public key for the app build. The API derives the key id from the private key (override with
+   `FIELD_SIGNING_PUBLIC_KEY_ID` only if needed).
+3. **Preview, then deploy.** `npx cdk diff bms-<env>-identity` shows the new `FieldClient` user pool client, the
+   `FieldClientId` output and the `/bms/field-app-min-version` parameter (`0.0.0`). Review the diff, then the operator runs
+   `npx cdk deploy bms-<env>-identity` with approval. The pipeline does not deploy infrastructure.
+4. **Roll out the API.** The next API deploy renders `FIELD_SIGNING_KEY` and `FIELD_APP_MIN_VERSION` into the API env file.
+   In production the API refuses to start without `FIELD_SIGNING_KEY` (a missing key shows in the container log at boot).
+   `FIELD_ONLINE_TIMEOUT_MS` defaults to 3000 and is not an SSM parameter. To force an upgrade, raise
+   `/bms/field-app-min-version` and redeploy the API (or re-run render-env); older apps are then refused with a clear message.
+5. **Build the APK** from `apps/field` with this environment's values: the `FieldClientId` output (identity stack), the Cognito
+   domain (`VITE_COGNITO_DOMAIN` output, no `https://`), the API base URL and the public key from step 1, for example
+   `flutter build apk --dart-define=COGNITO_CLIENT_ID=<FieldClientId> --dart-define=COGNITO_DOMAIN=<domain> --dart-define=API_BASE_URL=<url> --dart-define=FIELD_SIGNING_PUBLIC_KEY=<public key>`
+   (settings are read in `apps/field/lib/env.dart`). The sign-in redirect is `us.thirdpillar.field://auth`.
+
 ## Staging deploy context (current)
 
 Since 2026-12-13 staging runs on its domain: viewers use `https://app.thirdpillar.us` and CloudFront reaches the host

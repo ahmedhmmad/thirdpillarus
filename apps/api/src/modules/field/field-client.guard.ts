@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, Inject, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { uuidSchema } from '@bms/shared';
+import { minAppVersionFromEnv } from '../../config';
 import type { AuthedRequest } from '../auth/session.guard';
 import { DevicesService } from './devices.service';
 import { FieldError } from './field.errors';
@@ -37,7 +38,7 @@ export function versionBelow(version: string, min: string): boolean {
 }
 
 /** Minimum app version, read per request so it can be raised without a code change. */
-export const minAppVersion = (): string => process.env.FIELD_APP_MIN_VERSION || '0.0.0';
+export const minAppVersion = (): string => minAppVersionFromEnv();
 
 const header = (req: AuthedRequest, name: string): string => {
   const v = req.headers[name];

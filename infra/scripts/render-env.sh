@@ -58,7 +58,11 @@ CLIENT_ID="$(get /bms/cognito/client-id)"
 SES_FROM="$(get /bms/email-from)"
 AUDIT_BUCKET="$(get /bms/audit-bucket)"
 FILES_BUCKET="$(get /bms/files-bucket)"
-for v in DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET; do single_line "$v" "${!v}"; done
+# Field app. Optional here: the API itself refuses to start in production without FIELD_SIGNING_KEY (operator creates it with
+# scripts/field-signing-key.ts); the minimum version defaults to 0.0.0 in the API.
+FIELD_SIGNING_KEY="$(opt /bms/field-signing-key)"
+FIELD_APP_MIN_VERSION="$(opt /bms/field-app-min-version)"
+for v in DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION; do single_line "$v" "${!v}"; done
 if [ "$ORIGIN_PROTOCOL" = https ]; then
   TLS_CERT="$(get /bms/origin-tls/cert)"
   TLS_KEY="$(get /bms/origin-tls/key)"
@@ -70,6 +74,8 @@ fi
   echo "ID_HMAC_KEY=$ID_HMAC_KEY"
   echo "ID_NUMBER_KEY_ID=$ID_NUMBER_KEY_ID"
   echo "FILES_BUCKET=$FILES_BUCKET"
+  [ -z "$FIELD_SIGNING_KEY" ] || echo "FIELD_SIGNING_KEY=$FIELD_SIGNING_KEY"
+  [ -z "$FIELD_APP_MIN_VERSION" ] || echo "FIELD_APP_MIN_VERSION=$FIELD_APP_MIN_VERSION"
   echo "COGNITO_USER_POOL_ID=$POOL_ID"
   echo "COGNITO_CLIENT_ID=$CLIENT_ID"
   echo "APP_BASE_URL=$APP_BASE_URL"
