@@ -106,12 +106,20 @@ export async function startHarness() {
     return { session: val('bms_session'), csrf: val('bms_csrf') };
   };
 
+  /** The field app's sign-in: a bearer token, no cookie. */
+  const loginField = async (u: { email: string; sub: string }, deviceId: string): Promise<string> => {
+    const res = await withOrigin(http().post('/api/auth/exchange'))
+      .send({ idToken: await sign({ sub: u.sub, email: u.email, email_verified: true }), client: 'field', deviceId });
+    expect(res.status).toBe(201);
+    return res.body.token as string;
+  };
+
   const get = (path: string, c: Session) => withOrigin(http().get(path)).set('Cookie', `bms_session=${c.session}`);
   const send = (method: 'post' | 'put' | 'patch' | 'delete', path: string, c: Session, body?: object) =>
     withOrigin(http()[method](path)).set('Cookie', `bms_session=${c.session}; bms_csrf=${c.csrf}`).set('x-csrf-token', c.csrf).send(body);
 
   return {
-    db, app, admin, idp, mailer, files, country, newUser, login, get, http, withOrigin,
+    db, app, admin, idp, mailer, files, country, newUser, login, loginField, sign, get, http, withOrigin,
     post: (p: string, c: Session, b?: object) => send('post', p, c, b),
     put: (p: string, c: Session, b?: object) => send('put', p, c, b),
     patch: (p: string, c: Session, b?: object) => send('patch', p, c, b),

@@ -1,10 +1,11 @@
-import { Controller, Get, Post } from '@nestjs/common';
+import { Controller, Get, Post, UseGuards } from '@nestjs/common';
 import {
-  ChangesSchema, DeviceActionSchema, DeviceRegisterSchema, FieldConfigSchema, FieldDistributionHeaderSchema, FileCompleteSchema, FilePresignSchema, PackageChunkSchema,
+  ChangesSchema, FieldConfigSchema, FieldDistributionHeaderSchema, FileCompleteSchema, FilePresignSchema, PackageChunkSchema,
   PackageManifestSchema, SyncBatchSchema, SyncResultSchema,
 } from '@bms/shared';
 import { z } from 'zod';
 import { Authenticated, Permission } from '../../platform/permission';
+import { FieldClientGuard, FieldMode } from './field-client.guard';
 import { field, notImplemented } from './field.openapi';
 
 /**
@@ -21,23 +22,6 @@ const guardRefusals = {
 
 @Controller('api')
 export class FieldStubController {
-  // ---- Task 2: devices
-  @Post('field/devices') @Authenticated()
-  @field({ body: DeviceRegisterSchema, refusals: { 409: 'device_other_user', 426: 'app_update_required' } })
-  registerDevice() { return notImplemented(); }
-  @Post('field/devices/wiped') @Authenticated()
-  @field({ body: z.object({}), refusals: guardRefusals })
-  deviceWiped() { return notImplemented(); }
-  @Get('users/:id/devices') @Permission('users', 'global')
-  @field({ refusals: { 403: 'permission_denied, or needsRole country_manager for a user outside your countries' } })
-  listDevices() { return notImplemented(); }
-  @Post('devices/:id/revoke') @Permission('users', 'global')
-  @field({ body: DeviceActionSchema, refusals: { 403: 'permission_denied, or needsRole country_manager for a user outside your countries' } })
-  revokeDevice() { return notImplemented(); }
-  @Post('devices/:id/wipe') @Permission('users', 'global')
-  @field({ body: DeviceActionSchema, refusals: { 403: 'permission_denied, or needsRole country_manager for a user outside your countries' } })
-  wipeDevice() { return notImplemented(); }
-
   // ---- Task 4: the offline package
   @Get('field/distributions') @Permission('distributions', 'country')
   @field({ ok: z.object({ items: z.array(FieldDistributionHeaderSchema) }), refusals: guardRefusals })
@@ -56,12 +40,12 @@ export class FieldStubController {
   @Get('field/distributions/:id/changes') @Permission('distributions', 'country')
   @field({ ok: ChangesSchema, refusals: guardRefusals })
   changes() { return notImplemented(); }
-  @Get('field/config') @Authenticated()
+  @Get('field/config') @Authenticated() @UseGuards(FieldClientGuard)
   @field({ ok: FieldConfigSchema, refusals: guardRefusals })
   fieldConfig() { return notImplemented(); }
 
   // ---- Task 6: sync (a revoked, wiping or outdated phone still reaches it)
-  @Post('field/sync') @Authenticated()
+  @Post('field/sync') @Authenticated() @FieldMode('passthrough') @UseGuards(FieldClientGuard)
   @field({ body: SyncBatchSchema, ok: SyncResultSchema, status: 201, refusals: { 403: 'device_not_registered, queue_owner_only (per item, in the result)' } })
   sync() { return notImplemented(); }
 

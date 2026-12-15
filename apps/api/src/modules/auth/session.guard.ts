@@ -12,6 +12,8 @@ export type AuthedRequest = {
   params?: Record<string, string>;
   ctx?: RequestCtx;
   sessionToken?: string;
+  /** True when the session came from `Authorization: Bearer` (the field app), which needs no CSRF token. */
+  bearer?: boolean;
 };
 
 /** Requires a live session on every non-@Public route and sets req.ctx from the verified session row. */
@@ -26,11 +28,16 @@ export class SessionGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, [context.getHandler(), context.getClass()])) return true;
     const req = context.switchToHttp().getRequest<AuthedRequest>();
     const header = req.headers.cookie;
-    const token = parseCookies(typeof header === 'string' ? header : undefined)[SESSION_COOKIE];
+    const cookieToken = parseCookies(typeof header === 'string' ? header : undefined)[SESSION_COOKIE];
+    // A bearer token is read only when there is no session cookie, so a browser session never changes meaning.
+    const auth = req.headers.authorization;
+    const bearer = !cookieToken && typeof auth === 'string' ? /^Bearer\s+(\S+)\s*$/i.exec(auth)?.[1] : undefined;
+    const token = cookieToken || bearer;
     if (!token) throw new UnauthorizedException();
     const session = await this.sessions.authenticate(token);
     if (!session) throw new UnauthorizedException();
     req.sessionToken = token;
+    req.bearer = !cookieToken;
     req.ctx = { userId: session.userId, countryIds: session.countryIds, requestId: randomUUID() };
     return true;
   }

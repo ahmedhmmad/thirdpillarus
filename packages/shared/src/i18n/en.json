@@ -1792,6 +1792,7 @@
     "device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. Ask a Country Manager or System Admin to restore access or give you another phone.",
     "device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.",
     "device_other_user": "This phone is already registered to {ownerName}. They must be signed out and the phone removed from their devices first. Ask a Country Manager or System Admin to do that.",
+    "device_scope": "This account may not manage the devices of that user. Ask a {needsRole} of one of their countries, or a System Admin, to do it.",
     "held_trust_online_only": "Aid from held trust funds can only be recorded while the phone is online, so this handover was not saved. Connect to the internet and record it again.",
     "package_not_ready": "The offline list for this distribution is not ready yet. Wait a minute and download it again.",
     "package_expired": "The offline list on this phone is more than 24 hours old. Connect to the internet and download it again before handing out aid.",

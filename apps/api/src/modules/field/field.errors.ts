@@ -11,6 +11,7 @@ export const FIELD_ERRORS = {
   device_revoked: { status: 403, params: [] },
   device_wipe: { status: 410, params: [] },
   device_other_user: { status: 409, params: ['ownerName'] },
+  device_scope: { status: 403, params: ['needsRole'] },
   held_trust_online_only: { status: 409, params: [] },
   package_not_ready: { status: 409, params: [] },
   package_expired: { status: 409, params: [] },
