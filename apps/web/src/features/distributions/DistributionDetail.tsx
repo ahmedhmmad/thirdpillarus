@@ -16,7 +16,7 @@ import { DateText, Ltr } from '../../ui/Ltr';
 import { useMe } from '../auth/me';
 import { AddRecipients } from './AddRecipients';
 import { CloseBar } from './CloseBar';
-import { exceptionCounts, isOpen, kpiExceptions, perUnit, tally, valueGiven, type DistView, type FundingSummaryData, type RecipientData, type SheetData } from './detail-model';
+import { canRequestReversal, ltr, exceptionCounts, isOpen, kpiExceptions, perUnit, tally, valueGiven, type DistView, type FundingSummaryData, type RecipientData, type SheetData } from './detail-model';
 import { FundingTable } from './FundingTable';
 import { RecipientRow } from './RecipientRow';
 import { SignedSheets } from './SignedSheets';
@@ -74,13 +74,13 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
   const money = (m: Money) => formatMoney(m, lang);
   const per = perUnit(d.items, d.currency);
   const given = valueGiven(d.items, d.currency, d.recipientsCollected);
-  const ex = kpiExceptions(exceptionCounts(rows));
+  const ex = kpiExceptions(exceptionCounts(rows, d.duplicateCount));
   const counts = tally(rows);
   const lateCount = rows.filter((r) => r.collection?.late).length;
   const afterMainDay = todayIn(tz) > d.date;
   const perms = {
     collecting: d.status === 'scheduled', afterMainDay,
-    canReverse: permissions.includes('records') && (permissions.includes('assistance_log') || canReopen),
+    canReverse: canRequestReversal(permissions),
   };
   const editable = d.status === 'pending' || (d.status === 'scheduled' && !d.live);
   const q = text.trim().toLowerCase();
@@ -119,16 +119,16 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
               </div>
             </div>
             <div className="dd-kpis">
-              <div className="dd-kpi"><span className="dd-kpi-label">{t('distributions.detail.kpi.collected')}</span><span className="dd-kpi-value">{formatNumber(d.recipientsCollected, lang)} / {formatNumber(d.recipientsTotal, lang)}</span></div>
+              <div className="dd-kpi"><span className="dd-kpi-label">{t('distributions.detail.kpi.collected')}</span><span className="dd-kpi-value"><Ltr>{formatNumber(d.recipientsCollected, lang)} / {formatNumber(d.recipientsTotal, lang)}</Ltr></span></div>
               <div className="dd-kpi">
                 <span className="dd-kpi-label">{t(d.unit === 'person' ? 'distributions.detail.kpi.perPerson' : 'distributions.detail.kpi.perHousehold')}</span>
                 <span className="dd-kpi-value">{itemsText}</span>
-                <span className="dd-kpi-sub">{t('distributions.detail.kpi.valued', { value: money(per) })}</span>
+                <span className="dd-kpi-sub">{t('distributions.detail.kpi.valued', { value: ltr(money(per)) })}</span>
               </div>
-              <div className="dd-kpi"><span className="dd-kpi-label">{t('distributions.detail.kpi.value')}</span><span className="dd-kpi-value">{money(given)}</span></div>
+              <div className="dd-kpi"><span className="dd-kpi-label">{t('distributions.detail.kpi.value')}</span><span className="dd-kpi-value"><Ltr>{money(given)}</Ltr></span></div>
               <div className="dd-kpi">
                 <span className="dd-kpi-label">{t('distributions.detail.kpi.exceptions')}</span>
-                <span className="dd-kpi-value">{formatNumber(ex.total, lang)}</span>
+                <span className="dd-kpi-value"><Ltr>{formatNumber(ex.total, lang)}</Ltr></span>
                 {ex.parts.length > 0 && <span className="dd-kpi-sub">{ex.parts.map((p) => t(`distributions.detail.kpi.part.${p.key}`, { count: p.count, n: formatNumber(p.count, lang) })).join(' · ')}</span>}
               </div>
             </div>
@@ -172,7 +172,7 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
           <section className="card dd-card dd-sheets" aria-labelledby="dd-h-sheets">
             <SignedSheets dist={d} sheets={sheets} countryId={countryId} lang={lang} tz={tz} onChanged={refresh} />
             {sheetsQ.isError && <Notice kind="error">{apiErrorText(sheetsQ.error, t)}</Notice>}
-            <CloseBar dist={d} sheetCount={sheets.length} countryId={countryId} canReopen={canReopen} onChanged={refresh} />
+            <CloseBar dist={d} pendingRateCount={d.pendingRateCount} sheetCount={sheets.length} countryId={countryId} canReopen={canReopen} onChanged={refresh} />
           </section>
         </div>
       </div>

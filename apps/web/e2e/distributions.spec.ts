@@ -148,7 +148,7 @@ test('editing a closed distribution says it is closed and who can reopen it; the
     [`GET /api/distributions/${NEW_ID}/recipients`]: { items: [], nextCursor: null },
   });
   await page.goto(`/distributions/${NEW_ID}/edit`);
-  await expect(page.getByRole('alert')).toContainText('This distribution is closed, so it cannot be changed. Ask someone with the approve_overrides permission (a Country Manager) to reopen it.');
+  await expect(page.getByRole('alert')).toContainText('This distribution is closed, so it cannot be changed. Ask someone with the Approve overrides (Country Manager or System Admin) permission to reopen it.');
   await expect(page.getByLabel('Distribution title')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
 });
@@ -168,13 +168,13 @@ test('Edit loads the distribution and its families (two calls), and a 409 on sav
   const calls = seen.filter((r) => r.path.startsWith('/api/') && !['/api/me', '/api/notifications'].includes(r.path) && !r.path.startsWith('/api/countries'));
   expect(calls.map((c) => c.path)).toEqual([`/api/distributions/${NEW_ID}`, `/api/distributions/${NEW_ID}/recipients?limit=200`]);
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'closed' }).last()).toContainText('Ask someone with the approve_overrides permission');
+  await expect(page.getByRole('alert').filter({ hasText: 'closed' }).last()).toContainText('Ask someone with the Approve overrides (Country Manager or System Admin) permission');
 });
 
 test('a Case Worker without the distributions permission gets the permission page', async ({ page }) => {
   await mockApi(page, { ...manager, countries: [{ ...manager.countries[0]!, permissions: ['dashboard', 'beneficiaries'] }] }, distributionRoutes);
   await page.goto('/distributions');
-  await expect(page.getByRole('alert')).toContainText('distributions permission');
+  await expect(page.getByRole('alert')).toContainText('Distributions permission');
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Distributions' })).toHaveCount(0);
 });
 

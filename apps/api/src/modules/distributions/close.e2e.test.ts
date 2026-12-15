@@ -121,6 +121,8 @@ describe('close with allocation, reopen, partner snapshot', () => {
     const f = await household('Rate', true);
     await add(d.id, [f.hh]);
     await collect(d.id, f);
+    // the distribution says up front how many collections wait for a rate
+    expect((await inC(h.get(`/api/distributions/${d.id}`, worker)).expect(200)).body.pendingRateCount).toBe(1);
     const res = await close(d.id).expect(409);
     expect(res.body).toMatchObject({ error: 'pending_rate_events', params: { count: 1 } });
     expect(res.body.message).toContain('Ask Finance');

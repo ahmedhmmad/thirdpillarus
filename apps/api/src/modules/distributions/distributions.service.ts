@@ -56,6 +56,10 @@ export interface DistributionView extends DistributionRow {
   staff: { userId: string; nameEn: string; nameAr: string | null }[];
   funding: FundingView[];
   closedAt: string | null;
+  /** Second collections waiting in Needs review (the Exceptions tile's "duplicate"). */
+  duplicateCount: number;
+  /** Collections waiting for an exchange rate: while this is above 0 the distribution cannot close. */
+  pendingRateCount: number;
   allocationRun: number;
   createdAt: string;
 }
@@ -303,6 +307,9 @@ export class DistributionsService {
     const staff = (await sql<{ user_id: string; name_en: string; name_ar: string | null }>`
       select s.user_id, u.name_en, u.name_ar from distribution_staff s join users u on u.id = s.user_id
       where s.distribution_id = ${id}::uuid order by u.name_en, s.user_id`.execute(tx)).rows;
+    const counts = (await sql<{ dup: string; rate: string }>`select
+        (select count(*) from collection_events where distribution_id = ${id}::uuid and duplicate and not reversed)::text as dup,
+        (select count(*) from assistance_events where distribution_id = ${id}::uuid and reverses_event_id is null and status = 'recorded' and flag_pending_rate)::text as rate`.execute(tx)).rows[0]!;
     return {
       ...toRow(r),
       startTime: r.start_time, endTime: r.end_time,
@@ -313,6 +320,7 @@ export class DistributionsService {
       staff: staff.map((s) => ({ userId: s.user_id, nameEn: s.name_en, nameAr: s.name_ar })),
       funding: await this.funding(tx, id, r.currency),
       closedAt: r.closed_at ? r.closed_at.toISOString() : null,
+      duplicateCount: Number(counts.dup), pendingRateCount: Number(counts.rate),
       allocationRun: r.allocation_run, createdAt: r.created_at.toISOString(),
     };
   }

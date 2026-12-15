@@ -11,8 +11,8 @@ import { closeState, type DistView } from './detail-model';
  * sheet is allowed but asks first; the red alert then stays until a sheet is attached. A close the API refuses because
  * collections wait for an exchange rate says how many and that Finance must enter the rate. Closing twice returns the stored result.
  */
-export function CloseBar({ dist, sheetCount, countryId, canReopen, onChanged }: {
-  dist: DistView; sheetCount: number; countryId: string; canReopen: boolean; onChanged: () => void;
+export function CloseBar({ dist, pendingRateCount, sheetCount, countryId, canReopen, onChanged }: {
+  dist: DistView; pendingRateCount: number; sheetCount: number; countryId: string; canReopen: boolean; onChanged: () => void;
 }) {
   const { t } = useTranslation();
   const headers = { 'x-country-id': countryId };
@@ -22,7 +22,7 @@ export function CloseBar({ dist, sheetCount, countryId, canReopen, onChanged }: 
   const [reason, setReason] = useState('');
   const [lateUntil, setLateUntil] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const state = closeState(dist, sheetCount, pendingRate);
+  const state = closeState(dist, sheetCount, Math.max(pendingRate, pendingRateCount));
 
   const close = useMutation({
     mutationFn: () => api(`/api/distributions/${dist.id}/close`, { headers, json: {} }),

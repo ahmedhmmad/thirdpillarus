@@ -28,7 +28,7 @@ export interface RecipientRow {
   /** The living adults of the household who may collect, the head of household first (the page's "Collected by"). */
   collectors: { id: string; name: string; role: string }[];
   /** The accepted collection: when it was received, whether after the main day, and who collected. Null while nobody has collected. */
-  collection: { receivedAt: string; late: boolean; collectedByName: string | null } | null;
+  collection: { receivedAt: string; late: boolean; collectedByName: string | null; eventIds: string[] } | null;
   /** Why a Denied recipient was denied (a code from DISTRIBUTION_DENY_REASONS). */
   deniedReason: string | null;
 }
@@ -190,7 +190,7 @@ export class RecipientsService {
       const rows = (await sql<{
         id: string; household_id: string; ref: string | null; person_id: string | null; name: string; size: string; status: string; station_id: string;
         station_name: string; via: string; fund: 'zakat' | 'sadaqah' | null; held: string | null;
-        collectors: { id: string; name: string; role: string }[]; received_at: string | null; late: boolean | null; collected_by: string | null; denied_reason: string | null;
+        collectors: { id: string; name: string; role: string }[]; received_at: string | null; late: boolean | null; collected_by: string | null; event_ids: string[] | null; denied_reason: string | null;
       }>`select r.id, r.household_id, h.ref_code as ref, r.person_id, coalesce(bp.name, h.ref_code, '') as name, (select count(*) from persons m where m.household_id = r.household_id and not m.deceased)::text as size,
           r.status, r.station_id, s.name as station_name, r.via,
           case d.fund_rule when 'sadaqah_only' then 'sadaqah' when 'zakat_only' then (case when el.ok then 'zakat' end) else (case when el.ok then 'zakat' else 'sadaqah' end) end as fund,
@@ -198,7 +198,7 @@ export class RecipientsService {
             where a.person_id = bp.id and a.kind = 'held' and a.currency = d.currency and a.closed_at is null limit 1) end as held,
           (select coalesce(json_agg(json_build_object('id', m.id, 'name', coalesce(m.name_ar, m.name_en), 'role', m.role_in_household) order by (m.role_in_household = 'head') desc, m.created_at, m.id), '[]'::json)
             from persons m where m.household_id = r.household_id and not m.deceased and m.role_in_household not in ('child', 'other_child')) as collectors,
-          ce.received_at_text as received_at, ce.late, ce.collected_by, r.denied_reason
+          ce.received_at_text as received_at, ce.late, ce.collected_by, ce.event_ids, r.denied_reason
         from distribution_recipients r
         join distributions d on d.id = r.distribution_id
         join countries c on c.id = d.country_id
@@ -207,7 +207,8 @@ export class RecipientsService {
         left join lateral (select p.id, coalesce(p.name_ar, p.name_en) as name, coalesce(p.name_ar, '') || ' ' || coalesce(p.name_en, '') as hay from persons p
           where p.household_id = r.household_id and (case when r.person_id is not null then p.id = r.person_id else p.role_in_household = 'head' end)
           order by p.created_at, p.id limit 1) bp on true
-        left join lateral (select to_char(c2.received_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as received_at_text, c2.late, cp.name as collected_by
+        left join lateral (select to_char(c2.received_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as received_at_text, c2.late, cp.name as collected_by,
+            (select coalesce(json_agg(e.id order by e.id), '[]'::json) from assistance_events e where e.collection_id = c2.id and e.reverses_event_id is null and e.status = 'recorded') as event_ids
           from collection_events c2 left join lateral (select coalesce(q.name_ar, q.name_en) as name from persons q where q.id = c2.collected_by_person_id) cp on true
           where c2.recipient_id = r.id and not c2.duplicate and not c2.reversed limit 1) ce on true
         cross join lateral (select exists (select 1 from zakat_eligibility_determinations z
@@ -227,7 +228,7 @@ export class RecipientsService {
           stationId: r.station_id, stationName: r.station_name, via: r.via, fund: r.fund,
           heldBalance: r.held === null ? null : Money.fromMinor(BigInt(r.held), dist.currency).toString(),
           collectors: r.collectors,
-          collection: r.received_at === null ? null : { receivedAt: r.received_at, late: r.late === true, collectedByName: r.collected_by },
+          collection: r.received_at === null ? null : { receivedAt: r.received_at, late: r.late === true, collectedByName: r.collected_by, eventIds: r.event_ids ?? [] },
           deniedReason: r.denied_reason,
         })),
       };

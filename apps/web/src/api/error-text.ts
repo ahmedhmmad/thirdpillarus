@@ -1,6 +1,24 @@
 import type { TFunction } from 'i18next';
 import { ApiError } from './client';
 
+const LABELED = new Set(['needsPermission', 'missingPermission', 'needsRole']);
+
+/**
+ * Permission and role codes in params are shown as their en/ar label, never raw: `approve_overrides` reads "Approve overrides
+ * (Country Manager or System Admin)", `needsRole: "Country Manager"` reads "Country manager" (a list of codes is mapped one by one).
+ */
+export function labelParam(key: string, value: string, t: TFunction): string {
+  if (!LABELED.has(key)) return value;
+  return value.split(', ').map((v) => {
+    const perm = t(`permissionLabels.${v}`, { defaultValue: '' });
+    if (perm) return perm;
+    const role = t(`roles.${v.trim().toLowerCase().replace(/\s+/g, '_')}`, { defaultValue: '' });
+    return role || v;
+  }).join(', ');
+}
+
+const labeled = (vars: Record<string, string>, t: TFunction): Record<string, string> => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, labelParam(k, v, t)]));
+
 /** What a refused request says: the API's code, its params, and the HTTP status (0 when the server was not reached). */
 export interface Refusal { code: string | null; status: number; vars: Record<string, string> }
 
@@ -23,7 +41,7 @@ export function refusal(e: unknown): Refusal {
 export function apiErrorText(e: unknown, t: TFunction, extra: Record<string, string> = {}): string {
   const r = refusal(e);
   if (r.status === 0) return t('common.networkError');
-  if (r.code && t(`errors.${r.code}`, { defaultValue: '' }) !== '') return t(`errors.${r.code}`, { ...r.vars, ...extra });
+  if (r.code && t(`errors.${r.code}`, { defaultValue: '' }) !== '') return t(`errors.${r.code}`, { ...labeled(r.vars, t), ...extra });
   if (r.status === 401) return t('common.signedOut');
   if (r.status === 403) return t('common.forbiddenAction');
   if (r.status === 422 || r.status === 400) return t('common.invalidRequest');
@@ -37,5 +55,5 @@ export function apiErrorText(e: unknown, t: TFunction, extra: Record<string, str
 export function refusalText(code: string, params: Record<string, unknown> | undefined, t: TFunction): string {
   const vars: Record<string, string> = {};
   for (const [k, v] of Object.entries(params ?? {})) vars[k] = asText(v);
-  return t(`errors.${code}`, { defaultValue: '', ...vars }) || t('common.invalidRequest');
+  return t(`errors.${code}`, { defaultValue: '', ...labeled(vars, t) }) || t('common.invalidRequest');
 }

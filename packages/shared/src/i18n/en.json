@@ -1644,7 +1644,7 @@
     "not_eligible_for_fund": "Not eligible for this fund: {names}. The fund rule is Zakat only. Choose a distribution with Zakat & Sadaqah, or leave them out.",
     "no_wakalah_for_distribution": "These people have no wakalah in force on the distribution date, so held zakat cannot be paid: {names}. Record a wakalah first, or leave them out.",
     "insufficient_balance": "The zakat held for {names} is less than the item amount. Lower the amount, leave them out, or ask Finance to check the held balance.",
-    "distribution_closed": "This distribution is closed, so it cannot be changed. Ask someone with the {needsPermission} permission (a Country Manager) to reopen it.",
+    "distribution_closed": "This distribution is closed, so it cannot be changed. Ask someone with the {needsPermission} permission to reopen it.",
     "staff_not_assigned": "You are not assigned to the distribution {distributionRef}. Ask a Country Manager to add you to its staff.",
     "household_in_distribution": "The household {householdRef} is already in this distribution. Find them in the list instead.",
     "household_inactive": "The household {householdRef} is not active, so it cannot have a card. Activate the record first.",
@@ -1680,7 +1680,7 @@
     "not_a_duplicate": "This collection is not a second collection, so it has no duplicate decision.",
     "duplicate_already_reversed": "The aid of this second collection was already reversed, so it cannot be moved to sadaqah or reversed again, and nothing was recorded. Choose Keep as recorded to close the item.",
     "collection_not_found": "This collection does not exist in this country. Reload the review list; it may belong to another country.",
-    "decision_needs_reopen": "Distribution {distributionRef} is closed, so this decision cannot move or reverse its aid, and nothing was recorded. Ask someone with the {needsPermission} permission (a Country Manager) to reopen the distribution, then decide again. Keeping the aid as recorded can be decided without reopening."
+    "decision_needs_reopen": "Distribution {distributionRef} is closed, so this decision cannot move or reverse its aid, and nothing was recorded. Ask someone with the {needsPermission} permission to reopen the distribution, then decide again. Keeping the aid as recorded can be decided without reopening."
   },
   "distributions": {
     "overrideReasons": {
@@ -2025,7 +2025,7 @@
         "denied": "Reason: {reason}",
         "absentLate": "Missed the main day. They can still collect until {until}.",
         "absentToday": "Not present so far. They can still collect until {until}.",
-        "reversalNeedsRole": "To undo a received mark, someone who logs assistance or a Country Manager must request a reversal on the family’s record.",
+        "reversalNeedsRole": "To undo a received mark, someone who logs assistance, a Country Manager or Finance must request a reversal.",
         "closedNote": "This distribution is closed. Ask a Country Manager to reopen it to change a mark.",
         "collectedByLabel": "Collected by",
         "thePerson": "{name} (the aid is for this person)",
@@ -2038,7 +2038,7 @@
         "absent": "Not Present to Pick Up Aid",
         "undo": "Undo",
         "requestReversal": "Request reversal",
-        "reversalHelp": "Undoing a received mark is a reversal request: open the family’s record, choose the entry and give a reason. A Country Manager approves it.",
+        "reversalHelp": "Undoing a received mark is a reversal request with a reason. Nothing changes until the approvers decide it.",
         "denyReason": "Reason for denial (required)",
         "denyChoose": "Choose a reason",
         "denyNote": "Note",
@@ -2095,6 +2095,9 @@
         "reopenDate": "New last collection date (if needed)",
         "reopenConfirm": "Reopen distribution",
         "alert": "Alert: this distribution was closed without a signed distribution list. Attach the signed sheet as soon as possible. It stays flagged until it is attached."
+      },
+      "reversal": {
+        "items": "{done} of {total} items requested"
       }
     }
   },
@@ -2251,5 +2254,34 @@
       "docOpen": "This file could not be opened. It may belong to another country’s records; ask a Country Manager or System Admin of that country to open it.",
       "mediaBad": "The media folder must be an https Google Drive link, or be left empty. Fix the link and save again."
     }
+  },
+  "permissionLabels": {
+    "dashboard": "Dashboard",
+    "intake": "Intake",
+    "beneficiaries": "Beneficiaries",
+    "records": "Family records",
+    "records_edit": "Edit family records",
+    "medical": "Medical records",
+    "distributions": "Distributions",
+    "locations": "Locations",
+    "messages": "Messages",
+    "zakat_assessment": "Zakat assessment",
+    "export": "Export",
+    "audit": "Audit log",
+    "form_editor": "Form editor",
+    "country_settings": "Country settings",
+    "programs": "Programs",
+    "tags": "Tags",
+    "document_types": "Document types",
+    "zakat_settings": "Zakat settings",
+    "approve_applications": "Approve applications (Country Manager or System Admin)",
+    "approve_overrides": "Approve overrides (Country Manager or System Admin)",
+    "rates": "Exchange rates (Finance)",
+    "ledger_record_spend": "Record ledger spends (Finance)",
+    "ledger_payout_revoke": "Ledger payouts and revocations (Finance)",
+    "users": "Users (System Admin)",
+    "zakat_review": "Zakat review (Sharia reviewer or Country Manager)",
+    "assistance_log": "Log assistance (Case Worker or Country Manager)",
+    "partners": "Partners (System Admin or Country Manager)"
   }
 }

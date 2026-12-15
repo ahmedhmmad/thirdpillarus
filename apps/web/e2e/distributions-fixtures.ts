@@ -61,7 +61,7 @@ const person = (n: number) => `a3000000-0000-4000-8000-00000000000${n}`;
 
 export const DET_LIVE = {
   ...VIEW_PENDING, id: DET_ID, refCode: 'DST-EG-0031', title: 'Winter food parcels – Nasr City', status: 'scheduled', live: true, date: '2026-12-12', lateUntil: '2026-12-20',
-  startTime: '09:00', endTime: '15:00', recipientsTotal: 4, recipientsCollected: 1, programId: PROG_CASH.id, programNameAr: PROG_CASH.nameAr, programNameEn: PROG_CASH.nameEn,
+  startTime: '09:00', endTime: '15:00', recipientsTotal: 4, recipientsCollected: 1, duplicateCount: 1, pendingRateCount: 0, programId: PROG_CASH.id, programNameAr: PROG_CASH.nameAr, programNameEn: PROG_CASH.nameEn,
   items: [{ id: 'i1', kind: 'food_parcel', money: { amount: '45.00', currency: 'EGP' }, item: null, quantity: null }],
   stations: [{ id: DET_STATION, name: 'Main table', position: 1 }],
 };
@@ -74,7 +74,7 @@ const rec = (n: number, o: Record<string, unknown>) => ({
 });
 export const R1 = rec(1, { name: 'Mona Khalil', collectors: [{ id: person(1), name: 'Mona Khalil', role: 'head' }, { id: person(9), name: 'Khaled Nasser', role: 'spouse' }] });
 export const R2 = rec(2, { name: 'Aisha Farouk', fund: 'sadaqah', collectors: [{ id: person(2), name: 'Aisha Farouk', role: 'head' }] });
-export const R3 = rec(3, { name: 'Hala Saleh', status: 'collected', collection: { receivedAt: '2026-12-12T09:42:00.000Z', late: false, collectedByName: 'Hala Saleh' }, collectors: [{ id: person(3), name: 'Hala Saleh', role: 'head' }] });
+export const R3 = rec(3, { name: 'Hala Saleh', status: 'collected', collection: { receivedAt: '2026-12-12T09:42:00.000Z', late: false, collectedByName: 'Hala Saleh', eventIds: ['e7000000-0000-4000-8000-000000000001'] }, collectors: [{ id: person(3), name: 'Hala Saleh', role: 'head' }] });
 export const R4 = rec(4, { name: 'Dalia Nasser', via: 'override', status: 'denied', deniedReason: 'photo_mismatch', collectors: [{ id: person(4), name: 'Dalia Nasser', role: 'head' }] });
 export const DET_RECIPIENTS = { items: [R1, R2, R3, R4], nextCursor: null };
 

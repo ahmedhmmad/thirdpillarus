@@ -8,7 +8,7 @@ import type { Page } from '../../api/hooks';
 import { formatMoney, formatNumber, type Lang } from '../../i18n/format';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
-import { isOpen, overBudget, perUnit, type DistView, type FundingSummaryData } from './detail-model';
+import { isOpen, ltr, overBudget, perUnit, type DistView, type FundingSummaryData } from './detail-model';
 
 interface PartnerRow { id: string; name: string; status: string; programIds: string[] }
 interface Draft { partnerId: string; name: string; budget: string; fund: 'zakat' | 'sadaqah' }
@@ -63,7 +63,7 @@ export function FundingTable({ dist, summary, countryId, lang, onSaved }: {
           <span className="dl-hint">{t('distributions.detail.funding.intro')}</span>
         </span>
         <strong className="dd-total">
-          {t(planned ? 'distributions.detail.funding.planned' : 'distributions.detail.funding.soFar', { n: formatNumber(units, lang), each: formatMoney(per, lang), total: formatMoney(Money.fromMinor(per.minor * BigInt(units), dist.currency), lang), unit: families(units) })}
+          {t(planned ? 'distributions.detail.funding.planned' : 'distributions.detail.funding.soFar', { n: formatNumber(units, lang), each: ltr(formatMoney(per, lang)), total: ltr(formatMoney(Money.fromMinor(per.minor * BigInt(units), dist.currency), lang)), unit: families(units) })}
         </strong>
       </div>
       <div className="table-wrap" tabIndex={0} role="region" aria-label={t('distributions.detail.funding.title')}>

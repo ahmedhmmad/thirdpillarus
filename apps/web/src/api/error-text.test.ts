@@ -12,7 +12,19 @@ describe('apiErrorText', () => {
     expect(apiErrorText(e, ar.t)).not.toMatch(/LOGS|errors\./);
   });
   it('names the missing permission from the guard body', () => {
-    expect(apiErrorText(new ApiError(403, { error: 'permission_denied', missingPermission: 'partners' }), en.t)).toMatch(/partners permission/);
+    expect(apiErrorText(new ApiError(403, { error: 'permission_denied', missingPermission: 'partners' }), en.t)).toMatch(/Partners \(System Admin or Country Manager\) permission/);
+    expect(apiErrorText(new ApiError(403, { error: 'permission_denied', missingPermission: 'partners' }), ar.t)).not.toContain('partners');
+  });
+  it('never shows a raw permission or role code: needsPermission and needsRole read as their label, in both languages', () => {
+    const closed = new ApiError(409, { error: 'distribution_closed', message: 'x', params: { needsPermission: 'approve_overrides' } });
+    expect(apiErrorText(closed, en.t)).toContain('Approve overrides (Country Manager or System Admin)');
+    expect(apiErrorText(closed, en.t)).not.toContain('approve_overrides');
+    expect(apiErrorText(closed, ar.t)).not.toContain('approve_overrides');
+    expect(apiErrorText(closed, ar.t)).toContain('الموافقة على الاستثناءات');
+    expect(refusalText('distribution_closed', { needsPermission: 'approve_overrides' }, ar.t)).not.toContain('approve_overrides');
+    const own = new ApiError(403, { error: 'own_entry', message: 'x', params: { needsRole: 'Country Manager' } });
+    expect(apiErrorText(own, en.t)).toContain('Country manager');
+    expect(apiErrorText(own, ar.t)).toContain('مدير الدولة');
   });
   it('falls back by status with a next step', () => {
     expect(apiErrorText(new TypeError('x'), en.t)).toMatch(/Could not reach the server/);

@@ -16,7 +16,7 @@ export interface RecipientData {
   fund: 'zakat' | 'sadaqah' | null;
   heldBalance: string | null;
   collectors: { id: string; name: string; role: string }[];
-  collection: { receivedAt: string; late: boolean; collectedByName: string | null } | null;
+  collection: { receivedAt: string; late: boolean; collectedByName: string | null; eventIds: string[] } | null;
   deniedReason: string | null;
 }
 
@@ -92,13 +92,22 @@ export function tally(rows: { status: string }[]): { collected: number; waiting:
 }
 
 /** Exceptions the loaded rows show: families added at the table, and (Zakat only) families not eligible who are still waiting. */
-export function exceptionCounts(rows: RecipientData[]): ExceptionCounts {
+export function exceptionCounts(rows: RecipientData[], duplicate = 0): ExceptionCounts {
   return {
+    duplicate,
     notOnList: rows.filter((r) => r.via === 'override').length,
     denied: rows.filter((r) => r.status === 'denied').length,
     notEligible: rows.filter((r) => r.fund === null && r.status !== 'collected').length,
   };
 }
+
+/** Isolates a figure, an amount or a name inside text of the other direction (so an Arabic line cannot reorder `45.00 EGP`). */
+export const ltr = (s: string): string => `\u2066${s}\u2069`;
+export const isolate = (s: string): string => `\u2068${s}\u2069`;
+
+/** The 3a permissions that let someone ask for a reversal (POST /api/reversals accepts any of them). */
+export const REVERSAL_REQUEST_PERMISSIONS = ['assistance_log', 'approve_overrides', 'ledger_record_spend', 'ledger_payout_revoke'] as const;
+export const canRequestReversal = (permissions: readonly string[]): boolean => REVERSAL_REQUEST_PERMISSIONS.some((p) => permissions.includes(p));
 
 /** One UUID per collection attempt: made when the person presses Received, kept for a retry, dropped after a success. */
 export const newCollectionId = (): string => crypto.randomUUID();
@@ -108,7 +117,7 @@ export interface DistView {
   id: string; refCode: string; title: string; status: 'pending' | 'scheduled' | 'closed' | 'cancelled' | string; live: boolean; date: string; lateUntil: string | null;
   startTime: string | null; endTime: string | null; programId: string; programNameAr: string; programNameEn: string; locationName: string;
   unit: 'household' | 'person' | string; fundRule: string; fundingSource: string; currency: CurrencyCode; recipientsTotal: number; recipientsCollected: number;
-  closedWithoutSheet: boolean; closedAt: string | null;
+  closedWithoutSheet: boolean; closedAt: string | null; duplicateCount: number; pendingRateCount: number;
   items: { id: string; kind: string; money: { amount: string; currency: CurrencyCode }; item: string | null; quantity: number | null }[];
   stations: { id: string; name: string; position: number }[];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closeState, kpiExceptions, recipientActions, valueGiven, perUnit, tally } from './detail-model';
+import { canRequestReversal, closeState, exceptionCounts, kpiExceptions, recipientActions, valueGiven, perUnit, tally } from './detail-model';
 
 const perms = { collecting: true, afterMainDay: false, canReverse: true };
 
@@ -29,6 +29,19 @@ describe('kpiExceptions', () => {
   it('sums the parts and drops the ones that are zero', () => {
     expect(kpiExceptions({ notOnList: 2, denied: 0, notEligible: 1 })).toEqual({ total: 3, parts: [{ key: 'notOnList', count: 2 }, { key: 'notEligible', count: 1 }] });
     expect(kpiExceptions({ notOnList: 0, denied: 0, notEligible: 0 })).toEqual({ total: 0, parts: [] });
+  });
+});
+
+describe('reversal permission and exceptions', () => {
+  it('any 3a reversal-request permission allows asking; records alone does not', () => {
+    expect(canRequestReversal(['assistance_log'])).toBe(true);
+    expect(canRequestReversal(['approve_overrides'])).toBe(true);
+    expect(canRequestReversal(['ledger_record_spend'])).toBe(true);
+    expect(canRequestReversal(['records', 'distributions'])).toBe(false);
+  });
+  it('feeds the duplicate count from the distribution into the tile', () => {
+    const c = exceptionCounts([], 2);
+    expect(kpiExceptions({ ...c, notOnList: 1, denied: 1 })).toEqual({ total: 4, parts: [{ key: 'notOnList', count: 1 }, { key: 'duplicate', count: 2 }, { key: 'denied', count: 1 }] });
   });
 });
 

@@ -15,6 +15,8 @@ test('the hero shows the four tiles and the funding table', async ({ page }) => 
   await expect(page.locator('.dd-kpi').nth(1)).toContainText('Food Parcels');
   await expect(page.locator('.dd-kpi').nth(2)).toContainText('45.00');
   await expect(page.locator('.dd-kpi').nth(3)).toContainText('1 not on list');
+  await expect(page.locator('.dd-kpi').nth(3)).toContainText('1 duplicate');
+  await expect(page.locator('.dd-kpi').nth(3)).toContainText('3');
   await expect(page.getByRole('columnheader', { name: 'Funder' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: /^Budget/ })).toBeVisible();
   await expect(page.getByText('Third Pillar Charity')).toBeVisible();
@@ -27,7 +29,7 @@ test('marking Received posts one collection with identityChecked and updates the
     ...detailRoutes(state),
     [`POST /api/distributions/${DET_ID}/collections`]: (req: import('@playwright/test').Request) => {
       const b = req.postDataJSON() as { recipientId: string };
-      state.recipients = state.recipients.map((r) => (r.id === b.recipientId ? { ...r, status: 'collected', collection: { receivedAt: '2026-12-12T09:50:00.000Z', late: false, collectedByName: 'Aisha Farouk' } } : r));
+      state.recipients = state.recipients.map((r) => (r.id === b.recipientId ? { ...r, status: 'collected', collection: { receivedAt: '2026-12-12T09:50:00.000Z', late: false, collectedByName: 'Aisha Farouk', eventIds: ['e7000000-0000-4000-8000-000000000002'] } } : r));
       return { collection: {}, events: [], replay: false };
     },
   });
@@ -87,9 +89,60 @@ test('Undo of Denied is immediate; Undo of Received is a reversal request on the
   await row(page, 'Dalia Nasser').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => seen.filter((r) => r.method === 'DELETE').length).toBe(1);
   expect(seen.find((r) => r.method === 'DELETE')!.path).toBe(`/api/distributions/${DET_ID}/marks/${'d6000000-0000-4000-8000-000000000004'}`);
-  const link = row(page, 'Hala Saleh').getByRole('link', { name: 'Request reversal' });
-  await expect(link).toHaveAttribute('href', `/beneficiaries/${R3.householdId}`);
   await expect(row(page, 'Hala Saleh').getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await expect(row(page, 'Hala Saleh').getByRole('button', { name: 'Request reversal' })).toBeEnabled();
+});
+
+test('Request reversal opens inline, needs a reason of 10 characters, and posts one request per collected item', async ({ page }) => {
+  const seen = await mockApi(page, manager, detailRoutes(fresh()));
+  await page.goto(url);
+  const r3 = row(page, 'Hala Saleh');
+  await r3.getByRole('button', { name: 'Request reversal' }).click();
+  await expect(r3.getByText('A Country Manager must approve this reversal')).toBeVisible();
+  await r3.getByRole('button', { name: 'Send request' }).click();
+  await expect(r3.getByRole('alert')).toContainText('at least 10 characters');
+  expect(seen.filter((r) => r.path === '/api/reversals')).toHaveLength(0);
+  await r3.getByLabel('Why should this be reversed?').fill('Handed to the wrong family');
+  await r3.getByRole('button', { name: 'Send request' }).click();
+  await expect(r3.getByText('Reversal requested.')).toBeVisible();
+  const posts = seen.filter((r) => r.path === '/api/reversals');
+  expect(posts).toHaveLength(1);
+  expect(posts[0]!.body).toEqual({ target: 'event', targetId: (R3.collection as unknown as { eventIds: string[] }).eventIds[0], reason: 'Handed to the wrong family' });
+  expect(posts[0]!.headers['idempotency-key']).toBeTruthy();
+});
+
+test('a reversal on a closed distribution is refused with who must reopen it', async ({ page }) => {
+  await mockApi(page, manager, detailRoutes(fresh()));
+  await page.route('**/api/reversals', (route) => route.fulfill({ status: 409, json: { error: 'distribution_closed', message: 'x', params: { needsPermission: 'approve_overrides' } } }));
+  await page.goto(url);
+  const r3 = row(page, 'Hala Saleh');
+  await r3.getByRole('button', { name: 'Request reversal' }).click();
+  await r3.getByLabel('Why should this be reversed?').fill('Handed to the wrong family');
+  await r3.getByRole('button', { name: 'Send request' }).click();
+  await expect(r3.getByRole('alert')).toContainText('Approve overrides (Country Manager or System Admin)');
+  await expect(r3.getByRole('alert')).not.toContainText('approve_overrides');
+});
+
+test('a Case Worker (assistance_log) may request a reversal; a View Only style user is told who can', async ({ page }) => {
+  const viewer = { ...manager, countries: [{ ...manager.countries[0]!, roles: ['view_only'], permissions: ['dashboard', 'distributions'] }] };
+  await mockApi(page, viewer, detailRoutes(fresh()));
+  await page.goto(url);
+  await expect(row(page, 'Hala Saleh').getByRole('button', { name: 'Request reversal' })).toHaveCount(0);
+  await expect(row(page, 'Hala Saleh')).toContainText('must request a reversal');
+});
+
+test('the closed-distribution note names the permission by its label, not its code', async ({ page }) => {
+  await mockApi(page, manager, detailRoutes({ ...fresh(), closed: true }));
+  await page.goto(url);
+  await expect(page.locator('.dd-recipients')).toContainText('Approve overrides (Country Manager or System Admin)');
+  await expect(page.locator('main')).not.toContainText('approve_overrides');
+});
+
+test('a distribution with collections waiting for a rate blocks Close up front', async ({ page }) => {
+  await mockApi(page, manager, detailRoutes({ ...fresh(), sheets: [DET_SHEET], view: { pendingRateCount: 2 } }));
+  await page.goto(url);
+  await expect(page.getByText('2 collections are waiting for an exchange rate')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close distribution' })).toBeDisabled();
 });
 
 test('closing without a signed sheet asks first, then shows the red alert', async ({ page }) => {

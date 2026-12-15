@@ -9,7 +9,8 @@ import { formatDate, formatNumber, type Lang } from '../../i18n/format';
 import { Badge, type Tone } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
-import { newCollectionId, recipientActions, type DistView, type RecipientData, type RecipientPerms } from './detail-model';
+import { ReversalRequest } from './ReversalRequest';
+import { isolate, newCollectionId, recipientActions, type DistView, type RecipientData, type RecipientPerms } from './detail-model';
 
 const STATUS_TONE: Record<string, Tone> = { waiting: 'neutral', collected: 'solid', denied: 'danger', absent: 'warn' };
 
@@ -31,6 +32,7 @@ export function RecipientRow({ row, dist, countryId, lang, tz, perms, onChanged 
   const [note, setNote] = useState('');
   const attempt = useRef<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [reversing, setReversing] = useState(false);
 
   const fail = (e: unknown) => {
     const r = refusal(e);
@@ -72,7 +74,7 @@ export function RecipientRow({ row, dist, countryId, lang, tz, perms, onChanged 
   const items = dist.items.map((i) => t(`distributions.kinds.${i.kind}`)).join(' + ');
   const when = row.collection ? formatDate(new Date(row.collection.receivedAt), tz, Intl.DateTimeFormat().resolvedOptions().timeZone, lang) : '';
   const statusText = row.status === 'collected'
-    ? t('distributions.detail.row.received', { items }) + (row.collection?.collectedByName ? ` · ${t('distributions.detail.row.collectedBy', { name: row.collection.collectedByName })}` : '')
+    ? t('distributions.detail.row.received', { items }) + (row.collection?.collectedByName ? ` · ${t('distributions.detail.row.collectedBy', { name: isolate(row.collection.collectedByName) })}` : '')
     : t(`distributions.detail.row.status.${row.status}`, { defaultValue: row.status });
   const noCollector = row.collectors.length === 0;
   const isBeneficiary = collector === row.collectors[0]?.id;
@@ -126,10 +128,11 @@ export function RecipientRow({ row, dist, countryId, lang, tz, perms, onChanged 
           {actions.includes('deny') && <button type="button" className="neutral compact dd-deny" disabled={busy} onClick={() => setDenying(true)}>{t('distributions.detail.row.deny')}</button>}
           {actions.includes('absent') && <button type="button" className="neutral compact" disabled={busy} onClick={() => mark.mutate({ status: 'absent' })}>{t('distributions.detail.row.absent')}</button>}
           {actions.includes('undo') && <button type="button" className="neutral compact" disabled={busy} onClick={() => undo.mutate()}>{t('distributions.detail.row.undo')}</button>}
-          {actions.includes('request_reversal') && <Link to={`/beneficiaries/${row.householdId}`} className="dl-btn-outline compact">{t('distributions.detail.row.requestReversal')}</Link>}
+          {actions.includes('request_reversal') && !reversing && <button type="button" className="neutral compact" disabled={(row.collection?.eventIds?.length ?? 0) === 0} onClick={() => setReversing(true)}>{t('distributions.detail.row.requestReversal')}</button>}
         </div>
       )}
-      {actions.includes('request_reversal') && <p className="dl-hint">{t('distributions.detail.row.reversalHelp')}</p>}
+      {actions.includes('request_reversal') && !reversing && <p className="dl-hint">{t('distributions.detail.row.reversalHelp')}</p>}
+      {reversing && row.collection && <ReversalRequest eventIds={row.collection.eventIds} countryId={countryId} held={dist.fundingSource === 'held_trust'} onClose={() => setReversing(false)} onDone={onChanged} />}
       {denying && (
         <div className="dd-deny-form">
           <label className="dd-collector">

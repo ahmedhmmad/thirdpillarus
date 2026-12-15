@@ -13,7 +13,7 @@ export function RequirePermission({ permission, title, children, naming }: { per
     return (
       <section className="page">
         <PageHeader title={t(title)} />
-        <Notice kind="error">{naming ? t('errors.permission_denied', { missingPermission: needed.join(', ') }) : t('common.forbidden')}</Notice>
+        <Notice kind="error">{naming ? t('errors.permission_denied', { missingPermission: needed.map((p) => t(`permissionLabels.${p}`, { defaultValue: p })).join(', ') }) : t('common.forbidden')}</Notice>
       </section>
     );
   }

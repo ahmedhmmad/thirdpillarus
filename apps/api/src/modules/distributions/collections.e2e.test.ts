@@ -107,6 +107,11 @@ describe('collections', () => {
     expect(ev.every((e) => e.source === 'distribution' && e.fund === 'zakat' && e.eligibility_id !== null)).toBe(true);
     expect(ev.find((e) => e.method === 'in_kind')).toMatchObject({ item: 'blankets', quantity: 2 });
     expect((await rows(d.id))[0]!.status).toBe('collected');
+    // the recipient row names the collected events (one per item), so the page can request their reversal
+    const row = (await rows(d.id))[0] as unknown as { collection: { eventIds: string[]; late: boolean } };
+    expect([...row.collection.eventIds].sort()).toEqual(ev.map((e) => (e as unknown as { id: string }).id).sort());
+    const view = (await inC(h.get(`/api/distributions/${d.id}`, manager)).expect(200)).body;
+    expect(view).toMatchObject({ duplicateCount: 0, pendingRateCount: 2 }); // no ILS rate in this fixture: both events wait for one
     expect(await counters(d.id)).toBe(1);
     expect((await inC(h.get(`/api/households/${f.hh}`, manager)).expect(200)).body.collectedTwice ?? false).toBe(false);
   });
@@ -275,6 +280,7 @@ describe('collections', () => {
     // the first collection still stands: one counted recipient, status collected
     expect(await counters(d.id)).toBe(1);
     expect((await rows(d.id))[0]!.status).toBe('collected');
+    expect((await inC(h.get(`/api/distributions/${d.id}`, manager)).expect(200)).body.duplicateCount).toBe(1);
     // the household read carries it
     expect((await inC(h.get(`/api/households/${f.hh}`, manager)).expect(200)).body.collectedTwice).toBe(true);
     // a duplicate for someone who has not collected is not a duplicate
