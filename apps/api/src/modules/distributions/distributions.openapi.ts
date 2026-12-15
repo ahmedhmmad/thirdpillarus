@@ -14,6 +14,9 @@ export function toSchema(s: ZodTypeAny): SchemaObject {
     case 'ZodLiteral': return { enum: [def.value as string | boolean | number] };
     case 'ZodEnum': return { type: 'string', enum: def.values as string[] };
     case 'ZodArray': return { type: 'array', items: toSchema(def.type as ZodTypeAny) };
+    case 'ZodRecord': return { type: 'object', additionalProperties: true };
+    case 'ZodUnknown': case 'ZodAny': return {};
+    case 'ZodDiscriminatedUnion': return { oneOf: [...(def.options as Map<string, ZodTypeAny> | ZodTypeAny[]).values()].map((o) => toSchema(o)) };
     case 'ZodObject': {
       const shape = (s as z.AnyZodObject).shape as Record<string, ZodTypeAny>;
       const properties: Record<string, SchemaObject> = {};

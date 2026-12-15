@@ -66,6 +66,13 @@ const LOGGED: ReadonlySet<DistributionErrorCode> = new Set([
   'not_a_duplicate', 'not_scheduled', 'no_head_of_household',
 ]);
 
+/** The online routes record online handovers only; offline ones arrive through the field sync (Phase 3c). */
+function assertOnlineMode(input: { mode: string }): void {
+  if (input.mode !== 'online') {
+    throw new DistributionError('offline_mode_not_here', 'This request records an online handover, so it cannot carry mode offline. Handovers made offline are sent from the field app in its own batch; nothing was saved.');
+  }
+}
+
 const distributionNotFound = () => new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
 const recipientNotFound = () => new NotFoundException({ error: 'recipient_not_found', message: 'This recipient is not on this distribution. Reload the list; they may have been removed.' });
 
@@ -83,12 +90,14 @@ export class CollectionsService {
    * are re-read here on the distribution date. A blocked attempt is written to scan_log on its own before the refusal.
    */
   record(ctx: RequestCtx, countryId: string, distributionId: string, input: CollectionInput, caller: Caller): Promise<Recorded> {
+    assertOnlineMode(input);
     return this.guarded(ctx, countryId, distributionId, (tx, known) =>
       this.recordInTx(tx, ctx, countryId, distributionId, input, caller, { duplicate: false }, known));
   }
 
   /** A second collection by a recipient who has already collected: recorded, flagged, and sent to Needs review. Country lead only. */
   async overrideDuplicate(ctx: RequestCtx, countryId: string, distributionId: string, input: OverrideDuplicateInput, caller: Caller): Promise<CollectionView> {
+    assertOnlineMode(input);
     const { reason, ...rest } = input;
     const r = await this.guarded(ctx, countryId, distributionId, (tx, known) =>
       this.recordInTx(tx, ctx, countryId, distributionId, rest, caller, { duplicate: true, reason }, known));

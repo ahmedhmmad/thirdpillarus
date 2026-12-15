@@ -39,6 +39,7 @@ export const DISTRIBUTION_ERRORS = {
   recipient_not_waiting: { status: 409, params: ['status'] },
   not_scheduled: { status: 409, params: [] },
   collector_not_in_household: { status: 422, params: [] },
+  offline_mode_not_here: { status: 422, params: [] },
   not_marked: { status: 409, params: ['status'] },
   no_head_of_household: { status: 422, params: ['householdRef'] },
   // Scan (Task 7)

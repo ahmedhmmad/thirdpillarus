@@ -1786,7 +1786,23 @@
     "export_expired": "This export was deleted after {days} days. Create the export again.",
     "export_limit": "You already have {max} exports in progress. Wait for one to finish, then try again.",
     "pdf_failed": "The PDF could not be created, so nothing was produced. Try again; if it keeps failing, tell the system administrator.",
-    "pdf_unavailable": "PDF exports are not ready yet because the report service has not started. Try again in a few minutes; if it persists, tell the system administrator."
+    "pdf_unavailable": "PDF exports are not ready yet because the report service has not started. Try again in a few minutes; if it persists, tell the system administrator.",
+    "app_update_required": "This version of the app is too old to work with the system. Update the app to version {minVersion} or later, then try again. Anything already saved on the phone is kept.",
+    "device_not_registered": "This phone is not registered for field work. Sign in on the phone while it is online, so it can be registered, then try again.",
+    "device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. Ask a Country Manager or System Admin to restore access or give you another phone.",
+    "device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.",
+    "device_other_user": "This phone is already registered to {ownerName}. They must be signed out and the phone removed from their devices first. Ask a Country Manager or System Admin to do that.",
+    "held_trust_online_only": "Aid from held trust funds can only be recorded while the phone is online, so this handover was not saved. Connect to the internet and record it again.",
+    "package_not_ready": "The offline list for this distribution is not ready yet. Wait a minute and download it again.",
+    "package_expired": "The offline list on this phone is more than 24 hours old. Connect to the internet and download it again before handing out aid.",
+    "files_pending": "{count} signature or thumbprint files have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.",
+    "file_not_expected": "This file was not declared by the handover it is for, so it was not accepted. Send the handover first, then its files.",
+    "file_mismatch": "The uploaded {kind} file does not match what the phone declared, so it was not accepted. Send the file again from the phone.",
+    "queue_owner_only": "These saved handovers belong to {ownerName}, so only they, or a {needsRole} of this country, can send them. Ask {ownerName} to sign in and send, or ask a {needsRole}.",
+    "distribution_not_downloadable": "This distribution is {status}, so it cannot be downloaded for offline use. Choose a distribution that is pending or scheduled.",
+    "receipt_required": "Cash handovers need a receipt: a signature, a thumbprint, or the paper sheet. Choose how the family confirmed receipt, then save again.",
+    "mark_online_only": "Denied and not-present marks can only be set while the phone is online. Connect to the internet and mark again.",
+    "offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch."
   },
   "distributions": {
     "overrideReasons": {
