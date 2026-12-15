@@ -1540,7 +1540,8 @@
                     "enum": [
                       "general",
                       "medical",
-                      "assistance"
+                      "assistance",
+                      "distribution"
                     ]
                   }
                 },
@@ -4104,6 +4105,16 @@
                           "hasJournal": {
                             "type": "boolean",
                             "description": "A held-trust spend journal exists"
+                          },
+                          "distributionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true,
+                            "description": "The distribution the aid was collected at; null for a manual entry"
+                          },
+                          "distributionTitle": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -4132,7 +4143,9 @@
                           "person",
                           "collectedBy",
                           "loggedBy",
-                          "hasJournal"
+                          "hasJournal",
+                          "distributionId",
+                          "distributionTitle"
                         ]
                       },
                       "description": "The last 4 events of the person (newest first), reversal rows left out"
@@ -4432,6 +4445,16 @@
                           "hasJournal": {
                             "type": "boolean",
                             "description": "A held-trust spend journal exists"
+                          },
+                          "distributionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true,
+                            "description": "The distribution the aid was collected at; null for a manual entry"
+                          },
+                          "distributionTitle": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -4460,7 +4483,9 @@
                           "person",
                           "collectedBy",
                           "loggedBy",
-                          "hasJournal"
+                          "hasJournal",
+                          "distributionId",
+                          "distributionTitle"
                         ]
                       }
                     },
@@ -6488,6 +6513,2950 @@
           }
         }
       }
+    },
+    "/api/locations": {
+      "get": {
+        "operationId": "LocationsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "active",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words of the name or address",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "LocationsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "address",
+                  "mapUrl"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  },
+                  "directions": {
+                    "type": "string"
+                  },
+                  "mapUrl": {
+                    "type": "string",
+                    "description": "https link from Google Maps"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/locations/{id}": {
+      "patch": {
+        "operationId": "LocationsController_patch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  },
+                  "directions": {
+                    "type": "string"
+                  },
+                  "mapUrl": {
+                    "type": "string"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/partners": {
+      "get": {
+        "operationId": "PartnersController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "draft",
+                "active"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words of the name",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "PartnersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "type"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "masjid",
+                      "charity",
+                      "foundation",
+                      "company",
+                      "community_group",
+                      "other"
+                    ]
+                  },
+                  "registrationId": {
+                    "type": "string"
+                  },
+                  "country": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  },
+                  "mediaUrl": {
+                    "type": "string"
+                  },
+                  "contactName": {
+                    "type": "string"
+                  },
+                  "contactEmail": {
+                    "type": "string"
+                  },
+                  "contactPhone": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "active"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/partners/{id}": {
+      "get": {
+        "operationId": "PartnersController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "operationId": "PartnersController_patch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "masjid",
+                      "charity",
+                      "foundation",
+                      "company",
+                      "community_group",
+                      "other"
+                    ]
+                  },
+                  "registrationId": {
+                    "type": "string"
+                  },
+                  "country": {
+                    "type": "string"
+                  },
+                  "address": {
+                    "type": "string"
+                  },
+                  "mediaUrl": {
+                    "type": "string"
+                  },
+                  "contactName": {
+                    "type": "string"
+                  },
+                  "contactEmail": {
+                    "type": "string"
+                  },
+                  "contactPhone": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "active"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/partners/{id}/documents/upload": {
+      "post": {
+        "operationId": "PartnersController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "documentTypeId",
+                  "contentType",
+                  "size"
+                ],
+                "properties": {
+                  "documentTypeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/partners/{id}/documents": {
+      "post": {
+        "operationId": "PartnersController_addDocument",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "docType",
+                  "documentId"
+                ],
+                "properties": {
+                  "docType": {
+                    "type": "string",
+                    "enum": [
+                      "mou",
+                      "charity_status",
+                      "tax_exemption",
+                      "registration_certificate",
+                      "other_legal"
+                    ]
+                  },
+                  "documentId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "signedOn": {
+                    "type": "string",
+                    "example": "2026-12-10"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/partners/{id}/documents/{documentId}/url": {
+      "get": {
+        "operationId": "PartnersController_fileUrl",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/partners/{id}/snapshot": {
+      "get": {
+        "operationId": "PartnersController_snapshot",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/partners": {
+      "put": {
+        "operationId": "PartnersController_setProgramPartners",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "partnerIds"
+                ],
+                "properties": {
+                  "partnerIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions": {
+      "get": {
+        "operationId": "DistributionsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words of the title or the reference",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pending",
+                "scheduled",
+                "closed",
+                "cancelled"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "DistributionsController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "programId": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "scheduled"
+                    ]
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "startTime": {
+                    "type": "string"
+                  },
+                  "endTime": {
+                    "type": "string"
+                  },
+                  "lateUntil": {
+                    "type": "string"
+                  },
+                  "locationId": {
+                    "type": "string"
+                  },
+                  "fundRule": {
+                    "type": "string",
+                    "enum": [
+                      "zakat_and_sadaqah",
+                      "zakat_only",
+                      "sadaqah_only"
+                    ]
+                  },
+                  "fundingSource": {
+                    "type": "string",
+                    "enum": [
+                      "pool",
+                      "held_trust"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string",
+                    "enum": [
+                      "household",
+                      "person"
+                    ]
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "USD",
+                      "EGP",
+                      "ILS",
+                      "JOD"
+                    ]
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "cash",
+                            "food_parcel",
+                            "clothing_voucher",
+                            "hygiene_kit",
+                            "blankets",
+                            "other_aid"
+                          ]
+                        },
+                        "money": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "EGP",
+                                "ILS",
+                                "JOD"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "amount",
+                            "currency"
+                          ]
+                        },
+                        "item": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "money"
+                      ]
+                    }
+                  },
+                  "disclaimerEn": {
+                    "type": "string"
+                  },
+                  "disclaimerAr": {
+                    "type": "string"
+                  },
+                  "staffIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "programId",
+                  "title",
+                  "status",
+                  "date",
+                  "locationId",
+                  "fundRule",
+                  "fundingSource",
+                  "unit",
+                  "currency",
+                  "items",
+                  "disclaimerEn",
+                  "disclaimerAr"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/distributions": {
+      "get": {
+        "operationId": "DistributionsController_forHousehold",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The distributions the household is a recipient of (not removed; pending, scheduled or closed), newest date first, at most 50. Log assistance offers the ones that can take a collection now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "refCode",
+                      "title",
+                      "status",
+                      "date",
+                      "lateUntil",
+                      "programId",
+                      "programNameAr",
+                      "programNameEn",
+                      "currency",
+                      "unit",
+                      "recipient",
+                      "items"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "refCode": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "date": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "lateUntil": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                      },
+                      "programId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "programNameAr": {
+                        "type": "string"
+                      },
+                      "programNameEn": {
+                        "type": "string"
+                      },
+                      "currency": {
+                        "type": "string"
+                      },
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "household",
+                          "person"
+                        ]
+                      },
+                      "recipient": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "personId",
+                          "status"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "personId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "kind",
+                            "money",
+                            "item",
+                            "quantity"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "money": {
+                              "type": "object",
+                              "required": [
+                                "amount",
+                                "currency"
+                              ],
+                              "properties": {
+                                "amount": {
+                                  "type": "string",
+                                  "example": "100.00"
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "item": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/distributions/staff": {
+      "get": {
+        "operationId": "DistributionsController_staff",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Staff of the country whose role holds the distributions permission: id and display name only, for the assigned-staff list of a held-trust distribution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}": {
+      "get": {
+        "operationId": "DistributionsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "operationId": "DistributionsController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "scheduled",
+                      "cancelled"
+                    ]
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "startTime": {
+                    "type": "string"
+                  },
+                  "endTime": {
+                    "type": "string"
+                  },
+                  "lateUntil": {
+                    "type": "string"
+                  },
+                  "locationId": {
+                    "type": "string"
+                  },
+                  "disclaimerEn": {
+                    "type": "string"
+                  },
+                  "disclaimerAr": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "cash",
+                            "food_parcel",
+                            "clothing_voucher",
+                            "hygiene_kit",
+                            "blankets",
+                            "other_aid"
+                          ]
+                        },
+                        "money": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "EGP",
+                                "ILS",
+                                "JOD"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "amount",
+                            "currency"
+                          ]
+                        },
+                        "item": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "money"
+                      ]
+                    }
+                  },
+                  "staffIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/funding": {
+      "put": {
+        "operationId": "DistributionsController_setFunding",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "partnerId": {
+                          "type": "string"
+                        },
+                        "budget": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "USD",
+                                "EGP",
+                                "ILS",
+                                "JOD"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "amount",
+                            "currency"
+                          ]
+                        },
+                        "fund": {
+                          "type": "string",
+                          "enum": [
+                            "zakat",
+                            "sadaqah"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "partnerId",
+                        "budget",
+                        "fund"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "rows"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/stations": {
+      "post": {
+        "operationId": "DistributionsController_addStation",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/recipients": {
+      "get": {
+        "operationId": "DistributionsController_listRecipients",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words of the name or the household reference",
+            "schema": {}
+          },
+          {
+            "name": "stationId",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Default: everyone except removed",
+            "schema": {
+              "enum": [
+                "waiting",
+                "collected",
+                "denied",
+                "absent",
+                "removed"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "DistributionsController_addRecipients",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "ids"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/recipients/station": {
+      "post": {
+        "operationId": "DistributionsController_assignStation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipientIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "stationId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "recipientIds",
+                  "stationId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/recipients/{rid}": {
+      "delete": {
+        "operationId": "DistributionsController_removeRecipient",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/family-token": {
+      "post": {
+        "operationId": "TokensController_issueFamily",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/family-token/revoke": {
+      "post": {
+        "operationId": "TokensController_revokeFamily",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/tokens": {
+      "post": {
+        "operationId": "TokensController_issueForDistribution",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipientIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/collections": {
+      "post": {
+        "operationId": "CollectionsController_record",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "recipientId": {
+                    "type": "string"
+                  },
+                  "stationId": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "scan",
+                      "manual"
+                    ]
+                  },
+                  "mode": {
+                    "enum": [
+                      "online"
+                    ]
+                  },
+                  "deviceTime": {
+                    "type": "string"
+                  },
+                  "collectedByPersonId": {
+                    "type": "string"
+                  },
+                  "identityChecked": {
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "otherStationReason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "recipientId",
+                  "method",
+                  "mode",
+                  "deviceTime",
+                  "collectedByPersonId",
+                  "identityChecked"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/marks": {
+      "post": {
+        "operationId": "CollectionsController_mark",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipientId": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "denied",
+                      "absent"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "outside_area",
+                      "not_enrolled",
+                      "not_zakat_eligible",
+                      "photo_mismatch",
+                      "similar_aid_this_month",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "recipientId",
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/marks/{recipientId}": {
+      "delete": {
+        "operationId": "CollectionsController_undoMark",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/overrides/add": {
+      "post": {
+        "operationId": "CollectionsController_overrideAdd",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "householdId": {
+                    "type": "string"
+                  },
+                  "personId": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "missed_when_built",
+                      "newly_displaced",
+                      "emergency_need",
+                      "supervisor_instruction",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "markReceived": {
+                    "type": "boolean"
+                  },
+                  "collection": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "stationId": {
+                        "type": "string"
+                      },
+                      "deviceTime": {
+                        "type": "string"
+                      },
+                      "collectedByPersonId": {
+                        "type": "string"
+                      },
+                      "identityChecked": {
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "otherStationReason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "deviceTime",
+                      "collectedByPersonId",
+                      "identityChecked"
+                    ]
+                  }
+                },
+                "required": [
+                  "householdId",
+                  "reason",
+                  "markReceived"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/overrides/duplicate": {
+      "post": {
+        "operationId": "CollectionsController_overrideDuplicate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "recipientId": {
+                    "type": "string"
+                  },
+                  "stationId": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "scan",
+                      "manual"
+                    ]
+                  },
+                  "mode": {
+                    "enum": [
+                      "online"
+                    ]
+                  },
+                  "deviceTime": {
+                    "type": "string"
+                  },
+                  "collectedByPersonId": {
+                    "type": "string"
+                  },
+                  "identityChecked": {
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "otherStationReason": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "recipientId",
+                  "method",
+                  "mode",
+                  "deviceTime",
+                  "collectedByPersonId",
+                  "identityChecked",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/scan": {
+      "post": {
+        "operationId": "ScanController_resolve",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "stationId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "on_list",
+                        "on_list_other_station",
+                        "not_on_list",
+                        "already_collected",
+                        "revoked",
+                        "not_valid_for_distribution",
+                        "not_eligible_for_fund",
+                        "unknown_token"
+                      ]
+                    },
+                    "recipient": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "householdRef",
+                        "displayName",
+                        "size",
+                        "stationName",
+                        "status",
+                        "fund",
+                        "mayReceive",
+                        "items"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "householdRef": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "size": {
+                          "type": "number"
+                        },
+                        "stationName": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "status": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "fund": {
+                          "type": "string",
+                          "enum": [
+                            "zakat",
+                            "sadaqah"
+                          ],
+                          "nullable": true
+                        },
+                        "mayReceive": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "note"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "note": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "amount"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "cash",
+                                  "food_parcel",
+                                  "clothing_voucher",
+                                  "hygiene_kit",
+                                  "blankets",
+                                  "other_aid"
+                                ]
+                              },
+                              "amount": {
+                                "type": "string"
+                              },
+                              "item": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "number"
+                              }
+                            }
+                          }
+                        },
+                        "photoDocumentId": {
+                          "type": "string"
+                        },
+                        "collector": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "previous": {
+                      "type": "object",
+                      "required": [
+                        "at",
+                        "stationName",
+                        "staffName"
+                      ],
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "stationName": {
+                          "type": "string"
+                        },
+                        "staffName": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/scan-denials": {
+      "post": {
+        "operationId": "ScanController_deny",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "outside_area",
+                      "not_enrolled",
+                      "not_zakat_eligible",
+                      "photo_mismatch",
+                      "similar_aid_this_month",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "stationId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/sheet": {
+      "get": {
+        "operationId": "SheetsController_printSheet",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/signed-sheets": {
+      "get": {
+        "operationId": "SheetsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "SheetsController_attach",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "documentId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "documentId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/signed-sheets/{documentId}/url": {
+      "get": {
+        "operationId": "SheetsController_url",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/signed-sheets/upload": {
+      "post": {
+        "operationId": "SheetsController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "contentType",
+                  "size"
+                ],
+                "properties": {
+                  "contentType": {
+                    "type": "string",
+                    "enum": [
+                      "image/jpeg",
+                      "image/png",
+                      "image/webp",
+                      "application/pdf"
+                    ]
+                  },
+                  "size": {
+                    "type": "integer",
+                    "maximum": 10485760
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/signed-sheets/{sid}": {
+      "delete": {
+        "operationId": "SheetsController_remove",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/close": {
+      "post": {
+        "operationId": "CloseController_close",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/reopen": {
+      "post": {
+        "operationId": "CloseController_reopen",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "lateUntil": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/funding-summary": {
+      "get": {
+        "operationId": "CloseController_fundingSummary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distribution-review": {
+      "get": {
+        "operationId": "ReviewController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "duplicate",
+                "override",
+                "missing_sheet"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Oldest first. Decided duplicates, acknowledged overrides and distributions with a sheet are not listed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "duplicate",
+                              "override",
+                              "missing_sheet"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "distributionId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "distributionRef": {
+                            "type": "string"
+                          },
+                          "distributionTitle": {
+                            "type": "string"
+                          },
+                          "householdId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "householdRef": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "headNameAr": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "headNameEn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id",
+                          "distributionId",
+                          "distributionRef",
+                          "distributionTitle",
+                          "householdId",
+                          "householdRef",
+                          "headNameAr",
+                          "headNameEn",
+                          "at",
+                          "reason"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/distribution-review/duplicates/{collectionId}": {
+      "get": {
+        "operationId": "ReviewController_pair",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The duplicate beside the handover it duplicates (first is null when that record is gone), and its decision once made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "distribution": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "ref": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "ref",
+                        "title",
+                        "status"
+                      ]
+                    },
+                    "household": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "ref": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "headNameAr": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "headNameEn": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "ref",
+                        "headNameAr",
+                        "headNameEn"
+                      ]
+                    },
+                    "first": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "receivedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "deviceTime": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "late": {
+                          "type": "boolean"
+                        },
+                        "duplicate": {
+                          "type": "boolean"
+                        },
+                        "reversed": {
+                          "type": "boolean"
+                        },
+                        "overrideReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "station": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "staff": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "name": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "collectedBy": {
+                          "type": "object",
+                          "properties": {
+                            "personId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "personId",
+                            "nameAr",
+                            "nameEn"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "string",
+                                "example": "100.00"
+                              },
+                              "currency": {
+                                "type": "string"
+                              },
+                              "fund": {
+                                "type": "string",
+                                "enum": [
+                                  "zakat",
+                                  "sadaqah"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "recorded",
+                                  "reversed"
+                                ]
+                              },
+                              "item": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "type",
+                              "method",
+                              "amount",
+                              "currency",
+                              "fund",
+                              "status",
+                              "item",
+                              "quantity"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "receivedAt",
+                        "deviceTime",
+                        "late",
+                        "duplicate",
+                        "reversed",
+                        "overrideReason",
+                        "station",
+                        "staff",
+                        "collectedBy",
+                        "items"
+                      ],
+                      "nullable": true
+                    },
+                    "second": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "receivedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "deviceTime": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "late": {
+                          "type": "boolean"
+                        },
+                        "duplicate": {
+                          "type": "boolean"
+                        },
+                        "reversed": {
+                          "type": "boolean"
+                        },
+                        "overrideReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "station": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "staff": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "name": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "collectedBy": {
+                          "type": "object",
+                          "properties": {
+                            "personId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "personId",
+                            "nameAr",
+                            "nameEn"
+                          ]
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "eventId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "type": "string"
+                              },
+                              "amount": {
+                                "type": "string",
+                                "example": "100.00"
+                              },
+                              "currency": {
+                                "type": "string"
+                              },
+                              "fund": {
+                                "type": "string",
+                                "enum": [
+                                  "zakat",
+                                  "sadaqah"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "recorded",
+                                  "reversed"
+                                ]
+                              },
+                              "item": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "quantity": {
+                                "type": "integer",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "eventId",
+                              "type",
+                              "method",
+                              "amount",
+                              "currency",
+                              "fund",
+                              "status",
+                              "item",
+                              "quantity"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "receivedAt",
+                        "deviceTime",
+                        "late",
+                        "duplicate",
+                        "reversed",
+                        "overrideReason",
+                        "station",
+                        "staff",
+                        "collectedBy",
+                        "items"
+                      ]
+                    },
+                    "decision": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "collectionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "enum": [
+                            "keep_as_recorded",
+                            "move_to_sadaqah",
+                            "reverse"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "staff_error",
+                            "fraud",
+                            "other"
+                          ],
+                          "nullable": true
+                        },
+                        "note": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "decidedBy": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "decidedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "reversalRequestIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        },
+                        "sadaqahEventIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        },
+                        "flaggedFraud": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "collectionId",
+                        "outcome",
+                        "reason",
+                        "note",
+                        "decidedBy",
+                        "decidedAt",
+                        "reversalRequestIds",
+                        "sadaqahEventIds",
+                        "flaggedFraud"
+                      ],
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "distribution",
+                    "household",
+                    "first",
+                    "second",
+                    "decision"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "collection_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "not_a_duplicate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/distribution-review/duplicates/{collectionId}/decision": {
+      "post": {
+        "operationId": "ReviewController_decide",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "keep_as_recorded",
+                      "move_to_sadaqah",
+                      "reverse"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "staff_error",
+                      "fraud",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "outcome"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The decision. move_to_sadaqah and reverse have opened and approved the 3a reversal requests and (move) added the sadaqah events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "collectionId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "keep_as_recorded",
+                        "move_to_sadaqah",
+                        "reverse"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "staff_error",
+                        "fraud",
+                        "other"
+                      ],
+                      "nullable": true
+                    },
+                    "note": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "decidedBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "decidedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "reversalRequestIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "sadaqahEventIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "flaggedFraud": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "collectionId",
+                    "outcome",
+                    "reason",
+                    "note",
+                    "decidedBy",
+                    "decidedAt",
+                    "reversalRequestIds",
+                    "sadaqahEventIds",
+                    "flaggedFraud"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "own_entry (needsRole): the caller made the override",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "collection_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "already_decided (previousAt), not_a_duplicate, decision_needs_reopen (distributionRef, needsPermission), distribution_cancelled, reversal_open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/distribution-review/overrides/{recipientId}/ack": {
+      "post": {
+        "operationId": "ReviewController_ack",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "The acknowledgement (repeating it returns the first).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "recipientId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "ackedBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "ackedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "recipientId",
+                    "ackedBy",
+                    "ackedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "own_entry (needsRole): the caller added this family",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "recipient_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message",
+                    "params"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "info": {
@@ -6809,7 +9778,8 @@
               "ledger_payout_revoke",
               "users",
               "zakat_review",
-              "assistance_log"
+              "assistance_log",
+              "partners"
             ]
           },
           "effect": {

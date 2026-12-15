@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../api/client';
 import { nameFor, useCountries } from '../../api/hooks';
-import { LANG_KEY } from '../../i18n';
+import { LANG_KEY, switchLanguage } from '../../i18n';
 import type { Lang } from '../../i18n/format';
 import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
@@ -27,7 +27,7 @@ export function ProfileTab() {
   const countries = useCountries().data?.items;
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   if (!me) return null;
-  return <ProfileForm key={me.id} me={me} lang={lang} countries={countries} setLang={async (next) => { localStorage.setItem(LANG_KEY, next); await i18n.changeLanguage(next); }} onSaved={(m) => qc.setQueryData(['me'], m)} />;
+  return <ProfileForm key={me.id} me={me} lang={lang} countries={countries} setLang={async (next) => { localStorage.setItem(LANG_KEY, next); await switchLanguage(i18n, next); }} onSaved={(m) => qc.setQueryData(['me'], m)} />;
 }
 
 type Countries = NonNullable<ReturnType<typeof useCountries>['data']>['items'];

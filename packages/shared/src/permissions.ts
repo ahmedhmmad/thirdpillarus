@@ -7,6 +7,8 @@ export const PERMISSIONS = [
   'users', 'zakat_review',
   // Added in Phase 3a: logging assistance events (Case Worker, Country Manager; not locked).
   'assistance_log',
+  // Added in Phase 3b: partner organizations (System Admin, Country Manager; not locked).
+  'partners',
 ] as const;
 export type PermissionName = (typeof PERMISSIONS)[number];
 
@@ -20,11 +22,11 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionName[]> = {
   system_admin: [
     'dashboard', 'beneficiaries', 'records', 'records_edit', 'locations', 'messages', 'export', 'audit', 'form_editor',
     'country_settings', 'programs', 'tags', 'document_types', 'zakat_settings', 'users',
-    'approve_applications', 'approve_overrides',
+    'approve_applications', 'approve_overrides', 'partners',
   ],
   country_manager: [
     'dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'distributions', 'locations', 'messages', 'export',
-    'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides', 'assistance_log',
+    'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides', 'assistance_log', 'partners',
   ],
   finance: ['dashboard', 'rates', 'ledger_record_spend', 'ledger_payout_revoke'],
   case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'zakat_assessment', 'distributions', 'assistance_log'],

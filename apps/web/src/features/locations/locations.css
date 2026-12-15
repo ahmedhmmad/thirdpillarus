@@ -1,0 +1,51 @@
+/* Locations (Locations.dc.html): the new/edit form in an emphasis card, a search box, then the places in a card. Tokens only. */
+
+.lc-page { gap: var(--sp-20); }
+.lc-intro { margin: 0; max-inline-size: 45rem; color: var(--c-slate); }
+.lc-form { padding: var(--sp-22); gap: var(--sp-14); }
+.lc-grid { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--sp-14); }
+.lc-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-10);
+  padding: var(--sp-12) var(--sp-14);
+  border-radius: var(--r-lg);
+  background: var(--tone-info-soft);
+  border: 1px solid var(--tone-info-line);
+  font-size: var(--fs-control);
+}
+.lc-steps > span { flex: 1 1 20rem; }
+.lc-link-primary, .lc-link-outline {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--h-control-sm);
+  padding-inline: var(--sp-14);
+  border-radius: var(--r-md);
+  font-weight: 700;
+  text-decoration: none;
+}
+.lc-link-primary { background: var(--c-navy); color: var(--c-cream); }
+.lc-link-primary:hover { color: var(--c-cream); text-decoration: underline; }
+.lc-link-outline { border: 1px solid var(--c-navy); padding-inline: var(--sp-12); }
+.lc-hint { font-size: var(--fs-small); font-weight: 400; color: var(--c-slate-2); }
+.lc-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+
+.lc-list { padding-block: var(--sp-4); padding-inline: var(--sp-20); gap: 0; }
+.lc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-12);
+  padding-block: var(--sp-16);
+  border-block-end: 1px solid var(--c-line-soft);
+}
+.lc-row:last-child { border-block-end: 0; }
+.lc-place { display: flex; align-items: flex-start; gap: var(--sp-10); flex: 1 1 22rem; min-inline-size: 0; }
+.lc-pin { flex: none; color: var(--c-navy); }
+.lc-text { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+.lc-name { font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
+.lc-address { font-size: var(--fs-control); overflow-wrap: anywhere; }
+.lc-meta { font-size: var(--fs-meta); color: var(--c-slate); overflow-wrap: anywhere; }
+.lc-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }

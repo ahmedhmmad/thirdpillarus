@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
 import { createI18n } from '../../i18n';
 import {
-  emptyForm, localEquivalent, logErrorText, missingRequired, newIdempotencyKey, perUsd, toPayload, usdEquivalent, validateForm, zakatOptionState, type LogForm,
+  distributionChoices, emptyForm, localEquivalent, logErrorText, missingRequired, newIdempotencyKey, perUsd, toCollectionBody, toPayload, usdEquivalent, validateForm, zakatOptionState,
+  type HouseholdDistribution, type LogForm,
 } from './log-model';
 
 const P = '11111111-1111-4111-8111-111111111111';
@@ -138,5 +139,44 @@ describe('localEquivalent', () => {
     expect(localEquivalent('10.00', 'JOD', '1.41')).toBe('7.092');
     expect(localEquivalent('abc', 'ILS', '0.27')).toBeNull();
     expect(localEquivalent('10.00', 'ILS', '0')).toBeNull();
+  });
+});
+
+const D = (over: Partial<HouseholdDistribution> & { recipientStatus?: string; recipientPerson?: string | null } = {}): HouseholdDistribution => {
+  const { recipientStatus = 'waiting', recipientPerson = null, ...rest } = over;
+  return {
+    id: 'd1', refCode: 'DST-GZ-0031', title: 'Winter food parcels', status: 'scheduled', date: '2026-12-12', lateUntil: null, programId: G, programNameAr: 'برنامج', programNameEn: 'Program',
+    currency: 'ILS', unit: 'household', fundRule: 'zakat_and_sadaqah', recipient: { id: 'r1', personId: recipientPerson, status: recipientStatus }, items: [], ...rest,
+  };
+};
+
+describe('distributionChoices', () => {
+  const person = { id: P };
+  const today = '2026-12-12';
+  it('offers a scheduled distribution where the household is still waiting', () => {
+    expect(distributionChoices(person, [D()], today).map((d) => d.id)).toEqual(['d1']);
+  });
+  it('leaves out one the household already collected from, one that is closed or not started, and one past its late-collection date', () => {
+    const list = [
+      D({ id: 'got', recipientStatus: 'collected' }),
+      D({ id: 'closed', status: 'closed' }),
+      D({ id: 'pending', status: 'pending' }),
+      D({ id: 'future', date: '2026-12-20' }),
+      D({ id: 'late-ok', date: '2026-12-01', lateUntil: '2026-12-15' }),
+      D({ id: 'late-over', date: '2026-12-01', lateUntil: '2026-12-10' }),
+      D({ id: 'denied', recipientStatus: 'denied' }),
+    ];
+    expect(distributionChoices(person, list, today).map((d) => d.id)).toEqual(['late-ok']);
+  });
+  it('a per-person distribution is offered only for the person it is for', () => {
+    const list = [D({ id: 'kid', unit: 'person', recipientPerson: C }), D({ id: 'me', unit: 'person', recipientPerson: P })];
+    expect(distributionChoices(person, list, today).map((d) => d.id)).toEqual(['me']);
+  });
+});
+
+describe('toCollectionBody', () => {
+  it('sends the manual, online collection with the confirmed identity and one id per form', () => {
+    const b = toCollectionBody({ id: 'k1', recipientId: 'r1', collectedByPersonId: C, now: new Date('2026-12-12T10:00:00Z') });
+    expect(b).toEqual({ id: 'k1', recipientId: 'r1', method: 'manual', mode: 'online', deviceTime: '2026-12-12T10:00:00.000Z', collectedByPersonId: C, identityChecked: true });
   });
 });

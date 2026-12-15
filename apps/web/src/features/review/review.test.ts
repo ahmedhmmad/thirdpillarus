@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
 import { createI18n } from '../../i18n';
 import {
-  approvalSides, approveBody, approvedByYou, canDecide, canReviewQueue, canSeeMoney, canUndo, denyBody, keyFor, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, reviewErrorKey, safeguardingBody, zakatBody,
+  approvalSides, approveBody, approvedByYou, canDecide, canReviewQueue, canSeeDistributions, canSeeMoney, canUndo, decisionBody, decisionErrorText, denyBody, groupReviewItems, keyFor, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, reviewErrorKey, safeguardingBody, zakatBody,
 } from './review-model';
 
 const meeting = { date: '2026-12-10', method: 'in_person' as const };
@@ -160,5 +160,50 @@ describe('moneyErrorText', () => {
   it('a stale cursor says to reload', () => {
     const x = moneyListErrorText(new ApiError(422, { error: 'validation_failed', issues: [{ code: 'invalid_cursor' }] }));
     expect(en.t(x.key)).toBe('The list changed. Reload to start from the first page.');
+  });
+});
+
+describe('the Distributions tab (collected twice, families added at the table, closed without a sheet)', () => {
+  it('only approve_overrides sees it', () => {
+    expect(canSeeDistributions(['approve_overrides'])).toBe(true);
+    expect(canSeeDistributions(['beneficiaries', 'assistance_log', 'distributions'])).toBe(false);
+    expect(canSeeDistributions(['ledger_record_spend'])).toBe(false);
+  });
+  it('groups the list into its three kinds, oldest first within each', () => {
+    const it = (kind: string, id: string) => ({ kind, id }) as never;
+    const g = groupReviewItems([it('duplicate', 'a'), it('missing_sheet', 'b'), it('override', 'c'), it('duplicate', 'd')]);
+    expect(g.duplicate.map((x) => x.id)).toEqual(['a', 'd']);
+    expect(g.override.map((x) => x.id)).toEqual(['c']);
+    expect(g.missing_sheet.map((x) => x.id)).toEqual(['b']);
+  });
+  it('Keep as recorded needs no reason; Move to sadaqah and Reverse need one; Other needs a note', () => {
+    expect(decisionBody('', '', '')).toBeNull();
+    expect(decisionBody('keep_as_recorded', '', '')).toEqual({ outcome: 'keep_as_recorded' });
+    expect(decisionBody('keep_as_recorded', 'fraud', ' ')).toEqual({ outcome: 'keep_as_recorded', reason: 'fraud' });
+    expect(decisionBody('move_to_sadaqah', '', '')).toBeNull();
+    expect(decisionBody('reverse', 'staff_error', '')).toEqual({ outcome: 'reverse', reason: 'staff_error' });
+    expect(decisionBody('reverse', 'other', ' ')).toBeNull();
+    expect(decisionBody('reverse', 'other', 'abc')).toBeNull();
+    expect(decisionBody('move_to_sadaqah', 'other', ' Gave it twice by mistake ')).toEqual({ outcome: 'move_to_sadaqah', reason: 'other', note: 'Gave it twice by mistake' });
+  });
+  const en = createI18n('en');
+  const ar = createI18n('ar');
+  const refused = (status: number, error: string, params: Record<string, unknown> = {}) => new ApiError(status, { error, message: 'English API text', params });
+  it('every refusal of a decision says why and who or what is needed, in both languages, with no raw code', () => {
+    const cases: Array<[ApiError, RegExp]> = [
+      [refused(403, 'own_entry', { needsRole: 'Country Manager' }), /Country manager/],
+      [refused(409, 'already_decided', { previousAt: '2026-12-14T09:00:00.000Z' }), /Dec 14, 2026/],
+      [refused(409, 'duplicate_already_reversed'), /Keep as recorded/],
+      [refused(409, 'decision_needs_reopen', { distributionRef: 'DST-GZ-0031', needsPermission: 'approve_overrides' }), /DST-GZ-0031.*Approve overrides/],
+      [refused(409, 'reversal_open'), /open reversal/],
+    ];
+    for (const [e, re] of cases) {
+      const text = decisionErrorText(e, en.t.bind(en), 'UTC', 'en');
+      expect(text, String(e.body)).toMatch(re);
+      expect(text).not.toMatch(/approve_overrides|English API text/);
+      const arText = decisionErrorText(e, ar.t.bind(ar), 'UTC', 'ar');
+      expect(arText).toMatch(/[\u0600-\u06FF]/);
+      expect(arText).not.toMatch(/approve_overrides|English API text/);
+    }
   });
 });

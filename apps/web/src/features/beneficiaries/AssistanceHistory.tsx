@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Money } from '@bms/shared';
 import { api } from '../../api/client';
@@ -15,9 +16,9 @@ import { nameOf } from './types';
 
 /**
  * The household's assistance history (Profile.dc.html "Assistance history"): newest first, 50 a page, loaded only when this
- * tab opens. A reversed event is struck through with a "Reversed" chip and its reversal row follows with the negative amount.
+ * tab opens. The Distribution column names the distribution an event was collected at (a link for those who can open it) or says Manual entry. A reversed event is struck through with a "Reversed" chip and its reversal row follows with the negative amount.
  */
-export function AssistanceHistory({ householdId, countryId, lang, canRequest }: { householdId: string; countryId: string; lang: Lang; canRequest: boolean }) {
+export function AssistanceHistory({ householdId, countryId, lang, canRequest, canOpenDistribution = false }: { householdId: string; countryId: string; lang: Lang; canRequest: boolean; canOpenDistribution?: boolean }) {
   const { t } = useTranslation();
   const q = useInfiniteQuery({
     queryKey: ['household-assistance', countryId, householdId],
@@ -71,7 +72,11 @@ export function AssistanceHistory({ householdId, countryId, lang, canRequest }: 
                   <tr key={r.id} className={r.status === 'reversed' ? 'is-reversed' : undefined} data-testid={`event-${r.id}`}>
                     <td className="hh-ev-date"><DateText>{formatDay(r.eventDate, lang)}</DateText></td>
                     <td dir="auto">{nameFor(r.program, lang)}</td>
-                    <td className="hh-muted">{t('history.manual')}</td>
+                    <td className={r.distributionId ? 'hh-dist' : 'hh-muted'}>
+                      {r.distributionId && r.distributionTitle
+                        ? (canOpenDistribution ? <Link to={`/distributions/${encodeURIComponent(r.distributionId)}`} dir="auto">{r.distributionTitle}</Link> : <span dir="auto">{r.distributionTitle}</span>)
+                        : t('history.manual')}
+                    </td>
                     <td dir="auto">{typeLabel(r)}</td>
                     <td dir="auto" className="hh-name">{nameOf(r.person, lang)}</td>
                     <td dir="auto">{nameOf(r.collectedBy, lang)}</td>

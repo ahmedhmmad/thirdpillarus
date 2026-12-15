@@ -51,6 +51,9 @@ export interface HouseholdEventView extends AssistanceEventView {
   loggedBy: { id: string; nameAr: string | null; nameEn: string } | null;
   /** A held-trust spend journal exists for it. */
   hasJournal: boolean;
+  /** The distribution it was collected at (its title), or null for a manual entry. */
+  distributionId: string | null;
+  distributionTitle: string | null;
 }
 
 export type WakalahStatus = 'active' | 'future' | 'expired' | 'revoked';
@@ -190,7 +193,7 @@ function csvCell(v: string, text = false): string {
 
 type NamedEventRow = EventRow & {
   program_name_ar: string; program_name_en: string; for_ar: string | null; for_en: string | null; by_ar: string | null; by_en: string | null;
-  user_ar: string | null; user_en: string | null;
+  user_ar: string | null; user_en: string | null; distribution_id: string | null; distribution_title: string | null;
 };
 const toHouseholdEvent = (x: NamedEventRow): HouseholdEventView => ({
   ...toEventView(x),
@@ -199,6 +202,8 @@ const toHouseholdEvent = (x: NamedEventRow): HouseholdEventView => ({
   collectedBy: { id: x.collected_by_person_id, nameAr: x.by_ar, nameEn: x.by_en },
   loggedBy: x.user_en === null ? null : { id: x.created_by, nameAr: x.user_ar, nameEn: x.user_en },
   hasJournal: x.journal_id !== null,
+  distributionId: x.distribution_id,
+  distributionTitle: x.distribution_title,
 });
 
 interface JournalRow {
@@ -301,12 +306,14 @@ export class MoneyReadService {
   private async namedEventRows(tx: Kysely<DB>, picked: RawBuilder<unknown>, order: RawBuilder<unknown>): Promise<NamedEventRow[]> {
     const r = await sql<NamedEventRow>`
       select ${eventCols}, pr.name_ar as program_name_ar, pr.name_en as program_name_en,
-             pf.name_ar as for_ar, pf.name_en as for_en, pc.name_ar as by_ar, pc.name_en as by_en, u.name_ar as user_ar, u.name_en as user_en
+             pf.name_ar as for_ar, pf.name_en as for_en, pc.name_ar as by_ar, pc.name_en as by_en, u.name_ar as user_ar, u.name_en as user_en,
+             e.distribution_id, d.title as distribution_title
       from (${picked}) e
       join programs pr on pr.id = e.program_id
       join persons pf on pf.id = e.person_id
       join persons pc on pc.id = e.collected_by_person_id
       left join users u on u.id = e.created_by
+      left join distributions d on d.id = e.distribution_id
       order by ${order}`.execute(tx);
     return r.rows;
   }

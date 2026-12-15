@@ -40,9 +40,9 @@ describe('document types, documents and medical needs', () => {
     await db.stop();
   });
 
-  it('seeds the mockup: 11 general and 6 medical types (plus proof of delivery, 0030) and the upload field mapping', async () => {
+  it('seeds the mockup: 11 general and 6 medical types (plus proof of delivery, 0030, and the signed sheet, 0041) and the upload field mapping', async () => {
     const t = await admin<Row>(db.url, `select area, count(*)::int n from document_types group by area order by area`);
-    expect(t).toEqual([{ area: 'assistance', n: 1 }, { area: 'general', n: 11 }, { area: 'medical', n: 6 }]);
+    expect(t).toEqual([{ area: 'assistance', n: 1 }, { area: 'distribution', n: 1 }, { area: 'general', n: 11 }, { area: 'medical', n: 6 }]);
     const m = await admin<Row>(db.url, `select f.field, t.name_en from upload_field_defaults f left join document_types t on t.id = f.document_type_id order by f.field`);
     expect(m).toHaveLength(12);
     expect(m.find((r) => r.field === 'portrait_photo')!.name_en).toBe('Photo for ID Card');

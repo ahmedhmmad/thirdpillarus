@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ASSISTANCE_METHODS, ASSISTANCE_TYPES, Money, type CurrencyCode } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
+import { apiErrorText } from '../../api/error-text';
 import { nameFor, useCountries, type Page } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
@@ -18,9 +19,10 @@ import { countriesWith, useMe } from '../auth/me';
 import { uploadDocument } from '../beneficiaries/Documents';
 import { nameOf, type Household, type HouseholdRow, type Member } from '../beneficiaries/types';
 import {
-  emptyForm, logErrorText, missingRequired, newIdempotencyKey, todayIn, toPayload, usdEquivalent, localEquivalent, perUsd, validateForm, zakatOptionState,
-  type CheckView, type FormErrors, type LogForm, type Text,
+  distributionChoices, emptyForm, logErrorText, missingRequired, newIdempotencyKey, todayIn, toCollectionBody, toPayload, usdEquivalent, localEquivalent, perUsd, validateForm, zakatOptionState,
+  type CheckView, type FormErrors, type HouseholdDistribution, type LogForm, type Text,
 } from './log-model';
+import { FromDistribution } from './FromDistribution';
 import './assistance.css';
 
 interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff?: boolean; countryIds?: string[] }
@@ -37,12 +39,12 @@ interface PersonMoney {
   recent: EventRow[];
 }
 interface DocType { id: string; area: string; active: boolean }
-type Mode = 'oneOff' | 'monthly';
+type Mode = 'oneOff' | 'monthly' | 'distribution';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const dollars = (amount: string) => `$${new Intl.NumberFormat('en', { useGrouping: true }).format(BigInt(amount.split('.')[0]!))}.${amount.split('.')[1]}`;
 
-/** Log assistance (LogAssistance.dc.html): One-off and Monthly program modes (From a distribution is Phase 3b). Needs `assistance_log`. */
+/** Log assistance (LogAssistance.dc.html): One-off, Monthly program and From a distribution. Needs `assistance_log`. */
 export function LogAssistance() {
   const { t } = useTranslation();
   const me = useMe().data;
@@ -100,6 +102,7 @@ function LogScreen({ countryId }: { countryId: string }) {
   const personMissing = Boolean(personId && household.data && !forPerson);
 
   // ---- the form
+  const canDistributions = countriesWith(useMe().data, 'distributions').some((c) => c.countryId === countryId);
   const [mode, setMode] = useState<Mode>('oneOff');
   const [form, setForm] = useState<LogForm>(() => emptyForm(local, today));
   const set = <K extends keyof LogForm>(k: K, v: LogForm[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -114,6 +117,12 @@ function LogScreen({ countryId }: { countryId: string }) {
   const [saved, setSaved] = useState(false);
   const [dup409, setDup409] = useState<CheckView['duplicate']>(null);
   const [reasonErr, setReasonErr] = useState(false);
+  // From a distribution: the chosen distribution, the identity confirmation, and one collection id per open form (the API's idempotency key).
+  const [distId, setDistId] = useState('');
+  const [identity, setIdentity] = useState(false);
+  const [identityErr, setIdentityErr] = useState(false);
+  const [distFailure, setDistFailure] = useState<string | null>(null);
+  const collectionKey = useRef(newIdempotencyKey());
 
   // The currency follows the country once it is known; the person and collector follow the chosen person.
   useEffect(() => { if (country) setForm((f) => (f.amount ? f : { ...f, currency: local, eventDate: f.eventDate || today })); }, [country?.id]);
@@ -128,13 +137,34 @@ function LogScreen({ countryId }: { countryId: string }) {
     proof.current = null;
     setFailure(null);
     setSaved(false);
+    setDistId('');
+    setIdentity(false);
+    setIdentityErr(false);
+    setDistFailure(null);
+    collectionKey.current = newIdempotencyKey();
   }, [personId, household.data?.id]);
 
   const programList = (programs.data?.items ?? []).filter((p) => p.active && (p.countryIds?.includes(countryId) ?? true));
-  const choices = mode === 'oneOff'
+  const choices = mode === 'distribution' ? [] : mode === 'oneOff'
     ? programList.filter((p) => p.oneOff)
     : programList.filter((p) => !p.oneOff && (money.data?.enrolledProgramIds ?? []).includes(p.id));
   useEffect(() => { if (form.programId && !choices.some((p) => p.id === form.programId)) set('programId', ''); }, [mode, choices.map((p) => p.id).join()]);
+
+  // ---- From a distribution: the distributions this household is on (one more call, made only in this mode)
+  const dists = useQuery({
+    queryKey: ['household-distributions', countryId, householdId],
+    queryFn: () => api<HouseholdDistribution[]>(`/api/households/${encodeURIComponent(householdId)}/distributions`, { headers }),
+    enabled: mode === 'distribution' && Boolean(householdId), retry: false, staleTime: 0, refetchOnMount: 'always',
+  });
+  const offered = personId ? distributionChoices({ id: personId }, dists.data ?? [], today) : [];
+  const pickedDist = offered.find((d) => d.id === distId) ?? offered[0];
+  useEffect(() => {
+    // Another distribution is another request: a new collection id, and the identity is confirmed again.
+    collectionKey.current = newIdempotencyKey();
+    setIdentity(false);
+    setIdentityErr(false);
+    setDistFailure(null);
+  }, [pickedDist?.id]);
 
   // ---- the save checks without saving (interactive, outside the screen-call budget)
   const checkParams = useMemo(() => {
@@ -174,6 +204,36 @@ function LogScreen({ countryId }: { countryId: string }) {
     setDup409(null);
     setReasonErr(false);
     key.current = newIdempotencyKey();
+  };
+
+  const saveDistribution = async (another: boolean) => {
+    setSaved(false);
+    setDistFailure(null);
+    if (!pickedDist || !form.collectedByPersonId) return;
+    if (!identity) { setIdentityErr(true); return; }
+    setIdentityErr(false);
+    setBusy(true);
+    try {
+      await api(`/api/distributions/${pickedDist.id}/collections`, {
+        method: 'POST', headers: { ...headers, 'Idempotency-Key': collectionKey.current },
+        json: toCollectionBody({ id: collectionKey.current, recipientId: pickedDist.recipient.id, collectedByPersonId: form.collectedByPersonId }),
+      });
+      await qc.invalidateQueries({ queryKey: ['person-money', countryId, personId] });
+      await qc.invalidateQueries({ queryKey: ['household-distributions', countryId, householdId] });
+      await qc.invalidateQueries({ queryKey: ['household-assistance', countryId, householdId] });
+      if (another) {
+        collectionKey.current = newIdempotencyKey();
+        setDistId('');
+        setIdentity(false);
+        setSaved(true);
+      } else {
+        navigate(`/beneficiaries/${encodeURIComponent(householdId)}?country=${encodeURIComponent(countryId)}`);
+      }
+    } catch (e) {
+      setDistFailure(apiErrorText(e, t));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const save = async (another: boolean) => {
@@ -252,7 +312,7 @@ function LogScreen({ countryId }: { countryId: string }) {
       {personMissing && <Notice kind="error">{t('assistance.err.personInactive')}</Notice>}
       {loadFailed && <Notice kind="error">{t(money.error instanceof ApiError && money.error.status === 404 ? 'assistance.err.personNotFound' : 'assistance.err.load')}</Notice>}
       <div className="la-layout">
-        <form className="la-form" noValidate aria-label={t('assistance.title')} onSubmit={(e) => { e.preventDefault(); void save(false); }}>
+        <form className="la-form" noValidate aria-label={t('assistance.title')} onSubmit={(e) => { e.preventDefault(); void (mode === 'distribution' ? saveDistribution(false) : save(false)); }}>
           <section className="card la-card">
             <h2>{t('assistance.who')}</h2>
             {!household.data ? (
@@ -292,12 +352,25 @@ function LogScreen({ countryId }: { countryId: string }) {
 
           <section className="card la-card">
             <div className="segmented la-modes" role="group" aria-label={t('assistance.modeLabel')}>
-              {(['oneOff', 'monthly'] as const).map((m) => (
+              {(['oneOff', 'monthly', 'distribution'] as const).filter((m) => m !== 'distribution' || canDistributions).map((m) => (
                 <button key={m} type="button" className="pill" aria-pressed={mode === m} onClick={() => setMode(m)}>{t(`assistance.mode.${m}`)}</button>
               ))}
             </div>
-            <h2>{t(mode === 'oneOff' ? 'assistance.oneOffTitle' : 'assistance.monthlyTitle')}</h2>
-            <p className="la-help">{t(mode === 'oneOff' ? 'assistance.oneOffHelp' : 'assistance.monthlyHelp')}</p>
+            <h2>{t(`assistance.${mode === 'oneOff' ? 'oneOffTitle' : mode === 'monthly' ? 'monthlyTitle' : 'dist.title'}`)}</h2>
+            <p className="la-help">{t(`assistance.${mode === 'oneOff' ? 'oneOffHelp' : mode === 'monthly' ? 'monthlyHelp' : 'dist.help'}`)}</p>
+
+            {mode === 'distribution' ? (
+              <>
+                {dists.isError && <Notice kind="error">{apiErrorText(dists.error, t)}</Notice>}
+                {!personId ? <p className="la-help">{t('assistance.pickPerson')}</p> : (
+                  <FromDistribution
+                    choices={offered} picked={pickedDist} onPick={setDistId} identity={identity} onIdentity={(v) => { setIdentity(v); if (v) setIdentityErr(false); }}
+                    identityError={identityErr} loading={dists.isPending && !dists.isError} lang={lang}
+                  />
+                )}
+              </>
+            ) : (
+            <>
 
             <fieldset className="la-programs" aria-invalid={errors.programId ? true : undefined} aria-describedby={errors.programId ? 'la-program-err' : undefined}>
               <legend>{t(mode === 'oneOff' ? 'assistance.programOneOff' : 'assistance.programMonthly')}<span className="required" aria-hidden="true" /></legend>
@@ -401,9 +474,11 @@ function LogScreen({ countryId }: { countryId: string }) {
             <Field id="la-proof" label={t('assistance.proof')}>
               {(id, a) => <input id={id} {...a} ref={fileRef} type="file" className="la-file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />}
             </Field>
+            </>
+            )}
           </section>
 
-          {duplicate && (
+          {mode !== 'distribution' && duplicate && (
             <Field id="la-dup-reason" label={t('assistance.duplicateReason')} required error={reasonErr ? t('assistance.err.required') : undefined}>
               {(id, a) => (
                 <>
@@ -415,12 +490,13 @@ function LogScreen({ countryId }: { countryId: string }) {
           )}
 
           <div className="la-actions">
-            {blocking.map((b) => <p key={b} role="alert" className="la-msg">{t(logErrorText(new ApiError(422, { error: b }), lang).key)}</p>)}
-            {tried && missing.length > 0 && <p role="alert" className="la-msg">{t('assistance.missing', { fields: missing.map((f) => fieldLabel[f]).join(lang === 'ar' ? '، ' : ', ') })}</p>}
-            {failure && <p role="alert" className="la-msg">{t(failure.key, failure.vars)}</p>}
+            {mode !== 'distribution' && blocking.map((b) => <p key={b} role="alert" className="la-msg">{t(logErrorText(new ApiError(422, { error: b }), lang).key)}</p>)}
+            {mode !== 'distribution' && tried && missing.length > 0 && <p role="alert" className="la-msg">{t('assistance.missing', { fields: missing.map((f) => fieldLabel[f]).join(lang === 'ar' ? '، ' : ', ') })}</p>}
+            {mode !== 'distribution' && failure && <p role="alert" className="la-msg">{t(failure.key, failure.vars)}</p>}
+            {mode === 'distribution' && distFailure && <p role="alert" className="la-msg" data-testid="collection-failed">{distFailure}</p>}
             {saved && <p role="status" className="la-saved">{t('assistance.saved')}</p>}
-            <button type="button" className="la-btn" disabled={busy} onClick={() => void save(true)}>{t('assistance.saveAnother')}</button>
-            <button type="submit" className={`primary la-btn${missing.length > 0 ? ' la-blocked' : ''}`} disabled={busy}>{busy ? t('assistance.saving') : t('assistance.save')}</button>
+            <button type="button" className="la-btn" disabled={busy} onClick={() => void (mode === 'distribution' ? saveDistribution(true) : save(true))}>{t('assistance.saveAnother')}</button>
+            <button type="submit" className={`primary la-btn${mode === 'distribution' ? (pickedDist ? '' : ' la-blocked') : missing.length > 0 ? ' la-blocked' : ''}`} disabled={busy}>{busy ? t('assistance.saving') : t('assistance.save')}</button>
           </div>
         </form>
 

@@ -1,0 +1,110 @@
+/*
+ * Printing (PrintSheet.dc.html, IDCard.dc.html): the A4 sign sheet (Arabic) and the family / distribution cards.
+ * Tokens only; logical properties. The card is drawn in design pixels as em (1em = 1 design px): 498 x 314 on screen, and
+ * 85.6 x 54 mm in print, so every card prints at the standard ID size.
+ */
+@page { size: A4; margin: 12mm }
+@page cards { size: A4; margin: 8mm }
+
+.pr-page { gap: var(--sp-16); }
+.pr-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-10); }
+.pr-toolbar-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.pr-note { margin: 0; max-inline-size: 45rem; color: var(--c-slate); }
+.pr-note-small { margin: 0; font-size: var(--fs-small); color: var(--c-slate-2); }
+.pr-confirm { display: flex; flex-direction: column; gap: var(--sp-12); max-inline-size: 45rem; }
+.pr-confirm p { margin: 0; }
+.pr-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+
+/* ---------- The sign sheet ---------- */
+.ps-paper { display: flex; justify-content: center; background: var(--c-page); padding: var(--sp-16); border-radius: var(--r-lg); }
+.ps-sheet {
+  box-sizing: border-box; inline-size: 794px; max-inline-size: 100%; background: var(--c-surface); color: var(--c-ink);
+  box-shadow: 0 6px 24px rgba(2, 21, 90, 0.12); padding: var(--sp-32) 38px; display: flex; flex-direction: column; gap: var(--sp-18);
+  font-family: var(--font-arabic);
+}
+.ps-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-16); border-block-end: 3px solid var(--c-navy); padding-block-end: var(--sp-14); }
+.ps-head-text { display: flex; flex-direction: column; gap: var(--sp-4); min-inline-size: 0; }
+.ps-eyebrow { font-size: var(--fs-meta); font-weight: 700; color: var(--c-brass); }
+.ps-title { font-size: var(--fs-h2); font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
+.ps-program { font-size: var(--fs-control); color: var(--c-ink-2); }
+.ps-logo { inline-size: 96px; block-size: 96px; display: block; border-radius: var(--r-xl); background: var(--c-navy); flex: none; }
+.ps-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-10); font-size: var(--fs-control); }
+.ps-fact { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-8) var(--sp-10); border-radius: var(--r-md); background: var(--tone-info-soft); min-inline-size: 0; overflow-wrap: anywhere; }
+.ps-fact > span { font-size: var(--fs-small); color: var(--c-slate); }
+.ps-fact strong { color: var(--c-navy); }
+.ps-table-wrap { overflow-x: auto; }
+.ps-table { inline-size: 100%; border-collapse: collapse; font-size: var(--fs-control); }
+.ps-table thead { display: table-header-group; }
+.ps-table thead tr { background: var(--c-navy); color: var(--c-cream); }
+.ps-table th { padding: var(--sp-9) var(--sp-8); border: 1px solid var(--c-navy); text-align: start; }
+.ps-table td { padding: 0 var(--sp-8); block-size: 46px; border: 1px solid var(--c-divider); font-weight: 600; overflow-wrap: anywhere; }
+.ps-table tbody tr { break-inside: avoid; page-break-inside: avoid; }
+.ps-table td.ps-n { color: var(--c-slate); font-weight: 400; inline-size: 32px; }
+.ps-table td.ps-ltr { text-align: start; font-weight: 400; }
+.ps-table td.ps-ref { font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-meta); }
+.ps-col-n { inline-size: 32px; }
+.ps-col-ref { inline-size: 112px; }
+.ps-col-phone { inline-size: 130px; }
+.ps-col-sign { inline-size: 170px; }
+.ps-sign { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--sp-24); font-size: var(--fs-control); padding-block-start: var(--sp-10); break-inside: avoid; }
+.ps-sign > span { display: flex; flex-direction: column; gap: var(--sp-22); }
+.ps-line { border-block-end: 1px solid var(--c-ink); }
+.ps-foot { display: flex; justify-content: space-between; gap: var(--sp-10); font-size: var(--fs-small); color: var(--c-slate); border-block-start: 1px solid var(--c-line); padding-block-start: var(--sp-10); break-inside: avoid; }
+
+/* ---------- Cards ---------- */
+.idc-wrap { display: flex; flex-wrap: wrap; gap: var(--sp-32) var(--sp-48); }
+.idc-side { display: flex; flex-direction: column; gap: var(--sp-10); }
+.idc-label { font-size: var(--fs-control); font-weight: 700; color: var(--c-slate); }
+.idc { direction: ltr; font-size: min(1px, calc((100vw - 64px) / 498)); inline-size: 498em; block-size: 314em; box-sizing: border-box; flex: none; }
+.idc-front {
+  border-radius: 18em; background: var(--c-navy); color: var(--c-cream); padding: 18em 20em; display: flex; flex-direction: column; justify-content: space-between;
+  font-family: var(--font-latin-body);
+}
+.idc-back { border-radius: 18em; background: var(--c-surface); border: 1px solid var(--c-divider); }
+.idc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12em; }
+.idc-logo { block-size: 54em; inline-size: auto; display: block; border-radius: 8em; }
+.idc-top-end { display: flex; flex-direction: column; align-items: flex-end; gap: 2em; }
+.idc-title { display: flex; flex-direction: column; align-items: flex-end; gap: 1em; margin-block-end: 10em; }
+.idc-title-en { font-size: 11em; font-weight: 700; letter-spacing: 0.04em; color: var(--c-gold); }
+.idc-title-ar { font-family: var(--font-arabic); font-size: 12em; line-height: 1.2; color: var(--c-gold); }
+.idc-idlabel { font-family: var(--font-label); font-size: 11em; letter-spacing: 0.14em; text-transform: uppercase; color: var(--c-gold); }
+.idc-idlabel-ar { font-family: var(--font-arabic); font-size: 13em; line-height: 1.2; color: var(--c-gold); }
+.idc-ref { font-family: ui-monospace, Menlo, monospace; font-size: 16em; font-weight: 700; }
+.idc-body { display: flex; gap: 14em; align-items: flex-end; }
+.idc-photo { inline-size: 92em; block-size: 112em; border-radius: 10em; background: var(--c-gold); color: var(--c-navy); flex: none; display: flex; align-items: center; justify-content: center; }
+.idc-initial { font-family: var(--font-latin-head); font-weight: 800; font-size: 40em; line-height: 1; }
+.idc-person { display: flex; flex-direction: column; gap: 4em; flex: 1; min-inline-size: 0; }
+.idc-name-en { font-family: var(--font-latin-head); font-weight: 800; font-size: 22em; line-height: 1.1; overflow-wrap: anywhere; }
+.idc-name-ar { font-family: var(--font-arabic); font-size: 17em; color: var(--c-on-navy-meta); text-align: start; overflow-wrap: anywhere; }
+.idc-meta { font-size: 13em; color: var(--c-on-navy-meta); overflow-wrap: anywhere; }
+.idc-qr { flex: none; background: var(--c-surface); border-radius: 10em; padding: 6em; display: flex; flex-direction: column; align-items: center; gap: 2em; }
+.idc-qr img { inline-size: 112em; block-size: 112em; display: block; }
+.idc-qr-en { font-size: 9em; font-weight: 700; color: var(--c-navy); letter-spacing: 0.06em; }
+.idc-qr-ar { font-family: var(--font-arabic); font-size: 10em; font-weight: 600; line-height: 1.2; color: var(--c-navy); }
+
+.idc-batch { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(498px, 100%), 1fr)); gap: var(--sp-24); }
+.idc-cell { display: flex; flex-direction: column; gap: var(--sp-6); align-items: flex-start; }
+
+/* ---------- Print ---------- */
+@media print {
+  .app:has(.pr-page) .sidebar, .app:has(.pr-page) .section-nav, .noprint { display: none !important; }
+  .app:has(.pr-page), .app:has(.pr-page) .app-main { display: block; }
+  body:has(.pr-page) { background: var(--c-surface); }
+  .pr-page { display: block; }
+  .pr-page * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .ps-paper { display: block; background: none; padding: 0; border-radius: 0; }
+  .ps-sheet { box-shadow: none; margin: 0; padding: 0; inline-size: auto; max-inline-size: none; }
+  .ps-table-wrap { overflow: visible; }
+  .ps-table thead { display: table-header-group; }
+  .ps-table tbody tr { break-inside: avoid; }
+  .ps-head, .ps-facts { break-inside: avoid; }
+  .idc-sheet { page: cards; }
+  .idc { font-size: calc(85.6mm / 498); }
+  .idc-wrap { gap: 4mm; align-items: flex-start; }
+  .idc-label { display: none; }
+  .idc-front, .idc-back { outline: 0.2mm dashed var(--c-control-line); outline-offset: -0.1mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .idc-front { background: var(--c-navy); }
+  .idc-batch { grid-template-columns: repeat(2, 85.6mm); gap: 2mm 4mm; justify-content: start; }
+  .idc-cell { break-inside: avoid; gap: 0; }
+  .idc-cell-note { display: none; }
+}

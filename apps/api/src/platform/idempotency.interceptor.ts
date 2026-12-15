@@ -101,7 +101,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
         const body = await lastValueFrom(next.handle(), { defaultValue: undefined });
         await tx
           .updateTable('idempotency_keys')
-          .set({ status_code: res.statusCode, response: JSON.stringify(body ?? null) })
+          .set({ status_code: res.statusCode, response: JSON.stringify((opts.redactResponse ? opts.redactResponse(body) : body) ?? null) })
           .where('user_id', '=', ctx.userId)
           .where('key', '=', key)
           .execute();

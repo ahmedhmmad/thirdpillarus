@@ -51,6 +51,38 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
   `PATCH /api/programs/:id` with `{"oneOff": true}`). Only one-off programs appear in the One-off mode of Log assistance,
   and they skip the enrollment check.
 
+### Phase 3b (distributions) operator notes
+
+- **Country locations.** A Country Manager (permission `locations`; Case Workers with `distributions` can read them) saves each country's distribution locations from
+  the Locations screen before anyone can create a distribution: a name, an address and a Google Maps link (`https` on
+  `google.com/maps`, `maps.google.*`, `maps.app.goo.gl` or `goo.gl/maps`; the API enforces it). There is no delete:
+  deactivate a location to hide it from new distributions; old ones keep it.
+- **Partner permission.** The new permission `partners` is granted to System Admin and Country Manager (not locked).
+  Partners are organization-wide rows, readable from every country by holders of `partners` or `distributions`. Link
+  partners to a program (System Admin, "Funded by" on the program) before a distribution of that program can name them
+  as funders.
+- **Document types.** Migration 0041 seeds the document type "Signed Sheet" (name only, area `distribution`; the code uses it as the signed-sheet type);
+  partner files use the existing "MOU" and "Partner Legal Document" types (seeded in 0021). They use the
+  Phase 2 presigned upload; nothing to configure, but after the first deploy check both appear on the Document types
+  screen. Several signed sheets can be attached to one distribution; Remove keeps the file and the audit trail.
+- **Double-collection outcomes.** A second collection (a Country Manager's override) lands in Needs review. A different
+  Country Manager picks **Keep as recorded** (clears the flag), **Move to sadaqah** (a 3a reversal plus one new sadaqah
+  event; the reversal is approved by the decider) or **Reverse** (aid recovered, not counted), with a separate reason
+  (staff error, fraud, other). Fraud also flags the household. A country with a single Country Manager cannot decide a
+  duplicate that manager made: add a second Country Manager. On a closed distribution Move and Reverse need a reopen
+  first (Keep does not).
+- **Tokens and cards.** Distribution tokens are shown once (bulk issue); only SHA-256 hashes are stored. A token is
+  valid while its distribution is pending or scheduled. The scan rate limit is in memory per API process: do not run
+  more than one API task until it moves to a shared store.
+- **Closing.** Close is blocked while any collection waits for an exchange rate (Finance confirms the day's rate
+  first). Closing without a signed sheet is allowed and shows the "closed without sheet" alert until one is attached.
+  Reopen needs `approve_overrides` and a reason.
+- **Smoke test.** `scripts/staging-smoke-3b.ts` (staging only; refuses without `APP_ENV=staging`) creates rows tagged
+  `smoke-3b` (a location, a partner, a pending distribution), lists them and leaves them for you to deactivate or cancel.
+- **Arabic review.** The Phase 3b Arabic strings are listed for a native reviewer in
+  `docs/plans/2026-12-15-phase-3b-arabic-review.md`; the decisions taken without the user are in
+  `docs/plans/2026-12-15-phase-3b-rulings.md`.
+
 Migration rule (every release): migrations must be backward-compatible with the previous release, because old and new API containers run side by side during a deploy. Add, backfill, then remove in a later release.
 Edge note: when the CloudFront distribution changes, the OriginSecretSync resource re-sets the origin header, and `/api` may return 403 for a short window.
 

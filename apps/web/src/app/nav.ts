@@ -11,6 +11,7 @@ export function adminTabs(me: Me | undefined): Tab[] {
   if (hasPermission(me, 'users')) tabs.push({ to: '/users', labelKey: 'nav.users' });
   tabs.push({ to: '/countries', labelKey: 'nav.countries' });
   if (hasPermission(me, 'zakat_settings')) tabs.push({ to: '/zakat-settings', labelKey: 'nav.zakatSettings' });
+  if (hasPermission(me, 'partners')) tabs.push({ to: '/partners', labelKey: 'nav.partners' });
   if (hasPermission(me, 'rates')) tabs.push({ to: '/rates', labelKey: 'nav.rates' });
   if (hasPermission(me, 'audit')) tabs.push({ to: '/audit', labelKey: 'nav.audit' });
   return tabs;
@@ -25,6 +26,9 @@ export const MONEY_PERMS = ['approve_overrides', 'ledger_record_spend', 'ledger_
 export const canSeeMoney = (perms: readonly string[]): boolean => MONEY_PERMS.some((p) => perms.includes(p));
 const meCanSeeMoney = (me: Me | undefined) => MONEY_PERMS.some((p) => hasPermission(me, p));
 
+/** The Distributions view of Needs review (collected twice, families added at the table, closed without a sheet): Country Managers (approve_overrides). */
+export const canSeeDistributions = (perms: readonly string[]): boolean => perms.includes('approve_overrides');
+
 /** Beneficiary views, with today's gates. Completed reviews is the review queue's `?view=done`. */
 export function viewTabs(me: Me | undefined): Tab[] {
   const tabs: Tab[] = [];
@@ -35,6 +39,7 @@ export function viewTabs(me: Me | undefined): Tab[] {
     tabs.push({ to: '/review?view=done', labelKey: 'nav.reviewDone' });
   }
   if (meCanSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.reviewMoney' });
+  if (hasPermission(me, 'approve_overrides')) tabs.push({ to: '/review?view=distributions', labelKey: 'nav.reviewDistributions' });
   if (canImport(me)) tabs.push({ to: '/import', labelKey: 'nav.import' });
   return tabs;
 }
@@ -59,10 +64,10 @@ export function moneyReviewHome(me: Me | undefined): string | null {
   return meCanSeeMoney(me) && beneficiariesHome(me) === null ? '/review?view=money' : null;
 }
 
-/** The Review page's reading of `view`: `done` or `money`, or anything else as open (''). */
+/** The Review page's reading of `view`: `done`, `money` or `distributions`, or anything else as open (''). */
 const viewOf = (params: URLSearchParams): string => {
   const v = params.get('view');
-  return v === 'done' || v === 'money' ? v : '';
+  return v === 'done' || v === 'money' || v === 'distributions' ? v : '';
 };
 
 /** A tab is current when the path matches and so does its `view` (Needs review vs Completed reviews). */
@@ -101,4 +106,9 @@ export function ledgerHome(me: Me | undefined): string | null {
  */
 export function logAssistanceHome(me: Me | undefined): string | null {
   return hasPermission(me, 'assistance_log') ? '/assistance/new' : null;
+}
+
+/** Where "Distributions" leads, or null when the item is hidden (it needs the `distributions` permission). */
+export function distributionsHome(me: Me | undefined): string | null {
+  return hasPermission(me, 'distributions') ? '/distributions' : null;
 }

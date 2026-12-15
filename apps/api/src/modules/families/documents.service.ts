@@ -137,7 +137,7 @@ export class DocumentsService {
     if (p.rows.length === 0) throw new NotFoundException('person not found');
     const t = await sql<{ id: string; area: DocumentArea; active: boolean }>`select id, area, active from document_types where id = ${typeId}::uuid`.execute(tx);
     const type = t.rows[0];
-    if (!type || (type.area === 'medical' && !holdsMedical(ctx, countryId))) throw new NotFoundException('document type not found');
+    if (!type || type.area === 'distribution' || (type.area === 'medical' && !holdsMedical(ctx, countryId))) throw new NotFoundException('document type not found');
     if (forUpload && !type.active) throw new UnprocessableEntityException({ error: 'inactive_document_type' });
     return { household: p.rows[0]!.household_id, type };
   }
@@ -169,21 +169,48 @@ export class DocumentsService {
   }
 
   async confirm(ctx: RequestCtx, countryId: string, id: string): Promise<{ documentId: string; status: string; sha256: string; size: number }> {
+    return withTx(ctx, (tx) => this.confirmInTx(tx, countryId, id));
+  }
+
+  /** Confirms an upload inside the caller's transaction (signed sheets confirm and attach in one call). Works for every owner kind. */
+  async confirmInTx(tx: Kysely<DB>, countryId: string, id: string): Promise<{ documentId: string; status: string; sha256: string; size: number }> {
+    // RLS hides a medical document from a caller without `medical`: the same 404 as an unknown id.
+    const r = await sql<{ id: string; household_id: string | null; status: string; s3_key: string | null; size_bytes: string | null; sha256: string | null; content_type: string | null }>`
+      select id, household_id, status, s3_key, size_bytes::text, sha256, content_type from documents where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
+    const d = r.rows[0];
+    if (!d) throw new NotFoundException('document not found');
+    if (d.status === 'uploaded') return { documentId: d.id, status: 'uploaded', sha256: d.sha256!, size: Number(d.size_bytes) };
+    if (d.status !== 'pending_upload' || !d.s3_key) throw new ConflictException({ error: 'not_pending_upload' });
+    const head = await this.files.head(d.s3_key);
+    if (!head) throw new ConflictException({ error: 'not_uploaded', message: 'The file has not reached storage yet' });
+    if (head.size !== Number(d.size_bytes)) throw new ConflictException({ error: 'size_mismatch' });
+    if (head.contentType !== undefined && head.contentType !== d.content_type) throw new ConflictException({ error: 'content_type_mismatch' });
+    await sql`update documents set status = 'uploaded', sha256 = ${head.sha256}, uploaded_at = now() where id = ${id}::uuid`.execute(tx);
+    if (d.household_id) await this.closeMissingDocumentsItem(tx, d.household_id);
+    return { documentId: d.id, status: 'uploaded', sha256: head.sha256, size: head.size };
+  }
+
+  /**
+   * A presigned upload for a file owned by a partner or a distribution (signed sheets), through the same size, type and hash
+   * checks as a person's file. The row is created pending; confirm (or attaching it as a signed sheet) finishes it.
+   */
+  async requestOwnerUpload(
+    ctx: RequestCtx, countryId: string, owner: { kind: 'partner' | 'distribution'; id: string }, documentTypeId: string, input: { contentType: UploadDocumentInput['contentType']; size: number },
+  ): Promise<{ documentId: string; uploadUrl: string }> {
     return withTx(ctx, async (tx) => {
-      // RLS hides a medical document from a caller without `medical`: the same 404 as an unknown id.
-      const r = await sql<{ id: string; household_id: string; status: string; s3_key: string | null; size_bytes: string | null; sha256: string | null; content_type: string | null }>`
-        select id, household_id, status, s3_key, size_bytes::text, sha256, content_type from documents where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
-      const d = r.rows[0];
-      if (!d) throw new NotFoundException('document not found');
-      if (d.status === 'uploaded') return { documentId: d.id, status: 'uploaded', sha256: d.sha256!, size: Number(d.size_bytes) };
-      if (d.status !== 'pending_upload' || !d.s3_key) throw new ConflictException({ error: 'not_pending_upload' });
-      const head = await this.files.head(d.s3_key);
-      if (!head) throw new ConflictException({ error: 'not_uploaded', message: 'The file has not reached storage yet' });
-      if (head.size !== Number(d.size_bytes)) throw new ConflictException({ error: 'size_mismatch' });
-      if (head.contentType !== undefined && head.contentType !== d.content_type) throw new ConflictException({ error: 'content_type_mismatch' });
-      await sql`update documents set status = 'uploaded', sha256 = ${head.sha256}, uploaded_at = now() where id = ${id}::uuid`.execute(tx);
-      await this.closeMissingDocumentsItem(tx, d.household_id);
-      return { documentId: d.id, status: 'uploaded', sha256: head.sha256, size: head.size };
+      const exists = owner.kind === 'distribution'
+        ? await sql`select 1 from distributions where id = ${owner.id}::uuid and country_id = ${countryId}::uuid`.execute(tx)
+        : await sql`select 1 from partners where id = ${owner.id}::uuid`.execute(tx);
+      if (exists.rows.length === 0) throw new NotFoundException({ error: owner.kind === 'distribution' ? 'distribution_not_found' : 'partner_not_found', message: `This ${owner.kind} was not found. Reload the page.` });
+      const t = (await sql<{ area: DocumentArea; active: boolean }>`select area, active from document_types where id = ${documentTypeId}::uuid`.execute(tx)).rows[0];
+      if (!t || t.area === 'medical' || (owner.kind === 'distribution') !== (t.area === 'distribution')) throw new NotFoundException('document type not found');
+      if (!t.active) throw new UnprocessableEntityException({ error: 'inactive_document_type' });
+      const documentId = randomUUID();
+      const key = `docs/${countryId}/${owner.kind}/${owner.id}/${documentId}`;
+      await sql`insert into documents (id, country_id, partner_id, distribution_id, document_type_id, area, s3_key, size_bytes, content_type, status)
+                values (${documentId}::uuid, ${countryId}::uuid, ${owner.kind === 'partner' ? owner.id : null}::uuid, ${owner.kind === 'distribution' ? owner.id : null}::uuid,
+                        ${documentTypeId}::uuid, ${t.area}, ${key}, ${input.size}, ${input.contentType}, 'pending_upload')`.execute(tx);
+      return { documentId, uploadUrl: await this.files.presignPut(key, input.contentType, input.size) };
     });
   }
 
@@ -234,6 +261,11 @@ export class DocumentsService {
       const ext = EXT[d.content_type ?? ''] ?? 'bin';
       return { url: await this.files.presignGet(d.s3_key, `${d.id}.${ext}`), expiresInSeconds: PRESIGN_SECONDS };
     });
+  }
+
+  /** A short-lived download link for a stored file the caller has already been authorised to see (signed sheets). */
+  async downloadLink(s3Key: string, id: string, contentType: string | null): Promise<{ url: string; expiresInSeconds: number }> {
+    return { url: await this.files.presignGet(s3Key, `${id}.${EXT[contentType ?? ''] ?? 'bin'}`), expiresInSeconds: PRESIGN_SECONDS };
   }
 
   // ---- reads used by the household record (Task 8)

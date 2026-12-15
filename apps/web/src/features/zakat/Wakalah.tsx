@@ -1,3 +1,4 @@
+import { WithLanguages } from '../../i18n/WithLanguages';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -184,8 +185,10 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
 
             <section className="card zk-sec">
               <h5>{t('zakat.wakalah.wordingTitle')}</h5>
+              <WithLanguages langs={['ar', 'en']}>
               <Wording lang="ar" member={member} guardian={guardian} scopes={WAKALAH_SCOPES.filter((s) => scopes.includes(s))} project={other} />
               <Wording lang="en" member={member} guardian={guardian} scopes={WAKALAH_SCOPES.filter((s) => scopes.includes(s))} project={other} />
+              </WithLanguages>
             </section>
 
             <section className="card zk-sec">

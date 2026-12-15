@@ -1,7 +1,7 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  EVENT_FLAGS, Money, toUsdMinor,
+  AID_KIND_MAP, EVENT_FLAGS, Money, toUsdMinor, type AidKind,
   type AssistanceCheckQuery, type AssistanceMethod, type AssistanceType, type CurrencyCode, type EventFlag, type Fund, type FundingSource,
   type LogAssistanceInput,
 } from '@bms/shared';
@@ -11,6 +11,15 @@ import { RatesService } from '../rates/rates.service';
 import { checkEvent, type PreviousEvent, type ZakatCheck } from './assistance.checks';
 import { LedgerService } from './ledger.service';
 import { MoneyCheckError, mapLedgerError } from './money.errors';
+
+/** The item of a distribution, as a collection pays it (one assistance event per item). */
+export interface DistributionItemView {
+  id: string;
+  kind: AidKind;
+  money: { amount: string; currency: CurrencyCode };
+  item: string | null;
+  quantity: number | null;
+}
 
 /** Amounts are decimal strings in the currency's digits (Money.toString); usdAmount is USD, null while pending a rate. */
 export interface AssistanceEventView {
@@ -161,6 +170,68 @@ export class AssistanceService {
     } catch (e) {
       throw mapLedgerError(e);
     }
+  }
+
+  /**
+   * One event of a collection, for one distribution item, in the caller's transaction. Internal, no permission check: the
+   * distribution is the authority (design section 3), so enrollment and the 30-day duplicate warning are not asked; the
+   * zakat checks (eligibility on the event date, and for held trust the wakalah) are, and a held-trust event posts its spend
+   * journal here. The caller has decided the fund. A duplicate (a second collection) is flagged and carries its reason.
+   */
+  async recordFromDistribution(tx: Kysely<DB>, ctx: RequestCtx, input: {
+    countryId: string; collectionId: string; distributionId: string; personId: string; collectedByPersonId: string; programId: string;
+    item: DistributionItemView; eventDate: string; fund: Fund; fundingSource: FundingSource; duplicate?: boolean; duplicateReason?: string;
+  }): Promise<AssistanceEventView> {
+    const kind = AID_KIND_MAP[input.item.kind];
+    const money = Money.parse(input.item.money.amount, input.item.money.currency);
+    const c = await checkEvent(tx, {
+      countryId: input.countryId, personId: input.personId, collectedByPersonId: input.collectedByPersonId, programId: input.programId,
+      type: kind.type, method: kind.method, fund: input.fund, fundingSource: input.fundingSource, eventDate: input.eventDate,
+    }, input.eventDate);
+    if (!c.found) throw new NotFoundException('person not found');
+    const failed = c.blocking.find((b) => ZAKAT_CODES.has(b));
+    if (failed) throw new MoneyCheckError(failed, MESSAGES[failed] ?? failed);
+    if (input.duplicate === true && !input.duplicateReason) throw new Error('a duplicate collection event needs its reason');
+
+    let rateId: string | null = null;
+    let usdPerUnit: string | null = null;
+    let usdMinor: bigint | null = null;
+    if (money.currency === 'USD') {
+      usdPerUnit = '1';
+      usdMinor = money.minor;
+    } else {
+      const r = await this.rates.rateOn(tx, money.currency, input.eventDate, input.countryId);
+      if (r) {
+        rateId = r.id;
+        usdPerUnit = r.usdPerUnit;
+        usdMinor = toUsdMinor(money, r.usdPerUnit);
+      }
+    }
+    const pending = money.currency !== 'USD' && rateId === null;
+    const inKind = kind.method === 'in_kind';
+    const itemText = input.item.item ?? (inKind ? (kind.typeOther ?? input.item.kind.replace(/_/g, ' ')) : null);
+    const quantity = input.item.quantity ?? (inKind ? 1 : null);
+    const ins = await sql<{ id: string }>`
+      insert into assistance_events (
+        country_id, household_id, person_id, collected_by_person_id, program_id, type, type_other, method, item, quantity,
+        amount_minor, currency, fund, funding_source, event_date, eligibility_id, wakalah_id, rate_id, usd_per_unit, usd_amount_minor,
+        flag_pending_rate, flag_duplicate, duplicate_reason, source, distribution_id, collection_id, distribution_item_id)
+      values (
+        ${input.countryId}::uuid, ${c.householdId}::uuid, ${input.personId}::uuid, ${input.collectedByPersonId}::uuid, ${input.programId}::uuid,
+        ${kind.type}, ${kind.typeOther ?? null}, ${kind.method}, ${itemText}, ${quantity}::int,
+        ${money.minor.toString()}::bigint, ${money.currency}, ${input.fund}, ${input.fundingSource}, ${input.eventDate}::date,
+        ${input.fund === 'zakat' ? c.eligibilityId : null}::uuid, ${c.wakalah?.id ?? null}::uuid, ${rateId}::uuid, ${usdPerUnit}::numeric,
+        ${usdMinor?.toString() ?? null}::bigint, ${pending}, ${input.duplicate === true}, ${input.duplicate === true ? input.duplicateReason! : null},
+        'distribution', ${input.distributionId}::uuid, ${input.collectionId}::uuid, ${input.item.id}::uuid)
+      returning id`.execute(tx);
+    const eventId = ins.rows[0]!.id;
+    if (input.fundingSource === 'held_trust') {
+      await this.ledger.post(tx, ctx, {
+        kind: 'spend', personId: input.personId, eventId, scope: c.wakalah!.scope, ...(rateId ? { rateId } : {}),
+        lines: [{ kind: 'held', money: money.negate() }, { kind: 'zakat_paid_out', money }],
+      });
+    }
+    return this.view(tx, eventId);
   }
 
   /** The save checks without saving, for the form. eventDate defaults to today in the country. */

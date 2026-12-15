@@ -57,8 +57,10 @@ const householdEventView = obj(
     collectedBy: { ...nameRef, description: 'The household member who collected it' },
     loggedBy: nullable({ ...obj({ id: uuid, nameAr: nullable(str), nameEn: str }, ['id', 'nameAr', 'nameEn']), description: 'The user who logged it' }),
     hasJournal: { type: 'boolean', description: 'A held-trust spend journal exists' },
+    distributionId: { ...uuid, nullable: true, description: 'The distribution the aid was collected at; null for a manual entry' },
+    distributionTitle: { ...str, nullable: true },
   },
-  [...Object.keys(eventViewProps), 'program', 'person', 'collectedBy', 'loggedBy', 'hasJournal'],
+  [...Object.keys(eventViewProps), 'program', 'person', 'collectedBy', 'loggedBy', 'hasJournal', 'distributionId', 'distributionTitle'],
 );
 const personMoneyView = obj(
   {

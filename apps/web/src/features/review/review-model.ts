@@ -1,5 +1,9 @@
 import { ApiError } from '../../api/client';
-import { canSeeMoney } from '../../app/nav';
+import { canSeeDistributions, canSeeMoney } from '../../app/nav';
+import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason } from '@bms/shared';
+import type { TFunction } from 'i18next';
+import { apiErrorText, refusal } from '../../api/error-text';
+import { formatDate, type Lang } from '../../i18n/format';
 import { reversalErrorText } from '../assistance/money-model';
 import type { Text } from '../assistance/log-model';
 import { bodyOf, errorKey } from '../beneficiaries/errors';
@@ -61,7 +65,7 @@ export function reviewErrorKey(e: unknown): string {
 
 // ---- The Money tab ----
 
-export { canSeeMoney };
+export { canSeeDistributions, canSeeMoney };
 /** The application, safeguarding and zakat queue: Finance alone has no part in it. */
 export const canReviewQueue = (perms: readonly string[]): boolean => perms.includes('beneficiaries') || perms.includes('zakat_review');
 
@@ -164,4 +168,85 @@ export function moneyListErrorText(e: unknown): Text {
     if (Array.isArray(issues) && (issues[0] as { code?: string } | undefined)?.code === 'invalid_cursor') return { key: 'reversal.err.invalidCursor', vars: {} };
   }
   return { key: 'review.money.err.load', vars: {} };
+}
+
+// ---- The Distributions tab ----
+
+export type DistributionReviewKind = 'duplicate' | 'override' | 'missing_sheet';
+
+/** GET /api/distribution-review, one row. `id` is the collection (duplicate), the recipient (override) or the distribution (missing_sheet). */
+export interface DistributionReviewItem {
+  kind: DistributionReviewKind;
+  id: string;
+  distributionId: string;
+  distributionRef: string;
+  distributionTitle: string;
+  householdId: string | null;
+  householdRef: string | null;
+  headNameAr: string | null;
+  headNameEn: string | null;
+  at: string;
+  reason: string | null;
+}
+
+export interface CollectionItemData { eventId: string; type: string; method: string; amount: string; currency: import('@bms/shared').CurrencyCode; fund: 'zakat' | 'sadaqah'; status: 'recorded' | 'reversed'; item: string | null; quantity: number | null }
+/** One handover of the pair. */
+export interface CollectionDetailData {
+  id: string;
+  receivedAt: string;
+  late: boolean;
+  duplicate: boolean;
+  reversed: boolean;
+  overrideReason: string | null;
+  station: { id: string; name: string };
+  staff: { id: string; name: string | null };
+  collectedBy: { personId: string; nameAr: string | null; nameEn: string | null };
+  items: CollectionItemData[];
+}
+export interface DecisionData { id: string; outcome: DuplicateOutcome; reason: DuplicateReason | null; note: string | null; decidedAt: string; flaggedFraud: boolean }
+/** GET /api/distribution-review/duplicates/:collectionId */
+export interface DuplicatePairData {
+  distribution: { id: string; ref: string; title: string; status: string };
+  household: { id: string; ref: string | null; headNameAr: string | null; headNameEn: string | null };
+  first: CollectionDetailData | null;
+  second: CollectionDetailData;
+  decision: DecisionData | null;
+}
+
+/** The list as the page shows it: one section per kind (the API orders by time, oldest first, across kinds). */
+export function groupReviewItems(items: readonly DistributionReviewItem[]): Record<DistributionReviewKind, DistributionReviewItem[]> {
+  const g: Record<DistributionReviewKind, DistributionReviewItem[]> = { duplicate: [], override: [], missing_sheet: [] };
+  for (const i of items) g[i.kind].push(i);
+  return g;
+}
+
+export const DECISION_NOTE_MIN = 5;
+export { DUPLICATE_OUTCOMES, DUPLICATE_REASONS };
+
+/**
+ * The decision body, or null while it is incomplete. Keep as recorded may carry a reason; Move to sadaqah and Reverse need one;
+ * Other needs a note (at least 5 characters, as the API checks).
+ */
+export function decisionBody(outcome: string, reason: string, note: string): { outcome: DuplicateOutcome; reason?: DuplicateReason; note?: string } | null {
+  if (!(DUPLICATE_OUTCOMES as readonly string[]).includes(outcome)) return null;
+  const o = outcome as DuplicateOutcome;
+  const hasReason = (DUPLICATE_REASONS as readonly string[]).includes(reason);
+  if (o !== 'keep_as_recorded' && !hasReason) return null;
+  const r = hasReason ? (reason as DuplicateReason) : undefined;
+  const n = text(note);
+  if (r === 'other' && n.length < DECISION_NOTE_MIN) return null;
+  return { outcome: o, ...(r ? { reason: r } : {}), ...(n ? { note: n } : {}) };
+}
+
+/**
+ * The words of a refused decision or acknowledgement, in the user's language: `errors.<code>` filled from the API's params (a role or a
+ * permission shows as its label, never the code; `previousAt` in the country's time zone). An open reversal request is a 3a code with its own text.
+ */
+export function decisionErrorText(e: unknown, t: TFunction, countryTz: string, lang: Lang): string {
+  const r = refusal(e);
+  if (r.code === 'reversal_open') return t('errors.reversal_open');
+  if (r.code === 'already_decided' && !r.vars.previousAt) return t('errors.already_decided_now');
+  const extra: Record<string, string> = {};
+  if (r.vars.previousAt) extra.previousAt = formatDate(new Date(r.vars.previousAt), countryTz, countryTz, lang);
+  return apiErrorText(e, t, extra);
 }

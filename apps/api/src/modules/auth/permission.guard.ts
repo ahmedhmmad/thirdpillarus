@@ -65,13 +65,20 @@ export class PermissionGuard implements CanActivate {
     const fromParam = req.params?.countryId;
     const h = req.headers['x-country-id'];
     const fromHeader = typeof h === 'string' ? h : undefined;
-    if (fromParam && fromHeader && fromParam.toLowerCase() !== fromHeader.toLowerCase()) throw new ForbiddenException();
+    if (fromParam && fromHeader && fromParam.toLowerCase() !== fromHeader.toLowerCase()) {
+      throw new ForbiddenException({ error: 'country_mismatch', message: 'The country in the address and the x-country-id header differ. Send the same country id in both.', params: {} });
+    }
     const countryId = (fromParam ?? fromHeader ?? '').toLowerCase();
-    if (!UUID.test(countryId)) throw new ForbiddenException();
+    // No country (or a malformed one): say so, so a client that forgot the header knows what to send.
+    if (!UUID.test(countryId)) throw new ForbiddenException({ error: 'country_required', message: 'This request needs the x-country-id header with the id of the country you are working in.', params: {} });
     // The country must also be one the session is scoped to (locked countries are dropped from ctx).
-    if (!ctx.countryIds.includes(countryId)) throw new ForbiddenException();
+    if (!ctx.countryIds.includes(countryId)) {
+      throw new ForbiddenException({ error: 'country_not_allowed', message: 'You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there.', params: {} });
+    }
     const has = await Promise.all(required.map((p) => perms.can(ctx.userId, countryId, p)));
     if (meta.anyOf ? has.some(Boolean) : has.every(Boolean)) return true;
-    throw new ForbiddenException();
+    // Say what is missing (the web shows errors.permission_denied with it): the first permission the user lacks, or the first listed of an any-of.
+    const missing = meta.anyOf ? meta.permission : required[has.findIndex((h) => !h)]!;
+    throw new ForbiddenException({ error: 'permission_denied', message: `You do not have the ${missing} permission in this country. Ask a Country Manager or System Admin to grant it.`, missingPermission: missing });
   }
 }

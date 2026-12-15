@@ -72,6 +72,16 @@ export function IconLedger() {
   );
 }
 
+/** A parcel (Distributions). */
+export function IconBox() {
+  return (
+    <Icon>
+      <path d="M21 8l-9-5-9 5v8l9 5 9-5z" />
+      <path d="M3 8l9 5 9-5M12 13v8" />
+    </Icon>
+  );
+}
+
 export function IconLock() {
   return (
     <Icon>

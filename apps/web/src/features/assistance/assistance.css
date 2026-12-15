@@ -137,3 +137,32 @@
 }
 .la-dup-title { font-weight: 700; color: var(--tone-warn-fg); }
 .la-dup-text { font-size: var(--fs-control); color: var(--tone-warn-strong); }
+
+/* ---------- From a distribution (the linked mode: choice cards, then what the distribution fixes) ---------- */
+.la-dist-list { display: flex; flex-direction: column; gap: var(--sp-10); }
+.la-dist {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-12);
+  padding-block: var(--sp-14);
+  padding-inline: var(--sp-16);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
+  cursor: pointer;
+}
+.la-dist:has(input:checked) { border: 2px solid var(--c-navy); padding-block: calc(var(--sp-14) - 1px); padding-inline: calc(var(--sp-16) - 1px); }
+.la-dist input { flex: none; margin-block-start: var(--sp-2); }
+.la-dist-text { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+.la-dist-title { font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
+.la-dist-sub { font-size: var(--fs-meta); color: var(--c-slate); overflow-wrap: anywhere; }
+.la-locked { display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-14) var(--sp-16); border: 1px solid var(--c-tile-line); border-radius: var(--r-lg); background: var(--c-tile); }
+.la-locked-note { font-size: var(--fs-meta); font-weight: 700; color: var(--c-slate); }
+.la-locked dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--sp-12); margin: 0; }
+.la-locked dl > div { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+.la-locked dt { font-size: var(--fs-meta); color: var(--c-slate); }
+.la-locked dd { margin: 0; font-weight: 600; color: var(--c-ink); overflow-wrap: anywhere; }
+.la-locked-amount { display: block; }
+.la-identity { display: flex; align-items: flex-start; gap: var(--sp-10); font-size: var(--fs-control); color: var(--c-ink-2); cursor: pointer; }
+.la-identity input { flex: none; margin-block-start: var(--sp-2); }
+.la-identity.is-error { color: var(--c-red); }
