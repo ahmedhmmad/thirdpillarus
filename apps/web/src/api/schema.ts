@@ -1163,9 +1163,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_listLocations"];
+        get: operations["LocationsController_list"];
         put?: never;
-        post: operations["DistributionsStubsController_createLocation"];
+        post: operations["LocationsController_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1185,7 +1185,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch: operations["DistributionsStubsController_patchLocation"];
+        patch: operations["LocationsController_patch"];
         trace?: never;
     };
     "/api/partners": {
@@ -1195,9 +1195,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_listPartners"];
+        get: operations["PartnersController_list"];
         put?: never;
-        post: operations["DistributionsStubsController_createPartner"];
+        post: operations["PartnersController_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1211,13 +1211,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_getPartner"];
+        get: operations["PartnersController_get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch: operations["DistributionsStubsController_patchPartner"];
+        patch: operations["PartnersController_patch"];
         trace?: never;
     };
     "/api/partners/{id}/documents": {
@@ -1229,7 +1229,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_addPartnerDocument"];
+        post: operations["PartnersController_addDocument"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1243,7 +1243,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_partnerSnapshot"];
+        get: operations["PartnersController_snapshot"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1260,7 +1260,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["DistributionsStubsController_setProgramPartners"];
+        put: operations["PartnersController_setProgramPartners"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5158,17 +5158,23 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_listLocations: {
+    LocationsController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                active?: "true" | "false";
+                /** @description Words of the name or address */
+                q?: unknown;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5176,7 +5182,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_createLocation: {
+    LocationsController_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -5189,13 +5195,13 @@ export interface operations {
                     name: string;
                     address: string;
                     directions?: string;
+                    /** @description https link from Google Maps */
                     mapUrl: string;
                 };
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5203,7 +5209,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_patchLocation: {
+    LocationsController_patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -5222,8 +5228,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5231,17 +5236,23 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_listPartners: {
+    PartnersController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                status?: "draft" | "active";
+                /** @description Words of the name */
+                q?: unknown;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5249,7 +5260,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_createPartner: {
+    PartnersController_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -5263,18 +5274,19 @@ export interface operations {
                     /** @enum {string} */
                     type: "masjid" | "charity" | "foundation" | "company" | "community_group" | "other";
                     registrationId?: string;
-                    country: string;
-                    address: string;
+                    country?: string;
+                    address?: string;
                     mediaUrl?: string;
-                    contactName: string;
-                    contactEmail: string;
-                    contactPhone: string;
+                    contactName?: string;
+                    contactEmail?: string;
+                    contactPhone?: string;
+                    /** @enum {string} */
+                    status?: "draft" | "active";
                 };
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5282,7 +5294,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_getPartner: {
+    PartnersController_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -5291,8 +5303,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5300,7 +5311,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_patchPartner: {
+    PartnersController_patch: {
         parameters: {
             query?: never;
             header?: never;
@@ -5326,8 +5337,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5335,7 +5345,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_addPartnerDocument: {
+    PartnersController_addDocument: {
         parameters: {
             query?: never;
             header?: never;
@@ -5347,14 +5357,15 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     docType: "mou" | "charity_status" | "tax_exemption" | "registration_certificate" | "other_legal";
+                    /** Format: uuid */
                     documentId: string;
+                    /** @example 2026-12-10 */
                     signedOn?: string;
                 };
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5362,7 +5373,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_partnerSnapshot: {
+    PartnersController_snapshot: {
         parameters: {
             query?: never;
             header?: never;
@@ -5371,8 +5382,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5380,7 +5390,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_setProgramPartners: {
+    PartnersController_setProgramPartners: {
         parameters: {
             query?: never;
             header?: never;
@@ -5395,8 +5405,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

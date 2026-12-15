@@ -1,0 +1,87 @@
+import { Body, Controller, Get, Inject, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
+import { ApiBody, ApiQuery } from '@nestjs/swagger';
+import {
+  PageQuerySchema, PartnerDocumentSchema, PartnerPatchSchema, PartnerSchema, ProgramPartnersSchema, uuidSchema,
+  type Page, type PartnerDocumentInput, type PartnerPatchInput, type ProgramPartnersInput,
+} from '@bms/shared';
+import { z } from 'zod';
+import { AnyPermission, Permission } from '../../platform/permission';
+import type { RequestCtx } from '../../platform/tx';
+import { ZodPipe } from '../../platform/zod.pipe';
+import { PartnersService, type PartnerDetail, type PartnerDocumentRow, type PartnerRow, type PartnerSnapshot } from './partners.service';
+
+/**
+ * A draft needs only a name and a type; saving it as active (status 'active') is checked by the service so the refusal
+ * names the missing fields (partner_incomplete).
+ */
+const CreateBody = PartnerSchema.partial().required({ name: true, type: true }).extend({ status: z.enum(['draft', 'active']).optional() }).strict();
+type CreateBodyInput = z.output<typeof CreateBody>;
+const ListQuery = PageQuerySchema.extend({
+  q: z.string().trim().min(1).max(200).optional(),
+  status: z.enum(['draft', 'active']).optional(),
+});
+const uuidParam = new ZodPipe(uuidSchema);
+const str = { type: 'string' };
+const partnerFields = {
+  name: str, type: { type: 'string', enum: ['masjid', 'charity', 'foundation', 'company', 'community_group', 'other'] }, registrationId: str, country: str,
+  address: str, mediaUrl: str, contactName: str, contactEmail: str, contactPhone: str, status: { type: 'string', enum: ['draft', 'active'] },
+};
+
+/** Partners are organization-wide: any country the user holds the permission in may read and write them. */
+@Controller('api')
+export class PartnersController {
+  constructor(@Inject(PartnersService) private readonly partners: PartnersService) {}
+
+  @Get('partners')
+  @AnyPermission(['partners', 'distributions'], 'country')
+  @ApiQuery({ name: 'q', required: false, description: 'Words of the name' })
+  @ApiQuery({ name: 'status', required: false, enum: ['draft', 'active'] })
+  @ApiQuery({ name: 'cursor', required: false })
+  @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
+  list(@Query(new ZodPipe(ListQuery)) q: z.output<typeof ListQuery>, @Req() req: { ctx: RequestCtx }): Promise<Page<PartnerRow>> {
+    return this.partners.list(req.ctx, q);
+  }
+
+  @Post('partners')
+  @Permission('partners', 'country')
+  @ApiBody({ schema: { type: 'object', required: ['name', 'type'], properties: partnerFields } })
+  create(@Body(new ZodPipe(CreateBody)) body: CreateBodyInput, @Req() req: { ctx: RequestCtx }): Promise<PartnerRow> {
+    return this.partners.create(req.ctx, body as never);
+  }
+
+  @Get('partners/:id')
+  @AnyPermission(['partners', 'distributions'], 'country')
+  get(@Param('id', uuidParam) id: string, @Req() req: { ctx: RequestCtx }): Promise<PartnerDetail> {
+    return this.partners.get(req.ctx, id);
+  }
+
+  @Patch('partners/:id')
+  @Permission('partners', 'country')
+  @ApiBody({ schema: { type: 'object', properties: partnerFields } })
+  patch(@Param('id', uuidParam) id: string, @Body(new ZodPipe(PartnerPatchSchema)) body: PartnerPatchInput, @Req() req: { ctx: RequestCtx }): Promise<PartnerRow> {
+    return this.partners.patch(req.ctx, id, body);
+  }
+
+  @Post('partners/:id/documents')
+  @Permission('partners', 'country')
+  @ApiBody({ schema: { type: 'object', required: ['docType', 'documentId'], properties: {
+    docType: { type: 'string', enum: ['mou', 'charity_status', 'tax_exemption', 'registration_certificate', 'other_legal'] },
+    documentId: { type: 'string', format: 'uuid' }, signedOn: { type: 'string', example: '2026-12-10' },
+  } } })
+  addDocument(@Param('id', uuidParam) id: string, @Body(new ZodPipe(PartnerDocumentSchema)) body: PartnerDocumentInput, @Req() req: { ctx: RequestCtx }): Promise<PartnerDocumentRow> {
+    return this.partners.addDocument(req.ctx, id, body);
+  }
+
+  @Get('partners/:id/snapshot')
+  @AnyPermission(['partners', 'distributions'], 'country')
+  snapshot(@Param('id', uuidParam) id: string, @Req() req: { ctx: RequestCtx }): Promise<PartnerSnapshot> {
+    return this.partners.snapshot(req.ctx, id);
+  }
+
+  @Put('programs/:id/partners')
+  @Permission('programs', 'country')
+  @ApiBody({ schema: { type: 'object', required: ['partnerIds'], properties: { partnerIds: { type: 'array', items: { type: 'string', format: 'uuid' } } } } })
+  setProgramPartners(@Param('id', uuidParam) id: string, @Body(new ZodPipe(ProgramPartnersSchema)) body: ProgramPartnersInput, @Req() req: { ctx: RequestCtx }) {
+    return this.partners.setProgramPartners(req.ctx, id, body.partnerIds);
+  }
+}

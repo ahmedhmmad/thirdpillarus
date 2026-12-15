@@ -1604,6 +1604,7 @@
     }
   },
   "errors": {
+    "permission_denied": "You do not have the {missingPermission} permission in this country. Ask a Country Manager or System Admin to grant it.",
     "map_url_invalid": "The map link must be an https link from Google Maps ({allowedHosts}). Open the place in Google Maps, use Share, copy the link, and paste it here.",
     "location_inactive": "The location {locationName} was deactivated, so it cannot be used for a new distribution. Choose another location, or ask a Country Manager to reactivate it.",
     "partner_incomplete": "This partner cannot be saved as active yet. Fill in: {fields}.",

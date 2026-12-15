@@ -6492,16 +6492,49 @@
     },
     "/api/locations": {
       "get": {
-        "operationId": "DistributionsStubsController_listLocations",
-        "parameters": [],
+        "operationId": "LocationsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "active",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words of the name or address",
+            "schema": {}
+          }
+        ],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       },
       "post": {
-        "operationId": "DistributionsStubsController_createLocation",
+        "operationId": "LocationsController_create",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -6509,6 +6542,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "name",
+                  "address",
+                  "mapUrl"
+                ],
                 "properties": {
                   "name": {
                     "type": "string"
@@ -6520,28 +6558,24 @@
                     "type": "string"
                   },
                   "mapUrl": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "https link from Google Maps"
                   }
-                },
-                "required": [
-                  "name",
-                  "address",
-                  "mapUrl"
-                ]
+                }
               }
             }
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
           }
         }
       }
     },
     "/api/locations/{id}": {
       "patch": {
-        "operationId": "DistributionsStubsController_patchLocation",
+        "operationId": "LocationsController_patch",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -6565,31 +6599,63 @@
                   "active": {
                     "type": "boolean"
                   }
-                },
-                "required": []
+                }
               }
             }
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }
     },
     "/api/partners": {
       "get": {
-        "operationId": "DistributionsStubsController_listPartners",
-        "parameters": [],
+        "operationId": "PartnersController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "draft",
+                "active"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words of the name",
+            "schema": {}
+          }
+        ],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       },
       "post": {
-        "operationId": "DistributionsStubsController_createPartner",
+        "operationId": "PartnersController_create",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -6597,6 +6663,10 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "name",
+                  "type"
+                ],
                 "properties": {
                   "name": {
                     "type": "string"
@@ -6632,40 +6702,38 @@
                   },
                   "contactPhone": {
                     "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "draft",
+                      "active"
+                    ]
                   }
-                },
-                "required": [
-                  "name",
-                  "type",
-                  "country",
-                  "address",
-                  "contactName",
-                  "contactEmail",
-                  "contactPhone"
-                ]
+                }
               }
             }
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
           }
         }
       }
     },
     "/api/partners/{id}": {
       "get": {
-        "operationId": "DistributionsStubsController_getPartner",
+        "operationId": "PartnersController_get",
         "parameters": [],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       },
       "patch": {
-        "operationId": "DistributionsStubsController_patchPartner",
+        "operationId": "PartnersController_patch",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -6716,22 +6784,21 @@
                       "active"
                     ]
                   }
-                },
-                "required": []
+                }
               }
             }
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }
     },
     "/api/partners/{id}/documents": {
       "post": {
-        "operationId": "DistributionsStubsController_addPartnerDocument",
+        "operationId": "PartnersController_addDocument",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -6739,6 +6806,10 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "docType",
+                  "documentId"
+                ],
                 "properties": {
                   "docType": {
                     "type": "string",
@@ -6751,41 +6822,39 @@
                     ]
                   },
                   "documentId": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "uuid"
                   },
                   "signedOn": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "2026-12-10"
                   }
-                },
-                "required": [
-                  "docType",
-                  "documentId"
-                ]
+                }
               }
             }
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
           }
         }
       }
     },
     "/api/partners/{id}/snapshot": {
       "get": {
-        "operationId": "DistributionsStubsController_partnerSnapshot",
+        "operationId": "PartnersController_snapshot",
         "parameters": [],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }
     },
     "/api/programs/{id}/partners": {
       "put": {
-        "operationId": "DistributionsStubsController_setProgramPartners",
+        "operationId": "PartnersController_setProgramPartners",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -6793,24 +6862,25 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "partnerIds"
+                ],
                 "properties": {
                   "partnerIds": {
                     "type": "array",
                     "items": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "uuid"
                     }
                   }
-                },
-                "required": [
-                  "partnerIds"
-                ]
+                }
               }
             }
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }

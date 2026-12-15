@@ -2,9 +2,8 @@ import { applyDecorators, Body, Controller, Delete, Get, HttpException, Patch, P
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
 import {
-  AddRecipientsSchema, CloseSchema, CollectionInputSchema, DuplicateDecisionSchema, FundingSchema, IssueTokensSchema, LocationPatchSchema,
-  LocationSchema, MarkInputSchema, OverrideAddSchema, OverrideDuplicateSchema, PartnerDocumentSchema, PartnerPatchSchema, PartnerSchema,
-  ProgramPartnersSchema, ReopenSchema, ScanRequestSchema, SignedSheetSchema, StationSchema, CreateDistributionSchema, UpdateDistributionSchema,
+  AddRecipientsSchema, CloseSchema, CollectionInputSchema, DuplicateDecisionSchema, FundingSchema, IssueTokensSchema, 
+  MarkInputSchema, OverrideAddSchema, OverrideDuplicateSchema, ReopenSchema, ScanRequestSchema, SignedSheetSchema, StationSchema, CreateDistributionSchema, UpdateDistributionSchema,
   reasonSchema, type PermissionName,
 } from '@bms/shared';
 import { z, type ZodTypeAny } from 'zod';
@@ -61,29 +60,6 @@ const ack: PermissionName = 'approve_overrides';
 
 @Controller('api')
 export class DistributionsStubsController {
-  // ---- Task 2: locations, partners, program funders
-  @Get('locations') @AnyPermission(['locations', 'distributions'], 'country') @stub()
-  listLocations() { return notImplemented(); }
-  @Post('locations') @Permission('locations', 'country') @stub(LocationSchema)
-  createLocation(@Body() _b: unknown) { return notImplemented(); }
-  @Patch('locations/:id') @Permission('locations', 'country') @stub(LocationPatchSchema)
-  patchLocation(@Body() _b: unknown) { return notImplemented(); }
-
-  @Get('partners') @AnyPermission(['partners', 'distributions'], 'country') @stub()
-  listPartners() { return notImplemented(); }
-  @Post('partners') @Permission('partners', 'country') @stub(PartnerSchema)
-  createPartner(@Body() _b: unknown) { return notImplemented(); }
-  @Get('partners/:id') @AnyPermission(['partners', 'distributions'], 'country') @stub()
-  getPartner() { return notImplemented(); }
-  @Patch('partners/:id') @Permission('partners', 'country') @stub(PartnerPatchSchema)
-  patchPartner(@Body() _b: unknown) { return notImplemented(); }
-  @Post('partners/:id/documents') @Permission('partners', 'country') @stub(PartnerDocumentSchema)
-  addPartnerDocument(@Body() _b: unknown) { return notImplemented(); }
-  @Get('partners/:id/snapshot') @AnyPermission(['partners', 'distributions'], 'country') @stub()
-  partnerSnapshot() { return notImplemented(); }
-  @Put('programs/:id/partners') @Permission('programs', 'country') @stub(ProgramPartnersSchema)
-  setProgramPartners(@Body() _b: unknown) { return notImplemented(); }
-
   // ---- Task 4: distributions, recipients, funding
   @Get('distributions') @Permission('distributions', 'country') @stub()
   listDistributions() { return notImplemented(); }

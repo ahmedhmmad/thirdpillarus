@@ -72,6 +72,8 @@ export class PermissionGuard implements CanActivate {
     if (!ctx.countryIds.includes(countryId)) throw new ForbiddenException();
     const has = await Promise.all(required.map((p) => perms.can(ctx.userId, countryId, p)));
     if (meta.anyOf ? has.some(Boolean) : has.every(Boolean)) return true;
-    throw new ForbiddenException();
+    // Say what is missing (the web shows errors.permission_denied with it): the first permission the user lacks, or the first listed of an any-of.
+    const missing = meta.anyOf ? meta.permission : required[has.findIndex((h) => !h)]!;
+    throw new ForbiddenException({ error: 'permission_denied', message: `You do not have the ${missing} permission in this country. Ask a Country Manager or System Admin to grant it.`, missingPermission: missing });
   }
 }
