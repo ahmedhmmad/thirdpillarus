@@ -1275,9 +1275,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_listDistributions"];
+        get: operations["DistributionsController_list"];
         put?: never;
-        post: operations["DistributionsStubsController_createDistribution"];
+        post: operations["DistributionsController_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1291,13 +1291,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_getDistribution"];
+        get: operations["DistributionsController_get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch: operations["DistributionsStubsController_patchDistribution"];
+        patch: operations["DistributionsController_update"];
         trace?: never;
     };
     "/api/distributions/{id}/funding": {
@@ -1308,7 +1308,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["DistributionsStubsController_setFunding"];
+        put: operations["DistributionsController_setFunding"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1325,7 +1325,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_addStation"];
+        post: operations["DistributionsController_addStation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1339,9 +1339,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_listRecipients"];
+        get: operations["DistributionsController_listRecipients"];
         put?: never;
-        post: operations["DistributionsStubsController_addRecipients"];
+        post: operations["DistributionsController_addRecipients"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/distributions/{id}/recipients/station": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DistributionsController_assignStation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1358,7 +1374,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["DistributionsStubsController_removeRecipient"];
+        delete: operations["DistributionsController_removeRecipient"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5413,17 +5429,23 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_listDistributions: {
+    DistributionsController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                /** @description Words of the title or the reference */
+                q?: unknown;
+                status?: "pending" | "scheduled" | "closed" | "cancelled";
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5431,7 +5453,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_createDistribution: {
+    DistributionsController_create: {
         parameters: {
             query?: never;
             header: {
@@ -5479,8 +5501,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5488,7 +5509,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_getDistribution: {
+    DistributionsController_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -5497,8 +5518,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5506,7 +5526,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_patchDistribution: {
+    DistributionsController_update: {
         parameters: {
             query?: never;
             header?: never;
@@ -5542,8 +5562,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5551,7 +5570,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_setFunding: {
+    DistributionsController_setFunding: {
         parameters: {
             query?: never;
             header?: never;
@@ -5575,8 +5594,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5584,7 +5602,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_addStation: {
+    DistributionsController_addStation: {
         parameters: {
             query?: never;
             header: {
@@ -5602,8 +5620,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5611,17 +5628,25 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_listRecipients: {
+    DistributionsController_listRecipients: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                /** @description Words of the name or the household reference */
+                q?: unknown;
+                stationId?: unknown;
+                /** @description Default: everyone except removed */
+                status?: "waiting" | "collected" | "denied" | "absent" | "removed";
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5629,7 +5654,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_addRecipients: {
+    DistributionsController_addRecipients: {
         parameters: {
             query?: never;
             header: {
@@ -5647,8 +5672,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5656,7 +5680,31 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_removeRecipient: {
+    DistributionsController_assignStation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    recipientIds: string[];
+                    stationId: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DistributionsController_removeRecipient: {
         parameters: {
             query?: never;
             header?: never;
@@ -5665,8 +5713,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

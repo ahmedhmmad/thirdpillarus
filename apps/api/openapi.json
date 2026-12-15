@@ -6887,16 +6887,51 @@
     },
     "/api/distributions": {
       "get": {
-        "operationId": "DistributionsStubsController_listDistributions",
-        "parameters": [],
+        "operationId": "DistributionsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words of the title or the reference",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pending",
+                "scheduled",
+                "closed",
+                "cancelled"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       },
       "post": {
-        "operationId": "DistributionsStubsController_createDistribution",
+        "operationId": "DistributionsController_create",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -7056,24 +7091,24 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}": {
       "get": {
-        "operationId": "DistributionsStubsController_getDistribution",
+        "operationId": "DistributionsController_get",
         "parameters": [],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       },
       "patch": {
-        "operationId": "DistributionsStubsController_patchDistribution",
+        "operationId": "DistributionsController_update",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -7177,15 +7212,15 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/funding": {
       "put": {
-        "operationId": "DistributionsStubsController_setFunding",
+        "operationId": "DistributionsController_setFunding",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -7247,15 +7282,15 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/stations": {
       "post": {
-        "operationId": "DistributionsStubsController_addStation",
+        "operationId": "DistributionsController_addStation",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -7286,24 +7321,67 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/recipients": {
       "get": {
-        "operationId": "DistributionsStubsController_listRecipients",
-        "parameters": [],
+        "operationId": "DistributionsController_listRecipients",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Words of the name or the household reference",
+            "schema": {}
+          },
+          {
+            "name": "stationId",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Default: everyone except removed",
+            "schema": {
+              "enum": [
+                "waiting",
+                "collected",
+                "denied",
+                "absent",
+                "removed"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       },
       "post": {
-        "operationId": "DistributionsStubsController_addRecipients",
+        "operationId": "DistributionsController_addRecipients",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -7337,19 +7415,55 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/recipients/station": {
+      "post": {
+        "operationId": "DistributionsController_assignStation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipientIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "stationId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "recipientIds",
+                  "stationId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/recipients/{rid}": {
       "delete": {
-        "operationId": "DistributionsStubsController_removeRecipient",
+        "operationId": "DistributionsController_removeRecipient",
         "parameters": [],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }

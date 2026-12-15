@@ -1,12 +1,12 @@
-import { applyDecorators, Body, Controller, Delete, Get, HttpException, Patch, Post, Put } from '@nestjs/common';
+import { applyDecorators, Body, Controller, Delete, Get, HttpException, Post } from '@nestjs/common';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
-import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
 import {
-  AddRecipientsSchema, CloseSchema, CollectionInputSchema, DuplicateDecisionSchema, FundingSchema, IssueTokensSchema, 
-  MarkInputSchema, OverrideAddSchema, OverrideDuplicateSchema, ReopenSchema, ScanRequestSchema, SignedSheetSchema, StationSchema, CreateDistributionSchema, UpdateDistributionSchema,
+  CloseSchema, CollectionInputSchema, DuplicateDecisionSchema, IssueTokensSchema,
+  MarkInputSchema, OverrideAddSchema, OverrideDuplicateSchema, ReopenSchema, ScanRequestSchema, SignedSheetSchema,
   reasonSchema, type PermissionName,
 } from '@bms/shared';
 import { z, type ZodTypeAny } from 'zod';
+import { toSchema } from './distributions.openapi';
 import { AnyPermission, Idempotent, Permission } from '../../platform/permission';
 
 /**
@@ -14,33 +14,6 @@ import { AnyPermission, Idempotent, Permission } from '../../platform/permission
  * schema, answering 501, so the OpenAPI document and the web types exist before the implementations. Each task removes
  * its routes here when it implements them.
  */
-
-/** Minimal Zod to OpenAPI for the request bodies (objects, arrays, enums, literals, primitives). */
-function toSchema(s: ZodTypeAny): SchemaObject {
-  const def = s._def as { typeName: string; [k: string]: unknown };
-  switch (def.typeName) {
-    case 'ZodEffects': return toSchema(def.schema as ZodTypeAny);
-    case 'ZodOptional': case 'ZodDefault': return toSchema(def.innerType as ZodTypeAny);
-    case 'ZodNullable': return { ...toSchema(def.innerType as ZodTypeAny), nullable: true };
-    case 'ZodString': return { type: 'string' };
-    case 'ZodNumber': return { type: 'number' };
-    case 'ZodBoolean': return { type: 'boolean' };
-    case 'ZodLiteral': return { enum: [def.value as string | boolean | number] };
-    case 'ZodEnum': return { type: 'string', enum: def.values as string[] };
-    case 'ZodArray': return { type: 'array', items: toSchema(def.type as ZodTypeAny) };
-    case 'ZodObject': {
-      const shape = (s as z.AnyZodObject).shape as Record<string, ZodTypeAny>;
-      const properties: Record<string, SchemaObject> = {};
-      const required: string[] = [];
-      for (const [k, v] of Object.entries(shape)) {
-        properties[k] = toSchema(v);
-        if (!v.isOptional()) required.push(k);
-      }
-      return { type: 'object', properties, required };
-    }
-    default: return {};
-  }
-}
 
 const notImplemented = () => {
   throw new HttpException({ error: 'not_implemented', message: 'this route is not implemented yet' }, 501);
@@ -60,26 +33,6 @@ const ack: PermissionName = 'approve_overrides';
 
 @Controller('api')
 export class DistributionsStubsController {
-  // ---- Task 4: distributions, recipients, funding
-  @Get('distributions') @Permission('distributions', 'country') @stub()
-  listDistributions() { return notImplemented(); }
-  @Post('distributions') @Permission('distributions', 'country') @stub(CreateDistributionSchema, true)
-  createDistribution(@Body() _b: unknown) { return notImplemented(); }
-  @Get('distributions/:id') @Permission('distributions', 'country') @stub()
-  getDistribution() { return notImplemented(); }
-  @Patch('distributions/:id') @Permission('distributions', 'country') @stub(UpdateDistributionSchema)
-  patchDistribution(@Body() _b: unknown) { return notImplemented(); }
-  @Put('distributions/:id/funding') @Permission('distributions', 'country') @stub(FundingSchema)
-  setFunding(@Body() _b: unknown) { return notImplemented(); }
-  @Post('distributions/:id/stations') @Permission('distributions', 'country') @stub(StationSchema, true)
-  addStation(@Body() _b: unknown) { return notImplemented(); }
-  @Get('distributions/:id/recipients') @Permission('distributions', 'country') @stub()
-  listRecipients() { return notImplemented(); }
-  @Post('distributions/:id/recipients') @Permission('distributions', 'country') @stub(AddRecipientsSchema, true)
-  addRecipients(@Body() _b: unknown) { return notImplemented(); }
-  @Delete('distributions/:id/recipients/:rid') @Permission('distributions', 'country') @stub()
-  removeRecipient() { return notImplemented(); }
-
   // ---- Task 5: digital ids
   @Post('households/:id/family-token') @AnyPermission(['distributions', 'beneficiaries'], 'country') @stub(none, true)
   issueFamilyToken() { return notImplemented(); }

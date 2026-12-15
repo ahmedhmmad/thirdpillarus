@@ -1,13 +1,16 @@
 import { Module } from '@nestjs/common';
+import { DistributionsController } from './distributions.controller';
+import { DistributionsService } from './distributions.service';
 import { DistributionsStubsController } from './distributions.stubs.controller';
 import { LocationsController } from './locations.controller';
 import { LocationsService } from './locations.service';
 import { PartnersController } from './partners.controller';
 import { PartnersService } from './partners.service';
+import { RecipientsService } from './recipients.service';
 
 /** Phase 3b distributions. */
 @Module({
-  controllers: [LocationsController, PartnersController, DistributionsStubsController],
-  providers: [LocationsService, PartnersService],
+  controllers: [LocationsController, PartnersController, DistributionsController, DistributionsStubsController],
+  providers: [LocationsService, PartnersService, DistributionsService, RecipientsService],
 })
 export class DistributionsModule {}

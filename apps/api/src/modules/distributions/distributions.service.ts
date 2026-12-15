@@ -1,0 +1,297 @@
+import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { sql, type Kysely } from 'kysely';
+import {
+  Money, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type UpdateDistributionInput,
+} from '@bms/shared';
+import type { DB } from '../../platform/db';
+import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
+import { withTx, type RequestCtx } from '../../platform/tx';
+import { DistributionError } from './distributions.errors';
+
+type CurrencyCode = CreateDistributionInput['currency'];
+type MoneyView = { amount: string; currency: CurrencyCode };
+
+export interface ItemView { id: string; kind: string; money: MoneyView; item: string | null; quantity: number | null }
+export interface StationView { id: string; name: string; position: number }
+export interface FundingView {
+  id: string;
+  /** null is Third Pillar, the implicit last funder that covers the rest. */
+  partnerId: string | null;
+  partnerName: string | null;
+  budget: MoneyView | null;
+  fund: 'zakat' | 'sadaqah' | null;
+  position: number;
+}
+export interface DistributionRow {
+  id: string;
+  refCode: string;
+  title: string;
+  status: string;
+  /** Scheduled, and today (country time zone) is between the date and the late-collection date. */
+  live: boolean;
+  date: string;
+  lateUntil: string | null;
+  programId: string;
+  programNameAr: string;
+  programNameEn: string;
+  locationId: string;
+  locationName: string;
+  unit: string;
+  fundRule: string;
+  fundingSource: string;
+  currency: CurrencyCode;
+  recipientsTotal: number;
+  recipientsCollected: number;
+  closedWithoutSheet: boolean;
+}
+export interface DistributionView extends DistributionRow {
+  startTime: string | null;
+  endTime: string | null;
+  location: { id: string; name: string; address: string; directions: string | null; mapUrl: string };
+  disclaimerEn: string | null;
+  disclaimerAr: string | null;
+  items: ItemView[];
+  stations: StationView[];
+  staff: { userId: string; nameEn: string; nameAr: string | null }[];
+  funding: FundingView[];
+  closedAt: string | null;
+  allocationRun: number;
+  createdAt: string;
+}
+
+interface Raw {
+  id: string; ref_code: string; title: string; status: string; live: boolean; date: string; late_until: string | null; program_id: string;
+  program_name_ar: string; program_name_en: string; location_id: string; location_name: string; unit: string; fund_rule: string; funding_source: string;
+  currency: CurrencyCode; recipients_total: number; recipients_collected: number; closed_without_sheet: boolean;
+}
+const toRow = (r: Raw): DistributionRow => ({
+  id: r.id, refCode: r.ref_code, title: r.title, status: r.status, live: r.live, date: r.date, lateUntil: r.late_until, programId: r.program_id,
+  programNameAr: r.program_name_ar, programNameEn: r.program_name_en, locationId: r.location_id, locationName: r.location_name, unit: r.unit,
+  fundRule: r.fund_rule, fundingSource: r.funding_source, currency: r.currency, recipientsTotal: r.recipients_total,
+  recipientsCollected: r.recipients_collected, closedWithoutSheet: r.closed_without_sheet,
+});
+
+/** The list columns; `live` is derived from the country's time zone (call 5), never stored. */
+const SELECT = sql`select d.id, d.ref_code, d.title, d.status,
+    (d.status = 'scheduled' and (now() at time zone c.time_zone)::date between d.date and coalesce(d.late_until, d.date)) as live,
+    to_char(d.date, 'YYYY-MM-DD') as date, to_char(d.late_until, 'YYYY-MM-DD') as late_until, d.program_id,
+    p.name_ar as program_name_ar, p.name_en as program_name_en, d.location_id, l.name as location_name, d.unit, d.fund_rule, d.funding_source,
+    trim(d.currency) as currency, d.recipients_total, d.recipients_collected, d.closed_without_sheet
+  from distributions d
+  join countries c on c.id = d.country_id
+  join programs p on p.id = d.program_id
+  join locations l on l.id = d.location_id`;
+
+const notFound = () => new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
+const invalid = (message: string, path: string[]) =>
+  new UnprocessableEntityException({ error: 'validation_failed', message, issues: [{ code: 'custom', path, message }] });
+
+export const CLOSED_MESSAGE = 'This distribution is closed, so it cannot be changed. Ask a Country Manager to reopen it.';
+const closedError = () => new DistributionError('distribution_closed', CLOSED_MESSAGE, { needsPermission: 'approve_overrides' });
+
+/** The distribution as the write paths need it: locked, in the caller's country, refused when closed or cancelled. */
+export async function lockOpenDistribution(tx: Kysely<DB>, countryId: string, id: string) {
+  const d = (await sql<{ id: string; status: string; currency: CurrencyCode; unit: string; fund_rule: string; funding_source: string; program_id: string; date: string; country_id: string }>`
+    select id, status, trim(currency) as currency, unit, fund_rule, funding_source, program_id, to_char(date, 'YYYY-MM-DD') as date, country_id
+    from distributions where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx)).rows[0];
+  if (!d) throw notFound();
+  if (d.status === 'closed' || d.status === 'cancelled') throw closedError();
+  return d;
+}
+
+function minorOf(m: MoneyView, currency: CurrencyCode, path: string[]): bigint {
+  if (m.currency !== currency) throw invalid('Every amount uses the distribution currency.', path);
+  const minor = Money.parse(m.amount, m.currency).minor;
+  if (minor <= 0n) throw invalid('An amount must be greater than zero.', path);
+  return minor;
+}
+
+@Injectable()
+export class DistributionsService {
+  async create(ctx: RequestCtx, countryId: string, input: CreateDistributionInput): Promise<DistributionView> {
+    return withTx(ctx, async (tx) => {
+      const program = (await sql<{ name_en: string; in_country: boolean; country_name: string }>`
+        select p.name_en, exists (select 1 from program_countries pc where pc.program_id = p.id and pc.country_id = ${countryId}::uuid) as in_country,
+               (select name_en from countries where id = ${countryId}::uuid) as country_name
+        from programs p where p.id = ${input.programId}::uuid`.execute(tx)).rows[0];
+      if (!program) throw new NotFoundException({ error: 'program_not_found', message: 'This program does not exist. Reload the program list; it may have been removed.' });
+      if (!program.in_country) {
+        throw new DistributionError('program_country', `The program ${program.name_en} does not run in ${program.country_name}. Pick a program of this country, or ask a System Admin to add the country to the program.`, {
+          programName: program.name_en, countryName: program.country_name,
+        });
+      }
+      await this.assertLocation(tx, countryId, input.locationId);
+      const items = input.items.map((it, i) => ({ it, minor: minorOf(it.money, input.currency, ['items', String(i), 'money']) }));
+      await this.assertStaff(tx, countryId, input.staffIds ?? []);
+      const ref = (await sql<{ r: string }>`select app.next_distribution_ref(${countryId}::uuid) as r`.execute(tx)).rows[0]!.r;
+      const id = (await sql<{ id: string }>`insert into distributions
+          (country_id, ref_code, program_id, title, status, date, start_time, end_time, late_until, location_id, fund_rule, funding_source, unit, currency, disclaimer_en, disclaimer_ar, created_by)
+        values (${countryId}::uuid, ${ref}, ${input.programId}::uuid, ${input.title}, 'pending', ${input.date}::date, ${input.startTime ?? null}::time, ${input.endTime ?? null}::time,
+          ${input.lateUntil ?? null}::date, ${input.locationId}::uuid, ${input.fundRule}, ${input.fundingSource}, ${input.unit}, ${input.currency}, ${input.disclaimerEn}, ${input.disclaimerAr}, ${ctx.userId}::uuid)
+        returning id`.execute(tx)).rows[0]!.id;
+      for (const { it, minor } of items) {
+        await sql`insert into distribution_items (distribution_id, kind, amount_minor, item, quantity)
+          values (${id}::uuid, ${it.kind}, ${minor.toString()}::bigint, ${it.item ?? null}, ${it.quantity ?? null})`.execute(tx);
+      }
+      for (const u of input.staffIds ?? []) await sql`insert into distribution_staff (distribution_id, user_id) values (${id}::uuid, ${u}::uuid)`.execute(tx);
+      // items are only writable while pending (0037 guard), so the requested status is applied last
+      if (input.status !== 'pending') await sql`update distributions set status = ${input.status} where id = ${id}::uuid`.execute(tx);
+      return this.load(tx, countryId, id);
+    });
+  }
+
+  async update(ctx: RequestCtx, countryId: string, id: string, input: UpdateDistributionInput): Promise<DistributionView> {
+    return withTx(ctx, async (tx) => {
+      const d = await lockOpenDistribution(tx, countryId, id);
+      const cur = (await sql<{ date: string; late_until: string | null; recipients: string }>`
+        select to_char(date, 'YYYY-MM-DD') as date, to_char(late_until, 'YYYY-MM-DD') as late_until,
+               (select count(*) from distribution_recipients r where r.distribution_id = d.id)::text as recipients
+        from distributions d where id = ${id}::uuid`.execute(tx)).rows[0]!;
+      const date = input.date ?? cur.date;
+      const late = input.lateUntil ?? cur.late_until;
+      if (late !== null && late < date) throw invalid('The late-collection date cannot be before the distribution date.', ['lateUntil']);
+      if (input.locationId !== undefined) await this.assertLocation(tx, countryId, input.locationId);
+      if (input.staffIds !== undefined) await this.assertStaff(tx, countryId, input.staffIds);
+      if (input.items !== undefined) {
+        if (d.status !== 'pending' || Number(cur.recipients) > 0) {
+          throw invalid('The aid items are fixed once the distribution is scheduled or has recipients. Create a new distribution for different aid.', ['items']);
+        }
+        const items = input.items.map((it, i) => ({ it, minor: minorOf(it.money, d.currency, ['items', String(i), 'money']) }));
+        await sql`delete from distribution_items where distribution_id = ${id}::uuid`.execute(tx);
+        for (const { it, minor } of items) {
+          await sql`insert into distribution_items (distribution_id, kind, amount_minor, item, quantity)
+            values (${id}::uuid, ${it.kind}, ${minor.toString()}::bigint, ${it.item ?? null}, ${it.quantity ?? null})`.execute(tx);
+        }
+      }
+      if (input.staffIds !== undefined) {
+        await sql`delete from distribution_staff where distribution_id = ${id}::uuid`.execute(tx);
+        for (const u of input.staffIds) await sql`insert into distribution_staff (distribution_id, user_id) values (${id}::uuid, ${u}::uuid)`.execute(tx);
+      }
+      await sql`update distributions set
+          title = coalesce(${input.title ?? null}, title),
+          status = coalesce(${input.status ?? null}, status),
+          date = coalesce(${input.date ?? null}::date, date),
+          start_time = coalesce(${input.startTime ?? null}::time, start_time),
+          end_time = coalesce(${input.endTime ?? null}::time, end_time),
+          late_until = coalesce(${input.lateUntil ?? null}::date, late_until),
+          location_id = coalesce(${input.locationId ?? null}::uuid, location_id),
+          disclaimer_en = coalesce(${input.disclaimerEn ?? null}, disclaimer_en),
+          disclaimer_ar = coalesce(${input.disclaimerAr ?? null}, disclaimer_ar)
+        where id = ${id}::uuid`.execute(tx);
+      return this.load(tx, countryId, id);
+    });
+  }
+
+  list(ctx: RequestCtx, countryId: string, q: PageQuery & { status?: string; q?: string }): Promise<Page<DistributionRow>> {
+    const after = decodeKeyCursor(q.cursor, 1);
+    const term = q.q?.toLowerCase() ?? null;
+    return withTx(ctx, async (tx) => {
+      // (date desc, id): a row is after the cursor when its date is earlier, or the same date and a larger id. No COUNT(*).
+      const rows = (await sql<Raw>`${SELECT}
+        where d.country_id = ${countryId}::uuid
+          and (${after === null}::boolean or d.date < ${after?.values[0] ?? null}::date
+               or (d.date = ${after?.values[0] ?? null}::date and d.id > ${after?.id ?? null}::uuid))
+          and (${q.status ?? null}::text is null or d.status = ${q.status ?? null}::text)
+          and (${term}::text is null or strpos(lower(d.title || ' ' || d.ref_code), ${term}::text) > 0)
+        order by d.date desc, d.id limit ${q.limit + 1}`.execute(tx)).rows;
+      const page = toKeyPage(rows, q, (r) => [r.date]);
+      return { items: page.items.map(toRow), nextCursor: page.nextCursor };
+    });
+  }
+
+  get(ctx: RequestCtx, countryId: string, id: string): Promise<DistributionView> {
+    return withTx(ctx, (tx) => this.load(tx, countryId, id));
+  }
+
+  async setFunding(ctx: RequestCtx, countryId: string, id: string, input: FundingInput): Promise<FundingView[]> {
+    return withTx(ctx, async (tx) => {
+      const d = await lockOpenDistribution(tx, countryId, id);
+      const programName = (await sql<{ name_en: string }>`select name_en from programs where id = ${d.program_id}::uuid`.execute(tx)).rows[0]!.name_en;
+      const rows: { partnerId: string; minor: bigint; fund: string }[] = [];
+      for (const [i, r] of input.rows.entries()) {
+        const p = (await sql<{ name: string; linked: boolean }>`select name,
+            exists (select 1 from program_partners pp where pp.partner_id = p.id and pp.program_id = ${d.program_id}::uuid) as linked
+          from partners p where id = ${r.partnerId}::uuid`.execute(tx)).rows[0];
+        if (!p) throw new NotFoundException({ error: 'partner_not_found', message: 'This partner does not exist. Reload the partner list; it may have been removed.' });
+        if (!p.linked) {
+          throw new DistributionError('partner_not_linked', `${p.name} is not a funder of ${programName}. Link the partner to the program first (a user who holds the Partners permission can do this), or pick another partner.`, {
+            partnerName: p.name, programName,
+          });
+        }
+        rows.push({ partnerId: r.partnerId, minor: minorOf(r.budget, d.currency, ['rows', String(i), 'budget']), fund: r.fund });
+      }
+      // The partner rows are replaced as a set; the Third Pillar row (position 1000) stays.
+      await sql`delete from distribution_funding where distribution_id = ${id}::uuid and partner_id is not null`.execute(tx);
+      for (const [i, r] of rows.entries()) {
+        await sql`insert into distribution_funding (distribution_id, partner_id, budget_minor, fund, position)
+          values (${id}::uuid, ${r.partnerId}::uuid, ${r.minor.toString()}::bigint, ${r.fund}, ${i + 1})`.execute(tx);
+      }
+      return this.funding(tx, id, d.currency);
+    });
+  }
+
+  async addStation(ctx: RequestCtx, countryId: string, id: string, name: string): Promise<StationView> {
+    return withTx(ctx, async (tx) => {
+      await lockOpenDistribution(tx, countryId, id);
+      const r = (await sql<{ id: string; name: string; position: number }>`insert into distribution_stations (distribution_id, name, position)
+        values (${id}::uuid, ${name}, (select coalesce(max(position), 0) + 1 from distribution_stations where distribution_id = ${id}::uuid))
+        returning id, name, position`.execute(tx)).rows[0]!;
+      return { id: r.id, name: r.name, position: r.position };
+    });
+  }
+
+  private async assertLocation(tx: Kysely<DB>, countryId: string, locationId: string): Promise<void> {
+    const l = (await sql<{ name: string; active: boolean }>`select name, active from locations where id = ${locationId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+    if (!l) throw new NotFoundException({ error: 'location_not_found', message: 'This location does not exist in this country. Reload the list; it may belong to another country.' });
+    if (!l.active) {
+      throw new DistributionError('location_inactive', `The location ${l.name} is deactivated, so new distributions cannot use it. Pick an active location, or ask a Country Manager to reactivate it.`, { locationName: l.name });
+    }
+  }
+
+  private async assertStaff(tx: Kysely<DB>, countryId: string, userIds: string[]): Promise<void> {
+    if (userIds.length === 0) return;
+    const ok = (await sql<{ n: string }>`select count(distinct user_id)::text as n from user_country_roles
+      where country_id = ${countryId}::uuid and user_id = any (${[...new Set(userIds)]}::uuid[])`.execute(tx)).rows[0]!.n;
+    if (Number(ok) !== new Set(userIds).size) throw invalid('Every assigned staff member must have a role in this country.', ['staffIds']);
+  }
+
+  private async funding(tx: Kysely<DB>, id: string, currency: CurrencyCode): Promise<FundingView[]> {
+    const rows = (await sql<{ id: string; partner_id: string | null; name: string | null; budget_minor: string | null; fund: 'zakat' | 'sadaqah' | null; position: number }>`
+      select f.id, f.partner_id, p.name, f.budget_minor::text, f.fund, f.position from distribution_funding f
+      left join partners p on p.id = f.partner_id where f.distribution_id = ${id}::uuid order by f.position`.execute(tx)).rows;
+    return rows.map((f) => ({
+      id: f.id, partnerId: f.partner_id, partnerName: f.name, fund: f.fund, position: f.position,
+      budget: f.budget_minor === null ? null : { amount: Money.fromMinor(BigInt(f.budget_minor), currency).toString(), currency },
+    }));
+  }
+
+  private async load(tx: Kysely<DB>, countryId: string, id: string): Promise<DistributionView> {
+    const r = (await sql<Raw & {
+      start_time: string | null; end_time: string | null; disclaimer_en: string | null; disclaimer_ar: string | null; closed_at: Date | null;
+      allocation_run: number; created_at: Date; loc_address: string; loc_directions: string | null; loc_map_url: string;
+    }>`select x.*, d.disclaimer_en, d.disclaimer_ar, to_char(d.start_time, 'HH24:MI') as start_time, to_char(d.end_time, 'HH24:MI') as end_time,
+        d.closed_at, d.allocation_run, d.created_at, l.address as loc_address, l.directions as loc_directions, l.map_url as loc_map_url
+      from (${SELECT} where d.id = ${id}::uuid and d.country_id = ${countryId}::uuid) x
+      join distributions d on d.id = x.id join locations l on l.id = d.location_id`.execute(tx)).rows[0];
+    if (!r) throw notFound();
+    const items = (await sql<{ id: string; kind: string; amount_minor: string; item: string | null; quantity: number | null }>`
+      select id, kind, amount_minor::text, item, quantity from distribution_items where distribution_id = ${id}::uuid
+      order by array_position(array['cash', 'food_parcel', 'clothing_voucher', 'hygiene_kit', 'blankets', 'other_aid'], kind)`.execute(tx)).rows;
+    const stations = (await sql<StationView>`select id, name, position from distribution_stations where distribution_id = ${id}::uuid order by position`.execute(tx)).rows;
+    const staff = (await sql<{ user_id: string; name_en: string; name_ar: string | null }>`
+      select s.user_id, u.name_en, u.name_ar from distribution_staff s join users u on u.id = s.user_id
+      where s.distribution_id = ${id}::uuid order by u.name_en, s.user_id`.execute(tx)).rows;
+    return {
+      ...toRow(r),
+      startTime: r.start_time, endTime: r.end_time,
+      location: { id: r.location_id, name: r.location_name, address: r.loc_address, directions: r.loc_directions, mapUrl: r.loc_map_url },
+      disclaimerEn: r.disclaimer_en, disclaimerAr: r.disclaimer_ar,
+      items: items.map((i) => ({ id: i.id, kind: i.kind, money: { amount: Money.fromMinor(BigInt(i.amount_minor), r.currency).toString(), currency: r.currency }, item: i.item, quantity: i.quantity })),
+      stations,
+      staff: staff.map((s) => ({ userId: s.user_id, nameEn: s.name_en, nameAr: s.name_ar })),
+      funding: await this.funding(tx, id, r.currency),
+      closedAt: r.closed_at ? r.closed_at.toISOString() : null,
+      allocationRun: r.allocation_run, createdAt: r.created_at.toISOString(),
+    };
+  }
+}

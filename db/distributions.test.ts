@@ -163,8 +163,8 @@ describe('distributions schema (0037)', () => {
     await sql`insert into distribution_stations (distribution_id, name, position) values (${g.id}::uuid, 'Second', 2)`.execute(api([gz]));
   });
 
-  it('gives app_api no delete anywhere, and removal is a status', async () => {
-    for (const t of ['distributions', 'distribution_items', 'distribution_stations', 'distribution_recipients', 'distribution_funding']) {
+  it('gives app_api no delete on distributions, stations or recipients (items and funding only as a set, 0038), and removal is a status', async () => {
+    for (const t of ['distributions', 'distribution_stations', 'distribution_recipients']) {
       await expect(sql`delete from ${sql.table(t)}`.execute(api([gz]))).rejects.toThrow(/permission denied/);
     }
     const d = await dist();
