@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { sql } from 'kysely';
 import { startTestDb, type TestDb } from '@bms/test-db';
-import { LOCKED, ROLE_PERMISSIONS, SnapshotFiguresSchema, periodRange, zeroFigures, type SnapshotFigures } from '@bms/shared';
+import { LOCKED, PERMISSIONS, ROLE_PERMISSIONS, SnapshotFiguresSchema, periodRange, zeroFigures, type SnapshotFigures } from '@bms/shared';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -128,6 +128,9 @@ describe('reporting (0044)', () => {
       expect(byName.Orphans).toMatchObject({ events: 2, netUsdMinor: '7000' });
       expect(byName.Food).toMatchObject({ events: 2, netUsdMinor: '1000' });
       expect(f.calcVersion).toBe(1);
+      // net is gross minus reversed by construction, in total, per currency and per program
+      expect(BigInt(s.netUsdMinor)).toBe(BigInt(s.grossUsdMinor) - BigInt(s.reversedUsdMinor));
+      for (const r of s.byCurrency) expect(BigInt(r.netMinor)).toBe(BigInt(r.grossMinor) - BigInt(r.reversedMinor));
     });
 
     it('October: the reversed event stays in October and its reversal is not counted there', async () => {
@@ -147,6 +150,12 @@ describe('reporting (0044)', () => {
       expect(r.householdMembersReached).toBe(8);
       expect(r.gender).toEqual({ female: 3, male: 4, unknown: 1 });
       expect(r.age).toEqual({ a0_5: 1, a6_12: 1, a13_17: 1, a18_35: 1, a36_59: 2, a60: 1, unknown: 1 });
+    });
+
+    it('current: open reversal requests are counted', async () => {
+      const e = (await a(`select id from assistance_events where country_id = $1 and reverses_event_id is null limit 1`, [eg]))[0]!.id;
+      await a(`insert into reversal_requests (country_id, target, event_id, reason, needs_manager, needs_finance, requested_by) values ($1,'event',$2,'entered in error twice',true,false,$3)`, [eg, e, U2], U2);
+      expect((await figures(eg, '2026-11-01', '2026-11-19')).current.attention.reversalRequests).toBe(1);
     });
 
     it('current: the person without a date of birth is neither an adult nor a dependent', async () => {
@@ -215,6 +224,9 @@ describe('reporting (0044)', () => {
       expect((await figures(gz, '2026-11-01', '2026-11-19')).allTime.partners).toEqual([]);
       await a(`update distributions set status = 'closed' where id = $1`, [dist]);
       const f = await figures(gz, '2026-11-01', '2026-11-19');
+      expect(f.current.attention.distributionsWithoutSheet).toBe(0);
+      await a(`update distributions set closed_without_sheet = true where id = $1`, [dist]);
+      expect((await figures(gz, '2026-11-01', '2026-11-19')).current.attention.distributionsWithoutSheet).toBe(1);
       expect(f.allTime.partners).toEqual([{ partnerId: partner, name: 'Hope Foundation', country: 'Jordan', programs: 2, distributions: 1, families: 2, people: 2, usdMinor: '20000' }]);
       expect(f.distinct.partnerProgramIds[partner]!.sort()).toEqual([prog, prog2].sort());
       // another country sees none of it
@@ -285,8 +297,13 @@ describe('reporting (0044)', () => {
       expect(lk).toEqual(Object.entries(LOCKED).flatMap(([p, rs]) => rs!.map((r) => `${p}:${r}`)).sort());
     });
 
+    it('app.known_permissions holds exactly PERMISSIONS', async () => {
+      const k = (await a(`select permission from app.known_permissions`)).map((r) => r.permission).sort();
+      expect(k).toEqual([...PERMISSIONS].sort());
+    });
+
     it('the tables are not readable by the app roles', async () => {
-      for (const t of ['app.role_permissions', 'app.locked_permissions']) {
+      for (const t of ['app.role_permissions', 'app.locked_permissions', 'app.known_permissions']) {
         await expect(sql.raw(`select * from ${t}`).execute(db.asRole('app_api', [eg], U))).rejects.toThrow(/permission denied/);
         await expect(sql.raw(`select * from ${t}`).execute(db.asRole('app_worker'))).rejects.toThrow(/permission denied/);
       }
@@ -310,6 +327,9 @@ describe('reporting (0044)', () => {
       expect(await has(sa, eg, 'dashboard')).toBe(true); // system admin anywhere is system admin everywhere
       expect(await has(sa, eg, 'rates')).toBe(false);
       expect(await has(U, eg, 'dashboard')).toBe(false); // no role at all
+      const odd = await mk([[eg, 'case_worker']], [[eg, 'not_a_permission', 'grant']]);
+      expect(await has(odd, eg, 'not_a_permission')).toBe(false); // the API ignores an unknown name
+      expect(await has(odd, eg, 'dashboard')).toBe(true);
     });
   });
 
@@ -390,6 +410,11 @@ describe('reporting (0044)', () => {
       // an insert for another user is refused by RLS; for the session user it works and defaults requested_by
       await expect(sql`insert into report_exports (kind, country_ids, required_any, params, lang, display_time_zone, file_name, data_as_of, schema_version, requested_by)
         values ('dashboard', ${[eg]}::uuid[], '{export}', '{}', 'en', 'UTC', 'z.pdf', now(), 1, ${U2}::uuid)`.execute(api)).rejects.toThrow(/row-level security/);
+      for (const cols of [`status, attempt_count`, `s3_key, size_bytes`, `error, finished_at`, `heartbeat_at, attempt_count`, `job_id, attempt_count`]) {
+        const vals = { 'status, attempt_count': `'done', 0`, 's3_key, size_bytes': `'k', 1`, 'error, finished_at': `'e', now()`, 'heartbeat_at, attempt_count': `now(), 0`, 'job_id, attempt_count': `gen_random_uuid(), 0` }[cols];
+        await expect(sql.raw(`insert into report_exports (kind, country_ids, required_any, params, lang, display_time_zone, file_name, data_as_of, schema_version, ${cols})
+          values ('dashboard', array['${eg}']::uuid[], '{export}', '{}', 'en', 'UTC', 'z.pdf', now(), 1, ${vals})`).execute(api)).rejects.toThrow(/row-level security/);
+      }
       const ins = await sql<{ requested_by: string }>`insert into report_exports (kind, country_ids, required_any, params, lang, display_time_zone, file_name, data_as_of, schema_version)
         values ('dashboard', ${[eg]}::uuid[], '{export}', '{}', 'en', 'UTC', 'z.pdf', now(), 1) returning requested_by`.execute(api);
       expect(ins.rows[0]!.requested_by).toBe(U);
@@ -402,7 +427,11 @@ describe('reporting (0044)', () => {
       const api = db.asRole('app_api', [eg], U);
       expect((await sql<{ r: boolean }>`select app.report_export_set_job(${mine}::uuid, ${job}::uuid) as r`.execute(api)).rows[0]!.r).toBe(true);
       expect((await sql<{ r: boolean }>`select app.report_export_set_job(${theirs}::uuid, ${job}::uuid) as r`.execute(api)).rows[0]!.r).toBe(false);
-      expect((await sql<{ r: boolean }>`select app.report_export_set_job(${theirs}::uuid, ${job}::uuid) as r`.execute(w())).rows[0]!.r).toBe(true);
+      expect((await sql<{ r: boolean }>`select app.report_export_set_job(${mine}::uuid, ${job}::uuid) as r`.execute(db.asRole('app_api', [eg]))).rows[0]!.r).toBe(false); // no session user
+      await expect(sql`select app.report_export_set_job_worker(${theirs}::uuid, ${job}::uuid)`.execute(api)).rejects.toThrow(/permission denied for function/);
+      await expect(sql`select app.report_export_set_job(${theirs}::uuid, ${job}::uuid)`.execute(w())).rejects.toThrow(/permission denied for function/);
+      expect((await sql<{ r: boolean }>`select app.report_export_set_job_worker(${theirs}::uuid, ${job}::uuid) as r`.execute(w())).rows[0]!.r).toBe(true);
+      expect((await a(`select job_id from report_exports where id = $1`, [theirs]))[0]!.job_id).toBe(job);
       expect((await a(`select job_id from report_exports where id = $1`, [mine]))[0]!.job_id).toBe(job);
     });
 

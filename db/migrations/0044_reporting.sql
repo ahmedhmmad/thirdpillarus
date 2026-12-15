@@ -91,6 +91,16 @@ insert into app.locked_permissions (permission, role) values
   ('approve_overrides', 'country_manager'),
   ('approve_overrides', 'system_admin');
 
+-- Every name in PERMISSIONS (including `medical`, which no role holds). The API ignores overrides naming anything else.
+create table app.known_permissions (permission text primary key);
+revoke all on app.known_permissions from public, app_api, app_worker, app_hooks, app_public, app_migrator;
+insert into app.known_permissions (permission) values
+  ('dashboard'), ('intake'), ('beneficiaries'), ('records'), ('records_edit'), ('medical'), ('distributions'), ('locations'),
+  ('messages'), ('zakat_assessment'), ('export'), ('audit'), ('form_editor'), ('country_settings'),
+  ('programs'), ('tags'), ('document_types'), ('zakat_settings'),
+  ('approve_applications'), ('approve_overrides'), ('rates'), ('ledger_record_spend'), ('ledger_payout_revoke'),
+  ('users'), ('zakat_review'), ('assistance_log'), ('partners');
+
 -- Mirrors PermissionsService.decide: a role in the country is required (system_admin anywhere counts everywhere); a role
 -- confers a permission unless it is locked and the role is not on the locked list; a revoke override wins; a grant override
 -- adds the permission only when it is not locked or one of the user's roles is on the locked list. No direct grant: the
@@ -105,6 +115,9 @@ declare
   v_locked boolean;
   v_effect text;
 begin
+  if not exists (select 1 from app.known_permissions k where k.permission = p_perm) then
+    return false;
+  end if;
   select coalesce(array_agg(distinct r.role), '{}') into v_roles
     from (select ucr.role from public.user_country_roles ucr where ucr.user_id = p_user and ucr.country_id = p_country
           union
@@ -236,7 +249,10 @@ alter table report_exports force row level security;
 create policy own_read on report_exports for select to app_api
   using (requested_by = app.setting_uuid('app.user_id'));
 create policy own_insert on report_exports for insert to app_api
-  with check (requested_by = app.setting_uuid('app.user_id'));
+  with check (requested_by = app.setting_uuid('app.user_id')
+    and status = 'queued' and attempt_count = 0 and s3_key is null and size_bytes is null and error is null
+    and error_params is null and heartbeat_at is null and last_attempt_at is null and started_at is null
+    and finished_at is null and job_id is null and expires_at is null);
 create policy owner_all on report_exports for all to app_owner using (true) with check (true);
 revoke all on report_exports from public, app_api, app_worker, app_hooks, app_migrator, app_public;
 grant select, insert on report_exports to app_api;
@@ -344,7 +360,8 @@ begin
       'pendingRateEvents', count(*) filter (where e.reverses_event_id is null and e.flag_pending_rate),
       'grossUsdMinor', coalesce(sum(e.usd_amount_minor) filter (where e.reverses_event_id is null), 0)::text,
       'reversedUsdMinor', coalesce(sum(abs(e.usd_amount_minor)) filter (where e.reverses_event_id is not null), 0)::text,
-      'netUsdMinor', coalesce(sum(e.usd_amount_minor), 0)::text),
+      'netUsdMinor', (coalesce(sum(e.usd_amount_minor) filter (where e.reverses_event_id is null), 0)
+                      - coalesce(sum(abs(e.usd_amount_minor)) filter (where e.reverses_event_id is not null), 0))::text),
     coalesce(array_agg(distinct e.created_by) filter (where e.reverses_event_id is null and e.created_by is not null), '{}'),
     coalesce(array_agg(distinct e.program_id) filter (where e.reverses_event_id is null), '{}')
     into v_assist, v_staff, v_programs
@@ -356,7 +373,9 @@ begin
     'byProgram', (
       select coalesce(jsonb_agg(jsonb_build_object('programId', x.program_id, 'nameEn', pr.name_en, 'nameAr', pr.name_ar,
                                                    'events', x.events, 'netUsdMinor', x.net::text) order by pr.name_en, x.program_id), '[]')
-        from (select e.program_id, count(*) filter (where e.reverses_event_id is null) as events, coalesce(sum(e.usd_amount_minor), 0) as net
+        from (select e.program_id, count(*) filter (where e.reverses_event_id is null) as events,
+                     coalesce(sum(e.usd_amount_minor) filter (where e.reverses_event_id is null), 0)
+                       - coalesce(sum(abs(e.usd_amount_minor)) filter (where e.reverses_event_id is not null), 0) as net
                 from public.assistance_events e
                where e.country_id = p_country and e.event_date between p_from and p_to
                group by e.program_id) x
@@ -367,7 +386,8 @@ begin
         from (select e.currency::text as currency,
                      coalesce(sum(e.amount_minor) filter (where e.reverses_event_id is null), 0) as gross,
                      coalesce(sum(-e.amount_minor) filter (where e.reverses_event_id is not null), 0) as reversed,
-                     coalesce(sum(e.amount_minor), 0) as net
+                     coalesce(sum(e.amount_minor) filter (where e.reverses_event_id is null), 0)
+                       - coalesce(sum(-e.amount_minor) filter (where e.reverses_event_id is not null), 0) as net
                 from public.assistance_events e
                where e.country_id = p_country and e.event_date between p_from and p_to
                group by e.currency) x));
@@ -536,8 +556,8 @@ revoke all on function app.report_prune() from public;
 grant execute on function app.report_prune() to app_worker;
 
 -- ---- export jobs (call 14, 16): the worker has no table access
--- The only way to set job_id: the requester on their own queued row (the request transaction), or the worker (no user).
--- It also stamps last_attempt_at, which the sweeper reads as the time of the last send.
+-- The only ways to set job_id. The API's: the requester on their own queued row (the request transaction); no session user
+-- refuses. The worker's: any queued row. Both stamp last_attempt_at, which the sweeper reads as the time of the last send.
 create function app.report_export_set_job(p_id uuid, p_job_id uuid) returns boolean
 language plpgsql security definer
 set search_path = pg_catalog, pg_temp
@@ -545,12 +565,27 @@ as $$
 declare
   v_user uuid := app.setting_uuid('app.user_id');
 begin
+  if v_user is null then
+    return false;
+  end if;
   update public.report_exports x set job_id = p_job_id, last_attempt_at = clock_timestamp()
-   where x.id = p_id and x.status = 'queued' and (v_user is null or x.requested_by = v_user);
+   where x.id = p_id and x.status = 'queued' and x.requested_by = v_user;
   return found;
 end $$;
 revoke all on function app.report_export_set_job(uuid, uuid) from public;
-grant execute on function app.report_export_set_job(uuid, uuid) to app_api, app_worker;
+grant execute on function app.report_export_set_job(uuid, uuid) to app_api;
+
+create function app.report_export_set_job_worker(p_id uuid, p_job_id uuid) returns boolean
+language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  update public.report_exports x set job_id = p_job_id, last_attempt_at = clock_timestamp()
+   where x.id = p_id and x.status = 'queued';
+  return found;
+end $$;
+revoke all on function app.report_export_set_job_worker(uuid, uuid) from public;
+grant execute on function app.report_export_set_job_worker(uuid, uuid) to app_worker;
 
 -- One atomic claim: a queued row, or a running row whose heartbeat is older than 90 seconds. No row means another attempt
 -- is alive or the job is finished.
