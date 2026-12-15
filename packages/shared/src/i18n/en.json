@@ -28,7 +28,8 @@
     "reviewDone": "Completed reviews",
     "logAssistance": "Log assistance",
     "ledger": "Wakalah & held zakat",
-    "reviewMoney": "Money"
+    "reviewMoney": "Money",
+    "partners": "Partners"
   },
   "shell": {
     "logoHome": "Third Pillar home",
@@ -61,7 +62,12 @@
     "locked": "Locked",
     "loadMore": "Load more",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "networkError": "Could not reach the server. Check the connection and try again; nothing was changed.",
+    "signedOut": "You were signed out, so nothing was changed. Sign in again, then repeat the step.",
+    "forbiddenAction": "You do not have permission to do this. Ask a Country Manager or System Admin for access.",
+    "invalidRequest": "The server did not accept these details, so nothing was changed. Check the fields and try again.",
+    "serverProblem": "The change could not be saved because of a problem on our side. Try again; if it keeps happening, tell your administrator."
   },
   "auth": {
     "eyebrow": "Staff only",
@@ -191,7 +197,14 @@
       "attachNotFound": "The program or the country could not be found. Reload the page and try again.",
       "network": "Could not reach the server. Check the connection and try again.",
       "unknown": "The change could not be saved because of a problem on our side. Try again; if it keeps happening, tell your administrator."
-    }
+    },
+    "fundedBy": "Funded by",
+    "fundedDefault": "Third Pillar Charity · default",
+    "fundedPartners": "Partners (optional · choose one or more)",
+    "fundedGroup": "Partners funding {name}",
+    "fundedNone": "No partners · Third Pillar Charity funds this program in full.",
+    "fundedSome": "Each distribution from this program lets you set how much each partner covers. Third Pillar Charity covers the rest.",
+    "fundedNoPartners": "No active partners yet. Add one under Admin & settings, Partners."
   },
   "rates": {
     "title": "Rates",
@@ -1684,6 +1697,160 @@
       "photo_mismatch": "ID photo does not match the person",
       "similar_aid_this_month": "Already received similar aid this month",
       "other": "Other (see note)"
+    }
+  },
+  "locations": {
+    "eyebrow": "{country} · distributions",
+    "title": "Distribution locations",
+    "back": "All distributions",
+    "intro": "Save each place once with its Google Maps link. Distributions use these locations, and the address and map link are sent to families by WhatsApp and email.",
+    "new": "New location",
+    "newTitle": "New location",
+    "editTitle": "Edit location",
+    "name": "Location name",
+    "namePlaceholder": "e.g. Al-Rahma community hall",
+    "address": "Full address",
+    "directions": "Directions or landmark",
+    "steps": "1. Search the place on Google Maps · 2. Tap Share → Copy link · 3. Paste it below",
+    "searchMaps": "Search on Google Maps ↗",
+    "mapLink": "Google Maps link",
+    "mapPlaceholder": "https://maps.app.goo.gl/…",
+    "mapNoteEmpty": "Paste the link from Google Maps (Share → Copy link).",
+    "mapNoteOk": "Looks like a valid Google Maps link.",
+    "mapNoteBad": "This doesn’t look like a Google Maps link.",
+    "save": "Save location",
+    "searchLabel": "Search locations",
+    "usedBy": "{count, plural, one {Used by # distribution} other {Used by # distributions}}",
+    "openMap": "Open map ↗",
+    "edit": "Edit",
+    "inactive": "Inactive",
+    "deactivate": "Deactivate",
+    "reactivate": "Reactivate",
+    "none": "No locations yet. Add the first one with New location.",
+    "noMatch": "No location matches this search.",
+    "readOnly": "You can view locations here. Adding and editing need the locations permission; ask a Country Manager or System Admin.",
+    "err": {
+      "load": "The locations could not be loaded. Check the connection and reload the page.",
+      "nameAddress": "Fill in the location name, the full address and a Google Maps link before saving."
+    }
+  },
+  "partners": {
+    "title": "Partners",
+    "tabsLabel": "Partner",
+    "add": "Add partner",
+    "newName": "New partner",
+    "intro": "Masjids, charities and other organisations that fund programs with us. Link a partner to a program in Program settings; its distributions are counted here automatically.",
+    "organisation": "Organisation",
+    "contactPerson": "Contact person",
+    "choose": "Choose…",
+    "f": {
+      "name": "Partner organisation name",
+      "type": "Type of organisation",
+      "registrationId": "Non-profit / charity registration ID",
+      "country": "Country",
+      "address": "Address",
+      "media": "Media folder (Google Drive link)",
+      "contactName": "Name",
+      "contactEmail": "Email",
+      "contactPhone": "Phone number"
+    },
+    "mediaPlaceholder": "https://drive.google.com/drive/folders/…",
+    "mediaEmpty": "Optional · photos, videos and shared material for this partner",
+    "mediaOk": "Google Drive link · access is managed in Google Drive",
+    "mediaBad": "This doesn’t look like a Google Drive link",
+    "openMedia": "Open media folder ↗",
+    "save": "Save partner",
+    "saveDraft": "Save as draft",
+    "saved": "Saved · logged in the audit log",
+    "needs": "To save as an active partner, fill in: {fields}.",
+    "needsDraft": "To save a draft, enter the organisation name and type.",
+    "status": {
+      "active": "Active",
+      "draft": "Draft"
+    },
+    "types": {
+      "masjid": "Masjid",
+      "charity": "Charity / non-profit",
+      "foundation": "Foundation",
+      "company": "Company",
+      "community_group": "Community group",
+      "other": "Other"
+    },
+    "countries": {
+      "us": "United States",
+      "ca": "Canada",
+      "uk": "United Kingdom",
+      "eg": "Egypt",
+      "ps": "Palestine",
+      "other": "Other"
+    },
+    "fieldNames": {
+      "name": "organisation name",
+      "type": "type of organisation",
+      "country": "country",
+      "address": "address",
+      "contactName": "contact name",
+      "contactEmail": "contact email",
+      "contactPhone": "contact phone"
+    },
+    "docs": {
+      "title": "Agreements and legal documents",
+      "intro": "MOUs and proof of status. Project proposals are attached to each partner program in Program settings.",
+      "none": "No documents yet.",
+      "saveFirst": "Save the partner first; documents are attached to a saved partner."
+    },
+    "docTypes": {
+      "mou": "MOU",
+      "charity_status": "Charity / non-profit status",
+      "tax_exemption": "Tax exemption letter",
+      "registration_certificate": "Registration certificate",
+      "other_legal": "Other legal document"
+    },
+    "state": {
+      "active": "Active",
+      "previous": "Previous",
+      "onFile": "On file"
+    },
+    "signedOn": "Signed or issued {date}",
+    "view": "View",
+    "download": "Download",
+    "upType": "Document type",
+    "upDate": "Date signed / issued",
+    "upFile": "File",
+    "upload": "Upload",
+    "uploading": "Uploading...",
+    "uploadNote": "Uploading a new MOU keeps earlier versions; the newest is marked Active.",
+    "uploadFormats": "PDF, JPG, PNG or WebP · up to 10 MB",
+    "snapshot": {
+      "title": "Partnership snapshot",
+      "programs": "Programs",
+      "programsSub": "funded by this partner",
+      "distributions": "Distributions",
+      "distributionsSub": "closed, covered by this partner",
+      "families": "Families served",
+      "familiesSub": "across all distributions",
+      "people": "People served",
+      "peopleSub": "adults and children",
+      "total": "Total aid given",
+      "totalSub": "USD equivalent",
+      "programsFunded": "Programs funded",
+      "noPrograms": "No programs linked yet. In Program settings, choose this partner under “Funded by”.",
+      "covered": "Distributions covered",
+      "colDistribution": "Distribution",
+      "colDate": "Date",
+      "colServed": "Families · people",
+      "colAid": "Aid given (USD)",
+      "noDistributions": "No closed distributions yet. Totals appear once a distribution this partner funds is closed.",
+      "load": "The snapshot could not be loaded. Reload the page to try again."
+    },
+    "err": {
+      "load": "The partners could not be loaded. Check the connection and reload the page.",
+      "fileType": "This file type is not accepted. Choose a PDF, JPG, PNG or WebP file.",
+      "fileSize": "This file is larger than 10 MB. Choose a smaller file or compress it.",
+      "uploadFailed": "The file could not be sent to storage, so nothing was attached. Check the connection and upload again.",
+      "typesMissing": "The partner document types are not set up, so a file cannot be attached. Ask a System Admin to check Document types.",
+      "docOpen": "This file could not be opened. It may belong to another country’s records; ask a Country Manager or System Admin of that country to open it.",
+      "mediaBad": "The media folder must be an https Google Drive link, or be left empty. Fix the link and save again."
     }
   }
 }

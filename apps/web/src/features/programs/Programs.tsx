@@ -1,8 +1,10 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../api/client';
 import { nameFor, useCountries, useList } from '../../api/hooks';
+import { apiErrorText } from '../../api/error-text';
+import { countriesWith, useMe } from '../auth/me';
 import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
@@ -11,6 +13,7 @@ import { TableWrap } from '../../ui/TableWrap';
 import { TextInput } from '../../ui/inputs';
 import './programs.css';
 
+interface PartnerRef { id: string; name: string; status: string; programIds: string[] }
 interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff?: boolean; countryIds?: string[] }
 
 /** A refused program write (create, switch frequency, attach): its own text by the API's error code, never its English message. */
@@ -27,6 +30,7 @@ export const programError = (e: unknown, action: 'create' | 'patch' | 'attach'):
 
 export function Programs() {
   const { t, i18n } = useTranslation();
+  const me = useMe().data;
   const qc = useQueryClient();
   const programs = useList<ProgramRow>('programs', '/api/programs');
   const countries = useCountries();
@@ -36,6 +40,19 @@ export function Programs() {
   const [nameAr, setNameAr] = useState('');
   const [oneOff, setOneOff] = useState(false);
   const [attach, setAttach] = useState<Record<string, string>>({});
+  // "Funded by" (EligibilityRules.dc.html): active partners, as pills a program can be linked to. Needs the partners or distributions permission.
+  const partnerCountry = [...countriesWith(me, 'partners'), ...countriesWith(me, 'distributions')][0]?.countryId;
+  const partners = useQuery({
+    queryKey: ['partners', partnerCountry],
+    queryFn: () => api<{ items: PartnerRef[] }>('/api/partners?limit=200', { headers: { 'x-country-id': partnerCountry ?? '' } }),
+    enabled: Boolean(partnerCountry),
+  });
+  const partnerList = (partners.data?.items ?? []).filter((x) => x.status === 'active' || x.programIds.length > 0);
+  const funders = useMutation({
+    mutationFn: (p: { id: string; partnerIds: string[] }) => api(`/api/programs/${p.id}/partners`, { method: 'PUT', json: { partnerIds: p.partnerIds } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['partners'] }),
+  });
+  const hasPartnerWrite = countriesWith(me, 'programs').length > 0;
   const refresh = () => qc.invalidateQueries({ queryKey: ['programs'] });
   const create = useMutation({
     mutationFn: () => api('/api/programs', { json: { code: code.trim(), nameEn, nameAr, oneOff } }),
@@ -68,10 +85,11 @@ export function Programs() {
       {programs.isPending ? <p>{t('common.loading')}</p> : programs.isError ? <Notice kind="error">{t('common.error')}</Notice> : (
         <div className="card pg-list">
           {frequency.isError && <Notice kind="error">{t(programError(frequency.error, 'patch').key, programError(frequency.error, 'patch').vars)}</Notice>}
+          {funders.isError && <Notice kind="error">{apiErrorText(funders.error, t)}</Notice>}
           {link.isError && <Notice kind="error">{t(programError(link.error, 'attach').key, programError(link.error, 'attach').vars)}</Notice>}
           <TableWrap>
             <table className="table pg-table">
-              <thead><tr><th>{t('programs.code')}</th><th>{t('users.name')}</th><th>{t('programs.countries')}</th><th>{t('programs.frequency')}</th><th>{t('users.status')}</th><th>{t('programs.attach')}</th></tr></thead>
+              <thead><tr><th>{t('programs.code')}</th><th>{t('users.name')}</th><th>{t('programs.countries')}</th><th>{t('programs.frequency')}</th><th>{t('programs.fundedBy')}</th><th>{t('users.status')}</th><th>{t('programs.attach')}</th></tr></thead>
               <tbody>
                 {programs.data.items.map((p) => (
                   <tr key={p.id}>
@@ -91,6 +109,16 @@ export function Programs() {
                           onChange={(e) => frequency.mutate({ id: p.id, oneOff: e.target.checked })} />
                         <span>{t(p.oneOff ? 'programs.oneOff' : 'programs.monthly')}</span>
                       </label>
+                    </td>
+                    <td>
+                      <div className="pg-funders" role="group" aria-label={t('programs.fundedGroup', { name: nameFor(p, i18n.language) })}>
+                        <span className="pg-funder-default">{t('programs.fundedDefault')}</span>
+                        {partnerList.map((x) => { const on = x.programIds.includes(p.id); return (
+                          <button key={x.id} type="button" className="pill" aria-pressed={on} disabled={funders.isPending || !hasPartnerWrite}
+                            onClick={() => funders.mutate({ id: p.id, partnerIds: partnerList.filter((y) => (y.id === x.id ? !on : y.programIds.includes(p.id))).map((y) => y.id) })}><span dir="auto">{on ? '✓ ' : ''}{x.name}</span></button>
+                        ); })}
+                      </div>
+                      <span className="pg-funder-note">{partnerList.length === 0 ? t('programs.fundedNoPartners') : t(partnerList.some((x) => x.programIds.includes(p.id)) ? 'programs.fundedSome' : 'programs.fundedNone')}</span>
                     </td>
                     <td><Badge tone={p.active ? 'solid' : 'muted'}>{p.active ? t('common.active') : t('common.inactive')}</Badge></td>
                     <td>

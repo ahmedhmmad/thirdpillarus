@@ -124,3 +124,10 @@ describe('Money tab', () => {
     expect(tabHref('/review?view=money', '/review', '?mine=true')).toBe('/review?mine=true&view=money');
   });
 });
+
+describe('partners tab', () => {
+  it('Partners follows Zakat settings for a holder of partners, and is absent without it', () => {
+    expect(keys(adminTabs(withPerms(['partners', 'rates', 'zakat_settings'])))).toEqual(['nav.countries', 'nav.zakatSettings', 'nav.partners', 'nav.rates']);
+    expect(keys(adminTabs(caseWorkerMe as Me))).not.toContain('nav.partners');
+  });
+});
