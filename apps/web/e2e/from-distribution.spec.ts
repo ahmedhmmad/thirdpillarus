@@ -1,14 +1,14 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { history, logMe, money, programsList } from './assistance-fixtures';
+import { history, LOGGER, logMe, money, programsList } from './assistance-fixtures';
 import { D_CLOSED, D_GOT, D_KID, D_WAIT, D_WAIT2, gazaToday, householdDistributions, R_WAIT } from './distribution-review-fixtures';
 import { H1, household, P1, P2 } from './assistance-fixtures';
 import { GZ, mockApi } from './helpers';
 
 const today = gazaToday();
-const cashOnly = (rows: unknown[]) => rows;
+const distMe = { ...logMe, countries: [{ ...logMe.countries[0]!, permissions: [...LOGGER, 'distributions'] }] };
 
 async function open(page: Page, dists: unknown = householdDistributions(today), extra: Record<string, unknown> = {}) {
-  const seen = await mockApi(page, logMe, {
+  const seen = await mockApi(page, distMe, {
     [`GET /api/persons/${P1}/money`]: money(),
     [`GET /api/persons/${P2}/money`]: money({ recent: [], byProgram: [] }),
     [`GET /api/households/${H1}`]: household,
@@ -92,7 +92,7 @@ test('choosing a distribution fixes program, type, amount and date; it saves thr
 });
 
 test('a family that is on no distribution is told how to add it, and Save does nothing', async ({ page }) => {
-  await open(page, cashOnly([]));
+  await open(page, []);
   await expect(page.getByTestId('no-distributions')).toContainText('No distribution is waiting on this family today');
   await expect(page.getByTestId('no-distributions')).toContainText('Add the family on the distribution page');
   await expect(page.locator('.la-dist')).toHaveCount(0);
@@ -133,3 +133,11 @@ test('a family with no double collection shows no chip, and history without the 
 });
 
 void [R_WAIT, D_GOT, D_KID, D_CLOSED];
+
+test('a user without the distributions permission is not offered "From a distribution"', async ({ page }) => {
+  await mockApi(page, logMe, { [`GET /api/persons/${P1}/money`]: money(), [`GET /api/households/${H1}`]: household, 'GET /api/programs': programsList });
+  await page.goto(`/assistance/new?personId=${P1}`);
+  await expect(page.getByTestId('selected-household')).toContainText('Fatima Abu Hasan');
+  await expect(page.getByRole('button', { name: 'One-off' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'From a distribution' })).toHaveCount(0);
+});

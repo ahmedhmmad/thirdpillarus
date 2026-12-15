@@ -202,7 +202,7 @@ describe('close with allocation, reopen, partner snapshot', () => {
 
     const denied = await reopen(d.id, worker).expect(403);
     expect(denied.body).toMatchObject({ error: 'reopen_needs_lead', params: { needsPermission: 'approve_overrides' } });
-    expect(denied.body.message).toContain('approve_overrides');
+    expect(denied.body.message).not.toContain('approve_overrides');
     await reopen(d.id, manager, { reason: 'short' }).expect(422);
 
     const ok = await reopen(d.id, manager).expect(200);

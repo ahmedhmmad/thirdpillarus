@@ -6,5 +6,9 @@ test-results/
 playwright-report/
 infra/cdk.out/
 
+# TypeScript incremental build info
+tsconfig.tsbuildinfo
+*.tsbuildinfo
+
 # DNS zone export (operator reference, not for the repo)
 Third Pillar – Beneficiary Management System-project/thirdpillar.us.txt

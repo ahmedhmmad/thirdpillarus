@@ -176,7 +176,7 @@ export class CollectionsService {
     }
     if (opts.duplicate) {
       if (!caller.lead) {
-        throw new DistributionError('override_needs_lead', 'A second collection can only be recorded by a Country Manager, because the aid was already handed over. Ask someone with the approve_overrides permission to record it.', { needsPermission: 'approve_overrides' });
+        throw new DistributionError('override_needs_lead', 'A second collection can only be recorded by a Country Manager, because the aid was already handed over. Ask a Country Manager to record it.', { needsPermission: 'approve_overrides' });
       }
       if (d.funding_source === 'held_trust') {
         throw new DistributionError('held_duplicate_blocked', 'A second collection cannot be recorded on a distribution paid from held zakat, because that would spend the family\'s held zakat twice. Ask Finance to record the spend on the ledger page if it is really owed.');

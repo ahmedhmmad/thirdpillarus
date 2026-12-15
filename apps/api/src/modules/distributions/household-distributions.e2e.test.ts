@@ -63,8 +63,11 @@ describe('a household and its distributions (Log assistance, From a distribution
     await inC(h.get(`/api/households/${f.hh}/distributions`, finance)).expect(403);
     const [other] = await h.admin<{ id: string }>(`select id from countries where code <> 'GZ' limit 1`);
     const res = await h.get(`/api/households/${f.hh}/distributions`, worker).set('x-country-id', other!.id);
-    expect([200, 403]).toContain(res.status);
-    if (res.status === 200) expect(res.body).toEqual([]);
+    // The country guard decides: a worker with no role in the other country is refused (403).
+    expect(res.status).toBe(403);
+    // A household of another country, asked for under this country's header, is not visible: empty.
+    const [hb] = await h.admin<{ id: string }>(`insert into households (country_id, status, family_type, intake_source, preferred_language, ref_code) values ($1,'active','single_mother','staff','ar',$2) returning id`, [other!.id, `XC-${randomUUID().slice(0, 8)}`]);
+    expect((await inC(h.get(`/api/households/${hb!.id}/distributions`, worker)).expect(200)).body).toEqual([]);
   });
 
   it('the household history names the distribution an event was collected at', async () => {

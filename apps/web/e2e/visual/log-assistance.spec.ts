@@ -1,12 +1,14 @@
 import { expect } from '@playwright/test';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
-import { H1, household, logMe, money, ONE_OFF, P1, programsList } from '../assistance-fixtures';
+import { H1, household, LOGGER, logMe, money, ONE_OFF, P1, programsList } from '../assistance-fixtures';
 import { householdDistributions } from '../distribution-review-fixtures';
 import { mockApi } from '../helpers';
 import { expectContrast, expectFocusVisible } from './a11y';
 import { expectInlineOrder, expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
 
+// The mockup shows all three modes, so this user may open distributions.
+const distMe = { ...logMe, countries: [{ ...logMe.countries[0]!, permissions: [...LOGGER, 'distributions'] }] };
 // The mockup's state (LogAssistance.dc.html): Fatima chosen, a one-time program picked, 500.00 ILS at 1 USD = 3.70 ILS,
 // her year card and last events, and the duplicate check from an earlier parcel.
 const check = {
@@ -17,7 +19,7 @@ const check = {
 forEachLook('log-assistance', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
   const A = T.assistance;
-  await mockApi(page, withLang(logMe, lang), {
+  await mockApi(page, withLang(distMe, lang), {
     [`GET /api/persons/${P1}/money`]: money(),
     [`GET /api/households/${H1}`]: household,
     'GET /api/programs': programsList,
@@ -75,7 +77,7 @@ forEachLook('log-assistance', async ({ page, lang, vp }) => {
 forEachLook('log-assistance-distribution', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
   const A = T.assistance;
-  await mockApi(page, withLang(logMe, lang), {
+  await mockApi(page, withLang(distMe, lang), {
     [`GET /api/persons/${P1}/money`]: money(),
     [`GET /api/households/${H1}`]: household,
     [`GET /api/households/${H1}/distributions`]: householdDistributions('2026-12-12'),

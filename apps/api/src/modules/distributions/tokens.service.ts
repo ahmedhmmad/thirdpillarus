@@ -65,7 +65,7 @@ export class TokensService {
     });
   }
 
-  /** "Lost ID": revokes the live family card; a household without one is a no-op. */
+  /** "Lost ID": revokes the live family card; a household without a live card changes nothing (no error). */
   async revokeFamily(ctx: RequestCtx, countryId: string, householdId: string, reason: string): Promise<void> {
     await withTx(ctx, async (tx) => {
       await this.household(tx, countryId, householdId);

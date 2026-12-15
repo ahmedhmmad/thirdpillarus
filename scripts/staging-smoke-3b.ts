@@ -32,8 +32,8 @@ if (process.env.APP_ENV !== 'staging') {
 const STAGING_HOST = 'app.thirdpillar.us';
 const base = need('SMOKE_API_URL').replace(/\/$/, '');
 const host = new URL(base).hostname;
-// Only the exact staging app host; localhost only as a dry run against a local API, still with APP_ENV=staging.
-if (host !== STAGING_HOST && host !== 'localhost' && host !== '127.0.0.1') {
+// Only the exact staging app host.
+if (host !== STAGING_HOST) {
   console.error(`staging-smoke-3b: refusing to run: ${host} is not the staging app host (${STAGING_HOST}). This script creates test rows and may only run against staging.`);
   process.exit(2);
 }

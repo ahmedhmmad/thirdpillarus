@@ -102,6 +102,7 @@ function LogScreen({ countryId }: { countryId: string }) {
   const personMissing = Boolean(personId && household.data && !forPerson);
 
   // ---- the form
+  const canDistributions = countriesWith(useMe().data, 'distributions').some((c) => c.countryId === countryId);
   const [mode, setMode] = useState<Mode>('oneOff');
   const [form, setForm] = useState<LogForm>(() => emptyForm(local, today));
   const set = <K extends keyof LogForm>(k: K, v: LogForm[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -351,7 +352,7 @@ function LogScreen({ countryId }: { countryId: string }) {
 
           <section className="card la-card">
             <div className="segmented la-modes" role="group" aria-label={t('assistance.modeLabel')}>
-              {(['oneOff', 'monthly', 'distribution'] as const).map((m) => (
+              {(['oneOff', 'monthly', 'distribution'] as const).filter((m) => m !== 'distribution' || canDistributions).map((m) => (
                 <button key={m} type="button" className="pill" aria-pressed={mode === m} onClick={() => setMode(m)}>{t(`assistance.mode.${m}`)}</button>
               ))}
             </div>

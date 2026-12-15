@@ -245,6 +245,7 @@ export function decisionBody(outcome: string, reason: string, note: string): { o
 export function decisionErrorText(e: unknown, t: TFunction, countryTz: string, lang: Lang): string {
   const r = refusal(e);
   if (r.code === 'reversal_open') return t('errors.reversal_open');
+  if (r.code === 'already_decided' && !r.vars.previousAt) return t('errors.already_decided_now');
   const extra: Record<string, string> = {};
   if (r.vars.previousAt) extra.previousAt = formatDate(new Date(r.vars.previousAt), countryTz, countryTz, lang);
   return apiErrorText(e, t, extra);

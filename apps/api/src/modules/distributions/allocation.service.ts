@@ -104,7 +104,7 @@ export class AllocationService {
   reopen(ctx: RequestCtx, countryId: string, id: string, input: ReopenInput, lead: boolean): Promise<DistributionView> {
     return withTx(ctx, async (tx) => {
       if (!lead) {
-        throw new DistributionError('reopen_needs_lead', 'Reopening a closed distribution needs the approve_overrides permission (a Country Manager). Ask a Country Manager to reopen it.', { needsPermission: 'approve_overrides' });
+        throw new DistributionError('reopen_needs_lead', 'Reopening a closed distribution needs a Country Manager. Ask a Country Manager to reopen it.', { needsPermission: 'approve_overrides' });
       }
       const d = await this.lock(tx, countryId, id);
       if (d.status !== 'closed') throw new DistributionError('not_closed', `This distribution is ${d.status}, not closed, so there is nothing to reopen.`);
