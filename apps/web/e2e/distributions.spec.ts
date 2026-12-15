@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import ar from '../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { mockApi } from './helpers';
-import { distributionRoutes, HH_NOT, LIST, manager, NEW_ID, PROG_ORPHAN, VIEW_CLOSED, VIEW_PENDING } from './distributions-fixtures';
+import { distributionRoutes, HH_NOT, STAFF, LIST, manager, NEW_ID, PROG_ORPHAN, VIEW_CLOSED, VIEW_PENDING } from './distributions-fixtures';
 import { LOC_A } from './partners-fixtures';
 
 /** Fills the parts of the new form every create test needs. */
@@ -196,3 +196,39 @@ test('a new location is saved inline and chosen', async ({ page }) => {
   await expect(page.locator('.dl-loc-card')).toContainText('Al-Salam hall');
   expect(seen.find((r) => r.method === 'POST' && r.path === '/api/locations')?.body).toMatchObject({ name: 'Al-Salam hall', mapUrl: created.mapUrl });
 });
+
+test('choosing Person sends unit person and says people are added from the distribution page', async ({ page }) => {
+  const seen = await mockApi(page, manager, { ...distributionRoutes, 'POST /api/distributions': () => VIEW_PENDING });
+  await page.goto('/distributions/new');
+  await fillBasics(page);
+  await page.getByLabel('Aid is given per').selectOption('person');
+  await expect(page.getByText('This distribution lists people, not households. Add them from the distribution page.')).toBeVisible();
+  await expect(page.getByLabel('Search households to add')).toHaveCount(0);
+  await expect(page.getByText('Amount given per person (cash or value)')).toBeVisible();
+  await page.getByRole('button', { name: 'Create distribution' }).click();
+  await expect(page).toHaveURL(new RegExp(`/distributions/${NEW_ID}$`));
+  expect(seen.find((r) => r.method === 'POST' && r.path === '/api/distributions')?.body).toMatchObject({ unit: 'person' });
+});
+
+for (const [lang, T] of [['en', en], ['ar', ar]] as const) {
+  test(`held zakat needs assigned staff, in ${lang}`, async ({ page }) => {
+    await page.addInitScript((l) => localStorage.setItem('bms.lang', l), lang);
+    const seen = await mockApi(page, { ...manager, locale: lang }, { ...distributionRoutes, 'POST /api/distributions': () => VIEW_PENDING });
+    await page.goto('/distributions/new');
+    await page.getByLabel(T.distributions.form.programRequired).selectOption(PROG_ORPHAN.id);
+    await page.getByLabel(T.distributions.form.date).fill('2026-12-20');
+    await page.getByRole('button', { name: new RegExp(LOC_A.name) }).click();
+    await page.locator('#dl-amount-cash').fill('50');
+    await page.getByLabel(T.distributions.form.fund).selectOption('zakat_only');
+    await expect(page.getByText(T.distributions.form.staff, { exact: true })).toHaveCount(0);
+    await page.getByLabel(T.distributions.form.heldTrust).check();
+    await expect(page.getByText(STAFF[0]!.name)).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: T.distributions.form.block.noStaff })).toBeVisible();
+    await expect(page.getByRole('button', { name: T.distributions.form.create })).toBeDisabled();
+    await page.getByLabel(STAFF[1]!.name).check();
+    await expect(page.getByRole('button', { name: T.distributions.form.create })).toBeEnabled();
+    await page.getByRole('button', { name: T.distributions.form.create }).click();
+    await expect(page).toHaveURL(new RegExp(`/distributions/${NEW_ID}$`));
+    expect(seen.find((r) => r.method === 'POST' && r.path === '/api/distributions')?.body).toMatchObject({ fundingSource: 'held_trust', fundRule: 'zakat_only', staffIds: [STAFF[1]!.id] });
+  });
+}

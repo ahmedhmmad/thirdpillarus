@@ -43,7 +43,10 @@ export const LIST = {
   nextCursor: null,
 };
 
+export const STAFF = [{ id: 'f2000000-0000-4000-8000-000000000001', name: 'Amal Saleh' }, { id: 'f2000000-0000-4000-8000-000000000002', name: 'Karim Adel' }];
+
 export const distributionRoutes = {
+  'GET /api/distributions/staff': STAFF,
   'GET /api/programs': PROGRAMS,
   'GET /api/locations': LOCATIONS,
   'GET /api/households': HOUSEHOLDS,

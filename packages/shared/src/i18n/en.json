@@ -1897,12 +1897,23 @@
         "lateBeforeDate": "The late collection date cannot be before the distribution date. Choose a later date or clear it.",
         "noDisclaimer": "Fill in both the English and the Arabic disclaimer.",
         "ineligibleFamilies": "Remove the families marked as not eligible, or change the fund source. {count, plural, one {# family is} other {# families are}} not allowed under this fund source.",
-        "noFamilies": "Add at least one family before setting it to {status}, or keep it Pending and add families later."
+        "noFamilies": "Add at least one family before setting it to {status}, or keep it Pending and add families later.",
+        "noStaff": "Choose at least one assigned staff member: collections from held zakat can only be recorded by assigned staff or a Country Manager."
       },
       "create": "Create distribution",
       "saveChanges": "Save changes",
       "afterTitle": "After it is created",
-      "afterBody": "Families served is counted from the listed families. Aid logged at the distribution (scan or manual) takes the program, type, amount and date from here."
+      "afterBody": "Families served is counted from the listed families. Aid logged at the distribution (scan or manual) takes the program, type, amount and date from here.",
+      "unit": "Aid is given per",
+      "unitOption": {
+        "household": "Household",
+        "person": "Person (for example each child)"
+      },
+      "unitHelp": "Household: one payment per family, to the head of household. Person: one payment per person, such as an orphan stipend per child; people are added from the distribution page after it is created. This cannot be changed later.",
+      "clearNote": "Times and the late collection date can be changed but not cleared once saved.",
+      "staff": "Assigned staff",
+      "staffHelp": "Only the staff chosen here (and Country Managers) can record collections for a distribution paid from held zakat. Choose at least one.",
+      "createdButFamilies": "The distribution was created, but its families were not added. Press Create again to add them (nothing is duplicated), or open the distribution to add them later."
     }
   },
   "locations": {

@@ -21,6 +21,8 @@ export interface DistributionForm {
   fundRule: FundRule;
   /** "Pay from each family's held zakat" (a mockup gap): only with Zakat only. */
   heldTrust: boolean;
+  /** Held-trust only: the staff who may record collections. */
+  staffIds: string[];
   unit: RecipientUnit;
   currency: CurrencyCode;
   locationId: string;
@@ -30,7 +32,7 @@ export interface DistributionForm {
 
 export const EMPTY_FORM = (currency: CurrencyCode): DistributionForm => ({
   programId: '', title: '', titleTouched: false, kinds: ['cash'], amounts: {}, otherAid: '', status: 'pending', date: '', startTime: '', endTime: '', lateUntil: '',
-  fundRule: 'zakat_and_sadaqah', heldTrust: false, unit: 'household', currency, locationId: '', disclaimerEn: '', disclaimerAr: '',
+  fundRule: 'zakat_and_sadaqah', heldTrust: false, staffIds: [], unit: 'household', currency, locationId: '', disclaimerEn: '', disclaimerAr: '',
 });
 
 /** One Idempotency-Key per create attempt: made when the form opens, kept on a retry, new after a success. */
@@ -56,6 +58,7 @@ export function toCreatePayload(f: DistributionForm): CreateDistributionInput {
     ...(f.startTime ? { startTime: f.startTime } : {}), ...(f.endTime ? { endTime: f.endTime } : {}), ...(f.lateUntil ? { lateUntil: f.lateUntil } : {}),
     locationId: f.locationId, fundRule: f.fundRule, fundingSource: f.fundRule === 'zakat_only' && f.heldTrust ? 'held_trust' : 'pool',
     unit: f.unit, currency: f.currency, items: items(f), disclaimerEn: f.disclaimerEn.trim(), disclaimerAr: f.disclaimerAr.trim(),
+    ...(f.fundRule === 'zakat_only' && f.heldTrust ? { staffIds: f.staffIds } : {}),
   };
 }
 
@@ -66,6 +69,7 @@ export function toUpdatePayload(f: DistributionForm, withItems: boolean): Update
     ...(f.startTime ? { startTime: f.startTime } : {}), ...(f.endTime ? { endTime: f.endTime } : {}), ...(f.lateUntil ? { lateUntil: f.lateUntil } : {}),
     locationId: f.locationId, disclaimerEn: f.disclaimerEn.trim(), disclaimerAr: f.disclaimerAr.trim(),
     ...(withItems ? { items: items(f) } : {}),
+    ...(f.fundRule === 'zakat_only' && f.heldTrust ? { staffIds: f.staffIds } : {}),
   };
 }
 
@@ -107,6 +111,7 @@ export function blockReason(f: DistributionForm, families: number, ineligible = 
   }
   if (f.lateUntil && f.lateUntil < f.date) return { key: 'lateBeforeDate', vars: {} };
   if (!f.disclaimerEn.trim() || !f.disclaimerAr.trim()) return { key: 'noDisclaimer', vars: {} };
+  if (f.fundRule === 'zakat_only' && f.heldTrust && f.staffIds.length === 0) return { key: 'noStaff', vars: {} };
   if (ineligible > 0) return { key: 'ineligibleFamilies', vars: { count: String(ineligible) } };
   if (f.status === 'scheduled' && families === 0) return { key: 'noFamilies', vars: { status: f.status } };
   return null;

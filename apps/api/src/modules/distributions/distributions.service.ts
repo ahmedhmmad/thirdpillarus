@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  Money, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type UpdateDistributionInput,
+  Money, ROLES, ROLE_PERMISSIONS, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type UpdateDistributionInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
@@ -12,6 +12,7 @@ type CurrencyCode = CreateDistributionInput['currency'];
 type MoneyView = { amount: string; currency: CurrencyCode };
 
 export interface ItemView { id: string; kind: string; money: MoneyView; item: string | null; quantity: number | null }
+export interface StaffView { id: string; name: string }
 export interface StationView { id: string; name: string; position: number }
 export interface FundingView {
   id: string;
@@ -209,6 +210,15 @@ export class DistributionsService {
       const page = toKeyPage(rows, q, (r) => [r.date]);
       return { items: page.items.map(toRow), nextCursor: page.nextCursor };
     });
+  }
+
+  /** Active users with a role in the country whose role holds `distributions` (per-user overrides are not read here). */
+  staff(ctx: RequestCtx, countryId: string): Promise<StaffView[]> {
+    const roles = ROLES.filter((r) => ROLE_PERMISSIONS[r].includes('distributions'));
+    return withTx(ctx, async (tx) => (await sql<{ id: string; name_en: string; name_ar: string | null }>`
+      select distinct u.id, u.name_en, u.name_ar from users u join user_country_roles r on r.user_id = u.id
+      where r.country_id = ${countryId}::uuid and r.role = any (${roles}::text[]) and u.deactivated_at is null order by u.name_en, u.id`.execute(tx)).rows
+      .map((u) => ({ id: u.id, name: u.name_en })));
   }
 
   get(ctx: RequestCtx, countryId: string, id: string): Promise<DistributionView> {

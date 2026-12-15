@@ -30,9 +30,10 @@ interface PickedLocation { id: string; name: string; address: string; directions
 interface DistributionView {
   id: string; refCode: string; title: string; status: string; date: string; startTime: string | null; endTime: string | null; lateUntil: string | null;
   programId: string; programNameAr: string; programNameEn: string; locationId: string; unit: RecipientUnit; fundRule: FundRule; fundingSource: string;
-  currency: CurrencyCode; recipientsTotal: number; disclaimerEn: string | null; disclaimerAr: string | null; items: ItemView[]; location: PickedLocation;
+  currency: CurrencyCode; recipientsTotal: number; disclaimerEn: string | null; disclaimerAr: string | null; items: ItemView[]; location: PickedLocation; staff?: Array<{ userId: string }>;
 }
 interface RecipientView { id: string; householdRef: string | null; name: string; size: number; status: string; fund: 'zakat' | 'sadaqah' | null }
+interface StaffRow { id: string; name: string }
 interface Refused { id: string; error: string; params?: Record<string, unknown> }
 interface AddResult { added: number; refused: Refused[] }
 
@@ -98,7 +99,7 @@ function initialForm(view: DistributionView | undefined, local: CurrencyCode, de
     programId: view.programId, title: view.title, titleTouched: true, kinds: sortKinds(view.items.map((i) => i.kind)), amounts,
     otherAid: view.items.find((i) => i.kind === 'other_aid')?.item ?? '', status: view.status === 'scheduled' || view.status === 'cancelled' ? view.status : 'pending',
     date: view.date, startTime: hhmm(view.startTime), endTime: hhmm(view.endTime), lateUntil: view.lateUntil ?? '', fundRule: view.fundRule,
-    heldTrust: view.fundingSource === 'held_trust', unit: view.unit, currency: view.currency, locationId: view.locationId,
+    heldTrust: view.fundingSource === 'held_trust', staffIds: (view.staff ?? []).map((s) => s.userId), unit: view.unit, currency: view.currency, locationId: view.locationId,
     disclaimerEn: view.disclaimerEn ?? defaults.en, disclaimerAr: view.disclaimerAr ?? defaults.ar,
   };
 }
@@ -140,6 +141,7 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
   // One Idempotency-Key per create attempt: kept across retries of the same attempt, renewed after a success.
   const keys = useRef({ create: newIdempotencyKey(), add: newIdempotencyKey() });
   const inFlight = useRef(false);
+  const created = useRef(false);
   const addRecipients = async (distributionId: string): Promise<Refused[]> => {
     if (picked.length === 0) return [];
     const r = await api<AddResult>(`/api/distributions/${distributionId}/recipients`, { headers: { ...headers, 'idempotency-key': keys.current.add }, json: { ids: picked.map((p) => p.id) } });
@@ -148,8 +150,9 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
   const save = useMutation({
     mutationFn: async () => {
       if (!editing) {
-        const created = await api<{ id: string }>('/api/distributions', { headers: { ...headers, 'idempotency-key': keys.current.create }, json: toCreatePayload(eff) });
-        return { id: created.id, refused: await addRecipients(created.id) };
+        const made = await api<{ id: string }>('/api/distributions', { headers: { ...headers, 'idempotency-key': keys.current.create }, json: toCreatePayload(eff) });
+        created.current = true;
+        return { id: made.id, refused: await addRecipients(made.id) };
       }
       await api(`/api/distributions/${id}`, { method: 'PATCH', headers, json: toUpdatePayload(eff, itemsEditable) });
       for (const rid of removed) await api(`/api/distributions/${id}/recipients/${rid}`, { method: 'DELETE', headers });
@@ -157,6 +160,7 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
     },
     onSuccess: async (r) => {
       keys.current = { create: newIdempotencyKey(), add: newIdempotencyKey() };
+      created.current = false;
       await qc.invalidateQueries({ queryKey: ['distributions', countryId] });
       await qc.invalidateQueries({ queryKey: ['distribution', r.id] });
       await qc.invalidateQueries({ queryKey: ['distribution-recipients', r.id] });
@@ -290,6 +294,25 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
                   </Field>
                 )}
               </div>
+              <div className="grid dl-grid">
+                {editing ? (
+                  <div className="field">
+                    <span className="label">{t('distributions.form.unit')}</span>
+                    <span className="dl-fixed">{t(`distributions.form.unitOption.${form.unit}`)}</span>
+                  </div>
+                ) : (
+                  <Field id="dl-unit" label={t('distributions.form.unit')}>
+                    {(fid) => (
+                      <select id={fid} value={form.unit} onChange={(e) => { setPicked([]); set('unit', e.target.value as RecipientUnit); }}>
+                        <option value="household">{t('distributions.form.unitOption.household')}</option>
+                        <option value="person">{t('distributions.form.unitOption.person')}</option>
+                      </select>
+                    )}
+                  </Field>
+                )}
+              </div>
+              <span className="dl-hint">{t('distributions.form.unitHelp')}</span>
+              {editing && <span className="dl-hint">{t('distributions.form.clearNote')}</span>}
               <span className="dl-hint">{t('distributions.form.statusHelp')}</span>
               <span className="dl-hint">{t(fundNote(form.fundRule, form.unit))}</span>
               {!editing && form.fundRule === 'zakat_only' && (
@@ -298,6 +321,8 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
                   <span>{t('distributions.form.heldTrust')}<span className="dl-hint"> {t('distributions.form.heldTrustHelp')}</span></span>
                 </label>
               )}
+
+              {form.heldTrust && form.fundRule === 'zakat_only' && <StaffPicker countryId={countryId} chosen={form.staffIds} onChange={(ids) => set('staffIds', ids)} />}
 
               <LocationPicker countryId={countryId} chosen={location} canAdd={canAddLocation} onPick={(l) => { setLocation(l); set('locationId', l.id); }} />
 
@@ -357,7 +382,7 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
                 </div>
               ))}
               {block && <span role="alert" className="dl-blocked">{t(`distributions.form.block.${block.key}`, blockVars)}</span>}
-              {save.isError && <span role="alert" className="dl-blocked">{apiErrorText(save.error, t)}</span>}
+              {save.isError && <span role="alert" className="dl-blocked">{created.current ? `${t('distributions.form.createdButFamilies')} ` : ''}{apiErrorText(save.error, t)}</span>}
               <button type="submit" className="dl-create" disabled={Boolean(block) || save.isPending}>{t(editing ? 'distributions.form.saveChanges' : 'distributions.form.create')}</button>
             </section>
             <section className="card dl-after">
@@ -457,5 +482,25 @@ function LocationPicker({ countryId, chosen, canAdd, onPick }: { countryId: stri
       )}
       <div className="dl-preview"><span className="label">{t('distributions.form.messagePreview')}</span><span dir="auto">{preview}</span></div>
     </div>
+  );
+}
+
+/** Held-trust only: who may record collections. The country's staff who hold `distributions`; at least one is needed. */
+function StaffPicker({ countryId, chosen, onChange }: { countryId: string; chosen: string[]; onChange: (ids: string[]) => void }) {
+  const { t } = useTranslation();
+  const staff = useQuery({ queryKey: ['distribution-staff', countryId], retry: false, queryFn: () => api<StaffRow[]>('/api/distributions/staff', { headers: { 'x-country-id': countryId } }) });
+  const toggle = (id: string) => onChange(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+  return (
+    <fieldset className="pill-group dl-staff" aria-describedby="dl-staff-help">
+      <legend>{t('distributions.form.staff')}<span className="required" aria-hidden="true" /></legend>
+      <span id="dl-staff-help" className="dl-hint">{t('distributions.form.staffHelp')}</span>
+      {staff.isPending && <p className="dl-hint">{t('common.loading')}</p>}
+      {staff.isError && <Notice kind="error">{apiErrorText(staff.error, t)}</Notice>}
+      <div className="pill-choices">
+        {(staff.data ?? []).map((s) => (
+          <label key={s.id} className="pill-choice"><input type="checkbox" checked={chosen.includes(s.id)} onChange={() => toggle(s.id)} /><span dir="auto">{s.name}</span></label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

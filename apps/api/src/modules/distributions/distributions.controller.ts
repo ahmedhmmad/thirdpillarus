@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
-import { ApiBody, ApiQuery } from '@nestjs/swagger';
+import { ApiBody, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import {
   AddRecipientsSchema, CreateDistributionSchema, DISTRIBUTION_STATUSES, FundingSchema, PageQuerySchema, StationSchema, UpdateDistributionSchema, uuidSchema,
   RECIPIENT_STATUSES, type AddRecipientsInput, type CreateDistributionInput, type FundingInput, type Page, type StationInput, type UpdateDistributionInput,
@@ -9,7 +9,7 @@ import { Idempotent, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { toSchema } from './distributions.openapi';
-import { DistributionsService, type DistributionRow, type DistributionView, type FundingView, type StationView } from './distributions.service';
+import { DistributionsService, type DistributionRow, type DistributionView, type FundingView, type StaffView, type StationView } from './distributions.service';
 import { RecipientsService, type AddResult, type RecipientRow } from './recipients.service';
 
 const ListQuery = PageQuerySchema.extend({
@@ -49,6 +49,13 @@ export class DistributionsController {
   @ApiBody({ schema: toSchema(CreateDistributionSchema) })
   create(@Body(new ZodPipe(CreateDistributionSchema)) body: CreateDistributionInput, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<DistributionView> {
     return this.distributions.create(req.ctx, country(c), body);
+  }
+
+  @Get('distributions/staff')
+  @Permission('distributions', 'country')
+  @ApiOkResponse({ schema: { type: 'array', items: { type: 'object', required: ['id', 'name'], properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } } } }, description: 'Staff of the country whose role holds the distributions permission: id and display name only, for the assigned-staff list of a held-trust distribution.' })
+  staff(@Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<StaffView[]> {
+    return this.distributions.staff(req.ctx, country(c));
   }
 
   @Get('distributions/:id')

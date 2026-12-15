@@ -45,6 +45,16 @@ describe('distributions', () => {
     expect(findUnguardedRoutes(listRoutes(h.app))).toEqual([]);
   });
 
+  it('GET /api/distributions/staff lists this country\'s staff who hold distributions: id and name only, no other country, no deactivated user', async () => {
+    const res = await inC(h.get('/api/distributions/staff', worker), gz).expect(200);
+    const names = (res.body as { id: string; name: string }[]);
+    expect(names.length).toBeGreaterThanOrEqual(2);
+    for (const n of names) expect(Object.keys(n).sort()).toEqual(['id', 'name']);
+    const wbOnly = (await h.newUser([[wb, 'case_worker']])).id;
+    expect(names.map((n) => n.id)).not.toContain(wbOnly);
+    await inC(h.get('/api/distributions/staff', wbWorker), gz).expect(403);
+  });
+
   it('a Case Worker creates a scheduled ILS distribution with a reference, a station and a Third Pillar funding row', async () => {
     const res = await create(worker).expect(201);
     expect(res.body).toMatchObject({

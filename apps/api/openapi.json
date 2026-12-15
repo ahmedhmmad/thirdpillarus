@@ -7146,6 +7146,40 @@
         }
       }
     },
+    "/api/distributions/staff": {
+      "get": {
+        "operationId": "DistributionsController_staff",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Staff of the country whose role holds the distributions permission: id and display name only, for the assigned-staff list of a held-trust distribution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/distributions/{id}": {
       "get": {
         "operationId": "DistributionsController_get",
