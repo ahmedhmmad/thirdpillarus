@@ -1,0 +1,168 @@
+import { DashboardResponseSchema, type DashboardResponse, type Period } from '@bms/shared';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
+import { api, ApiError } from '../../api/client';
+import { apiErrorText } from '../../api/error-text';
+import { nameFor, useCountries } from '../../api/hooks';
+import { localeFor, type Lang } from '../../i18n/format';
+import { Notice } from '../../ui/Field';
+import { PageHeader } from '../../ui/PageHeader';
+import { countriesWith, useMe } from '../auth/me';
+import { Applications } from './Applications';
+import { asOfText, periodProblem, rangeInfo, readPeriod, STANDARD_PERIODS, writePeriod, type DraftPeriod } from './dashboard-model';
+import { KeyFigures } from './KeyFigures';
+import './dashboard.css';
+
+/** The one period of the page, kept in the URL query (`?period=month` or `?from=&to=`) so a reload keeps it. */
+export function usePeriod(): { period: DraftPeriod; setPeriod: (p: DraftPeriod) => void } {
+  const [sp, setSp] = useSearchParams();
+  const [draft, setDraft] = useState(false);
+  const fromUrl = readPeriod(sp);
+  const period: DraftPeriod = fromUrl.kind === 'custom' ? fromUrl : draft ? { kind: 'custom', from: '', to: '' } : fromUrl;
+  const setPeriod = (p: DraftPeriod) => {
+    if (p.kind === 'custom' && !(p.from && p.to)) {
+      // A custom range still being typed: the dates leave the URL until both are set, so nothing is fetched half-chosen.
+      setDraft(true);
+      const next = new URLSearchParams(sp);
+      next.delete('from'); next.delete('to');
+      setSp(next, { replace: true });
+      return;
+    }
+    setDraft(false);
+    setSp(writePeriod(sp, p as Period), { replace: true });
+  };
+  return { period, setPeriod };
+}
+
+interface Scope { id: string; name: string }
+
+/** The figures of the chosen countries and period, and what they show. Reused by the rest of the dashboard (Task 6). */
+export function DashboardView({ data, period, countries, onPick }: { data: DashboardResponse; period: DraftPeriod; countries: Scope[]; onPick: (p: Period) => void }) {
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
+  const range = rangeInfo(data, lang);
+  // With different ranges per country the scope label names the period; the table below gives each country's dates.
+  const periodText = range.same ? range.text : t(`dashboard.periods.${period.kind}`);
+  const countriesText = countries.length === 1 ? countries[0]!.name : t('dashboard.allCountries');
+  const f = data.combined.figures;
+  return (
+    <>
+      <p className="dash-asof">{t('dashboard.asOf', { time: asOfText(data.combined.asOf, lang) })}</p>
+      {data.stale && <p className="dash-stale" role="status">{t('dashboard.stale', { time: asOfText(data.combined.asOf, lang) })}</p>}
+      {!range.same && (
+        <table className="table dash-ranges" aria-label={t('dashboard.rangeTable')}>
+          <tbody>
+            {range.perCountry.map((c) => (
+              <tr key={c.name}><th scope="row">{c.name}</th><td>{c.range}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <KeyFigures figures={f} lang={lang} periodText={periodText} countriesText={countriesText} />
+      <Applications figures={f} lang={lang} period={period} periodText={periodText} countriesText={countriesText} onPick={onPick} />
+      {/* Task 6: people served, assistance by program and country, partners, needs attention, recent events and pending applications. */}
+    </>
+  );
+}
+
+const CUSTOM = 'custom';
+
+/** Dashboard (Main.dc.html): the header with the period and country choices, then the figures. The export dialog (Task 10) goes with the header's Export PDF button. */
+export function Dashboard() {
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
+  const me = useMe().data;
+  const countryNames = useCountries().data?.items;
+  const allowed = countriesWith(me, 'dashboard');
+  const { period, setPeriod } = usePeriod();
+  const [choice, setChoice] = useState<'all' | string>('all');
+  const [custom, setCustom] = useState({ from: period.kind === 'custom' ? period.from : '', to: period.kind === 'custom' ? period.to : '' });
+
+  const nameOf = (id: string, code: string) => {
+    const row = countryNames?.find((c) => c.id === id);
+    return row ? nameFor(row, i18n.language) : code;
+  };
+  const scopes: Scope[] = allowed.map((c) => ({ id: c.countryId, name: nameOf(c.countryId, c.code) }));
+  const picked = choice !== 'all' && scopes.some((s) => s.id === choice) ? scopes.filter((s) => s.id === choice) : scopes;
+  const ids = picked.map((s) => s.id);
+
+  const problem = periodProblem(period);
+  const unfinished = period.kind === 'custom' && !(period.from && period.to);
+  const ready = ids.length > 0 && !problem && !unfinished;
+  const periodKey = period.kind === 'custom' ? `custom:${period.from}:${period.to}` : period.kind;
+  const query = useQuery({
+    queryKey: ['dashboard', ids, periodKey],
+    enabled: ready,
+    // While a new period is being chosen or loaded the last figures stay on screen (with their own dates), so the pills stay put.
+    placeholderData: keepPreviousData,
+    retry: false,
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      for (const id of ids) qs.append('countryIds', id);
+      qs.set('period', period.kind);
+      if (period.kind === 'custom') { qs.set('from', period.from); qs.set('to', period.to); }
+      // The route guard checks the header country: it is one the user holds `dashboard` in (the service checks every id).
+      const raw = await api<unknown>(`/api/dashboard?${qs}`, { headers: { 'x-country-id': ids[0]! } });
+      const parsed = DashboardResponseSchema.safeParse(raw);
+      if (!parsed.success) throw new Error('dashboard response shape');
+      return parsed.data;
+    },
+  });
+
+  const eyebrow = t('dashboard.overview', { month: new Intl.DateTimeFormat(localeFor(lang), { month: 'long', year: 'numeric', numberingSystem: 'latn' }).format(new Date()) });
+  const pick = (p: Period) => { setCustom({ from: '', to: '' }); setPeriod(p); };
+  const editCustom = (next: { from: string; to: string }) => { setCustom(next); setPeriod({ kind: 'custom', ...next }); };
+
+  return (
+    <section className="page dash-page">
+      <PageHeader
+        eyebrow={eyebrow}
+        title={t('dashboard.title')}
+        actions={(
+          <>
+            {scopes.length > 1 ? (
+              <div className="field dash-field">
+                <label className="label" htmlFor="dash-country">{t('dashboard.country')}</label>
+                <select id="dash-country" value={choice} onChange={(e) => setChoice(e.target.value)}>
+                  <option value="all">{t('dashboard.allCountries')}</option>
+                  {scopes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </div>
+            ) : scopes[0] ? (
+              <div className="field dash-field">
+                <span className="label">{t('dashboard.country')}</span>
+                <span className="dash-country-name">{scopes[0].name}</span>
+              </div>
+            ) : null}
+            <div className="field dash-field">
+              <label className="label" htmlFor="dash-period">{t('dashboard.period')}</label>
+              <select id="dash-period" value={period.kind === 'custom' ? CUSTOM : period.kind} onChange={(e) => (e.target.value === CUSTOM ? editCustom(custom) : pick({ kind: e.target.value as (typeof STANDARD_PERIODS)[number] }))}>
+                {STANDARD_PERIODS.map((k) => <option key={k} value={k}>{t(`dashboard.periods.${k}`)}</option>)}
+                <option value={CUSTOM}>{t('dashboard.periods.custom')}</option>
+              </select>
+            </div>
+            {/* The Export PDF button is not drawn until the export dialog exists (Task 10). */}
+          </>
+        )}
+      />
+      {period.kind === 'custom' && (
+        <div className="dash-custom">
+          <div className="field dash-field">
+            <label className="label" htmlFor="dash-from">{t('dashboard.from')}</label>
+            <input id="dash-from" type="date" value={custom.from} onChange={(e) => editCustom({ ...custom, from: e.target.value })} />
+          </div>
+          <div className="field dash-field">
+            <label className="label" htmlFor="dash-to">{t('dashboard.to')}</label>
+            <input id="dash-to" type="date" value={custom.to} onChange={(e) => editCustom({ ...custom, to: e.target.value })} />
+          </div>
+        </div>
+      )}
+      {problem && <Notice kind="error">{t(`errors.${problem.code}`, problem.params)}</Notice>}
+      {ready && query.isPending && <p aria-busy="true">{t('common.loading')}</p>}
+      {query.isError && <Notice kind="error">{query.error instanceof ApiError ? apiErrorText(query.error, t) : t('dashboard.loadFailed')}</Notice>}
+      {query.data && <DashboardView data={query.data} period={period} countries={picked} onPick={pick} />}
+    </section>
+  );
+}

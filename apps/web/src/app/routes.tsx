@@ -5,6 +5,7 @@ import { Audit } from '../features/audit/Audit';
 import { Login } from '../features/auth/Login';
 import { RequirePermission } from '../features/auth/RequirePermission';
 import { RequireAuth } from '../features/auth/RequireAuth';
+import { hasPermission, useMe } from '../features/auth/me';
 import { Countries } from '../features/countries/Countries';
 import { Programs } from '../features/programs/Programs';
 import { Rates } from '../features/rates/Rates';
@@ -46,6 +47,8 @@ const TokenBatchPrint = lazy(() => import('../features/beneficiaries/TokenBatchP
 const Partners = lazy(() => import('../features/partners/Partners').then((m) => ({ default: m.Partners })));
 const Ledger = lazy(() => import('../features/ledger/Ledger').then((m) => ({ default: m.Ledger })));
 const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((m) => ({ default: m.LedgerPerson })));
+// The dashboard (Phase 4a) stays out of the starting bundle.
+const Dashboard = lazy(() => import('../features/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })));
 // Settings (Profile and Security) stays out of the starting bundle; Security pulls in the QR code library on its own.
 const Settings = lazy(() => import('../features/account/Settings').then((m) => ({ default: m.Settings })));
 
@@ -64,7 +67,7 @@ function Loading() {
   );
 }
 
-/** No dashboard yet (Main.dc.html's figures are Phase 4): the page header only. */
+/** Home for users without the dashboard permission: the page header only. */
 function Home() {
   const { t } = useTranslation();
   return (
@@ -72,6 +75,12 @@ function Home() {
       <PageHeader title={t('home.welcome', { name: t('app.name') })} />
     </section>
   );
+}
+
+/** `/`: the dashboard for holders of `dashboard` (in any country), the plain Home header for everyone else. */
+function Landing() {
+  const me = useMe().data;
+  return hasPermission(me, 'dashboard') ? <Suspense fallback={<Loading />}><Dashboard /></Suspense> : <Home />;
 }
 
 /** `handle.section` picks the tab row the shell shows above the page (src/app/nav.ts). Paths do not change. */
@@ -87,7 +96,7 @@ export const routes: RouteObject[] = [
       {
         element: <Shell />,
         children: [
-          { path: '/', element: <Home /> },
+          { path: '/', element: <Landing /> },
           { path: '/beneficiaries', handle: BENEFICIARIES, element: <RequirePermission permission="beneficiaries" title="beneficiaries.title"><Suspense fallback={<Loading />}><Beneficiaries /></Suspense></RequirePermission> },
           { path: '/beneficiaries/:id', element: <RequirePermission permission="records" title="beneficiaries.household"><Suspense fallback={<Loading />}><Household /></Suspense></RequirePermission> },
           { path: '/review', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Review /></Suspense> },

@@ -60,7 +60,9 @@ forEachLook('shell', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
 
   // --- The admin on Home: layout, sidebar items, user block, bell count, focus, the notification popover.
-  await signInAs(page, withLang({ ...adminMe, name_ar: LONG_AR_NAME }, lang), { 'GET /api/notifications': { items: NOTICES, unread: 3 } });
+  // Home (the plain header) is what a user without `dashboard` sees at `/`; the dashboard has its own visual spec.
+  const noDashboard = adminMe.countries.map((c) => ({ ...c, permissions: c.permissions.filter((p) => p !== 'dashboard') }));
+  await signInAs(page, withLang({ ...adminMe, countries: noDashboard, name_ar: LONG_AR_NAME }, lang), { 'GET /api/notifications': { items: NOTICES, unread: 3 } });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', lang);
   await expect(page.locator('.page-header h1')).toHaveText(T.home.welcome.replace('{name}', T.app.name));
