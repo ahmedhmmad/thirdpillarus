@@ -33,6 +33,7 @@ const LogAssistance = lazy(() => import('../features/assistance/LogAssistance').
 
 // Wakalah & held zakat (money, Phase 3a) is Finance's screen and stays out of the starting bundle.
 const Locations = lazy(() => import('../features/locations/Locations').then((m) => ({ default: m.Locations })));
+const DistributionDetail = lazy(() => import('../features/distributions/DistributionDetail').then((m) => ({ default: m.DistributionDetail })));
 const DistributionsList = lazy(() => import('../features/distributions/DistributionsList').then((m) => ({ default: m.DistributionsList })));
 const NewDistribution = lazy(() => import('../features/distributions/DistributionForm').then((m) => ({ default: m.NewDistribution })));
 const EditDistribution = lazy(() => import('../features/distributions/DistributionForm').then((m) => ({ default: m.EditDistribution })));
@@ -91,6 +92,7 @@ export const routes: RouteObject[] = [
           { path: '/ledger/:personId', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><LedgerPerson /></Suspense></RequirePermission> },
           { path: '/distributions', element: <RequirePermission permission="distributions" title="distributions.list.title" naming><Suspense fallback={<Loading />}><DistributionsList /></Suspense></RequirePermission> },
           { path: '/distributions/new', element: <RequirePermission permission="distributions" title="distributions.form.newTitle" naming><Suspense fallback={<Loading />}><NewDistribution /></Suspense></RequirePermission> },
+          { path: '/distributions/:id', element: <RequirePermission permission="distributions" title="distributions.detail.title" naming><Suspense fallback={<Loading />}><DistributionDetail /></Suspense></RequirePermission> },
           { path: '/distributions/:id/edit', element: <RequirePermission permission="distributions" title="distributions.form.editTitle" naming><Suspense fallback={<Loading />}><EditDistribution /></Suspense></RequirePermission> },
           { path: '/locations', element: <RequirePermission permission={['locations', 'distributions']} title="locations.title" naming><Suspense fallback={<Loading />}><Locations /></Suspense></RequirePermission> },
           { path: '/partners', handle: ADMIN, element: <RequirePermission permission="partners" title="partners.title" naming><Suspense fallback={<Loading />}><Partners /></Suspense></RequirePermission> },

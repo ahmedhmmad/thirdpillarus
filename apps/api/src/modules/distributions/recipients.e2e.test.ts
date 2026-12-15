@@ -115,7 +115,7 @@ describe('distribution recipients', () => {
     const byId = Object.fromEntries(res.body.refused.map((r: { id: string; error: string }) => [r.id, r.error]));
     expect(byId).toEqual({ [none.hh]: 'no_wakalah_for_distribution', [poor.hh]: 'insufficient_balance' });
     const [row] = (await list(d.id).expect(200)).body.items;
-    expect(row).toMatchObject({ householdId: rich.hh, heldBalance: '150.00' });
+    expect(row).toMatchObject({ householdId: rich.hh, heldBalance: '150.00', collection: null, deniedReason: null, collectors: [expect.objectContaining({ id: rich.head, role: 'head' })] });
   });
 
   it('adding the same household twice is 409 household_in_distribution, and removing then re-adding works', async () => {

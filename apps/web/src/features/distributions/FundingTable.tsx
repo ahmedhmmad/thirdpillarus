@@ -1,0 +1,136 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Money, normalizeDigits } from '@bms/shared';
+import { api } from '../../api/client';
+import { apiErrorText } from '../../api/error-text';
+import type { Page } from '../../api/hooks';
+import { formatMoney, formatNumber, type Lang } from '../../i18n/format';
+import { Notice } from '../../ui/Field';
+import { Ltr } from '../../ui/Ltr';
+import { isOpen, overBudget, perUnit, type DistView, type FundingSummaryData } from './detail-model';
+
+interface PartnerRow { id: string; name: string; status: string; programIds: string[] }
+interface Draft { partnerId: string; name: string; budget: string; fund: 'zakat' | 'sadaqah' }
+
+/**
+ * Partner funding (the mockup's card): Funder, Budget, Fund, Covered, Unspent, then "Add a partner from this program". Each
+ * partner's budget pays for whole families in the order they collect; Third Pillar covers the rest and has no budget. Budgets
+ * are edited here until the distribution closes and saved together (the API replaces the set).
+ */
+export function FundingTable({ dist, summary, countryId, lang, onSaved }: {
+  dist: DistView; summary: FundingSummaryData; countryId: string; lang: Lang; onSaved: () => void;
+}) {
+  const { t } = useTranslation();
+  const editable = isOpen(dist);
+  const fromSummary = (): Draft[] => summary.funders.filter((f) => f.partnerId !== null)
+    .map((f) => ({ partnerId: f.partnerId!, name: f.name ?? '', budget: f.budget?.amount ?? '0', fund: f.fund ?? 'sadaqah' }));
+  const [rows, setRows] = useState<Draft[]>(fromSummary);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => { if (!dirty) setRows(fromSummary()); }, [summary]); // eslint-disable-line react-hooks/exhaustive-deps
+  const partners = useQuery({
+    queryKey: ['partners-active', countryId],
+    queryFn: () => api<Page<PartnerRow>>('/api/partners?status=active&limit=200', { headers: { 'x-country-id': countryId } }),
+    enabled: editable,
+  });
+  const options = (partners.data?.items ?? []).filter((p) => p.programIds.includes(dist.programId) && !rows.some((r) => r.partnerId === p.id));
+
+  const edit = (next: Draft[]) => { setRows(next); setDirty(true); };
+  const save = useMutation({
+    mutationFn: () => api(`/api/distributions/${dist.id}/funding`, {
+      method: 'PUT', headers: { 'x-country-id': countryId },
+      json: { rows: rows.map((r) => ({ partnerId: r.partnerId, budget: { amount: normalizeDigits(r.budget.trim()), currency: dist.currency }, fund: r.fund })) },
+    }),
+    onSuccess: () => { setDirty(false); onSaved(); },
+  });
+
+  const units = dist.recipientsCollected > 0 ? dist.recipientsCollected : dist.recipientsTotal;
+  const planned = dist.recipientsCollected === 0 && dist.status !== 'closed';
+  const per = perUnit(dist.items, dist.currency);
+  const total = Money.fromMinor(per.minor * BigInt(dist.recipientsTotal), dist.currency);
+  const money = (m: { amount: string; currency: Money['currency'] } | null) => (m ? formatMoney(Money.parse(m.amount, m.currency), lang) : '—');
+  const covered = new Map(summary.funders.map((f) => [f.partnerId ?? 'tp', f]));
+  const tp = summary.funders.find((f) => f.partnerId === null);
+  const families = (n: number) => t(dist.unit === 'person' ? 'distributions.detail.funding.people' : 'distributions.detail.funding.families', { count: n, n: formatNumber(n, lang) });
+  const coverHead = t(dist.status === 'closed' ? 'distributions.detail.funding.coveredClosed' : planned ? 'distributions.detail.funding.willCover' : 'distributions.detail.funding.coveredSoFar');
+  const over = overBudget(rows.map((r) => r.budget), total);
+
+  return (
+    <section className="card dd-card" aria-labelledby="dd-h-funding">
+      <div className="dd-card-head">
+        <span className="dd-card-title">
+          <h2 id="dd-h-funding">{t('distributions.detail.funding.title')}</h2>
+          <span className="dl-hint">{t('distributions.detail.funding.intro')}</span>
+        </span>
+        <strong className="dd-total">
+          {t(planned ? 'distributions.detail.funding.planned' : 'distributions.detail.funding.soFar', { n: formatNumber(units, lang), each: formatMoney(per, lang), total: formatMoney(Money.fromMinor(per.minor * BigInt(units), dist.currency), lang), unit: families(units) })}
+        </strong>
+      </div>
+      <div className="table-wrap" tabIndex={0} role="region" aria-label={t('distributions.detail.funding.title')}>
+        <table className="table dd-funding">
+          <thead>
+            <tr>
+              <th scope="col">{t('distributions.detail.funding.funder')}</th>
+              <th scope="col">{t('distributions.detail.funding.budget', { currency: dist.currency })}</th>
+              <th scope="col">{t('distributions.detail.funding.fund')}</th>
+              <th scope="col">{coverHead}</th>
+              <th scope="col">{t('distributions.detail.funding.unspent')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => {
+              const c = covered.get(r.partnerId);
+              return (
+                <tr key={r.partnerId}>
+                  <td>
+                    <strong dir="auto">{r.name}</strong>
+                    {editable && <button type="button" className="quiet compact dd-remove" onClick={() => edit(rows.filter((_, j) => j !== i))} aria-label={`${t('distributions.detail.funding.remove')} · ${r.name}`}>{t('distributions.detail.funding.remove')}</button>}
+                  </td>
+                  <td>
+                    {editable
+                      ? <input inputMode="decimal" dir="ltr" aria-label={t('distributions.detail.funding.budgetFor', { name: r.name })} value={r.budget} onChange={(e) => edit(rows.map((x, j) => (j === i ? { ...x, budget: e.target.value } : x)))} />
+                      : <Ltr>{money(c?.budget ?? null)}</Ltr>}
+                  </td>
+                  <td>
+                    {editable
+                      ? (
+                        <select aria-label={t('distributions.detail.funding.fundFor', { name: r.name })} value={r.fund} onChange={(e) => edit(rows.map((x, j) => (j === i ? { ...x, fund: e.target.value as Draft['fund'] } : x)))}>
+                          <option value="zakat">{t('distributions.detail.funding.zakat')}</option>
+                          <option value="sadaqah">{t('distributions.detail.funding.sadaqah')}</option>
+                        </select>
+                      )
+                      : t(`distributions.detail.funding.${r.fund}`)}
+                  </td>
+                  <td><strong><Ltr>{money(c?.covered ?? null)}</Ltr></strong><div className="dl-sub">{c ? families(c.families) : ''}</div></td>
+                  <td className="dd-unspent"><Ltr>{money(c?.unspent ?? null)}</Ltr></td>
+                </tr>
+              );
+            })}
+            <tr className="dd-tp">
+              <td><strong>{t('distributions.detail.funding.tp')}</strong><div className="dl-sub">{t('distributions.detail.funding.tpRest')}</div></td>
+              <td>—</td>
+              <td>{tp?.fund ? t(`distributions.detail.funding.${tp.fund}`) : '—'}</td>
+              <td><strong><Ltr>{money(tp?.covered ?? null)}</Ltr></strong><div className="dl-sub">{tp ? families(tp.families) : ''}</div></td>
+              <td />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {editable && (
+        <div className="dd-add">
+          <select aria-label={t('distributions.detail.funding.addLabel')} value="" onChange={(e) => {
+            const p = options.find((o) => o.id === e.target.value);
+            if (p) edit([...rows, { partnerId: p.id, name: p.name, budget: '0', fund: 'sadaqah' }]);
+          }}>
+            <option value="">{t('distributions.detail.funding.add')}</option>
+            {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+          <span className="dl-hint">{t('distributions.detail.funding.note')}</span>
+          {dirty && <button type="button" className="primary compact" disabled={save.isPending} onClick={() => save.mutate()}>{t(save.isPending ? 'distributions.detail.funding.saving' : 'distributions.detail.funding.save')}</button>}
+        </div>
+      )}
+      {over && <p role="alert" className="dd-over">{t('distributions.detail.funding.over')}</p>}
+      {save.isError && <Notice kind="error">{apiErrorText(save.error, t)}</Notice>}
+    </section>
+  );
+}

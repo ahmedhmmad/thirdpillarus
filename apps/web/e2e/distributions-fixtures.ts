@@ -52,3 +52,51 @@ export const distributionRoutes = {
   'GET /api/households': HOUSEHOLDS,
   'GET /api/distributions': LIST,
 };
+
+// ---- Distribution detail (Distributions.dc.html) ----
+export const DET_ID = 'd4000000-0000-4000-8000-000000000001';
+export const DET_STATION = 'd5000000-0000-4000-8000-000000000001';
+export const P_NOOR_ID = 'b0000000-0000-4000-8000-000000000001';
+const person = (n: number) => `a3000000-0000-4000-8000-00000000000${n}`;
+
+export const DET_LIVE = {
+  ...VIEW_PENDING, id: DET_ID, refCode: 'DST-EG-0031', title: 'Winter food parcels – Nasr City', status: 'scheduled', live: true, date: '2026-12-12', lateUntil: '2026-12-20',
+  startTime: '09:00', endTime: '15:00', recipientsTotal: 4, recipientsCollected: 1, programId: PROG_CASH.id, programNameAr: PROG_CASH.nameAr, programNameEn: PROG_CASH.nameEn,
+  items: [{ id: 'i1', kind: 'food_parcel', money: { amount: '45.00', currency: 'EGP' }, item: null, quantity: null }],
+  stations: [{ id: DET_STATION, name: 'Main table', position: 1 }],
+};
+export const DET_CLOSED = { ...DET_LIVE, status: 'closed', live: false, closedAt: '2026-12-14T10:00:00Z', closedWithoutSheet: true, recipientsCollected: 3 };
+
+const rec = (n: number, o: Record<string, unknown>) => ({
+  id: `d6000000-0000-4000-8000-00000000000${n}`, householdId: `a2000000-0000-4000-8000-00000000000${n}`, householdRef: `TP-EG-0014${n}`, personId: null, size: 4, status: 'waiting',
+  stationId: DET_STATION, stationName: 'Main table', via: 'listed', fund: 'zakat', heldBalance: null, collection: null, deniedReason: null,
+  collectors: [{ id: person(n), name: 'Head', role: 'head' }], ...o,
+});
+export const R1 = rec(1, { name: 'Mona Khalil', collectors: [{ id: person(1), name: 'Mona Khalil', role: 'head' }, { id: person(9), name: 'Khaled Nasser', role: 'spouse' }] });
+export const R2 = rec(2, { name: 'Aisha Farouk', fund: 'sadaqah', collectors: [{ id: person(2), name: 'Aisha Farouk', role: 'head' }] });
+export const R3 = rec(3, { name: 'Hala Saleh', status: 'collected', collection: { receivedAt: '2026-12-12T09:42:00.000Z', late: false, collectedByName: 'Hala Saleh' }, collectors: [{ id: person(3), name: 'Hala Saleh', role: 'head' }] });
+export const R4 = rec(4, { name: 'Dalia Nasser', via: 'override', status: 'denied', deniedReason: 'photo_mismatch', collectors: [{ id: person(4), name: 'Dalia Nasser', role: 'head' }] });
+export const DET_RECIPIENTS = { items: [R1, R2, R3, R4], nextCursor: null };
+
+const money = (amount: string) => ({ amount, currency: 'EGP' });
+export const DET_FUNDING = {
+  funders: [
+    { fundingId: 'f9000000-0000-4000-8000-000000000001', partnerId: P_NOOR_ID, name: 'Masjid Al-Noor', budget: money('100.00'), fund: 'sadaqah', covered: money('90.00'), families: 2, unspent: money('10.00') },
+    { fundingId: 'f9000000-0000-4000-8000-000000000002', partnerId: null, name: null, budget: null, fund: null, covered: money('90.00'), families: 2, unspent: null },
+  ],
+  runNo: 1, stored: false,
+};
+export const DET_PARTNERS = { items: [{ id: P_NOOR_ID, name: 'Masjid Al-Noor', status: 'active', programIds: [PROG_CASH.id] }, { id: 'b0000000-0000-4000-8000-000000000009', name: 'Ummah Community Center', status: 'active', programIds: [PROG_CASH.id] }], nextCursor: null };
+export const DET_SHEET = { id: 'e2000000-0000-4000-8000-000000000001', documentId: 'e1000000-0000-4000-8000-000000000009', contentType: 'application/pdf', size: 1000, attachedAt: '2026-12-14T09:00:00Z', attachedBy: { id: 'u1', name: 'Amina R.' }, removedAt: null, removedBy: null };
+
+/** Routes of the detail screen over a mutable state, so a mark or a close changes what the next load returns. */
+export function detailRoutes(state: { closed: boolean; recipients: unknown[]; sheets: unknown[]; view?: Record<string, unknown> } = { closed: false, recipients: DET_RECIPIENTS.items, sheets: [] }) {
+  return {
+    ...distributionRoutes,
+    [`GET /api/distributions/${DET_ID}`]: () => ({ ...(state.closed ? DET_CLOSED : DET_LIVE), ...(state.view ?? {}), recipientsCollected: (state.recipients as { status: string }[]).filter((r) => r.status === 'collected').length, closedWithoutSheet: state.closed && state.sheets.length === 0 }),
+    [`GET /api/distributions/${DET_ID}/recipients`]: () => ({ items: state.recipients, nextCursor: null }),
+    [`GET /api/distributions/${DET_ID}/funding-summary`]: DET_FUNDING,
+    [`GET /api/distributions/${DET_ID}/signed-sheets`]: () => state.sheets,
+    'GET /api/partners': DET_PARTNERS,
+  };
+}
