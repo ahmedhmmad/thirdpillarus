@@ -103,3 +103,8 @@ export function ledgerHome(me: Me | undefined): string | null {
 export function logAssistanceHome(me: Me | undefined): string | null {
   return hasPermission(me, 'assistance_log') ? '/assistance/new' : null;
 }
+
+/** Where "Distributions" leads, or null when the item is hidden (it needs the `distributions` permission). */
+export function distributionsHome(me: Me | undefined): string | null {
+  return hasPermission(me, 'distributions') ? '/distributions' : null;
+}

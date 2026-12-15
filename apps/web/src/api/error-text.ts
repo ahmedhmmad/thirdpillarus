@@ -29,3 +29,13 @@ export function apiErrorText(e: unknown, t: TFunction, extra: Record<string, str
   if (r.status === 422 || r.status === 400) return t('common.invalidRequest');
   return t('common.serverProblem');
 }
+
+/**
+ * The same text for a refusal that is not a failed request: a per-item refusal in a 201 body, `{ error, params }`
+ * (for example a family the API did not add). The English `message` is never shown.
+ */
+export function refusalText(code: string, params: Record<string, unknown> | undefined, t: TFunction): string {
+  const vars: Record<string, string> = {};
+  for (const [k, v] of Object.entries(params ?? {})) vars[k] = asText(v);
+  return t(`errors.${code}`, { defaultValue: '', ...vars }) || t('common.invalidRequest');
+}

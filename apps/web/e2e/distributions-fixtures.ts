@@ -1,0 +1,51 @@
+import { EG } from './helpers';
+import { LOC_A, LOC_B, LOC_C, LOCATIONS } from './partners-fixtures';
+
+export const PROG_ORPHAN = { id: 'c1000000-0000-4000-8000-000000000001', code: 'orphan', nameAr: 'كفالة الأيتام', nameEn: 'Orphan Sponsorship', active: true, countryIds: [EG] };
+export const PROG_CASH = { id: 'c1000000-0000-4000-8000-000000000002', code: 'cash', nameAr: 'مساعدة نقدية عامة', nameEn: 'General Cash Assistance', active: true, countryIds: [EG] };
+export const PROGRAMS = { items: [PROG_ORPHAN, PROG_CASH], nextCursor: null };
+
+export const manager = {
+  id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', email: 'cm@example.org', name_ar: 'مدير', name_en: 'Manager', locale: 'en', isSystemAdmin: false,
+  countries: [{ countryId: EG, code: 'EG', roles: ['country_manager'], permissions: ['dashboard', 'distributions', 'locations', 'records', 'approve_overrides'] }],
+};
+
+const head = (en: string, ar: string) => ({ nameEn: en, nameAr: ar });
+export const HH_ELIGIBLE = { id: 'a2000000-0000-4000-8000-000000000001', refCode: 'TP-EG-00142', head: head('Mona Khalil', 'منى خليل'), familyType: 'single_mother', dependents: 3, programs: [], zakat: 'eligible', status: 'active', approvedAt: '2026-01-01T00:00:00Z' };
+export const HH_NOT = { id: 'a2000000-0000-4000-8000-000000000002', refCode: 'TP-EG-00198', head: head('Aisha Farouk', 'عائشة فاروق'), familyType: 'single_mother', dependents: 2, programs: [], zakat: 'not_eligible_nisab', status: 'active', approvedAt: '2026-01-01T00:00:00Z' };
+export const HOUSEHOLDS = { items: [HH_ELIGIBLE, HH_NOT], nextCursor: null };
+
+export const NEW_ID = 'd1000000-0000-4000-8000-0000000000aa';
+const view = (over: Record<string, unknown> = {}) => ({
+  id: NEW_ID, refCode: 'DST-EG-0036', title: 'Orphan stipends – Nasr City', status: 'pending', live: false, date: '2026-12-20', lateUntil: null,
+  startTime: null, endTime: null, programId: PROG_ORPHAN.id, programNameAr: PROG_ORPHAN.nameAr, programNameEn: PROG_ORPHAN.nameEn,
+  locationId: LOC_A.id, locationName: LOC_A.name, unit: 'household', fundRule: 'zakat_and_sadaqah', fundingSource: 'pool', currency: 'EGP',
+  recipientsTotal: 0, recipientsCollected: 0, closedWithoutSheet: false, disclaimerEn: 'Bring your card.', disclaimerAr: 'أحضر بطاقتك.',
+  location: { id: LOC_A.id, name: LOC_A.name, address: LOC_A.address, directions: LOC_A.directions, mapUrl: LOC_A.mapUrl },
+  items: [{ id: 'i1', kind: 'cash', money: { amount: '50.00', currency: 'EGP' }, item: null, quantity: null }], stations: [], staff: [], funding: [], closedAt: null, allocationRun: 1, createdAt: '2026-12-01T00:00:00Z',
+  ...over,
+});
+export const VIEW_PENDING = view();
+export const VIEW_CLOSED = view({ status: 'closed', closedAt: '2026-12-02T00:00:00Z' });
+
+const row = (o: Record<string, unknown>) => ({
+  status: 'scheduled', live: false, lateUntil: null, programNameAr: PROG_CASH.nameAr, programNameEn: PROG_CASH.nameEn, locationName: LOC_A.name, unit: 'household',
+  recipientsTotal: 0, recipientsCollected: 0, closedWithoutSheet: false, ...o,
+});
+export const LIST = {
+  items: [
+    row({ id: 'd2000000-0000-4000-8000-000000000001', refCode: 'DST-EG-0031', title: 'Winter food parcels – Deir al-Balah', date: '2026-12-12', live: true, recipientsTotal: 181, recipientsCollected: 64 }),
+    row({ id: 'd2000000-0000-4000-8000-000000000002', refCode: 'DST-EG-0032', title: 'Orphan stipends – Deir al-Balah', date: '2026-12-31', programNameEn: PROG_ORPHAN.nameEn, programNameAr: PROG_ORPHAN.nameAr, unit: 'person', recipientsTotal: 88 }),
+    row({ id: 'd2000000-0000-4000-8000-000000000003', refCode: 'DST-EG-0034', title: 'Orphan Sponsorship – January 2027', date: '2027-01-05', status: 'pending', locationName: LOC_B.name }),
+    row({ id: 'd2000000-0000-4000-8000-000000000004', refCode: 'DST-EG-0029', title: 'Emergency cash – Khan Younis', date: '2026-10-22', status: 'closed', recipientsTotal: 218, recipientsCollected: 211, closedWithoutSheet: true, locationName: LOC_C.name }),
+    row({ id: 'd2000000-0000-4000-8000-000000000005', refCode: 'DST-EG-0027', title: 'Clothing vouchers – Deir al-Balah', date: '2026-10-25', status: 'closed', recipientsTotal: 130, recipientsCollected: 120 }),
+  ],
+  nextCursor: null,
+};
+
+export const distributionRoutes = {
+  'GET /api/programs': PROGRAMS,
+  'GET /api/locations': LOCATIONS,
+  'GET /api/households': HOUSEHOLDS,
+  'GET /api/distributions': LIST,
+};

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { adminMe, caseWorkerMe, EG, financeMe } from '../../e2e/helpers';
 import type { Me } from '../features/auth/me';
-import { adminHome, adminTabs, beneficiariesHome, isCurrentTab, ledgerHome, logAssistanceHome, moneyReviewHome, tabHref, viewTabs } from './nav';
+import { adminHome, adminTabs, beneficiariesHome, distributionsHome, isCurrentTab, ledgerHome, logAssistanceHome, moneyReviewHome, tabHref, viewTabs } from './nav';
 
 const withPerms = (permissions: string[]): Me =>
   ({ ...financeMe, locale: 'en', countries: [{ countryId: EG, code: 'EG', roles: ['x'], permissions }] }) as Me;
@@ -129,5 +129,10 @@ describe('partners tab', () => {
   it('Partners follows Zakat settings for a holder of partners, and is absent without it', () => {
     expect(keys(adminTabs(withPerms(['partners', 'rates', 'zakat_settings'])))).toEqual(['nav.countries', 'nav.zakatSettings', 'nav.partners', 'nav.rates']);
     expect(keys(adminTabs(caseWorkerMe as Me))).not.toContain('nav.partners');
+  });
+
+  it('Distributions is offered only with the distributions permission', () => {
+    expect(distributionsHome(withPerms(['distributions']))).toBe('/distributions');
+    expect(distributionsHome(withPerms(['beneficiaries']))).toBeNull();
   });
 });

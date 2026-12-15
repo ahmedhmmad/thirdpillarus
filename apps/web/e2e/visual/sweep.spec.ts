@@ -30,7 +30,7 @@ const EMPTY = { items: [], nextCursor: null };
 // Every route of src/app/routes.tsx that renders a screen, with the data its screen reads.
 const ROUTES = [
   '/', '/beneficiaries', `/beneficiaries/${H1}?country=${EG}`, '/review', '/import', '/intake', '/zakat-settings',
-  '/users', '/countries', '/programs', '/rates', '/audit', '/locations', '/partners', '/__ui',
+  '/users', '/countries', '/programs', '/rates', '/audit', '/locations', '/partners', '/distributions', '/distributions/new', '/__ui',
 ];
 
 /** Presses Tab up to 15 times; every stop that lands on an element has a visible focus outline. */
@@ -57,7 +57,7 @@ async function walkKeyboard(page: Page): Promise<void> {
 for (const route of ROUTES) {
   forEachLook(`sweep ${route.split('?')[0]}`, async ({ page, lang }) => {
     await mockApi(page, withLang(ALL, lang), {
-      'GET /api/households': EMPTY, 'GET /api/locations': EMPTY, 'GET /api/partners': EMPTY, 'GET /api/review': EMPTY, [`GET /api/households/${H1}`]: household,
+      'GET /api/households': EMPTY, 'GET /api/locations': EMPTY, 'GET /api/partners': EMPTY, 'GET /api/distributions': EMPTY, 'GET /api/review': EMPTY, [`GET /api/households/${H1}`]: household,
       [`GET /api/persons/${P1}/wakalah`]: [], 'GET /api/ledger/holders': EMPTY, [`GET /api/ledger/persons/${P1}/journal`]: EMPTY,
       'GET /api/ledger/counters': { activeWakalahs: 0, expiringIn30Days: 0, missingNeeded: 0, held: [], heldUsdApprox: null, computedAt: '2026-12-12T09:00:00Z' }, 'GET /api/zakat/settings': { current: version, versions: [version] },
     });
