@@ -1,9 +1,9 @@
-import { Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Controller, Post, UseGuards } from '@nestjs/common';
 import {
-  ChangesSchema, FieldConfigSchema, FileCompleteSchema, FilePresignSchema, SyncBatchSchema, SyncResultSchema,
+  FileCompleteSchema, FilePresignSchema, SyncBatchSchema, SyncResultSchema,
 } from '@bms/shared';
 import { z } from 'zod';
-import { Authenticated, Permission } from '../../platform/permission';
+import { Authenticated } from '../../platform/permission';
 import { FieldClientGuard, FieldMode } from './field-client.guard';
 import { field, notImplemented } from './field.openapi';
 
@@ -13,23 +13,9 @@ import { field, notImplemented } from './field.openapi';
  * field.errors.ts (and the 3b ones the field routes reuse).
  */
 
-const guardRefusals = {
-  403: 'device_not_registered, device_revoked (the state of the X-Device-Id phone)',
-  410: 'device_wipe',
-  426: 'app_update_required',
-};
-
 @Controller('api')
 @UseGuards(FieldClientGuard) // every /api/field route
 export class FieldStubController {
-  // ---- Task 5: changes and config
-  @Get('field/distributions/:id/changes') @Permission('distributions', 'country')
-  @field({ ok: ChangesSchema, refusals: guardRefusals })
-  changes() { return notImplemented(); }
-  @Get('field/config') @Authenticated()
-  @field({ ok: FieldConfigSchema, refusals: guardRefusals })
-  fieldConfig() { return notImplemented(); }
-
   // ---- Task 6: sync (a revoked, wiping or outdated phone still reaches it)
   @Post('field/sync') @Authenticated() @FieldMode('passthrough')
   @field({ body: SyncBatchSchema, ok: SyncResultSchema, status: 201, refusals: { 403: 'device_not_registered, queue_owner_only (per item, in the result)' } })

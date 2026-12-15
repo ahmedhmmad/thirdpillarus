@@ -137,7 +137,7 @@ describe('devices and the field guard', () => {
       const p = await phone([[gz, 'case_worker']]);
       const other = await h.newUser([[gz, 'case_worker']]);
       const otherApi = bearer(await h.loginField(other, id()), p.deviceId);
-      expect((await p.api.get('/api/field/config')).status).toBe(501); // passed the guard; the route itself is Task 5
+      expect((await p.api.get('/api/field/config')).status).toBe(200); // passed the guard
       expect((await bearer(p.token).get('/api/field/config')).body.error).toBe('device_not_registered');
       expect((await bearer(p.token, id()).get('/api/field/config')).status).toBe(403);
       const theirs = await otherApi.get('/api/field/config');
@@ -183,8 +183,8 @@ describe('devices and the field guard', () => {
       const res = await p.api.get('/api/field/config');
       expect(res.status).toBe(426);
       expect(res.body).toMatchObject({ error: 'app_update_required', params: { minVersion: '1.2.0' } });
-      expect((await bearer(p.token, p.deviceId, '1.2.0').get('/api/field/config')).status).toBe(501);
-      expect((await bearer(p.token, p.deviceId, '1.10.0').get('/api/field/config')).status).toBe(501);
+      expect((await bearer(p.token, p.deviceId, '1.2.0').get('/api/field/config')).status).toBe(200);
+      expect((await bearer(p.token, p.deviceId, '1.10.0').get('/api/field/config')).status).toBe(200);
       expect((await p.api.post('/api/field/sync', {})).status).toBe(501);
       // registering is also refused for an old app
       expect((await bearer(p.token).post('/api/field/devices', reg(p.deviceId, '1.0.0'))).status).toBe(426);
