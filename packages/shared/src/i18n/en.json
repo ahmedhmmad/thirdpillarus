@@ -1605,6 +1605,11 @@
   },
   "errors": {
     "permission_denied": "You do not have the {missingPermission} permission in this country. Ask a Country Manager or System Admin to grant it.",
+    "location_not_found": "This location does not exist in this country. Reload the list; it may belong to another country, or ask a Country Manager to check it.",
+    "partner_not_found": "This partner does not exist. Reload the partner list; ask a Country Manager or System Admin if it should be there.",
+    "program_not_found": "This program does not exist. Reload the program list; ask a System Admin if it should be there.",
+    "document_not_found": "This file does not exist or is not in your countries. Upload it again, then attach it.",
+    "document_not_uploaded": "This file has not finished uploading. Finish the upload, then attach it.",
     "map_url_invalid": "The map link must be an https link from Google Maps ({allowedHosts}). Open the place in Google Maps, use Share, copy the link, and paste it here.",
     "location_inactive": "The location {locationName} was deactivated, so it cannot be used for a new distribution. Choose another location, or ask a Country Manager to reactivate it.",
     "partner_incomplete": "This partner cannot be saved as active yet. Fill in: {fields}.",
