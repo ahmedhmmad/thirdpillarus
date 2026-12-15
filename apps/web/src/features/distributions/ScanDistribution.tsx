@@ -18,7 +18,7 @@ import { newCollectionId, stepFor, toCollectionInput, type ScanRecipient, type S
 import './scan.css';
 
 type Step = 'scan' | ScanStep | 'override' | 'deny' | 'dupoverride' | 'done' | 'denied';
-interface DistributionHead { title: string; currency: string; recipientsTotal: number; recipientsCollected: number }
+interface DistributionHead { title: string; currency: string; recipientsTotal: number; recipientsCollected: number; stations?: { id: string; name: string }[] }
 interface Outcome { title: string; text: string; tone: 'ok' | 'bad' }
 
 /** The online scan screen (ScanDistribution.dc.html): one distribution, one card at a time, for staff with `distributions`. */
@@ -48,6 +48,11 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
   const collected = (head.data?.recipientsCollected ?? 0) + added.collected;
   const total = (head.data?.recipientsTotal ?? 0) + added.total;
 
+  const stations = head.data?.stations ?? [];
+  const [pickedStation, setPickedStation] = useState('');
+  // With more than one station the staff member says which one they work at; with one, it is that one.
+  const stationId = stations.length > 1 ? (pickedStation || stations[0]!.id) : undefined;
+  const lastToken = useRef('');
   const [step, setStep] = useState<Step>('scan');
   const [scan, setScan] = useState<ScanResponse | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -78,7 +83,7 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
   };
 
   const lookup = useMutation({
-    mutationFn: (token: string) => api<ScanResponse>(`/api/distributions/${id}/scan`, { headers, json: { token } }),
+    mutationFn: (token: string) => api<ScanResponse>(`/api/distributions/${id}/scan`, { headers, json: { token, ...(stationId ? { stationId } : {}) } }),
     onSuccess: (r) => {
       attempt.current = newCollectionId();
       setScan(r); setChecked(false); setStationReason('');
@@ -88,7 +93,7 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
   });
 
   const collectorId = rec?.collector?.id;
-  const bodyBase = () => toCollectionInput({ id: attempt.current, recipientId: rec!.id, collectorId: collectorId!, deviceTime: new Date().toISOString(), stationReason });
+  const bodyBase = () => toCollectionInput({ id: attempt.current, recipientId: rec!.id, collectorId: collectorId!, deviceTime: new Date().toISOString(), stationReason, ...(stationId ? { stationId } : {}) });
 
   const confirm = useMutation({
     mutationFn: () => api(`/api/distributions/${id}/collections`, { headers, json: bodyBase() }),
@@ -128,11 +133,13 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
   const listed = scan?.result === 'not_eligible_for_fund';
   const deny = useMutation({
     mutationFn: async () => {
-      if (listed) await api(`/api/distributions/${id}/marks`, { headers, json: { recipientId: rec!.id, status: 'denied', reason: denyReason, ...(note.trim() ? { note: note.trim() } : {}) } });
+      const extra = note.trim() ? { note: note.trim() } : {};
+      if (listed) await api(`/api/distributions/${id}/marks`, { headers, json: { recipientId: rec!.id, status: 'denied', reason: denyReason, ...extra } });
+      else await api(`/api/distributions/${id}/scan-denials`, { headers, json: { token: lastToken.current, reason: denyReason, ...extra, ...(stationId ? { stationId } : {}) } });
     },
     onSuccess: () => {
       const p = { name: rec!.displayName, ref: rec!.householdRef ?? '', reason: t(`distributions.denyReasons.${denyReason}`), time: clock(new Date()), staff };
-      setOutcome({ tone: 'bad', title: t(listed ? 'scan.deniedTitle' : 'scan.deniedScanOnly'), text: t(listed ? 'scan.deniedText' : 'scan.deniedScanOnlyText', p) });
+      setOutcome({ tone: 'bad', title: t('scan.deniedTitle'), text: t('scan.deniedText', p) });
       setStep('denied');
     },
   });
@@ -180,7 +187,7 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
             <span className="sc-eyebrow">{t('scan.eyebrow')}</span>
             <span className="sc-title" dir="auto">{head.data?.title ?? (head.isError ? '' : t('common.loading'))}</span>
           </div>
-          <span className="sc-count"><Ltr>{collected}</Ltr><span className="sc-total"> / <Ltr>{total}</Ltr></span></span>
+          <span className="sc-count"><Ltr>{collected}<span className="sc-total"> / {total}</span></Ltr></span>
         </div>
         <div className="sc-bar" role="progressbar" aria-label={t('scan.progress', { count: collected, total })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><div className="sc-bar-fill" style={{ inlineSize: `${pct}%` }} /></div>
       </header>
@@ -188,7 +195,10 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
 
       {step === 'scan' && (
         <div className="sc-body">
-          <Scanner busy={lookup.isPending} onToken={(token) => lookup.mutate(token)} />
+          {stations.length > 1 && (
+            <Field id="sc-station-pick" label={t('scan.yourStation')}>{(i) => <select id={i} value={stationId} onChange={(e) => setPickedStation(e.target.value)}>{stations.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}</select>}</Field>
+          )}
+          <Scanner busy={lookup.isPending} onToken={(token) => { lastToken.current = token; lookup.mutate(token); }} />
           {error(lookup)}
           <Link to="/assistance/new" className="sc-link">{t('scan.manualLink')}</Link>
         </div>
@@ -259,7 +269,7 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
           <h2 className="sc-h bad" dir="auto">{t('scan.denyTitle', { name: rec.displayName })}</h2>
           {reasonSelect('sc-deny-reason', t('scan.denyReason'), denyReason, setDenyReason, DISTRIBUTION_DENY_REASONS, 'distributions.denyReasons')}
           {noteField('sc-deny-note', t('scan.denyNotePlaceholder'))}
-          <span className="sc-meta">{t(listed ? 'scan.denyNoticeRecorded' : 'scan.denyNoticeScanOnly')}</span>
+          <span className="sc-meta">{t(listed ? 'scan.denyNoticeRecorded' : 'scan.denyNoticeScanLog')}</span>
           {error(deny)}
           <button type="button" className="danger large" disabled={deny.isPending} onClick={() => deny.mutate()}>{t(deny.isPending ? 'scan.saving' : 'scan.denySubmit')}</button>
           <button type="button" className="quiet" onClick={() => setStep(listed ? 'blocked' : 'notlisted')}>{t('scan.back')}</button>

@@ -22,3 +22,6 @@ export const SCANS: Record<string, unknown> = {
   unknown: { result: 'unknown_token' },
   invalid: { result: 'not_valid_for_distribution' },
 };
+
+export const TWO_STATIONS = { ...HEAD_ROW, stations: [{ id: '77777777-7777-4777-8777-777777777771', name: 'Main hall' }, { id: '77777777-7777-4777-8777-777777777772', name: 'Side door' }] };
+SCANS.other = { result: 'on_list_other_station', recipient: (SCANS.match as { recipient: object }).recipient };

@@ -2,7 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
   classifyScan, decideFund, extractToken, Money,
-  type AidKind, type CurrencyCode, type DistributionStatus, type FundRule, type RecipientStatus, type RecipientUnit, type ScanFacts, type ScanRequestInput,
+  type AidKind, type CurrencyCode, type DistributionStatus, type FundRule, type RecipientStatus, type RecipientUnit, type ScanFacts, type ScanDenialInput, type ScanRequestInput,
   type ScanResultCode,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
@@ -113,6 +113,27 @@ export class ScanService {
           values (${countryId}::uuid, ${distributionId}::uuid, ${t?.householdId ?? null}::uuid, ${result}, decode(${tokenHash}, 'hex'), ${req.stationId ?? rec?.station_id ?? null}::uuid)`.execute(tx);
       }
       return out;
+    });
+  }
+
+  /**
+   * Records a denial for a person who is not on the list. The token is hashed at once (never stored or logged); a household is
+   * attached only when the token is valid in this country. The scan log is audited.
+   */
+  async deny(ctx: RequestCtx, distributionId: string, body: ScanDenialInput, countryId: string): Promise<{ id: string }> {
+    const token = extractToken(body.token);
+    const tokenHash = this.tokens.hash(token);
+    return withTx(ctx, async (tx) => {
+      const d = (await sql<{ id: string }>`select id from distributions where id = ${distributionId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+      if (!d) {
+        throw new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
+      }
+      const found = await this.tokens.lookup(tx, token);
+      const household = found && found.countryId === countryId ? found.householdId : null;
+      const reason = body.note ? `${body.reason}: ${body.note}` : body.reason;
+      const row = (await sql<{ id: string }>`insert into scan_log (country_id, distribution_id, household_id, result, token_hash, station_id, reason)
+        values (${countryId}::uuid, ${distributionId}::uuid, ${household}::uuid, 'denied', decode(${tokenHash}, 'hex'), ${body.stationId ?? null}::uuid, ${reason}) returning id`.execute(tx)).rows[0]!;
+      return { id: row.id };
     });
   }
 

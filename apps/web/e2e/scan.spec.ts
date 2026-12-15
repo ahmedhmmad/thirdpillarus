@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import en from '../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import ar from '../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import { mockApi } from './helpers';
-import { DIST, HEAD, HEAD_ROW, REC, SCANS, leadMe, workerMe } from './scan-fixtures';
+import { DIST, HEAD, HEAD_ROW, REC, SCANS, TWO_STATIONS, leadMe, workerMe } from './scan-fixtures';
 
 const API = {
   [`GET /api/distributions/${DIST}`]: HEAD_ROW,
@@ -28,7 +28,7 @@ test('Confirm is disabled until the person is confirmed against the record, then
   const post = seen.find((r) => r.path === `/api/distributions/${DIST}/collections`)!;
   expect(post.body).toMatchObject({ recipientId: REC, method: 'scan', mode: 'online', collectedByPersonId: HEAD, identityChecked: true });
   expect(post.headers['x-country-id']).toBeTruthy();
-  await expect(page.getByText('65', { exact: true })).toBeVisible();
+  await expect(page.locator('.sc-count')).toHaveText('65 / 180');
 });
 
 test('a retry after a network failure sends the same collection UUID; the next card gets a new one', async ({ page }) => {
@@ -102,4 +102,40 @@ test('no step uses gendered wording about the family', async ({ page }) => {
     await expect(page.getByText(heading, { exact: true }).first()).toBeVisible();
     expect(await page.locator('main').innerText()).not.toMatch(bad);
   }
+});
+
+test('denying someone who is not on the list stores the denial with the reason and the scanned token', async ({ page }) => {
+  const seen = await mockApi(page, workerMe, API);
+  await lookup(page, 'notlisted');
+  await page.getByRole('button', { name: en.scan.deny }).click();
+  await page.getByLabel(en.scan.denyReason).selectOption('outside_area');
+  await page.getByRole('button', { name: en.scan.denySubmit }).click();
+  await expect(page.getByRole('heading', { name: en.scan.deniedTitle })).toBeVisible();
+  expect(seen.find((r) => r.path === `/api/distributions/${DIST}/scan-denials`)?.body).toEqual({ token: 'notlisted', reason: 'outside_area' });
+});
+
+test('denying a listed but zakat-ineligible person marks them denied with the not-zakat-eligible reason', async ({ page }) => {
+  const seen = await mockApi(page, workerMe, API);
+  await lookup(page, 'blocked');
+  await page.getByRole('button', { name: en.scan.deny }).click();
+  await page.getByRole('button', { name: en.scan.denySubmit }).click();
+  await expect(page.getByRole('heading', { name: en.scan.deniedTitle })).toBeVisible();
+  expect(seen.find((r) => r.path === `/api/distributions/${DIST}/marks`)?.body).toMatchObject({ recipientId: REC, status: 'denied', reason: 'not_zakat_eligible' });
+});
+
+test('with several stations the staff member picks theirs; it is sent and another station needs a reason', async ({ page }) => {
+  const seen = await mockApi(page, workerMe, { ...API, [`GET /api/distributions/${DIST}`]: TWO_STATIONS });
+  await page.goto(`/distributions/${DIST}/scan`);
+  await page.getByLabel(en.scan.yourStation).selectOption({ label: 'Side door' });
+  await page.getByLabel(en.scan.tokenLabel).fill('other');
+  await page.getByRole('button', { name: en.scan.lookUp }).click();
+  expect(seen.find((r) => r.path.endsWith('/scan'))?.body).toEqual({ token: 'other', stationId: TWO_STATIONS.stations[1]!.id });
+  await page.getByLabel(en.scan.identity).check();
+  const confirm = page.getByRole('button', { name: en.scan.confirm });
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel(en.scan.stationReason).fill('The other queue was closed');
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(page.getByRole('heading', { name: en.scan.doneLogged })).toBeVisible();
+  expect(seen.find((r) => r.path.endsWith('/collections'))?.body).toMatchObject({ stationId: TWO_STATIONS.stations[1]!.id, otherStationReason: 'The other queue was closed' });
 });

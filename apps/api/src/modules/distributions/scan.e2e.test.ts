@@ -193,6 +193,22 @@ describe('scan resolution', () => {
     expect(res.body.recipient.mayReceive.map((m: { note: string }) => m.note)).toContain('guardian');
   });
 
+  it('a denial of someone not on the list is stored with the reason and household, never the token, and is audited', async () => {
+    const d = await dist();
+    const f = await household('Rania', true);
+    const tok = await family(f.hh);
+    const made = await inC(h.post(`/api/distributions/${d.id}/scan-denials`, worker, { token: tok, reason: 'outside_area', note: 'Lives in Khan Younis' })).expect(201);
+    const [row] = await h.admin<{ result: string; household_id: string; reason: string; token_hash: Buffer; staff_user_id: string }>(`select result, household_id, reason, token_hash, staff_user_id from scan_log where distribution_id = $1 and result = 'denied'`, [d.id]);
+    expect(row).toMatchObject({ result: 'denied', household_id: f.hh, reason: 'outside_area: Lives in Khan Younis' });
+    expect(JSON.stringify(row)).not.toContain(tok.slice(4));
+    expect(await h.admin(`select 1 from audit_log where table_name = 'scan_log' and row_id = $1 and action = 'INSERT'`, [made.body.id])).toHaveLength(1);
+    await inC(h.post(`/api/distributions/${d.id}/scan-denials`, worker, { token: 'tp1.unknown', reason: 'other' })).expect(201);
+    expect((await logRows(d.id)).filter((r) => r.result === 'denied').map((r) => r.household_id)).toEqual([f.hh, null]);
+    await inC(h.post(`/api/distributions/${d.id}/scan-denials`, worker, { token: tok, reason: 'nope' })).expect(422);
+    const viewer = await h.login(await h.newUser([[gz, 'view_only']]));
+    await inC(h.post(`/api/distributions/${d.id}/scan-denials`, viewer, { token: tok, reason: 'other' })).expect(403);
+  });
+
   it('the token never reaches the logger', async () => {
     const d = await dist();
     const f = await household('Quiet', true);

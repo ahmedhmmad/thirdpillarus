@@ -7905,7 +7905,226 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "result"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "on_list",
+                        "on_list_other_station",
+                        "not_on_list",
+                        "already_collected",
+                        "revoked",
+                        "not_valid_for_distribution",
+                        "not_eligible_for_fund",
+                        "unknown_token"
+                      ]
+                    },
+                    "recipient": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "householdRef",
+                        "displayName",
+                        "size",
+                        "stationName",
+                        "status",
+                        "fund",
+                        "mayReceive",
+                        "items"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "householdRef": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "size": {
+                          "type": "number"
+                        },
+                        "stationName": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "status": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "fund": {
+                          "type": "string",
+                          "enum": [
+                            "zakat",
+                            "sadaqah"
+                          ],
+                          "nullable": true
+                        },
+                        "mayReceive": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "note"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "note": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "amount"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "cash",
+                                  "food_parcel",
+                                  "clothing_voucher",
+                                  "hygiene_kit",
+                                  "blankets",
+                                  "other_aid"
+                                ]
+                              },
+                              "amount": {
+                                "type": "string"
+                              },
+                              "item": {
+                                "type": "string"
+                              },
+                              "quantity": {
+                                "type": "number"
+                              }
+                            }
+                          }
+                        },
+                        "photoDocumentId": {
+                          "type": "string"
+                        },
+                        "collector": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "previous": {
+                      "type": "object",
+                      "required": [
+                        "at",
+                        "stationName",
+                        "staffName"
+                      ],
+                      "properties": {
+                        "at": {
+                          "type": "string"
+                        },
+                        "stationName": {
+                          "type": "string"
+                        },
+                        "staffName": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/scan-denials": {
+      "post": {
+        "operationId": "ScanController_deny",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "outside_area",
+                      "not_enrolled",
+                      "not_zakat_eligible",
+                      "photo_mismatch",
+                      "similar_aid_this_month",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "stationId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

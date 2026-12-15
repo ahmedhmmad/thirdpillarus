@@ -23,6 +23,8 @@ export function Scanner({ onToken, busy }: { onToken: (token: string) => void; b
   busyRef.current = busy;
   const send = useRef(onToken);
   send.current = onToken;
+  // The camera keeps seeing the same card: a value already sent is not sent again by the camera (typing it is the retry).
+  const lastSent = useRef('');
 
   useEffect(() => {
     const Ctor = detectorCtor();
@@ -42,7 +44,7 @@ export function Scanner({ onToken, busy }: { onToken: (token: string) => void; b
         if (busyRef.current || v.readyState < 2) return;
         detector.detect(v).then((found) => {
           const raw = found[0]?.rawValue;
-          if (raw && !busyRef.current) send.current(raw);
+          if (raw && !busyRef.current && raw !== lastSent.current) { busyRef.current = true; lastSent.current = raw; send.current(raw); }
         }).catch(() => undefined);
       }, POLL_MS);
     }).catch(() => { if (!gone) setCamera('denied'); });
@@ -51,7 +53,7 @@ export function Scanner({ onToken, busy }: { onToken: (token: string) => void; b
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (tokenReady(text) && !busy) { send.current(text.trim()); setText(''); }
+    if (tokenReady(text) && !busy) { lastSent.current = text.trim(); send.current(text.trim()); setText(''); }
   };
 
   return (

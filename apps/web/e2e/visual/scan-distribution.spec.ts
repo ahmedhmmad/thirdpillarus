@@ -21,7 +21,7 @@ const STEPS: { name: string; token?: string; go?: (page: Page, T: T) => Promise<
   { name: 'revoked', token: 'revoked' },
   { name: 'invalid', token: 'invalid' },
   { name: 'done', token: 'match', go: async (p, T) => { await p.getByLabel(T.scan.identity).check(); await p.getByRole('button', { name: T.scan.confirm }).click(); await expect(p.getByRole('heading', { name: T.scan.doneLogged })).toBeVisible(); } },
-  { name: 'denied', token: 'notlisted', go: async (p, T) => { await p.getByRole('button', { name: T.scan.deny }).click(); await p.getByRole('button', { name: T.scan.denySubmit }).click(); await expect(p.getByRole('heading', { name: T.scan.deniedScanOnly })).toBeVisible(); } },
+  { name: 'denied', token: 'notlisted', go: async (p, T) => { await p.getByRole('button', { name: T.scan.deny }).click(); await p.getByRole('button', { name: T.scan.denySubmit }).click(); await expect(p.getByRole('heading', { name: T.scan.deniedTitle })).toBeVisible(); } },
 ];
 
 for (const step of STEPS) {
