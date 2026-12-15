@@ -157,7 +157,7 @@ describe('Phase 3b distributions journey', () => {
     expect(await h.admin(`select 1 from assistance_events where distribution_id = $1 and (rate_id is null or usd_per_unit is distinct from 0.25)`, [d.id])).toHaveLength(0);
 
     // 11. Audit: one row per write on the money and handover tables
-    for (const [t, col] of [["collection_events", "distribution_id"], ["distribution_allocations", "distribution_id"], ["signed_sheets", "distribution_id"], ["digital_ids", "distribution_id"], ["distribution_recipients", "distribution_id"], ["duplicate_decisions", "collection_id"]] as const) {
+    for (const [t, col] of [["collection_events", "distribution_id"], ["assistance_events", "distribution_id"], ["distribution_allocations", "distribution_id"], ["signed_sheets", "distribution_id"], ["digital_ids", "distribution_id"], ["distribution_recipients", "distribution_id"], ["duplicate_decisions", "collection_id"]] as const) {
       const n = (await h.admin<{ n: string }>(`select count(*)::text as n from ${t} where ${col === "collection_id" ? "collection_id in (select id from collection_events where distribution_id = $1)" : col + " = $1"}`, [d.id]))[0]!.n;
       expect(Number(n), `${t} has rows`).toBeGreaterThan(0);
       const a = await h.admin<{ n: string }>(`select count(*)::text as n from audit_log where table_name = $1 and kind = $2 and action = $3 and row_id in (select id::text from ${t} where ${col === "collection_id" ? "collection_id in (select id from collection_events where distribution_id = $4)" : col + " = $4"})`, [t, "row", "INSERT", d.id]);
@@ -167,7 +167,9 @@ describe('Phase 3b distributions journey', () => {
     // 12. No plaintext token in any table or in the audit log
     const raws = issued.items.map((i) => i.token.slice(4));
     for (const raw of raws) {
-      for (const t of ['digital_ids', 'audit_log', 'idempotency_keys', 'scan_log', 'collection_events', 'distribution_recipients']) {
+      const tables = (await h.admin<{ table_name: string }>(`select distinct table_name from information_schema.columns where table_schema = $1 and data_type in ($2,$3,$4,$5) and table_name in (select table_name from information_schema.tables where table_schema = $1 and table_type = $6)`, ["public", "text", "jsonb", "json", "character varying", "BASE TABLE"])).map((r) => r.table_name);
+      expect(tables.length).toBeGreaterThan(30);
+      for (const t of tables) {
         expect(await h.admin(`select 1 from ${t} x where x::text like $1`, [`%${raw}%`]), `${t} holds no plaintext`).toHaveLength(0);
       }
     }

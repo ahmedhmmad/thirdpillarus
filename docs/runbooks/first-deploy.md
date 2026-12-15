@@ -53,7 +53,7 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
 
 ### Phase 3b (distributions) operator notes
 
-- **Country locations.** A Country Manager (permission `distributions`) saves each country's distribution locations from
+- **Country locations.** A Country Manager (permission `locations`; Case Workers with `distributions` can read them) saves each country's distribution locations from
   the Locations screen before anyone can create a distribution: a name, an address and a Google Maps link (`https` on
   `google.com/maps`, `maps.google.*`, `maps.app.goo.gl` or `goo.gl/maps`; the API enforces it). There is no delete:
   deactivate a location to hide it from new distributions; old ones keep it.
@@ -61,8 +61,8 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
   Partners are organization-wide rows, readable from every country by holders of `partners` or `distributions`. Link
   partners to a program (System Admin, "Funded by" on the program) before a distribution of that program can name them
   as funders.
-- **Document types.** Migration 0041 seeds the type "Signed Sheet" (area `distribution`, document type code `signed_sheet`);
-  partner files use the existing "MOU" and "Partner Legal Document" types (`partner_legal`, seeded in 0021). They use the
+- **Document types.** Migration 0041 seeds the document type "Signed Sheet" (name only, area `distribution`; the code uses it as the signed-sheet type);
+  partner files use the existing "MOU" and "Partner Legal Document" types (seeded in 0021). They use the
   Phase 2 presigned upload; nothing to configure, but after the first deploy check both appear on the Document types
   screen. Several signed sheets can be attached to one distribution; Remove keeps the file and the audit trail.
 - **Double-collection outcomes.** A second collection (a Country Manager's override) lands in Needs review. A different

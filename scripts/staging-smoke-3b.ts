@@ -11,6 +11,7 @@
  * No beneficiary rows are created or touched; add families by hand if you want to walk the table.
  */
 import { randomUUID } from 'node:crypto';
+import { CreateDistributionSchema, LocationSchema, PartnerSchema } from '../packages/shared/src/index';
 
 const TAG = 'smoke-3b';
 
@@ -28,9 +29,12 @@ if (process.env.APP_ENV !== 'staging') {
   process.exit(2);
 }
 
+const STAGING_HOST = 'app.thirdpillar.us';
 const base = need('SMOKE_API_URL').replace(/\/$/, '');
-if (/localhost|127\.0\.0\.1/.test(base) === false && !/thirdpillar\.us$|cloudfront\.net$/.test(new URL(base).hostname)) {
-  console.error(`staging-smoke-3b: ${base} does not look like staging (expected a thirdpillar.us or cloudfront.net host).`);
+const host = new URL(base).hostname;
+// Only the exact staging app host; localhost only as a dry run against a local API, still with APP_ENV=staging.
+if (host !== STAGING_HOST && host !== 'localhost' && host !== '127.0.0.1') {
+  console.error(`staging-smoke-3b: refusing to run: ${host} is not the staging app host (${STAGING_HOST}). This script creates test rows and may only run against staging.`);
   process.exit(2);
 }
 const country = need('SMOKE_COUNTRY_ID');
@@ -60,19 +64,21 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: object): Pro
 async function main(): Promise<void> {
   const today = new Date().toISOString().slice(0, 10);
 
-  const loc = await call<{ id: string }>('POST', '/api/locations', {
+  const loc = await call<{ id: string }>('POST', '/api/locations', LocationSchema.parse({
     name: `${TAG} hall`, address: `${TAG} test address`, mapUrl: 'https://maps.google.com/?q=31.5,34.46',
-  });
+  }));
   created.push({ kind: 'location', id: loc.id, name: `${TAG} hall` });
 
-  const partner = await call<{ id: string }>('POST', '/api/partners', { name: `${TAG} partner`, type: 'foundation' });
+  const partner = await call<{ id: string }>('POST', '/api/partners', PartnerSchema.parse({
+    name: `${TAG} partner`, type: 'foundation', country: 'Jordan', address: `${TAG} address`, contactName: TAG, contactEmail: 'smoke-3b@example.org', contactPhone: '+962 0',
+  }));
   created.push({ kind: 'partner', id: partner.id, name: `${TAG} partner` });
 
-  const dist = await call<{ id: string; refCode?: string; stations: { id: string }[] }>('POST', '/api/distributions', {
+  const dist = await call<{ id: string; refCode?: string; stations: { id: string }[] }>('POST', '/api/distributions', CreateDistributionSchema.parse({
     programId: program, title: `${TAG} distribution`, status: 'pending', date: today, locationId: loc.id,
     fundRule: 'zakat_and_sadaqah', fundingSource: 'pool', unit: 'household', currency: 'ILS',
     items: [{ kind: 'cash', money: { amount: '1.00', currency: 'ILS' } }], disclaimerEn: TAG, disclaimerAr: TAG,
-  });
+  }));
   created.push({ kind: 'distribution', id: dist.id, name: `${TAG} distribution ${dist.refCode ?? ''}`.trim() });
 
   const read = await call<{ id: string; stations: unknown[] }>('GET', `/api/distributions/${dist.id}`);
