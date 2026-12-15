@@ -61,6 +61,7 @@ export const DISTRIBUTION_ERRORS = {
   already_decided: { status: 409, params: ['previousAt'] },
   not_a_duplicate: { status: 409, params: [] },
   recipient_not_found: { status: 404, params: [] },
+  duplicate_already_reversed: { status: 409, params: [] },
   collection_not_found: { status: 404, params: [] },
   decision_needs_reopen: { status: 409, params: ['distributionRef', 'needsPermission'] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;

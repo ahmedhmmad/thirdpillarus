@@ -177,7 +177,8 @@ export class ReviewService {
       const code = pgCode(e);
       const msg = (e as Error | null)?.message ?? '';
       if (code === '23505' && /duplicate_decisions_collection_id_key/.test((e as { constraint?: string }).constraint ?? '')) {
-        throw new DistributionError('already_decided', 'This duplicate was just decided by someone else. Reload the page to see the decision.', { previousAt: '' });
+        const prior = await withTx(ctx, (tx) => this.decisionOf(tx, collectionId));
+        throw new DistributionError('already_decided', 'This duplicate was just decided by someone else. Reload the page to see the decision.', { previousAt: prior?.decidedAt ?? '' });
       }
       if (code === 'BR403' && /^own_entry:/.test(msg)) throw this.ownEntry();
       if (code === 'BR409' && /^not_a_duplicate:/.test(msg)) throw this.notADuplicate();
@@ -212,6 +213,13 @@ export class ReviewService {
       select id, type, method, amount_minor::text as amount_minor, trim(currency) as currency, fund, status, item, quantity, flag_duplicate, person_id, created_by
       from assistance_events where collection_id = ${collectionId}::uuid and reverses_event_id is null order by distribution_item_id`.execute(tx)).rows;
 
+    if (input.outcome !== 'keep_as_recorded') {
+      const reversedZakat = events.some((x) => x.status === 'reversed' && (input.outcome === 'reverse' || x.fund === 'zakat'));
+      const standing = events.some((x) => x.status === 'recorded');
+      if ((input.outcome === 'move_to_sadaqah' && reversedZakat) || (input.outcome === 'reverse' && !standing)) {
+        throw new DistributionError('duplicate_already_reversed', 'The aid of this second collection was already reversed, so it cannot be moved to sadaqah or reversed again, and nothing was recorded. Choose Keep as recorded to close the item.');
+      }
+    }
     const requestIds: string[] = [];
     const sadaqahIds: string[] = [];
     for (const e of events) {

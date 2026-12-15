@@ -241,6 +241,38 @@ describe('collected-twice review', () => {
     expect((await h.admin(`select 1 from assistance_events where collection_id = $1 and reverses_event_id is null and status = 'recorded'`, [t.second]))).toHaveLength(0);
   });
 
+  it('refuses to move or reverse a duplicate whose aid was already reversed, and records nothing', async () => {
+    const t = await twice();
+    const [ev] = await events(t.second);
+    const rq = (await idem(inC(h.post('/api/reversals', maker, { target: 'event', targetId: ev!.id, reason: 'reversed the usual way' }))).expect(201)).body.id;
+    await idem(inC(h.post(`/api/reversals/${rq}/decision`, decider, { decision: 'approve' }))).expect(201);
+    for (const outcome of ['move_to_sadaqah', 'reverse']) {
+      const res = await decide(t.second, { outcome, reason: 'staff_error' }).expect(409);
+      expect(res.body.error).toBe('duplicate_already_reversed');
+      expect(res.body.message).toMatch(/Keep as recorded/);
+    }
+    expect(await decisions(t.second)).toHaveLength(0);
+    expect(await h.admin(`select 1 from assistance_events where notes like $1`, [`%${t.second}%`])).toHaveLength(0);
+    await decide(t.second, { outcome: 'keep_as_recorded' }).expect(201);
+  });
+
+  it('a two-item duplicate: move reverses both zakat events and adds one sadaqah event per item; reverse reverses both', async () => {
+    const items = [{ kind: 'cash', money: { amount: '100.00', currency: 'ILS' } }, { kind: 'blankets', money: { amount: '45.00', currency: 'ILS' }, quantity: 2 }];
+    const t = await twice({ distribution: { items } });
+    const res = await decide(t.second, { outcome: 'move_to_sadaqah', reason: 'staff_error' }).expect(201);
+    expect(res.body.reversalRequestIds).toHaveLength(2);
+    expect(res.body.sadaqahEventIds).toHaveLength(2);
+    const sad = await h.admin<Ev & { item: string | null }>(`select * from assistance_events where id = any($1::uuid[]) order by amount_minor desc`, [res.body.sadaqahEventIds]);
+    expect(sad.map((e) => `${e.amount_minor} ${e.fund}`)).toEqual(['10000 sadaqah', '4500 sadaqah']);
+    expect((await h.admin(`select 1 from assistance_events where collection_id = $1 and reverses_event_id is null and status <> 'reversed'`, [t.second]))).toHaveLength(0);
+    expect((await h.admin<{ reversed: boolean }>(`select reversed from collection_events where id = $1`, [t.second]))[0]!.reversed).toBe(true);
+    const u = await twice({ distribution: { items } });
+    const r2 = await decide(u.second, { outcome: 'reverse', reason: 'staff_error' }).expect(201);
+    expect(r2.body).toMatchObject({ sadaqahEventIds: [] });
+    expect(r2.body.reversalRequestIds).toHaveLength(2);
+    expect((await h.admin<{ reversed: boolean }>(`select reversed from collection_events where id = $1`, [u.second]))[0]!.reversed).toBe(true);
+  });
+
   it('pages the list with a cursor', async () => {
     await twice();
     await twice();

@@ -38,6 +38,8 @@ as $$
 declare
   c record;
 begin
+  -- the decider is the session user, whatever the insert says
+  new.decided_by := app.setting_uuid('app.user_id');
   select ce.duplicate, ce.staff_user_id into c from public.collection_events ce where ce.id = new.collection_id;
   if not found then
     raise exception 'collection % not found', new.collection_id using errcode = 'P0002';
@@ -89,14 +91,14 @@ select app.attach_audit('duplicate_decisions');
 select app.attach_audit('override_acks');
 
 -- ---- the household flag (reason fraud)
--- app_api may update households, so the flag is guarded: it changes only inside app.flag_household_fraud, and only from null.
+-- app_api may update households, so the flag is guarded: it changes only while the definer owner runs (app.flag_household_fraud), and only from null.
 create function app.household_fraud_guard() returns trigger
 language plpgsql
 set search_path = pg_catalog
 as $$
 begin
   if new.flagged_fraud_at is distinct from old.flagged_fraud_at
-     and (coalesce(current_setting('app.fraud_flag', true), '') <> 'on' or old.flagged_fraud_at is not null) then
+     and (current_user <> 'app_owner' or old.flagged_fraud_at is not null) then
     raise exception 'flagged_fraud_at is set once, through app.flag_household_fraud' using errcode = '42501';
   end if;
   return new;
@@ -120,9 +122,7 @@ begin
   if h.flagged_fraud_at is not null then
     return false;
   end if;
-  perform set_config('app.fraud_flag', 'on', true);
   update public.households set flagged_fraud_at = now() where id = p_household;
-  perform set_config('app.fraud_flag', 'off', true);
   perform app.audit_business('household_flagged_fraud', 'collected twice: decided as fraud', jsonb_build_object('countryId', h.country_id, 'householdId', p_household));
   return true;
 end $$;

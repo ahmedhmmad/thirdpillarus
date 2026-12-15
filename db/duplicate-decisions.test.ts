@@ -77,6 +77,14 @@ describe('duplicate decisions (0043)', () => {
     await expect(decide(first.coll, {})).rejects.toMatchObject({ code: 'BR409' });
   });
 
+  it('takes decided_by from the session, so a forged value neither sidesteps own_entry nor names someone else', async () => {
+    const d = await dup();
+    await expect(sql.raw(`insert into duplicate_decisions (country_id, collection_id, outcome, decided_by) values ('${gz}', '${d.coll}', 'keep_as_recorded', '${DECIDER}')`).execute(api([gz], MAKER)))
+      .rejects.toMatchObject({ code: 'BR403' });
+    await decide(d.coll, { decided_by: MAKER });
+    expect((await a(`select decided_by from duplicate_decisions where collection_id = $1`, [d.coll]))[0]!.decided_by).toBe(DECIDER);
+  });
+
   it('is add-only, scoped by country, and audited', async () => {
     const d = await dup();
     await decide(d.coll, {});
@@ -102,6 +110,7 @@ describe('duplicate decisions (0043)', () => {
   it('sets flagged_fraud_at once, only through the definer, only inside the countries', async () => {
     const d = await dup();
     await expect(sql`update households set flagged_fraud_at = now() where id = ${d.hh}::uuid`.execute(api([gz]))).rejects.toMatchObject({ code: '42501' });
+    await expect(sql`select set_config('app.fraud_flag', 'on', true), (select 1)`.execute(api([gz]))).resolves.toBeDefined();
     await expect(sql`select app.flag_household_fraud(${d.hh}::uuid)`.execute(api([wb]))).rejects.toThrow(/not found/);
     expect((await sql<{ r: boolean }>`select app.flag_household_fraud(${d.hh}::uuid) as r`.execute(api([gz]))).rows[0]!.r).toBe(true);
     const at = (await a(`select flagged_fraud_at from households where id = $1`, [d.hh]))[0]!.flagged_fraud_at;
