@@ -138,4 +138,29 @@ describe('partners and program funders', () => {
     expect(snap).toMatchObject({ distributions: [], families: 0, people: 0, usdTotal: '0' });
     expect(snap.programs).toMatchObject([{ id: program }]);
   });
+
+  it('clears the registration id and the media link with null, also on an active partner', async () => {
+    const p = (await inC(h.post('/api/partners', manager, { ...full, registrationId: 'REG-1', mediaUrl: 'https://drive.google.com/d/x', status: 'active' }), gz).expect(201)).body;
+    const res = await inC(h.patch(`/api/partners/${p.id}`, manager, { registrationId: null, mediaUrl: null }), gz).expect(200);
+    expect(res.body).toMatchObject({ registrationId: null, mediaUrl: null, name: full.name, status: 'active' });
+    await inC(h.patch(`/api/partners/${p.id}`, manager, { name: null }), gz).expect(422);
+  });
+
+  it('gives a short-lived link to the partner\'s own file under partners, audited, and 404 for another partner\'s file', async () => {
+    const p = (await inC(h.post('/api/partners', manager, full), gz).expect(201)).body;
+    const q = (await inC(h.post('/api/partners', manager, { ...full, name: 'Other partner' }), gz).expect(201)).body;
+    const mine = await uploaded(mouType, p.id);
+    const theirs = await uploaded(mouType, q.id);
+    await inC(h.post(`/api/partners/${p.id}/documents`, manager, { docType: 'mou', documentId: mine }), gz).expect(201);
+    await inC(h.post(`/api/partners/${q.id}/documents`, manager, { docType: 'mou', documentId: theirs }), gz).expect(201);
+    const ok = await inC(h.get(`/api/partners/${p.id}/documents/${mine}/url`, admin), gz).expect(200);
+    expect(ok.body.url).toBeTruthy();
+    const miss = await inC(h.get(`/api/partners/${p.id}/documents/${theirs}/url`, manager), gz).expect(404);
+    expect(miss.body).toMatchObject({ error: 'document_not_found' });
+    await inC(h.get(`/api/partners/${p.id}/documents/${randomUUID()}/url`, manager), gz).expect(404);
+    await inC(h.get(`/api/partners/${p.id}/documents/${mine}/url`, worker), gz).expect(403);
+    const rows = await h.admin<{ context: Record<string, unknown> }>(`select context from audit_log where action = 'document_view' and context ->> 'partnerId' = $1`, [p.id]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.context).toMatchObject({ documentId: mine, area: 'partner' });
+  });
 });

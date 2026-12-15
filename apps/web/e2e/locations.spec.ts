@@ -51,3 +51,12 @@ test('the list shows how many distributions use each place; saving a new locatio
   await expect.poll(() => seen.find((r) => r.method === 'POST' && r.path === '/api/locations')?.body).toEqual({ name: 'Hall', address: '22 King Faisal St', mapUrl: 'https://maps.app.goo.gl/abc' });
   expect(seen.find((r) => r.method === 'POST' && r.path === '/api/locations')?.headers['x-country-id']).toBe(EG);
 });
+
+test('emptying the directions of a location sends null to clear them', async ({ page }) => {
+  const seen = await mockApi(page, manager, { 'GET /api/locations': LOCATIONS });
+  await page.goto('/locations');
+  await page.getByRole('button', { name: 'Edit' }).first().click();
+  await page.getByLabel('Directions or landmark').fill('');
+  await page.getByRole('button', { name: 'Save location' }).click();
+  await expect.poll(() => seen.find((r) => r.method === 'PATCH')?.body).toMatchObject({ directions: null });
+});

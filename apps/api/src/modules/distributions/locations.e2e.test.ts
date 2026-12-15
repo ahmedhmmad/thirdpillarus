@@ -92,4 +92,11 @@ describe('locations', () => {
     const audited = await h.admin(`select count(*)::int n from audit_log where table_name = 'locations'`);
     expect(audited[0]!.n).toBeGreaterThan(0);
   });
+
+  it('clears the directions with null, and keeps the other fields', async () => {
+    const made = (await inC(h.post('/api/locations', manager, { ...body, directions: 'Next to the mosque' }), gz).expect(201)).body;
+    expect(made.directions).toBe('Next to the mosque');
+    const res = await inC(h.patch(`/api/locations/${made.id}`, manager, { directions: null }), gz).expect(200);
+    expect(res.body).toMatchObject({ directions: null, name: body.name, mapUrl: body.mapUrl });
+  });
 });

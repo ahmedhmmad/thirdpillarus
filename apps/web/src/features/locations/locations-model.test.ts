@@ -20,6 +20,10 @@ describe('map note and save gate', () => {
     expect(locationBody(ok)).toEqual({ name: 'Hall', address: '22 King Faisal St', mapUrl: 'https://maps.app.goo.gl/abc' });
     expect(locationBody({ ...ok, directions: ' next to the pharmacy ' }).directions).toBe('next to the pharmacy');
   });
+  it('an update clears emptied directions with null', () => {
+    expect(locationBody(ok, true).directions).toBeNull();
+    expect(locationBody(ok)).not.toHaveProperty('directions');
+  });
   it('the Google Maps search uses the place, or the country when nothing is typed', () => {
     expect(searchUrl(ok, 'Egypt')).toBe('https://www.google.com/maps/search/?api=1&query=Hall%2022%20King%20Faisal%20St');
     expect(searchUrl(EMPTY_LOCATION, 'Egypt')).toContain('query=Egypt');

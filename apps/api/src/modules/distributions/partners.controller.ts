@@ -84,6 +84,12 @@ export class PartnersController {
     return this.partners.addDocument(req.ctx, id, body);
   }
 
+  @Get('partners/:id/documents/:documentId/url')
+  @Permission('partners', 'country')
+  fileUrl(@Param('id', uuidParam) id: string, @Param('documentId', uuidParam) documentId: string, @Req() req: { ctx: RequestCtx }): Promise<{ url: string; expiresInSeconds: number }> {
+    return this.partners.url(req.ctx, id, documentId);
+  }
+
   @Get('partners/:id/snapshot')
   @AnyPermission(['partners', 'distributions'], 'country')
   snapshot(@Param('id', uuidParam) id: string, @Req() req: { ctx: RequestCtx }): Promise<PartnerSnapshot> {

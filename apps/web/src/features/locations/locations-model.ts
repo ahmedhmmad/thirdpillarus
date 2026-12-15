@@ -16,9 +16,10 @@ export function searchUrl(f: LocationForm, fallback: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
-/** The create or update body: trimmed, with an empty direction left out (the API does not take an empty one). */
-export function locationBody(f: LocationForm): Record<string, string> {
-  const body: Record<string, string> = { name: f.name.trim(), address: f.address.trim(), mapUrl: f.mapUrl.trim() };
+/** The create or update body: trimmed. An empty direction is left out, or on an update (`existing`) sent as null to clear it. */
+export function locationBody(f: LocationForm, existing = false): Record<string, string | null> {
+  const body: Record<string, string | null> = { name: f.name.trim(), address: f.address.trim(), mapUrl: f.mapUrl.trim() };
   if (f.directions.trim()) body.directions = f.directions.trim();
+  else if (existing) body.directions = null;
   return body;
 }

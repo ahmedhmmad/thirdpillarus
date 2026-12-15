@@ -34,10 +34,16 @@ export function partnerReady(form: PartnerForm): { ok: boolean; missing: ActiveF
 /** A draft needs only a name and a type. */
 export const draftReady = (form: PartnerForm): boolean => Boolean(form.name.trim() && PARTNER_TYPES.includes(form.type as never));
 
-/** The body of a create or update: trimmed, with empty optional fields left out. */
-export function partnerBody(form: PartnerForm, status: 'draft' | 'active'): Record<string, string> {
-  const body: Record<string, string> = { status };
-  for (const [k, v] of Object.entries(form)) if (v.trim()) body[k] = v.trim();
+/** The optional fields an update clears by sending null. */
+export const CLEARABLE = ['registrationId', 'mediaUrl'] as const;
+
+/** The body of a create or update: trimmed; an empty optional field is left out, or on an update (`existing`) sent as null to clear it. */
+export function partnerBody(form: PartnerForm, status: 'draft' | 'active', existing = false): Record<string, string | null> {
+  const body: Record<string, string | null> = { status };
+  for (const [k, v] of Object.entries(form)) {
+    if (v.trim()) body[k] = v.trim();
+    else if (existing && (CLEARABLE as readonly string[]).includes(k)) body[k] = null;
+  }
   return body;
 }
 

@@ -86,7 +86,8 @@ export const LocationSchema = z.object({
   mapUrl: MapUrlSchema,
 });
 export type LocationInput = z.output<typeof LocationSchema>;
-export const LocationPatchSchema = LocationSchema.partial().extend({ active: z.boolean().optional() }).strict()
+/** `directions: null` clears the field. */
+export const LocationPatchSchema = LocationSchema.partial().extend({ active: z.boolean().optional(), directions: text(1000).nullable().optional() }).strict()
   .refine((o) => Object.keys(o).length > 0, 'nothing to change');
 export type LocationPatchInput = z.output<typeof LocationPatchSchema>;
 
@@ -102,7 +103,8 @@ export const PartnerSchema = z.object({
   contactPhone: text(50),
 });
 export type PartnerInput = z.output<typeof PartnerSchema>;
-export const PartnerPatchSchema = PartnerSchema.partial().extend({ status: z.enum(['draft', 'active']).optional() }).strict()
+/** `registrationId: null` and `mediaUrl: null` clear those optional fields. */
+export const PartnerPatchSchema = PartnerSchema.partial().extend({ status: z.enum(['draft', 'active']).optional(), registrationId: text(100).nullable().optional(), mediaUrl: z.string().trim().url().max(2000).nullable().optional() }).strict()
   .refine((o) => Object.keys(o).length > 0, 'nothing to change');
 export type PartnerPatchInput = z.output<typeof PartnerPatchSchema>;
 

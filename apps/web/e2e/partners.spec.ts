@@ -75,3 +75,24 @@ test('a Drive link check: the hint changes and Save is blocked for another host'
   await expect(page.getByText('This doesn’t look like a Google Drive link')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save partner' })).toBeDisabled();
 });
+
+test('View opens the file through the partner route, not the household documents route', async ({ page }) => {
+  const doc = 'e0000000-0000-4000-8000-000000000001';
+  const seen = await mockApi(page, manager, { ...partnerRoutes, [`GET /api/partners/${P_NOOR.id}/documents/${doc}/url`]: { url: 'http://localhost:4173/__doc', expiresInSeconds: 60 } });
+  await page.route('**/__doc', (route) => route.fulfill({ status: 200, body: 'x' }));
+  await page.goto('/partners');
+  const popup = page.waitForEvent('popup');
+  await page.locator('.pt-doc').first().getByRole('button', { name: 'View' }).click();
+  await popup;
+  expect(seen.some((r) => r.path === `/api/partners/${P_NOOR.id}/documents/${doc}/url`)).toBe(true);
+  expect(seen.some((r) => r.path.startsWith('/api/documents/'))).toBe(false);
+});
+
+test('emptying the registration id and media link sends null to clear them', async ({ page }) => {
+  const seen = await mockApi(page, manager, partnerRoutes);
+  await page.goto('/partners');
+  await page.getByLabel('Non-profit / charity registration ID').fill('');
+  await page.getByLabel('Media folder (Google Drive link)').fill('');
+  await page.getByRole('button', { name: 'Save partner' }).click();
+  await expect.poll(() => seen.find((r) => r.method === 'PATCH')?.body).toMatchObject({ registrationId: null, mediaUrl: null, name: 'Masjid Al-Noor' });
+});

@@ -1,9 +1,10 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import type { Page, PageQuery, PartnerDocumentInput, PartnerInput, PartnerPatchInput } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeCursor, toPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { DocumentsService } from '../families/documents.service';
 import { DistributionError } from './distributions.errors';
 
 export interface PartnerRow {
@@ -69,6 +70,8 @@ const programNotFound = (programId: string) => new NotFoundException({
 /** Partners belong to the organization, not to a country: any country's holder of `partners` reads and edits them (the API checks the permission). */
 @Injectable()
 export class PartnersService {
+  constructor(@Inject(DocumentsService) private readonly documents: DocumentsService) {}
+
   private async programIds(tx: Kysely<DB>, partnerIds: string[]): Promise<Map<string, string[]>> {
     const m = new Map<string, string[]>();
     if (partnerIds.length === 0) return m;
@@ -138,6 +141,21 @@ export class PartnersService {
         where id = ${id}::uuid returning ${COLS}`.execute(tx);
       const programs = await this.programIds(tx, [id]);
       return toRow(r.rows[0]!, programs.get(id));
+    });
+  }
+
+  /**
+   * A short-lived link to one of this partner's files (any state, previous ones too). The document must be attached to this
+   * partner, else 404 document_not_found. Writes a `document_view` audit row with the partner and document ids.
+   */
+  url(ctx: RequestCtx, partnerId: string, documentId: string): Promise<{ url: string; expiresInSeconds: number }> {
+    return withTx(ctx, async (tx) => {
+      const r = (await sql<{ id: string; s3_key: string | null; content_type: string | null; pd: string }>`
+        select d.id, d.s3_key, d.content_type, p.id as pd from partner_documents p join documents d on d.id = p.document_id
+         where p.partner_id = ${partnerId}::uuid and p.document_id = ${documentId}::uuid and d.partner_id = ${partnerId}::uuid`.execute(tx)).rows[0];
+      if (!r || !r.s3_key) throw new NotFoundException({ error: 'document_not_found', message: 'This file does not exist or is not in your countries. Upload it again, then attach it.' });
+      await sql`select app.audit_business('document_view', null, ${JSON.stringify({ documentId: r.id, partnerDocumentId: r.pd, partnerId, area: 'partner' })}::jsonb)`.execute(tx);
+      return this.documents.downloadLink(r.s3_key, r.id, r.content_type);
     });
   }
 

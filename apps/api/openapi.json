@@ -6879,6 +6879,17 @@
         }
       }
     },
+    "/api/partners/{id}/documents/{documentId}/url": {
+      "get": {
+        "operationId": "PartnersController_fileUrl",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/partners/{id}/snapshot": {
       "get": {
         "operationId": "PartnersController_snapshot",

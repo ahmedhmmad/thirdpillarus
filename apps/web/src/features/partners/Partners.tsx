@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Money } from '@bms/shared';
@@ -42,10 +43,10 @@ const toForm = (p: ApiPartner): PartnerRow => ({
 });
 
 /** A refusal in the user's language; `partner_incomplete` names the fields in the user's language instead of the API's field codes. */
-function partnerError(e: unknown, t: (k: string, o?: Record<string, string>) => string): string {
+function partnerError(e: unknown, t: TFunction): string {
   const r = refusal(e);
   const fields = r.code === 'partner_incomplete' ? (r.vars.fields ?? '').split(/,\s*/).filter(Boolean).map((f) => t(`partners.fieldNames.${f}`)).join(', ') : '';
-  return apiErrorText(e, t as never, fields ? { fields } : {});
+  return apiErrorText(e, t, fields ? { fields } : {});
 }
 
 /** True once the element has scrolled into view (and stays true): a section below the fold loads its data when it is reached. */
@@ -137,7 +138,7 @@ function PartnerEditor({ partner, headers, onSaved }: { partner: PartnerRow | nu
 
   const save = useMutation({
     mutationFn: (next: 'draft' | 'active') => {
-      const body = partnerBody(form, next);
+      const body = partnerBody(form, next, partner !== null);
       return partner ? api<ApiPartner>(`/api/partners/${partner.id}`, { method: 'PATCH', headers, json: body }) : api<ApiPartner>('/api/partners', { headers, json: body });
     },
     onSuccess: async (p) => {
@@ -246,7 +247,7 @@ function PartnerDocs({ id, headers }: { id: string; headers: Record<string, stri
   const open = async (documentId: string, download: boolean) => {
     setOpening(null);
     try {
-      const r = await api<{ url: string }>(`/api/documents/${encodeURIComponent(documentId)}/url`, { headers, cache: 'no-store' });
+      const r = await api<{ url: string }>(`/api/partners/${encodeURIComponent(id)}/documents/${encodeURIComponent(documentId)}/url`, { headers, cache: 'no-store' });
       if (download) {
         const a = document.createElement('a');
         a.href = r.url; a.download = ''; a.rel = 'noopener noreferrer'; a.target = '_blank';

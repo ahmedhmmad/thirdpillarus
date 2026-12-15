@@ -41,6 +41,11 @@ describe('draft and body', () => {
   it('the body leaves out empty fields and carries the status', () => {
     expect(partnerBody({ ...EMPTY_PARTNER, name: ' Ummah ', type: 'other' }, 'draft')).toEqual({ status: 'draft', name: 'Ummah', type: 'other' });
   });
+  it('an update sends null for an emptied optional field, a create leaves it out', () => {
+    const f = { ...full, registrationId: '', mediaUrl: '' };
+    expect(partnerBody(f, 'active', true)).toMatchObject({ registrationId: null, mediaUrl: null });
+    expect(partnerBody(f, 'active')).not.toHaveProperty('registrationId');
+  });
   it('initials skip "of", "the" and "Al"', () => {
     expect(initials('Masjid Al-Noor')).toBe('MA');
     expect(initials('The Ihsan Relief Foundation')).toBe('IR');

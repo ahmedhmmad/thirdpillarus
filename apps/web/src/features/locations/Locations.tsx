@@ -63,7 +63,7 @@ function LocationsScreen({ countryId, canWrite }: { countryId: string; canWrite:
 
   const save = useMutation({
     mutationFn: () => (mode === 'edit' && editing
-      ? api<LocationRow>(`/api/locations/${editing.id}`, { method: 'PATCH', headers, json: locationBody(form) })
+      ? api<LocationRow>(`/api/locations/${editing.id}`, { method: 'PATCH', headers, json: locationBody(form, true) })
       : api<LocationRow>('/api/locations', { headers, json: locationBody(form) })),
     onSuccess: async () => { close(); await qc.invalidateQueries({ queryKey: ['locations', countryId] }); },
   });
