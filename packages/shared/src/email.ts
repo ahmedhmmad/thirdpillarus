@@ -41,3 +41,8 @@ export const EMAIL_SUBJECTS: Record<StaffEmailTemplate, Record<'ar' | 'en', stri
 
 /** The template file name for a template id (underscores become dashes). */
 export const templateFileName = (t: StaffEmailTemplate, locale: 'ar' | 'en'): string => `${t.replace(/_/g, '-')}.${locale}.mjml`;
+
+/** Phase 4a reporting queues. Payloads carry ids only: the worker reads everything else from the database. */
+export const REPORT_REFRESH_QUEUE = 'reporting.refresh';
+export const REPORT_PDF_QUEUE = 'reporting.pdf';
+export const REPORT_SWEEP_QUEUE = 'reporting.sweep';

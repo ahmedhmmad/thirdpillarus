@@ -7195,6 +7195,7 @@
                       "programNameEn",
                       "currency",
                       "unit",
+                      "fundRule",
                       "recipient",
                       "items"
                     ],
@@ -7239,6 +7240,14 @@
                         "enum": [
                           "household",
                           "person"
+                        ]
+                      },
+                      "fundRule": {
+                        "type": "string",
+                        "enum": [
+                          "zakat_and_sadaqah",
+                          "zakat_only",
+                          "sadaqah_only"
                         ]
                       },
                       "recipient": {
@@ -9454,6 +9463,70 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "operationId": "ReportingStubsController_dashboard",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "Not built yet."
+          }
+        }
+      }
+    },
+    "/api/dashboard/recent": {
+      "get": {
+        "operationId": "ReportingStubsController_recent",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "Not built yet."
+          }
+        }
+      }
+    },
+    "/api/reports/exports": {
+      "post": {
+        "operationId": "ReportingStubsController_createExport",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "Not built yet."
+          }
+        }
+      },
+      "get": {
+        "operationId": "ReportingStubsController_listExports",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "Not built yet."
+          }
+        }
+      }
+    },
+    "/api/reports/exports/{id}": {
+      "get": {
+        "operationId": "ReportingStubsController_getExport",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "Not built yet."
+          }
+        }
+      }
+    },
+    "/api/reports/exports/{id}/download": {
+      "get": {
+        "operationId": "ReportingStubsController_download",
+        "parameters": [],
+        "responses": {
+          "501": {
+            "description": "Not built yet."
           }
         }
       }

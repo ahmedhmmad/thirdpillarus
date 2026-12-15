@@ -11,6 +11,7 @@ import { ZakatModule } from './modules/zakat/zakat.module';
 import { FamiliesModule } from './modules/families/families.module';
 import { DistributionsModule } from './modules/distributions/distributions.module';
 import { MoneyModule } from './modules/money/money.module';
+import { ReportingModule } from './modules/reporting/reporting.module';
 import { PlatformModule, type PlatformOptions } from './platform/platform.module';
 
 export type AppOptions = PlatformOptions & {
@@ -41,6 +42,7 @@ export class AppModule {
         FamiliesModule,
         MoneyModule,
         DistributionsModule,
+        ReportingModule,
       ],
     };
   }
