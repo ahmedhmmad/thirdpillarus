@@ -33,6 +33,8 @@ const LogAssistance = lazy(() => import('../features/assistance/LogAssistance').
 
 // Wakalah & held zakat (money, Phase 3a) is Finance's screen and stays out of the starting bundle.
 const Locations = lazy(() => import('../features/locations/Locations').then((m) => ({ default: m.Locations })));
+// The online scan screen (Phase 3b) stays out of the starting bundle.
+const ScanDistribution = lazy(() => import('../features/distributions/ScanDistribution').then((m) => ({ default: m.ScanDistribution })));
 const Partners = lazy(() => import('../features/partners/Partners').then((m) => ({ default: m.Partners })));
 const Ledger = lazy(() => import('../features/ledger/Ledger').then((m) => ({ default: m.Ledger })));
 const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((m) => ({ default: m.LedgerPerson })));
@@ -87,6 +89,7 @@ export const routes: RouteObject[] = [
           { path: '/ledger', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><Ledger /></Suspense></RequirePermission> },
           { path: '/ledger/:personId', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><LedgerPerson /></Suspense></RequirePermission> },
           { path: '/locations', element: <RequirePermission permission={['locations', 'distributions']} title="locations.title" naming><Suspense fallback={<Loading />}><Locations /></Suspense></RequirePermission> },
+          { path: '/distributions/:id/scan', element: <RequirePermission permission="distributions" title="scan.eyebrow"><Suspense fallback={<Loading />}><ScanDistribution /></Suspense></RequirePermission> },
           { path: '/partners', handle: ADMIN, element: <RequirePermission permission="partners" title="partners.title" naming><Suspense fallback={<Loading />}><Partners /></Suspense></RequirePermission> },
           { path: '/zakat-settings', handle: ADMIN, element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
           { path: '/users', handle: ADMIN, element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },

@@ -25,6 +25,8 @@ export interface ScanRecipient {
   mayReceive: { name: string; note: string }[];
   items: { kind: AidKind; amount: string; item?: string; quantity?: number }[];
   photoDocumentId?: string;
+  /** The living head of household: who collects for the household (what `collectedByPersonId` takes). */
+  collector?: { id: string; name: string };
 }
 export interface ScanResponse {
   result: ScanResultCode;
@@ -171,6 +173,7 @@ export class ScanService {
         ...(i.item ? { item: i.item } : {}), ...(i.quantity !== null ? { quantity: i.quantity } : {}),
       })),
       ...(forPerson?.photo ? { photoDocumentId: forPerson.photo } : {}),
+      ...(head && !head.deceased ? { collector: { id: head.id, name: head.name } } : {}),
     };
   }
 }

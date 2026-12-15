@@ -67,6 +67,7 @@ describe('scan resolution', () => {
     const res = await scan(d.id, tok, { stationId: d.stations[0]!.id }).expect(200);
     expect(res.body).toMatchObject({ result: 'on_list', recipient: { householdRef: f.ref, displayName: 'Amal', size: 1, fund: 'zakat', status: 'waiting', items: [{ kind: 'cash', amount: '100.00' }] } });
     expect(res.body.recipient.mayReceive).toEqual([{ name: 'Amal', note: 'head_of_household' }]);
+    expect(res.body.recipient.collector).toEqual({ id: f.head, name: 'Amal' });
     expect(await logRows(d.id)).toHaveLength(0);
     const text = JSON.stringify(res.body);
     for (const k of ['idNumber', 'idLast4', 'phone', 'medical', 'secret']) expect(text).not.toContain(k);
