@@ -8,7 +8,9 @@ This roadmap fixes the module boundaries, the workstreams, and the order of the 
 |---|---|---|
 | 1. Foundation | `2026-12-08-bms-phase-1-foundation.md` | Merged; on staging |
 | 2. Families | `2026-12-11-bms-phase-2-families.md` | Merged (PR #7, #9); on staging 2026-12-12; decisions in `2026-12-12-phase-2-rulings.md` |
-| 3. Money and field app | `bms-phase-3-money.md` | Written when Phase 2 is merged |
+| 3a. Money | `2026-12-13-bms-phase-3a-money.md` | Merged |
+| 3b. Distributions | `2026-12-15-bms-phase-3b-distributions.md` | Built on branch `feat/phase-3b-distributions` (Tasks 1 to 17 done, reviewed per task); not merged or deployed; decisions in `2026-12-15-phase-3b-rulings.md` |
+| 3c. Field app | not yet written | After 3b is merged |
 | 4. Reach | `bms-phase-4-reach.md` | Written when Phase 3 is merged |
 | 5. Extras | `bms-phase-5-extras.md` | Written when Phase 4 is merged |
 
