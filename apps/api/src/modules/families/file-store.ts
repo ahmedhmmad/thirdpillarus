@@ -19,6 +19,10 @@ export interface FileStore {
   presignGet(key: string, filename: string): Promise<string>;
   /** The stored object's SHA-256 (hex), size and content type, or null when no object exists. */
   head(key: string): Promise<{ sha256: string; size: number; contentType?: string } | null>;
+  /** The stored object's bytes, or null when no object exists (server-side reads: thumbnails). */
+  get(key: string): Promise<Buffer | null>;
+  /** Stores an object from the server (derived files such as thumbnails), replacing any with the same key. */
+  putObject(key: string, body: Buffer, contentType: string): Promise<void>;
 }
 
 // ---- in-memory fake (tests)
@@ -43,6 +47,13 @@ export class MemoryFileStore implements FileStore {
     if (!b) return Promise.resolve(null);
     const contentType = this.types.get(key) ?? this.puts.findLast((p) => p.key === key)?.contentType;
     return Promise.resolve({ sha256: createHash('sha256').update(b).digest('hex'), size: b.length, ...(contentType ? { contentType } : {}) });
+  }
+  get(key: string): Promise<Buffer | null> {
+    return Promise.resolve(this.objects.get(key) ?? null);
+  }
+  putObject(key: string, body: Buffer, contentType: string): Promise<void> {
+    this.put(key, body, contentType);
+    return Promise.resolve();
   }
   /** Test helper: what the browser's PUT would do. */
   put(key: string, body: Buffer, contentType?: string): void {
@@ -107,6 +118,21 @@ export class S3FileStore implements FileStore {
     const h = createHash('sha256');
     for await (const chunk of obj.Body as Readable) h.update(chunk as Buffer);
     return { sha256: h.digest('hex'), size, ...(contentType ? { contentType } : {}) };
+  }
+
+  async get(key: string): Promise<Buffer | null> {
+    try {
+      const obj = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+      return Buffer.from(await obj.Body!.transformToByteArray());
+    } catch (e) {
+      const name = (e as { name?: string; $metadata?: { httpStatusCode?: number } });
+      if (name.name === 'NoSuchKey' || name.name === 'NotFound' || name.$metadata?.httpStatusCode === 404) return null;
+      throw e;
+    }
+  }
+
+  async putObject(key: string, body: Buffer, contentType: string): Promise<void> {
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: body, ContentType: contentType }));
   }
 }
 

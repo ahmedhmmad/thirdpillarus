@@ -1,7 +1,6 @@
 import { Controller, Get, Post, UseGuards } from '@nestjs/common';
 import {
-  ChangesSchema, FieldConfigSchema, FieldDistributionHeaderSchema, FileCompleteSchema, FilePresignSchema, PackageChunkSchema,
-  PackageManifestSchema, SyncBatchSchema, SyncResultSchema,
+  ChangesSchema, FieldConfigSchema, FileCompleteSchema, FilePresignSchema, SyncBatchSchema, SyncResultSchema,
 } from '@bms/shared';
 import { z } from 'zod';
 import { Authenticated, Permission } from '../../platform/permission';
@@ -23,20 +22,6 @@ const guardRefusals = {
 @Controller('api')
 @UseGuards(FieldClientGuard) // every /api/field route
 export class FieldStubController {
-  // ---- Task 4: the offline package
-  @Get('field/distributions') @Permission('distributions', 'country')
-  @field({ ok: z.object({ items: z.array(FieldDistributionHeaderSchema) }), refusals: guardRefusals })
-  fieldDistributions() { return notImplemented(); }
-  @Post('field/distributions/:id/package') @Permission('distributions', 'country')
-  @field({ ok: PackageManifestSchema, status: 201, refusals: { ...guardRefusals, 409: 'distribution_not_downloadable, package_not_ready' } })
-  createPackage() { return notImplemented(); }
-  @Get('field/packages/:packageId/chunks/:index') @Permission('distributions', 'country')
-  @field({ ok: PackageChunkSchema, refusals: { ...guardRefusals, 409: 'package_not_ready, package_expired' } })
-  packageChunk() { return notImplemented(); }
-  @Post('field/packages/:packageId/complete') @Permission('distributions', 'country')
-  @field({ body: z.object({}), refusals: guardRefusals })
-  completePackage() { return notImplemented(); }
-
   // ---- Task 5: changes and config
   @Get('field/distributions/:id/changes') @Permission('distributions', 'country')
   @field({ ok: ChangesSchema, refusals: guardRefusals })

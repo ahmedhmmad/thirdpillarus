@@ -15,6 +15,7 @@ export const FIELD_ERRORS = {
   held_trust_online_only: { status: 409, params: [] },
   package_not_ready: { status: 409, params: [] },
   package_expired: { status: 409, params: [] },
+  package_not_found: { status: 404, params: [] },
   files_pending: { status: 409, params: ['count'] },
   file_not_expected: { status: 409, params: [] },
   file_mismatch: { status: 409, params: ['kind'] },
