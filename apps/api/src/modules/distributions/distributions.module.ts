@@ -1,4 +1,8 @@
 import { Module } from '@nestjs/common';
+import { PermissionsService } from '../identity/permissions.service';
+import { MoneyModule } from '../money/money.module';
+import { CollectionsController } from './collections.controller';
+import { CollectionsService } from './collections.service';
 import { DistributionsController } from './distributions.controller';
 import { DistributionsService } from './distributions.service';
 import { DistributionsStubsController } from './distributions.stubs.controller';
@@ -12,7 +16,8 @@ import { RecipientsService } from './recipients.service';
 
 /** Phase 3b distributions. */
 @Module({
-  controllers: [LocationsController, PartnersController, DistributionsController, TokensController, DistributionsStubsController],
-  providers: [LocationsService, PartnersService, DistributionsService, RecipientsService, TokensService],
+  imports: [MoneyModule],
+  controllers: [LocationsController, PartnersController, DistributionsController, TokensController, CollectionsController, DistributionsStubsController],
+  providers: [LocationsService, PartnersService, DistributionsService, RecipientsService, TokensService, CollectionsService, PermissionsService],
 })
 export class DistributionsModule {}

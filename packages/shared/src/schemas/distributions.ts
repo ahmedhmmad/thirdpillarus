@@ -216,13 +216,22 @@ export const MarkInputSchema = z
   });
 export type MarkInput = z.output<typeof MarkInputSchema>;
 
-export const OverrideAddSchema = z.object({
+/** What "mark as received now" needs besides the recipient (who is made by the override itself). */
+export const OverrideCollectionSchema = CollectionInputSchema.omit({ recipientId: true, method: true, mode: true });
+export const OverrideAddObject = z.object({
   householdId: uuidSchema,
   personId: uuidSchema.optional(),
   reason: z.enum(OVERRIDE_REASONS),
   note: optText(500),
   markReceived: z.boolean(),
+  collection: OverrideCollectionSchema.optional(),
 });
+export const refineOverrideAdd = (v: { markReceived: boolean; collection?: unknown }, ctx: z.RefinementCtx): void => {
+  if (v.markReceived && v.collection === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['collection'], message: 'to mark the family as received now, send the collection details (id, who collected, time)' });
+  }
+};
+export const OverrideAddSchema = OverrideAddObject.superRefine(refineOverrideAdd);
 export type OverrideAddInput = z.output<typeof OverrideAddSchema>;
 
 export const ScanRequestSchema = z.object({ token: z.string().min(1).max(2000), stationId: uuidSchema.optional() });

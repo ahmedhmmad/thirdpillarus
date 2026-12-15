@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import { AID_KIND_MAP, Money, type AidKind, type CurrencyCode, type Page, type PageQuery } from '@bms/shared';
 import type { DB } from '../../platform/db';
@@ -97,6 +97,52 @@ export class RecipientsService {
     });
   }
 
+  /**
+   * Adds a family that was not on the list (a case worker's override at the table), in the caller's transaction. The same
+   * checks as listing apply (fund eligibility, held-trust wakalah and balance). The row is `via = 'override'` with its
+   * reason: that is the Needs review item for the Country Manager. Returns the recipient id.
+   */
+  async addOverride(
+    tx: Kysely<DB>, ctx: RequestCtx, countryId: string, d: Awaited<ReturnType<typeof lockOpenDistribution>>,
+    input: { householdId: string; personId?: string | undefined; reason: string; note?: string | undefined },
+  ): Promise<string> {
+    const people = d.unit === 'person';
+    if (people && input.personId === undefined) {
+      throw new UnprocessableEntityException({ error: 'validation_failed', issues: [{ code: 'custom', path: ['personId'], message: 'This distribution lists people, so say which person to add.' }] });
+    }
+    const key = people ? input.personId! : input.householdId;
+    const found = people ? await this.byPerson(tx, countryId, [key]) : await this.byHousehold(tx, countryId, [key]);
+    const b = found[0];
+    if (!b || (people && b.householdId !== input.householdId)) {
+      throw new NotFoundException({
+        error: people ? 'person_not_found' : 'household_not_found',
+        message: people
+          ? 'That person is not in this household in this country. Pick the person from the household and try again.'
+          : 'That household is not in this country. Search for the family again; it may belong to another country.',
+      });
+    }
+    const listed = (await sql<{ status: string }>`select status from distribution_recipients
+      where distribution_id = ${d.id}::uuid and household_id = ${b.householdId}::uuid and person_id is not distinct from ${b.personId}::uuid for update`.execute(tx)).rows[0];
+    if (listed && listed.status !== 'removed') {
+      throw new DistributionError('household_in_distribution', `${b.ref ?? b.name} is already on this distribution, so there is nothing to add. Open the recipients list to find them.`, { householdRef: b.ref ?? b.name });
+    }
+    const items = (await sql<{ kind: AidKind; amount_minor: string }>`select kind, amount_minor::text from distribution_items where distribution_id = ${d.id}::uuid`.execute(tx)).rows;
+    const total = items.reduce((s, i) => s + BigInt(i.amount_minor), 0n);
+    const why = await this.refusal(tx, countryId, d, b, items, total);
+    if (why) throw new DistributionError(why.error, why.message, why.params);
+    let id: string;
+    if (listed) {
+      id = (await sql<{ id: string }>`update distribution_recipients set status = 'waiting', denied_reason = null, via = 'override', override_reason = ${input.reason}, override_note = ${input.note ?? null},
+        added_by = ${ctx.userId}::uuid, added_at = now()
+        where distribution_id = ${d.id}::uuid and household_id = ${b.householdId}::uuid and person_id is not distinct from ${b.personId}::uuid returning id`.execute(tx)).rows[0]!.id;
+    } else {
+      id = (await sql<{ id: string }>`insert into distribution_recipients (country_id, distribution_id, household_id, person_id, station_id, via, override_reason, override_note, added_by)
+        values (${countryId}::uuid, ${d.id}::uuid, ${b.householdId}::uuid, ${b.personId}::uuid, null, 'override', ${input.reason}, ${input.note ?? null}, ${ctx.userId}::uuid) returning id`.execute(tx)).rows[0]!.id;
+    }
+    await sql`update distributions set recipients_total = recipients_total + 1 where id = ${d.id}::uuid`.execute(tx);
+    return id;
+  }
+
   async remove(ctx: RequestCtx, countryId: string, distributionId: string, recipientId: string): Promise<void> {
     return withTx(ctx, async (tx) => {
       await lockOpenDistribution(tx, countryId, distributionId);
@@ -112,9 +158,27 @@ export class RecipientsService {
   }
 
   list(ctx: RequestCtx, countryId: string, distributionId: string, q: PageQuery & { status?: string; stationId?: string; q?: string }): Promise<Page<RecipientRow>> {
-    const after = decodeCursor(q.cursor);
-    const term = q.q?.toLowerCase() ?? null;
     return withTx(ctx, async (tx) => {
+      const { rows } = await this.select(tx, countryId, distributionId, {
+        after: decodeCursor(q.cursor) ?? null, status: q.status ?? null, stationId: q.stationId ?? null, term: q.q?.toLowerCase() ?? null, recipientId: null, limit: q.limit + 1,
+      });
+      const page = toPage(rows, q);
+      return { items: page.items, nextCursor: page.nextCursor };
+    });
+  }
+
+  /** One recipient's row as the list shows it, whatever its status (null when it is not on this distribution). */
+  async rowById(tx: Kysely<DB>, countryId: string, distributionId: string, recipientId: string): Promise<RecipientRow | null> {
+    const { rows } = await this.select(tx, countryId, distributionId, { after: null, status: null, stationId: null, term: null, recipientId, limit: 1 });
+    return rows[0] ?? null;
+  }
+
+  private async select(
+    tx: Kysely<DB>, countryId: string, distributionId: string,
+    f: { after: string | null; status: string | null; stationId: string | null; term: string | null; recipientId: string | null; limit: number },
+  ): Promise<{ rows: RecipientRow[] }> {
+    const { after, term } = f;
+    {
       const dist = (await sql<{ currency: CurrencyCode }>`select trim(currency) as currency from distributions where id = ${distributionId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
       if (!dist) throw new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
       const rows = (await sql<{
@@ -139,20 +203,19 @@ export class RecipientsService {
             and (z.valid_to is null or z.valid_to > (d.date)::timestamp at time zone c.time_zone)) as ok) el
         where r.distribution_id = ${distributionId}::uuid and r.country_id = ${countryId}::uuid
           and (${after}::uuid is null or r.id > ${after}::uuid)
-          and (case when ${q.status ?? null}::text is null then r.status <> 'removed' else r.status = ${q.status ?? null}::text end)
-          and (${q.stationId ?? null}::uuid is null or r.station_id = ${q.stationId ?? null}::uuid)
+          and (case when ${f.recipientId}::uuid is not null then r.id = ${f.recipientId}::uuid
+                    when ${f.status}::text is null then r.status <> 'removed' else r.status = ${f.status}::text end)
+          and (${f.stationId}::uuid is null or r.station_id = ${f.stationId}::uuid)
           and (${term}::text is null or strpos(lower(coalesce(h.ref_code, '') || ' ' || coalesce(bp.hay, '')), ${term}::text) > 0)
-        order by r.id limit ${q.limit + 1}`.execute(tx)).rows;
-      const page = toPage(rows, q);
+        order by r.id limit ${f.limit}`.execute(tx)).rows;
       return {
-        items: page.items.map((r) => ({
+        rows: rows.map((r) => ({
           id: r.id, householdId: r.household_id, householdRef: r.ref, personId: r.person_id, name: r.name, size: Number(r.size), status: r.status,
           stationId: r.station_id, stationName: r.station_name, via: r.via, fund: r.fund,
           heldBalance: r.held === null ? null : Money.fromMinor(BigInt(r.held), dist.currency).toString(),
         })),
-        nextCursor: page.nextCursor,
       };
-    });
+    }
   }
 
   async assignStation(ctx: RequestCtx, countryId: string, distributionId: string, recipientIds: string[], stationId: string): Promise<void> {

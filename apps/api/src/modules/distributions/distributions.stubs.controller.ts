@@ -1,8 +1,7 @@
 import { applyDecorators, Body, Controller, Delete, Get, HttpException, Post } from '@nestjs/common';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import {
-  CloseSchema, CollectionInputSchema, DuplicateDecisionSchema,
-  MarkInputSchema, OverrideAddSchema, OverrideDuplicateSchema, ReopenSchema, ScanRequestSchema, SignedSheetSchema,
+  CloseSchema, DuplicateDecisionSchema, ReopenSchema, ScanRequestSchema, SignedSheetSchema,
   type PermissionName,
 } from '@bms/shared';
 import { z, type ZodTypeAny } from 'zod';
@@ -32,18 +31,6 @@ const ack: PermissionName = 'approve_overrides';
 
 @Controller('api')
 export class DistributionsStubsController {
-  // ---- Task 6: collections
-  @Post('distributions/:id/collections') @Permission('distributions', 'country') @stub(CollectionInputSchema)
-  recordCollection(@Body() _b: unknown) { return notImplemented(); }
-  @Post('distributions/:id/marks') @Permission('distributions', 'country') @stub(MarkInputSchema)
-  markRecipient(@Body() _b: unknown) { return notImplemented(); }
-  @Delete('distributions/:id/marks/:recipientId') @Permission('distributions', 'country') @stub()
-  undoMark() { return notImplemented(); }
-  @Post('distributions/:id/overrides/add') @Permission('distributions', 'country') @stub(OverrideAddSchema)
-  overrideAdd(@Body() _b: unknown) { return notImplemented(); }
-  @Post('distributions/:id/overrides/duplicate') @Permission(ack, 'country') @stub(OverrideDuplicateSchema)
-  overrideDuplicate(@Body() _b: unknown) { return notImplemented(); }
-
   // ---- Task 7: scan
   @Post('distributions/:id/scan') @Permission('distributions', 'country') @stub(ScanRequestSchema)
   scan(@Body() _b: unknown) { return notImplemented(); }

@@ -1437,7 +1437,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_recordCollection"];
+        post: operations["CollectionsController_record"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1453,7 +1453,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_markRecipient"];
+        post: operations["CollectionsController_mark"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1470,7 +1470,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["DistributionsStubsController_undoMark"];
+        delete: operations["CollectionsController_undoMark"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1485,7 +1485,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_overrideAdd"];
+        post: operations["CollectionsController_overrideAdd"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1501,7 +1501,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_overrideDuplicate"];
+        post: operations["CollectionsController_overrideDuplicate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5787,7 +5787,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_recordCollection: {
+    CollectionsController_record: {
         parameters: {
             query?: never;
             header?: never;
@@ -5813,8 +5813,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5822,7 +5821,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_markRecipient: {
+    CollectionsController_mark: {
         parameters: {
             query?: never;
             header?: never;
@@ -5842,8 +5841,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5851,7 +5849,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_undoMark: {
+    CollectionsController_undoMark: {
         parameters: {
             query?: never;
             header?: never;
@@ -5860,8 +5858,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5869,7 +5866,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_overrideAdd: {
+    CollectionsController_overrideAdd: {
         parameters: {
             query?: never;
             header?: never;
@@ -5885,12 +5882,20 @@ export interface operations {
                     reason: "missed_when_built" | "newly_displaced" | "emergency_need" | "supervisor_instruction" | "other";
                     note?: string;
                     markReceived: boolean;
+                    collection?: {
+                        id: string;
+                        stationId?: string;
+                        deviceTime: string;
+                        collectedByPersonId: string;
+                        /** @enum {unknown} */
+                        identityChecked: true;
+                        otherStationReason?: string;
+                    };
                 };
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5898,7 +5903,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_overrideDuplicate: {
+    CollectionsController_overrideDuplicate: {
         parameters: {
             query?: never;
             header?: never;
@@ -5925,8 +5930,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

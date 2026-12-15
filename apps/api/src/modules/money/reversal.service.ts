@@ -349,12 +349,32 @@ export class ReversalService {
         returning id`.execute(tx);
       eventId = ins.rows[0]!.id;
       await sql`select app.mark_event_reversed(${r.event_id}::uuid)`.execute(tx);
+      await this.collectionReversed(tx, r);
       const spend = await sql<{ id: string }>`select id from ledger_journals where event_id = ${r.event_id}::uuid`.execute(tx);
       if (spend.rows[0]) journalId = await this.reverseJournal(tx, ctx, spend.rows[0].id, memo);
     } else {
       journalId = await this.reverseJournal(tx, ctx, r.journal_id!, memo);
     }
     await sql`select app.complete_reversal(${r.id}::uuid, ${eventId}::uuid, ${journalId}::uuid)`.execute(tx);
+  }
+
+  /**
+   * A distribution event reversed: once every event of its collection is reversed, the collection is recorded as reversed
+   * (collection_reversals, then app.mark_collection_reversed, which puts a first collection's recipient back to waiting so
+   * a corrected collection can follow). A collection with items still standing stays as it is.
+   */
+  private async collectionReversed(tx: Kysely<DB>, r: Row): Promise<void> {
+    const c = (await sql<{ collection_id: string | null; country_id: string }>`
+      select collection_id, country_id from assistance_events where id = ${r.event_id}::uuid`.execute(tx)).rows[0];
+    if (!c?.collection_id) return;
+    const left = (await sql<{ n: string }>`select count(*)::text as n from assistance_events
+      where collection_id = ${c.collection_id}::uuid and reverses_event_id is null and status <> 'reversed'`.execute(tx)).rows[0]!;
+    if (Number(left.n) > 0) return;
+    const ids = (await sql<{ id: string }>`select x.id from assistance_events x join assistance_events o on o.id = x.reverses_event_id
+      where o.collection_id = ${c.collection_id}::uuid order by x.created_at, x.id`.execute(tx)).rows.map((x) => x.id);
+    await sql`insert into collection_reversals (country_id, collection_id, reversal_event_ids, reason)
+      values (${c.country_id}::uuid, ${c.collection_id}::uuid, ${ids}::uuid[], ${r.reason})`.execute(tx);
+    await sql`select app.mark_collection_reversed(${c.collection_id}::uuid)`.execute(tx);
   }
 
   private async row(tx: Kysely<DB>, where: RawBuilder<unknown>): Promise<Row | undefined> {

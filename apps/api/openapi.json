@@ -7550,7 +7550,7 @@
     },
     "/api/distributions/{id}/collections": {
       "post": {
-        "operationId": "DistributionsStubsController_recordCollection",
+        "operationId": "CollectionsController_record",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -7609,15 +7609,15 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/marks": {
       "post": {
-        "operationId": "DistributionsStubsController_markRecipient",
+        "operationId": "CollectionsController_mark",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -7660,26 +7660,26 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/marks/{recipientId}": {
       "delete": {
-        "operationId": "DistributionsStubsController_undoMark",
+        "operationId": "CollectionsController_undoMark",
         "parameters": [],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/overrides/add": {
       "post": {
-        "operationId": "DistributionsStubsController_overrideAdd",
+        "operationId": "CollectionsController_overrideAdd",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -7709,6 +7709,37 @@
                   },
                   "markReceived": {
                     "type": "boolean"
+                  },
+                  "collection": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "stationId": {
+                        "type": "string"
+                      },
+                      "deviceTime": {
+                        "type": "string"
+                      },
+                      "collectedByPersonId": {
+                        "type": "string"
+                      },
+                      "identityChecked": {
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "otherStationReason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "deviceTime",
+                      "collectedByPersonId",
+                      "identityChecked"
+                    ]
                   }
                 },
                 "required": [
@@ -7721,15 +7752,15 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/overrides/duplicate": {
       "post": {
-        "operationId": "DistributionsStubsController_overrideDuplicate",
+        "operationId": "CollectionsController_overrideDuplicate",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -7792,8 +7823,8 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
           }
         }
       }

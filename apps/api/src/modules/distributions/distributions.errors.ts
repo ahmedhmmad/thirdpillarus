@@ -37,6 +37,9 @@ export const DISTRIBUTION_ERRORS = {
   override_needs_lead: { status: 403, params: ['needsPermission'] },
   deny_reason_required: { status: 422, params: [] },
   recipient_not_waiting: { status: 409, params: ['status'] },
+  not_scheduled: { status: 409, params: [] },
+  collector_not_in_household: { status: 422, params: [] },
+  not_marked: { status: 409, params: ['status'] },
   // Scan (Task 7)
   scan_rate_limited: { status: 429, params: ['limit'] },
   // Sheets (Task 8)

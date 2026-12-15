@@ -49,7 +49,7 @@ describe('distributions schema (0037)', () => {
     program = (await a(`insert into programs (code, name_ar, name_en) values ('ORPH','y','Orphans') returning id`))[0]!.id;
     locGz = (await a(`insert into locations (country_id, name, address, map_url) values ($1,'Hall','S1','https://maps.google.com/?q=1') returning id`, [gz]))[0]!.id;
     locWb = (await a(`insert into locations (country_id, name, address, map_url) values ($1,'Hall','S1','https://maps.google.com/?q=1') returning id`, [wb]))[0]!.id;
-    await a(`insert into users (id, email, name) values ($1, 'u@example.org', 'U') on conflict do nothing`, [U]).catch(() => undefined);
+    await a(`insert into users (id, email, name_en) values ($1, 'u@example.org', 'U') on conflict do nothing`, [U]);
   });
   afterAll(() => db?.stop());
 
@@ -201,6 +201,9 @@ describe('distributions schema (0037)', () => {
     const i1 = (await a(`insert into distribution_items (distribution_id, kind, amount_minor) values ($1,'cash',100) returning id`, [d.id]))[0]!.id;
     const i2 = (await a(`insert into distribution_items (distribution_id, kind, amount_minor) values ($1,'blankets',100) returning id`, [d.id]))[0]!.id;
     const coll = '11111111-1111-4111-8111-111111111111';
+    const rec = (await recipient(d, h))[0]!;
+    await a(`insert into collection_events (id, country_id, distribution_id, recipient_id, household_id, station_id, method, mode, staff_user_id, device_time, late, collected_by_person_id)
+      values ($1,$2,$3,$4,$5,$6,'manual','online',$7,now(),false,$8)`, [coll, gz, d.id, rec.id, h.hh, rec.station_id, U, h.p]);
     await expect(ev({ source: 'distribution' })).rejects.toMatchObject({ code: '23514' });
     await expect(ev({ source: 'distribution', distribution_id: d.id })).rejects.toMatchObject({ code: '23514' });
     await expect(ev({ source: 'web', distribution_id: d.id, collection_id: coll })).rejects.toMatchObject({ code: '23514' });
