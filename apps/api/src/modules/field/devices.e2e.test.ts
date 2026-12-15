@@ -20,7 +20,7 @@ describe('devices and the field guard', () => {
     delete process.env.FIELD_APP_MIN_VERSION;
   });
 
-  const bearer = (token: string, deviceId?: string, version: string | undefined = VERSION) => {
+  const bearer = (token: string, deviceId?: string, version: string | null = VERSION) => {
     const set = (r: ReturnType<typeof h.withOrigin>) => {
       r.set('Authorization', `Bearer ${token}`);
       if (deviceId) r.set('X-Device-Id', deviceId);
@@ -77,7 +77,7 @@ describe('devices and the field guard', () => {
     expect((await mApi.get(`/api/users/${egyptWorker.u.id}/devices`)).status).toBe(403);
     expect((await mApi.get(`/api/users/${gazaWorker.u.id}/devices`)).body.items[0].revokedAt).toBeTruthy();
     // a case worker cannot administer devices, and an unknown device is 404
-    expect((await gazaWorker.api.post(`/api/devices/${egyptWorker.deviceId}/wipe`, { reason: 'x' })).status).toBe(403);
+    expect((await egyptWorker.api.post(`/api/devices/${gazaWorker.deviceId}/wipe`, { reason: 'x' })).status).toBe(403);
     expect((await mApi.post(`/api/devices/${id()}/revoke`, { reason: 'x' })).status).toBe(404);
     expect((await mApi.post(`/api/devices/${gazaWorker.deviceId}/revoke`, {})).status).toBe(422);
   });
@@ -94,6 +94,42 @@ describe('devices and the field guard', () => {
       { action: 'device_revoked', reason: 'left the organisation', user_id: admin.id },
       { action: 'device_wipe_requested', reason: 'phone stolen', user_id: admin.id },
     ]);
+  });
+
+  it('does not let a Country Manager act on a System Admin, even one with a role in their country', async () => {
+    const manager = await h.newUser([[gz, 'country_manager']]);
+    const mApi = bearer(await h.loginField(manager, id()));
+    const admin = await phone([[gz, 'system_admin']]);
+    const res = await mApi.post(`/api/devices/${admin.deviceId}/revoke`, { reason: 'x' });
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('device_scope');
+    expect((await mApi.post(`/api/devices/${admin.deviceId}/wipe`, { reason: 'x' })).status).toBe(403);
+    expect((await mApi.get(`/api/users/${admin.u.id}/devices`)).status).toBe(403);
+  });
+
+  it('cuts the access of a revoked phone: its bearer gets 401 elsewhere while the web session of the same user works, and a new sign-in reaches only the field routes', async () => {
+    const admin = await h.newUser([[gz, 'system_admin']]);
+    const aApi = bearer(await h.loginField(admin, id()));
+    const p = await phone([[gz, 'case_worker']]);
+    const web = await h.login(p.u);
+    expect((await p.api.get('/api/me')).status).toBe(200);
+    expect((await aApi.post(`/api/devices/${p.deviceId}/revoke`, { reason: 'lost' })).status).toBe(200);
+    expect((await p.api.get('/api/me')).status).toBe(401);
+    expect((await h.get('/api/me', web)).status).toBe(200);
+    // the phone signs in again (to send what it recorded): a session for a revoked phone reaches only /api/field
+    const again = bearer(await h.loginField(p.u, p.deviceId), p.deviceId);
+    const me = await again.get('/api/me');
+    expect(me.status).toBe(403);
+    expect(me.body.error).toBe('device_revoked');
+    expect((await again.get('/api/field/config')).body.error).toBe('device_revoked');
+    expect((await again.post('/api/field/sync', {})).status).toBe(501);
+    // a wipe order ends the phone's sessions too, and the new session still hears 410
+    const w = await phone([[gz, 'case_worker']]);
+    await aApi.post(`/api/devices/${w.deviceId}/wipe`, { reason: 'stolen' });
+    expect((await w.api.get('/api/me')).status).toBe(401);
+    const wApi = bearer(await h.loginField(w.u, w.deviceId), w.deviceId);
+    expect((await wApi.get('/api/field/config')).status).toBe(410);
+    expect((await wApi.post('/api/field/devices/wiped')).status).toBe(200);
   });
 
   describe('the field guard', () => {
@@ -115,10 +151,12 @@ describe('devices and the field guard', () => {
       const aApi = bearer(await h.loginField(admin, id()));
       const p = await phone([[gz, 'case_worker']]);
       await aApi.post(`/api/devices/${p.deviceId}/revoke`, { reason: 'x' });
-      const res = await p.api.get('/api/field/config');
+      // revoking ended its session; it signs in again and the field guard answers
+      const again = bearer(await h.loginField(p.u, p.deviceId), p.deviceId);
+      const res = await again.get('/api/field/config');
       expect(res.status).toBe(403);
       expect(res.body).toMatchObject({ error: 'device_revoked' });
-      expect((await p.api.post('/api/field/sync', {})).status).toBe(501);
+      expect((await again.post('/api/field/sync', {})).status).toBe(501);
     });
 
     it('answers 410 for a phone ordered wiped, accepts its confirmation, and then keeps it blocked', async () => {
@@ -126,11 +164,12 @@ describe('devices and the field guard', () => {
       const aApi = bearer(await h.loginField(admin, id()));
       const p = await phone([[gz, 'case_worker']]);
       await aApi.post(`/api/devices/${p.deviceId}/wipe`, { reason: 'stolen' });
-      const res = await p.api.get('/api/field/config');
+      const again = bearer(await h.loginField(p.u, p.deviceId), p.deviceId);
+      const res = await again.get('/api/field/config');
       expect(res.status).toBe(410);
       expect(res.body.error).toBe('device_wipe');
-      expect((await p.api.post('/api/field/devices/wiped')).status).toBe(200);
-      const after = await p.api.get('/api/field/config');
+      expect((await again.post('/api/field/devices/wiped')).status).toBe(200);
+      const after = await again.get('/api/field/config');
       expect(after.status).toBe(403);
       expect(after.body.error).toBe('device_revoked');
       const list = await aApi.get(`/api/users/${p.u.id}/devices`);
@@ -149,7 +188,44 @@ describe('devices and the field guard', () => {
       expect((await p.api.post('/api/field/sync', {})).status).toBe(501);
       // registering is also refused for an old app
       expect((await bearer(p.token).post('/api/field/devices', reg(p.deviceId, '1.0.0'))).status).toBe(426);
-      expect((await bearer(p.token, undefined, undefined).post('/api/field/devices', reg(p.deviceId, '1.0.0'))).status).toBe(426);
+      expect((await bearer(p.token, undefined, null).post('/api/field/devices', reg(p.deviceId, '1.0.0'))).status).toBe(426);
+    });
+
+    it('does not touch another user phone: they get device_not_registered and the owner row is unchanged', async () => {
+      const a = await phone([[gz, 'case_worker']]);
+      const before = (await h.admin<{ app_version: string; last_seen_at: Date }>(`select app_version, last_seen_at from devices where id = $1`, [a.deviceId]))[0]!;
+      const b = await h.newUser([[gz, 'case_worker']]);
+      const res = await bearer(await h.loginField(b, id()), a.deviceId, '9.9.9').get('/api/field/config');
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('device_not_registered');
+      const after = (await h.admin<{ app_version: string; last_seen_at: Date }>(`select app_version, last_seen_at from devices where id = $1`, [a.deviceId]))[0]!;
+      expect(after).toEqual(before);
+    });
+
+    it('refuses a missing or unreadable version without recording it, except on pass-through routes', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const miss = await bearer(p.token, p.deviceId, null).get('/api/field/config');
+      expect(miss.status).toBe(426);
+      expect(miss.body).toMatchObject({ error: 'app_update_required', params: { minVersion: '0.0.0' } });
+      expect((await bearer(p.token, p.deviceId, 'x'.repeat(500)).get('/api/field/config')).status).toBe(426);
+      expect((await bearer(p.token, p.deviceId, 'latest').get('/api/field/config')).status).toBe(426);
+      expect((await bearer(p.token, p.deviceId, null).post('/api/field/sync', {})).status).toBe(501);
+      expect((await h.admin<{ app_version: string }>(`select app_version from devices where id = $1`, [p.deviceId]))[0]!.app_version).toBe(VERSION);
+    });
+
+    it('is on every field route, the stubs of later tasks included', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const d = id();
+      for (const path of [`/api/field/distributions`, `/api/field/distributions/${d}/changes`, `/api/field/packages/${d}/chunks/0`]) {
+        const r = await bearer(p.token, undefined).get(path).set('x-country-id', gz);
+        expect(r.status, path).toBe(403);
+        expect(r.body.error, path).toBe('device_not_registered');
+      }
+      for (const path of [`/api/field/distributions/${d}/package`, `/api/field/packages/${d}/complete`, '/api/field/files/presign', '/api/field/files/complete', '/api/field/sync']) {
+        const r = await bearer(p.token, undefined).post(path, {}).set('x-country-id', gz);
+        expect(r.status, path).toBe(403);
+        expect(r.body.error, path).toBe('device_not_registered');
+      }
     });
 
     it('needs a session', async () => {

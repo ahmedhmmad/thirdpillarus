@@ -4,10 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { PUBLIC_KEY } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { parseCookies, SESSION_COOKIE } from './auth.config';
+import { FieldError } from '../field/field.errors';
 import { SessionService } from './session.service';
 
 export type AuthedRequest = {
   method: string;
+  url?: string;
   headers: Record<string, string | string[] | undefined>;
   params?: Record<string, string>;
   ctx?: RequestCtx;
@@ -36,6 +38,10 @@ export class SessionGuard implements CanActivate {
     if (!token) throw new UnauthorizedException();
     const session = await this.sessions.authenticate(token);
     if (!session) throw new UnauthorizedException();
+    // A revoked or wiping phone's session (it can sign in again) reaches only the field routes, where the field guard tells it what to do.
+    if (session.deviceBlocked && !(req.url ?? '').startsWith('/api/field/')) {
+      throw new FieldError('device_revoked', 'This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. Ask a Country Manager or System Admin to restore access or give you another phone.');
+    }
     req.sessionToken = token;
     req.bearer = !cookieToken;
     req.ctx = { userId: session.userId, countryIds: session.countryIds, requestId: randomUUID() };

@@ -24,6 +24,11 @@ create table devices (
 );
 create index devices_user on devices (user_id, registered_at, id);
 
+-- A session opened by the field app's sign-in remembers its phone, so revoking or wiping the phone can end it.
+-- No foreign key: the phone signs in before it registers.
+alter table sessions add column device_id uuid;
+create index sessions_device on sessions (device_id) where device_id is not null and ended_at is null;
+
 -- May the session user administer the devices of p_target? System Admins (the `users` permission is theirs alone) and
 -- Country Managers for a user who holds a role in one of the manager's countries. Not oneself.
 create function app.can_manage_device_user(p_target uuid) returns boolean
@@ -35,9 +40,11 @@ as $$
     and (
       exists (select 1 from public.user_country_roles me
               where me.user_id = app.setting_uuid('app.user_id') and me.role = 'system_admin')
-      or exists (select 1 from public.user_country_roles me
+      or (exists (select 1 from public.user_country_roles me
                  join public.user_country_roles t on t.country_id = me.country_id and t.user_id = p_target
                  where me.user_id = app.setting_uuid('app.user_id') and me.role = 'country_manager')
+      -- a Country Manager never acts on a System Admin's phone, whatever countries they share
+      and not exists (select 1 from public.user_country_roles a where a.user_id = p_target and a.role = 'system_admin'))
     )
 $$;
 revoke all on function app.can_manage_device_user(uuid) from public;
@@ -77,32 +84,43 @@ begin
   if me is null then
     raise exception 'sign in first' using errcode = '42501';
   end if;
-  select * into d from public.devices where id = p_id for update;
+  -- two first registrations of the same new id race: the loser falls through to the existing row
+  insert into public.devices (id, user_id, platform, model, os_version, app_version) values (p_id, me, p_platform, p_model, p_os, p_version)
+  on conflict (id) do nothing;
   if found then
-    if d.user_id <> me then
-      return (select u.name_en from public.users u where u.id = d.user_id);
-    end if;
-    update public.devices set platform = p_platform, model = p_model, os_version = p_os, app_version = p_version, last_seen_at = now()
-    where id = p_id;
-  else
-    insert into public.devices (id, user_id, platform, model, os_version, app_version) values (p_id, me, p_platform, p_model, p_os, p_version);
+    return null;
   end if;
+  select * into d from public.devices where id = p_id for update;
+  if d.user_id <> me then
+    return (select u.name_en from public.users u where u.id = d.user_id);
+  end if;
+  update public.devices set platform = p_platform, model = p_model, os_version = p_os, app_version = p_version, last_seen_at = now()
+  where id = p_id;
   return null;
 end $$;
 revoke all on function app.register_device(uuid, text, text, text, text) from public;
 grant execute on function app.register_device(uuid, text, text, text, text) to app_api;
 
 -- Called by the field guard on every field request: records the app version and the time, and says what the phone may do.
-create function app.touch_device(p_id uuid, p_version text)
+create function app.touch_device(p_id uuid, p_user uuid, p_version text)
 returns table (user_id uuid, revoked boolean, wipe boolean)
 language sql security definer
 set search_path = pg_catalog
 as $$
-  update public.devices d set last_seen_at = now(), app_version = p_version where d.id = p_id
+  update public.devices d set last_seen_at = now(), app_version = coalesce(p_version, d.app_version)
+  where d.id = p_id and d.user_id = p_user
   returning d.user_id, d.revoked_at is not null or d.wiped_at is not null, d.wipe_requested_at is not null and d.wiped_at is null
 $$;
-revoke all on function app.touch_device(uuid, text) from public;
-grant execute on function app.touch_device(uuid, text) to app_api;
+revoke all on function app.touch_device(uuid, uuid, text) from public;
+grant execute on function app.touch_device(uuid, uuid, text) to app_api;
+
+-- Is this phone revoked or ordered wiped? (A session it opens may then reach only the field routes that let such a phone through.)
+create function app.device_blocked(p_id uuid) returns boolean
+language sql stable security definer
+set search_path = pg_catalog
+as $$ select coalesce((select d.revoked_at is not null or d.wipe_requested_at is not null from public.devices d where d.id = p_id), false) $$;
+revoke all on function app.device_blocked(uuid) from public;
+grant execute on function app.device_blocked(uuid) to app_api;
 
 create function app.revoke_device(p_id uuid, p_reason text) returns void
 language plpgsql security definer
@@ -123,6 +141,7 @@ begin
     return;
   end if;
   update public.devices set revoked_at = now(), revoked_by = me, revoke_reason = p_reason where id = p_id;
+  update public.sessions set ended_at = now() where device_id = p_id and ended_at is null;
   perform app.audit_business('device_revoked', p_reason, jsonb_build_object('deviceId', p_id, 'userId', d.user_id));
 end $$;
 revoke all on function app.revoke_device(uuid, text) from public;
@@ -147,6 +166,7 @@ begin
     return;
   end if;
   update public.devices set wipe_requested_at = now(), wipe_requested_by = me, wipe_reason = p_reason where id = p_id;
+  update public.sessions set ended_at = now() where device_id = p_id and ended_at is null;
   perform app.audit_business('device_wipe_requested', p_reason, jsonb_build_object('deviceId', p_id, 'userId', d.user_id));
 end $$;
 revoke all on function app.request_device_wipe(uuid, text) from public;

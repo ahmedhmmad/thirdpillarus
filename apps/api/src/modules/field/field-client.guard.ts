@@ -43,6 +43,9 @@ const header = (req: AuthedRequest, name: string): string => {
   const v = req.headers[name];
   return typeof v === 'string' ? v.trim() : '';
 };
+/** A version the app can send: semver, at most 32 characters (anything else is treated as not sent). */
+const SEMVER = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+const validVersion = (v: unknown): v is string => typeof v === 'string' && v.length <= 32 && SEMVER.test(v);
 
 /** On every /api/field route: the phone says who it is (X-Device-Id) and which app it runs (X-App-Version). Runs after the session guard. */
 @Injectable()
@@ -54,10 +57,13 @@ export class FieldClientGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const mode = this.reflector.getAllAndOverride<'register' | 'passthrough' | undefined>(FIELD_MODE_KEY, [context.getHandler(), context.getClass()]);
-    const req = context.switchToHttp().getRequest<FieldRequest>();
-    const version = header(req, 'x-app-version');
+    const req = context.switchToHttp().getRequest<FieldRequest & { body?: { appVersion?: unknown } }>();
+    const sent = header(req, 'x-app-version');
+    // The register route may carry the version in its body instead of the header.
+    const version = validVersion(sent) ? sent : mode === 'register' && validVersion(req.body?.appVersion) ? req.body.appVersion : null;
     const min = minAppVersion();
-    const outdated = versionBelow(version, min);
+    // An app that sends no readable version cannot be trusted to be current.
+    const outdated = version === null || versionBelow(version, min);
     const needsUpdate = () => new FieldError('app_update_required', `This version of the app is too old to work with the system. Update the app to version ${min} or later, then try again. Anything already saved on the phone is kept.`, { minVersion: min });
 
     if (mode === 'register') {
@@ -67,9 +73,11 @@ export class FieldClientGuard implements CanActivate {
     const id = header(req, 'x-device-id');
     const notRegistered = () => new FieldError('device_not_registered', 'This phone is not registered for field work. Sign in on the phone while it is online, so it can be registered, then try again.');
     if (!uuidSchema.safeParse(id).success || !req.ctx) throw notRegistered();
-    const state = await this.devices.touch(id, version || '0.0.0');
-    // Someone else's phone looks the same as an unknown one: nothing is said about who owns it.
-    if (!state || state.userId !== req.ctx.userId) throw notRegistered();
+    // Passthrough routes (sync, files, wipe confirmation) accept a phone without a readable version; the version is then not recorded.
+    if (mode !== 'passthrough' && version === null) throw needsUpdate();
+    // The state is read for the caller's own phone only: someone else's phone looks the same as an unknown one.
+    const state = await this.devices.touch(id, req.ctx.userId, version);
+    if (!state) throw notRegistered();
     req.device = { id, userId: state.userId, revoked: state.revoked, wipe: state.wipe, outdated };
     if (mode === 'passthrough') return true;
     if (state.wipe) throw new FieldError('device_wipe', 'This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.');

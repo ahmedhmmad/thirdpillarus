@@ -59,9 +59,10 @@ export class DevicesService {
     });
   }
 
-  /** Records that the phone called (and its app version) and says what it may do; null when the phone is not registered. */
-  async touch(deviceId: string, appVersion: string): Promise<DeviceState | null> {
-    const r = await sql<{ user_id: string; revoked: boolean; wipe: boolean }>`select * from app.touch_device(${deviceId}::uuid, ${appVersion})`.execute(this.db);
+  /** Records that the phone called (and its app version, when it sent one) and says what it may do; null when the phone is not registered to the caller. */
+  async touch(deviceId: string, userId: string, appVersion: string | null): Promise<DeviceState | null> {
+    // only the caller's own phone is touched; another user's phone reads as unknown
+    const r = await sql<{ user_id: string; revoked: boolean; wipe: boolean }>`select * from app.touch_device(${deviceId}::uuid, ${userId}::uuid, ${appVersion})`.execute(this.db);
     const row = r.rows[0];
     return row ? { revoked: row.revoked, wipe: row.wipe, userId: row.user_id } : null;
   }

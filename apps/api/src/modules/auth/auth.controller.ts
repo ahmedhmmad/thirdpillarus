@@ -28,7 +28,7 @@ export class AuthController {
     @Body(new ZodPipe(ExchangeSchema)) body: ExchangeInput,
     @Res({ passthrough: true }) res: Res,
   ): Promise<{ userId: string; token?: string }> {
-    const r = await this.sessions.exchange(body.idToken);
+    const r = await this.sessions.exchange(body.idToken, body.client === 'field' ? body.deviceId : undefined);
     if (r.kind === 'invalid_token') throw new UnauthorizedException();
     if (r.kind !== 'ok' || !r.token) throw new ForbiddenException();
     // The field app keeps the token itself and sends it as a bearer; it gets no cookie.

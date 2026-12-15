@@ -92,18 +92,55 @@ describe('devices (0044)', () => {
   it('touch reports the state, does not write an audit row, and a confirmed wipe leaves the phone blocked', async () => {
     const { id } = await register(gzWorker);
     const before = Number((await a(`select count(*) n from audit_log where table_name = 'devices' and row_id = $1`, [id]))[0]!.n);
-    const t = await sql<Row>`select * from app.touch_device(${id}::uuid, '1.2.0')`.execute(as(gzWorker));
+    const t = await sql<Row>`select * from app.touch_device(${id}::uuid, ${gzWorker}::uuid, '1.2.0')`.execute(as(gzWorker));
     expect(t.rows).toEqual([{ user_id: gzWorker, revoked: false, wipe: false }]);
     expect(Number((await a(`select count(*) n from audit_log where table_name = 'devices' and row_id = $1`, [id]))[0]!.n)).toBe(before);
     expect((await a(`select app_version from devices where id = $1`, [id]))[0]!.app_version).toBe('1.2.0');
-    expect((await sql`select * from app.touch_device(${newId()}::uuid, '1.0.0')`.execute(as(gzWorker))).rows).toEqual([]);
+    expect((await sql`select * from app.touch_device(${newId()}::uuid, ${gzWorker}::uuid, '1.0.0')`.execute(as(gzWorker))).rows).toEqual([]);
 
     await sql`select app.request_device_wipe(${id}::uuid, 'stolen')`.execute(as(gzManager));
-    expect((await sql<Row>`select * from app.touch_device(${id}::uuid, '1.2.0')`.execute(as(gzWorker))).rows[0]).toMatchObject({ wipe: true });
+    expect((await sql<Row>`select * from app.touch_device(${id}::uuid, ${gzWorker}::uuid, '1.2.0')`.execute(as(gzWorker))).rows[0]).toMatchObject({ wipe: true });
     await sql`select app.mark_device_wiped(${id}::uuid)`.execute(as(other)); // not the owner: nothing happens
     expect((await a(`select wiped_at from devices where id = $1`, [id]))[0]!.wiped_at).toBeNull();
     await sql`select app.mark_device_wiped(${id}::uuid)`.execute(as(gzWorker));
     expect((await a(`select wiped_at from devices where id = $1`, [id]))[0]!.wiped_at).not.toBeNull();
-    expect((await sql<Row>`select * from app.touch_device(${id}::uuid, '1.2.0')`.execute(as(gzWorker))).rows[0]).toMatchObject({ revoked: true, wipe: false });
+    expect((await sql<Row>`select * from app.touch_device(${id}::uuid, ${gzWorker}::uuid, '1.2.0')`.execute(as(gzWorker))).rows[0]).toMatchObject({ revoked: true, wipe: false });
+  });
+
+  it('touches only the caller own phone and keeps the version when none is sent', async () => {
+    const { id } = await register(gzWorker);
+    expect((await sql`select * from app.touch_device(${id}::uuid, ${other}::uuid, '9.9.9')`.execute(as(other))).rows).toEqual([]);
+    expect((await a(`select app_version from devices where id = $1`, [id]))[0]!.app_version).toBe('1.0.0');
+    await sql`select * from app.touch_device(${id}::uuid, ${gzWorker}::uuid, ${null})`.execute(as(gzWorker));
+    expect((await a(`select app_version from devices where id = $1`, [id]))[0]!.app_version).toBe('1.0.0');
+  });
+
+  it('never lets a Country Manager act on a System Admin, even one with a role in their country', async () => {
+    const adminPhone = (await register(sysadmin)).id;
+    await expect(sql`select app.revoke_device(${adminPhone}::uuid, 'x')`.execute(as(gzManager))).rejects.toMatchObject({ code: '42501' });
+    expect(await visible(gzManager)).not.toContain(adminPhone);
+    await sql`select app.revoke_device(${adminPhone}::uuid, 'x')`.execute(as(await user('admin2', [[eg, 'system_admin']])));
+  });
+
+  it('ends the sessions of a phone when it is revoked or wiped, and not other sessions', async () => {
+    const { id } = await register(gzWorker);
+    const ins = (hash: string, dev: string | null) => a(`insert into sessions (token_hash, user_id, device_id) values ($1, $2, $3)`, [hash, gzWorker, dev]);
+    await ins('h-phone-1', id);
+    await ins('h-web', null);
+    await sql`select app.revoke_device(${id}::uuid, 'lost')`.execute(as(gzManager));
+    const ended = await a(`select token_hash, ended_at is not null as ended from sessions where token_hash in ('h-phone-1','h-web') order by token_hash`);
+    expect(ended).toEqual([{ token_hash: 'h-phone-1', ended: true }, { token_hash: 'h-web', ended: false }]);
+    const w = (await register(gzWorker)).id;
+    await ins('h-phone-2', w);
+    await sql`select app.request_device_wipe(${w}::uuid, 'stolen')`.execute(as(gzManager));
+    expect((await a(`select ended_at is not null as ended from sessions where token_hash = 'h-phone-2'`))[0]!.ended).toBe(true);
+  });
+
+  it('gives the loser of two simultaneous first registrations the owner, not an error', async () => {
+    const id = newId();
+    const results = await Promise.all([register(gzWorker, id), register(other, id)]);
+    const owners = results.map((r) => r.owner);
+    expect(owners.filter((o) => o === null)).toHaveLength(1);
+    expect(owners.filter((o) => o !== null)).toHaveLength(1);
   });
 });

@@ -21,6 +21,7 @@ const guardRefusals = {
 };
 
 @Controller('api')
+@UseGuards(FieldClientGuard) // every /api/field route
 export class FieldStubController {
   // ---- Task 4: the offline package
   @Get('field/distributions') @Permission('distributions', 'country')
@@ -40,20 +41,20 @@ export class FieldStubController {
   @Get('field/distributions/:id/changes') @Permission('distributions', 'country')
   @field({ ok: ChangesSchema, refusals: guardRefusals })
   changes() { return notImplemented(); }
-  @Get('field/config') @Authenticated() @UseGuards(FieldClientGuard)
+  @Get('field/config') @Authenticated()
   @field({ ok: FieldConfigSchema, refusals: guardRefusals })
   fieldConfig() { return notImplemented(); }
 
   // ---- Task 6: sync (a revoked, wiping or outdated phone still reaches it)
-  @Post('field/sync') @Authenticated() @FieldMode('passthrough') @UseGuards(FieldClientGuard)
+  @Post('field/sync') @Authenticated() @FieldMode('passthrough')
   @field({ body: SyncBatchSchema, ok: SyncResultSchema, status: 201, refusals: { 403: 'device_not_registered, queue_owner_only (per item, in the result)' } })
   sync() { return notImplemented(); }
 
   // ---- Task 7: signature and photo uploads
-  @Post('field/files/presign') @Authenticated()
+  @Post('field/files/presign') @Authenticated() @FieldMode('passthrough')
   @field({ body: FilePresignSchema, ok: z.object({ url: z.string(), expiresAt: z.string() }), status: 201, refusals: { 409: 'file_not_expected' } })
   presignFile() { return notImplemented(); }
-  @Post('field/files/complete') @Authenticated()
+  @Post('field/files/complete') @Authenticated() @FieldMode('passthrough')
   @field({ body: FileCompleteSchema, refusals: { 409: 'file_mismatch' } })
   completeFile() { return notImplemented(); }
 }
