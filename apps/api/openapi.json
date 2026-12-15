@@ -4105,6 +4105,16 @@
                           "hasJournal": {
                             "type": "boolean",
                             "description": "A held-trust spend journal exists"
+                          },
+                          "distributionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true,
+                            "description": "The distribution the aid was collected at; null for a manual entry"
+                          },
+                          "distributionTitle": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -4133,7 +4143,9 @@
                           "person",
                           "collectedBy",
                           "loggedBy",
-                          "hasJournal"
+                          "hasJournal",
+                          "distributionId",
+                          "distributionTitle"
                         ]
                       },
                       "description": "The last 4 events of the person (newest first), reversal rows left out"
@@ -4433,6 +4445,16 @@
                           "hasJournal": {
                             "type": "boolean",
                             "description": "A held-trust spend journal exists"
+                          },
+                          "distributionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true,
+                            "description": "The distribution the aid was collected at; null for a manual entry"
+                          },
+                          "distributionTitle": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -4461,7 +4483,9 @@
                           "person",
                           "collectedBy",
                           "loggedBy",
-                          "hasJournal"
+                          "hasJournal",
+                          "distributionId",
+                          "distributionTitle"
                         ]
                       }
                     },
@@ -7142,6 +7166,154 @@
         "responses": {
           "201": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/distributions": {
+      "get": {
+        "operationId": "DistributionsController_forHousehold",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The distributions the household is a recipient of (not removed; pending, scheduled or closed), newest date first, at most 50. Log assistance offers the ones that can take a collection now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "refCode",
+                      "title",
+                      "status",
+                      "date",
+                      "lateUntil",
+                      "programId",
+                      "programNameAr",
+                      "programNameEn",
+                      "currency",
+                      "unit",
+                      "recipient",
+                      "items"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "refCode": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "date": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "lateUntil": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                      },
+                      "programId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "programNameAr": {
+                        "type": "string"
+                      },
+                      "programNameEn": {
+                        "type": "string"
+                      },
+                      "currency": {
+                        "type": "string"
+                      },
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "household",
+                          "person"
+                        ]
+                      },
+                      "recipient": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "personId",
+                          "status"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "personId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "kind",
+                            "money",
+                            "item",
+                            "quantity"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "money": {
+                              "type": "object",
+                              "required": [
+                                "amount",
+                                "currency"
+                              ],
+                              "properties": {
+                                "amount": {
+                                  "type": "string",
+                                  "example": "100.00"
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "item": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

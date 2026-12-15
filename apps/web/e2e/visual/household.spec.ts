@@ -157,10 +157,13 @@ forEachLook('household', async ({ page, lang, vp }) => {
 // The Assistance history tab (Profile.dc.html "Assistance history"): a card with the wide table; a reversed event struck through.
 forEachLook('household-history', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
-  await mockApi(page, withLang(me, lang), {
-    [`GET /api/households/${H1}`]: household, [`GET /api/persons/${P1}/wakalah`]: [],
+  // Profile.dc.html: one event was collected at a distribution (its name is a link), the others are manual entries; the family collected twice.
+  const withDistribution = { items: history.items.map((r) => (r.id === 'e-ok' ? { ...r, distributionId: DT, distributionTitle: lang === 'ar' ? 'توزيع الطرود الغذائية الشتوية – دير البلح' : 'Winter food parcels – Deir al-Balah' } : r)), nextCursor: null };
+  const opener = { ...me, countries: [{ ...me.countries[0]!, permissions: [...STAFF, 'distributions'] }] };
+  await mockApi(page, withLang(opener, lang), {
+    [`GET /api/households/${H1}`]: { ...household, collectedTwice: true }, [`GET /api/persons/${P1}/wakalah`]: [],
     [`GET /api/persons/${P1}/money`]: money({ totals: { usd: '150.00', byCurrency: [{ currency: 'EGP', amount: '720.00' }], events: 2, lastEventDate: '2026-10-26', pendingRateCount: 2 } }),
-    [`GET /api/households/${H1}/assistance`]: history,
+    [`GET /api/households/${H1}/assistance`]: withDistribution,
   });
   await page.goto(`/beneficiaries/${H1}?country=${EG}`);
   await expect(page.getByTestId('pending-rate')).toBeVisible();
@@ -170,6 +173,11 @@ forEachLook('household-history', async ({ page, lang, vp }) => {
   await expect(card).toHaveCSS('border-top-left-radius', '12px');
   await expect(card.locator('.table-wrap')).toHaveCSS('overflow-x', 'auto');
   await expect(card.locator('.table th').first()).toHaveText(T.history.col.date);
+  await expect(page.locator('.hh-summary .badge').filter({ hasText: T.beneficiaries.collectedTwice })).toHaveCSS('background-color', 'rgb(251, 235, 211)');
+  const distLink = page.getByTestId('event-e-ok').locator('td.hh-dist a');
+  await expect(distLink).toHaveAttribute('href', `/distributions/${DT}`);
+  await expect(distLink).toHaveCSS('font-weight', '600');
+  await expect(page.getByTestId('event-e-held').locator('td.hh-muted')).toHaveText(T.history.manual);
   const old = page.getByTestId('event-e-old');
   await expect(old).toContainText(T.history.reversed);
   await expect(old.locator('td').first()).toHaveCSS('text-decoration-line', 'line-through');

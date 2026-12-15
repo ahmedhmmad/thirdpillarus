@@ -31,6 +31,9 @@ export interface HistoryRow {
   person: NameRef;
   collectedBy: NameRef;
   loggedBy: { id: string; nameAr: string | null; nameEn: string } | null;
+  /** The distribution the aid was collected at; null for a manual entry. */
+  distributionId?: string | null;
+  distributionTitle?: string | null;
 }
 
 /** "$1,860.00" from a decimal string. */

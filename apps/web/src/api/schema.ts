@@ -1316,6 +1316,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/households/{id}/distributions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DistributionsController_forHousehold"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/distributions/staff": {
         parameters: {
             query?: never;
@@ -4376,6 +4392,12 @@ export interface operations {
                             } | null;
                             /** @description A held-trust spend journal exists */
                             hasJournal: boolean;
+                            /**
+                             * Format: uuid
+                             * @description The distribution the aid was collected at; null for a manual entry
+                             */
+                            distributionId: string | null;
+                            distributionTitle: string | null;
                         }[];
                     };
                 };
@@ -4499,6 +4521,12 @@ export interface operations {
                             } | null;
                             /** @description A held-trust spend journal exists */
                             hasJournal: boolean;
+                            /**
+                             * Format: uuid
+                             * @description The distribution the aid was collected at; null for a manual entry
+                             */
+                            distributionId: string | null;
+                            distributionTitle: string | null;
                         }[];
                         nextCursor: string | null;
                     };
@@ -5645,6 +5673,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    DistributionsController_forHousehold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The distributions the household is a recipient of (not removed; pending, scheduled or closed), newest date first, at most 50. Log assistance offers the ones that can take a collection now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        refCode: string;
+                        title: string;
+                        status: string;
+                        /** Format: date */
+                        date: string;
+                        /** Format: date */
+                        lateUntil: string | null;
+                        /** Format: uuid */
+                        programId: string;
+                        programNameAr: string;
+                        programNameEn: string;
+                        currency: string;
+                        /** @enum {string} */
+                        unit: "household" | "person";
+                        recipient: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            personId: string | null;
+                            status: string;
+                        };
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            kind: string;
+                            money: {
+                                /** @example 100.00 */
+                                amount: string;
+                                currency: string;
+                            };
+                            item: string | null;
+                            quantity: number | null;
+                        }[];
+                    }[];
+                };
             };
         };
     };

@@ -1,6 +1,7 @@
 import { expect, type Request } from '@playwright/test';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
+import { COL2, ITEM_DUP, ITEM_OVR, ITEM_SHEET, managerMe, PAIR } from '../distribution-review-fixtures';
 import { EG, mockApi } from '../helpers';
 import { expectFocusVisible } from './a11y';
 import { LONG_AR_NAME } from './fixtures';
@@ -139,4 +140,48 @@ forEachLook('review-money', async ({ page, lang, vp }) => {
   await expectFocusVisible(page, confirm);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `review-money-${lang}-${vp}`, { fullPage: true });
+});
+
+// The Distributions tab (no mockup page for the pair: it reuses the Needs review card, chip, tile and pill classes; the "Signed sheet missing"
+// card is NeedsReview.dc.html's). Three sections; Decide opens the two handovers side by side and the outcome and reason pills.
+forEachLook('review-distributions', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const D = T.review.distributions;
+  await mockApi(page, withLang(managerMe, lang), {
+    'GET /api/distribution-review': { items: [ITEM_SHEET, { ...ITEM_OVR, headNameEn: LONG_AR_NAME, headNameAr: LONG_AR_NAME }, ITEM_DUP], nextCursor: null },
+    [`GET /api/distribution-review/duplicates/${COL2}`]: PAIR,
+  });
+  await page.goto('/review?view=distributions');
+  await expect(page.getByTestId('distribution-review-item')).toHaveCount(3);
+  for (const k of ['duplicate', 'override', 'missing_sheet'] as const) await expect(page.getByRole('heading', { level: 2, name: D.sections[k] })).toBeVisible();
+  // The tab is the current one in the views row; the missing-sheet chip is the warn tone, the added family's is info.
+  await expect(page.getByRole('navigation', { name: T.nav.viewsLabel }).getByRole('link', { name: T.nav.reviewDistributions })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('distribution-missing_sheet').locator('.badge')).toHaveCSS('background-color', 'rgb(251, 235, 211)');
+  await expect(page.getByTestId('distribution-override').getByRole('button', { name: D.acknowledge })).toHaveClass(/primary/);
+
+  await page.getByRole('button', { name: D.decide }).click();
+  const first = page.getByTestId('handover-first');
+  const second = page.getByTestId('handover-second');
+  await expect(second).toHaveCSS('border-top-width', '2px');
+  await expect(second).toHaveCSS('border-top-color', NAVY);
+  await expect(first).toHaveCSS('border-top-width', '1px');
+  const a = (await first.boundingBox())!;
+  const b = (await second.boundingBox())!;
+  // Side by side on a desktop, stacked on a phone.
+  if (vp === 'desktop') expect(Math.abs(a.y - b.y)).toBeLessThan(4);
+  else expect(b.y).toBeGreaterThan(a.y + a.height - 1);
+  const reverse = page.getByRole('group', { name: D.outcome.legend }).locator('label.pill-choice', { has: page.getByLabel(D.outcome.reverse) });
+  await page.getByLabel(D.outcome.reverse).check();
+  await expect(reverse).toHaveCSS('background-color', NAVY);
+  await page.getByLabel(D.reason.other).check();
+  await page.getByLabel(D.note.label).fill(lang === 'ar' ? 'سُلّمت المساعدة مرتين عن طريق الخطأ' : 'Gave it twice by mistake');
+  const confirm = page.getByRole('button', { name: D.confirm });
+  await expect(confirm).toBeEnabled();
+  await expect(confirm).toHaveCSS('background-color', NAVY);
+
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.card h3, .badge, .rv-handover *');
+  await expectFocusVisible(page, confirm);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `review-distributions-${lang}-${vp}`, { fullPage: true });
 });

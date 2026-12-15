@@ -111,7 +111,7 @@ describe('Wakalah & held zakat nav item', () => {
 describe('Money tab', () => {
   it('the Money tab is for the Country Manager and Finance; Finance enters through Needs review, not Beneficiaries', () => {
     expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.reviewMoney');
-    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney']);
+    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney', 'nav.reviewDistributions']);
     expect(viewTabs(financeMe as Me)).toEqual([{ to: '/review?view=money', labelKey: 'nav.reviewMoney' }]);
     expect(beneficiariesHome(financeMe as Me)).toBeNull();
     expect(moneyReviewHome(financeMe as Me)).toBe('/review?view=money');
@@ -134,5 +134,18 @@ describe('partners tab', () => {
   it('Distributions is offered only with the distributions permission', () => {
     expect(distributionsHome(withPerms(['distributions']))).toBe('/distributions');
     expect(distributionsHome(withPerms(['beneficiaries']))).toBeNull();
+  });
+});
+
+describe('the Distributions tab of Needs review', () => {
+  it('shows after Money for approve_overrides holders only, and is its own current tab', () => {
+    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney', 'nav.reviewDistributions']);
+    expect(keys(viewTabs(withPerms(['beneficiaries', 'assistance_log', 'distributions'])))).not.toContain('nav.reviewDistributions');
+    expect(keys(viewTabs(financeMe as Me))).not.toContain('nav.reviewDistributions');
+    expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.reviewDistributions');
+    expect(isCurrentTab('/review?view=distributions', '/review', '?view=distributions')).toBe(true);
+    expect(isCurrentTab('/review?view=distributions', '/review', '?view=money')).toBe(false);
+    expect(isCurrentTab('/review', '/review', '?view=distributions')).toBe(false);
+    expect(tabHref('/review?view=distributions', '/review', '?kind=application&country=x')).toBe('/review?kind=application&view=distributions');
   });
 });

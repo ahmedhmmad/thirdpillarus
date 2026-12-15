@@ -12,6 +12,23 @@ type CurrencyCode = CreateDistributionInput['currency'];
 type MoneyView = { amount: string; currency: CurrencyCode };
 
 export interface ItemView { id: string; kind: string; money: MoneyView; item: string | null; quantity: number | null }
+/** One distribution a household is a recipient of (GET /api/households/:id/distributions). */
+export interface HouseholdDistributionView {
+  id: string;
+  refCode: string;
+  title: string;
+  status: string;
+  date: string;
+  lateUntil: string | null;
+  programId: string;
+  programNameAr: string;
+  programNameEn: string;
+  currency: CurrencyCode;
+  unit: string;
+  fundRule: string;
+  recipient: { id: string; personId: string | null; status: string };
+  items: ItemView[];
+}
 export interface StaffView { id: string; name: string }
 export interface StationView { id: string; name: string; position: number }
 export interface FundingView {
@@ -213,6 +230,37 @@ export class DistributionsService {
         order by d.date desc, d.id limit ${q.limit + 1}`.execute(tx)).rows;
       const page = toKeyPage(rows, q, (r) => [r.date]);
       return { items: page.items.map(toRow), nextCursor: page.nextCursor };
+    });
+  }
+
+  /**
+   * The distributions a household is on, for Log assistance's "From a distribution": the newest 50 that are pending, scheduled or
+   * closed (a cancelled one takes no collection), each with the household's recipient row (its status, and the person for a
+   * person-unit distribution), the aid items and the dates. Which of them can take a collection today is decided by the web
+   * (distributionChoices) and, finally, by POST /distributions/:id/collections.
+   */
+  forHousehold(ctx: RequestCtx, countryId: string, householdId: string): Promise<HouseholdDistributionView[]> {
+    return withTx(ctx, async (tx) => {
+      const rows = (await sql<{
+        id: string; ref_code: string; title: string; status: string; date: string; late_until: string | null; program_id: string; program_ar: string; program_en: string;
+        currency: CurrencyCode; unit: string; fund_rule: string; recipient_id: string; person_id: string | null; recipient_status: string;
+        items: { id: string; kind: string; amount_minor: string; item: string | null; quantity: number | null }[];
+      }>`select d.id, d.ref_code, d.title, d.status, to_char(d.date, 'YYYY-MM-DD') as date, to_char(d.late_until, 'YYYY-MM-DD') as late_until, d.program_id,
+          p.name_ar as program_ar, p.name_en as program_en, trim(d.currency) as currency, d.unit, d.fund_rule, r.id as recipient_id, r.person_id, r.status as recipient_status,
+          (select coalesce(json_agg(json_build_object('id', i.id, 'kind', i.kind, 'amount_minor', i.amount_minor::text, 'item', i.item, 'quantity', i.quantity)
+             order by array_position(array['cash', 'food_parcel', 'clothing_voucher', 'hygiene_kit', 'blankets', 'other_aid'], i.kind)), '[]'::json)
+            from distribution_items i where i.distribution_id = d.id) as items
+        from distribution_recipients r join distributions d on d.id = r.distribution_id join programs p on p.id = d.program_id
+        where r.country_id = ${countryId}::uuid and r.household_id = ${householdId}::uuid and r.status <> 'removed' and d.status in ('pending', 'scheduled', 'closed')
+        order by d.date desc, d.id limit 50`.execute(tx)).rows;
+      return rows.map((r) => ({
+        id: r.id, refCode: r.ref_code, title: r.title, status: r.status, date: r.date, lateUntil: r.late_until, programId: r.program_id,
+        programNameAr: r.program_ar, programNameEn: r.program_en, currency: r.currency, unit: r.unit, fundRule: r.fund_rule,
+        recipient: { id: r.recipient_id, personId: r.person_id, status: r.recipient_status },
+        items: r.items.map((i) => ({
+          id: i.id, kind: i.kind, money: { amount: Money.fromMinor(BigInt(i.amount_minor), r.currency).toString(), currency: r.currency }, item: i.item, quantity: i.quantity,
+        })),
+      }));
     });
   }
 

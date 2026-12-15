@@ -68,6 +68,8 @@
 .hh-history-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-12); }
 .hh-history-table { min-inline-size: 980px; }
 .hh-history-table td.hh-ev-date { white-space: nowrap; }
+.hh-history-table td.hh-dist { font-weight: 600; overflow-wrap: anywhere; }
+.hh-history-table td.hh-dist a { font-weight: 600; }
 .hh-usd { font-size: var(--fs-meta); font-weight: 600; color: var(--c-slate-2); }
 .hh-chips { display: inline-flex; flex-wrap: wrap; gap: var(--sp-4); }
 .hh-history-table tr.is-reversed td:not(.hh-ev-status):not(.hh-ev-action) { text-decoration: line-through; color: var(--c-slate-2); }

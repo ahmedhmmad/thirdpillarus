@@ -205,6 +205,7 @@ export function Household() {
         <p className="hh-summary">
           <Badge tone="muted">{h.refCode ? <Ltr>{h.refCode}</Ltr> : t('beneficiaries.noRef')}</Badge>
           <Badge tone={householdTone(h.status)}>{t(`beneficiaries.statuses.${h.status}`, { defaultValue: t('beneficiaries.other') })}</Badge>
+          {h.collectedTwice ? <Badge tone="warn">{t('beneficiaries.collectedTwice')}</Badge> : null}
           {h.familyType ? <Badge tone="tag">{t(`intake.familyType.${h.familyType}`, { defaultValue: t('beneficiaries.other') })}</Badge> : null}
           <span className="hh-zakat">{t('beneficiaries.col.zakat')}: <ZakatStatus status={head?.determination?.status} expired={head?.determination?.expired ?? false} /></span>
         </p>
@@ -281,7 +282,7 @@ export function Household() {
         )}
         {tab === 'notes' && <Notes household={h} countryId={countryId} canEdit={canEdit} onChanged={changed} />}
         {tab === 'documents' && <Documents household={h} countryId={countryId} canEdit={canEdit} onChanged={changed} />}
-        {tab === 'history' && <AssistanceHistory householdId={h.id} countryId={countryId} lang={(lang === 'ar' ? 'ar' : 'en') as Lang} canRequest={canRequestReversal(perms)} />}
+        {tab === 'history' && <AssistanceHistory householdId={h.id} countryId={countryId} lang={(lang === 'ar' ? 'ar' : 'en') as Lang} canRequest={canRequestReversal(perms)} canOpenDistribution={perms.includes('distributions')} />}
         {tab === 'medical' && h.medicalNeeds !== undefined && <Medical household={h} />}
       </div>
     </section>

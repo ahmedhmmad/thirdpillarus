@@ -214,3 +214,43 @@ export function logErrorText(e: unknown, lang: Lang): Text {
   if (e.status === 403) return { key: 'assistance.err.forbidden', vars: {} };
   return { key: 'assistance.err.unknown', vars: {} };
 }
+
+// ---- From a distribution (Log assistance's third mode) ----
+
+/** GET /api/households/:id/distributions, one row: a distribution the household is a recipient of, with its recipient row and aid items. */
+export interface HouseholdDistribution {
+  id: string;
+  refCode: string;
+  title: string;
+  status: string;
+  date: string;
+  lateUntil: string | null;
+  programId: string;
+  programNameAr: string;
+  programNameEn: string;
+  currency: CurrencyCode;
+  unit: string;
+  fundRule: 'zakat_and_sadaqah' | 'zakat_only' | 'sadaqah_only' | string;
+  recipient: { id: string; personId: string | null; status: string };
+  items: Array<{ id: string; kind: string; money: { amount: string; currency: CurrencyCode }; item: string | null; quantity: number | null }>;
+}
+
+/**
+ * The distributions this person's aid can be recorded against today: scheduled, the household still waiting (not collected, denied or
+ * marked absent), today between the distribution date and its late-collection date, and, for a per-person distribution, the aid is
+ * for this person. The server decides again (not_started, distribution_closed, already_collected ...).
+ */
+export function distributionChoices(person: { id: string }, distributions: readonly HouseholdDistribution[], today: string): HouseholdDistribution[] {
+  return distributions.filter((d) =>
+    d.status === 'scheduled' && d.recipient.status === 'waiting'
+    && d.date <= today && today <= (d.lateUntil ?? d.date)
+    && (d.recipient.personId === null || d.recipient.personId === person.id));
+}
+
+/** The body of POST /api/distributions/:id/collections for a manual entry: `id` is the caller's key (one per open form), the identity was confirmed on screen. */
+export function toCollectionBody(v: { id: string; recipientId: string; collectedByPersonId: string; now?: Date }) {
+  return {
+    id: v.id, recipientId: v.recipientId, method: 'manual' as const, mode: 'online' as const, deviceTime: (v.now ?? new Date()).toISOString(),
+    collectedByPersonId: v.collectedByPersonId, identityChecked: true as const,
+  };
+}

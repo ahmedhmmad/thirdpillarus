@@ -9,7 +9,7 @@ import { Idempotent, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { toSchema } from './distributions.openapi';
-import { DistributionsService, type DistributionRow, type DistributionView, type FundingView, type StaffView, type StationView } from './distributions.service';
+import { DistributionsService, type DistributionRow, type DistributionView, type FundingView, type HouseholdDistributionView, type StaffView, type StationView } from './distributions.service';
 import { RecipientsService, type AddResult, type RecipientRow } from './recipients.service';
 
 const ListQuery = PageQuerySchema.extend({
@@ -49,6 +49,42 @@ export class DistributionsController {
   @ApiBody({ schema: toSchema(CreateDistributionSchema) })
   create(@Body(new ZodPipe(CreateDistributionSchema)) body: CreateDistributionInput, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<DistributionView> {
     return this.distributions.create(req.ctx, country(c), body);
+  }
+
+  @Get('households/:id/distributions')
+  @Permission('distributions', 'country')
+  @ApiOkResponse({
+    description: 'The distributions the household is a recipient of (not removed; pending, scheduled or closed), newest date first, at most 50. Log assistance offers the ones that can take a collection now.',
+    schema: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'refCode', 'title', 'status', 'date', 'lateUntil', 'programId', 'programNameAr', 'programNameEn', 'currency', 'unit', 'fundRule', 'recipient', 'items'],
+        properties: {
+          id: { type: 'string', format: 'uuid' }, refCode: { type: 'string' }, title: { type: 'string' }, status: { type: 'string' }, date: { type: 'string', format: 'date' },
+          lateUntil: { type: 'string', format: 'date', nullable: true }, programId: { type: 'string', format: 'uuid' }, programNameAr: { type: 'string' }, programNameEn: { type: 'string' },
+          currency: { type: 'string' }, unit: { type: 'string', enum: ['household', 'person'] }, fundRule: { type: 'string', enum: ['zakat_and_sadaqah', 'zakat_only', 'sadaqah_only'] },
+          recipient: {
+            type: 'object', required: ['id', 'personId', 'status'],
+            properties: { id: { type: 'string', format: 'uuid' }, personId: { type: 'string', format: 'uuid', nullable: true }, status: { type: 'string' } },
+          },
+          items: {
+            type: 'array',
+            items: {
+              type: 'object', required: ['id', 'kind', 'money', 'item', 'quantity'],
+              properties: {
+                id: { type: 'string', format: 'uuid' }, kind: { type: 'string' },
+                money: { type: 'object', required: ['amount', 'currency'], properties: { amount: { type: 'string', example: '100.00' }, currency: { type: 'string' } } },
+                item: { type: 'string', nullable: true }, quantity: { type: 'integer', nullable: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+  forHousehold(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<HouseholdDistributionView[]> {
+    return this.distributions.forHousehold(req.ctx, country(c), id);
   }
 
   @Get('distributions/staff')

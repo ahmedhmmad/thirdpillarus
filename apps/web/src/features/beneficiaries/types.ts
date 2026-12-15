@@ -62,6 +62,8 @@ export interface Household {
   intakeSource: string;
   approvedAt: string | null;
   createdAt: string;
+  /** A second collection at a distribution was recorded for this family (cleared by the Country Manager's decision). */
+  collectedTwice?: boolean;
   members: Member[];
   links: Array<{ id: string; direction: string; householdId: string; refCode: string | null; head: HeadName | null; reason: string }>;
   notes: Array<{ id: string; personId: string | null; body: string; createdAt: string }>;

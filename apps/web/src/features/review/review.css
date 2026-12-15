@@ -36,3 +36,17 @@
 .rv-amount { font-weight: 700; color: var(--c-ink-2); unicode-bidi: plaintext; }
 .rv-needs { display: flex; flex-direction: column; gap: var(--sp-8); }
 .rv-needs-title { font-weight: 600; }
+
+/* The Distributions tab: the two handovers of a collected-twice item side by side (stacked on a phone). */
+.rv-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: var(--sp-12); }
+.rv-handover { display: flex; flex-direction: column; gap: var(--sp-8); min-inline-size: 0; padding: var(--sp-14); border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); }
+.rv-handover.is-current { border: 2px solid var(--c-navy); padding: calc(var(--sp-14) - 1px); }
+.rv-handover h4 { margin: 0; font-size: var(--fs-body); color: var(--c-navy); }
+.rv-handover-when { margin: 0; font-size: var(--fs-control); font-weight: 600; }
+.rv-handover dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); margin: 0; }
+.rv-handover dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-8); }
+.rv-handover dt { font-size: var(--fs-meta); color: var(--c-slate); }
+.rv-handover dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; text-align: end; }
+.rv-handover-items { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-6); }
+.rv-handover-items li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); padding-block-start: var(--sp-6); border-block-start: 1px solid var(--c-line-soft); }
+.rv-handover-items li.is-reversed .rv-amount { text-decoration: line-through; }

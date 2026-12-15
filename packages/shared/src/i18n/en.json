@@ -29,7 +29,8 @@
     "logAssistance": "Log assistance",
     "ledger": "Wakalah & held zakat",
     "reviewMoney": "Money",
-    "partners": "Partners"
+    "partners": "Partners",
+    "reviewDistributions": "Distributions"
   },
   "shell": {
     "logoHome": "Third Pillar home",
@@ -717,7 +718,8 @@
       "noSettings": "No zakat settings are in force for this country yet.",
       "invalidAnswers": "These answers cannot be assessed. Check the amounts."
     },
-    "program": "Program"
+    "program": "Program",
+    "collectedTwice": "Collected twice"
   },
   "notifications": {
     "title": "Notifications",
@@ -1005,6 +1007,79 @@
       },
       "alreadyApproved": "You already approved as {approved, select, finance {Finance} other {Country Manager}}. A different person with {missing, select, finance {Finance} other {Country Manager}} access must approve the {missing, select, finance {Finance} other {Country Manager}} side.",
       "ownEvent": "You logged this event, so you cannot resolve its flag. Another Country Manager must resolve it."
+    },
+    "distributions": {
+      "intro": "Handovers that need a Country Manager: aid collected twice, families added at the table, and distributions closed without a signed sheet.",
+      "sections": {
+        "duplicate": "Collected twice",
+        "override": "Families added at the table",
+        "missing_sheet": "Closed without a signed sheet"
+      },
+      "kinds": {
+        "duplicate": "Collected twice",
+        "override": "Added at the table",
+        "missing_sheet": "Signed sheet missing"
+      },
+      "empty": {
+        "duplicate": "No second collections are waiting for a decision.",
+        "override": "No added families are waiting to be acknowledged.",
+        "missing_sheet": "Every closed distribution has its signed sheet."
+      },
+      "distribution": "Distribution",
+      "secondAt": "Second handover: {date}",
+      "addedAt": "Added: {date}",
+      "closedAt": "Closed {date} without a signed distribution list",
+      "reasonGiven": "Reason given",
+      "decide": "Decide",
+      "close": "Close",
+      "acknowledge": "Acknowledge",
+      "acknowledging": "Acknowledging...",
+      "attachSheet": "Attach sheet",
+      "openDistribution": "Open distribution",
+      "pair": {
+        "title": "The two handovers",
+        "first": "First handover",
+        "second": "Second handover (this item)",
+        "firstGone": "The record of the first handover is not available, so only the second is shown.",
+        "station": "Station",
+        "staff": "Recorded by",
+        "collectedBy": "Collected by",
+        "late": "Late",
+        "reversed": "Reversed",
+        "reasonGiven": "Override reason",
+        "loading": "Loading the two handovers...",
+        "loadFailed": "The two handovers could not be loaded."
+      },
+      "outcome": {
+        "legend": "Outcome",
+        "keep_as_recorded": "Keep as recorded",
+        "move_to_sadaqah": "Move to sadaqah",
+        "reverse": "Reverse",
+        "keep_as_recorded_help": "Both handovers stand as recorded and the item is closed.",
+        "move_to_sadaqah_help": "The second handover is reversed as zakat and recorded again as sadaqah.",
+        "reverse_help": "The second handover is reversed: the aid is recovered or not counted."
+      },
+      "reason": {
+        "legend": "Reason",
+        "staff_error": "Staff error",
+        "fraud": "Fraud",
+        "other": "Other",
+        "optional": "Optional when keeping the aid as recorded.",
+        "required": "Required to move or reverse the aid.",
+        "fraudNote": "Fraud also flags the family record for follow-up."
+      },
+      "note": {
+        "label": "Note",
+        "requiredHelp": "Add a note of at least 5 characters when the reason is Other."
+      },
+      "confirm": "Confirm decision",
+      "working": "Saving...",
+      "cancel": "Cancel",
+      "incomplete": "Choose an outcome, and a reason unless you keep the aid as recorded. Other needs a note.",
+      "decidedTitle": "Decision recorded",
+      "decidedLine": "{outcome} on {date}",
+      "decidedReason": "Reason: {reason}",
+      "loadFailed": "The list could not be loaded. Reload to try again."
     }
   },
   "import": {
@@ -1317,7 +1392,8 @@
     "modeLabel": "How it was given",
     "mode": {
       "oneOff": "One-off",
-      "monthly": "Monthly program"
+      "monthly": "Monthly program",
+      "distribution": "From a distribution"
     },
     "oneOffTitle": "One-off assistance",
     "monthlyTitle": "Monthly program",
@@ -1436,7 +1512,19 @@
       "personInactive": "This person is not an active member of this household (they may be recorded as deceased). Choose another member under Given to."
     },
     "localLabel": "Local equivalent (rate set by finance, {rate})",
-    "noLocalRate": "No confirmed {currency} rate on or before this date yet, so the local equivalent cannot be shown. The USD event is not affected."
+    "noLocalRate": "No confirmed {currency} rate on or before this date yet, so the local equivalent cannot be shown. The USD event is not affected.",
+    "dist": {
+      "title": "From a distribution",
+      "help": "Aid handed over at a distribution is recorded on that distribution. Choose the distribution this family is waiting on; its program, type, amount and date are set by the distribution.",
+      "legend": "Distribution (the family is on its list)",
+      "waiting": "on the list, not yet collected",
+      "none": "No distribution is waiting on this family today. A distribution takes collections from its date until its late-collection date. Add the family on the distribution page first, or ask a Country Manager if it should be there.",
+      "personNote": "A per-person distribution is offered only for the person the aid is for, chosen above.",
+      "locked": "Set by the distribution",
+      "program": "Program",
+      "identity": "I checked that the person collecting matches the record (photo and ID).",
+      "identityRequired": "Confirm that you checked who is collecting before saving."
+    }
   },
   "profileMoney": {
     "totals": "Totals",
@@ -1680,7 +1768,8 @@
     "not_a_duplicate": "This collection is not a second collection, so it has no duplicate decision.",
     "duplicate_already_reversed": "The aid of this second collection was already reversed, so it cannot be moved to sadaqah or reversed again, and nothing was recorded. Choose Keep as recorded to close the item.",
     "collection_not_found": "This collection does not exist in this country. Reload the review list; it may belong to another country.",
-    "decision_needs_reopen": "Distribution {distributionRef} is closed, so this decision cannot move or reverse its aid, and nothing was recorded. Ask someone with the {needsPermission} permission to reopen the distribution, then decide again. Keeping the aid as recorded can be decided without reopening."
+    "decision_needs_reopen": "Distribution {distributionRef} is closed, so this decision cannot move or reverse its aid, and nothing was recorded. Ask someone with the {needsPermission} permission to reopen the distribution, then decide again. Keeping the aid as recorded can be decided without reopening.",
+    "reversal_open": "This aid already has an open reversal request, so the decision cannot reverse it again. Ask a Country Manager to approve or reject that request first, or choose Keep as recorded."
   },
   "distributions": {
     "overrideReasons": {
