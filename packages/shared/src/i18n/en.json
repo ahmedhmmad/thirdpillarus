@@ -1773,6 +1773,7 @@
     "reversal_open": "This aid already has an open reversal request, so the decision cannot reverse it again. Ask a Country Manager to approve or reject that request first, or choose Keep as recorded.",
     "period_invalid": "This period cannot be used. A custom range must start on or before its end date, end today or earlier, and cover at most {maxDays} days. Change the dates and try again.",
     "countries_duplicate": "The same country was chosen more than once. Choose each country only once.",
+    "permission_needed": "You need the {needsPermission} permission in {countryName} to see this. Ask a Country Manager or System Admin of that country to grant it, or remove that country from your selection.",
     "sections_required": "Choose at least one section to include in the report.",
     "time_zone_invalid": "The time zone for the report is not recognised. Reload the page, or ask the system administrator if it keeps happening.",
     "country_locked": "{countryName} is locked, so no report can be created that includes it. Ask a System Admin to unlock the country, or remove it from the report.",

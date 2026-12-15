@@ -1,27 +1,17 @@
 import { Controller, Get, HttpException, Post } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
-import { AnyPermission, Permission } from '../../platform/permission';
+import { Permission } from '../../platform/permission';
 
 const notImplemented = (): never => {
   throw new HttpException({ error: 'not_implemented', message: 'This endpoint is not built yet.', params: {} }, 501);
 };
 
 /**
- * TEMPORARY: the Phase 4a routes, so the OpenAPI document and the web types exist from Task 1.
- * Deleted in Task 4 (dashboard) and Task 8 (exports).
+ * TEMPORARY: the Phase 4a export routes, so the OpenAPI document and the web types exist from Task 1.
+ * Deleted in Task 8 (exports). The dashboard routes are real since Task 4 (dashboard.controller.ts).
  */
 @Controller('api')
 export class ReportingStubsController {
-  @Get('dashboard')
-  @Permission('dashboard', 'country')
-  @ApiResponse({ status: 501, description: 'Not built yet.' })
-  dashboard(): never { return notImplemented(); }
-
-  @Get('dashboard/recent')
-  @AnyPermission(['records', 'approve_applications'], 'country')
-  @ApiResponse({ status: 501, description: 'Not built yet.' })
-  recent(): never { return notImplemented(); }
-
   @Post('reports/exports')
   @Permission('export', 'country')
   @ApiResponse({ status: 501, description: 'Not built yet.' })

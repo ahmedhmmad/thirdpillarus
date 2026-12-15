@@ -26,6 +26,8 @@ export interface ReviewItemDto {
   decision: unknown;
 }
 
+export interface OpenApplicationRow { id: string; name: string; source: string; people: number; assignedTo: string | null; waitingDays: number }
+
 class ReviewError extends UnprocessableEntityException {
   constructor(code: string, message?: string) {
     super({ error: code, ...(message ? { message } : {}) });
@@ -54,6 +56,34 @@ export class ReviewService {
   /** Opens a review item inside the caller's transaction, or reuses the open one that already covers it (Tasks 7, 9, 11 and 12 use it). */
   open(tx: Kysely<DB>, kind: ReviewKind, refs: ReviewRefs): Promise<{ id: string; created: boolean }> {
     return openReviewItem(tx, kind, refs);
+  }
+
+  /**
+   * The oldest open applications across `countryIds` (the caller has checked `approve_applications` in each), for the dashboard's
+   * Pending Application Review. `name` is the head of household's display name in `lang` (the other language when one is missing).
+   */
+  async listOpenApplications(ctx: RequestCtx, countryIds: string[], limit: number, lang: 'ar' | 'en' = 'en'): Promise<OpenApplicationRow[]> {
+    if (countryIds.length === 0) return [];
+    return withTx(ctx, async (tx) => {
+      const r = await sql<{ id: string; name: string; source: string; people: number; assigned_to: string | null; waiting_days: number }>`
+        select r.id,
+               coalesce(case when ${lang} = 'ar' then hd.name_ar else hd.name_en end, hd.name_ar, hd.name_en, '') as name,
+               h.intake_source as source,
+               (select count(*)::int from persons p where p.household_id = h.id and p.country_id = h.country_id) as people,
+               case when u.id is null then null
+                    else coalesce(case when ${lang} = 'ar' then u.name_ar else u.name_en end, u.name_ar, u.name_en) end as assigned_to,
+               greatest(0, floor(extract(epoch from (now() - r.created_at)) / 86400))::int as waiting_days
+        from review_items r
+        join households h on h.id = r.household_id and h.country_id = r.country_id
+        left join lateral (select p.name_ar, p.name_en from persons p
+                            where p.household_id = h.id and p.country_id = h.country_id and p.role_in_household = 'head'
+                            order by p.created_at, p.id limit 1) hd on true
+        left join users u on u.id = coalesce(r.assigned_to, h.case_worker_id)
+        where r.status = 'open' and r.kind = 'application' and r.country_id = any (${countryIds}::uuid[])
+        order by r.created_at asc, r.id asc
+        limit ${limit}`.execute(tx);
+      return r.rows.map((x) => ({ id: x.id, name: x.name, source: x.source, people: x.people, assignedTo: x.assigned_to, waitingDays: x.waiting_days }));
+    });
   }
 
   // ---- list

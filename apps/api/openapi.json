@@ -9469,22 +9469,155 @@
     },
     "/api/dashboard": {
       "get": {
-        "operationId": "ReportingStubsController_dashboard",
-        "parameters": [],
+        "operationId": "DashboardController_dashboard",
+        "parameters": [
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD, with period=custom; not after the country's today",
+            "schema": {}
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD, with period=custom",
+            "schema": {}
+          },
+          {
+            "name": "period",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "month",
+                "d30",
+                "quarter",
+                "year",
+                "custom"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "countryIds",
+            "required": true,
+            "in": "query",
+            "description": "One or more country ids: repeat the parameter or separate them with commas. Each must be one the user holds the permission in.",
+            "schema": {}
+          }
+        ],
         "responses": {
-          "501": {
-            "description": "Not built yet."
+          "200": {
+            "description": "DashboardResponseSchema: per-country and combined figures, as-of times and the stale flag."
+          },
+          "403": {
+            "description": "permission_needed (needsPermission, countryName)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "period_invalid (maxDays) or countries_duplicate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/dashboard/recent": {
       "get": {
-        "operationId": "ReportingStubsController_recent",
-        "parameters": [],
+        "operationId": "DashboardController_recent",
+        "parameters": [
+          {
+            "name": "countryIds",
+            "required": true,
+            "in": "query",
+            "description": "One or more country ids: repeat the parameter or separate them with commas. Each must be one the user holds the permission in.",
+            "schema": {}
+          }
+        ],
         "responses": {
-          "501": {
-            "description": "Not built yet."
+          "200": {
+            "description": "RecentSchema: `events` with the records permission, `pendingApplications` with approve_applications."
+          },
+          "403": {
+            "description": "permission_needed (needsPermission, countryName)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "countries_duplicate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

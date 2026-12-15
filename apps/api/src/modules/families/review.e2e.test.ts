@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { startHarness, type Session } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
+import { ReviewService } from './review.service';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 type Item = { id: string; kind: string; status: string; household: { id: string; refCode: string | null; status: string }; person: { id: string } | null; decision: unknown };
@@ -261,6 +262,22 @@ describe('review queue', () => {
   });
 
   describe('listing', () => {
+    it('listOpenApplications: the oldest open applications of the chosen countries, with the head name and waiting days', async () => {
+      const old = await seed({ createdAt: '2000-01-01T00:00:00Z' });
+      const newer = await seed({ createdAt: '2000-01-02T00:00:00Z' });
+      await seed({ createdAt: '2000-01-03T00:00:00Z', kinds: ['missing_documents'] }); // not an application
+      await seed({ createdAt: '2000-01-01T00:00:00Z', country: eg }); // another country
+      const svc = h.app.get(ReviewService, { strict: false });
+      const ctx = { userId: mgrId, countryIds: [gz, eg], requestId: randomUUID() };
+      const rows = await svc.listOpenApplications(ctx, [gz], 2);
+      expect(rows.map((r) => r.id)).toEqual([old.items.application, newer.items.application]);
+      expect(rows[0]).toMatchObject({ source: 'staff', people: 1, assignedTo: null });
+      expect(rows[0]!.name).toMatch(/^Seed /);
+      expect(rows[0]!.waitingDays).toBeGreaterThan(9000);
+      // rows of a country outside the session's scope never come back, whatever the caller asks for
+      expect(await svc.listOpenApplications({ ...ctx, countryIds: [gz] }, [eg], 5)).toEqual([]);
+    });
+
     it('open is oldest first and done is newest first, with composite cursors that lose and repeat nothing', async () => {
       const a = await seed({ createdAt: '2020-01-01T00:00:00Z', kinds: ['missing_documents'] });
       const b = await seed({ createdAt: '2020-01-02T00:00:00Z', kinds: ['missing_documents'] });

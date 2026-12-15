@@ -1803,7 +1803,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["ReportingStubsController_dashboard"];
+        get: operations["DashboardController_dashboard"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1819,7 +1819,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["ReportingStubsController_recent"];
+        get: operations["DashboardController_recent"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6904,39 +6904,110 @@ export interface operations {
             };
         };
     };
-    ReportingStubsController_dashboard: {
+    DashboardController_dashboard: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description YYYY-MM-DD, with period=custom; not after the country's today */
+                to?: unknown;
+                /** @description YYYY-MM-DD, with period=custom */
+                from?: unknown;
+                period: "month" | "d30" | "quarter" | "year" | "custom";
+                /** @description One or more country ids: repeat the parameter or separate them with commas. Each must be one the user holds the permission in. */
+                countryIds: unknown;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Not built yet. */
-            501: {
+            /** @description DashboardResponseSchema: per-country and combined figures, as-of times and the stale flag. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
+            /** @description permission_needed (needsPermission, countryName) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description period_invalid (maxDays) or countries_duplicate */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
         };
     };
-    ReportingStubsController_recent: {
+    DashboardController_recent: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description One or more country ids: repeat the parameter or separate them with commas. Each must be one the user holds the permission in. */
+                countryIds: unknown;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Not built yet. */
-            501: {
+            /** @description RecentSchema: `events` with the records permission, `pendingApplications` with approve_applications. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description permission_needed (needsPermission, countryName) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description countries_duplicate */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
             };
         };
     };
