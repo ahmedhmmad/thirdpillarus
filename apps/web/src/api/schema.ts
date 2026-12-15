@@ -1517,7 +1517,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_scan"];
+        post: operations["ScanController_resolve"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5938,7 +5938,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_scan: {
+    ScanController_resolve: {
         parameters: {
             query?: never;
             header?: never;
@@ -5954,8 +5954,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

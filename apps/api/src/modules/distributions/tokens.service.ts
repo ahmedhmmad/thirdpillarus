@@ -10,7 +10,7 @@ const ACTIVE_HOUSEHOLD = new Set(['active', 'active_imported']);
 
 export interface IssuedFamily { tokenId: string; token: string; ref: string; issuedAt: string }
 export interface IssuedItem { recipientId: string; householdId: string; token: string }
-export interface TokenLookup { id: string; householdId: string; kind: string; distributionId: string | null; revokedAt: string | null }
+export interface TokenLookup { id: string; countryId: string; householdId: string; kind: string; distributionId: string | null; revokedAt: string | null }
 
 /** Family cards and distribution tokens. Only the SHA-256 is stored; the plaintext is returned once and never logged. */
 @Injectable()
@@ -25,11 +25,11 @@ export class TokensService {
   }
 
   async lookup(tx: Kysely<DB>, token: string): Promise<TokenLookup | null> {
-    const r = (await sql<{ id: string; household_id: string; kind: string; distribution_id: string | null; revoked_at: Date | null }>`
-      select id, household_id, kind, distribution_id, revoked_at from digital_ids
+    const r = (await sql<{ id: string; country_id: string; household_id: string; kind: string; distribution_id: string | null; revoked_at: Date | null }>`
+      select id, country_id, household_id, kind, distribution_id, revoked_at from digital_ids
       where token_hash = decode(${this.hash(token)}, 'hex')`.execute(tx)).rows[0];
     return r
-      ? { id: r.id, householdId: r.household_id, kind: r.kind, distributionId: r.distribution_id, revokedAt: r.revoked_at ? r.revoked_at.toISOString() : null }
+      ? { id: r.id, countryId: r.country_id, householdId: r.household_id, kind: r.kind, distributionId: r.distribution_id, revokedAt: r.revoked_at ? r.revoked_at.toISOString() : null }
       : null;
   }
 

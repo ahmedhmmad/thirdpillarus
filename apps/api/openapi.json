@@ -7831,7 +7831,7 @@
     },
     "/api/distributions/{id}/scan": {
       "post": {
-        "operationId": "DistributionsStubsController_scan",
+        "operationId": "ScanController_resolve",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -7855,8 +7855,8 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }

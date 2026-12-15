@@ -1,7 +1,7 @@
 import { applyDecorators, Body, Controller, Delete, Get, HttpException, Post } from '@nestjs/common';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import {
-  CloseSchema, DuplicateDecisionSchema, ReopenSchema, ScanRequestSchema, SignedSheetSchema,
+  CloseSchema, DuplicateDecisionSchema, ReopenSchema, SignedSheetSchema,
   type PermissionName,
 } from '@bms/shared';
 import { z, type ZodTypeAny } from 'zod';
@@ -31,10 +31,6 @@ const ack: PermissionName = 'approve_overrides';
 
 @Controller('api')
 export class DistributionsStubsController {
-  // ---- Task 7: scan
-  @Post('distributions/:id/scan') @Permission('distributions', 'country') @stub(ScanRequestSchema)
-  scan(@Body() _b: unknown) { return notImplemented(); }
-
   // ---- Task 8: print sheet and signed sheets
   @Get('distributions/:id/sheet') @Permission('distributions', 'country') @stub()
   printSheet() { return notImplemented(); }
