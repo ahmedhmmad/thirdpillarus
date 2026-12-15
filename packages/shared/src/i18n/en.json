@@ -1612,6 +1612,7 @@
     "recipient_not_found": "This recipient is not on this distribution. Reload the list; they may have been removed.",
     "station_not_found": "This station is not on this distribution. Reload the distribution; it may have been changed.",
     "household_not_found": "A household in the request is not in this country. Check the reference codes, or ask a Country Manager if the family should be listed.",
+    "family_token_not_found": "This household has no active family card to revoke. If the card was lost, issue a new one instead.",
     "person_not_found": "A person in the request is not in this country. This distribution lists people, so send person ids; check them with a Country Manager.",
     "distribution_cancelled": "This distribution was cancelled, so it cannot be changed. Create a new distribution instead.",
     "person_deceased": "{names} is recorded as deceased, so cannot be listed. Ask a case worker to correct the record if that is wrong.",

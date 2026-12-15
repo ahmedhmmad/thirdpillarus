@@ -69,8 +69,11 @@ export class TokensService {
   async revokeFamily(ctx: RequestCtx, countryId: string, householdId: string, reason: string): Promise<void> {
     await withTx(ctx, async (tx) => {
       await this.household(tx, countryId, householdId);
-      await sql`update digital_ids set revoked_at = now(), revoked_by = ${ctx.userId}::uuid, revoke_reason = ${reason}
+      const done = await sql`update digital_ids set revoked_at = now(), revoked_by = ${ctx.userId}::uuid, revoke_reason = ${reason}
         where household_id = ${householdId}::uuid and kind = 'family' and revoked_at is null`.execute(tx);
+      if (!done.numAffectedRows) {
+        throw new NotFoundException({ error: 'family_token_not_found', message: 'This household has no active family card to revoke. If the card was lost, issue a new one instead.' });
+      }
     });
   }
 

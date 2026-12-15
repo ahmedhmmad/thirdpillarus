@@ -21,14 +21,14 @@ export class TokensController {
   constructor(@Inject(TokensService) private readonly tokens: TokensService) {}
 
   @Post('households/:id/family-token')
-  @AnyPermission(['distributions', 'beneficiaries'], 'country')
+  @AnyPermission(['records_edit', 'distributions'], 'country')
   @HttpCode(201)
   issueFamily(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<IssuedFamily> {
     return this.tokens.issueFamily(req.ctx, c.toLowerCase(), id);
   }
 
   @Post('households/:id/family-token/revoke')
-  @AnyPermission(['distributions', 'beneficiaries'], 'country')
+  @AnyPermission(['records_edit', 'distributions'], 'country')
   @HttpCode(200)
   @ApiBody({ schema: toSchema(RevokeSchema) })
   async revokeFamily(@Param('id', uuidParam) id: string, @Body(new ZodPipe(RevokeSchema)) body: { reason: string }, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<{ ok: true }> {

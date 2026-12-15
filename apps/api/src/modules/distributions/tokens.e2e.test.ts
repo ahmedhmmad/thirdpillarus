@@ -81,6 +81,8 @@ describe('digital ids', () => {
     const hh = await household();
     await family(hh).expect(201);
     await inC(h.post(`/api/households/${hh}/family-token/revoke`, worker, { reason: 'Lost ID' })).expect(200);
+    const again = await inC(h.post(`/api/households/${hh}/family-token/revoke`, worker, { reason: 'Lost ID' })).expect(404);
+    expect(again.body).toMatchObject({ error: 'family_token_not_found' });
     expect(await live(hh, 'family')).toHaveLength(0);
     const [row] = await h.admin(`select revoke_reason from digital_ids where household_id = $1`, [hh]);
     expect(row!.revoke_reason).toBe('Lost ID');
@@ -154,6 +156,10 @@ describe('digital ids', () => {
     const d = await dist();
     const c = await issue(d.id, {}, viewer).expect(403);
     expect(c.body).toMatchObject({ error: 'permission_denied', missingPermission: 'distributions' });
+    const v = await family(hh, viewer).expect(403);
+    expect(v.body).toMatchObject({ error: 'permission_denied' });
+    expect(v.body.missingPermission).toBeTruthy();
+    await inC(h.post(`/api/households/${hh}/family-token/revoke`, viewer, { reason: 'x' })).expect(403);
     const a = await family(hh, intake).expect(403);
     expect(a.body).toMatchObject({ error: 'permission_denied' });
     expect(a.body.missingPermission).toBeTruthy();
