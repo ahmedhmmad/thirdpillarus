@@ -29,7 +29,7 @@
 - No merge, push or deploy without the user's approval.
 
 ## Calls made in this plan (overturn any)
-1. **The sadaqah rule is blocked on the scholars (design §6 and §12).** Staff-error and fraud decisions on a double collection record the aid as sadaqah (a reversal plus a new sadaqah event). Everything that depends on that is Task 18 and nothing else depends on Task 18. Until the ruling, the review offers "Justified" only and the API refuses the other two with 409 `ruling_pending` ("waiting for the scholars' ruling; keep the item open"). Cost if the ruling differs: only Task 18 changes. The decisions table already allows all three values, so no migration is redone.
+1. **Double collection (USER DECISION 2026-12-15, supersedes the scholars block):** a double collection is recorded and goes to Needs review; nothing waits on a ruling. A Country Manager other than the one who made the override picks one outcome: `keep_as_recorded` (clears the `duplicate` flag through the 3a resolve path), `move_to_sadaqah` (a 3a reversal of each zakat event of the duplicate, approved by another Country Manager through the 3a request flow, plus a new sadaqah event for the same amount and items; a duplicate already funded as sadaqah is kept as is), or `reverse` (a 3a reversal; the aid is recorded as recovered and is not counted). The reason is a separate field: `staff_error | fraud | other` (note required for `other`; reason optional for `keep_as_recorded`). `fraud` also sets `households.flagged_fraud_at`. There is no `ruling_pending` state.
 2. **Recipient unit is set per distribution: `household` or `person`.** Orphan stipends and other per-child aid ("0 of 88 children") use `person`; the aid is then "for" that child and collected by the guardian (`collected_by_person_id`), and the fund follows that child's own determination, as the mockup says. For `household`, the aid is "for" the head of household (their determination already follows the 3a children rule). Cost if wrong: a distribution creator picks the other unit.
 3. **Held-trust distributions are built** (design §3: spends at a distribution are posted on the distribution's authority). The mockup has no control, so a "Pay from each family's held zakat" checkbox appears only when Fund source is "Zakat only" (mockup gap). Such a distribution has an assigned-staff list (`distribution_staff`); only assigned staff or a Country Manager can record collections. Recipients need a covering wakalah and enough held balance, checked at add time and again at collection (409 `insufficient_balance` as in 3a). A **duplicate override on a held-trust distribution is refused** (`held_duplicate_blocked`: Finance records a spend on the ledger page), so no held journal is ever "held until a decision" in 3b; that case arrives with offline events in 3c. In-kind items are allowed, as in 3a call 8.
 4. **A distribution has 1 to 6 items** (the mockup's multi-select types), one row per aid kind with its own amount (the mockup shows one amount; with two or more kinds the form shows one amount row per kind: mockup gap). One currency per distribution. Each collection writes one assistance event per item. Kind mapping (shared `AID_KIND_MAP`): Cash → `monthly_cash`/`cash`; Food Parcels → `food_parcel`/`in_kind`; Blankets → `winter_kit`/`in_kind`; Clothing Vouchers → `other` ("clothing voucher")/`voucher`; Hygiene Kits → `other` ("hygiene kit")/`in_kind`; Other Aid → `other` (typed)/`in_kind`. Cost: reports see clothing and hygiene under `other` until a type is added by migration.
@@ -50,7 +50,7 @@
 19. **Signed sheets** reuse the Phase 2 presigned upload with a seeded document type `signed_sheet` (new area `distribution`). Several sheets per distribution; Remove sets `removed_at` and keeps the file and the audit trail.
 20. **No rule-based family suggestions** (the mockup's "Suggested by program rule" needs tags, Phase 5): families are added by search, one at a time or by pasting reference codes, and the Add-suggested block is not rendered. Mockup gap.
 21. **Locations:** no delete. Deactivating hides a location from new distributions and keeps it on old ones. The map link must be `https` on `google.com/maps`, `maps.google.*`, `maps.app.goo.gl` or `goo.gl/maps` (the mockup's check, enforced by the API too).
-22. **Collected-twice review in 3b covers pool events**; "Justified" clears the `duplicate` flag through the 3a resolve path and records a decision row.
+22. **Collected-twice review in 3b covers pool events** with the three outcomes of call 1; each decision writes one decision row.
 
 ## Review Focus
 1. **Two staff confirm the same family at the same moment:** exactly one collection and one set of events; the other gets 409 `already_collected` showing the time, station and staff name. Test in Task 6.
@@ -287,7 +287,7 @@
 - Test: `db/duplicate-decisions.test.ts`, `apps/api/src/modules/distributions/review.e2e.test.ts`
 
 **Interfaces:**
-- Produces: table `duplicate_decisions (id, country_id, collection_id unique, decision check in DUPLICATE_DECISIONS, note, decided_by, decided_at, reversal_request_id null, sadaqah_event_id null)`; insert and select only; RLS, audit.
+- Produces: table `duplicate_decisions (id, country_id, collection_id unique, outcome check in DUPLICATE_OUTCOMES, reason null check in DUPLICATE_REASONS, note, decided_by, decided_at, reversal_request_id null, sadaqah_event_id null)`; insert and select only; RLS, audit.
   ```ts
   class ReviewService {
     listItems(ctx, q: { kind?: 'duplicate'|'override'|'missing_sheet'; cursor? }): Promise<Page<DistributionReviewItem>>;
@@ -295,14 +295,14 @@
     decide(ctx, collectionId, input: DuplicateDecisionInput): Promise<DecisionView>;           // approve_overrides, not own_entry
   }
   ```
-  Routes (`approve_overrides`, country): `GET /api/distribution-review?kind=&cursor=`, `GET /api/distribution-review/duplicates/:collectionId`, `POST /api/distribution-review/duplicates/:collectionId/decision`. `decide('justified')` clears the `duplicate` flag through the 3a resolve path and writes the decision row. `staff_error` and `fraud` return 409 `ruling_pending` (call 1); Task 18 replaces that branch. Override items are acknowledged with `POST /api/distribution-review/overrides/:recipientId/ack`.
-- Error codes: `ruling_pending` (params `needsRuling: 'sadaqah'`), `own_entry`, `already_decided`, `not_a_duplicate`.
+  Routes (`approve_overrides`, country): `GET /api/distribution-review?kind=&cursor=`, `GET /api/distribution-review/duplicates/:collectionId`, `POST /api/distribution-review/duplicates/:collectionId/decision`. `decide` applies the outcome of call 1 (keep_as_recorded / move_to_sadaqah / reverse) with the separate reason; Task 18 is merged into this task (`SadaqahDecisionService`, `households.flagged_fraud_at`). Override items are acknowledged with `POST /api/distribution-review/overrides/:recipientId/ack`.
+- Error codes: `own_entry`, `already_decided`, `not_a_duplicate`.
 
-- [ ] **Step 1: Write failing tests:** a Country Manager lists the duplicate collection from Task 6 with the two handovers side by side (times, stations, staff, amounts); "justified" by a different Country Manager clears the flag and writes one decision; by the Country Manager who made the override gives 403 `own_entry`; a second decision gives 409 `already_decided`; `staff_error` and `fraud` give 409 `ruling_pending` with the English message saying what to do and nothing is written; the list also shows override recipients and closed-without-sheet distributions; the household's `collected_twice` stays true after the decision; a Case Worker gets 403; the stub controller file is gone and the guard-all-routes test passes.
+- [ ] **Step 1: Write failing tests:** a Country Manager lists the duplicate collection from Task 6 with the two handovers side by side (times, stations, staff, amounts); `keep_as_recorded` by a different Country Manager clears the flag and writes one decision; `move_to_sadaqah` on a zakat duplicate of `100.00` ILS reverses it and creates a `sadaqah` event of `100.00` ILS with no `eligibility_id`, linked on the decision row, and the aid is counted once; on a sadaqah duplicate it creates no new event; `reverse` reverses the duplicate and it is no longer counted; reason `fraud` sets `flagged_fraud_at`; reason `other` without a note gives 422; no `zakat` event stays non-reversed for a moved collection; by the Country Manager who made the override gives 403 `own_entry`; a second decision gives 409 `already_decided`; the list also shows override recipients and closed-without-sheet distributions; the household's `collected_twice` stays true after the decision; a Case Worker gets 403; the stub controller file is gone and the guard-all-routes test passes.
 - [ ] **Step 2: Run** `npx vitest run db/duplicate-decisions apps/api/src/modules/distributions/review`. Expected: FAIL.
 - [ ] **Step 3: Implement;** regenerate OpenAPI and web types.
 - [ ] **Step 4: Run** it, the guard-all-routes test and `npx vitest run apps/api`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(api): collected-twice review with the justified decision`.
+- [ ] **Step 5: Commit** `feat(api): collected-twice review with keep, move-to-sadaqah and reverse`.
 
 ### Task 11: Locations and Partners screens (Locations, Partners mockups)
 
@@ -394,7 +394,7 @@
 **Interfaces:**
 - Consumes: Task 6 collection route, Task 10 review routes, 3a money read. Produces: Log assistance third pill "From a distribution" (distribution select limited to those where the person's household is a waiting recipient; program, type, amount and date "Set by the distribution"; sends `method: 'manual'`); a "Distributions" tab in Needs review for `approve_overrides` with three lists (collected twice pairs with Decision buttons, override additions with Acknowledge, closed without a signed sheet with a link). `log-model.ts`: `distributionChoices(person, distributions): Choice[]`.
 
-- [ ] **Step 1: Write failing tests:** `distributionChoices` excludes a distribution the household already collected from and one that is closed; Playwright: choosing a distribution fixes program and amount and saves through the collection endpoint with one `Idempotency-Key`; the history row shows the distribution name instead of "Manual entry"; the Distributions tab is hidden for a Case Worker and shown for a Country Manager; "Justified" removes the pair; **"Staff error" and "Fraud" show the `ruling_pending` text with what to do (keep the item open until the scholars rule) and nothing else changes**; visual specs extended (en/ar, 1440/360).
+- [ ] **Step 1: Write failing tests:** `distributionChoices` excludes a distribution the household already collected from and one that is closed; Playwright: choosing a distribution fixes program and amount and saves through the collection endpoint with one `Idempotency-Key`; the history row shows the distribution name instead of "Manual entry"; the Distributions tab is hidden for a Case Worker and shown for a Country Manager; the review offers Keep as recorded, Move to sadaqah and Reverse with a separate reason (Staff error, Fraud, Other + note); each removes the pair after success; visual specs extended (en/ar, 1440/360).
 - [ ] **Step 2: Run** `npx vitest run apps/web apps/api/src/modules/money` and `npx playwright test from-distribution review-distributions`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** them and the 3a web specs. Expected: PASS.
@@ -404,17 +404,17 @@
 
 **Files:**
 - Create: `apps/api/src/modules/distributions/distribution-journey.e2e.test.ts`, `scripts/staging-smoke-3b.ts`, `docs/plans/<date>-phase-3b-rulings.md` (filled during execution)
-- Modify: `docs/runbooks/first-deploy.md` (country locations, partner permission, document types `signed_sheet` and `partner_legal`, scholars' sadaqah ruling pending), `docs/plans/2026-12-08-bms-implementation-roadmap.md` (3b status)
+- Modify: `docs/runbooks/first-deploy.md` (country locations, partner permission, document types `signed_sheet` and `partner_legal`, double-collection outcomes), `docs/plans/2026-12-08-bms-implementation-roadmap.md` (3b status)
 
 **Interfaces:**
 - Consumes: everything above. `scripts/staging-smoke-3b.ts` refuses to run unless `APP_ENV=staging` and creates only rows tagged `smoke-3b` that it lists and leaves for the user to remove.
 
-- [ ] **Step 1: Write the journey (API end to end, real database):** a Country Manager saves a location and a partner linked to a program; a Case Worker creates a Zakat & Sadaqah distribution of 6 households (one ineligible, two with children) with Partner A zakat 250 and Partner B sadaqah 150 ILS; bulk-issues tokens; scans and collects 5 households in order; a Country Manager's duplicate override on one; one household denied; a signed sheet attached; close. Assert: the ineligible household's event is `sadaqah`, the allocation equals the Task 9 table, closing twice stores one run, every household total in USD uses stored rates, `collected_twice` is set, a different Country Manager clears it with "justified", the audit log has one row per write, and no table or audit row contains a plaintext token.
+- [ ] **Step 1: Write the journey (API end to end, real database):** a Country Manager saves a location and a partner linked to a program; a Case Worker creates a Zakat & Sadaqah distribution of 6 households (one ineligible, two with children) with Partner A zakat 250 and Partner B sadaqah 150 ILS; bulk-issues tokens; scans and collects 5 households in order; a Country Manager's duplicate override on one; one household denied; a signed sheet attached; close. Assert: the ineligible household's event is `sadaqah`, the allocation equals the Task 9 table, closing twice stores one run, every household total in USD uses stored rates, `collected_twice` is set, a different Country Manager decides it with `move_to_sadaqah` (reason `staff_error`) and the aid is counted once as sadaqah, the audit log has one row per write, and no table or audit row contains a plaintext token.
 - [ ] **Step 2: Run** `npx vitest run apps/api/src/modules/distributions/distribution-journey` and the full suites (`npx vitest run`, `npx playwright test`, visual suite in check mode). Expected: PASS.
 - [ ] **Step 3: Update the runbook and roadmap,** write the rulings file from the calls actually taken, and list the user-facing Arabic strings for native review.
 - [ ] **Step 4: Commit** `test(e2e): Phase 3b distributions journey; runbook`.
 
-### Task 18: Staff-error and fraud decisions recorded as sadaqah (BLOCKED on the scholars' ruling)
+### Task 18: MERGED INTO TASK 10 (user decision 2026-12-15) — skip
 
 **Do not start until the scholars have ruled on design §6 and §12 ("Duplicate collections recorded as sadaqah").** If they rule differently, replace the table below with their rule and keep the structure. No other task depends on this one.
 
