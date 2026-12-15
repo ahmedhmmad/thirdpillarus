@@ -2,7 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { DashboardResponseSchema, RecentSchema } from '@bms/shared';
 import { startHarness, type Session } from '../../../test/harness';
+import { randomUUID } from 'node:crypto';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
+import { DashboardService } from './dashboard.service';
+import { ReportingError } from './reporting.errors';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 
@@ -197,11 +200,6 @@ describe('dashboard reads', () => {
       expect(JSON.stringify(res.body)).toContain('records');
     });
 
-    it('a country where the user holds neither permission is 403 naming it', async () => {
-      const res = await recent(egManager, `countryIds=${eg},${gz}`).expect(403);
-      expect(res.body.params.countryName).toBe('Gaza');
-    });
-
     it('duplicate countryIds are 422 countries_duplicate', async () => {
       expect((await recent(egManager, `countryIds=${eg}&countryIds=${eg}`).expect(422)).body.error).toBe('countries_duplicate');
     });
@@ -209,6 +207,68 @@ describe('dashboard reads', () => {
     it('Gaza and Egypt together: the last 10 events across both countries', async () => {
       const res = await recent(bothManager, `countryIds=${eg}&countryIds=${gz}`).expect(200);
       expect(res.body.events.map((e: { countryCode: string }) => e.countryCode).sort()).toEqual(['EG', 'GZ']);
+    });
+  });
+
+  describe('permissions across countries, locks and the database check', () => {
+    it('/recent leaves out a country where neither permission is held, and keeps the call', async () => {
+      const u = await h.login(await h.newUser([[eg, 'view_only'], [gz, 'finance']]));
+      const res = await recent(u, `countryIds=${eg},${gz}`, eg).expect(200);
+      expect(res.body.events.map((e: { countryCode: string }) => e.countryCode)).toEqual(['EG']);
+      expect(JSON.stringify(res.body)).not.toContain('Huda Seed');
+      expect(res.body.pendingApplications).toBeUndefined();
+    });
+
+    it('/recent with neither permission in any chosen country is 403 naming the first one and both permissions', async () => {
+      const u = await h.login(await h.newUser([[eg, 'view_only'], [gz, 'finance']]));
+      const res = await recent(u, `countryIds=${gz}`, eg).expect(403);
+      expect(res.body).toMatchObject({ error: 'permission_needed', params: { needsPermission: 'records, approve_applications', countryName: 'Gaza' } });
+    });
+
+    it('header country A, countryIds [B], dashboard missing in B: 403 naming B', async () => {
+      const res = await dash(egManager, `countryIds=${gz}&period=month`, eg).expect(403);
+      expect(res.body).toMatchObject({ error: 'permission_needed', params: { needsPermission: 'dashboard', countryName: 'Gaza' } });
+    });
+
+    it('dashboard held in B but not in the header country A: the route guard refuses', async () => {
+      const u = await h.login(await h.newUser([[eg, 'intake_only'], [gz, 'country_manager']]));
+      const res = await dash(u, `countryIds=${gz}&period=month`, eg).expect(403);
+      expect(res.body).toMatchObject({ error: 'permission_denied', missingPermission: 'dashboard' });
+    });
+
+    it('a locked country: 423 country_locked for a non-admin on both routes; a System Admin still reads it', async () => {
+      const mgr = await h.newUser([[eg, 'country_manager'], [wb, 'country_manager']]);
+      const admin = await h.newUser([[eg, 'system_admin']]);
+      await h.admin(`update countries set locked_at = now() where id = $1`, [wb]);
+      try {
+        const m = await h.login(mgr);
+        const a = await h.login(admin);
+        const d = await dash(m, `countryIds=${wb}&period=month`, eg).expect(423);
+        expect(d.body).toMatchObject({ error: 'country_locked', params: { countryName: 'West Bank' } });
+        const r = await recent(m, `countryIds=${wb}`, eg).expect(423);
+        expect(r.body).toMatchObject({ error: 'country_locked', params: { countryName: 'West Bank' } });
+        const ok = await dash(a, `countryIds=${eg}&countryIds=${wb}&period=month`, eg).expect(200);
+        expect(ok.body.countries.map((c: { code: string }) => c.code).sort()).toEqual(['EG', 'WB']);
+        await recent(a, `countryIds=${wb}`, eg).expect(200);
+      } finally {
+        await h.admin(`update countries set locked_at = null where id = $1`, [wb]);
+      }
+    });
+
+    it('a country outside the session that is not locked stays permission_needed', async () => {
+      const res = await dash(egManager, `countryIds=${wb}&period=month`, eg).expect(403);
+      expect(res.body.error).toBe('permission_needed');
+    });
+
+    it('the database 42501 from report_figures_api is the same 403', async () => {
+      // a service whose own check allows everything, so only the database check can refuse (intake only has no dashboard permission)
+      const cw = await h.newUser([[eg, 'intake_only']]);
+      const svc = await h.app.resolve(DashboardService);
+      (svc as unknown as { perms: { can: () => Promise<boolean> } }).perms = { can: () => Promise.resolve(true) };
+      const err = await svc.dashboard({ userId: cw.id, countryIds: [eg], requestId: randomUUID() }, { countryIds: eg, period: 'custom', from: '2020-01-01', to: '2020-01-31' }, 'en').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ReportingError);
+      expect((err as ReportingError).getStatus()).toBe(403);
+      expect((err as ReportingError).getResponse()).toMatchObject({ error: 'permission_needed', params: { needsPermission: 'dashboard', countryName: 'Egypt' } });
     });
   });
 });

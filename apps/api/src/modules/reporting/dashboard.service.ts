@@ -18,7 +18,7 @@ const RECENT_EVENTS = 10;
 const PENDING_APPLICATIONS = 4;
 
 export type Lang = 'ar' | 'en';
-export interface CountryRow { id: string; code: string; name: string; currency: string; timeZone: string }
+export interface CountryRow { id: string; code: string; name: string; currency: string; timeZone: string; locked: boolean }
 
 const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]);
 
@@ -60,9 +60,9 @@ export class DashboardService {
   }
 
   private async countryRows(ctx: RequestCtx, ids: string[], lang: Lang): Promise<Map<string, CountryRow>> {
-    const r = await withTx(ctx, (tx) => sql<{ id: string; code: string; name_ar: string; name_en: string; currency: string; time_zone: string }>`
-      select id, code, name_ar, name_en, currency, time_zone from countries where id = any (${ids}::uuid[])`.execute(tx));
-    return new Map(r.rows.map((c) => [c.id, { id: c.id, code: c.code, name: lang === 'ar' ? c.name_ar : c.name_en, currency: c.currency, timeZone: c.time_zone }]));
+    const r = await withTx(ctx, (tx) => sql<{ id: string; code: string; name_ar: string; name_en: string; currency: string; time_zone: string; locked_at: Date | null }>`
+      select id, code, name_ar, name_en, currency, time_zone, locked_at from countries where id = any (${ids}::uuid[])`.execute(tx));
+    return new Map(r.rows.map((c) => [c.id, { id: c.id, code: c.code, name: lang === 'ar' ? c.name_ar : c.name_en, currency: c.currency, timeZone: c.time_zone, locked: c.locked_at !== null }]));
   }
 
   /** One refusal for a country the user cannot read with `permission`: names the country and the permission (errors.permission_needed). */
@@ -71,9 +71,21 @@ export class DashboardService {
     return new ReportingError('permission_needed', `You need the ${permission} permission in ${countryName}. Ask a Country Manager or System Admin to grant it, or leave that country out.`, { needsPermission: permission, countryName });
   }
 
+  /**
+   * A locked country is dropped from a non-admin's session scope (a System Admin keeps it, so an admin still reads it): that is 423
+   * country_locked naming it, not a missing permission. Any other country outside the session stays permission_needed.
+   */
+  private lockedRefusal(ctx: RequestCtx, countries: Map<string, CountryRow>, id: string): ReportingError | undefined {
+    const c = countries.get(id);
+    if (!c?.locked || ctx.countryIds.includes(id)) return undefined;
+    return new ReportingError('country_locked', `${c.name} is locked, so it cannot be read. Ask a System Admin to unlock it.`, { countryName: c.name });
+  }
+
   /** Every listed country must be in the session's scope and grant `permission` (the route guard only checks the header's country). */
   private async requireEvery(ctx: RequestCtx, ids: string[], countries: Map<string, CountryRow>, permission: 'dashboard'): Promise<void> {
     for (const id of ids) {
+      const locked = this.lockedRefusal(ctx, countries, id);
+      if (locked) throw locked;
       if (!countries.has(id) || !ctx.countryIds.includes(id) || !(await this.perms.can(ctx.userId, id, permission))) throw this.denied(permission, countries, id);
     }
   }
@@ -153,14 +165,19 @@ export class DashboardService {
     const countries = await this.countryRows(ctx, parsed.countryIds, lang);
     const eventCountries: string[] = [];
     const applicationCountries: string[] = [];
+    let firstRefused: string | undefined;
     for (const id of parsed.countryIds) {
+      const locked = this.lockedRefusal(ctx, countries, id);
+      if (locked) throw locked;
       const inScope = countries.has(id) && ctx.countryIds.includes(id);
       const records = inScope && (await this.perms.can(ctx.userId, id, 'records'));
       const approve = inScope && (await this.perms.can(ctx.userId, id, 'approve_applications'));
-      if (!records && !approve) throw this.denied('records', countries, id);
       if (records) eventCountries.push(id);
       if (approve) applicationCountries.push(id);
+      if (!records && !approve) firstRefused ??= id;
     }
+    // a country with neither permission is left out; the call is refused only when no chosen country grants either
+    if (eventCountries.length === 0 && applicationCountries.length === 0) throw this.denied('records, approve_applications', countries, firstRefused!);
     const out: Recent = {};
     if (eventCountries.length > 0) out.events = await this.assistance.recent(ctx, eventCountries, RECENT_EVENTS, lang);
     if (applicationCountries.length > 0) {
