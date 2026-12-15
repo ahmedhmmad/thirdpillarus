@@ -104,6 +104,28 @@ describe('distributions schema (0037)', () => {
     await expect(recipient(d, h, true)).rejects.toMatchObject({ code: '23505' });
   });
 
+  it('refuses a person from another household, and keeps recipient keys fixed', async () => {
+    const d = await dist({ unit: 'person' });
+    const h = await household();
+    const other = await household();
+    await expect(a(`insert into distribution_recipients (country_id, distribution_id, household_id, person_id) values ($1,$2,$3,$4)`, [gz, d.id, h.hh, other.p])).rejects.toMatchObject({ code: '23514' });
+    const r = (await recipient(d, h, true))[0]!;
+    await expect(a(`update distribution_recipients set household_id = $2 where id = $1`, [r.id, other.hh])).rejects.toMatchObject({ code: '23514' });
+    await expect(a(`update distribution_recipients set person_id = null where id = $1`, [r.id])).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('does not revive a removed recipient on a closed distribution', async () => {
+    const d = await dist();
+    const r = (await recipient(d, await household()))[0]!;
+    await a(`update distribution_recipients set status = 'removed' where id = $1`, [r.id]);
+    await a(`update distributions set status = 'closed' where id = $1`, [d.id]);
+    await expect(a(`update distribution_recipients set status = 'waiting' where id = $1`, [r.id])).rejects.toMatchObject({ code: '23514' });
+    const open = await dist();
+    const r2 = (await recipient(open, await household()))[0]!;
+    await a(`update distribution_recipients set status = 'removed' where id = $1`, [r2.id]);
+    await a(`update distribution_recipients set status = 'waiting' where id = $1`, [r2.id]);
+  });
+
   it('refuses recipients on a closed or cancelled distribution', async () => {
     for (const status of ['closed', 'cancelled']) {
       const d = await dist({ status });
@@ -120,7 +142,7 @@ describe('distributions schema (0037)', () => {
     await recipient(d, await household());
     await expect(a(`update distributions set unit = 'person' where id = $1`, [d.id])).rejects.toMatchObject({ code: '23514' });
     await expect(a(`insert into distribution_items (distribution_id, kind, amount_minor) values ($1,'food_parcel',5)`, [d.id])).rejects.toMatchObject({ code: '23514' });
-    await expect(a(`insert into distribution_items (distribution_id, kind, amount_minor) values ($1,'cash',0)`, [dist.length && (await dist()).id])).rejects.toBeTruthy();
+    await expect(a(`insert into distribution_items (distribution_id, kind, amount_minor) values ($1,'cash',0)`, [(await dist()).id])).rejects.toMatchObject({ code: '23514' });
     const s = await dist({ status: 'scheduled' });
     await expect(a(`update distributions set unit = 'person' where id = $1`, [s.id])).rejects.toMatchObject({ code: '23514' });
     await expect(a(`insert into distribution_items (distribution_id, kind, amount_minor) values ($1,'cash',5)`, [s.id])).rejects.toMatchObject({ code: '23514' });
@@ -165,13 +187,19 @@ describe('distributions schema (0037)', () => {
       const cols = Object.keys(v);
       return sql.raw(`insert into assistance_events (${cols.join(',')}) values (${cols.map((c) => `'${v[c]}'`).join(',')})`).execute(api([gz]));
     };
+    const i1 = (await a(`insert into distribution_items (distribution_id, kind, amount_minor) values ($1,'cash',100) returning id`, [d.id]))[0]!.id;
+    const i2 = (await a(`insert into distribution_items (distribution_id, kind, amount_minor) values ($1,'blankets',100) returning id`, [d.id]))[0]!.id;
     const coll = '11111111-1111-4111-8111-111111111111';
     await expect(ev({ source: 'distribution' })).rejects.toMatchObject({ code: '23514' });
     await expect(ev({ source: 'distribution', distribution_id: d.id })).rejects.toMatchObject({ code: '23514' });
     await expect(ev({ source: 'web', distribution_id: d.id, collection_id: coll })).rejects.toMatchObject({ code: '23514' });
     await expect(ev({ source: 'web', collection_id: coll })).rejects.toMatchObject({ code: '23514' });
-    await ev({ source: 'distribution', distribution_id: d.id, collection_id: coll });
-    await expect(ev({ source: 'distribution', distribution_id: d.id, collection_id: coll })).rejects.toMatchObject({ code: '23505' });
+    await expect(ev({ source: 'distribution', distribution_id: d.id, collection_id: coll })).rejects.toMatchObject({ code: '23514' });
+    await expect(ev({ source: 'web', distribution_item_id: i1 })).rejects.toMatchObject({ code: '23514' });
+    await ev({ source: 'distribution', distribution_id: d.id, collection_id: coll, distribution_item_id: i1 });
+    // one collection writes one event per item; the same pair twice is refused
+    await ev({ source: 'distribution', distribution_id: d.id, collection_id: coll, distribution_item_id: i2 });
+    await expect(ev({ source: 'distribution', distribution_id: d.id, collection_id: coll, distribution_item_id: i1 })).rejects.toMatchObject({ code: '23505' });
     await ev({ source: 'web' });
   });
 

@@ -154,8 +154,8 @@ end $$;
 create trigger distributions_defaults after insert on distributions
   for each row execute function app.distribution_defaults();
 
--- Recipients: not on a closed or cancelled distribution; person_id exactly when the unit is person; the household
--- exists in the distribution's country (the composite key); the station defaults to the first one.
+-- Recipients: not on a closed or cancelled distribution (nor revived there); person_id exactly when the unit is person,
+-- and that person belongs to the recipient's household; the station defaults to the first one. The keys are immutable.
 create function app.distribution_recipient_guard() returns trigger
 language plpgsql
 set search_path = pg_catalog
@@ -163,23 +163,37 @@ as $$
 declare
   d public.distributions;
 begin
+  if tg_op = 'UPDATE' then
+    if new.distribution_id <> old.distribution_id or new.household_id <> old.household_id
+       or new.person_id is distinct from old.person_id or new.country_id <> old.country_id then
+      raise exception 'a recipient cannot move to another distribution, household or person' using errcode = '23514';
+    end if;
+  end if;
   select * into d from public.distributions where id = new.distribution_id;
   if not found then
     raise exception 'distribution not found' using errcode = '23503';
   end if;
-  if d.status in ('closed', 'cancelled') then
-    raise exception 'recipients cannot be added to a % distribution', d.status using errcode = '23514';
+  if tg_op = 'INSERT' or (old.status = 'removed' and new.status <> 'removed') then
+    if d.status in ('closed', 'cancelled') then
+      raise exception 'recipients cannot be added to a % distribution', d.status using errcode = '23514';
+    end if;
   end if;
-  if (d.unit = 'person') <> (new.person_id is not null) then
-    raise exception 'person_id is set exactly when the distribution unit is person' using errcode = '23514';
-  end if;
-  if new.station_id is null then
-    select s.id into new.station_id from public.distribution_stations s
-     where s.distribution_id = new.distribution_id order by s.position limit 1;
+  if tg_op = 'INSERT' then
+    if (d.unit = 'person') <> (new.person_id is not null) then
+      raise exception 'person_id is set exactly when the distribution unit is person' using errcode = '23514';
+    end if;
+    if new.person_id is not null and not exists (
+         select 1 from public.persons p where p.id = new.person_id and p.household_id = new.household_id) then
+      raise exception 'the person does not belong to the recipient household' using errcode = '23514';
+    end if;
+    if new.station_id is null then
+      select s.id into new.station_id from public.distribution_stations s
+       where s.distribution_id = new.distribution_id order by s.position limit 1;
+    end if;
   end if;
   return new;
 end $$;
-create trigger distribution_recipients_guard before insert on distribution_recipients
+create trigger distribution_recipients_guard before insert or update on distribution_recipients
   for each row execute function app.distribution_recipient_guard();
 
 -- Unit and items are fixed once a recipient exists or the distribution is no longer pending.
@@ -205,11 +219,12 @@ as $$
 declare
   v_status text;
 begin
-  select status into v_status from public.distributions where id = new.distribution_id;
-  if v_status is distinct from 'pending' or exists (select 1 from public.distribution_recipients r where r.distribution_id = new.distribution_id) then
+  select status into v_status from public.distributions where id = coalesce(new.distribution_id, old.distribution_id);
+  if v_status is distinct from 'pending'
+     or exists (select 1 from public.distribution_recipients r where r.distribution_id = coalesce(new.distribution_id, old.distribution_id)) then
     raise exception 'items cannot change once a recipient exists or after the distribution is scheduled' using errcode = '23514';
   end if;
-  return new;
+  return coalesce(new, old);
 end $$;
 create trigger distribution_items_guard before insert or update or delete on distribution_items
   for each row execute function app.distribution_item_guard();
@@ -253,10 +268,14 @@ grant select, insert, delete on distribution_staff to app_api;
 -- ---- assistance events: which distribution and collection an event came from
 alter table assistance_events
   add column distribution_id uuid references distributions (id),
-  add column collection_id uuid unique,
+  add column collection_id uuid,
+  -- one collection writes one event per item
+  add column distribution_item_id uuid references distribution_items (id),
+  add constraint assistance_events_collection_item unique (collection_id, distribution_item_id),
   add constraint assistance_events_distribution_source
-    check ((source = 'distribution') = (distribution_id is not null and collection_id is not null)
-           and (source = 'distribution' or (distribution_id is null and collection_id is null)));
+    check ((source = 'distribution') = (distribution_id is not null and collection_id is not null and distribution_item_id is not null)
+           and (source = 'distribution' or (distribution_id is null and collection_id is null and distribution_item_id is null)));
+create index assistance_events_collection on assistance_events (collection_id) where collection_id is not null;
 create index assistance_events_distribution on assistance_events (distribution_id) where distribution_id is not null;
 
 -- The insert guard (3a, as replaced in 0032), replaced again: a distribution event names its distribution and collection, any other source names neither.
@@ -278,11 +297,11 @@ begin
   if new.currency <> 'USD' and new.flag_pending_rate <> (new.rate_id is null) then
     raise exception 'flag_pending_rate must be set exactly when rate_id is null' using errcode = '23514';
   end if;
-  if new.source = 'distribution' and (new.distribution_id is null or new.collection_id is null) then
-    raise exception 'a distribution event needs its distribution and collection' using errcode = '23514';
+  if new.source = 'distribution' and (new.distribution_id is null or new.collection_id is null or new.distribution_item_id is null) then
+    raise exception 'a distribution event needs its distribution, collection and item' using errcode = '23514';
   end if;
-  if new.source <> 'distribution' and (new.distribution_id is not null or new.collection_id is not null) then
-    raise exception 'only a distribution event may name a distribution or collection' using errcode = '23514';
+  if new.source <> 'distribution' and (new.distribution_id is not null or new.collection_id is not null or new.distribution_item_id is not null) then
+    raise exception 'only a distribution event may name a distribution, collection or item' using errcode = '23514';
   end if;
   return new;
 end $$;
