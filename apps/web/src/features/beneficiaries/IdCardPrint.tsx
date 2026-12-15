@@ -1,3 +1,4 @@
+import { WithLanguages } from '../../i18n/WithLanguages';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -87,7 +88,7 @@ export function IdCardPrint() {
   const ws = useWorkspace().value;
   const at = fromLink ? ({ kind: 'ok', country: fromLink } as const) : screenCountry(ws, allowed);
   if (at.kind !== 'ok') return <WorkspaceGate className="page pr-page" title={t('idCard.title')} kind={at.kind} />;
-  return <Screen key={`${at.country.countryId}:${id}`} id={id} countryId={at.country.countryId} />;
+  return <WithLanguages langs={['en', 'ar']}><Screen key={`${at.country.countryId}:${id}`} id={id} countryId={at.country.countryId} /></WithLanguages>;
 }
 
 function Screen({ id, countryId }: { id: string; countryId: string }) {

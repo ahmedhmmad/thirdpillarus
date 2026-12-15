@@ -69,7 +69,6 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
   if (view.isError) return <section className="page dl-page"><Link to="/distributions" className="dl-link">{t('distributions.detail.back')}</Link><Notice kind="error">{apiErrorText(view.error, t)}</Notice></section>;
   const d = view.data;
   const open = isOpen(d);
-  const closed = d.status === 'closed';
   const canReopen = permissions.includes('approve_overrides');
   const money = (m: Money) => formatMoney(m, lang);
   const per = perUnit(d.items, d.currency);

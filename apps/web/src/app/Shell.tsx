@@ -12,7 +12,7 @@ import { NotificationBell } from './NotificationBell';
 import { SectionNav } from './SectionNav';
 import { adminHome, beneficiariesHome, distributionsHome, ledgerHome, logAssistanceHome, moneyReviewHome, type Section } from './nav';
 import { WorkspaceBox, WorkspaceProvider } from './workspace';
-import { applyDocumentLang, LANG_KEY } from '../i18n';
+import { applyDocumentLang, LANG_KEY, switchLanguage } from '../i18n';
 import type { Lang } from '../i18n/format';
 import './shell.css';
 
@@ -64,7 +64,7 @@ function ShellLayout() {
 
   // Signed in: the user's stored locale wins over the localStorage/browser fallback.
   useEffect(() => {
-    if (me && me.locale !== i18n.language) void i18n.changeLanguage(me.locale);
+    if (me && me.locale !== i18n.language) void switchLanguage(i18n, me.locale);
     // Only when the profile loads; the toggle below may override for the session.
   }, [me?.id, me?.locale]);
 
@@ -76,7 +76,7 @@ function ShellLayout() {
   const toggle = async () => {
     const next: Lang = lang === 'ar' ? 'en' : 'ar';
     if (!me) localStorage.setItem(LANG_KEY, next); // signed in: the stored locale rules; the toggle is per session
-    await i18n.changeLanguage(next);
+    await switchLanguage(i18n, next);
   };
 
   const benHome = beneficiariesHome(me);

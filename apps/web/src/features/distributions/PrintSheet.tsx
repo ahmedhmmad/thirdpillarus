@@ -1,3 +1,4 @@
+import { WithLanguages } from '../../i18n/WithLanguages';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
@@ -26,7 +27,7 @@ export function PrintSheet() {
   const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('distributions'));
   const at = screenCountry(useWorkspace().value, allowed);
   if (at.kind !== 'ok') return <WorkspaceGate className="page pr-page" title={t('distributions.print.title')} kind={at.kind} />;
-  return <Screen key={`${at.country.countryId}:${id}`} id={id} countryId={at.country.countryId} />;
+  return <WithLanguages langs={['ar']}><Screen key={`${at.country.countryId}:${id}`} id={id} countryId={at.country.countryId} /></WithLanguages>;
 }
 
 function Screen({ id, countryId }: { id: string; countryId: string }) {

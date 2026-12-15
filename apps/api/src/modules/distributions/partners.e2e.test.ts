@@ -17,7 +17,6 @@ describe('partners and program funders', () => {
   let mouType: string;
   let otherType: string;
   let household: string;
-  let person: string;
   const inC = <T extends { set(k: string, v: string): T }>(r: T, c: string) => r.set('x-country-id', c);
   const full = {
     name: 'Al-Noor Foundation', type: 'foundation', country: 'Jordan', address: 'Amman', contactName: 'Sam', contactEmail: 'sam@example.org', contactPhone: '+962 1',
@@ -43,7 +42,7 @@ describe('partners and program funders', () => {
     mouType = (await h.admin<{ id: string }>(`select id from document_types where name_en = 'MOU'`))[0]!.id;
     otherType = (await h.admin<{ id: string }>(`select id from document_types where name_en = 'Birth Certificate'`))[0]!.id;
     household = (await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [gz]))[0]!.id;
-    person = (await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en) values ($1,$2,'head','P') returning id`, [gz, household]))[0]!.id;
+    await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en) values ($1,$2,'head','P') returning id`, [gz, household]);
   });
   afterAll(() => h?.stop());
 
@@ -56,7 +55,7 @@ describe('partners and program funders', () => {
   });
 
   it('refuses an active partner without a contact email with partner_incomplete naming the field', async () => {
-    const { contactEmail: _c, ...rest } = full;
+    const rest = { ...full, contactEmail: undefined };
     const res = await inC(h.post('/api/partners', manager, { ...rest, status: 'active' }), gz).expect(422);
     expect(res.body).toMatchObject({ error: 'partner_incomplete', params: { fields: 'contactEmail', missing: ['contactEmail'] } });
     const draft = (await inC(h.post('/api/partners', manager, { ...rest }), gz).expect(201)).body;

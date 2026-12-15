@@ -27,7 +27,7 @@ export function FundingTable({ dist, summary, countryId, lang, onSaved }: {
     .map((f) => ({ partnerId: f.partnerId!, name: f.name ?? '', budget: f.budget?.amount ?? '0', fund: f.fund ?? 'sadaqah' }));
   const [rows, setRows] = useState<Draft[]>(fromSummary);
   const [dirty, setDirty] = useState(false);
-  useEffect(() => { if (!dirty) setRows(fromSummary()); }, [summary]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!dirty) setRows(fromSummary()); }, [summary]);
   const partners = useQuery({
     queryKey: ['partners-active', countryId],
     queryFn: () => api<Page<PartnerRow>>('/api/partners?status=active&limit=200', { headers: { 'x-country-id': countryId } }),
