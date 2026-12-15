@@ -33,7 +33,7 @@ test('the list shows counts per status, filters, and the red Missing note for a 
 });
 
 test('Attach signed sheet uploads, confirms and attaches, then shows the row as complete', async ({ page }) => {
-  const id = LIST.items[3]!.id;
+  const id = LIST.items[3]!.id as string;
   const seen = await mockApi(page, manager, {
     ...distributionRoutes,
     [`POST /api/distributions/${id}/signed-sheets/upload`]: { documentId: 'e1000000-0000-4000-8000-000000000001', uploadUrl: 'http://localhost:4173/__storage/put' },

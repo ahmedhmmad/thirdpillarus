@@ -28,7 +28,7 @@ const view = (over: Record<string, unknown> = {}) => ({
 export const VIEW_PENDING = view();
 export const VIEW_CLOSED = view({ status: 'closed', closedAt: '2026-12-02T00:00:00Z' });
 
-const row = (o: Record<string, unknown>) => ({
+const row = (o: Record<string, unknown> & { id: string }) => ({
   status: 'scheduled', live: false, lateUntil: null, programNameAr: PROG_CASH.nameAr, programNameEn: PROG_CASH.nameEn, locationName: LOC_A.name, unit: 'household',
   recipientsTotal: 0, recipientsCollected: 0, closedWithoutSheet: false, ...o,
 });
