@@ -100,3 +100,19 @@ export function detailRoutes(state: { closed: boolean; recipients: unknown[]; sh
     'GET /api/partners': DET_PARTNERS,
   };
 }
+
+// ---- Printing (PrintSheet.dc.html, IDCard.dc.html) ----
+export const PRINT_ID = 'd4000000-0000-4000-8000-0000000000f1';
+const NAMES = ['فاطمة محمد أبو حسن', 'داليا خالد ناصر', 'نادية أحمد شاهين', 'هدى سامي البرغوثي', 'سمر يوسف القدسي', 'منى إبراهيم 2 الخطيب'];
+const printHeader = (unit: 'household' | 'person', n: number) => ({
+  ref: 'DST-EG-0031', title: unit === 'person' ? 'صرف كفالات – دير البلح' : 'توزيع الطرود الغذائية الشتوية – دير البلح', programNameAr: 'دعم الأرامل', programNameEn: 'Widows support',
+  date: '2026-10-30', startTime: '09:00', endTime: '15:00', locationName: 'المركز المجتمعي', locationAddress: 'بلوك 4، دير البلح', count: { number: n, unit },
+});
+/** GET /api/distributions/:id/sheet with `n` rows; Arabic names carry Latin digits, as real records do. */
+export const printSheet = (n: number, kind: 'general' | 'person' = 'general') => ({
+  distribution: printHeader(kind === 'person' ? 'person' : 'household', n), kind,
+  rows: Array.from({ length: n }, (_, i) => ({
+    n: i + 1, ref: `TP-EG-${String(i + 1).padStart(5, '0')}`, guardianName: kind === 'person' ? NAMES[i % NAMES.length]! : null,
+    beneficiaryName: kind === 'person' ? `عمر ${i + 1}` : `${NAMES[i % NAMES.length]!} ${i + 1}`, phone: `+20 100 ${String(1000000 + i).slice(0, 3)} ${String(1000000 + i).slice(3)}`,
+  })),
+});

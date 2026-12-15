@@ -2098,6 +2098,34 @@
       },
       "reversal": {
         "items": "{done} of {total} items requested"
+      },
+      "cards": "Issue and print family cards"
+    },
+    "print": {
+      "title": "Distribution list",
+      "back": "Back to the distribution",
+      "print": "Print / Save as PDF",
+      "auditNote": "Opening this page records that the sheet was printed, because it lists phone numbers. Print it for the distribution only, and attach the signed copy to the distribution.",
+      "sheet": {
+        "eyebrow": "Distribution list · to sign on receipt",
+        "program": "Program",
+        "when": "Date and time",
+        "place": "Place",
+        "count": "Number of beneficiaries",
+        "countHouseholds": "{n} families",
+        "countPeople": "{n} people",
+        "empty": "No families on this list yet.",
+        "colRef": "Beneficiary no.",
+        "colName": "Full name",
+        "colGuardian": "Guardian name",
+        "colBeneficiary": "Beneficiary name",
+        "colPhone": "Phone",
+        "colSignature": "Signature",
+        "colN": "#",
+        "staffName": "Responsible staff member",
+        "staffSign": "Staff signature",
+        "printed": "Printed on {date} · {ref}",
+        "footer": "Third Pillar · after signing, scan this sheet and attach it to the distribution in the system"
       }
     }
   },
@@ -2380,5 +2408,50 @@
     },
     "loadFailed": "The distribution could not be loaded, so the count is not shown. Reload the page; scanning still works.",
     "noteLabel": "Note"
+  },
+  "tokens": {
+    "title": "Distribution cards",
+    "back": "Back to the distribution",
+    "intro": "One card with a QR code for each family on the list. The codes are shown once, here: they are not saved anywhere, so print them now.",
+    "issue": "Issue and print cards",
+    "issuing": "Issuing...",
+    "confirm": "Issue the cards",
+    "cancel": "Cancel",
+    "confirmTitle": "Issue new cards?",
+    "confirmBody": "This issues a new card for each of the {count} families. Any card already issued for this distribution stops working, and a family that holds an earlier one needs the new card. Continue?",
+    "shownOnce": "Tokens were shown once; issue again to reprint. Issuing again makes the earlier cards stop working.",
+    "reloadNote": "If you reload this page the cards cannot be shown again; you will need to issue them again.",
+    "noRecipients": "There are no families on this distribution yet. Add families on the distribution page first.",
+    "print": "Print cards",
+    "printHint": "{count} cards are ready. Print at 100% scale (not \"fit to page\"), then cut along the dotted lines.",
+    "noName": "Family"
+  },
+  "idCard": {
+    "title": "Family ID card",
+    "eyebrow": "Family ID card",
+    "back": "Back to the family",
+    "family": "Family",
+    "intro": "A printed card for a family without a smartphone. It carries a QR code that staff scan at distributions.",
+    "link": "Print ID card",
+    "issue": "Issue and print card",
+    "issuing": "Issuing...",
+    "cancel": "Cancel",
+    "confirm": "Issue the card",
+    "print": "Print card",
+    "confirmTitle": "Issue a new card?",
+    "confirmBody": "A new card replaces the earlier one: if this family already has a printed card, the old card stops working at once and they need this one. Continue?",
+    "shownOnce": "The card code is shown once and is not saved. If you reload this page you will need to issue the card again.",
+    "front": "Front",
+    "backLabel": "Back",
+    "backBlank": "Back of the card (blank)",
+    "printHint": "Print at 100% scale (not \"fit to page\") so the card is 85.6 x 54 mm. Print the back too for a two-sided card.",
+    "face": {
+      "title": "Family ID Card for Third Pillar",
+      "familyId": "Family ID",
+      "head": "Head of household",
+      "since": "Beneficiary since {date}",
+      "scan": "SCAN AT DISTRIBUTIONS",
+      "qrAlt": "QR code for the family ID"
+    }
   }
 }

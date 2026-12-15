@@ -116,6 +116,7 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
                   : <span className="dd-edit off" aria-disabled="true" role="link">{t('distributions.detail.edit')}</span>}
                 <span className="dd-lock">{lockNote}</span>
                 {d.status === 'scheduled' && <Link to={`/distributions/${d.id}/scan`} className="dd-edit">{t('distributions.detail.scan')}</Link>}
+                {open && <Link to={`/distributions/${d.id}/tokens/print`} className="dd-edit">{t('distributions.detail.cards')}</Link>}
               </div>
             </div>
             <div className="dd-kpis">

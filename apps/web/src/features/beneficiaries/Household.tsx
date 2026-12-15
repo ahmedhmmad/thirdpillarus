@@ -186,6 +186,8 @@ export function Household() {
   const sel = h.members.find((m) => m.id === selected);
   const wide = !sel;
   const canLog = perms.includes('assistance_log');
+  // A family card is for an active household and for staff who may issue it (the API asks for records_edit or distributions).
+  const canCard = (h.status === 'active' || h.status === 'active_imported') && (canEdit || perms.includes('distributions'));
   const subject = sel ?? head ?? h.members[0];
   const tabs: Tab[] = ['family', 'notes', 'documents', 'history', ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
 
@@ -194,8 +196,11 @@ export function Household() {
       {back(`/beneficiaries?country=${countryId}`)}
       <div className="hh-head">
         <PageHeader eyebrow={t('beneficiaries.household')} title={nameOf(head, lang) || t('beneficiaries.noHead')} titleDir="auto"
-          actions={canLog && subject ? (
-            <Link to={`/assistance/new?personId=${encodeURIComponent(subject.id)}`} className="hh-log-link"><IconPlus />{t('profileMoney.logAssistance')}</Link>
+          actions={(canLog && subject) || canCard ? (
+            <>
+              {canLog && subject && <Link to={`/assistance/new?personId=${encodeURIComponent(subject.id)}`} className="hh-log-link"><IconPlus />{t('profileMoney.logAssistance')}</Link>}
+              {canCard && <Link to={`/households/${encodeURIComponent(h.id)}/id-card?country=${countryId}`} className="hh-log-link">{t('idCard.link')}</Link>}
+            </>
           ) : undefined} />
         <p className="hh-summary">
           <Badge tone="muted">{h.refCode ? <Ltr>{h.refCode}</Ltr> : t('beneficiaries.noRef')}</Badge>
