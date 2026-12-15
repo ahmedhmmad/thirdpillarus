@@ -30,7 +30,7 @@ export interface PartnerDetail extends PartnerRow {
 }
 export interface PartnerSnapshot {
   programs: { id: string; code: string; nameAr: string; nameEn: string }[];
-  /** Empty until allocations exist (Task 9). */
+  /** Closed distributions this partner covered, newest first. */
   distributions: { id: string; reference: string; date: string; families: number; people: number; usdTotal: string }[];
   families: number;
   people: number;
@@ -171,10 +171,37 @@ export class PartnersService {
     });
   }
 
-  /** The Partnership snapshot. Programs now; distributions, families, people and the USD total once Task 9 stores allocations. */
+  /**
+   * The Partnership snapshot: programs, and per closed distribution the families and people this partner covered and the USD
+   * value, all from the allocations stored at close (the run the distribution closed on) and the USD value stored on each event.
+   * A reversed collection drops out. Only the countries of the caller are visible (RLS), like every distribution.
+   */
   async snapshot(ctx: RequestCtx, id: string): Promise<PartnerSnapshot> {
     const d = await this.get(ctx, id);
-    return { programs: d.programs, distributions: [], families: 0, people: 0, usdTotal: '0' };
+    return withTx(ctx, async (tx) => {
+      const rows = (await sql<{ id: string; ref_code: string; date: string; families: string; people: string; usd: string }>`
+        select d.id, d.ref_code, to_char(d.date, 'YYYY-MM-DD') as date, count(distinct a.household_id)::text as families,
+               count(distinct e.person_id)::text as people, coalesce(sum(e.usd_amount_minor), 0)::text as usd
+          from distribution_allocations a
+          join distribution_funding f on f.id = a.funding_id
+          join distributions d on d.id = a.distribution_id and d.status = 'closed' and a.run_no = d.allocation_run
+          join assistance_events e on e.id = a.event_id and e.status = 'recorded'
+         where f.partner_id = ${id}::uuid
+         group by d.id, d.ref_code, d.date order by d.date desc, d.ref_code`.execute(tx)).rows;
+      const totals = (await sql<{ families: string; people: string }>`
+        select count(distinct a.household_id)::text as families, count(distinct e.person_id)::text as people
+          from distribution_allocations a
+          join distribution_funding f on f.id = a.funding_id
+          join distributions d on d.id = a.distribution_id and d.status = 'closed' and a.run_no = d.allocation_run
+          join assistance_events e on e.id = a.event_id and e.status = 'recorded'
+         where f.partner_id = ${id}::uuid`.execute(tx)).rows[0]!;
+      const usd = rows.reduce((s2, r) => s2 + BigInt(r.usd), 0n);
+      return {
+        programs: d.programs,
+        distributions: rows.map((r) => ({ id: r.id, reference: r.ref_code, date: r.date, families: Number(r.families), people: Number(r.people), usdTotal: r.usd })),
+        families: Number(totals.families), people: Number(totals.people), usdTotal: usd.toString(),
+      };
+    });
   }
 
   /** Replaces the partners that fund a program (the Funded by list). */

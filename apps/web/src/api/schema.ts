@@ -1629,7 +1629,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_close"];
+        post: operations["CloseController_close"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1645,7 +1645,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_reopen"];
+        post: operations["CloseController_reopen"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1659,7 +1659,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["DistributionsStubsController_fundingSummary"];
+        get: operations["CloseController_fundingSummary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6152,7 +6152,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_close: {
+    CloseController_close: {
         parameters: {
             query?: never;
             header?: never;
@@ -6167,8 +6167,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6176,7 +6175,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_reopen: {
+    CloseController_reopen: {
         parameters: {
             query?: never;
             header?: never;
@@ -6191,8 +6190,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6200,7 +6198,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_fundingSummary: {
+    CloseController_fundingSummary: {
         parameters: {
             query?: never;
             header?: never;
@@ -6209,8 +6207,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

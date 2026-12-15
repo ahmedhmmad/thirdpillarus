@@ -8012,7 +8012,7 @@
     },
     "/api/distributions/{id}/close": {
       "post": {
-        "operationId": "DistributionsStubsController_close",
+        "operationId": "CloseController_close",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -8031,15 +8031,15 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/reopen": {
       "post": {
-        "operationId": "DistributionsStubsController_reopen",
+        "operationId": "CloseController_reopen",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -8060,19 +8060,19 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/funding-summary": {
       "get": {
-        "operationId": "DistributionsStubsController_fundingSummary",
+        "operationId": "CloseController_fundingSummary",
         "parameters": [],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }

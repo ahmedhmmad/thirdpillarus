@@ -1,7 +1,7 @@
 import { applyDecorators, Body, Controller, Get, HttpException, Post } from '@nestjs/common';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import {
-  CloseSchema, DuplicateDecisionSchema, ReopenSchema,
+  DuplicateDecisionSchema,
   type PermissionName,
 } from '@bms/shared';
 import { z, type ZodTypeAny } from 'zod';
@@ -31,14 +31,6 @@ const ack: PermissionName = 'approve_overrides';
 
 @Controller('api')
 export class DistributionsStubsController {
-  // ---- Task 9: close, reopen, funding summary
-  @Post('distributions/:id/close') @Permission('distributions', 'country') @stub(CloseSchema)
-  close(@Body() _b: unknown) { return notImplemented(); }
-  @Post('distributions/:id/reopen') @Permission(ack, 'country') @stub(ReopenSchema)
-  reopen(@Body() _b: unknown) { return notImplemented(); }
-  @Get('distributions/:id/funding-summary') @Permission('distributions', 'country') @stub()
-  fundingSummary() { return notImplemented(); }
-
   // ---- Task 10: collected-twice review
   @Get('distribution-review') @Permission(ack, 'country') @stub()
   reviewItems() { return notImplemented(); }

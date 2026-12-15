@@ -277,7 +277,7 @@ export class DistributionsService {
     }));
   }
 
-  private async load(tx: Kysely<DB>, countryId: string, id: string): Promise<DistributionView> {
+  async load(tx: Kysely<DB>, countryId: string, id: string): Promise<DistributionView> {
     const r = (await sql<Raw & {
       start_time: string | null; end_time: string | null; disclaimer_en: string | null; disclaimer_ar: string | null; closed_at: Date | null;
       allocation_run: number; created_at: Date; loc_address: string; loc_directions: string | null; loc_map_url: string;
