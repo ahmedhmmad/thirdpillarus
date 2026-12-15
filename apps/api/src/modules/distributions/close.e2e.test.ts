@@ -130,6 +130,36 @@ describe('close with allocation, reopen, partner snapshot', () => {
     expect((await h.admin<{ status: string }>(`select status from distributions where id = $1`, [d.id]))[0]!.status).toBe('scheduled');
   });
 
+  it('a close marks the dashboard snapshots dirty and queues one refresh in its transaction; a refused close does neither', async () => {
+    const reset = async () => {
+      await h.admin(`delete from pgboss.job where name = 'reporting.refresh'`);
+      await h.admin(`update report_refresh_state set dirty_at = null`);
+    };
+    const seen = async () => ({
+      dirty: (await h.admin<{ dirty_at: string | null }>(`select dirty_at from report_refresh_state`))[0]!.dirty_at !== null,
+      jobs: (await h.admin<{ singleton_key: string }>(`select singleton_key from pgboss.job where name = 'reporting.refresh' and state = 'created'`)).map((r) => r.singleton_key),
+    });
+    // refused: a collection waits for a rate, the close rolls back
+    const bad = await dist({ currency: 'ILS', items: [{ kind: 'cash', money: { amount: '100.00', currency: 'ILS' } }] });
+    const fb = await household('Rb', true);
+    await add(bad.id, [fb.hh]);
+    await collect(bad.id, fb);
+    await reset();
+    await close(bad.id).expect(409);
+    expect(await seen()).toEqual({ dirty: false, jobs: [] });
+
+    const d = await dist();
+    const f = await household('Rd', true);
+    await add(d.id, [f.hh]);
+    await collect(d.id, f);
+    await reset();
+    await close(d.id).expect(200);
+    expect(await seen()).toEqual({ dirty: true, jobs: ['all'] });
+    // a repeat close changes nothing and queues nothing more
+    await close(d.id).expect(200);
+    expect((await seen()).jobs).toEqual(['all']);
+  });
+
   it('two closes at once store one allocation run and both answer closed', async () => {
     const d = await dist();
     const fams = [await household('C1', true), await household('C2', true)];

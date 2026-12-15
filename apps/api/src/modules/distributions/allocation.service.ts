@@ -1,8 +1,11 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
+import { PgBoss } from 'pg-boss';
 import { Money, type CloseInput, type ReopenInput } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { PG_BOSS } from '../notify/notify.service';
+import { markDirtyAndRefresh } from '../reporting/refresh';
 import { allocate, type Funder, type Group } from './allocation';
 import { DistributionError } from './distributions.errors';
 import { DistributionsService, type DistributionView } from './distributions.service';
@@ -37,7 +40,10 @@ const mv = (minor: bigint, currency: Currency): MoneyView => ({ amount: Money.fr
 
 @Injectable()
 export class AllocationService {
-  constructor(@Inject(DistributionsService) private readonly distributions: DistributionsService) {}
+  constructor(
+    @Inject(DistributionsService) private readonly distributions: DistributionsService,
+    @Inject(PG_BOSS) private readonly boss: PgBoss,
+  ) {}
 
   /** The distribution row, locked. Close and reopen take only this lock, in the same order as collections and reversals (distribution first). */
   private async lock(tx: Kysely<DB>, countryId: string, id: string): Promise<Dist> {
@@ -96,6 +102,8 @@ export class AllocationService {
       await sql`select app.audit_business('distribution_closed', ${input.reason ?? null}, ${JSON.stringify({
         distributionId: id, countryId, runNo: d.allocation_run, families: plan.groups.length, events: rows.length, closedWithoutSheet: noSheet,
       })}::jsonb)`.execute(tx);
+      // a closed distribution changes the dashboard figures: mark them stale and queue a refresh, in this transaction
+      await markDirtyAndRefresh(tx, this.boss);
       return this.distributions.load(tx, countryId, id);
     });
   }
