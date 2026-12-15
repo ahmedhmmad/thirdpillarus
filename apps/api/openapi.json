@@ -7470,40 +7470,18 @@
     },
     "/api/households/{id}/family-token": {
       "post": {
-        "operationId": "DistributionsStubsController_issueFamilyToken",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Unique per logical request; replays return the stored response.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {},
-                "required": []
-              }
-            }
-          }
-        },
+        "operationId": "TokensController_issueFamily",
+        "parameters": [],
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
           }
         }
       }
     },
     "/api/households/{id}/family-token/revoke": {
       "post": {
-        "operationId": "DistributionsStubsController_revokeFamilyToken",
+        "operationId": "TokensController_revokeFamily",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -7524,15 +7502,15 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "200": {
+            "description": ""
           }
         }
       }
     },
     "/api/distributions/{id}/tokens": {
       "post": {
-        "operationId": "DistributionsStubsController_issueDistributionTokens",
+        "operationId": "TokensController_issueForDistribution",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -7564,8 +7542,8 @@
           }
         },
         "responses": {
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "201": {
+            "description": ""
           }
         }
       }

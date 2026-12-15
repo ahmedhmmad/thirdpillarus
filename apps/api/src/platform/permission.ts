@@ -37,6 +37,8 @@ export interface IdempotentOptions {
    * them is kept. A replay that differs only in these fields counts as the same request.
    */
   secretFields?: string[];
+  /** Applied to the response before it is stored for replays, so a secret it carries once (a plaintext token) is never kept. */
+  redactResponse?: (body: unknown) => unknown;
 }
 
 export const Idempotent = (opts: IdempotentOptions = {}) =>

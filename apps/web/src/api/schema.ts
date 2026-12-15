@@ -1389,7 +1389,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_issueFamilyToken"];
+        post: operations["TokensController_issueFamily"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1405,7 +1405,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_revokeFamilyToken"];
+        post: operations["TokensController_revokeFamily"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1421,7 +1421,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DistributionsStubsController_issueDistributionTokens"];
+        post: operations["TokensController_issueForDistribution"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5721,24 +5721,16 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_issueFamilyToken: {
+    TokensController_issueFamily: {
         parameters: {
             query?: never;
-            header: {
-                /** @description Unique per logical request; replays return the stored response. */
-                "Idempotency-Key": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": Record<string, never>;
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5746,7 +5738,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_revokeFamilyToken: {
+    TokensController_revokeFamily: {
         parameters: {
             query?: never;
             header?: never;
@@ -5761,8 +5753,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5770,7 +5761,7 @@ export interface operations {
             };
         };
     };
-    DistributionsStubsController_issueDistributionTokens: {
+    TokensController_issueForDistribution: {
         parameters: {
             query?: never;
             header: {
@@ -5788,8 +5779,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description not_implemented (temporary stub) */
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

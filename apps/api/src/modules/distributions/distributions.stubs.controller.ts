@@ -1,13 +1,13 @@
 import { applyDecorators, Body, Controller, Delete, Get, HttpException, Post } from '@nestjs/common';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import {
-  CloseSchema, CollectionInputSchema, DuplicateDecisionSchema, IssueTokensSchema,
+  CloseSchema, CollectionInputSchema, DuplicateDecisionSchema,
   MarkInputSchema, OverrideAddSchema, OverrideDuplicateSchema, ReopenSchema, ScanRequestSchema, SignedSheetSchema,
-  reasonSchema, type PermissionName,
+  type PermissionName,
 } from '@bms/shared';
 import { z, type ZodTypeAny } from 'zod';
 import { toSchema } from './distributions.openapi';
-import { AnyPermission, Idempotent, Permission } from '../../platform/permission';
+import { Idempotent, Permission } from '../../platform/permission';
 
 /**
  * TEMPORARY (Phase 3b Task 1, deleted in Task 10): every route of Tasks 2 to 10 with its real permission and body
@@ -28,19 +28,10 @@ const stub = (body?: ZodTypeAny, idempotent = false) =>
   );
 
 const none = z.object({});
-const tokenRevoke = z.object({ reason: reasonSchema });
 const ack: PermissionName = 'approve_overrides';
 
 @Controller('api')
 export class DistributionsStubsController {
-  // ---- Task 5: digital ids
-  @Post('households/:id/family-token') @AnyPermission(['distributions', 'beneficiaries'], 'country') @stub(none, true)
-  issueFamilyToken() { return notImplemented(); }
-  @Post('households/:id/family-token/revoke') @AnyPermission(['distributions', 'beneficiaries'], 'country') @stub(tokenRevoke)
-  revokeFamilyToken(@Body() _b: unknown) { return notImplemented(); }
-  @Post('distributions/:id/tokens') @Permission('distributions', 'country') @stub(IssueTokensSchema, true)
-  issueDistributionTokens(@Body() _b: unknown) { return notImplemented(); }
-
   // ---- Task 6: collections
   @Post('distributions/:id/collections') @Permission('distributions', 'country') @stub(CollectionInputSchema)
   recordCollection(@Body() _b: unknown) { return notImplemented(); }
