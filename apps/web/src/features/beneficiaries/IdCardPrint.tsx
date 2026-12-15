@@ -15,7 +15,7 @@ import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { useMe } from '../auth/me';
 import '../distributions/print.css';
-import { qrDataUrl } from './qr';
+import { preloadQr, qrDataUrl } from './qr';
 import { nameOf, type Household } from './types';
 
 /** What the front of a card shows. `qr` is the image of the token; the token itself is not kept here. */
@@ -46,8 +46,8 @@ export function CardFront({ card }: { card: CardFaceData }) {
       <div className="idc-body">
         <span className="idc-photo" aria-hidden="true"><span className="idc-initial">{initial}</span></span>
         <div className="idc-person">
-          <span className="idc-name-en" dir="auto">{card.nameEn || card.nameAr}</span>
-          {card.nameAr && card.nameEn ? <span className="idc-name-ar" dir="rtl" lang="ar">{card.nameAr}</span> : null}
+          {card.nameEn ? <span className="idc-name-en" dir="auto">{card.nameEn}</span> : null}
+          {card.nameAr ? <span className={card.nameEn ? 'idc-name-ar' : 'idc-name-en'} dir="rtl" lang="ar">{card.nameAr}</span> : null}
           <span className="idc-meta" dir="auto">{card.line}</span>
           {card.line2 ? <span className="idc-meta" dir="auto">{card.line2}</span> : null}
         </div>
@@ -103,6 +103,7 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
   const [issued, setIssued] = useState<{ qr: string; issuedAt: string } | null>(null);
   const issue = useMutation({
     mutationFn: async () => {
+      await preloadQr();
       const r = await api<{ token: string; ref: string; issuedAt: string }>(`/api/households/${encodeURIComponent(id)}/family-token`, { method: 'POST', headers });
       return { qr: await qrDataUrl(r.token), issuedAt: r.issuedAt };
     },

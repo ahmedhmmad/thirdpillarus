@@ -17,7 +17,7 @@ import { isOpen, type DistView, type RecipientData } from '../distributions/deta
 import { issueOutcome, tokenCards, type TokenCardData } from '../distributions/print-model';
 import '../distributions/print.css';
 import { CardFront, type CardFaceData } from './IdCardPrint';
-import { qrDataUrl } from './qr';
+import { preloadQr, qrDataUrl } from './qr';
 
 /**
  * Distribution cards for the families on a distribution (the card of IDCard.dc.html, one per family). Bulk issue returns the
@@ -53,10 +53,12 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
   const [confirming, setConfirming] = useState(false);
   const [cards, setCards] = useState<Printable[] | null>(null);
   const [shownOnce, setShownOnce] = useState(false);
+  const [none, setNone] = useState(false);
   // One key per attempt: a retry of a lost response replays (and gets no plaintext); a deliberate new issue makes a new key.
   const key = useRef(crypto.randomUUID());
   const issue = useMutation({
     mutationFn: async (rows: RecipientData[]) => {
+      await preloadQr();
       const res = await api<{ items?: { recipientId: string; householdId: string; token: string }[]; tokensShownOnce?: boolean }>(`/api/distributions/${id}/tokens`, {
         method: 'POST', headers: { ...headers, 'Idempotency-Key': key.current }, json: {},
       });
@@ -68,7 +70,7 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
     },
     onSuccess: (r) => {
       setConfirming(false);
-      if (r.kind === 'printable') { setCards(r.cards); setShownOnce(false); key.current = crypto.randomUUID(); } else { setCards(null); setShownOnce(r.kind === 'shown_once'); key.current = crypto.randomUUID(); }
+      if (r.kind === 'printable') { setCards(r.cards); setShownOnce(false); key.current = crypto.randomUUID(); } else { setCards(null); setShownOnce(r.kind === 'shown_once'); setNone(r.kind === 'none'); key.current = crypto.randomUUID(); }
     },
     onError: () => setConfirming(false),
   });
@@ -81,7 +83,7 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
   const loading = recipients.isPending || recipients.hasNextPage;
   const open = isOpen(d);
   const line2 = `${formatDay(d.date, 'en')}${d.locationName ? ` · ${d.locationName}` : ''}`;
-  const printable = (cards ?? []).map((c) => ({ ...c, card: { ...c.card, line: d.title, line2, ...(c.card.nameEn === '' ? { nameEn: en('tokens.noName') } : {}) } }));
+  const printable = (cards ?? []).map((c) => ({ ...c, card: { ...c.card, line: d.title, line2, ...(c.card.nameEn === '' ? { nameEn: en('tokens.noName') } : /[\u0600-\u06FF]/.test(c.card.nameEn) ? { nameEn: '', nameAr: c.card.nameEn } : {}) } }));
 
   return (
     <section className="page pr-page">
@@ -94,11 +96,12 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
       {recipients.isError && <Notice kind="error">{apiErrorText(recipients.error, t)}</Notice>}
       {issue.isError && <Notice kind="error">{apiErrorText(issue.error, t)}</Notice>}
       {!open && <Notice kind="error">{t(d.status === 'closed' ? 'errors.token_reissue_closed' : 'errors.distribution_cancelled', { distributionRef: d.refCode })}</Notice>}
+      {none && <Notice kind="error">{t('tokens.none')}</Notice>}
       {shownOnce && <Notice kind="error">{t('tokens.shownOnce')}</Notice>}
       {!cards && open && !confirming && (
         <>
           <div className="pr-actions noprint">
-            <button type="button" className="primary" disabled={loading || rows.length === 0} onClick={() => { issue.reset(); setShownOnce(false); setConfirming(true); }}>{t(loading ? 'common.loading' : 'tokens.issue')}</button>
+            <button type="button" className="primary" disabled={loading || rows.length === 0} onClick={() => { issue.reset(); setShownOnce(false); setNone(false); setConfirming(true); }}>{t(loading ? 'common.loading' : 'tokens.issue')}</button>
           </div>
           <p className="pr-note-small noprint">{rows.length === 0 && !loading ? t('tokens.noRecipients') : t('tokens.reloadNote')}</p>
         </>

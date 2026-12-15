@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../../../packages/shared/src/i18n/en.json';
 import { createI18n } from '../../i18n';
 import { IdCardPrint } from './IdCardPrint';
+import * as qr from './qr';
 import { TokenBatchPrint } from './TokenBatchPrint';
 
 const CID = 'c0000000-0000-4000-8000-000000000001';
@@ -15,6 +16,7 @@ const TOKEN = 'tp1.xYz_0123456789abcdefghijklmnopqrstuvwxyzABCD';
 const me = { id: 'u1', email: 'a@b.c', name_ar: null, name_en: 'Amal', locale: 'en', isSystemAdmin: false, countries: [{ countryId: CID, code: 'EG', roles: ['case_worker'], permissions: ['records', 'records_edit', 'distributions'] }] };
 
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async (t: string) => `data:image/png;base64,QR-${t.length}`) } }));
+vi.mock('./qr', async (importActual) => ({ ...(await importActual<typeof import('./qr')>()), preloadQr: vi.fn(async () => {}) }));
 vi.mock('../../app/workspace', () => ({ useWorkspace: () => ({ value: CID }) }));
 
 const household = { id: HID, refCode: 'TP-GZ-00418', status: 'active', approvedAt: '2026-02-14T00:00:00Z', members: [{ id: 'p1', roleInHousehold: 'head', nameEn: 'Fatima Abu Hasan', nameAr: 'فاطمة أبو حسن' }] };
@@ -79,6 +81,38 @@ describe('family card', () => {
     mount(`/households/${HID}/id-card?country=${CID}`, <IdCardPrint />, '/households/:id/id-card');
     expect(await screen.findByText(/is not active, so it cannot have a card/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: en.idCard.issue })).toBeNull();
+  });
+});
+
+describe('a QR library that fails to load', () => {
+  it('stops the family card before the issue request, so no token is lost', async () => {
+    const calls = stub();
+    vi.mocked(qr.preloadQr).mockRejectedValueOnce(new Error('chunk'));
+    mount(`/households/${HID}/id-card?country=${CID}`, <IdCardPrint />, '/households/:id/id-card');
+    fireEvent.click(await screen.findByRole('button', { name: en.idCard.issue }));
+    fireEvent.click(screen.getByRole('button', { name: en.idCard.confirm }));
+    await waitFor(() => expect(qr.preloadQr).toHaveBeenCalled());
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+  it('stops the distribution cards before the issue request', async () => {
+    const calls = stub();
+    vi.mocked(qr.preloadQr).mockRejectedValueOnce(new Error('chunk'));
+    mount(`/distributions/${DID}/tokens/print`, <TokenBatchPrint />, '/distributions/:id/tokens/print');
+    const issue = await screen.findByRole('button', { name: en.tokens.issue });
+    await waitFor(() => expect((issue as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(issue);
+    fireEvent.click(await screen.findByRole('button', { name: en.tokens.confirm }));
+    await waitFor(() => expect(qr.preloadQr).toHaveBeenCalled());
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+  it('an issue that returns no items says so', async () => {
+    stub({ [`POST /api/distributions/${DID}/tokens`]: () => new Response(JSON.stringify({ items: [], warnOfflinePhones: false }), { status: 201 }) });
+    mount(`/distributions/${DID}/tokens/print`, <TokenBatchPrint />, '/distributions/:id/tokens/print');
+    const issue = await screen.findByRole('button', { name: en.tokens.issue });
+    await waitFor(() => expect((issue as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(issue);
+    fireEvent.click(await screen.findByRole('button', { name: en.tokens.confirm }));
+    expect(await screen.findByText(en.tokens.none)).toBeTruthy();
   });
 });
 

@@ -55,7 +55,7 @@
 .idc-wrap { display: flex; flex-wrap: wrap; gap: var(--sp-32) var(--sp-48); }
 .idc-side { display: flex; flex-direction: column; gap: var(--sp-10); }
 .idc-label { font-size: var(--fs-control); font-weight: 700; color: var(--c-slate); }
-.idc { font-size: min(1px, calc((100vw - 64px) / 498)); inline-size: 498em; block-size: 314em; box-sizing: border-box; flex: none; }
+.idc { direction: ltr; font-size: min(1px, calc((100vw - 64px) / 498)); inline-size: 498em; block-size: 314em; box-sizing: border-box; flex: none; }
 .idc-front {
   border-radius: 18em; background: var(--c-navy); color: var(--c-cream); padding: 18em 20em; display: flex; flex-direction: column; justify-content: space-between;
   font-family: var(--font-latin-body);

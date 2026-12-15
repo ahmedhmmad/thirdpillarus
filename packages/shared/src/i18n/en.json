@@ -2424,7 +2424,8 @@
     "noRecipients": "There are no families on this distribution yet. Add families on the distribution page first.",
     "print": "Print cards",
     "printHint": "{count} cards are ready. Print at 100% scale (not \"fit to page\"), then cut along the dotted lines.",
-    "noName": "Family"
+    "noName": "Family",
+    "none": "No cards were issued: the distribution has no families to issue for. Add families on the distribution page first."
   },
   "idCard": {
     "title": "Family ID card",
