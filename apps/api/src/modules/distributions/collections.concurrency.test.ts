@@ -11,6 +11,7 @@ describe('collections under concurrency', () => {
   let today: string;
   let a: Session;
   let b: Session;
+  let m2: Session;
   let d: { id: string };
   const inC = <T extends { set(k: string, v: string): T }>(r: T) => r.set('x-country-id', gz);
 
@@ -35,6 +36,7 @@ describe('collections under concurrency', () => {
     a = await h.login(await h.newUser([[gz, 'case_worker']]));
     b = await h.login(await h.newUser([[gz, 'case_worker']]));
     const m = await h.login(await h.newUser([[gz, 'country_manager']]));
+    m2 = await h.login(await h.newUser([[gz, 'country_manager']]));
     const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, one_off) values ($1,'برنامج','Program',true) returning id`, [`P-${randomUUID().slice(0, 8)}`]);
     await h.admin(`insert into program_countries (program_id, country_id) values ($1,$2)`, [p!.id, gz]);
     const loc = (await inC(h.post('/api/locations', m, { name: 'Hall', address: 'Main St', mapUrl: 'https://maps.google.com/?q=1,2' })).expect(201)).body.id;
@@ -85,5 +87,21 @@ describe('collections under concurrency', () => {
     const res = await Promise.all(fs.map((f, i) => collect(i % 2 ? a : b, f.recipient, f.head)));
     expect(res.map((r) => r.status)).toEqual([201, 201, 201, 201]);
     expect((await h.admin<{ n: number }>(`select recipients_collected n from distributions where id = $1`, [d.id]))[0]!.n).toBe(before + 4);
+  });
+
+  it('a collection and the approval of a reversal on the same recipient never deadlock (no 500)', async () => {
+    for (let i = 0; i < 12; i++) {
+      const f = await family(`Rev${i}`);
+      const first = await collect(a, f.recipient, f.head).expect(201);
+      const req = await inC(h.post('/api/reversals', a, { target: 'event', targetId: first.body.events[0].id, reason: 'recorded for the wrong family' }).set('Idempotency-Key', randomUUID())).expect(201);
+      const [decision, again] = await Promise.all([
+        inC(h.post(`/api/reversals/${req.body.id}/decision`, m2, { decision: 'approve' }).set('Idempotency-Key', randomUUID())),
+        collect(b, f.recipient, f.head),
+      ]);
+      expect(decision.status, JSON.stringify(decision.body)).toBe(201);
+      // the collection either lost to the first one (409) or won after the reversal (201); never a database deadlock
+      expect([201, 409], JSON.stringify(again.body)).toContain(again.status);
+      if (again.status === 409) expect(again.body.error).toBe('already_collected');
+    }
   });
 });

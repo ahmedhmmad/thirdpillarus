@@ -336,6 +336,7 @@ export class ReversalService {
     let eventId: string | null = null;
     let journalId: string | null = null;
     if (r.target === 'event') {
+      await this.lockCollectionChain(tx, r.event_id!);
       // The reversal event: the original's details, rate and pending flag, amounts negated, the other flags clear.
       const ins = await sql<{ id: string }>`
         insert into assistance_events (
@@ -356,6 +357,19 @@ export class ReversalService {
       journalId = await this.reverseJournal(tx, ctx, r.journal_id!, memo);
     }
     await sql`select app.complete_reversal(${r.id}::uuid, ${eventId}::uuid, ${journalId}::uuid)`.execute(tx);
+  }
+
+  /**
+   * Takes the locks a collection takes, in the same order (distribution, then recipient; the definer locks the collection after), before anything
+   * of the reversal is written, so a collection and a reversal of the same recipient never wait on each other in a cycle.
+   */
+  private async lockCollectionChain(tx: Kysely<DB>, eventId: string): Promise<void> {
+    const c = (await sql<{ distribution_id: string; recipient_id: string; collection_id: string }>`
+      select ce.distribution_id, ce.recipient_id, ce.id as collection_id
+      from assistance_events e join collection_events ce on ce.id = e.collection_id where e.id = ${eventId}::uuid`.execute(tx)).rows[0];
+    if (!c) return;
+    await sql`select 1 from distributions where id = ${c.distribution_id}::uuid for no key update`.execute(tx);
+    await sql`select 1 from distribution_recipients where id = ${c.recipient_id}::uuid for update`.execute(tx);
   }
 
   /**

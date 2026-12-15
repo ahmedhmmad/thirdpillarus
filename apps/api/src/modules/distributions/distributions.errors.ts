@@ -40,6 +40,7 @@ export const DISTRIBUTION_ERRORS = {
   not_scheduled: { status: 409, params: [] },
   collector_not_in_household: { status: 422, params: [] },
   not_marked: { status: 409, params: ['status'] },
+  no_head_of_household: { status: 422, params: ['householdRef'] },
   // Scan (Task 7)
   scan_rate_limited: { status: 429, params: ['limit'] },
   // Sheets (Task 8)

@@ -63,7 +63,7 @@ const toView = (c: CollRow): CollectionView => ({
 const LOGGED: ReadonlySet<DistributionErrorCode> = new Set([
   'already_collected', 'not_started', 'collection_window_closed', 'not_eligible_for_fund', 'no_wakalah_for_distribution', 'insufficient_balance',
   'station_reason_required', 'recipient_not_waiting', 'identity_not_checked', 'held_duplicate_blocked', 'staff_not_assigned', 'collector_not_in_household',
-  'not_a_duplicate', 'not_scheduled',
+  'not_a_duplicate', 'not_scheduled', 'no_head_of_household',
 ]);
 
 const distributionNotFound = () => new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
@@ -138,6 +138,7 @@ export class CollectionsService {
       const d = await lockOpenDistribution(tx, countryId, distributionId);
       await this.assertAssignedId(tx, ctx, d.id, countryId, caller);
       const recipientId = await this.recipients.addOverride(tx, ctx, countryId, d, input);
+      await sql`select app.notify_override_added(${d.id}::uuid, ${recipientId}::uuid)`.execute(tx);
       let collection: CollectionView | undefined;
       if (input.markReceived && input.collection) {
         const known: Known = { distributionId, householdId: null, stationId: null };
@@ -157,8 +158,6 @@ export class CollectionsService {
     opts: { duplicate: boolean; reason?: string }, known: Known,
   ): Promise<Recorded> {
     const d = await this.loadDist(tx, countryId, distributionId);
-    if (d.status === 'cancelled') throw new DistributionError('distribution_cancelled', 'This distribution was cancelled, so nothing can be collected. Create a new distribution instead.');
-    if (d.status === 'closed') throw new DistributionError('distribution_closed', CLOSED_MESSAGE, { needsPermission: 'approve_overrides' });
     const r = await this.lockRecipient(tx, countryId, distributionId, input.recipientId);
     known.householdId = r.household_id;
     known.stationId = r.station_id;
@@ -169,6 +168,8 @@ export class CollectionsService {
       if (prior.recipient_id !== r.id) throw this.reused();
       return { collection: toView(prior), events: await this.eventsOf(tx, prior.id), replay: true };
     }
+    if (d.status === 'cancelled') throw new DistributionError('distribution_cancelled', 'This distribution was cancelled, so nothing can be collected. Create a new distribution instead.');
+    if (d.status === 'closed') throw new DistributionError('distribution_closed', CLOSED_MESSAGE, { needsPermission: 'approve_overrides' });
 
     if (input.identityChecked !== true) {
       throw new DistributionError('identity_not_checked', 'Confirm that the person at the table matches the record (photo or ID) before recording the collection; nothing was saved.');
@@ -237,10 +238,14 @@ export class CollectionsService {
     }));
     const total = items.reduce((s, i) => s + BigInt(i.amount_minor), 0n);
     const heldTrust = d.funding_source === 'held_trust';
+    // The aid is for the person on the list: the child on a person distribution, else the living head of household. With no
+    // living head the fund and zakat eligibility would be decided on someone the aid is not for, so refuse instead.
     const beneficiary = d.unit === 'person' && r.person_id
       ? r.person_id
-      : (await sql<{ id: string }>`select id from persons where household_id = ${r.household_id}::uuid and role_in_household = 'head' and not deceased order by created_at, id limit 1`.execute(tx)).rows[0]?.id
-        ?? input.collectedByPersonId;
+      : (await sql<{ id: string }>`select id from persons where household_id = ${r.household_id}::uuid and role_in_household = 'head' and not deceased order by created_at, id limit 1`.execute(tx)).rows[0]?.id;
+    if (!beneficiary) {
+      throw new DistributionError('no_head_of_household', `The household ${r.ref ?? ''} has no living head of household on record, so the fund and zakat eligibility cannot be decided and nothing was recorded. A case worker needs to record who the head of household is first.`.replace('  ', ' '), { householdRef: r.ref ?? '' });
+    }
     const who = (await sql<{ name: string }>`select coalesce(name_ar, name_en, '') as name from persons where id = ${beneficiary}::uuid`.execute(tx)).rows[0]?.name || (r.ref ?? 'this family');
 
     let eligible = false;

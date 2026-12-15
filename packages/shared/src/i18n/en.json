@@ -711,7 +711,8 @@
     "aria": "{count, plural, =0 {Notifications} one {Notifications, # unread} other {Notifications, # unread}}",
     "none": "No notifications.",
     "new": "new",
-    "zakat_changes": "Zakat status changes need a look"
+    "zakat_changes": "Zakat status changes need a look",
+    "override_added": "A family was added to a distribution at the table and needs your review"
   },
   "zakat": {
     "settings": {
@@ -1646,6 +1647,7 @@
     "not_scheduled": "This distribution is still pending, so collections cannot be recorded yet. Ask whoever manages it to schedule it first.",
     "collector_not_in_household": "The person collecting must be a member of this recipient's household. Pick the household member who is here, or record who they are first.",
     "not_marked": "This person is marked {status}, and only a denied or not-present mark can be undone here. A collection that was recorded is corrected by a reversal request.",
+    "no_head_of_household": "The household {householdRef} has no living head of household on record, so the fund cannot be decided. A case worker needs to record who the head is first.",
     "scan_rate_limited": "Too many scans: the limit is {limit} a minute. Wait a moment and scan again.",
     "document_not_signed_sheet": "This file is not a signed sheet. Upload it again as a signed sheet.",
     "sheet_not_found": "This signed sheet was not found. Reload the page.",

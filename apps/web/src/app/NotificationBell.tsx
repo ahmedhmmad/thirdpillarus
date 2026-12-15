@@ -58,7 +58,7 @@ export function NotificationBell() {
           {items.length === 0 ? <p className="bell-empty">{t('notifications.none')}</p> : (
             <ul>
               {items.map((n) => {
-                const text = t('notifications.zakat_changes');
+                const text = t(n.kind === 'override_added' ? 'notifications.override_added' : 'notifications.zakat_changes');
                 return (
                   <li key={n.id} data-read={n.readAt ? 'true' : 'false'}>
                     {n.payload.householdId ? (

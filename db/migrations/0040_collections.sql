@@ -183,3 +183,38 @@ drop index assistance_events_collection;
 create policy owner_update on collection_events for update to app_owner using (true) with check (true);
 create policy owner_update on distribution_recipients for update to app_owner using (true) with check (true);
 create policy owner_update on distributions for update to app_owner using (true) with check (true);
+
+-- ---- Needs review notice: a family was added at the table (override)
+-- The notice carries ids only (distribution and recipient), never a name. It goes to the country's Country Managers
+-- (role country_manager or system_admin, or the approve_overrides permission granted and not revoked), not to the actor.
+alter table staff_notifications drop constraint staff_notifications_kind_check;
+alter table staff_notifications add constraint staff_notifications_kind_check check (kind in ('zakat_changes', 'override_added'));
+
+create function app.notify_override_added(p_distribution uuid, p_recipient uuid) returns integer
+language plpgsql security definer
+set search_path = pg_catalog
+as $$
+declare
+  v_country uuid;
+  v_actor uuid := app.setting_uuid('app.user_id');
+  v_n integer;
+begin
+  select r.country_id into v_country from public.distribution_recipients r
+   where r.id = p_recipient and r.distribution_id = p_distribution and r.via = 'override';
+  if v_country is null or not (v_country = any (app.staff_country_ids())) then
+    raise exception 'override recipient not found' using errcode = 'P0002';
+  end if;
+  insert into public.staff_notifications (user_id, country_id, kind, payload)
+  select u.id, v_country, 'override_added', jsonb_build_object('distributionId', p_distribution, 'recipientId', p_recipient)
+  from public.users u
+  where u.deactivated_at is null and u.id is distinct from v_actor
+    and (
+      exists (select 1 from public.user_country_roles cr where cr.user_id = u.id and cr.country_id = v_country and cr.role in ('country_manager', 'system_admin'))
+      or exists (select 1 from public.user_permission_overrides o where o.user_id = u.id and o.country_id = v_country and o.permission = 'approve_overrides' and o.effect = 'grant')
+    )
+    and not exists (select 1 from public.user_permission_overrides o where o.user_id = u.id and o.country_id = v_country and o.permission = 'approve_overrides' and o.effect = 'revoke');
+  get diagnostics v_n = row_count;
+  return v_n;
+end $$;
+revoke all on function app.notify_override_added(uuid, uuid) from public;
+grant execute on function app.notify_override_added(uuid, uuid) to app_api;

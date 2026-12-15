@@ -16,6 +16,7 @@ describe('collections', () => {
   let assigned: Session;
   let assignedId: string;
   let manager: Session;
+  let managerId: string;
   let manager2: Session;
   let finance: Session;
   let programId: string;
@@ -77,7 +78,9 @@ describe('collections', () => {
     const a = await h.newUser([[gz, 'case_worker']]);
     assignedId = a.id;
     assigned = await h.login(a);
-    manager = await h.login(await h.newUser([[gz, 'country_manager']]));
+    const mgr = await h.newUser([[gz, 'country_manager']]);
+    managerId = mgr.id;
+    manager = await h.login(mgr);
     manager2 = await h.login(await h.newUser([[gz, 'country_manager']]));
     finance = await h.login(await h.newUser([[gz, 'finance']]));
     const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, one_off) values ($1,'برنامج','Program',true) returning id`, [`P-${randomUUID().slice(0, 8)}`]);
@@ -321,6 +324,43 @@ describe('collections', () => {
     expect(corrected.body.replay).toBe(false);
     expect((await rows(d.id))[0]!.status).toBe('collected');
     expect(await counters(d.id)).toBe(1);
+  });
+
+  it('an override add notifies the Country Managers of the country (ids only), not the actor', async () => {
+    const d = await dist();
+    const f = await household('Notice', true);
+    const res = await inC(h.post(`/api/distributions/${d.id}/overrides/add`, manager, { householdId: f.hh, reason: 'emergency_need', markReceived: false })).expect(201);
+    const rows = await h.admin<{ user_id: string; kind: string; payload: Record<string, string> }>(
+      `select user_id, kind, payload from staff_notifications where kind = 'override_added' and payload ->> 'recipientId' = $1`, [res.body.recipient.id]);
+    expect(rows.length).toBeGreaterThanOrEqual(1);
+    expect(rows.every((n) => Object.keys(n.payload).sort().join() === 'distributionId,recipientId' && n.payload.distributionId === d.id)).toBe(true);
+    expect(rows.map((n) => n.user_id)).not.toContain(managerId);
+    // a manager sees their own notice in the bell; the actor of this request is not told about their own action
+    const seen = (await inC(h.get('/api/notifications', manager2)).expect(200)).body.items as { kind: string }[];
+    expect(seen.some((n) => n.kind === 'override_added')).toBe(true);
+    const own = (await inC(h.get('/api/notifications', manager)).expect(200)).body.items as { kind: string; payload: { recipientId?: string } }[];
+    expect(own.some((n) => n.payload.recipientId === res.body.recipient.id)).toBe(false);
+  });
+
+  it('refuses a household with no living head instead of deciding the fund on someone else', async () => {
+    const d = await dist();
+    const [hh] = await h.admin<{ id: string; ref_code: string }>(
+      `insert into households (country_id, status, family_type, intake_source, preferred_language, ref_code) values ($1,'active','single_mother','staff','ar',$2) returning id, ref_code`, [gz, `HH-${randomUUID().slice(0, 8)}`]);
+    const kid = await member(hh!.id, 'child', 'Kid');
+    await add(d.id, [hh!.id]);
+    const res = await collect(d.id, body((await recipientOf(d.id, hh!.id)).id, kid)).expect(422);
+    expect(res.body).toMatchObject({ error: 'no_head_of_household', params: { householdRef: hh!.ref_code } });
+    expect((await rows(d.id))[0]!.status).toBe('waiting');
+  });
+
+  it('a replay of a past collection still returns the first result after the distribution is closed', async () => {
+    const d = await dist();
+    const f = await household('Amal', true);
+    await add(d.id, [f.hh]);
+    const b = body((await recipientOf(d.id, f.hh)).id, f.head);
+    await collect(d.id, b).expect(201);
+    await h.admin(`update distributions set status = 'closed', closed_at = now() where id = $1`, [d.id]);
+    expect((await collect(d.id, b).expect(201)).body.replay).toBe(true);
   });
 
   describe('held trust', () => {
