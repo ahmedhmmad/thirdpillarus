@@ -67,6 +67,7 @@ describe('scan resolution', () => {
     const res = await scan(d.id, tok, { stationId: d.stations[0]!.id }).expect(200);
     expect(res.body).toMatchObject({ result: 'on_list', recipient: { householdRef: f.ref, displayName: 'Amal', size: 1, fund: 'zakat', status: 'waiting', items: [{ kind: 'cash', amount: '100.00' }] } });
     expect(res.body.recipient.mayReceive).toEqual([{ name: 'Amal', note: 'head_of_household' }]);
+    expect(res.body.recipient.collector).toEqual({ id: f.head, name: 'Amal' });
     expect(await logRows(d.id)).toHaveLength(0);
     const text = JSON.stringify(res.body);
     for (const k of ['idNumber', 'idLast4', 'phone', 'medical', 'secret']) expect(text).not.toContain(k);
@@ -190,6 +191,37 @@ describe('scan resolution', () => {
     const res = await scan(d.id, tok).expect(200);
     expect(res.body.recipient.displayName).toBe('Kid');
     expect(res.body.recipient.mayReceive.map((m: { note: string }) => m.note)).toContain('guardian');
+  });
+
+  it('a denial of someone not on the list is stored with the reason and household, never the token, and is audited', async () => {
+    const d = await dist();
+    const f = await household('Rania', true);
+    const tok = await family(f.hh);
+    const made = await inC(h.post(`/api/distributions/${d.id}/scan-denials`, worker, { token: tok, reason: 'outside_area', note: 'Lives in Khan Younis' })).expect(201);
+    const [row] = await h.admin<{ result: string; household_id: string; reason: string; token_hash: Buffer; staff_user_id: string }>(`select result, household_id, reason, token_hash, staff_user_id from scan_log where distribution_id = $1 and result = 'denied'`, [d.id]);
+    expect(row).toMatchObject({ result: 'denied', household_id: f.hh, reason: 'outside_area: Lives in Khan Younis' });
+    expect(JSON.stringify(row)).not.toContain(tok.slice(4));
+    expect(await h.admin(`select 1 from audit_log where table_name = 'scan_log' and row_id = $1 and action = 'INSERT'`, [made.body.id])).toHaveLength(1);
+    await inC(h.post(`/api/distributions/${d.id}/scan-denials`, worker, { token: 'tp1.unknown', reason: 'other' })).expect(201);
+    expect((await logRows(d.id)).filter((r) => r.result === 'denied').map((r) => r.household_id)).toEqual([f.hh, null]);
+    await inC(h.post(`/api/distributions/${d.id}/scan-denials`, worker, { token: tok, reason: 'nope' })).expect(422);
+    const viewer = await h.login(await h.newUser([[gz, 'view_only']]));
+    await inC(h.post(`/api/distributions/${d.id}/scan-denials`, viewer, { token: tok, reason: 'other' })).expect(403);
+  });
+
+  it('a denial is refused on a pending, closed or cancelled distribution and for a station of another distribution', async () => {
+    const d = await dist();
+    const other = await dist();
+    const post = (id: string, o: object) => inC(h.post(`/api/distributions/${id}/scan-denials`, worker, { token: 'tp1.x', reason: 'other', ...o }));
+    await post(d.id, { stationId: other.stations[0]!.id }).expect(422).expect((r) => expect(r.body.error).toBe('station_not_found'));
+    await post(d.id, { stationId: d.stations[0]!.id }).expect(201);
+    const pending = await dist({ status: 'pending' });
+    await post(pending.id, {}).expect(409).expect((r) => expect(r.body.error).toBe('not_scheduled'));
+    await h.admin(`update distributions set status = 'cancelled' where id = $1`, [other.id]);
+    await post(other.id, {}).expect(409).expect((r) => expect(r.body.error).toBe('distribution_cancelled'));
+    await h.admin(`update distributions set status = 'closed' where id = $1`, [d.id]);
+    await post(d.id, {}).expect(409).expect((r) => expect(r.body.error).toBe('distribution_closed'));
+    expect((await logRows(pending.id)).filter((r) => r.result === 'denied')).toHaveLength(0);
   });
 
   it('the token never reaches the logger', async () => {

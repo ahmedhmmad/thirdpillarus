@@ -239,6 +239,10 @@ export type OverrideAddInput = z.output<typeof OverrideAddSchema>;
 export const ScanRequestSchema = z.object({ token: z.string().min(1).max(2000), stationId: uuidSchema.optional() });
 export type ScanRequestInput = z.output<typeof ScanRequestSchema>;
 
+/** Denying aid to a scanned person who is not on the list: stored in the scan log with the reason (the token is hashed, never kept). */
+export const ScanDenialSchema = z.object({ token: z.string().min(1).max(2000), reason: z.enum(DISTRIBUTION_DENY_REASONS), note: optText(500), stationId: uuidSchema.optional() });
+export type ScanDenialInput = z.output<typeof ScanDenialSchema>;
+
 export const SignedSheetSchema = z.object({ documentId: uuidSchema });
 export type SignedSheetInput = z.output<typeof SignedSheetSchema>;
 

@@ -1572,6 +1572,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/distributions/{id}/scan-denials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ScanController_deny"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/distributions/{id}/sheet": {
         parameters: {
             query?: never;
@@ -6105,7 +6121,74 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        result: "on_list" | "on_list_other_station" | "not_on_list" | "already_collected" | "revoked" | "not_valid_for_distribution" | "not_eligible_for_fund" | "unknown_token";
+                        recipient?: {
+                            id: string;
+                            householdRef: string | null;
+                            displayName: string;
+                            size: number;
+                            stationName: string | null;
+                            status: string | null;
+                            /** @enum {string|null} */
+                            fund: "zakat" | "sadaqah" | null;
+                            mayReceive: {
+                                name: string;
+                                note: string;
+                            }[];
+                            items: {
+                                /** @enum {string} */
+                                kind: "cash" | "food_parcel" | "clothing_voucher" | "hygiene_kit" | "blankets" | "other_aid";
+                                amount: string;
+                                item?: string;
+                                quantity?: number;
+                            }[];
+                            photoDocumentId?: string;
+                            collector?: {
+                                id: string;
+                                name: string;
+                            };
+                        };
+                        previous?: {
+                            at: string;
+                            stationName: string;
+                            staffName: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ScanController_deny: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    /** @enum {string} */
+                    reason: "outside_area" | "not_enrolled" | "not_zakat_eligible" | "photo_mismatch" | "similar_aid_this_month" | "other";
+                    note?: string;
+                    stationId?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
             };
         };
     };
