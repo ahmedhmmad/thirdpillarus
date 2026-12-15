@@ -1607,6 +1607,8 @@
   "errors": {
     "permission_denied": "You do not have the {missingPermission} permission in this country. Ask a Country Manager or System Admin to grant it.",
     "country_required": "This request needs a country. Choose the country you are working in, then try again.",
+    "country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there.",
+    "country_mismatch": "The country in the address and the x-country-id header differ. Send the same country id in both.",
     "location_not_found": "This location does not exist in this country. Reload the list; it may belong to another country, or ask a Country Manager to check it.",
     "partner_not_found": "This partner does not exist. Reload the partner list; ask a Country Manager or System Admin if it should be there.",
     "program_not_found": "This program does not exist. Reload the program list; ask a System Admin if it should be there.",
@@ -1653,6 +1655,7 @@
     "document_not_signed_sheet": "This file is not a signed sheet. Upload it again as a signed sheet.",
     "sheet_not_found": "This signed sheet was not found. Reload the page.",
     "sheet_removed": "This file was removed from the signed sheets and cannot be attached again. Upload it again, then attach it.",
+    "partner_document_not_owned": "This file does not belong to this partner (it may be a household or distribution file). Upload it again from the partner page, then attach it.",
     "pending_rate_events": "{count} collections are waiting for an exchange rate, so the distribution cannot close. Ask Finance to enter the rate, then close again.",
     "already_closed": "This distribution is already closed.",
     "not_closed": "This distribution is not closed, so there is nothing to reopen.",

@@ -24,11 +24,11 @@ describe('partners and program funders', () => {
   };
 
   /** An uploaded document row of the given type (the upload itself is Phase 2's). */
-  const uploaded = async (typeId: string, status = 'uploaded') =>
+  const uploaded = async (typeId: string, partnerId: string, status = 'uploaded') =>
     (await h.admin<{ id: string }>(
-      `insert into documents (country_id, household_id, person_id, document_type_id, area, s3_key, size_bytes, content_type, sha256, uploaded_at, status)
-       values ($1,$2,$3,$4,'general',$5,10,'application/pdf',$6,now(),$7) returning id`,
-      [gz, household, person, typeId, `k-${randomUUID()}`, 'a'.repeat(64), status]))[0]!.id;
+      `insert into documents (country_id, partner_id, document_type_id, area, s3_key, size_bytes, content_type, sha256, uploaded_at, status)
+       values ($1,$2,$3,'general',$4,10,'application/pdf',$5,now(),$6) returning id`,
+      [gz, partnerId, typeId, `k-${randomUUID()}`, 'a'.repeat(64), status]))[0]!.id;
 
   beforeAll(async () => {
     h = await startHarness();
@@ -85,8 +85,8 @@ describe('partners and program funders', () => {
 
   it('makes a second MOU active and the first previous in one call', async () => {
     const p = (await inC(h.post('/api/partners', manager, full), gz).expect(201)).body;
-    const d1 = await uploaded(mouType);
-    const d2 = await uploaded(mouType);
+    const d1 = await uploaded(mouType, p.id);
+    const d2 = await uploaded(mouType, p.id);
     const first = (await inC(h.post(`/api/partners/${p.id}/documents`, manager, { docType: 'mou', documentId: d1, signedOn: '2026-01-01' }), gz).expect(201)).body;
     expect(first).toMatchObject({ docType: 'mou', state: 'active', signedOn: '2026-01-01' });
     const second = (await inC(h.post(`/api/partners/${p.id}/documents`, manager, { docType: 'mou', documentId: d2 }), gz).expect(201)).body;
@@ -94,17 +94,17 @@ describe('partners and program funders', () => {
     const detail = (await inC(h.get(`/api/partners/${p.id}`, manager), gz).expect(200)).body;
     expect(detail.documents.map((d: { id: string; state: string }) => [d.id, d.state])).toEqual([[second.id, 'active'], [first.id, 'previous']]);
     // another kind is its own slot
-    const d3 = await uploaded(mouType);
+    const d3 = await uploaded(mouType, p.id);
     await inC(h.post(`/api/partners/${p.id}/documents`, manager, { docType: 'tax_exemption', documentId: d3 }), gz).expect(201);
     expect((await inC(h.get(`/api/partners/${p.id}`, manager), gz)).body.documents.filter((d: { state: string }) => d.state === 'active')).toHaveLength(2);
   });
 
   it('refuses a file that is not a partner document, is not uploaded, or does not exist', async () => {
     const p = (await inC(h.post('/api/partners', manager, full), gz).expect(201)).body;
-    const wrong = await uploaded(otherType);
+    const wrong = await uploaded(otherType, p.id);
     const res = await inC(h.post(`/api/partners/${p.id}/documents`, manager, { docType: 'mou', documentId: wrong }), gz).expect(422);
     expect(res.body).toMatchObject({ error: 'partner_document_type' });
-    const pending = await uploaded(mouType, 'pending_upload');
+    const pending = await uploaded(mouType, p.id, 'pending_upload');
     await inC(h.post(`/api/partners/${p.id}/documents`, manager, { docType: 'mou', documentId: pending }), gz).expect(409);
     await inC(h.post(`/api/partners/${p.id}/documents`, manager, { docType: 'mou', documentId: randomUUID() }), gz).expect(404);
     await inC(h.post(`/api/partners/${p.id}/documents`, manager, { docType: 'nope', documentId: wrong }), gz).expect(422);

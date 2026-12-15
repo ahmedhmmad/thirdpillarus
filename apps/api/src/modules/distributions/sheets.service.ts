@@ -141,6 +141,22 @@ export class SheetsService {
   }
 
   /**
+   * A short-lived link to a signed sheet's file (removed ones too: they stay on record). The document must be a sheet of this
+   * distribution; anything else is 404. Writes a `document_view` audit row with the distribution and document ids.
+   */
+  async url(ctx: RequestCtx, countryId: string, distributionId: string, documentId: string): Promise<{ url: string; expiresInSeconds: number }> {
+    return withTx(ctx, async (tx) => {
+      await this.distribution(tx, countryId, distributionId);
+      const r = (await sql<{ id: string; s3_key: string | null; content_type: string | null; sheet_id: string }>`
+        select d.id, d.s3_key, d.content_type, s.id as sheet_id from signed_sheets s join documents d on d.id = s.document_id
+        where s.distribution_id = ${distributionId}::uuid and s.document_id = ${documentId}::uuid`.execute(tx)).rows[0];
+      if (!r || !r.s3_key) throw new DistributionError('sheet_not_found', 'This signed sheet was not found on this distribution. Reload the page.');
+      await sql`select app.audit_business('document_view', null, ${JSON.stringify({ documentId: r.id, sheetId: r.sheet_id, distributionId, countryId, area: 'distribution' })}::jsonb)`.execute(tx);
+      return this.documents.downloadLink(r.s3_key, r.id, r.content_type);
+    });
+  }
+
+  /**
    * Attaches an uploaded file of this distribution as a signed sheet; a file still pending upload is confirmed first.
    * On a distribution closed without a sheet, the flag is cleared.
    */

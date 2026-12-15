@@ -27,6 +27,12 @@ export class SheetsController {
     return this.sheets.list(req.ctx, c.toLowerCase(), id);
   }
 
+  @Get('distributions/:id/signed-sheets/:documentId/url')
+  @Permission('distributions', 'country')
+  url(@Param('id', uuidParam) id: string, @Param('documentId', uuidParam) documentId: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<{ url: string; expiresInSeconds: number }> {
+    return this.sheets.url(req.ctx, c.toLowerCase(), id, documentId);
+  }
+
   @Post('distributions/:id/signed-sheets/upload')
   @Permission('distributions', 'country')
   @ApiBody({ schema: { type: 'object', required: ['contentType', 'size'], properties: { contentType: { type: 'string', enum: [...DOCUMENT_CONTENT_TYPES] }, size: { type: 'integer', maximum: MAX_DOCUMENT_BYTES } } } })

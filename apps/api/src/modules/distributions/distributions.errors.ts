@@ -47,6 +47,7 @@ export const DISTRIBUTION_ERRORS = {
   document_not_signed_sheet: { status: 422, params: [] },
   sheet_not_found: { status: 404, params: [] },
   sheet_removed: { status: 409, params: [] },
+  partner_document_not_owned: { status: 422, params: [] },
   distribution_not_found: { status: 404, params: [] },
   // Close and reopen (Task 9)
   pending_rate_events: { status: 409, params: ['count'] },

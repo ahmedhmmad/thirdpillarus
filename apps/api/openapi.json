@@ -7948,6 +7948,17 @@
         }
       }
     },
+    "/api/distributions/{id}/signed-sheets/{documentId}/url": {
+      "get": {
+        "operationId": "SheetsController_url",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/distributions/{id}/signed-sheets/upload": {
       "post": {
         "operationId": "SheetsController_upload",

@@ -263,6 +263,11 @@ export class DocumentsService {
     });
   }
 
+  /** A short-lived download link for a stored file the caller has already been authorised to see (signed sheets). */
+  async downloadLink(s3Key: string, id: string, contentType: string | null): Promise<{ url: string; expiresInSeconds: number }> {
+    return { url: await this.files.presignGet(s3Key, `${id}.${EXT[contentType ?? ''] ?? 'bin'}`), expiresInSeconds: PRESIGN_SECONDS };
+  }
+
   // ---- reads used by the household record (Task 8)
 
   /** Documents of one household. Medical documents come back only when the caller holds `medical` (RLS says so too). */

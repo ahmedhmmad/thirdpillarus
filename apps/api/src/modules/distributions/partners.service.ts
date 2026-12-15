@@ -148,13 +148,16 @@ export class PartnersService {
   addDocument(ctx: RequestCtx, id: string, input: PartnerDocumentInput): Promise<PartnerDocumentRow> {
     return withTx(ctx, async (tx) => {
       if (!(await sql`select 1 from partners where id = ${id}::uuid`.execute(tx)).rows.length) throw partnerNotFound();
-      const d = (await sql<{ status: string; partner_type: boolean }>`
-        select d.status,
+      const d = (await sql<{ status: string; owned: boolean; partner_type: boolean }>`
+        select d.status, (d.partner_id = ${id}::uuid) as owned,
                (t.name_en in ('MOU', 'Partner Legal Document') or exists (select 1 from upload_field_defaults f
                   where f.document_type_id = t.id and f.field in ('partner_mou', 'partner_legal'))) as partner_type
           from documents d join document_types t on t.id = d.document_type_id
          where d.id = ${input.documentId}::uuid`.execute(tx)).rows[0];
       if (!d) throw new NotFoundException({ error: 'document_not_found', message: 'This file does not exist or is not in your countries. Upload it again, then attach it.' });
+      if (!d.owned) {
+        throw new DistributionError('partner_document_not_owned', 'This file does not belong to this partner (it may be a household or distribution file). Upload it again from the partner page, then attach it.');
+      }
       if (!d.partner_type) {
         throw new DistributionError('partner_document_type', 'This file is not a partner document type. Choose one of the partner document types and upload again.');
       }

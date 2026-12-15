@@ -112,7 +112,8 @@ describe('print sheet and signed sheets', () => {
   it('refuses a Case Worker of another country, and an unknown distribution in this one', async () => {
     const d = await dist();
     const res = await sheet(d.id, wbWorker, gz).expect(403);
-    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ error: 'country_not_allowed', params: {} });
+    expect(res.body.message).toContain('Ask a Country Manager');
     await sheet(d.id, wbWorker, wb).expect(404);
     await sheet(randomUUID()).expect(404);
     await inC(h.get(`/api/distributions/${d.id}/signed-sheets`, wbWorker), gz).expect(403);
@@ -206,6 +207,38 @@ describe('print sheet and signed sheets', () => {
     await inC(h.post(`/api/persons/${f.head}/documents`, manager, { documentTypeId: sheetType!.id, contentType: 'application/pdf', size: 10 })).expect(404);
   });
 
+  it('a partner takes only its own files: household-owned and distribution-owned documents are refused', async () => {
+    const partner = (await inC(h.post('/api/partners', partnerManager, { name: 'Owner Check', type: 'foundation' })).expect(201)).body;
+    const d = await dist();
+    const f = await household('HH-PO-0001', 'Po Head');
+    const [mou] = await h.admin<{ id: string }>(`select id from document_types where name_en = 'MOU'`);
+    const hhDoc = (await h.admin<{ id: string }>(
+      `insert into documents (country_id, household_id, person_id, document_type_id, area, s3_key, size_bytes, content_type, sha256, uploaded_at, status)
+       values ($1,$2,$3,$4,'general',$5,10,'application/pdf',$6,now(),'uploaded') returning id`, [gz, f.hh, f.head, mou!.id, `k-${randomUUID()}`, 'a'.repeat(64)]))[0]!.id;
+    const sheetDoc = await upload(d.id);
+    for (const documentId of [hhDoc, sheetDoc]) {
+      const res = await inC(h.post(`/api/partners/${partner.id}/documents`, partnerManager, { docType: 'mou', documentId })).expect(422);
+      expect(res.body).toMatchObject({ error: 'partner_document_not_owned', params: {} });
+    }
+  });
+
+  it('gives a link to a signed sheet under distributions, audits it, and 404s for another distribution\'s file', async () => {
+    const d = await dist();
+    const other = await dist();
+    const doc = await upload(d.id);
+    await inC(h.post(`/api/distributions/${d.id}/signed-sheets`, worker, { documentId: doc })).expect(201);
+    const res = await inC(h.get(`/api/distributions/${d.id}/signed-sheets/${doc}/url`, worker)).expect(200);
+    expect(res.body.url).toBeTruthy();
+    expect(res.body.expiresInSeconds).toBeGreaterThan(0);
+    const rows = await h.admin<{ context: Record<string, unknown> }>(`select context from audit_log where action = 'document_view' and context ->> 'distributionId' = $1`, [d.id]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.context).toMatchObject({ documentId: doc, distributionId: d.id });
+    const miss = await inC(h.get(`/api/distributions/${other.id}/signed-sheets/${doc}/url`, worker)).expect(404);
+    expect(miss.body).toMatchObject({ error: 'sheet_not_found' });
+    await inC(h.get(`/api/distributions/${d.id}/signed-sheets/${doc}/url`, wbWorker), gz).expect(403);
+    await inC(h.get(`/api/distributions/${d.id}/signed-sheets/${doc}/url`, wbWorker), wb).expect(404);
+  });
+
   it('a request with no x-country-id header is refused with a clear 403, on the scan route too', async () => {
     const d = await dist();
     for (const res of [
@@ -213,7 +246,7 @@ describe('print sheet and signed sheets', () => {
       await h.get(`/api/distributions/${d.id}/sheet`, worker),
     ]) {
       expect(res.status).toBe(403);
-      expect(res.body).toMatchObject({ error: 'country_required' });
+      expect(res.body).toMatchObject({ error: 'country_required', params: {} });
       expect(res.body.message).toContain('x-country-id');
     }
   });
