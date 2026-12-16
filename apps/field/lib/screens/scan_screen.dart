@@ -98,6 +98,9 @@ class _ScanScreenState extends State<ScanScreen> {
     db: _s.db,
     api: _s.api,
     ownerUserId: widget.session.userId,
+    ownerName: widget.session.name,
+    countryId: widget.session.countryId,
+    countryCode: widget.session.countryCode,
     clock: _s.clock,
     onReachable: _s.connection.report,
   );

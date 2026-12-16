@@ -169,6 +169,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
       HandoverRequest(
         distributionId: widget.dist.id,
         countryId: widget.session.countryId ?? '',
+        countryCode: widget.session.countryCode,
         recipient: _r,
         collectedByPersonId: c.id,
         method: widget.method,

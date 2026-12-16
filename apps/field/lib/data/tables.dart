@@ -108,6 +108,10 @@ class QueueItems extends Table {
       textEnum<QueueStatus>().withDefault(Constant(QueueStatus.waiting.name))();
   IntColumn get attempts => integer().withDefault(const Constant(0))();
   TextColumn get ownerUserId => text()();
+
+  /// What the server answered for this item (`{result, error, params, flags}`), kept so the queue screen can say why an
+  /// item was rejected or that it was sent for review. Null while it waits.
+  TextColumn get resultJson => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -137,6 +141,13 @@ class Files extends Table {
   /// The signed-in user who made the handover; only they (or a Country Manager) may upload it (queue_owner_only).
   TextColumn get ownerUserId => text().withDefault(const Constant(''))();
   IntColumn get attempts => integer().withDefault(const Constant(0))();
+
+  /// The country of the handover (a Country Manager of it may upload these files for the owner). Empty on rows made before
+  /// version 5: only the owner uploads those.
+  TextColumn get countryId => text().withDefault(const Constant(''))();
+
+  /// The code of the server's last refusal of this file (`file_mismatch`...), for the queue screen. Null otherwise.
+  TextColumn get lastError => text().nullable()();
 }
 
 /// The one signed-in field user; the token and the last time the server was reached keep the offline session alive.
@@ -152,6 +163,13 @@ class Sessions extends Table {
 
   /// The country whose distributions the app lists (the first one this user may run distributions in).
   TextColumn get countryId => text().nullable()();
+
+  /// The short code of that country ("GZ"), as `/api/me` names it; what the queue screen calls the country.
+  TextColumn get countryCode => text().nullable()();
+
+  /// The countries (ids, comma separated) in which this user is a Country Manager (holds `approve_overrides`), so the
+  /// queue knows whose saved handovers this user may send (call 10).
+  TextColumn get leadCountryIds => text().withDefault(const Constant(''))();
 
   @override
   Set<Column> get primaryKey => {userId};

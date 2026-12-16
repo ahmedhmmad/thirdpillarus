@@ -149,7 +149,12 @@ class Confirm {
       stored.addAll(await _write(id, files, folder));
       // The file rows are durable BEFORE the POST (unconfirmed): whatever happens after the request leaves, a crash
       // included, the files of a handover the server may hold are on record and can be uploaded or cleaned up later.
-      await _recordFiles(stored, id, request.ownerUserId);
+      await _recordFiles(
+        stored,
+        id,
+        request.ownerUserId,
+        request.countryId,
+      );
       for (final old in earlier) {
         if (stored.every((n) => n.path != old.path)) {
           await _deleteFile(old.path);
@@ -288,6 +293,10 @@ class Confirm {
             'collection': collection,
             'stationName': request.stationName,
             'staffName': request.staffName,
+            // Display only (the sender drops them): whose queue this is and which country a Country Manager must be of.
+            'ownerName': request.staffName,
+            'countryId': request.countryId,
+            'countryCode': request.countryCode,
           }),
         );
         await _setFileStatus(id, FileStatus.pendingHandover);
@@ -371,11 +380,15 @@ class Confirm {
       );
 
   /// Writes the rows as unconfirmed, replacing those of an earlier try with the same UUID.
-  Future<void> _recordFiles(List<_Stored> stored, String id, String owner) =>
-      db.transaction(() async {
-        await _forgetFiles(id);
-        await _insertFiles(stored, id, owner, FileStatus.unconfirmed);
-      });
+  Future<void> _recordFiles(
+    List<_Stored> stored,
+    String id,
+    String owner,
+    String country,
+  ) => db.transaction(() async {
+    await _forgetFiles(id);
+    await _insertFiles(stored, id, owner, country, FileStatus.unconfirmed);
+  });
 
   Future<void> _discard(String id) async {
     await _forgetFiles(id);
@@ -391,6 +404,7 @@ class Confirm {
     List<_Stored> stored,
     String id,
     String owner,
+    String country,
     FileStatus status,
   ) async {
     for (final s in stored) {
@@ -405,6 +419,7 @@ class Confirm {
               size: s.size,
               status: status,
               ownerUserId: Value(owner),
+              countryId: Value(country),
             ),
           );
     }

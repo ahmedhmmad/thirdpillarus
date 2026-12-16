@@ -106,6 +106,33 @@ class SignIn {
     return null;
   }
 
+  /// The short code the server gives [countryId] ("GZ").
+  static String? _codeOf(Map<String, dynamic> me, String? countryId) {
+    final countries = me['countries'];
+    if (countries is! List || countryId == null) return null;
+    for (final c in countries) {
+      if (c is Map && c['countryId'] == countryId && c['code'] is String) {
+        final code = c['code'] as String;
+        return code.isEmpty ? null : code;
+      }
+    }
+    return null;
+  }
+
+  /// Countries where this user holds `approve_overrides` (a Country Manager): they may send saved handovers of others.
+  static List<String> _leadCountries(Map<String, dynamic> me) {
+    final countries = me['countries'];
+    if (countries is! List) return const [];
+    return [
+      for (final c in countries)
+        if (c is Map &&
+            c['countryId'] is String &&
+            c['permissions'] is List &&
+            (c['permissions'] as List).contains('approve_overrides'))
+          c['countryId'] as String,
+    ];
+  }
+
   Future<SignInResult> run() async {
     final idToken = await oauth.idToken();
 
@@ -142,6 +169,8 @@ class SignIn {
         ? nameAr
         : me['name_en'] as String;
     final countryId = _distributionCountry(me);
+    final countryCode = _codeOf(me, countryId);
+    final leadCountryIds = _leadCountries(me);
     final now = _clock();
     await db.saveSession(
       userId: exchanged['userId'] as String,
@@ -149,6 +178,8 @@ class SignIn {
       token: token,
       lastOnlineContact: now,
       countryId: countryId,
+      countryCode: countryCode,
+      leadCountryIds: leadCountryIds,
     );
     api.timeout = config.onlineTimeout;
     return SignInResult(
@@ -158,6 +189,8 @@ class SignIn {
         token: token,
         lastOnlineContact: now,
         countryId: countryId,
+        countryCode: countryCode,
+        leadCountryIds: leadCountryIds,
       ),
       config: config,
     );

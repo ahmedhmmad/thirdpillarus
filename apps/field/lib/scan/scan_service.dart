@@ -68,6 +68,9 @@ class ScanService {
     required this.db,
     required this.api,
     required this.ownerUserId,
+    this.ownerName,
+    this.countryId,
+    this.countryCode,
     DateTime Function()? clock,
     this.onReachable,
   }) : _clock = clock ?? DateTime.now;
@@ -75,6 +78,12 @@ class ScanService {
   final AppDatabase db;
   final ApiClient api;
   final String ownerUserId;
+
+  /// Display only, kept with a queued denial so the queue can say whose it is and which country's Country Manager may
+  /// send it (the sender drops them).
+  final String? ownerName;
+  final String? countryId;
+  final String? countryCode;
   final DateTime Function() _clock;
 
   /// Told whether the last attempt reached the server.
@@ -238,6 +247,9 @@ class ScanService {
           'result': result,
           'deviceTime': _clock().toUtc().toIso8601String(),
         },
+        'ownerName': ?ownerName,
+        'countryId': ?countryId,
+        'countryCode': ?countryCode,
       }),
     );
   }

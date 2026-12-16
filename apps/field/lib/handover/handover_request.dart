@@ -20,6 +20,7 @@ class HandoverRequest {
     required this.deviceTime,
     required this.staffName,
     required this.ownerUserId,
+    this.countryCode,
     this.stationId,
     this.stationName,
     this.otherStationReason,
@@ -30,6 +31,9 @@ class HandoverRequest {
 
   final String distributionId;
   final String countryId;
+
+  /// The country's short code ("GZ"), shown when the queue names the Country Manager who may send this handover.
+  final String? countryCode;
   final RecipientView recipient;
   final String collectedByPersonId;
 

@@ -31,6 +31,9 @@ void main() {
           raw.execute(
             'CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, status TEXT NOT NULL)',
           );
+          raw.execute(
+            'CREATE TABLE queue (id INTEGER PRIMARY KEY AUTOINCREMENT, payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'waiting\', attempts INTEGER NOT NULL DEFAULT 0, owner_user_id TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT (strftime(\'%s\', CURRENT_TIMESTAMP)))',
+          );
           raw.execute("INSERT INTO people VALUES ('p1', 'r1', 'Amal', NULL)");
           raw.execute(
             "INSERT INTO token_hashes VALUES ('h1', 'r1', 'family', 1, 'd1')",
@@ -82,6 +85,12 @@ void main() {
             'CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, status TEXT NOT NULL)',
           );
           raw.execute(
+            'CREATE TABLE queue (id INTEGER PRIMARY KEY AUTOINCREMENT, payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'waiting\', attempts INTEGER NOT NULL DEFAULT 0, owner_user_id TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT (strftime(\'%s\', CURRENT_TIMESTAMP)))',
+          );
+          raw.execute(
+            'CREATE TABLE session (user_id TEXT NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL, last_online_contact INTEGER NULL, country_id TEXT NULL, PRIMARY KEY (user_id))',
+          );
+          raw.execute(
             "INSERT INTO files (collection_id, kind, path, sha256, size, status) VALUES ('c1', 'signature', 'receipts/c1/signature.png', '${'a' * 64}', 10, 'ready')",
           );
           raw.execute('PRAGMA user_version = 3');
@@ -95,5 +104,43 @@ void main() {
     expect(f.status, FileStatus.ready);
     expect(f.ownerUserId, '');
     expect(f.attempts, 0);
+  });
+
+  test('version 4 queue, files and session get the new columns (version 5)', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) {
+          raw.execute(
+            'CREATE TABLE queue (id INTEGER PRIMARY KEY AUTOINCREMENT, payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'waiting\', attempts INTEGER NOT NULL DEFAULT 0, owner_user_id TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT (strftime(\'%s\', CURRENT_TIMESTAMP)))',
+          );
+          raw.execute(
+            'CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, status TEXT NOT NULL, owner_user_id TEXT NOT NULL DEFAULT \'\', attempts INTEGER NOT NULL DEFAULT 0)',
+          );
+          raw.execute(
+            'CREATE TABLE session (user_id TEXT NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL, last_online_contact INTEGER NULL, country_id TEXT NULL, PRIMARY KEY (user_id))',
+          );
+          raw.execute("INSERT INTO queue (payload_json, owner_user_id) VALUES ('{}', 'u1')");
+          raw.execute(
+            "INSERT INTO files (collection_id, kind, path, sha256, size, status, owner_user_id) VALUES ('c1', 'signature', 'receipts/c1/signature.png', '${'a' * 64}', 10, 'pendingHandover', 'u1')",
+          );
+          raw.execute("INSERT INTO session VALUES ('u1', 'Sami', 'tok', NULL, 'c1')");
+          raw.execute('PRAGMA user_version = 4');
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    final q = (await db.select(db.queueItems).get()).single;
+    expect(q.status, QueueStatus.waiting);
+    expect(q.resultJson, isNull);
+    final f = (await db.select(db.files).get()).single;
+    expect(f.status, FileStatus.pendingHandover);
+    expect(f.ownerUserId, 'u1');
+    expect(f.countryId, '');
+    expect(f.lastError, isNull);
+    final s = (await db.currentSession())!;
+    expect(s.countryId, 'c1');
+    expect(s.countryCode, isNull);
+    expect(s.leadCountryIds, '');
   });
 }

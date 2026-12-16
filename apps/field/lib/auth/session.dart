@@ -16,6 +16,8 @@ class Session {
     required this.token,
     this.lastOnlineContact,
     this.countryId,
+    this.countryCode,
+    this.leadCountryIds = const [],
   });
 
   factory Session.fromRow(SessionRow r) => Session(
@@ -24,6 +26,10 @@ class Session {
     token: r.token,
     lastOnlineContact: r.lastOnlineContact,
     countryId: r.countryId,
+    countryCode: r.countryCode,
+    leadCountryIds: r.leadCountryIds.isEmpty
+        ? const []
+        : r.leadCountryIds.split(','),
   );
 
   final String userId;
@@ -33,6 +39,12 @@ class Session {
 
   /// The country whose distributions are listed; null when this user may run none.
   final String? countryId;
+
+  /// The short code of [countryId] ("GZ"), when the server told it.
+  final String? countryCode;
+
+  /// The countries in which this user is a Country Manager: whose saved handovers they may send for their owners.
+  final List<String> leadCountryIds;
 
   /// Call 13: the app opens offline (with the phone's own unlock) until [distributionEnd] (the end of the last
   /// downloaded distribution's day plus its late window) and at most 72 hours after the last online contact. With no

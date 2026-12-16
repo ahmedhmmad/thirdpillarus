@@ -28,7 +28,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -49,6 +49,15 @@ class AppDatabase extends _$AppDatabase {
         // Version 4: a receipt file remembers who made its handover and how often an upload was tried.
         await m.addColumn(files, files.ownerUserId);
         await m.addColumn(files, files.attempts);
+      }
+      if (from < 5) {
+        // Version 5: the queue keeps the server's answer per item, a file its country and last refusal, and the session
+        // the country's code and where this user is a Country Manager.
+        await m.addColumn(queueItems, queueItems.resultJson);
+        await m.addColumn(files, files.countryId);
+        await m.addColumn(files, files.lastError);
+        await m.addColumn(sessions, sessions.countryCode);
+        await m.addColumn(sessions, sessions.leadCountryIds);
       }
     },
   );
@@ -95,6 +104,8 @@ class AppDatabase extends _$AppDatabase {
     required String token,
     DateTime? lastOnlineContact,
     String? countryId,
+    String? countryCode,
+    List<String> leadCountryIds = const [],
   }) => transaction(() async {
     await delete(sessions).go();
     await into(sessions).insert(
@@ -104,6 +115,8 @@ class AppDatabase extends _$AppDatabase {
         token: token,
         lastOnlineContact: Value(lastOnlineContact),
         countryId: Value(countryId),
+        countryCode: Value(countryCode),
+        leadCountryIds: Value(leadCountryIds.join(',')),
       ),
     );
   });
