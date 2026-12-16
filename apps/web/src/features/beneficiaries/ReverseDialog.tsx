@@ -4,6 +4,7 @@ import { Money } from '@bms/shared';
 import { api } from '../../api/client';
 import { formatDay, formatMoney, type Lang } from '../../i18n/format';
 import { newIdempotencyKey, type Text } from '../assistance/log-model';
+import { isCountryLocked, reportRefusal } from '../../api/locked';
 import { reasonTooShort, reversalErrorText, type HistoryRow } from '../assistance/money-model';
 import { Notice } from '../../ui/Field';
 
@@ -33,7 +34,8 @@ export function ReverseDialog({ row, countryId, lang, typeLabel, onClose, onDone
       });
       onDone();
     } catch (e) {
-      setFailure(reversalErrorText(e));
+      if (isCountryLocked(e)) reportRefusal(e); // said once, by the shell notice
+      setFailure(isCountryLocked(e) ? null : reversalErrorText(e));
     } finally {
       setBusy(false);
     }
