@@ -180,6 +180,22 @@ describe('report pdf job', () => {
     expect(s3.objects.size).toBe(0);
   });
 
+  it('deletes the uploaded object when the heartbeat turns false right after the put', async () => {
+    const id = await mk();
+    const slowPut = new (class extends FakeS3 {
+      override async put(key: string, body: Buffer, contentType: string): Promise<void> {
+        await super.put(key, body, contentType);
+        await admin(`update report_exports set attempt_count = 9 where id = $1`, [id]); // another attempt took over
+        await new Promise((r) => setTimeout(r, 400)); // the next beat (50 ms) sees it and marks this attempt lost
+      }
+    })();
+    await runReportPdf(deps({ s3: slowPut, render: async () => FAKE_PDF, heartbeatMs: 50 }), { data: { exportId: id }, ...first });
+    expect(slowPut.objects.size).toBe(0);
+    expect(slowPut.deleted).toEqual([`exports/${id}-1.pdf`]);
+    expect(await exportRow(admin, id)).toMatchObject({ status: 'running', attempt_count: 9, s3_key: null });
+    expect(logs[0]).toMatchObject({ outcome: 'stale' });
+  });
+
   it('logs one line per call with ids and codes only', async () => {
     const dash = dashboardData();
     const st = statementData();

@@ -33,7 +33,7 @@ describe('metricsHtml', () => {
 
   it('adds the pending-rate note when events are pending, and gross, reversed and net when reversals exist', () => {
     const html = metricsHtml(dashboardData({ pending: 3, reversals: true }));
-    expect(html).toContain('3 events pending a rate, not included in USD totals');
+    expect(html).toContain('<span class="num">3</span> events pending a rate, not included in USD totals');
     expect(html).toContain('Gross');
     expect(html).toContain('Reversed');
     expect(html).toContain('Net');
@@ -43,6 +43,16 @@ describe('metricsHtml', () => {
     const none = metricsHtml(dashboardData({ pending: 0, reversals: false }));
     expect(none).not.toContain('pending a rate');
     expect(none).not.toContain('Reversed');
+  });
+
+  it('isolates every amount and count inside Arabic sentences as a left-to-right span', () => {
+    const html = metricsHtml(dashboardData({ lang: 'ar', pending: 3, reversals: true }));
+    const body = html.slice(html.indexOf('<body'));
+    for (const amount of ['$86,420.00', '$1,200.50', '$85,219.50']) expect(body).toContain(`<span class="num">${amount}</span>`);
+    expect(body).toContain('<span class="num">3</span> عملية بانتظار');
+    expect(body).toContain('<span class="num">17</span> عمرهم غير معروف');
+    expect(body).toContain('<span class="num">4.5</span> يومًا');
+    expect(html).toMatch(/\.num\{[^}]*unicode-bidi:isolate/);
   });
 
   it('lists one range per country when the ranges differ', () => {

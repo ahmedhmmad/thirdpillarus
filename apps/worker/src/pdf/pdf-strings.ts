@@ -1,6 +1,8 @@
 import ar from '@bms/shared/src/i18n/ar.json';
 import en from '@bms/shared/src/i18n/en.json';
 
+import { esc } from './esc';
+
 export type PdfLang = 'en' | 'ar';
 
 const catalogs: Record<PdfLang, { pdf: Record<string, unknown> }> = { en, ar };
@@ -11,6 +13,12 @@ export function pdfT(lang: PdfLang, key: string, params: Record<string, string |
   for (const part of key.split('.')) cur = (cur as Record<string, unknown> | undefined)?.[part];
   if (typeof cur !== 'string') throw new Error(`missing pdf string ${lang}:pdf.${key}`);
   return cur.replace(/\{(\w+)\}/g, (_, k: string) => String(params[k] ?? `{${k}}`));
+}
+
+/** Like pdfT, but returns HTML: the text is escaped and each value is an isolated left-to-right `.num` span, so amounts and counts do not scramble inside Arabic sentences. */
+export function pdfTHtml(lang: PdfLang, key: string, params: Record<string, string | number> = {}): string {
+  const raw = pdfT(lang, key, {});
+  return esc(raw).replace(/\{(\w+)\}/g, (_, k: string) => (k in params ? `<span class="num">${esc(params[k])}</span>` : `{${k}}`));
 }
 
 /** Latin digits in Arabic too (ar-u-nu-latn). */

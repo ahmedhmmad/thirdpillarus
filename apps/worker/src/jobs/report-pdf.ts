@@ -104,7 +104,7 @@ export async function runReportPdf(deps: ReportPdfDeps, job: ReportPdfJob): Prom
     await s3.put(key, pdf, 'application/pdf');
     uploaded = key;
     sizeBytes = pdf.length;
-    if (lost) { outcome = 'stale'; return; }
+    if (lost) { outcome = 'stale'; return; } // finally deletes the uploaded object
 
     const second = await guard();
     if (!second.ok) {
@@ -136,6 +136,7 @@ export async function runReportPdf(deps: ReportPdfDeps, job: ReportPdfJob): Prom
     throw e; // pg-boss retries this job
   } finally {
     clearInterval(timer);
+    await dropUploaded(); // any outcome but done: the object is never referenced
     deps.log({
       event: 'reporting.pdf', exportId: id, kind, attempt, ms: deps.now().getTime() - t0, sizeBytes, outcome,
       ...(errorCode ? { error: errorCode } : {}),

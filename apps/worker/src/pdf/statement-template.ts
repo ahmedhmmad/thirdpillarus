@@ -1,6 +1,6 @@
 import { esc } from './esc';
 import { documentShell, footerLine } from './layout';
-import type { StatementExportData } from './pdf-fixtures';
+import type { StatementExportData } from './types';
 import { fmtInstant, pdfT } from './pdf-strings';
 
 /**

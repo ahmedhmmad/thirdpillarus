@@ -1,8 +1,8 @@
 import { CURRENCY_DIGITS, averageDays, type CurrencyCode, type DashboardFigures, type ExportSection } from '@bms/shared';
 import { esc } from './esc';
 import { bar, documentShell, footerLine } from './layout';
-import type { DashboardExportData } from './pdf-fixtures';
-import { fmtDecimal, fmtInstant, fmtInt, fmtMinor, fmtRange, fmtUsd, pdfT, type PdfLang } from './pdf-strings';
+import type { DashboardExportData } from './types';
+import { pdfTHtml, fmtDecimal, fmtInstant, fmtInt, fmtMinor, fmtRange, fmtUsd, pdfT, type PdfLang } from './pdf-strings';
 
 /** The sections in the order the dashboard shows them; the export's own order does not matter. */
 const ORDER: ExportSection[] = ['key_figures', 'applications', 'people_served', 'assistance'];
@@ -26,22 +26,23 @@ function share(n: number, total: number): number {
 function keyFigures(lang: PdfLang, f: DashboardFigures): string {
   const t = (k: string, p?: Record<string, string | number>) => pdfT(lang, k, p);
   const a = f.period.assistance;
+  const usd = (m: string): string => `<span class="num">${esc(fmtUsd(lang, m))}</span>`;
   const reversals = a.reversalEvents > 0 || a.reversedUsdMinor !== '0';
   const usdSub = reversals
-    ? `${esc(t('gross'))} ${esc(fmtUsd(lang, a.grossUsdMinor))} · ${esc(t('reversed'))} ${esc(fmtUsd(lang, a.reversedUsdMinor))} · ${esc(t('net'))} ${esc(fmtUsd(lang, a.netUsdMinor))}`
+    ? `${esc(t('gross'))} ${usd(a.grossUsdMinor)} · ${esc(t('reversed'))} ${usd(a.reversedUsdMinor)} · ${esc(t('net'))} ${usd(a.netUsdMinor)}`
     : '';
   const now = [
     tile(t('activeFamilies'), num(lang, f.current.activeFamilies)),
-    tile(t('activeAdults'), num(lang, f.current.activeAdults), f.current.ageUnknown > 0 ? esc(t('ageUnknown', { n: fmtInt(lang, f.current.ageUnknown) })) : ''),
+    tile(t('activeAdults'), num(lang, f.current.activeAdults), f.current.ageUnknown > 0 ? pdfTHtml(lang, 'ageUnknown', { n: fmtInt(lang, f.current.ageUnknown) }) : ''),
     tile(t('dependents'), num(lang, f.current.dependents)),
   ].join('');
   const period = [
     tile(t('given'), `<span class="num">${esc(fmtUsd(lang, a.netUsdMinor))}</span>`, usdSub),
-    tile(t('events'), num(lang, a.events), reversals ? `${esc(t('reversalEvents'))}: ${esc(fmtInt(lang, a.reversalEvents))}` : ''),
+    tile(t('events'), num(lang, a.events), reversals ? `${esc(t('reversalEvents'))}: ${num(lang, a.reversalEvents)}` : ''),
     tile(t('newFamilies'), num(lang, f.period.registrations.newFamilies)),
     tile(t('newAdults'), num(lang, f.period.registrations.newAdults)),
   ].join('');
-  const pending = a.pendingRateEvents > 0 ? `<div class="note">${esc(t('pendingRate', { n: fmtInt(lang, a.pendingRateEvents) }))}</div>` : '';
+  const pending = a.pendingRateEvents > 0 ? `<div class="note">${pdfTHtml(lang, 'pendingRate', { n: fmtInt(lang, a.pendingRateEvents) })}</div>` : '';
   return `<div class="sub">${scope(t('scopeNow'))}</div><div class="tiles">${now}</div>`
     + `<div class="sub" data-scope="period">${scope('{period}')}</div><div class="tiles">${period}</div>${pending}`;
 }
@@ -51,12 +52,12 @@ function applications(lang: PdfLang, f: DashboardFigures): string {
   const p = f.period.applications;
   const avg = (seconds: number, n: number): string => {
     const d = averageDays(seconds, n);
-    return d === null ? t('noAverage') : t('days', { n: fmtDecimal(lang, d) });
+    return d === null ? esc(t('noAverage')) : pdfTHtml(lang, 'days', { n: fmtDecimal(lang, d) });
   };
   const row = (label: string, n: number, avgText: string): string =>
-    `<tr><td class="wrap">${esc(label)}</td><td class="num">${esc(fmtInt(lang, n))}</td><td class="num">${esc(avgText)}</td></tr>`;
-  return `<table class="data"><thead><tr><th>${esc(t('status'))}</th><th class="num">${esc(t('count'))}</th><th class="num">${esc(t('avgTime'))}</th></tr></thead><tbody>`
-    + row(t('received'), p.received, t('noAverage'))
+    `<tr><td class="wrap">${esc(label)}</td><td class="num">${esc(fmtInt(lang, n))}</td><td>${avgText}</td></tr>`;
+  return `<table class="data"><thead><tr><th>${esc(t('status'))}</th><th class="num">${esc(t('count'))}</th><th>${esc(t('avgTime'))}</th></tr></thead><tbody>`
+    + row(t('received'), p.received, esc(t('noAverage')))
     + row(t('approved'), p.approved, avg(p.secondsApproved, p.approved))
     + row(t('waitingList'), p.waitingList, avg(p.secondsWaitingList, p.waitingList))
     + row(t('denied'), p.denied, avg(p.secondsDenied, p.denied))
@@ -85,7 +86,7 @@ function assistance(lang: PdfLang, d: MetricsInput): string {
   const reversals = a.reversalEvents > 0 || a.reversedUsdMinor !== '0';
   const tiles = [tile(t('events'), num(lang, a.events)), tile(t('staff'), num(lang, a.staff)), tile(t('programs'), num(lang, a.programs))].join('');
   const usd = reversals
-    ? `<div class="tiles">${tile(t('gross'), `<span class="num">${esc(fmtUsd(lang, a.grossUsdMinor))}</span>`)}${tile(t('reversed'), `<span class="num">${esc(fmtUsd(lang, a.reversedUsdMinor))}</span>`, `${esc(t('reversalEvents'))}: ${esc(fmtInt(lang, a.reversalEvents))}`)}${tile(t('net'), `<span class="num">${esc(fmtUsd(lang, a.netUsdMinor))}</span>`)}</div>`
+    ? `<div class="tiles">${tile(t('gross'), `<span class="num">${esc(fmtUsd(lang, a.grossUsdMinor))}</span>`)}${tile(t('reversed'), `<span class="num">${esc(fmtUsd(lang, a.reversedUsdMinor))}</span>`, `${esc(t('reversalEvents'))}: ${num(lang, a.reversalEvents)}`)}${tile(t('net'), `<span class="num">${esc(fmtUsd(lang, a.netUsdMinor))}</span>`)}</div>`
     : '';
   const maxEvents = Math.max(0, ...a.byProgram.map((p) => p.events));
   const programs = a.byProgram.length
@@ -105,7 +106,7 @@ function assistance(lang: PdfLang, d: MetricsInput): string {
         return `<tr><td class="wrap">${esc(c.currency)}</td><td class="num">${esc(fmtMinor(lang, c.grossMinor, digits))}</td>${reversals ? `<td class="num">${esc(fmtMinor(lang, c.reversedMinor, digits))}</td><td class="num">${esc(fmtMinor(lang, c.netMinor, digits))}</td>` : ''}</tr>`;
       }).join('') + `</tbody></table>`
     : '';
-  const pending = a.pendingRateEvents > 0 ? `<div class="note">${esc(t('pendingRate', { n: fmtInt(lang, a.pendingRateEvents) }))}</div>` : '';
+  const pending = a.pendingRateEvents > 0 ? `<div class="note">${pdfTHtml(lang, 'pendingRate', { n: fmtInt(lang, a.pendingRateEvents) })}</div>` : '';
   return `<div class="tiles">${tiles}</div>${usd}${pending}${programs}${byCountry}${currencies}`;
 }
 

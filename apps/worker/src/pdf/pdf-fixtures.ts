@@ -1,8 +1,7 @@
-import { stripDistinct, zeroFigures, type DashboardFigures, type ExportData } from '@bms/shared';
+import { stripDistinct, zeroFigures, type DashboardFigures } from '@bms/shared';
 
 /** Synthetic export data for tests and the in-image check. Contains no real person: program and country names only. */
-export type DashboardExportData = Extract<ExportData, { kind: 'dashboard' }>;
-export type StatementExportData = Extract<ExportData, { kind: 'statement' }>;
+import type { DashboardExportData, StatementExportData } from './types';
 
 export const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 

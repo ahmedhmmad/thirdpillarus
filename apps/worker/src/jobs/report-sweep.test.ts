@@ -115,11 +115,25 @@ describe('report sweep', () => {
     expect((await exportRow(admin, fresh)).report_data).not.toBeNull();
   });
 
+  it('counts a row that errors, logs only the count, and still handles the others', async () => {
+    const bad = await mk({ status: 'queued', job_id: null, last_attempt_at: minutesAgo(3) });
+    const old = await mk({ status: 'queued', last_attempt_at: minutesAgo(1) });
+    await admin(`update report_exports set created_at = now() - interval '61 minutes' where id = $1`, [old]);
+    const failing = { send: async () => { throw new Error(`boom ${bad}`); }, getJobById: boss.getJobById.bind(boss) } as unknown as PgBoss;
+    const r = await runReportSweep({ db: tdb.asRole('app_worker'), boss: failing, now: NOW, log: (l) => void logs.push(l) });
+    expect(r).toMatchObject({ resent: 0, failed: 1, errors: 1 });
+    expect(await exportRow(admin, old)).toMatchObject({ status: 'failed' });
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ event: 'reporting.sweep', errors: 1 });
+    expect(JSON.stringify(logs)).not.toContain(bad);
+    expect(logs[0]).not.toHaveProperty('alert');
+  });
+
   it('logs one line with the counts and no data', async () => {
     await mk({ status: 'running', attempt_count: 1, heartbeat_at: minutesAgo(4), last_attempt_at: minutesAgo(5) });
     await sweep();
     expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({ event: 'reporting.sweep', requeued: 1, resent: 0, failed: 0, purged: 0, pruned: 0 });
+    expect(logs[0]).toMatchObject({ event: 'reporting.sweep', requeued: 1, resent: 0, failed: 0, purged: 0, pruned: 0, errors: 0 });
     expect(logs[0]).not.toHaveProperty('alert');
   });
 });
