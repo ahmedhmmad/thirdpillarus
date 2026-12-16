@@ -93,9 +93,10 @@ describe('reporting (0044)', () => {
     await ev({ household_id: ids.hhB, person_id: ids.pB1, program_id: program2, currency: 'EGP', amount_minor: 50000, rate_id: rate, usd_per_unit: '0.0200000000', usd_amount_minor: 1000 }, U2);
     await ev({ person_id: ids.pA2, program_id: program2, currency: 'EGP', amount_minor: 20000, usd_per_unit: null, usd_amount_minor: null, flag_pending_rate: true }, U2);
     const fifty = await ev(usd(5000, { household_id: ids.hhB, person_id: ids.pB2, event_date: '2026-11-05' }));
-    await ev(usd(-5000, { household_id: ids.hhB, person_id: ids.pB2, event_date: '2026-11-05', reverses_event_id: fifty }));
+    await ev(usd(-5000, { household_id: ids.hhB, person_id: ids.pB2, event_date: '2026-11-05', created_at: '2026-11-05T10:00:00Z', reverses_event_id: fifty }));
     const thirty = await ev(usd(3000, { person_id: ids.pA3, event_date: '2026-10-20' }));
-    await ev(usd(-3000, { person_id: ids.pA3, event_date: '2026-11-10', reverses_event_id: thirty }));
+    // a real reversal copies its original's event_date (Oct 20) and is recorded on the 10th of November: it is November's
+    await ev(usd(-3000, { person_id: ids.pA3, event_date: '2026-10-20', created_at: '2026-11-10T10:00:00Z', reverses_event_id: thirty }));
     await ev(usd(4000, { household_id: ids.hhB, person_id: ids.pB3, event_date: '2026-10-31' }));
 
     const item = (kind: string, h: string, created: string, decided: string | null, decision: unknown, person: string | null = null) =>

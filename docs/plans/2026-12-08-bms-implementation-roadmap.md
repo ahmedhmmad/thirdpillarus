@@ -11,7 +11,7 @@ This roadmap fixes the module boundaries, the workstreams, and the order of the 
 | 3a. Money | `2026-12-13-bms-phase-3a-money.md` | Merged |
 | 3b. Distributions | `2026-12-15-bms-phase-3b-distributions.md` | Merged (PR #25); on staging 2026-12-15; decisions in `2026-12-15-phase-3b-rulings.md` |
 | 3c. Field app (core) | `2026-12-15-bms-phase-3c-field-app.md` (on branch `feat/phase-3c-field-app`) | Paused 2026-12-15 by user priority (web first): Tasks 1–5 built, unmerged; renumbers its migrations after 4a |
-| 4a. Dashboard and PDF exports | `2026-12-15-bms-phase-4a-dashboard-exports.md` (revision 2) | Approved 2026-12-15; building on `feat/phase-4a-dashboard-exports` |
+| 4a. Dashboard and PDF exports | `2026-12-15-bms-phase-4a-dashboard-exports.md` (revision 2) | Built on branch `feat/phase-4a-dashboard-exports`; not merged or deployed. Phase 3c's migrations (0044 to 0046) must be renumbered to 0046 to 0048 after it merges; Phase 5 note: historical household status ("status as of date D") can be rebuilt from the audit log, which records every `households.status` change, but it is a row log with no index on status, so it needs a scan or a new index or derived table |
 | 4b. Public and invitation links, public digital ID | not yet written | After 4a |
 | 4c. Messaging to families, replies, rates feed | not yet written | After 4b |
 | 5. Extras | `bms-phase-5-extras.md` | Written when Phase 4 is merged |

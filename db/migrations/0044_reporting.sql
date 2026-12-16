@@ -366,7 +366,7 @@ begin
     coalesce(array_agg(distinct e.program_id) filter (where e.reverses_event_id is null), '{}')
     into v_assist, v_staff, v_programs
     from public.assistance_events e
-   where e.country_id = p_country and e.event_date between p_from and p_to;
+   where e.country_id = p_country and (case when e.reverses_event_id is null then e.event_date else (e.created_at at time zone v_tz)::date end) between p_from and p_to;
   v_assist := v_assist || jsonb_build_object(
     'staff', cardinality(v_staff),
     'programs', cardinality(v_programs),
@@ -377,7 +377,7 @@ begin
                      coalesce(sum(e.usd_amount_minor) filter (where e.reverses_event_id is null), 0)
                        - coalesce(sum(abs(e.usd_amount_minor)) filter (where e.reverses_event_id is not null), 0) as net
                 from public.assistance_events e
-               where e.country_id = p_country and e.event_date between p_from and p_to
+               where e.country_id = p_country and (case when e.reverses_event_id is null then e.event_date else (e.created_at at time zone v_tz)::date end) between p_from and p_to
                group by e.program_id) x
         join public.programs pr on pr.id = x.program_id),
     'byCurrency', (
@@ -389,7 +389,7 @@ begin
                      coalesce(sum(e.amount_minor) filter (where e.reverses_event_id is null), 0)
                        - coalesce(sum(-e.amount_minor) filter (where e.reverses_event_id is not null), 0) as net
                 from public.assistance_events e
-               where e.country_id = p_country and e.event_date between p_from and p_to
+               where e.country_id = p_country and (case when e.reverses_event_id is null then e.event_date else (e.created_at at time zone v_tz)::date end) between p_from and p_to
                group by e.currency) x));
 
   -- reach: people of effective events only (original, in the period, no reversal row points at it), ages on p_to
