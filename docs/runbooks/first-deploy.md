@@ -99,6 +99,10 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
   `docker compose exec worker node_modules/.bin/tsx scripts/pdf-image-check.ts`
   (it renders an Arabic table with the sandbox on, checks `%PDF-`, and that no chromium process is left). Do not trigger
   a real export until it prints `"ok":true`.
+  If the sandbox fails (Docker's default seccomp profile may block Chromium's user-namespace sandbox even though Podman passed): (1) run the in-image
+  check on the host; (2) on a sandbox error expect seccomp, and try a Chromium seccomp profile at `/opt/bms/chromium-seccomp.json` via
+  `security_opt: ["seccomp=/opt/bms/chromium-seccomp.json"]` on the `worker` service in `infra/compose/docker-compose.yml`; (3) `--no-sandbox` only with the
+  user's explicit approval, recorded as a decision; (4) no real export until the check passes. Details: `phase-4a-dashboard-exports.md`.
 
 Migration rule (every release): migrations must be backward-compatible with the previous release, because old and new API containers run side by side during a deploy. Add, backfill, then remove in a later release.
 Edge note: when the CloudFront distribution changes, the OriginSecretSync resource re-sets the origin header, and `/api` may return 403 for a short window.
