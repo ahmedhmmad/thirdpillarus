@@ -1,0 +1,57 @@
+name: bms_field
+description: "Third Pillar BMS field app: scan family cards and confirm handovers at a distribution, online or offline."
+publish_to: 'none'
+
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  generate: true
+
+  # The same fonts apps/web/src/styles/fonts.css loads (TrueType, see assets/fonts/README.md).
+  fonts:
+    - family: IBM Plex Sans Arabic
+      fonts:
+        - asset: assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.ttf
+          weight: 400
+        - asset: assets/fonts/ibm-plex-sans-arabic-arabic-600-normal.ttf
+          weight: 600
+        - asset: assets/fonts/ibm-plex-sans-arabic-arabic-700-normal.ttf
+          weight: 700
+    - family: Source Sans 3
+      fonts:
+        - asset: assets/fonts/source-sans-3-latin-400-normal.ttf
+          weight: 400
+        - asset: assets/fonts/source-sans-3-latin-600-normal.ttf
+          weight: 600
+        - asset: assets/fonts/source-sans-3-latin-700-normal.ttf
+          weight: 700
+    - family: League Spartan
+      fonts:
+        - asset: assets/fonts/league-spartan-latin-600-normal.ttf
+          weight: 600
+        - asset: assets/fonts/league-spartan-latin-700-normal.ttf
+          weight: 700
+        - asset: assets/fonts/league-spartan-latin-800-normal.ttf
+          weight: 800
+    - family: Oswald
+      fonts:
+        - asset: assets/fonts/oswald-latin-500-normal.ttf
+          weight: 500
+        - asset: assets/fonts/oswald-latin-600-normal.ttf
+          weight: 600
