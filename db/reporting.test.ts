@@ -144,6 +144,33 @@ describe('reporting (0044)', () => {
       expect(f.period.applications.received).toBe(0);
     });
 
+    it('a reversal recorded at 22:30 UTC on the last day of a month lands in the next month of a UTC+2 country (Gaza); its original stays in its own month', async () => {
+      const program = (await a(`select id from programs where code = 'ORPH'`))[0]!.id;
+      const h = (await a(`insert into households (country_id, status, intake_source, preferred_language, ref_code) values ($1,'denied','staff','ar','TP-GZ-00001') returning id`, [gz]))[0]!.id;
+      const pe = (await a(`insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,'head','Gaza Head','1985-01-01','female') returning id`, [gz, h]))[0]!.id;
+      const ev = async (minor: number, o: Record<string, unknown>) => {
+        const v: Record<string, unknown> = {
+          country_id: gz, household_id: h, person_id: pe, collected_by_person_id: pe, program_id: program, type: 'food_parcel', method: 'cash', amount_minor: minor, currency: 'USD',
+          fund: 'sadaqah', funding_source: 'pool', usd_per_unit: '1', usd_amount_minor: minor, flag_pending_rate: false, ...o,
+        };
+        const cols = Object.keys(v);
+        return (await a(`insert into assistance_events (${cols.join(', ')}) values (${cols.map((_, i) => `$${i + 1}`).join(', ')}) returning id`, Object.values(v), U))[0]!.id as string;
+      };
+      const original = await ev(7000, { event_date: '2026-10-31', created_at: '2026-10-31T10:00:00Z' });
+      // 22:30 UTC on 31 October is 00:30 on 1 November in Gaza (UTC+2 in winter); the reversal copies its original's event_date
+      await ev(-7000, { event_date: '2026-10-31', created_at: '2026-10-31T22:30:00Z', reverses_event_id: original });
+      const nov = (await figures(gz, '2026-11-01', '2026-11-30')).period.assistance;
+      expect(nov.reversalEvents).toBe(1);
+      expect(nov.reversedUsdMinor).toBe('7000');
+      expect(nov.events).toBe(0); // the original is not November's
+      expect(nov.grossUsdMinor).toBe('0');
+      const oct = (await figures(gz, '2026-10-01', '2026-10-31')).period.assistance;
+      expect(oct.events).toBe(1);
+      expect(oct.grossUsdMinor).toBe('7000');
+      expect(oct.reversalEvents).toBe(0); // the reversal is not October's, whenever its original was dated
+      expect(oct.reversedUsdMinor).toBe('0');
+    });
+
     it('reach counts people of effective events only, households once, members and ages on the end date', async () => {
       const r = (await figures(eg, '2026-11-01', '2026-11-19')).period.reach;
       expect(r.directBeneficiaries).toBe(3);
