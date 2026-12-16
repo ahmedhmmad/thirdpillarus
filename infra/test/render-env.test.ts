@@ -146,6 +146,15 @@ describe.skipIf(!hasBash)('render-env.sh field app settings', () => {
     expect(read('caddy.env')).not.toContain('FIELD_');
   });
 
+  it('passes the field app client id to the API only, and omits it when the parameter is not there', () => {
+    const { r, read } = render({ ...base, '/bms/origin-protocol': 'http', '/bms/cognito/field-client-id': 'fc1' });
+    expect(r.status).toBe(0);
+    expect(read('api.env')).toContain('COGNITO_FIELD_CLIENT_ID=fc1\n');
+    expect(read('worker.env')).not.toContain('COGNITO');
+    const none = render({ ...base, '/bms/origin-protocol': 'http' });
+    expect(none.read('api.env')).not.toContain('COGNITO_FIELD_CLIENT_ID');
+  });
+
   it('both are optional at render time: the API itself refuses to start in production without a key', () => {
     const { r, read } = render({ ...base, '/bms/origin-protocol': 'http' });
     expect(r.status).toBe(0);

@@ -63,11 +63,12 @@ export class EdgeStack extends Stack {
       readTimeout: Duration.seconds(60),
     });
 
-    const apiRequestPolicy = new cloudfront.OriginRequestPolicy(this, 'ApiOriginRequest', {
-      cookieBehavior: cloudfront.OriginRequestCookieBehavior.all(),
-      headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList('x-csrf-token', 'Idempotency-Key', 'x-country-id', 'Content-Type'),
-      queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
-    });
+    // The field app sends Authorization (its bearer token), X-Device-Id and X-App-Version. CloudFront does not accept Authorization
+    // in an origin request policy's own allow list; it forwards it only with the viewer-headers policy (here with caching disabled).
+    // The managed AllViewerExceptHostHeader policy forwards every viewer header, all cookies and query strings, and not Host
+    // (the origin keeps its own host, as before), so x-csrf-token, Idempotency-Key, x-country-id, Content-Type, Authorization,
+    // X-Device-Id and X-App-Version all reach the API.
+    const apiRequestPolicy = cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER;
     const apiBehavior: cloudfront.BehaviorOptions = {
       origin: apiOrigin,
       allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,

@@ -132,6 +132,8 @@ export class IdentityStack extends Stack {
     // Minimum field app version the API accepts. Rendered into the API env by infra/scripts/render-env.sh; the operator may
     // raise it in SSM (CloudFormation only rewrites it when this template value changes). The signing key
     // (/bms/field-signing-key, SecureString) is created by the operator with scripts/field-signing-key.ts, never by CDK.
+    // The field app client's id, rendered into the API env (COGNITO_FIELD_CLIENT_ID) so the API accepts the app's ID tokens, whose audience differs from the web client's.
+    new ssm.StringParameter(this, 'FieldClientIdParam', { parameterName: `${SSM_PREFIX}/cognito/field-client-id`, stringValue: this.fieldClient.userPoolClientId });
     new ssm.StringParameter(this, 'FieldAppMinVersionParam', { parameterName: `${SSM_PREFIX}/field-app-min-version`, stringValue: '0.0.0' });
 
     const prefix = config.cognitoDomainPrefix ?? `bms-${config.envName}-${this.account}`;

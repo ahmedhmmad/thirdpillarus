@@ -206,15 +206,11 @@ describe('edge', () => {
     // The header is owned by the custom resource, never by CloudFormation (a re-applied value would undo rotation).
     expect(ec2.OriginCustomHeaders).toBeUndefined();
     t.edge.resourceCountIs('AWS::CloudFormation::CustomResource', 1);
-    t.edge.hasResourceProperties('AWS::CloudFront::OriginRequestPolicy', {
-      OriginRequestPolicyConfig: Match.objectLike({
-        CookiesConfig: { CookieBehavior: 'all' },
-        HeadersConfig: {
-          HeaderBehavior: 'whitelist',
-          Headers: ['x-csrf-token', 'Idempotency-Key', 'x-country-id', 'Content-Type'],
-        },
-      }),
-    });
+    // The API behaviour forwards every viewer header except Host (Authorization, X-Device-Id and X-App-Version for the field app,
+    // plus the web's own headers), all cookies and query strings, with caching off. The managed AllViewerExceptHostHeader policy.
+    const apiB = cfg.CacheBehaviors.find((x: any) => x.PathPattern === '/api/*');
+    expect(apiB.OriginRequestPolicyId).toBe('b689b0a8-53d0-40ab-baf2-68738e2966ac');
+    expect(apiB.CachePolicyId).toBe('4135ea2d-6df8-44a3-9df3-4b5a84be39ad');
     expect(cfg.HttpVersion).toBe('http2and3');
     expect(JSON.stringify(cfg)).not.toContain('/health');
   });
@@ -326,6 +322,13 @@ describe('identity', () => {
     expect(fp.LogoutURLs).toEqual(['us.thirdpillar.field://auth']);
     expect(fp.SupportedIdentityProviders).toEqual(web![1].Properties.SupportedIdentityProviders);
     expect(Object.keys(t.identity.toJSON().Outputs)).toContain('FieldClientId');
+  });
+
+  it('field client id is published to SSM for the API (COGNITO_FIELD_CLIENT_ID), next to the web client\'s', () => {
+    const params = Object.values(t.identity.toJSON().Resources as Record<string, any>).filter((r) => r.Type === 'AWS::SSM::Parameter' && r.Properties.Name === '/bms/cognito/field-client-id');
+    expect(params).toHaveLength(1);
+    expect(params[0].Properties.Type).toBe('String');
+    expect(JSON.stringify(params[0].Properties.Value)).toContain('FieldClient');
   });
 
   it('field app min version parameter is created with 0.0.0; the signing key is never created by CDK', () => {
