@@ -149,12 +149,7 @@ class Confirm {
       stored.addAll(await _write(id, files, folder));
       // The file rows are durable BEFORE the POST (unconfirmed): whatever happens after the request leaves, a crash
       // included, the files of a handover the server may hold are on record and can be uploaded or cleaned up later.
-      await _recordFiles(
-        stored,
-        id,
-        request.ownerUserId,
-        request.countryId,
-      );
+      await _recordFiles(stored, id, request.ownerUserId, request.countryId);
       for (final old in earlier) {
         if (stored.every((n) => n.path != old.path)) {
           await _deleteFile(old.path);

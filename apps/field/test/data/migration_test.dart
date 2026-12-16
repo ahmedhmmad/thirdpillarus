@@ -119,11 +119,15 @@ void main() {
           raw.execute(
             'CREATE TABLE session (user_id TEXT NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL, last_online_contact INTEGER NULL, country_id TEXT NULL, PRIMARY KEY (user_id))',
           );
-          raw.execute("INSERT INTO queue (payload_json, owner_user_id) VALUES ('{}', 'u1')");
+          raw.execute(
+            "INSERT INTO queue (payload_json, owner_user_id) VALUES ('{}', 'u1')",
+          );
           raw.execute(
             "INSERT INTO files (collection_id, kind, path, sha256, size, status, owner_user_id) VALUES ('c1', 'signature', 'receipts/c1/signature.png', '${'a' * 64}', 10, 'pendingHandover', 'u1')",
           );
-          raw.execute("INSERT INTO session VALUES ('u1', 'Sami', 'tok', NULL, 'c1')");
+          raw.execute(
+            "INSERT INTO session VALUES ('u1', 'Sami', 'tok', NULL, 'c1')",
+          );
           raw.execute('PRAGMA user_version = 4');
         },
       ),

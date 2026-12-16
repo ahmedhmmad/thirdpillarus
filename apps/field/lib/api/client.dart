@@ -127,6 +127,37 @@ class ApiClient {
     headers: headers,
   );
 
+  /// PUTs [bytes] to a presigned storage [url] (a receipt file, call 8). Nothing of the API is sent along: no token, no
+  /// device id. No answer is [ApiUnreachable]; any other status than 2xx is an [ApiError] (`http_<status>`).
+  Future<void> putBytes(
+    String url,
+    Uint8List bytes, {
+    required String contentType,
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    final request = http.Request('PUT', Uri.parse(url))
+      ..headers['Content-Type'] = contentType
+      ..bodyBytes = bytes;
+    final http.Response response;
+    try {
+      response = await (() async {
+        return http.Response.fromStream(await _http.send(request));
+      })().timeout(timeout);
+    } on TimeoutException {
+      throw const ApiUnreachable('timeout');
+    } on SocketException catch (e) {
+      throw ApiUnreachable(e.message);
+    } on http.ClientException catch (e) {
+      throw ApiUnreachable(e.message);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiError(
+        code: 'http_${response.statusCode}',
+        status: response.statusCode,
+      );
+    }
+  }
+
   Future<http.Response> _perform(
     String method,
     String path, {
