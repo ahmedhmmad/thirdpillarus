@@ -33,6 +33,12 @@ export interface CollectionDetail {
   receivedAt: string;
   deviceTime: string;
   late: boolean;
+  /** Made on the server's side of a screen (`online`) or on a phone without a connection and sent later (`offline`). */
+  mode: 'online' | 'offline';
+  /** How the family acknowledged a cash handover made on a phone. */
+  receipt: 'signature' | 'thumbprint' | 'paper' | null;
+  /** The phone's clock was far from the server's when it was sent (over 72 hours behind or 10 minutes ahead): the times above are the phone's. */
+  clockGap: boolean;
   duplicate: boolean;
   reversed: boolean;
   overrideReason: string | null;
@@ -292,8 +298,8 @@ export class ReviewService {
   }
 
   private async detail(tx: Kysely<DB>, id: string): Promise<CollectionDetail> {
-    const c = (await sql<{ id: string; received_at: Date; device_time: Date; late: boolean; duplicate: boolean; reversed: boolean; override_reason: string | null; station_id: string; station: string; staff_id: string; staff: string | null; by_id: string; by_ar: string | null; by_en: string | null }>`
-      select c.id, c.received_at, c.device_time, c.late, c.duplicate, c.reversed, c.override_reason, s.id as station_id, s.name as station,
+    const c = (await sql<{ id: string; received_at: Date; device_time: Date; late: boolean; mode: 'online' | 'offline'; receipt: CollectionDetail['receipt']; clock_gap: boolean; duplicate: boolean; reversed: boolean; override_reason: string | null; station_id: string; station: string; staff_id: string; staff: string | null; by_id: string; by_ar: string | null; by_en: string | null }>`
+      select c.id, c.received_at, c.device_time, c.late, c.mode, c.receipt, c.clock_gap, c.duplicate, c.reversed, c.override_reason, s.id as station_id, s.name as station,
              u.id as staff_id, u.name_en as staff, p.id as by_id, p.name_ar as by_ar, p.name_en as by_en
       from collection_events c join distribution_stations s on s.id = c.station_id join users u on u.id = c.staff_user_id join persons p on p.id = c.collected_by_person_id
       where c.id = ${id}::uuid`.execute(tx)).rows[0]!;
@@ -301,7 +307,7 @@ export class ReviewService {
       select id, type, method, amount_minor::text as amount_minor, trim(currency) as currency, fund, status, item, quantity, flag_duplicate, person_id, created_by
       from assistance_events where collection_id = ${id}::uuid and reverses_event_id is null order by distribution_item_id`.execute(tx)).rows;
     return {
-      id: c.id, receivedAt: c.received_at.toISOString(), deviceTime: c.device_time.toISOString(), late: c.late, duplicate: c.duplicate, reversed: c.reversed,
+      id: c.id, receivedAt: c.received_at.toISOString(), deviceTime: c.device_time.toISOString(), late: c.late, mode: c.mode, receipt: c.receipt, clockGap: c.clock_gap, duplicate: c.duplicate, reversed: c.reversed,
       overrideReason: c.override_reason, station: { id: c.station_id, name: c.station }, staff: { id: c.staff_id, name: c.staff },
       collectedBy: { personId: c.by_id, nameAr: c.by_ar, nameEn: c.by_en },
       items: ev.map((e) => ({

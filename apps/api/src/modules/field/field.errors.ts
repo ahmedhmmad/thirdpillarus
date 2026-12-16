@@ -23,6 +23,7 @@ export const FIELD_ERRORS = {
   distribution_not_downloadable: { status: 409, params: ['status'] },
   receipt_required: { status: 422, params: [] },
   mark_online_only: { status: 409, params: [] },
+  sync_item_invalid: { status: 422, params: ['problem'] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type FieldErrorCode = keyof typeof FIELD_ERRORS;

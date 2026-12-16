@@ -192,6 +192,10 @@ export class AssistanceService {
   async recordFromDistribution(tx: Kysely<DB>, ctx: RequestCtx, input: {
     countryId: string; collectionId: string; distributionId: string; personId: string; collectedByPersonId: string; programId: string;
     item: DistributionItemView; eventDate: string; fund: Fund; fundingSource: FundingSource; duplicate?: boolean; duplicateReason?: string;
+    /** The event waits in Needs review (3a flag): an offline handover the server re-check or the sync's own rules put there. */
+    needsReview?: boolean;
+    /** A zakat event whose eligibility the server could not confirm (offline only): saved without an eligibility id, flagged for review. */
+    unverifiedZakat?: boolean;
   }): Promise<AssistanceEventView> {
     const kind = AID_KIND_MAP[input.item.kind];
     const money = Money.parse(input.item.money.amount, input.item.money.currency);
@@ -201,7 +205,7 @@ export class AssistanceService {
     }, input.eventDate);
     if (!c.found) throw new NotFoundException('person not found');
     const failed = c.blocking.find((b) => ZAKAT_CODES.has(b));
-    if (failed) throw new MoneyCheckError(failed, MESSAGES[failed] ?? failed);
+    if (failed && !(input.unverifiedZakat === true && input.needsReview === true)) throw new MoneyCheckError(failed, MESSAGES[failed] ?? failed);
     if (input.duplicate === true && !input.duplicateReason) throw new Error('a duplicate collection event needs its reason');
 
     let rateId: string | null = null;
@@ -226,13 +230,13 @@ export class AssistanceService {
       insert into assistance_events (
         country_id, household_id, person_id, collected_by_person_id, program_id, type, type_other, method, item, quantity,
         amount_minor, currency, fund, funding_source, event_date, eligibility_id, wakalah_id, rate_id, usd_per_unit, usd_amount_minor,
-        flag_pending_rate, flag_duplicate, duplicate_reason, source, distribution_id, collection_id, distribution_item_id)
+        flag_pending_rate, flag_needs_review, flag_duplicate, duplicate_reason, source, distribution_id, collection_id, distribution_item_id)
       values (
         ${input.countryId}::uuid, ${c.householdId}::uuid, ${input.personId}::uuid, ${input.collectedByPersonId}::uuid, ${input.programId}::uuid,
         ${kind.type}, ${kind.typeOther ?? null}, ${kind.method}, ${itemText}, ${quantity}::int,
         ${money.minor.toString()}::bigint, ${money.currency}, ${input.fund}, ${input.fundingSource}, ${input.eventDate}::date,
         ${input.fund === 'zakat' ? c.eligibilityId : null}::uuid, ${c.wakalah?.id ?? null}::uuid, ${rateId}::uuid, ${usdPerUnit}::numeric,
-        ${usdMinor?.toString() ?? null}::bigint, ${pending}, ${input.duplicate === true}, ${input.duplicate === true ? input.duplicateReason! : null},
+        ${usdMinor?.toString() ?? null}::bigint, ${pending}, ${input.needsReview === true}, ${input.duplicate === true}, ${input.duplicate === true ? input.duplicateReason! : null},
         'distribution', ${input.distributionId}::uuid, ${input.collectionId}::uuid, ${input.item.id}::uuid)
       returning id`.execute(tx);
     const eventId = ins.rows[0]!.id;

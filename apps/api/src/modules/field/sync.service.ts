@@ -1,0 +1,179 @@
+import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
+import { sql } from 'kysely';
+import {
+  CollectionInputObject, SyncItemSchema, type CollectionInput, type SyncResult,
+} from '@bms/shared';
+import { z } from 'zod';
+import { pgCode } from '../../platform/errors';
+import { withTx, type RequestCtx } from '../../platform/tx';
+import { CollectionsService, type OfflineOptions } from '../distributions/collections.service';
+import { PermissionsService } from '../identity/permissions.service';
+import { FieldError } from './field.errors';
+import { pulledBefore } from './feed-overlap';
+
+/** The role named in a refusal, as in the 3b review (what the person to ask is called). */
+const MANAGER = 'Country Manager';
+
+/**
+ * One handover as the phone sends it. Lenient on `identityChecked` (the service refuses with its own clear code, as on the web) and on
+ * `deviceId` (the batch names the phone), so that one item that cannot be accepted never makes the whole batch fail validation.
+ */
+const SyncCollectionSchema = CollectionInputObject.extend({ identityChecked: z.boolean().optional(), deviceId: z.string().uuid().optional() });
+const ItemSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('collection'), distributionId: z.string().uuid(), collection: SyncCollectionSchema }),
+  SyncItemSchema.options[1],
+]);
+
+/** What the controller checks before anything is applied: each item names its type and carries the id it is answered by. */
+export const SyncEnvelopeSchema = z.object({
+  batchId: z.string().uuid(),
+  deviceId: z.string().uuid(),
+  items: z.array(z.object({
+    type: z.enum(['collection', 'scan_denial']),
+    collection: z.object({ id: z.string().uuid() }).passthrough().optional(),
+    denial: z.object({ id: z.string().uuid() }).passthrough().optional(),
+  }).passthrough().refine((i) => (i.type === 'collection' ? i.collection !== undefined : i.denial !== undefined), 'the item carries no collection or denial with an id')).min(1).max(100),
+});
+export type SyncEnvelope = z.output<typeof SyncEnvelopeSchema>;
+
+interface DeviceFacts { ownerId: string; ownerName: string; revoked: boolean; ownerDeactivated: boolean }
+interface DistFacts { countryId: string; locked: boolean; pulledAt: Date | null; mayRecord: boolean; lead: boolean }
+type ItemResult = SyncResult['items'][number];
+
+@Injectable()
+export class SyncService {
+  private readonly log = new Logger(SyncService.name);
+
+  constructor(
+    @Inject(CollectionsService) private readonly collections: CollectionsService,
+    @Inject(PermissionsService) private readonly perms: PermissionsService,
+  ) {}
+
+  /**
+   * Applies a phone's queue. Every item is its own transaction, so one that cannot be accepted never rolls back the others; the
+   * batch row is claimed first and completed with the per-item results at the end, so a batch sent again (a lost response)
+   * returns those results and applies nothing.
+   */
+  async sync(ctx: RequestCtx, body: SyncEnvelope): Promise<SyncResult> {
+    const stored = await withTx(ctx, async (tx) =>
+      (await sql<{ results: SyncResult | null }>`select results from sync_batches where id = ${body.batchId}::uuid`.execute(tx)).rows[0]?.results ?? null);
+    if (stored) return stored;
+
+    const device = await withTx(ctx, async (tx): Promise<DeviceFacts | null> => {
+      const r = (await sql<{ owner_id: string; owner_name: string; revoked: boolean; owner_deactivated: boolean }>`select * from app.field_sync_device(${body.deviceId}::uuid)`.execute(tx)).rows[0];
+      return r ? { ownerId: r.owner_id, ownerName: r.owner_name, revoked: r.revoked, ownerDeactivated: r.owner_deactivated } : null;
+    });
+    if (!device) throw new FieldError('device_not_registered', 'This phone is not registered for field work, so its saved handovers cannot be sent from here. Sign in on the phone while it is online, so it can be registered, then send again.');
+
+    await withTx(ctx, async (tx) => {
+      await sql`insert into sync_batches (id, device_id, item_count) values (${body.batchId}::uuid, ${body.deviceId}::uuid, ${body.items.length}) on conflict (id) do nothing`.execute(tx);
+    });
+
+    const dists = new Map<string, DistFacts | null>();
+    const items: ItemResult[] = [];
+    for (const raw of body.items) items.push(await this.item(ctx, body, device, dists, raw));
+
+    const result: SyncResult = { items };
+    return withTx(ctx, async (tx) =>
+      (await sql<{ r: SyncResult }>`select app.finish_sync_batch(${body.batchId}::uuid, ${JSON.stringify(result)}::jsonb) as r`.execute(tx)).rows[0]!.r);
+  }
+
+  private async item(ctx: RequestCtx, batch: SyncEnvelope, device: DeviceFacts, dists: Map<string, DistFacts | null>, raw: unknown): Promise<ItemResult> {
+    const id = ((raw as { collection?: { id: string }; denial?: { id: string } }).collection ?? (raw as { denial: { id: string } }).denial).id;
+    const parsed = ItemSchema.safeParse(raw);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return { id, status: 'rejected', error: 'sync_item_invalid', params: { problem: `${issue?.path.join('.') ?? ''}: ${issue?.message ?? 'invalid'}`.slice(0, 200) } };
+    }
+    const item = parsed.data;
+    try {
+      const d = await this.facts(ctx, dists, batch.deviceId, item.distributionId);
+      if (!d) {
+        return { id, status: 'rejected', error: 'distribution_not_found', params: {} };
+      }
+      if (!d.mayRecord) return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions' } };
+      // The staff member's own queue, or a Country Manager of the country (for a staff member who cannot sign in again).
+      if (ctx.userId !== device.ownerId && !d.lead) {
+        throw new FieldError('queue_owner_only', `These saved handovers belong to ${device.ownerName}, so only they, or a ${MANAGER} of this country, can send them. Ask ${device.ownerName} to sign in and send, or ask a ${MANAGER}.`, { ownerName: device.ownerName, needsRole: MANAGER });
+      }
+      if (item.type === 'scan_denial') return await this.denial(ctx, device, d, item.distributionId, item.denial);
+
+      const input = item.collection as CollectionInput;
+      const review = device.revoked || device.ownerDeactivated || d.locked || (await this.revokedAfterPull(ctx, d, item.distributionId, input));
+      const offline: OfflineOptions = { staffUserId: device.ownerId, deviceId: batch.deviceId, batchId: batch.batchId, review };
+      const r = await this.collections.record(ctx, d.countryId, item.distributionId, input, { lead: d.lead }, offline);
+      const flags: Array<'needs_review' | 'clock_gap'> = [];
+      if (r.needsReview) flags.push('needs_review');
+      if (r.collection.clockGap) flags.push('clock_gap');
+      return { id, status: r.replay ? 'replay' : r.collection.duplicate ? 'duplicate' : 'accepted', ...(flags.length ? { flags } : {}) };
+    } catch (e) {
+      if (e instanceof HttpException) {
+        const body = e.getResponse() as { error?: string; params?: Record<string, unknown> };
+        return { id, status: 'rejected', error: body.error ?? 'rejected', params: body.params ?? {} };
+      }
+      // Data the database refuses (a reference that does not exist) belongs to this item alone; anything else (a lost connection,
+      // a deadlock) fails the request, which is safe to send again because every item is idempotent.
+      const code = pgCode(e) ?? '';
+      if (code.startsWith('22') || code.startsWith('23')) {
+        this.log.warn(`sync item ${id} refused by the database (${code})`);
+        return { id, status: 'rejected', error: 'sync_item_invalid', params: { problem: 'a record it points to does not exist' } };
+      }
+      throw e;
+    }
+  }
+
+  /** What the sender may do in the distribution's country, and what the phone last knew. Null when the distribution is not in the sender's countries. */
+  private async facts(ctx: RequestCtx, cache: Map<string, DistFacts | null>, deviceId: string, distributionId: string): Promise<DistFacts | null> {
+    if (cache.has(distributionId)) return cache.get(distributionId)!;
+    const row = await withTx(ctx, async (tx) => (await sql<{ country_id: string; locked: boolean; pulled: Date | null }>`
+      select d.country_id, c.locked_at is not null as locked,
+             (select coalesce(p.last_pulled_at, p.generated_at) from field_packages p
+               where p.distribution_id = d.id and p.device_id = ${deviceId}::uuid order by p.generated_at desc limit 1) as pulled
+      from distributions d join countries c on c.id = d.country_id where d.id = ${distributionId}::uuid`.execute(tx)).rows[0]);
+    const facts: DistFacts | null = row
+      ? {
+        countryId: row.country_id, locked: row.locked, pulledAt: row.pulled,
+        mayRecord: await this.perms.can(ctx.userId, row.country_id, 'distributions'),
+        lead: await this.perms.can(ctx.userId, row.country_id, 'approve_overrides'),
+      }
+      : null;
+    cache.set(distributionId, facts);
+    return facts;
+  }
+
+  /**
+   * Call 16: a card (or distribution token) revoked before the server received the handover, and not surely known to the phone when it
+   * last pulled the changes feed. The feed re-reads an overlap window, so "known" means revoked before `pulledBefore(last pull)`, never
+   * before the raw pull time. A hash the server does not know, or one that belongs to another family or distribution, waits for review
+   * too: a reissued card has a new hash the phone's package never held, and a handover carrying the old one is saved and reviewed
+   * (the family is identified by the recipient, not by the token, so nothing is lost).
+   */
+  private async revokedAfterPull(ctx: RequestCtx, d: DistFacts, distributionId: string, input: CollectionInput): Promise<boolean> {
+    if (input.tokenHash === undefined) return false;
+    const t = await withTx(ctx, async (tx) => (await sql<{ household_id: string; kind: string; distribution_id: string | null; revoked_at: Date | null; recipient_household: string | null }>`
+      select i.household_id, i.kind, i.distribution_id, i.revoked_at,
+             (select r.household_id from distribution_recipients r where r.id = ${input.recipientId}::uuid and r.distribution_id = ${distributionId}::uuid) as recipient_household
+      from digital_ids i where i.token_hash = decode(${input.tokenHash}, 'hex') and i.country_id = ${d.countryId}::uuid`.execute(tx)).rows[0]);
+    if (!t) return true;
+    if (t.recipient_household !== null && t.household_id !== t.recipient_household) return true;
+    if (t.kind === 'distribution' && t.distribution_id !== distributionId) return true;
+    if (t.revoked_at === null) return false;
+    const since = d.pulledAt === null ? new Date(0) : pulledBefore(d.pulledAt);
+    return t.revoked_at.getTime() >= since.getTime();
+  }
+
+  /** A denial at the table, written to scan_log under the phone's own id: sent again it changes nothing. */
+  private denial(ctx: RequestCtx, device: DeviceFacts, d: DistFacts, distributionId: string, n: { id: string; tokenHash?: string | undefined; householdId?: string | undefined; stationId: string; result: string; reason?: string | undefined }): Promise<ItemResult> {
+    return withTx(ctx, async (tx): Promise<ItemResult> => {
+      const hash = n.tokenHash ?? null;
+      const ins = await sql<{ id: string }>`
+        insert into scan_log (id, country_id, distribution_id, household_id, result, token_hash, station_id, staff_user_id, reason)
+        values (${n.id}::uuid, ${d.countryId}::uuid, ${distributionId}::uuid,
+                coalesce((select i.household_id from digital_ids i where i.token_hash = decode(${hash}, 'hex') and i.country_id = ${d.countryId}::uuid),
+                         (select h.id from households h where h.id = ${n.householdId ?? null}::uuid and h.country_id = ${d.countryId}::uuid)),
+                ${n.result}, decode(${hash}, 'hex'), ${n.stationId}::uuid, ${device.ownerId}::uuid, ${n.reason ?? null})
+        on conflict (id) do nothing returning id`.execute(tx);
+      return { id: n.id, status: ins.rows.length ? 'accepted' : 'replay' };
+    });
+  }
+}

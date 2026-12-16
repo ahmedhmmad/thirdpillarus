@@ -27,5 +27,6 @@ import { RecipientsService } from './recipients.service';
   imports: [MoneyModule, FamiliesModule],
   controllers: [LocationsController, PartnersController, DistributionsController, TokensController, CollectionsController, ScanController, SheetsController, CloseController, ReviewController],
   providers: [LocationsService, PartnersService, DistributionsService, RecipientsService, TokensService, CollectionsService, ScanService, SheetsService, AllocationService, ReviewService, PermissionsService],
+  exports: [CollectionsService],
 })
 export class DistributionsModule {}

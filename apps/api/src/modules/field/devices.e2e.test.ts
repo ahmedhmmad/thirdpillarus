@@ -122,7 +122,7 @@ describe('devices and the field guard', () => {
     expect(me.status).toBe(403);
     expect(me.body.error).toBe('device_revoked');
     expect((await again.get('/api/field/config')).body.error).toBe('device_revoked');
-    expect((await again.post('/api/field/sync', {})).status).toBe(501);
+    expect((await again.post('/api/field/sync', {})).status).toBe(422);
     // a wipe order ends the phone's sessions too, and the new session still hears 410
     const w = await phone([[gz, 'case_worker']]);
     await aApi.post(`/api/devices/${w.deviceId}/wipe`, { reason: 'stolen' });
@@ -156,7 +156,7 @@ describe('devices and the field guard', () => {
       const res = await again.get('/api/field/config');
       expect(res.status).toBe(403);
       expect(res.body).toMatchObject({ error: 'device_revoked' });
-      expect((await again.post('/api/field/sync', {})).status).toBe(501);
+      expect((await again.post('/api/field/sync', {})).status).toBe(422);
     });
 
     it('answers 410 for a phone ordered wiped, accepts its confirmation, and then keeps it blocked', async () => {
@@ -185,7 +185,7 @@ describe('devices and the field guard', () => {
       expect(res.body).toMatchObject({ error: 'app_update_required', params: { minVersion: '1.2.0' } });
       expect((await bearer(p.token, p.deviceId, '1.2.0').get('/api/field/config')).status).toBe(200);
       expect((await bearer(p.token, p.deviceId, '1.10.0').get('/api/field/config')).status).toBe(200);
-      expect((await p.api.post('/api/field/sync', {})).status).toBe(501);
+      expect((await p.api.post('/api/field/sync', {})).status).toBe(422);
       // registering is also refused for an old app
       expect((await bearer(p.token).post('/api/field/devices', reg(p.deviceId, '1.0.0'))).status).toBe(426);
       expect((await bearer(p.token, undefined, null).post('/api/field/devices', reg(p.deviceId, '1.0.0'))).status).toBe(426);
@@ -209,11 +209,12 @@ describe('devices and the field guard', () => {
       expect(miss.body).toMatchObject({ error: 'app_update_required', params: { minVersion: '0.0.0' } });
       expect((await bearer(p.token, p.deviceId, 'x'.repeat(500)).get('/api/field/config')).status).toBe(426);
       expect((await bearer(p.token, p.deviceId, 'latest').get('/api/field/config')).status).toBe(426);
-      expect((await bearer(p.token, p.deviceId, null).post('/api/field/sync', {})).status).toBe(501);
+      // the sync is reachable without a readable version (it validates its own body: 422, not 426)
+      expect((await bearer(p.token, p.deviceId, null).post('/api/field/sync', {})).status).toBe(422);
       expect((await h.admin<{ app_version: string }>(`select app_version from devices where id = $1`, [p.deviceId]))[0]!.app_version).toBe(VERSION);
     });
 
-    it('is on every field route, the stubs of later tasks included', async () => {
+    it('is on every field route, the stubs of later tasks and the sync included', async () => {
       const p = await phone([[gz, 'case_worker']]);
       const d = id();
       for (const path of [`/api/field/distributions`, `/api/field/distributions/${d}/changes`, `/api/field/packages/${d}/chunks/0`]) {

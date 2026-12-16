@@ -1804,6 +1804,7 @@
     "distribution_not_downloadable": "This distribution is {status}, so it cannot be downloaded for offline use. Choose a distribution that is pending or scheduled.",
     "receipt_required": "Cash handovers need a receipt: a signature, a thumbprint, or the paper sheet. Choose how the family confirmed receipt, then save again.",
     "mark_online_only": "Denied and not-present marks can only be set while the phone is online. Connect to the internet and mark again.",
+    "sync_item_invalid": "The server could not read this saved item ({problem}), so it was not saved. Update the app and send again; if it keeps happening, ask a Country Manager to report it.",
     "offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch."
   },
   "distributions": {

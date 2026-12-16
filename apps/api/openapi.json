@@ -6166,6 +6166,9 @@
                               "nameAr",
                               "nameEn"
                             ]
+                          },
+                          "clockGap": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -6192,7 +6195,8 @@
                           "createdAt",
                           "person",
                           "householdRefCode",
-                          "program"
+                          "program",
+                          "clockGap"
                         ]
                       }
                     },
@@ -8835,6 +8839,25 @@
                         "late": {
                           "type": "boolean"
                         },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "online",
+                            "offline"
+                          ]
+                        },
+                        "receipt": {
+                          "type": "string",
+                          "enum": [
+                            "signature",
+                            "thumbprint",
+                            "paper"
+                          ],
+                          "nullable": true
+                        },
+                        "clockGap": {
+                          "type": "boolean"
+                        },
                         "duplicate": {
                           "type": "boolean"
                         },
@@ -8964,6 +8987,9 @@
                         "receivedAt",
                         "deviceTime",
                         "late",
+                        "mode",
+                        "receipt",
+                        "clockGap",
                         "duplicate",
                         "reversed",
                         "overrideReason",
@@ -8992,6 +9018,25 @@
                         "late": {
                           "type": "boolean"
                         },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "online",
+                            "offline"
+                          ]
+                        },
+                        "receipt": {
+                          "type": "string",
+                          "enum": [
+                            "signature",
+                            "thumbprint",
+                            "paper"
+                          ],
+                          "nullable": true
+                        },
+                        "clockGap": {
+                          "type": "boolean"
+                        },
                         "duplicate": {
                           "type": "boolean"
                         },
@@ -9121,6 +9166,9 @@
                         "receivedAt",
                         "deviceTime",
                         "late",
+                        "mode",
+                        "receipt",
+                        "clockGap",
                         "duplicate",
                         "reversed",
                         "overrideReason",
@@ -11140,7 +11188,7 @@
     },
     "/api/field/sync": {
       "post": {
-        "operationId": "FieldStubController_sync",
+        "operationId": "SyncController_post",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -11403,10 +11451,7 @@
             }
           },
           "403": {
-            "description": "device_not_registered, queue_owner_only (per item, in the result)"
-          },
-          "501": {
-            "description": "not_implemented (temporary stub)"
+            "description": "device_not_registered (the phone of the batch is unknown); queue_owner_only, held_trust_online_only, receipt_required and the 3b refusals per item, in the result"
           }
         }
       }

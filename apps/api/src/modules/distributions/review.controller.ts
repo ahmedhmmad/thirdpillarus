@@ -24,7 +24,8 @@ const itemView = obj({
 });
 const page = obj({ items: { type: 'array', items: itemView }, nextCursor: nullable(str) });
 const collectionDetail = obj({
-  id: uuid, receivedAt: ts, deviceTime: ts, late: { type: 'boolean' }, duplicate: { type: 'boolean' }, reversed: { type: 'boolean' }, overrideReason: nullable(str),
+  id: uuid, receivedAt: ts, deviceTime: ts, late: { type: 'boolean' }, mode: { type: 'string', enum: ['online', 'offline'] }, receipt: nullable({ type: 'string', enum: ['signature', 'thumbprint', 'paper'] }),
+  clockGap: { type: 'boolean' }, duplicate: { type: 'boolean' }, reversed: { type: 'boolean' }, overrideReason: nullable(str),
   station: obj({ id: uuid, name: str }), staff: obj({ id: uuid, name: nullable(str) }),
   collectedBy: obj({ personId: uuid, nameAr: nullable(str), nameEn: nullable(str) }),
   items: {

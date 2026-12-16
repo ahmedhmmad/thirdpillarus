@@ -2061,7 +2061,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FieldStubController_sync"];
+        post: operations["SyncController_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5467,6 +5467,7 @@ export interface operations {
                                 nameAr: string;
                                 nameEn: string;
                             };
+                            clockGap: boolean;
                         }[];
                         nextCursor: string | null;
                     };
@@ -6872,6 +6873,11 @@ export interface operations {
                             /** Format: date-time */
                             deviceTime: string;
                             late: boolean;
+                            /** @enum {string} */
+                            mode: "online" | "offline";
+                            /** @enum {string|null} */
+                            receipt: "signature" | "thumbprint" | "paper" | null;
+                            clockGap: boolean;
                             duplicate: boolean;
                             reversed: boolean;
                             overrideReason: string | null;
@@ -6915,6 +6921,11 @@ export interface operations {
                             /** Format: date-time */
                             deviceTime: string;
                             late: boolean;
+                            /** @enum {string} */
+                            mode: "online" | "offline";
+                            /** @enum {string|null} */
+                            receipt: "signature" | "thumbprint" | "paper" | null;
+                            clockGap: boolean;
                             duplicate: boolean;
                             reversed: boolean;
                             overrideReason: string | null;
@@ -8121,7 +8132,7 @@ export interface operations {
             };
         };
     };
-    FieldStubController_sync: {
+    SyncController_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -8200,15 +8211,8 @@ export interface operations {
                     };
                 };
             };
-            /** @description device_not_registered, queue_owner_only (per item, in the result) */
+            /** @description device_not_registered (the phone of the batch is unknown); queue_owner_only, held_trust_online_only, receipt_required and the 3b refusals per item, in the result */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description not_implemented (temporary stub) */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
