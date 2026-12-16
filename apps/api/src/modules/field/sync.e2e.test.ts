@@ -25,7 +25,7 @@ describe('field sync', () => {
   type Phone = Awaited<ReturnType<typeof phone>>;
 
   /** A scheduled household distribution dated today with `count` listed families, each with a head, a family card and one cash item. */
-  async function setup(opts: { count?: number; funding?: 'pool' | 'held_trust'; fundRule?: string; items?: Array<[string, number]> } = {}) {
+  async function setup(opts: { schedule?: boolean; count?: number; funding?: 'pool' | 'held_trust'; fundRule?: string; items?: Array<[string, number]> } = {}) {
     const count = opts.count ?? 2;
     const d = (await h.admin<{ id: string }>(`insert into distributions (country_id, ref_code, program_id, title, status, date, location_id, fund_rule, funding_source, unit, currency)
       values ($1,$2,$3,'Cash','pending',$4::date,$5,$6,$7,'household','ILS') returning id`,
@@ -39,7 +39,7 @@ describe('field sync', () => {
     await h.admin(`insert into distribution_recipients (country_id, distribution_id, household_id) select $1, $2, h from unnest($3::uuid[]) h`, [gz, d, hh]);
     await h.admin(`update distributions set recipients_total = $2 where id = $1`, [d, count]);
     await h.admin(`insert into digital_ids (country_id, household_id, kind, token_hash, issued_by) select $1, h, 'family', sha256(('family-' || h)::text::bytea), $3 from unnest($2::uuid[]) h`, [gz, hh, issuer]);
-    await h.admin(`update distributions set status = 'scheduled' where id = $1`, [d]);
+    if (opts.schedule !== false) await h.admin(`update distributions set status = 'scheduled' where id = $1`, [d]);
     const recs = (await h.admin<{ id: string; household_id: string; station_id: string; head: string }>(
       `select r.id, r.household_id, r.station_id, (select p.id from persons p where p.household_id = r.household_id) as head
        from distribution_recipients r where r.distribution_id = $1 order by r.household_id`, [d]));
@@ -82,16 +82,17 @@ describe('field sync', () => {
     const first = await send(p, [item], batch);
     expect(first.status).toBe(201);
     expect(SyncResultSchema.parse(first.body).items).toEqual([{ id: item.collection.id, status: 'accepted' }]);
+    // a batch sent again runs its items again: the handover answers as a replay by its own id and creates nothing
     const again = await send(p, [item], batch);
     const third = await send(p, [item], batch);
-    expect(again.body).toEqual(first.body);
-    expect(third.body).toEqual(first.body);
+    expect(again.body.items).toEqual([{ id: item.collection.id, status: 'replay' }]);
+    expect(third.body.items).toEqual([{ id: item.collection.id, status: 'replay' }]);
     // a second batch id with the same handover is the same handover: a replay
     const other = await send(p, [item]);
     expect(other.body.items).toEqual([{ id: item.collection.id, status: 'replay' }]);
     expect(await rows(item.collection.id)).toHaveLength(1);
     expect(await events(item.collection.id)).toHaveLength(2);
-    expect((await h.admin<{ c: string }>(`select count(*) c from sync_batches where device_id = $1`, [p.device]))[0]!.c).toBe('2');
+    expect((await h.admin<{ c: string }>(`select count(*) c from sync_batches where device_id = $1`, [p.device]))[0]!.c).toBe('2'); // the batch row is written once
     expect((await h.admin<{ n: number }>(`select recipients_collected as n from distributions where id = $1`, [d.id]))[0]!.n).toBe(1);
     expect(await rows(item.collection.id)).toMatchObject([{ mode: 'offline', receipt: 'signature', staff_user_id: p.u.id, device_id: p.device, clock_gap: false }]);
   });
@@ -281,6 +282,34 @@ describe('field sync', () => {
     expect(await rows(item.collection.id)).toHaveLength(0);
   });
 
+  it('a held-trust item is refused whatever its mode: an online-mode item leaves no event and no journal', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup({ funding: 'held_trust', fundRule: 'zakat_only' });
+    const online = await handover(p, d, 0, { mode: 'online' });
+    expect((await send(p, [online])).body.items).toEqual([{ id: online.collection.id, status: 'rejected', error: 'held_trust_online_only', params: {} }]);
+    expect(await rows(online.collection.id)).toHaveLength(0);
+    expect(await events(online.collection.id)).toHaveLength(0);
+    expect((await h.admin<{ c: string }>(`select count(*) c from ledger_journals j join assistance_events e on e.id = j.event_id where e.distribution_id = $1`, [d.id]))[0]!.c).toBe('0');
+    expect((await h.admin<{ n: number }>(`select recipients_collected as n from distributions where id = $1`, [d.id]))[0]!.n).toBe(0);
+  });
+
+  it('a resent batch id runs every item again: accepted items answer as replays and a rejected one is retried', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const waiting = await setup({ schedule: false });
+    const ready = await setup();
+    const a = await handover(p, waiting, 0);
+    const b = await handover(p, ready, 0);
+    const batch = randomUUID();
+    const first = await send(p, [a, b], batch);
+    expect(first.body.items).toEqual([{ id: a.collection.id, status: 'rejected', error: 'not_scheduled', params: {} }, { id: b.collection.id, status: 'accepted' }]);
+    await h.admin(`update distributions set status = 'scheduled' where id = $1`, [waiting.id]);
+    const second = await send(p, [a, b], batch);
+    expect(second.body.items).toEqual([{ id: a.collection.id, status: 'accepted' }, { id: b.collection.id, status: 'replay' }]);
+    expect(await rows(a.collection.id)).toHaveLength(1);
+    expect(await rows(b.collection.id)).toHaveLength(1);
+    expect((await h.admin<{ c: string }>(`select count(*) c from sync_batches where id = $1`, [batch]))[0]!.c).toBe('1');
+  });
+
   it('a cash item without a receipt is rejected; a distribution with no cash needs none', async () => {
     const p = await phone([[gz, 'case_worker']]);
     const d = await setup();
@@ -309,6 +338,9 @@ describe('field sync', () => {
       const ok = await send(manager, [item], randomUUID(), owner.device);
       expect(ok.body.items).toEqual([{ id: item.collection.id, status: 'accepted' }]);
       expect(await rows(item.collection.id)).toMatchObject([{ staff_user_id: owner.u.id }]);
+      // the events keep the original staff member; who sent the queue is on the batch
+      expect((await events(item.collection.id))[0]).toMatchObject({ created_by: owner.u.id });
+      expect((await h.admin(`select user_id from sync_batches where id = $1`, [(await h.admin<{ batch_id: string }>(`select batch_id from collection_events where id = $1`, [item.collection.id]))[0]!.batch_id]))[0]).toMatchObject({ user_id: manager.u.id });
     });
 
     it('a Country Manager of another country may not', async () => {

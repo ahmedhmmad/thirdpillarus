@@ -56,7 +56,7 @@ describe('field sync under concurrency', () => {
   }, 120_000);
   afterAll(() => h?.stop());
 
-  it('the same batch sent four times at once applies once and every send is answered with the same result', async () => {
+  it('the same batch sent four times at once applies once: one send accepts it and the others answer as replays', async () => {
     const p = await phone();
     const f = await family();
     const i = item(p, f);
@@ -64,8 +64,7 @@ describe('field sync under concurrency', () => {
     const rs = await Promise.all([1, 2, 3, 4].map(() => send(p, [i], batch)));
     expect(rs.map((r) => r.status)).toEqual([201, 201, 201, 201]);
     expect(await count(f)).toEqual({ collections: 1, accepted: 1, events: 2, collected: 1 });
-    expect(new Set(rs.map((r) => JSON.stringify(r.body))).size).toBe(1);
-    expect(rs[0]!.body.items[0].status).toBe('accepted');
+    expect(rs.map((r) => r.body.items[0].status).sort()).toEqual(['accepted', 'replay', 'replay', 'replay']);
     expect((await h.admin<{ c: string }>(`select count(*) c from sync_batches where id = $1`, [batch]))[0]!.c).toBe('1');
   });
 

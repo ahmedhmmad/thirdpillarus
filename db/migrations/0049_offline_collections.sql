@@ -3,8 +3,8 @@
 -- 1. collection_events may be mode 'offline' and records how the family acknowledged (receipt), the hash of the scanned token and the
 --    eligibility id the phone showed (both evidence only: the server decides on the distribution date), whether the phone's clock was
 --    far from the server's (clock_gap, call 9) and the batch that brought it. Order always follows received_at (the server's time).
--- 2. sync_batches: one row per batch id, written once, holding the per-item result so a batch sent again returns the same answer
---    without applying anything. Items are applied one transaction each, before the row is completed.
+-- 2. sync_batches: one row per batch id, written once on first receipt (who sent it, from which phone, how many items). A batch sent
+--    again runs every item again: each item is idempotent by its own UUID, so accepted items answer as replays and rejected ones are retried.
 -- 3. app.field_sync_device: what the sync needs about the phone a batch comes from (owner, revoked) and its owner (deactivated),
 --    readable by whoever sends the queue (the owner, or a Country Manager who is not allowed to read the owner's rows directly).
 
@@ -24,9 +24,7 @@ create table sync_batches (
   -- who sent it (the owner of the phone, or a Country Manager sending for them)
   user_id uuid not null references users (id) default app.setting_uuid('app.user_id'),
   received_at timestamptz not null default now(),
-  item_count integer not null check (item_count > 0),
-  -- null while the items are being applied; set once, by app.finish_sync_batch
-  results jsonb
+  item_count integer not null check (item_count > 0)
 );
 create index sync_batches_device on sync_batches (device_id, received_at);
 
@@ -37,25 +35,6 @@ create policy sender_insert on sync_batches for insert to app_api with check (us
 create policy owner_all on sync_batches for all to app_owner using (true) with check (true);
 revoke all on sync_batches from app_api, app_worker, app_hooks, app_migrator, app_public;
 grant select, insert on sync_batches to app_api;
-
--- Sets the result of the caller's own batch once; returns the stored result (the first writer's, when two requests raced).
-create function app.finish_sync_batch(p_id uuid, p_results jsonb) returns jsonb
-language plpgsql security definer
-set search_path = pg_catalog
-as $$
-declare
-  me uuid := app.setting_uuid('app.user_id');
-  r jsonb;
-begin
-  if me is null then
-    raise exception 'sign in first' using errcode = '42501';
-  end if;
-  update public.sync_batches set results = p_results where id = p_id and user_id = me and results is null;
-  select b.results into r from public.sync_batches b where b.id = p_id and b.user_id = me;
-  return coalesce(r, p_results);
-end $$;
-revoke all on function app.finish_sync_batch(uuid, jsonb) from public;
-grant execute on function app.finish_sync_batch(uuid, jsonb) to app_api;
 
 create function app.field_sync_device(p_device uuid)
 returns table (owner_id uuid, owner_name text, revoked boolean, owner_deactivated boolean)
@@ -70,3 +49,41 @@ revoke all on function app.field_sync_device(uuid) from public;
 grant execute on function app.field_sync_device(uuid) to app_api;
 
 select app.attach_audit('sync_batches');
+
+-- Events keep their original staff member (plan call 10): an event of a collection that arrived in a sync batch sent by the session user
+-- takes the collection's staff member as its author, so a Country Manager sending someone's queue does not become the author of it.
+-- Who sent it is on the batch and in the audit trail. Every other event is authored by the session user, as before.
+create or replace function app.assistance_event_insert_guard() returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $$
+declare
+  v_user uuid := app.setting_uuid('app.user_id');
+  v_author uuid;
+begin
+  if v_user is null then
+    raise exception 'an assistance event needs the logging user (app.user_id is not set)' using errcode = '42501';
+  end if;
+  new.created_by := v_user;
+  if new.collection_id is not null then
+    select ce.staff_user_id into v_author
+      from public.collection_events ce join public.sync_batches b on b.id = ce.batch_id and b.user_id = v_user
+     where ce.id = new.collection_id;
+    if v_author is not null then
+      new.created_by := v_author;
+    end if;
+  end if;
+  if new.status <> 'recorded' then
+    raise exception 'a new assistance event must be recorded' using errcode = '23514';
+  end if;
+  if new.currency <> 'USD' and new.flag_pending_rate <> (new.rate_id is null) then
+    raise exception 'flag_pending_rate must be set exactly when rate_id is null' using errcode = '23514';
+  end if;
+  if new.source = 'distribution' and (new.distribution_id is null or new.collection_id is null or new.distribution_item_id is null) then
+    raise exception 'a distribution event needs its distribution, collection and item' using errcode = '23514';
+  end if;
+  if new.source <> 'distribution' and (new.distribution_id is not null or new.collection_id is not null or new.distribution_item_id is not null) then
+    raise exception 'only a distribution event may name a distribution, collection or item' using errcode = '23514';
+  end if;
+  return new;
+end $$;

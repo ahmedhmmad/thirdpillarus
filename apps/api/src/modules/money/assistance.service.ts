@@ -205,7 +205,9 @@ export class AssistanceService {
     }, input.eventDate);
     if (!c.found) throw new NotFoundException('person not found');
     const failed = c.blocking.find((b) => ZAKAT_CODES.has(b));
-    if (failed && !(input.unverifiedZakat === true && input.needsReview === true)) throw new MoneyCheckError(failed, MESSAGES[failed] ?? failed);
+    // Only a missing eligibility may be saved unverified (offline, pool funds); a wakalah problem never is.
+    const unverified = input.unverifiedZakat === true && input.needsReview === true && input.fundingSource === 'pool' && failed === 'not_eligible';
+    if (failed && !unverified) throw new MoneyCheckError(failed, MESSAGES[failed] ?? failed);
     if (input.duplicate === true && !input.duplicateReason) throw new Error('a duplicate collection event needs its reason');
 
     let rateId: string | null = null;
@@ -241,8 +243,9 @@ export class AssistanceService {
       returning id`.execute(tx);
     const eventId = ins.rows[0]!.id;
     if (input.fundingSource === 'held_trust') {
+      if (!c.wakalah) throw new MoneyCheckError('no_wakalah', MESSAGES.no_wakalah ?? 'no_wakalah');
       await this.ledger.post(tx, ctx, {
-        kind: 'spend', personId: input.personId, eventId, scope: c.wakalah!.scope, ...(rateId ? { rateId } : {}),
+        kind: 'spend', personId: input.personId, eventId, scope: c.wakalah.scope, ...(rateId ? { rateId } : {}),
         lines: [{ kind: 'held', money: money.negate() }, { kind: 'zakat_paid_out', money }],
       });
     }

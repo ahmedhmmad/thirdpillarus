@@ -27,10 +27,11 @@ describe('offline collections (0049)', () => {
   async function setup() {
     const d = (await a(`insert into distributions (country_id, ref_code, program_id, title, date, location_id, fund_rule, currency)
       values ($1,$2,$3,'W','2031-01-10',$4,'zakat_and_sadaqah','USD') returning id`, [gz, `O-${Math.random().toString(36).slice(2, 10)}`, program, loc]))[0]!;
+    const item = (await a(`insert into distribution_items (distribution_id, kind, amount_minor) values ($1,'cash',100) returning id`, [d.id]))[0]!.id as string;
     const hh = (await a(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [gz]))[0]!.id;
     const p = (await a(`insert into persons (country_id, household_id, role_in_household, name_en) values ($1,$2,'head','P') returning id`, [gz, hh]))[0]!.id;
     const rec = (await a(`insert into distribution_recipients (country_id, distribution_id, household_id) values ($1,$2,$3) returning *`, [gz, d.id, hh]))[0]!;
-    return { d, hh, p, rec };
+    return { d, hh, p, rec, item };
   }
   const insert = (s: Awaited<ReturnType<typeof setup>>, over: Record<string, unknown> = {}) => {
     const v: Record<string, unknown> = {
@@ -79,15 +80,12 @@ describe('offline collections (0049)', () => {
   });
 
   describe('sync batches', () => {
-    it('is written once, completed once, and visible only to the sender', async () => {
+    it('is written once and visible only to the sender', async () => {
       const id = crypto.randomUUID();
       await sql`insert into sync_batches (id, device_id, item_count) values (${id}::uuid, ${device}::uuid, 2)`.execute(as(sender));
       await expect(sql`insert into sync_batches (id, device_id, item_count) values (${id}::uuid, ${device}::uuid, 2)`.execute(as(sender))).rejects.toMatchObject({ code: '23505' });
       expect((await sql`select * from sync_batches where id = ${id}::uuid`.execute(as(stranger))).rows).toHaveLength(0);
-      const first = (await sql<Row>`select app.finish_sync_batch(${id}::uuid, ${JSON.stringify({ items: [1] })}::jsonb) as r`.execute(as(sender))).rows[0]!.r;
-      const second = (await sql<Row>`select app.finish_sync_batch(${id}::uuid, ${JSON.stringify({ items: [2] })}::jsonb) as r`.execute(as(sender))).rows[0]!.r;
-      expect(first).toEqual({ items: [1] });
-      expect(second).toEqual({ items: [1] });
+      expect((await sql`select * from sync_batches where id = ${id}::uuid`.execute(as(sender))).rows).toHaveLength(1);
     });
 
     it('cannot be changed or removed by app_api, and cannot be written for someone else', async () => {
@@ -107,5 +105,26 @@ describe('offline collections (0049)', () => {
     await a(`insert into devices (id, user_id, platform, model, os_version, app_version, revoked_at, revoked_by, revoke_reason) values ($1,$2,'android','m','14','1.0.0', now(), $3, 'lost')`, [d2, gone, owner]);
     expect(await q(d2)).toEqual([{ owner_id: gone, owner_name: 'gone', revoked: true, owner_deactivated: true }]);
     expect(await q('00000000-0000-4000-8000-0000000000ff')).toEqual([]);
+  });
+
+  describe('the author of an event', () => {
+    const event = (collection: string, s: Awaited<ReturnType<typeof setup>>, item: string) => sql<Row>`
+      insert into assistance_events (country_id, household_id, person_id, collected_by_person_id, program_id, type, method, amount_minor, currency, fund, funding_source,
+        event_date, source, distribution_id, collection_id, distribution_item_id, flag_pending_rate, usd_per_unit, usd_amount_minor)
+      select ${gz}::uuid, ${s.hh}::uuid, ${s.p}::uuid, ${s.p}::uuid, ${program}::uuid, 'monthly_cash', 'cash', 100, 'USD', 'sadaqah', 'pool',
+        '2031-01-10', 'distribution', ${s.d.id}::uuid, ${collection}::uuid, ${item}::uuid, false, 1, 100
+      returning created_by`.execute(as(sender)).then((r) => r.rows[0]!.created_by as string);
+
+    it('is the staff member of a collection that arrived in a batch the session user sent, and the session user otherwise', async () => {
+      const s = await setup();
+      const batch = crypto.randomUUID();
+      await sql`insert into sync_batches (id, device_id, item_count) values (${batch}::uuid, ${device}::uuid, 1)`.execute(as(sender));
+      const [c] = await insert(s, { batch_id: batch, staff_user_id: owner });
+      expect(await event(c!.id, s, s.item)).toBe(owner);
+      // a collection of someone else's batch, or of no batch, does not change the author
+      const s2 = await setup();
+      const [c2] = await insert(s2, { batch_id: crypto.randomUUID(), staff_user_id: owner });
+      expect(await event(c2!.id, s2, s2.item)).toBe(sender);
+    });
   });
 });

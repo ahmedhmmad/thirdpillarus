@@ -10,8 +10,8 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 import { checkEvent } from '../money/assistance.checks';
 import { AssistanceService, type AssistanceEventView, type DistributionItemView } from '../money/assistance.service';
 import { mapLedgerError } from '../money/money.errors';
-import { FieldError } from '../field/field.errors';
 import { DistributionError, type DistributionErrorCode } from './distributions.errors';
+import { assertOfflineAllowed, assertReceipt, OFFLINE_CONFLICT_REASON, ReviewTrail, type OfflineOptions } from './offline-policy';
 import { CLOSED_MESSAGE, lockOpenDistribution } from './distributions.service';
 import { RecipientsService, type RecipientRow } from './recipients.service';
 
@@ -38,22 +38,6 @@ export interface CollectionView {
   /** The phone's clock was far from the server's (more than 72 hours behind or 10 minutes ahead). */
   clockGap: boolean;
 }
-
-/**
- * A handover made on a phone and sent by the field sync (Phase 3c). A conflict with an accepted collection is saved as a
- * duplicate instead of refused; hard checks that fail on the server (window, fund) save it for review instead of refusing,
- * because the aid was already handed over.
- */
-export interface OfflineOptions {
-  /** The staff member who made the handover: the owner of the phone, also when a Country Manager sends their queue. */
-  staffUserId: string;
-  deviceId: string;
-  batchId: string;
-  /** The sync's own reasons for review: a revoked device, a deactivated staff member, a locked country, a card revoked after the last pull. */
-  review: boolean;
-}
-/** The reason a duplicate made offline carries (a collection that conflicts with an accepted one is saved with it). */
-export const OFFLINE_CONFLICT_REASON = 'offline_conflict';
 
 /** What the controller knows about the caller: whether they hold `approve_overrides` in the country (a Country Manager). */
 export interface Caller { lead: boolean }
@@ -195,8 +179,8 @@ export class CollectionsService {
     opts: { duplicate: boolean; reason?: string; offline?: OfflineOptions }, known: Known,
   ): Promise<RecordedInTx> {
     const off = opts.offline;
-    // Why this handover waits in Needs review (a hard check that failed on the server, or the sync's own reasons).
-    let needsReview = off?.review === true;
+    // Why this handover waits in Needs review (offline only: see offline-policy.ts).
+    const review = new ReviewTrail(off);
     const d = await this.loadDist(tx, countryId, distributionId);
     const r = await this.lockRecipient(tx, countryId, distributionId, input.recipientId);
     known.householdId = r.household_id;
@@ -212,15 +196,8 @@ export class CollectionsService {
     if (d.status === 'cancelled') throw new DistributionError('distribution_cancelled', 'This distribution was cancelled, so nothing can be collected. Create a new distribution instead.');
     if (d.status === 'closed') throw new DistributionError('distribution_closed', CLOSED_MESSAGE, { needsPermission: 'approve_overrides' });
 
-    if (off) {
-      if (d.funding_source === 'held_trust' && input.mode === 'offline') {
-        throw new FieldError('held_trust_online_only', 'This distribution pays from held zakat, which can only be recorded while the phone is online, so this handover was not saved. Connect to the internet and record it again.');
-      }
-      if (input.receipt === undefined) {
-        const cash = (await sql`select 1 from distribution_items where distribution_id = ${distributionId}::uuid and kind = 'cash'`.execute(tx)).rows.length > 0;
-        if (cash) throw new FieldError('receipt_required', 'A cash handover needs a receipt: a signature, a thumbprint or the paper sheet. Choose how the family confirmed receipt, then send it again.');
-      }
-    }
+    assertOfflineAllowed(off, d.funding_source);
+    await assertReceipt(tx, off, distributionId, input.receipt);
     if (input.identityChecked !== true) {
       throw new DistributionError('identity_not_checked', 'Confirm that the person at the table matches the record (photo or ID) before recording the collection; nothing was saved.');
     }
@@ -238,9 +215,6 @@ export class CollectionsService {
     }
     // Offline, a conflict with an accepted collection is saved as a duplicate and reaches the collected-twice review.
     const conflict = off !== undefined && !opts.duplicate && r.status === 'collected';
-    if (conflict && d.funding_source === 'held_trust') {
-      throw new DistributionError('held_duplicate_blocked', 'A second collection cannot be recorded on a distribution paid from held zakat, because that would spend the family\'s held zakat twice. Ask Finance to record the spend on the ledger page if it is really owed.');
-    }
     const duplicate = opts.duplicate || conflict;
     const duplicateReason = opts.reason ?? OFFLINE_CONFLICT_REASON;
     if (opts.duplicate) {
@@ -258,19 +232,17 @@ export class CollectionsService {
         `This family already collected${first ? ` at ${first.at.toISOString()} at ${first.station}, recorded by ${first.staff}` : ''}. Only a Country Manager can override a second collection; ask them if it is needed.`,
         { at: first?.at.toISOString() ?? '', stationName: first?.station ?? r.station_name, staffName: first?.staff ?? '' });
     } else if (r.status !== 'waiting') {
-      // Marked denied or not present at the table by someone else: the aid was handed over anyway, so it is saved for review.
-      if (off && (r.status === 'denied' || r.status === 'absent')) needsReview = true;
-      else throw this.notWaiting(r);
+      if (r.status !== 'denied' && r.status !== 'absent') throw this.notWaiting(r);
+      // marked at the table by someone else; offline the aid was handed over anyway
+      review.instead('recipient_marked', () => this.notWaiting(r));
     }
 
     if (d.today < d.date) {
-      if (!off) throw new DistributionError('not_started', `This distribution starts on ${d.date}. Collections can be recorded from that date.`, { date: d.date });
-      needsReview = true;
+      review.instead('not_started', () => new DistributionError('not_started', `This distribution starts on ${d.date}. Collections can be recorded from that date.`, { date: d.date }));
     }
     const until = d.late_until ?? d.date;
     if (d.today > until) {
-      if (!off) throw new DistributionError('collection_window_closed', `Collections for this distribution closed on ${until}. Ask a Country Manager to reopen it if a collection is still needed.`, { until });
-      needsReview = true;
+      review.instead('collection_window_closed', () => new DistributionError('collection_window_closed', `Collections for this distribution closed on ${until}. Ask a Country Manager to reopen it if a collection is still needed.`, { until }));
     }
     // A handover made on a phone is late by the day it was made (its clock), unless that clock is far off; then by the day it arrived.
     const gap = (await sql<{ gap: boolean; day: string }>`
@@ -332,19 +304,16 @@ export class CollectionsService {
       if (!heldTrust || c.zakat !== 'ok') break;
     }
     let fund = decideFund(d.fund_rule as 'zakat_and_sadaqah' | 'zakat_only' | 'sadaqah_only', eligible);
-    // The server decides on the distribution date; the phone's eligibility id is only evidence, and a difference is reviewed.
-    if (off && (input.eligibilityId ?? null) !== serverEligibilityId) needsReview = true;
-    // A zakat-only distribution for a family the server finds ineligible: the aid is already given, so it is saved as zakat without
-    // an eligibility and reviewed.
-    const unverifiedZakat = fund === null && off !== undefined;
-    if (unverifiedZakat) {
-      fund = 'zakat';
-      needsReview = true;
-    }
+    review.eligibility(input.eligibilityId, serverEligibilityId);
+    // Zakat only and the server finds the person ineligible: offline the aid is already given, so it is saved as zakat without an
+    // eligibility and reviewed (the only refusal the leniency of the asset layer covers).
+    let unverifiedZakat = false;
     if (fund === null) {
-      throw new DistributionError('not_eligible_for_fund',
+      review.instead('not_eligible_for_fund', () => new DistributionError('not_eligible_for_fund',
         `${who} is not eligible for zakat on the distribution date (${d.date}), and this distribution is Zakat only, so nothing was recorded. Ask someone with the Zakat assessment permission to review ${who}, or use a distribution that also gives sadaqah.`,
-        { names: who });
+        { names: who }));
+      fund = 'zakat';
+      unverifiedZakat = true;
     }
     if (heldTrust) {
       if (zakat === 'no_wakalah' || zakat === 'wakalah_scope') {
@@ -387,7 +356,7 @@ export class CollectionsService {
           countryId, collectionId: input.id, distributionId, personId: beneficiary, collectedByPersonId: input.collectedByPersonId, programId: d.program_id,
           item, eventDate: d.date, fund, fundingSource: heldTrust ? 'held_trust' : 'pool',
           ...(duplicate ? { duplicate: true, duplicateReason } : {}),
-          ...(needsReview ? { needsReview: true } : {}), ...(unverifiedZakat ? { unverifiedZakat: true } : {}),
+          ...(review.needed ? { needsReview: true } : {}), ...(unverifiedZakat ? { unverifiedZakat: true } : {}),
         }));
       }
     } catch (e) {
@@ -401,7 +370,7 @@ export class CollectionsService {
       await sql`update distribution_recipients set status = 'collected' where id = ${r.id}::uuid`.execute(tx);
       await sql`update distributions set recipients_collected = recipients_collected + 1 where id = ${distributionId}::uuid`.execute(tx);
     }
-    return { collection: toView(coll), events, replay: false, needsReview };
+    return { collection: toView(coll), events, replay: false, needsReview: review.needed };
   }
 
   // ---- helpers

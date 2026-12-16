@@ -6,7 +6,8 @@ import {
 import { z } from 'zod';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
-import { CollectionsService, type OfflineOptions } from '../distributions/collections.service';
+import { CollectionsService } from '../distributions/collections.service';
+import type { OfflineOptions } from '../distributions/offline-policy';
 import { PermissionsService } from '../identity/permissions.service';
 import { FieldError } from './field.errors';
 import { pulledBefore } from './feed-overlap';
@@ -50,15 +51,11 @@ export class SyncService {
   ) {}
 
   /**
-   * Applies a phone's queue. Every item is its own transaction, so one that cannot be accepted never rolls back the others; the
-   * batch row is claimed first and completed with the per-item results at the end, so a batch sent again (a lost response)
-   * returns those results and applies nothing.
+   * Applies a phone's queue. Every item is its own transaction, so one that cannot be accepted never rolls back the others. The
+   * batch row is written once, on first receipt. A batch id sent again runs every item again: an item already applied answers as a
+   * replay by its own UUID and creates nothing, and an item that was rejected is retried (the cause may have been fixed since).
    */
   async sync(ctx: RequestCtx, body: SyncEnvelope): Promise<SyncResult> {
-    const stored = await withTx(ctx, async (tx) =>
-      (await sql<{ results: SyncResult | null }>`select results from sync_batches where id = ${body.batchId}::uuid`.execute(tx)).rows[0]?.results ?? null);
-    if (stored) return stored;
-
     const device = await withTx(ctx, async (tx): Promise<DeviceFacts | null> => {
       const r = (await sql<{ owner_id: string; owner_name: string; revoked: boolean; owner_deactivated: boolean }>`select * from app.field_sync_device(${body.deviceId}::uuid)`.execute(tx)).rows[0];
       return r ? { ownerId: r.owner_id, ownerName: r.owner_name, revoked: r.revoked, ownerDeactivated: r.owner_deactivated } : null;
@@ -73,9 +70,7 @@ export class SyncService {
     const items: ItemResult[] = [];
     for (const raw of body.items) items.push(await this.item(ctx, body, device, dists, raw));
 
-    const result: SyncResult = { items };
-    return withTx(ctx, async (tx) =>
-      (await sql<{ r: SyncResult }>`select app.finish_sync_batch(${body.batchId}::uuid, ${JSON.stringify(result)}::jsonb) as r`.execute(tx)).rows[0]!.r);
+    return { items };
   }
 
   private async item(ctx: RequestCtx, batch: SyncEnvelope, device: DeviceFacts, dists: Map<string, DistFacts | null>, raw: unknown): Promise<ItemResult> {
