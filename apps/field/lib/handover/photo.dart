@@ -17,6 +17,10 @@ abstract class PhotoCamera {
   /// Opens the camera and returns the picture's bytes, or null when the person backed out. The picture must not end up
   /// in the gallery.
   Future<Uint8List?> takePhoto();
+
+  /// A photo whose result was lost because Android ended the app while the camera was open (it calls back after the
+  /// restart), or null. Read once: asking again gives null.
+  Future<Uint8List?> recoverLostPhoto();
 }
 
 /// Shrinks a photo for upload, behind an interface so tests need no real picture.
@@ -33,8 +37,10 @@ class ReceiptPhotoTooLarge implements Exception {
   String toString() => 'ReceiptPhotoTooLarge';
 }
 
-/// The system camera through `image_picker`. Android hands the picture over in the app's own cache (nothing goes to the
-/// gallery); it is read and deleted at once.
+/// The system camera through `image_picker`. On Android the plugin (image_picker_android 0.8.13+25,
+/// `ImagePickerDelegate.createTemporaryWritableFile`) creates the capture file in `activity.getCacheDir()` and hands it to
+/// the camera app through its own FileProvider (`cache-path`): app-private storage, not Pictures or the gallery. The file
+/// is read and deleted at once, whatever happens.
 class ImagePickerCamera implements PhotoCamera {
   const ImagePickerCamera();
 
@@ -44,7 +50,22 @@ class ImagePickerCamera implements PhotoCamera {
       source: ImageSource.camera,
       requestFullMetadata: false,
     );
-    if (shot == null) return null;
+    return shot == null ? null : _readAndDelete(shot);
+  }
+
+  @override
+  Future<Uint8List?> recoverLostPhoto() async {
+    try {
+      final lost = await ImagePicker().retrieveLostData();
+      final file = lost.file;
+      if (lost.isEmpty || file == null) return null;
+      return await _readAndDelete(file);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<Uint8List> _readAndDelete(XFile shot) async {
     try {
       return await shot.readAsBytes();
     } finally {

@@ -312,12 +312,13 @@ void main() {
     );
     expect(out, isA<HeldTrustNeedsConnection>());
     expect(await h.db.queueFor('u1'), isEmpty);
-    expect(await h.db.select(h.db.files).get(), isEmpty);
-    expect(
-      Directory('${dir.path}/receipts').existsSync() &&
-          Directory('${dir.path}/receipts').listSync().isNotEmpty,
-      isFalse,
-    );
+    // The files are kept under that UUID: the server did write it after the timeout, and its declared files are needed.
+    final kept = await h.db.select(h.db.files).get();
+    expect(kept, hasLength(2));
+    expect(kept.every((f) => f.status == FileStatus.unconfirmed), isTrue);
+    for (final f in kept) {
+      expect(File('${dir.path}/${f.path}').existsSync(), isTrue);
+    }
     expect((await recipientData('r2'))['status'], 'waiting');
 
     // Offline for good: same.
@@ -453,5 +454,84 @@ void main() {
     expect(out, isA<HandoverRefused>());
     expect((out as HandoverRefused).error, isA<ApiError>());
     expect(await h.db.queueFor('u1'), isEmpty);
+  });
+
+  test('the file rows are on record before the POST leaves, and turn ready on success', () async {
+    List<StoredFile>? during;
+    h.handler = (r) async {
+      during = await h.db.select(h.db.files).get();
+      return created();
+    };
+    await confirm.run(await request('r2'), signature());
+    expect(during, hasLength(2), reason: 'a crash after the POST finds them');
+    expect(during!.every((f) => f.status == FileStatus.unconfirmed), isTrue);
+    final after = await h.db.select(h.db.files).get();
+    expect(after.every((f) => f.status == FileStatus.ready), isTrue);
+  });
+
+  test('a bookkeeping transaction that fails after the online 201 still leaves the files uploadable', () async {
+    h.handler = (r) async => created();
+    // Marking the family collected on this phone fails, so the transaction that also flips the files rolls back.
+    await h.db.customStatement(
+      "CREATE TRIGGER no_mark BEFORE UPDATE ON recipients BEGIN SELECT RAISE(ABORT, 'boom'); END",
+    );
+    final out = await confirm.run(await request('r2'), signature());
+    expect(out, isA<HandoverSaved>());
+    final rows = await h.db.select(h.db.files).get();
+    expect(rows, hasLength(2));
+    expect(rows.every((f) => f.status == FileStatus.ready), isTrue);
+  });
+
+  test('when even flipping the rows fails they stay on record as unconfirmed, never lost', () async {
+    h.handler = (r) async => created();
+    await h.db.customStatement(
+      "CREATE TRIGGER no_flip BEFORE UPDATE ON files BEGIN SELECT RAISE(ABORT, 'boom'); END",
+    );
+    final out = await confirm.run(await request('r2'), signature());
+    expect(out, isA<HandoverSaved>());
+    final rows = await h.db.select(h.db.files).get();
+    expect(rows, hasLength(2));
+    expect(rows.every((f) => f.status == FileStatus.unconfirmed), isTrue);
+    for (final f in rows) {
+      expect(File('${dir.path}/${f.path}').existsSync(), isTrue);
+    }
+  });
+
+  test('a held-trust retry with the same UUID and receipt resolves the kept rows without duplicates', () async {
+    h.offline = true;
+    final first = await confirm.run(
+      await request('r2', heldTrust: true),
+      signature(),
+    ) as HeldTrustNeedsConnection;
+    h.offline = false;
+    h.handler = (r) async => created(replay: true);
+    await confirm.run(
+      await request('r2', heldTrust: true),
+      signature(),
+      collectionId: first.collectionId,
+    );
+    final rows = await h.db.select(h.db.files).get();
+    expect(rows, hasLength(2));
+    expect(rows.every((f) => f.status == FileStatus.ready), isTrue);
+  });
+
+  test('a held-trust attempt that is not retried leaves its rows for the uploader to resolve', () async {
+    h.offline = true;
+    final first = await confirm.run(
+      await request('r2', heldTrust: true),
+      signature(),
+    ) as HeldTrustNeedsConnection;
+    // The person changes the receipt: a new UUID. The first UUID's files stay (the server may hold that handover).
+    h.offline = false;
+    h.handler = (r) async => created();
+    final second = await confirm.run(
+      await request('r2', heldTrust: true),
+      const PaperReceipt(),
+    ) as HandoverSaved;
+    expect(second.collectionId, isNot(first.collectionId));
+    final rows = await h.db.select(h.db.files).get();
+    expect(rows, hasLength(2));
+    expect(rows.every((f) => f.collectionId == first.collectionId), isTrue);
+    expect(rows.every((f) => f.status == FileStatus.unconfirmed), isTrue);
   });
 }

@@ -144,8 +144,16 @@ Map<String, Object?> tokenJson(
 /// passes it through, or fails as the test says.
 class FakePhotoCamera implements PhotoCamera {
   Uint8List? next;
+  Uint8List? lost;
   Object? failure;
   int opened = 0;
+
+  @override
+  Future<Uint8List?> recoverLostPhoto() async {
+    final l = lost;
+    lost = null;
+    return l;
+  }
 
   @override
   Future<Uint8List?> takePhoto() async {

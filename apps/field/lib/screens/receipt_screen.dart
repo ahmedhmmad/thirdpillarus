@@ -77,6 +77,23 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     DistributionInfo.load(_s.db, _req.distributionId).then((d) {
       if (mounted) setState(() => _dist = d);
     });
+    _recoverPhoto();
+  }
+
+  /// Android may end the app while the camera is open; the photo then arrives after the restart.
+  Future<void> _recoverPhoto() async {
+    try {
+      final raw = await _s.photoCamera.recoverLostPhoto();
+      if (raw == null) return;
+      final jpeg = await _s.resizer.shrink(raw);
+      if (!mounted) return;
+      setState(() {
+        _photo = jpeg;
+        _tab = _Tab.thumbprint;
+      });
+    } on Object {
+      // Nothing to recover, or the picture cannot be used: the person takes it again.
+    }
   }
 
   @override

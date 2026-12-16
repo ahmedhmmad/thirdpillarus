@@ -5,6 +5,12 @@ enum QueueStatus { waiting, sent, rejected }
 
 /// Where a receipt file stands on its way to the server (see [Files]). Stored as its name.
 enum FileStatus {
+  /// Written before the handover was posted, and the outcome is not recorded (the phone got no answer on a held-trust
+  /// distribution, or the app stopped, or the bookkeeping failed). The server may or may not hold the handover. The
+  /// uploader resolves it: presign; success means the server has it (upload, now `ready`); 409 `file_not_expected` means
+  /// it does not (delete the row and the file). A retry with the same UUID resolves it too.
+  unconfirmed,
+
   /// Its handover is still in the queue: the server has not heard of the file, so it cannot be presigned yet.
   pendingHandover,
 

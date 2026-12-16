@@ -138,8 +138,12 @@ class Confirm {
     final stored = <_Stored>[];
     try {
       stored.addAll(await _write(id, files));
-    } on FileSystemException {
+      // The file rows are durable BEFORE the POST (unconfirmed): whatever happens after the request leaves, a crash
+      // included, the files of a handover the server may hold are on record and can be uploaded or cleaned up later.
+      await _recordFiles(stored, id, request.ownerUserId);
+    } on Object {
       await _discard(id);
+      await _forgetFiles(id);
       return const HandoverNotSaved();
     }
 
@@ -177,7 +181,9 @@ class Confirm {
     } on ApiError catch (e) {
       onReachable?.call(true);
       if (e.code == 'already_collected') {
-        await _discard(id);
+        await _discard(
+          id,
+        ); // a definite answer: this UUID does not exist on the server
         final at = e.params['at'] as String?;
         final station = e.params['stationName'] as String?;
         final staff = e.params['staffName'] as String?;
@@ -185,7 +191,7 @@ class Confirm {
         return AlreadyCollected(at: at, stationName: station, staffName: staff);
       }
       if (!_noAnswer(e)) {
-        await _discard(id);
+        await _discard(id); // refused: the server did not write it
         return HandoverRefused(e);
       }
       return _offline(request, collection, stored, id, collectedAt, e);
@@ -194,19 +200,36 @@ class Confirm {
       return _offline(request, collection, stored, id, collectedAt, null);
     }
 
+    // The server has the handover. Its file rows turn `ready`, and the family is marked collected here. If the two together
+    // fail, each is tried on its own; a row that still cannot be flipped stays unconfirmed, which the uploader resolves
+    // (presign answers, or 409 file_not_expected). Nothing is lost silently.
+    final at = collectedAt.toUtc().toIso8601String();
     try {
       await db.transaction(() async {
+        await _setFileStatus(id, FileStatus.ready);
         await _markCollected(
           request.recipient.id,
-          collectedAt.toUtc().toIso8601String(),
+          at,
           request.stationName,
           request.staffName,
         );
-        await _insertFiles(stored, id, request.ownerUserId, FileStatus.ready);
       });
     } on Object {
-      // The server has the handover; only this phone's bookkeeping failed. The files stay on disk, so say it is saved
-      // (the changes feed marks the family collected on its next pull) rather than inviting a second handover.
+      try {
+        await _setFileStatus(id, FileStatus.ready);
+      } on Object {
+        // stays unconfirmed
+      }
+      try {
+        await _markCollected(
+          request.recipient.id,
+          at,
+          request.stationName,
+          request.staffName,
+        );
+      } on Object {
+        // the changes feed marks the family collected on its next pull
+      }
     }
     return HandoverSaved(
       collectionId: id,
@@ -229,7 +252,9 @@ class Confirm {
     ApiError? error,
   ) async {
     if (request.heldTrust) {
-      await _discard(id);
+      // Not discarded: the server may have written this UUID after the phone stopped waiting, and its declared files
+      // would then be needed. They stay on disk and as unconfirmed rows until a definite answer (a retry with the same
+      // UUID, a refusal, or the uploader's presign saying file_not_expected).
       return error != null && !(error.status >= 500)
           ? HandoverRefused(error)
           : HeldTrustNeedsConnection(id);
@@ -248,12 +273,7 @@ class Confirm {
             'staffName': request.staffName,
           }),
         );
-        await _insertFiles(
-          stored,
-          id,
-          request.ownerUserId,
-          FileStatus.pendingHandover,
-        );
+        await _setFileStatus(id, FileStatus.pendingHandover);
         await _markCollected(
           request.recipient.id,
           collectedAt.toUtc().toIso8601String(),
@@ -262,7 +282,7 @@ class Confirm {
         );
       });
     } on Object {
-      await _discard(id);
+      // The server may still hold it (an answer after the timeout): files and unconfirmed rows stay.
       return const HandoverNotSaved();
     }
     return HandoverSaved(
@@ -295,7 +315,24 @@ class Confirm {
     return out;
   }
 
+  /// Drops the file rows of [id] (a definite answer: the server has no such handover).
+  Future<void> _forgetFiles(String id) =>
+      (db.delete(db.files)..where((t) => t.collectionId.equals(id))).go();
+
+  Future<void> _setFileStatus(String id, FileStatus status) =>
+      (db.update(db.files)..where((t) => t.collectionId.equals(id))).write(
+        FilesCompanion(status: Value(status)),
+      );
+
+  /// Writes the rows as unconfirmed, replacing those of an earlier try with the same UUID.
+  Future<void> _recordFiles(List<_Stored> stored, String id, String owner) =>
+      db.transaction(() async {
+        await _forgetFiles(id);
+        await _insertFiles(stored, id, owner, FileStatus.unconfirmed);
+      });
+
   Future<void> _discard(String id) async {
+    await _forgetFiles(id);
     try {
       final dir = Directory(p.join((await filesDir()).path, 'receipts', id));
       if (await dir.exists()) await dir.delete(recursive: true);

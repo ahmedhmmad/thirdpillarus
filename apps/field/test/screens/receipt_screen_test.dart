@@ -203,6 +203,18 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a photo whose result was lost when Android ended the app is picked up on return',
+    (tester) async {
+      h.photoCamera.lost = tinyPng;
+      await show(tester);
+      expect(h.resizer.shrunk, hasLength(1));
+      expect(find.byKey(const Key('photo-preview')), findsOneWidget);
+      expect(find.text('Photo attached'), findsOneWidget);
+      expect(saveButton(tester).onPressed, isNotNull);
+    },
+  );
+
   testWidgets('a photo that fails says what to do instead', (tester) async {
     h.photoCamera.next = tinyPng;
     h.resizer.failure = const ReceiptPhotoTooLarge();
@@ -300,13 +312,22 @@ void main() {
       );
       expect(find.byKey(const Key('save-receipt')), findsOneWidget);
       expect(await h.db.queueFor('u1'), isEmpty);
-      expect(storedFiles(), isEmpty);
+      // The files are kept under that UUID (the server may have written it): two rows, two files.
+      final kept = await h.db.select(h.db.files).get();
+      expect(kept, hasLength(2));
+      expect(storedFiles(), hasLength(2));
 
       // Try again with the signal back: it goes through under the same UUID.
       h.offline = false;
       h.handler = (r) async => created();
       await save(tester);
       expect(find.byKey(const Key('done-title')), findsOneWidget);
+      final after = await h.db.select(h.db.files).get();
+      expect(after, hasLength(2));
+      expect(
+        after.every((f) => f.collectionId == kept.first.collectionId),
+        isTrue,
+      );
     },
   );
 
