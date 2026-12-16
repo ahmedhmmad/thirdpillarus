@@ -1,0 +1,160 @@
+import 'package:flutter/material.dart';
+
+import '../api/errors.dart';
+import '../auth/sign_in.dart';
+import '../l10n/app_localizations.dart';
+import '../theme.dart';
+
+/// The web Login screen for a phone: its navy brand pane becomes a band across the top and its cream form pane sits
+/// below (the mockup shows no phone sign-in; this is the gap the rulings list).
+class SignInScreen extends StatefulWidget {
+  const SignInScreen({super.key, required this.onSignIn});
+
+  /// Runs the sign-in. Throws what [SignIn.run] throws; this screen turns each into words.
+  final Future<void> Function() onSignIn;
+
+  @override
+  State<SignInScreen> createState() => _SignInScreenState();
+}
+
+class _SignInScreenState extends State<SignInScreen> {
+  bool _busy = false;
+  Object? _error;
+
+  Future<void> _run() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onSignIn();
+    } on SignInCancelled {
+      // Closed the Cognito page: nothing to say.
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _message(AppLocalizations t, Object e) {
+    if (e is NotConfigured) return t.field_signin_notConfigured;
+    if (e is ApiError) {
+      final known = knownErrorText(t, e);
+      if (known != null) return known;
+      if (e.status == 403) return t.field_signin_notAllowed;
+    }
+    return t.field_signin_failed;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final error = _error;
+
+    return Scaffold(
+      backgroundColor: AppColors.cream,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The brand pane, as a band.
+          Container(
+            color: AppColors.navy,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: ExcludeSemantics(
+                  child: Image.asset(
+                    'assets/brand/logo-352.webp',
+                    width: 200,
+                    height: 200,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      arabic
+                          ? t.field_signin_eyebrow
+                          : t.field_signin_eyebrow.toUpperCase(),
+                      style: TextStyle(
+                        fontFamily: arabic ? AppFonts.arabic : AppFonts.label,
+                        fontSize: 13,
+                        fontWeight: arabic ? FontWeight.w600 : FontWeight.w500,
+                        letterSpacing: arabic ? 0 : 13 * 0.12,
+                        color: AppColors.brass,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      t.field_signin_title,
+                      style: theme.textTheme.headlineLarge?.copyWith(
+                        color: AppColors.navy,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    if (error != null) ...[
+                      Semantics(
+                        liveRegion: true,
+                        child: Container(
+                          key: const Key('sign-in-error'),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                            horizontal: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.dangerBg,
+                            border: Border.all(color: AppColors.dangerLine),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            _message(t, error),
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: AppColors.dangerFg,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                    ],
+                    FilledButton(
+                      onPressed: _busy ? null : _run,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        backgroundColor: AppColors.navy,
+                        foregroundColor: AppColors.cream,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        textStyle: theme.textTheme.titleMedium,
+                      ),
+                      child: Text(
+                        _busy
+                            ? t.field_signin_signingIn
+                            : t.field_signin_button,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -376,9 +376,26 @@
       "distributionRef": {}
     }
   },
+  "field_deviceBlocked_title": "This phone cannot be used",
+  "field_home_signedInAs": "Signed in as {name}",
+  "@field_home_signedInAs": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "field_lock_failed": "Could not unlock. Use the phone screen lock (PIN, pattern, fingerprint or face) and try again.",
   "field_lock_prompt": "Unlock to continue handing out aid.",
   "field_lock_title": "Locked",
   "field_lock_unavailable": "This phone has no screen lock set up. Set a PIN, pattern or fingerprint in the phone settings, then open the app again.",
-  "field_lock_unlock": "Unlock"
+  "field_lock_unlock": "Unlock",
+  "field_role_countryManager": "Country Manager",
+  "field_signin_button": "Sign in",
+  "field_signin_eyebrow": "Staff only",
+  "field_signin_failed": "Sign-in failed. Check that the phone is online and try again.",
+  "field_signin_notAllowed": "This account has no access. Ask a Country Manager or System Admin.",
+  "field_signin_notConfigured": "Sign-in is not set up in this build of the app. Ask the person who gave you the app for the current version.",
+  "field_signin_signingIn": "Signing in...",
+  "field_signin_title": "Sign in to the field app",
+  "field_startFailed": "The app could not open its saved data on this phone, so it stopped to protect it. Do not clear the app's storage. Tell your Country Manager or System Admin.",
+  "field_updateRequired_title": "Update required"
 }

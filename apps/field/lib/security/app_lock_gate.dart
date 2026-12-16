@@ -89,10 +89,12 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 8),
                 Text(t.field_lock_prompt, textAlign: TextAlign.center),
-                if (_failed) ...[
+                if (_failed || widget.lock.unavailable) ...[
                   const SizedBox(height: 16),
                   Text(
-                    t.field_lock_failed,
+                    widget.lock.unavailable
+                        ? t.field_lock_unavailable
+                        : t.field_lock_failed,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,

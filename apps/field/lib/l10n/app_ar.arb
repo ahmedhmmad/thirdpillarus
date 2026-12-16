@@ -376,9 +376,26 @@
       "distributionRef": {}
     }
   },
+  "field_deviceBlocked_title": "لا يمكن استخدام هذا الهاتف",
+  "field_home_signedInAs": "تم تسجيل الدخول باسم {name}",
+  "@field_home_signedInAs": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "field_lock_failed": "تعذّر فتح القفل. استخدم قفل شاشة الهاتف (رمز PIN أو النمط أو البصمة أو الوجه) ثم حاول مرة أخرى.",
   "field_lock_prompt": "افتح القفل لمتابعة توزيع المساعدات.",
   "field_lock_title": "التطبيق مقفل",
   "field_lock_unavailable": "لا يوجد قفل للشاشة على هذا الهاتف. أعدّ رمز PIN أو نمطاً أو بصمة من إعدادات الهاتف ثم افتح التطبيق مرة أخرى.",
-  "field_lock_unlock": "فتح القفل"
+  "field_lock_unlock": "فتح القفل",
+  "field_role_countryManager": "مدير الدولة",
+  "field_signin_button": "تسجيل الدخول",
+  "field_signin_eyebrow": "للموظفين فقط",
+  "field_signin_failed": "تعذّر تسجيل الدخول. تأكد أن الهاتف متصل بالإنترنت ثم حاول مرة أخرى.",
+  "field_signin_notAllowed": "لا يملك هذا الحساب صلاحية الدخول. اطلب من مدير الدولة أو مسؤول النظام.",
+  "field_signin_notConfigured": "تسجيل الدخول غير مُعدّ في هذه النسخة من التطبيق. اطلب النسخة الحالية ممن زوّدك بالتطبيق.",
+  "field_signin_signingIn": "جارٍ تسجيل الدخول...",
+  "field_signin_title": "تسجيل الدخول إلى تطبيق العمل الميداني",
+  "field_startFailed": "تعذّر على التطبيق فتح بياناته المحفوظة على هذا الهاتف، فتوقف لحمايتها. لا تمسح بيانات التطبيق. أبلغ مدير الدولة أو مسؤول النظام.",
+  "field_updateRequired_title": "التحديث مطلوب"
 }

@@ -8,12 +8,15 @@ environment:
   sdk: ^3.13.5
 
 dependencies:
+  device_info_plus: ^13.3.0
   drift: ^2.36.0
   flutter:
     sdk: flutter
+  flutter_appauth: ^13.2.0
   flutter_localizations:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
+  http: ^1.7.0
   intl: any
   local_auth: ^3.0.4
   path: ^1.9.1
@@ -40,6 +43,9 @@ hooks:
 flutter:
   uses-material-design: true
   generate: true
+
+  assets:
+    - assets/brand/
 
   # The same fonts apps/web/src/styles/fonts.css loads (TrueType, see assets/fonts/README.md).
   fonts:

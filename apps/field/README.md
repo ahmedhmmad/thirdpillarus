@@ -17,7 +17,9 @@ English and Arabic (RTL). The ARB files in `lib/l10n/` are written from `package
 ## Settings
 
 Passed with `--dart-define` (see `lib/env.dart`): `API_BASE_URL`, `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`,
-`FIELD_SIGNING_PUBLIC_KEY`.
+`FIELD_SIGNING_PUBLIC_KEY`. `COGNITO_DOMAIN` is the bare host of the hosted UI (staging: `auth.thirdpillar.us`, the custom
+domain), without `https://`. The sign-in redirect is `us.thirdpillar.field://auth` (the `FieldClient` app client).
+`Env.appVersion` (sent as `X-App-Version`) must equal `version:` in `pubspec.yaml`; a test checks it.
 
 ## Create an Android emulator (once, not committed)
 
@@ -36,7 +38,7 @@ cd apps/field
 flutter pub get
 flutter run -d emulator-5554 \
   --dart-define=API_BASE_URL=<staging API URL> \
-  --dart-define=COGNITO_DOMAIN=<staging Cognito domain> \
+  --dart-define=COGNITO_DOMAIN=auth.thirdpillar.us \
   --dart-define=COGNITO_CLIENT_ID=<staging FieldClient id> \
   --dart-define=FIELD_SIGNING_PUBLIC_KEY=<staging public key>
 ```

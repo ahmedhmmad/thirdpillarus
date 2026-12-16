@@ -2,6 +2,18 @@ import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+/// The stored database key is not what this app wrote. It is left exactly as it is: replacing it would orphan the
+/// encrypted database that holds the queue of handovers.
+class KeyStoreCorrupt implements Exception {
+  const KeyStoreCorrupt(this.length);
+  final int length;
+
+  @override
+  String toString() =>
+      'KeyStoreCorrupt: the saved database key is not 64 hex characters (it has $length), so it was not replaced. '
+      'A new key would make the saved handovers unreadable. Do not clear the app data; tell a Country Manager or System Admin.';
+}
+
 /// Holds the database key: 32 random bytes made once and kept only in the Android Keystore-backed secure storage.
 /// It is never written to a file, a log or the database folder.
 class KeyStore {
@@ -9,12 +21,30 @@ class KeyStore {
     : _storage = storage ?? const FlutterSecureStorage();
 
   static const _name = 'bms_field_database_key';
+  static final _hex64 = RegExp(r'^[0-9a-fA-F]{64}$');
   final FlutterSecureStorage _storage;
+  Future<String>? _pending;
 
-  /// The key as 64 hex characters (used as a raw SQLCipher key). Made on first use.
-  Future<String> databaseKey() async {
+  /// The key as 64 hex characters (used as a raw SQLCipher key). Made on first use, and only when none is stored: a
+  /// stored value of any other shape throws [KeyStoreCorrupt]. Concurrent first calls share one attempt.
+  Future<String> databaseKey() {
+    final attempt = _pending ??= _load();
+    // A failed attempt is not remembered, so a later call can try again (the stored value is never touched on failure).
+    attempt.then<void>(
+      (_) {},
+      onError: (_) {
+        if (identical(_pending, attempt)) _pending = null;
+      },
+    );
+    return attempt;
+  }
+
+  Future<String> _load() async {
     final existing = await _storage.read(key: _name);
-    if (existing != null && existing.length == 64) return existing;
+    if (existing != null) {
+      if (!_hex64.hasMatch(existing)) throw KeyStoreCorrupt(existing.length);
+      return existing;
+    }
     final random = Random.secure();
     final key = List.generate(
       32,
@@ -25,5 +55,8 @@ class KeyStore {
   }
 
   /// Forgets the key. The database it opened can no longer be read, which is what a wipe wants.
-  Future<void> reset() => _storage.delete(key: _name);
+  Future<void> reset() async {
+    _pending = null;
+    await _storage.delete(key: _name);
+  }
 }

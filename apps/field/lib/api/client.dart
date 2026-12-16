@@ -1,0 +1,142 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../util/uuid.dart';
+import 'errors.dart';
+
+/// What the last response said about the app or the device as a whole. The screen at the root reacts to it.
+enum ApiStatus { ok, updateRequired, unauthorized, deviceRevoked, deviceWipe }
+
+class ApiSignals extends ChangeNotifier {
+  ApiStatus _status = ApiStatus.ok;
+  String? _minVersion;
+
+  ApiStatus get status => _status;
+
+  /// The version the server asks for, when [status] is [ApiStatus.updateRequired].
+  String? get minVersion => _minVersion;
+
+  void report(ApiError e) {
+    final next = switch ((e.status, e.code)) {
+      (426, _) => ApiStatus.updateRequired,
+      (401, _) => ApiStatus.unauthorized,
+      (_, 'device_revoked') => ApiStatus.deviceRevoked,
+      (_, 'device_wipe') => ApiStatus.deviceWipe,
+      _ => null,
+    };
+    if (next == null) return;
+    _status = next;
+    _minVersion = next == ApiStatus.updateRequired
+        ? '${e.params['minVersion'] ?? ''}'
+        : null;
+    notifyListeners();
+  }
+
+  void clear() {
+    if (_status == ApiStatus.ok) return;
+    _status = ApiStatus.ok;
+    _minVersion = null;
+    notifyListeners();
+  }
+}
+
+/// Talks to the BMS API. Every request carries `Authorization: Bearer`, `X-Device-Id` and `X-App-Version`; every POST
+/// an `Idempotency-Key` too. A refusal is an [ApiError]; no answer is [ApiUnreachable].
+class ApiClient {
+  ApiClient({
+    required this.baseUrl,
+    required http.Client httpClient,
+    required this._deviceId,
+    required this.appVersion,
+    required this._token,
+    this.signals,
+    this.timeout = const Duration(milliseconds: 3000),
+    String Function()? newKey,
+  }) : _http = httpClient,
+       _newKey = newKey ?? uuidV4;
+
+  final String baseUrl;
+  final String appVersion;
+  final ApiSignals? signals;
+
+  /// How long an online call may take. 3000 ms until `GET /api/field/config` says otherwise (plan call 14).
+  Duration timeout;
+
+  final http.Client _http;
+  final Future<String> Function() _deviceId;
+  final Future<String?> Function() _token;
+  final String Function() _newKey;
+
+  /// [bearer] replaces the stored token (sign-in, before the session is stored); [timeout] replaces [this.timeout].
+  Future<Object?> get(String path, {String? bearer, Duration? timeout}) =>
+      _send('GET', path, bearer: bearer, timeout: timeout);
+
+  /// A POST with a fresh `Idempotency-Key`; pass [idempotencyKey] to send the same one again when retrying.
+  Future<Object?> post(
+    String path, {
+    Object? body,
+    String? bearer,
+    String? idempotencyKey,
+    Duration? timeout,
+  }) => _send(
+    'POST',
+    path,
+    body: body,
+    bearer: bearer,
+    idempotencyKey: idempotencyKey ?? _newKey(),
+    timeout: timeout,
+  );
+
+  Future<Object?> _send(
+    String method,
+    String path, {
+    Object? body,
+    String? bearer,
+    String? idempotencyKey,
+    Duration? timeout,
+  }) async {
+    final token = bearer ?? await _token();
+    final request = http.Request(method, Uri.parse('$baseUrl$path'))
+      ..headers.addAll({
+        'Accept': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+        'X-Device-Id': await _deviceId(),
+        'X-App-Version': appVersion,
+        'Idempotency-Key': ?idempotencyKey,
+      });
+    if (method == 'POST') {
+      request.headers['Content-Type'] = 'application/json; charset=utf-8';
+      request.body = jsonEncode(body ?? const {});
+    }
+
+    final http.Response response;
+    try {
+      response = await (() async {
+        return http.Response.fromStream(await _http.send(request));
+      })().timeout(timeout ?? this.timeout);
+    } on TimeoutException {
+      throw const ApiUnreachable('timeout');
+    } on SocketException catch (e) {
+      throw ApiUnreachable(e.message);
+    } on http.ClientException catch (e) {
+      throw ApiUnreachable(e.message);
+    }
+
+    Object? parsed;
+    try {
+      parsed = response.body.isEmpty
+          ? null
+          : jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      parsed = null;
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) return parsed;
+    final error = ApiError.fromBody(response.statusCode, parsed);
+    signals?.report(error);
+    throw error;
+  }
+}
