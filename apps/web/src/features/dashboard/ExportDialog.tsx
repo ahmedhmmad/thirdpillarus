@@ -1,6 +1,5 @@
 import { EXPORT_SECTIONS, ExportSchema, type ExportSection, type Period } from '@bms/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { isCountryLocked, errorText } from '../../api/locked';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../api/client';
@@ -154,7 +153,7 @@ export function ExportDialog({ options, initialIds, initialPeriod, page, lang, r
           {exp.state === 'slow' && <span role="status" className="exp-status">{t('exports.slow')}</span>}
         </div>
         {exp.pollFailed && working && <Notice kind="error">{t('exports.pollFailed')}</Notice>}
-        {exp.error && !isCountryLocked(exp.error) && exp.state !== 'working' && <Notice kind="error">{apiErrorText(exp.error, t)}</Notice>}
+        {exp.error && exp.state !== 'working' && <Notice kind="error">{apiErrorText(exp.error, t)}</Notice>}
         <span className="exp-note">{t('exports.audit')}</span>
       </form>
       <section className="exp-recent" aria-label={t('exports.list')}>
@@ -170,7 +169,7 @@ export function ExportDialog({ options, initialIds, initialPeriod, page, lang, r
                 <span className="exp-when">{t('exports.createdAt', { time: new Intl.DateTimeFormat(localeFor(lang), { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }).format(new Date(r.createdAt)) })}</span>
                 <span className="exp-state">{t(`exports.status.${r.status}`)}</span>
                 {r.status === 'done' && (
-                  <button type="button" className="compact" onClick={() => { setRecentError(''); downloadExport(r.id).catch((e) => setRecentError(e instanceof ApiError ? errorText(e, t) ?? '' : t('exports.downloadFailed'))); }}>
+                  <button type="button" className="compact" onClick={() => { setRecentError(''); downloadExport(r.id).catch((e) => setRecentError(e instanceof ApiError ? apiErrorText(e, t) : t('exports.downloadFailed'))); }}>
                     {t('exports.download')}
                   </button>
                 )}

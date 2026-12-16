@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { DISTRIBUTION_DENY_REASONS, type DistributionDenyReason } from '@bms/shared';
 import { api } from '../../api/client';
-import { apiErrorText, refusal } from '../../api/error-text';
+import { refusal } from '../../api/error-text';
 import { formatDate, formatNumber, type Lang } from '../../i18n/format';
 import { Badge, type Tone } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';

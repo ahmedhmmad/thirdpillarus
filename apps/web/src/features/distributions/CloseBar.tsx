@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { errorText } from '../../api/locked';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
-import { apiErrorText, refusal } from '../../api/error-text';
+import { refusal } from '../../api/error-text';
 import { Notice } from '../../ui/Field';
 import { closeState, type DistView } from './detail-model';
 

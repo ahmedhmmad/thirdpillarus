@@ -4,7 +4,6 @@ import { errorText } from '../../api/locked';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
-import { apiErrorText } from '../../api/error-text';
 import { formatDate, type Lang } from '../../i18n/format';
 import { Notice } from '../../ui/Field';
 import { DateText } from '../../ui/Ltr';

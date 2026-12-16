@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorText } from '../../api/locked';
 import { api } from '../../api/client';
-import { apiErrorText, refusal } from '../../api/error-text';
+import { refusal } from '../../api/error-text';
 import { Notice } from '../../ui/Field';
 import { newIdempotencyKey } from '../assistance/log-model';
 import { reasonTooShort, reversalErrorText } from '../assistance/money-model';
