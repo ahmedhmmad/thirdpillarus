@@ -97,7 +97,7 @@ export function useExport(): {
     setState('failed');
   };
 
-  const poll = useCallback((id: string, mine: number, since: number) => {
+  const poll = useCallback((id: string, mine: number, since: number, requestedAt: number = since) => {
     let misses = 0;
     const tick = async () => {
       if (run.current !== mine) return;
@@ -119,7 +119,7 @@ export function useExport(): {
         misses += 1;
         if (misses >= 3) setPollFailed(true);
       }
-      if (Date.now() - since >= POLL_LIMIT_MS) { slow.current = slowKey.current ? { id, key: slowKey.current, at: since } : null; setState('slow'); return; }
+      if (Date.now() - since >= POLL_LIMIT_MS) { slow.current = slowKey.current ? { id, key: slowKey.current, at: requestedAt } : null; setState('slow'); return; }
       timer.current = setTimeout(() => void tick(), POLL_EVERY_MS);
     };
     timer.current = setTimeout(() => void tick(), POLL_EVERY_MS);
@@ -148,7 +148,7 @@ export function useExport(): {
           idRef.current = row.id;
           setExportRow(row);
           if (row.status === 'done') setState('ready');
-          else poll(row.id, mine, Date.now());
+          else poll(row.id, mine, Date.now(), earlier.at); // the window counts from the original request, not from this retry
           sending.current = false;
           return;
         }

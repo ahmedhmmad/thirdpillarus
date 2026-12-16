@@ -167,6 +167,35 @@ describe('useExport', () => {
       expect(REUSE_WINDOW_MS).toBe(15 * PERIOD);
     });
 
+    it('chained retries do not extend the window: a retry at 14 minutes follows it, one at 28 minutes asks for a new export', async () => {
+      const MIN = 60_000;
+      const { result } = renderHook(() => useExport());
+      await goSlow(result); // requested at 0, 184 s have passed
+      await tick(14 * MIN - 184_000);
+      answers.push(() => json({ ...base, kind: 'statement', status: 'running' }), ...Array.from({ length: 200 }, () => () => json({ ...base, kind: 'statement', status: 'running' })));
+      let n = calls.length;
+      await act(async () => { await result.current.start(stmt()); });
+      expect(calls.slice(n).some((c) => c.method === 'POST')).toBe(false); // 14:00: the earlier export is followed
+      await tick(POLL_LIMIT_MS + 4000); // slow again, about 17 minutes after the request
+      expect(result.current.state).toBe('slow');
+      await tick(11 * MIN - 4000 - POLL_LIMIT_MS); // 28 minutes after the request
+      answers.length = 0;
+      answers.push(() => json({ id: 'e0000000-0000-4000-8000-000000000002' }, 202));
+      n = calls.length;
+      await act(async () => { await result.current.start(stmt()); });
+      expect(calls.slice(n).map((c) => c.method)).toEqual(['POST']);
+    });
+
+    it('a retry at exactly 15 minutes asks for a new export', async () => {
+      const { result } = renderHook(() => useExport());
+      await goSlow(result);
+      await tick(15 * 60_000 - 184_000);
+      answers.push(() => json({ id: 'e0000000-0000-4000-8000-000000000002' }, 202));
+      const n = calls.length;
+      await act(async () => { await result.current.start(stmt()); });
+      expect(calls.slice(n).map((c) => c.method)).toEqual(['POST']);
+    });
+
     it('a retry keeps following the earlier export while it runs, and asks for a new one only when it failed', async () => {
       const { result } = renderHook(() => useExport());
       await goSlow(result);
