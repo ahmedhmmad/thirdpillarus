@@ -100,7 +100,7 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
   (it renders an Arabic table with the sandbox on, checks `%PDF-`, and that no chromium process is left). Do not trigger
   a real export until it prints `"ok":true`.
   If the sandbox fails (Docker's default seccomp profile may block Chromium's user-namespace sandbox even though Podman passed): (1) run the in-image
-  check on the host; (2) on a sandbox error expect seccomp, and try a Chromium seccomp profile at `/opt/bms/chromium-seccomp.json` via
+  check on the host; (2) on a sandbox error expect seccomp: the Chromium seccomp profile `infra/compose/chromium-seccomp.json` is now shipped to `/opt/bms/chromium-seccomp.json` and attached via
   `security_opt: ["seccomp=/opt/bms/chromium-seccomp.json"]` on the `worker` service in `infra/compose/docker-compose.yml`; (3) `--no-sandbox` only with the
   user's explicit approval, recorded as a decision; (4) no real export until the check passes. Details: `phase-4a-dashboard-exports.md`.
 
