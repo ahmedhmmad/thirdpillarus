@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ASSISTANCE_METHODS, ASSISTANCE_TYPES, Money, type CurrencyCode } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import { nameFor, useCountries, type Page } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
@@ -361,7 +362,7 @@ function LogScreen({ countryId }: { countryId: string }) {
 
             {mode === 'distribution' ? (
               <>
-                {dists.isError && <Notice kind="error">{apiErrorText(dists.error, t)}</Notice>}
+                {dists.isError && !isCountryLocked(dists.error) && <Notice kind="error">{apiErrorText(dists.error, t)}</Notice>}
                 {!personId ? <p className="la-help">{t('assistance.pickPerson')}</p> : (
                   <FromDistribution
                     choices={offered} picked={pickedDist} onPick={setDistId} identity={identity} onIdentity={(v) => { setIdentity(v); if (v) setIdentityErr(false); }}

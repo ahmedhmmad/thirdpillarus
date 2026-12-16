@@ -174,7 +174,7 @@ test('a refusal for a country shows its errors text', async ({ page }) => {
   await mockApi(page, twoCountryMe, {});
   await page.route('**/api/dashboard*', (r) => r.fulfill({ status: 423, json: { error: 'country_locked', message: 'x', params: { countryName: 'Egypt' } } }));
   await page.goto('/');
-  await expect(page.getByRole('alert')).toContainText('Egypt is locked');
+  await expect(page.locator('.app-locked')).toContainText('Egypt is locked'); // the shell shows it; the screen does not repeat it
 });
 
 test('a user without dashboard keeps the old Home header and makes no dashboard call', async ({ page }) => {
@@ -331,7 +331,8 @@ test('a recent-rows refusal shows its message and the figures stay', async ({ pa
   await page.route('**/api/dashboard/recent*', (r) => r.fulfill({ status: 423, json: { error: 'country_locked', message: 'x', params: { countryName: 'Egypt' } } }));
   await page.goto('/');
   await expect(page.locator('.dash-kpi')).toHaveCount(4);
-  await expect(page.getByRole('alert')).toContainText('Egypt is locked');
+  await expect(page.locator('.app-locked')).toContainText('Egypt is locked');
+  await expect(page.getByText('Egypt is locked')).toHaveCount(1);
 });
 
 test('Arabic: the scope text and select use the Arabic country names', async ({ page }) => {
@@ -595,4 +596,41 @@ test('Arabic: the dialog and a refusal read in Arabic', async ({ page }) => {
   await expect(dialog).toContainText(ar.exports.audit);
   await dialog.getByRole('button', { name: ar.exports.create }).click();
   await expect(dialog.getByRole('alert')).toContainText(ar.errors.export_limit.replace('{max}', '3'));
+});
+
+const GAZA_LOCKED = { status: 423, json: { error: 'country_locked', message: 'x', params: { countryName: 'Gaza' } } };
+/** Every dashboard request that asks for Gaza is refused; Egypt alone loads. */
+async function gazaLocked(page: Page) {
+  const seen = await open(page, twoCountryMe, dashboard(), '/', RECENT, async () => {
+    await page.route('**/api/dashboard?*', (r) => (r.request().url().includes(`countryIds=${GZ}`) ? r.fulfill(GAZA_LOCKED) : r.fallback()));
+  });
+  return seen;
+}
+
+test('the locked-country notice shows once, not again inside the dashboard', async ({ page }) => {
+  await gazaLocked(page);
+  await expect(page.locator('.app-locked')).toContainText('Gaza is locked');
+  await expect(page.getByText('Gaza is locked')).toHaveCount(1);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Gaza is locked' })).toHaveCount(1);
+});
+
+test('picking Egypt after a locked Gaza clears the notice once Egypt loads', async ({ page }) => {
+  await gazaLocked(page);
+  await expect(page.locator('.app-locked')).toContainText('Gaza is locked');
+  const pills = page.getByRole('navigation', { name: T.dashboard.country }).getByRole('radio');
+  await pills.nth(1).check({ force: true });
+  await expect(page.locator('.dash-kpi')).toHaveCount(4);
+  await expect(page.locator('.app-locked')).toHaveCount(0);
+});
+
+test('a notification poll that succeeds does not clear the locked notice', async ({ page }) => {
+  await page.clock.install();
+  const seen = await gazaLocked(page);
+  await expect(page.locator('.app-locked')).toContainText('Gaza is locked');
+  const bells = () => seen.filter((r) => r.path.startsWith('/api/notifications')).length;
+  const before = bells();
+  await page.clock.fastForward('06:00'); // past the bell's five-minute poll
+  await expect.poll(bells).toBeGreaterThan(before);
+  await expect(page.locator('.app-locked')).toContainText('Gaza is locked');
 });

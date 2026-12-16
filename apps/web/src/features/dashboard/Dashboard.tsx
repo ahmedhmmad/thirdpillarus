@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import { nameFor, useCountries } from '../../api/hooks';
 import { localeFor, type Lang } from '../../i18n/format';
 import { Notice } from '../../ui/Field';
@@ -231,8 +232,8 @@ export function Dashboard() {
       )}
       {problem && <Notice kind="error">{t(`errors.${problem.code}`, problem.params)}</Notice>}
       {ready && query.isPending && <p aria-busy="true">{t('common.loading')}</p>}
-      {query.isError && <Notice kind="error">{query.error instanceof ApiError ? apiErrorText(query.error, t) : t('dashboard.loadFailed')}</Notice>}
-      {recentError && !problem && <Notice kind="error">{recentError}</Notice>}
+      {query.isError && !isCountryLocked(query.error) && <Notice kind="error">{query.error instanceof ApiError ? apiErrorText(query.error, t) : t('dashboard.loadFailed')}</Notice>}
+      {recentError && !problem && !isCountryLocked(recentQuery.error) && <Notice kind="error">{recentError}</Notice>}
       {shown && !problem && <DashboardView data={shown} period={period} busy={query.isPlaceholderData} onPick={pick} recent={recentQuery.data} canManagePartners={canManagePartners} />}
     </section>
   );

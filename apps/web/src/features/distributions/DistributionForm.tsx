@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AID_KINDS, FUND_RULES, Money, normalizeDigits, type AidKind, type CurrencyCode, type FundRule, type RecipientUnit } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText, refusalText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import { nameFor, useCountries, type Page } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
 import { WorkspaceGate } from '../../app/WorkspaceGate';
@@ -446,7 +447,7 @@ function LocationPicker({ countryId, chosen, canAdd, onPick }: { countryId: stri
       {mode === 'pick' && (
         <>
           <input type="search" aria-label={t('distributions.form.searchLocations')} placeholder={t('distributions.form.searchLocationsPlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
-          {list.isError && <Notice kind="error">{apiErrorText(list.error, t)}</Notice>}
+          {list.isError && !isCountryLocked(list.error) && <Notice kind="error">{apiErrorText(list.error, t)}</Notice>}
           <div className="dl-list">
             {list.isPending && <p className="dl-empty">{t('common.loading')}</p>}
             {choices.map((l) => (
@@ -477,7 +478,7 @@ function LocationPicker({ countryId, chosen, canAdd, onPick }: { countryId: stri
             <button type="button" className="primary" disabled={!locationReady(nl) || create.isPending} onClick={() => create.mutate()}>{t('distributions.form.saveLocation')}</button>
             <button type="button" className="neutral" onClick={() => setMode(chosen ? 'show' : 'pick')}>{t('common.cancel')}</button>
           </div>
-          {create.isError && <Notice kind="error">{apiErrorText(create.error, t)}</Notice>}
+          {create.isError && !isCountryLocked(create.error) && <Notice kind="error">{apiErrorText(create.error, t)}</Notice>}
         </div>
       )}
       <div className="dl-preview"><span className="label">{t('distributions.form.messagePreview')}</span><span dir="auto">{preview}</span></div>
@@ -495,7 +496,7 @@ function StaffPicker({ countryId, chosen, onChange }: { countryId: string; chose
       <legend>{t('distributions.form.staff')}<span className="required" aria-hidden="true" /></legend>
       <span id="dl-staff-help" className="dl-hint">{t('distributions.form.staffHelp')}</span>
       {staff.isPending && <p className="dl-hint">{t('common.loading')}</p>}
-      {staff.isError && <Notice kind="error">{apiErrorText(staff.error, t)}</Notice>}
+      {staff.isError && !isCountryLocked(staff.error) && <Notice kind="error">{apiErrorText(staff.error, t)}</Notice>}
       <div className="pill-choices">
         {(staff.data ?? []).map((s) => (
           <label key={s.id} className="pill-choice"><input type="checkbox" checked={chosen.includes(s.id)} onChange={() => toggle(s.id)} /><span dir="auto">{s.name}</span></label>

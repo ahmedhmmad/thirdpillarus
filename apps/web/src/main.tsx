@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { RouterProvider } from 'react-router-dom';
-import { isCountryLocked, reportRefusal } from './api/locked';
+import { isCountryLocked, noteQuerySuccess, reportRefusal } from './api/locked';
 import { createRouter } from './app/routes';
 import { applyDocumentLang, createI18n, detectLang, loadLanguage } from './i18n';
 import './styles/fonts.css';
@@ -13,8 +13,8 @@ import './styles/components.css';
 
 // A locked country refuses every request with a header for it: tell the user once, in the shell, and do not retry it.
 const queryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: reportRefusal }),
-  mutationCache: new MutationCache({ onError: reportRefusal }),
+  queryCache: new QueryCache({ onError: reportRefusal, onSuccess: (_d, q) => noteQuerySuccess(q) }),
+  mutationCache: new MutationCache({ onError: (e) => reportRefusal(e) }),
   defaultOptions: { queries: { retry: (count, e) => !isCountryLocked(e) && count < 3 } },
 });
 

@@ -5,6 +5,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Money, type CurrencyCode } from '@bms/shared';
 import { api, ApiError, readCookie } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import { useExport } from '../dashboard/use-export';
 import { useCountries, type Page } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
@@ -223,7 +224,7 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
         {pdf.state === 'working' && <p role="status" className="lg-saved">{t('exports.statementWorking')}</p>}
         {pdf.state === 'slow' && <p role="status" className="lg-saved">{t('exports.statementSlow')}</p>}
         {pdf.state === 'ready' && pdf.exportRow && <p role="status" className="lg-saved">{t('exports.statementReady', { file: pdf.exportRow.fileName, time: formatDay(pdf.exportRow.dataAsOf.slice(0, 10), lang) })}{' '}<button type="button" className="compact" onClick={() => void pdf.download()}>{t('exports.download')}</button></p>}
-        {pdf.error && pdf.state !== 'working' && <Notice kind="error">{apiErrorText(pdf.error, t)}</Notice>}
+        {pdf.error && !isCountryLocked(pdf.error) && pdf.state !== 'working' && <Notice kind="error">{apiErrorText(pdf.error, t)}</Notice>}
         {downloadFailure && <Notice kind="error">{t(downloadFailure.key, downloadFailure.vars)}</Notice>}
         <div className="lg-actions">
           {canRecord && <button type="button" className="primary" aria-expanded={panel === 'spend'} onClick={() => open('spend')}>{t('ledger.action.spend')}</button>}

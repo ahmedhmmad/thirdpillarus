@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import type { Page } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
 import { WorkspaceGate } from '../../app/WorkspaceGate';
@@ -94,8 +95,8 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
           actions={cards ? <button type="button" className="primary" onClick={() => window.print()}>{t('tokens.print')}</button> : undefined} />
       </div>
       <p className="pr-note noprint"><span dir="auto">{d.title}</span> · <Ltr>{d.refCode}</Ltr>. {t('tokens.intro')}</p>
-      {recipients.isError && <Notice kind="error">{apiErrorText(recipients.error, t)}</Notice>}
-      {issue.isError && <Notice kind="error">{apiErrorText(issue.error, t)}</Notice>}
+      {recipients.isError && !isCountryLocked(recipients.error) && <Notice kind="error">{apiErrorText(recipients.error, t)}</Notice>}
+      {issue.isError && !isCountryLocked(issue.error) && <Notice kind="error">{apiErrorText(issue.error, t)}</Notice>}
       {!open && <Notice kind="error">{t(d.status === 'closed' ? 'errors.token_reissue_closed' : 'errors.distribution_cancelled', { distributionRef: d.refCode })}</Notice>}
       {none && <Notice kind="error">{t('tokens.none')}</Notice>}
       {shownOnce && <Notice kind="error">{t('tokens.shownOnce')}</Notice>}

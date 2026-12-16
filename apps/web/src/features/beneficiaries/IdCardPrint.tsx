@@ -6,6 +6,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { uuidSchema } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import { useCountries } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
 import { WorkspaceGate } from '../../app/WorkspaceGate';
@@ -135,7 +136,7 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
           actions={issued ? <button type="button" className="primary" onClick={() => window.print()}>{t('idCard.print')}</button> : undefined} />
       </div>
       <p className="pr-note noprint">{h.refCode ? <>{t('idCard.family')} <Ltr>{h.refCode}</Ltr>. </> : null}{t('idCard.intro')}</p>
-      {issue.isError && <Notice kind="error">{apiErrorText(issue.error, t)}</Notice>}
+      {issue.isError && !isCountryLocked(issue.error) && <Notice kind="error">{apiErrorText(issue.error, t)}</Notice>}
       {!active && <Notice kind="error">{t('errors.household_inactive', { householdRef: h.refCode ?? '' })}</Notice>}
       {!issued && active && !confirming && (
         <>

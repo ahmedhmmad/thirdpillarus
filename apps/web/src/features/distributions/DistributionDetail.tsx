@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Money } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText, refusalText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import { nameFor, useCountries, type Page } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
 import { WorkspaceGate } from '../../app/WorkspaceGate';
@@ -135,7 +136,7 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
           </section>
 
           {funding.data && <FundingTable dist={d} summary={funding.data} countryId={countryId} lang={lang} onSaved={refresh} />}
-          {funding.isError && <Notice kind="error">{apiErrorText(funding.error, t)}</Notice>}
+          {funding.isError && !isCountryLocked(funding.error) && <Notice kind="error">{apiErrorText(funding.error, t)}</Notice>}
 
           <StationsPanel dist={d} rows={rows} countryId={countryId} lang={lang} onChanged={refresh} />
 
@@ -171,7 +172,7 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
 
           <section className="card dd-card dd-sheets" aria-labelledby="dd-h-sheets">
             <SignedSheets dist={d} sheets={sheets} countryId={countryId} lang={lang} tz={tz} onChanged={refresh} />
-            {sheetsQ.isError && <Notice kind="error">{apiErrorText(sheetsQ.error, t)}</Notice>}
+            {sheetsQ.isError && !isCountryLocked(sheetsQ.error) && <Notice kind="error">{apiErrorText(sheetsQ.error, t)}</Notice>}
             <CloseBar dist={d} pendingRateCount={d.pendingRateCount} sheetCount={sheets.length} countryId={countryId} canReopen={canReopen} onChanged={refresh} />
           </section>
         </div>

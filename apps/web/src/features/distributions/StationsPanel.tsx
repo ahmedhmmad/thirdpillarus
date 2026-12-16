@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import { formatNumber, type Lang } from '../../i18n/format';
 import { Notice } from '../../ui/Field';
 import { isOpen, type DistView, type RecipientData } from './detail-model';
@@ -40,7 +41,7 @@ export function StationsPanel({ dist, rows, countryId, lang, onChanged }: {
           <button type="submit" className="neutral compact" disabled={add.isPending || !name.trim()}>{t('distributions.detail.stations.add')}</button>
         </form>
       )}
-      {add.isError && <Notice kind="error">{apiErrorText(add.error, t)}</Notice>}
+      {add.isError && !isCountryLocked(add.error) && <Notice kind="error">{apiErrorText(add.error, t)}</Notice>}
     </section>
   );
 }
