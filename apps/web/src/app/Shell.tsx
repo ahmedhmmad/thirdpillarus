@@ -188,7 +188,7 @@ function ShellLayout() {
         {locked && (
           <p role="status" className="notice error app-locked">
             {apiErrorText(locked, t)}{' '}
-            <button type="button" className="compact" onClick={clearLocked}>{t('common.close')}</button>
+            <button type="button" className="compact" onClick={clearLocked}>{t('exports.close')}</button>
           </p>
         )}
         <Outlet />
