@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { errorText } from '../../api/locked';
 import { api } from '../../api/client';
 import { apiErrorText, refusal } from '../../api/error-text';
 import { Notice } from '../../ui/Field';
@@ -40,7 +41,7 @@ export function ReversalRequest({ eventIds, countryId, held, onClose, onDone }: 
     } catch (e) {
       const code = refusal(e).code;
       // The distribution's own refusals (closed, cancelled) have their own texts; the reversal ones come from the 3a catalog.
-      setFailure(code === 'distribution_closed' || code === 'distribution_cancelled' ? apiErrorText(e, t) : (() => { const x = reversalErrorText(e); return t(x.key, x.vars); })());
+      setFailure(code === 'distribution_closed' || code === 'distribution_cancelled' ? errorText(e, t) : (() => { const x = reversalErrorText(e); return t(x.key, x.vars); })());
     } finally {
       setBusy(false);
     }

@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { Query } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { ApiError } from './client';
+import { apiErrorText } from './error-text';
 
 /**
  * The last request refused because a country is locked (423 country_locked). Any screen that calls the API with a header country
@@ -36,4 +38,13 @@ export function noteQuerySuccess(query: Query): void {
 }
 export function useLockedRefusal(): ApiError | null {
   return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => current, () => null);
+}
+
+/**
+ * What a screen shows for a failure it caught itself: its own text, or null when the country is locked, because the shell notice
+ * is the one place that says so (the failure is handed to the shell here, as it did not go through a query or mutation).
+ */
+export function errorText(e: unknown, t: TFunction, extra: Record<string, string> = {}): string | null {
+  if (isCountryLocked(e)) { reportRefusal(e); return null; }
+  return apiErrorText(e, t, extra);
 }

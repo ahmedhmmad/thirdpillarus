@@ -67,7 +67,7 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
   const sheets = (sheetsQ.data ?? []).filter((s) => s.removedAt === null);
 
   if (view.isPending) return <section className="page dl-page"><p>{t('common.loading')}</p></section>;
-  if (view.isError) return <section className="page dl-page"><Link to="/distributions" className="dl-link">{t('distributions.detail.back')}</Link><Notice kind="error">{apiErrorText(view.error, t)}</Notice></section>;
+  if (view.isError) return <section className="page dl-page"><Link to="/distributions" className="dl-link">{t('distributions.detail.back')}</Link>{!isCountryLocked(view.error) && <Notice kind="error">{apiErrorText(view.error, t)}</Notice>}</section>;
   const d = view.data;
   const open = isOpen(d);
   const canReopen = permissions.includes('approve_overrides');
@@ -159,7 +159,7 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
               })}
             </div>
             <input type="search" className="dl-search" aria-label={t('distributions.detail.recipients.search')} placeholder={t('distributions.detail.recipients.searchPlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
-            {recipients.isPending ? <p>{t('common.loading')}</p> : recipients.isError ? <Notice kind="error">{apiErrorText(recipients.error, t)}</Notice> : shown.length === 0 ? (
+            {recipients.isPending ? <p>{t('common.loading')}</p> : recipients.isError ? (isCountryLocked(recipients.error) ? null : <Notice kind="error">{apiErrorText(recipients.error, t)}</Notice>) : shown.length === 0 ? (
               <EmptyState>{t(rows.length === 0 ? 'distributions.detail.recipients.none' : 'distributions.detail.recipients.noMatch')}</EmptyState>
             ) : (
               <div className="dd-recipient-list" role="list" aria-label={t('distributions.detail.recipients.title')}>

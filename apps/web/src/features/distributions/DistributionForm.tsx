@@ -79,7 +79,7 @@ function FormScreen({ countryId, id, canAddLocation }: { countryId: string; id?:
   });
   const failed = (editing ? view.error ?? recipients.error : null) ?? programs.error ?? countries.error;
   const ready = countries.data && (editing ? view.data && recipients.data : programs.data);
-  if (failed) return <section className="page dl-page"><Link to="/distributions" className="back-link"><Chevron back />{t('distributions.form.back')}</Link><Notice kind="error">{apiErrorText(failed, t)}</Notice></section>;
+  if (failed) return <section className="page dl-page"><Link to="/distributions" className="back-link"><Chevron back />{t('distributions.form.back')}</Link>{!isCountryLocked(failed) && <Notice kind="error">{apiErrorText(failed, t)}</Notice>}</section>;
   if (!ready) return <section className="page dl-page"><p>{t('common.loading')}</p></section>;
   const country = countries.data?.items.find((c) => c.id === countryId);
   const local = (country?.currency ?? 'USD') as CurrencyCode;
@@ -383,7 +383,7 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
                 </div>
               ))}
               {block && <span role="alert" className="dl-blocked">{t(`distributions.form.block.${block.key}`, blockVars)}</span>}
-              {save.isError && <span role="alert" className="dl-blocked">{created.current ? `${t('distributions.form.createdButFamilies')} ` : ''}{apiErrorText(save.error, t)}</span>}
+              {save.isError && !isCountryLocked(save.error) && <span role="alert" className="dl-blocked">{created.current ? `${t('distributions.form.createdButFamilies')} ` : ''}{apiErrorText(save.error, t)}</span>}
               <button type="submit" className="dl-create" disabled={Boolean(block) || save.isPending}>{t(editing ? 'distributions.form.saveChanges' : 'distributions.form.create')}</button>
             </section>
             <section className="card dl-after">

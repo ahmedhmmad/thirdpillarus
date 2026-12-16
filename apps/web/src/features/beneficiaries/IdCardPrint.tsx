@@ -115,7 +115,7 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
 
   const back = <Link to={`/beneficiaries/${encodeURIComponent(id)}?country=${countryId}`} className="dl-link noprint">{t('idCard.back')}</Link>;
   if (!valid || hh.isError) {
-    return <section className="page pr-page">{back}<PageHeader title={t('idCard.title')} /><Notice kind="error">{valid ? apiErrorText(hh.error, t) : t('beneficiaries.err.notFound')}</Notice></section>;
+    return <section className="page pr-page">{back}<PageHeader title={t('idCard.title')} />{!(valid && isCountryLocked(hh.error)) && <Notice kind="error">{valid ? apiErrorText(hh.error, t) : t('beneficiaries.err.notFound')}</Notice>}</section>;
   }
   if (!hh.data) return <section className="page pr-page"><p>{t('common.loading')}</p></section>;
   const h = hh.data;

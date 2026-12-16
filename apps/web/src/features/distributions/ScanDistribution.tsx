@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
+import { isCountryLocked } from '../../api/locked';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { DISTRIBUTION_DENY_REASONS, Money, OVERRIDE_REASONS } from '@bms/shared';
@@ -144,7 +145,7 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
     },
   });
 
-  const error = (m: { isError: boolean; error: unknown }) => m.isError && <Notice kind="error">{apiErrorText(m.error, t)}</Notice>;
+  const error = (m: { isError: boolean; error: unknown }) => m.isError && !isCountryLocked(m.error) && <Notice kind="error">{apiErrorText(m.error, t)}</Notice>;
   const identityBox = (id_: string, on: boolean, set: (v: boolean) => void) => (
     <label className="sc-check" htmlFor={id_}><input id={id_} type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />{t('scan.identity')}</label>
   );

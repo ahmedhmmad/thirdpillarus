@@ -79,7 +79,7 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
 
   const back = <Link to={`/distributions/${id}`} className="dl-link noprint">{t('tokens.back')}</Link>;
   if (view.isPending) return <section className="page pr-page"><p>{t('common.loading')}</p></section>;
-  if (view.isError) return <section className="page pr-page">{back}<Notice kind="error">{apiErrorText(view.error, t)}</Notice></section>;
+  if (view.isError) return <section className="page pr-page">{back}{!isCountryLocked(view.error) && <Notice kind="error">{apiErrorText(view.error, t)}</Notice>}</section>;
   const d = view.data;
   const rows = recipients.data?.pages.flatMap((p) => p.items) ?? [];
   const loading = recipients.isPending || recipients.hasNextPage;

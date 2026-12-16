@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { errorText } from '../../api/locked';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
 import { apiErrorText, refusal } from '../../api/error-text';
@@ -31,13 +32,13 @@ export function CloseBar({ dist, pendingRateCount, sheetCount, countryId, canReo
       const r = refusal(e);
       setConfirming(false);
       if (r.code === 'pending_rate_events') setPendingRate(Number(r.vars.count) || 1);
-      else setProblem(apiErrorText(e, t));
+      else setProblem(errorText(e, t));
     },
   });
   const reopen = useMutation({
     mutationFn: () => api(`/api/distributions/${dist.id}/reopen`, { headers, json: { reason: reason.trim(), ...(lateUntil ? { lateUntil } : {}) } }),
     onSuccess: () => { setProblem(null); setReopening(false); setReason(''); setLateUntil(''); onChanged(); },
-    onError: (e) => setProblem(apiErrorText(e, t)),
+    onError: (e) => setProblem(errorText(e, t)),
   });
 
   return (

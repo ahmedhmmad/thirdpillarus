@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ASSISTANCE_METHODS, ASSISTANCE_TYPES, Money, type CurrencyCode } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
-import { isCountryLocked } from '../../api/locked';
+import { isCountryLocked, errorText } from '../../api/locked';
 import { nameFor, useCountries, type Page } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
@@ -231,7 +231,7 @@ function LogScreen({ countryId }: { countryId: string }) {
         navigate(`/beneficiaries/${encodeURIComponent(householdId)}?country=${encodeURIComponent(countryId)}`);
       }
     } catch (e) {
-      setDistFailure(apiErrorText(e, t));
+      setDistFailure(errorText(e, t));
     } finally {
       setBusy(false);
     }
