@@ -45,6 +45,8 @@ export function configFromContext(ctx: (k: string) => string | undefined): BmsCo
     organizationId: ctx('organizationId'),
     emailFrom: ctx('emailFrom'),
     cognitoDomainPrefix: ctx('cognitoDomainPrefix'),
+    authDomain: ctx('authDomain'),
+    authCertificateArn: ctx('authCertificateArn'),
     googleClientId: ctx('googleClientId'),
     microsoftClientId: ctx('microsoftClientId'),
     microsoftTenantId: ctx('microsoftTenantId'),
