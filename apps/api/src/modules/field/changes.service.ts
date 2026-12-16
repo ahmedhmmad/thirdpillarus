@@ -2,11 +2,15 @@ import { Injectable, BadRequestException, NotFoundException } from '@nestjs/comm
 import { sql } from 'kysely';
 import type { Changes, DistributionStatus } from '@bms/shared';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { FEED_OVERLAP_SECONDS } from './feed-overlap';
 
 /** Microsecond UTC timestamps, as text: a JS Date would drop the last three digits and a cursor must compare exactly. */
 const TS = (col: string) => `to_char(${col} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 const ISO_US = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 const EPOCH = '1970-01-01T00:00:00.000000Z';
+
+/** Rows are read from the cursor minus FEED_OVERLAP_SECONDS (late commits); the cursor itself only moves forward. */
+const BELOW = sql`make_interval(secs => ${FEED_OVERLAP_SECONDS})`;
 
 /** The opaque cursor: the newest server time seen in each source (collections, revocations, removals). Never the phone's clock. */
 interface Cursor { c: string; r: string; m: string }
@@ -25,6 +29,7 @@ export class ChangesService {
   /**
    * What changed in one distribution since `since`. Without a cursor the start is the phone's latest package of it (what the
    * package already holds is not repeated), or the beginning when there is none. Reading the feed stamps the package's last pull.
+   * Items stamped within FEED_OVERLAP_SECONDS below the cursor are listed again (idempotent: the phone dedups by id/hash).
    * A phone with a wipe order never gets here: the field guard answers 410 device_wipe first, so `wipe: 'all'` is the guard's.
    */
   changes(ctx: RequestCtx, countryId: string, distributionId: string, deviceId: string, since: string | undefined, lead: boolean): Promise<Changes> {
@@ -52,17 +57,17 @@ export class ChangesService {
                s.name as station, coalesce(u.name_en, '') as staff
         from collection_events ce join distribution_stations s on s.id = ce.station_id left join users u on u.id = ce.staff_user_id
         where ce.distribution_id = ${distributionId}::uuid and ce.country_id = ${countryId}::uuid and not ce.reversed
-          and ce.received_at > ${from.c}::timestamptz
+          and ce.received_at > ${from.c}::timestamptz - ${BELOW}
         order by ce.received_at, ce.id`.execute(tx)).rows;
       const revoked = (await sql<{ hash: string; t: string }>`
         select encode(i.token_hash, 'hex') as hash, ${sql.raw(TS('i.revoked_at'))} as t from digital_ids i
-        where i.country_id = ${countryId}::uuid and i.revoked_at > ${from.r}::timestamptz
+        where i.country_id = ${countryId}::uuid and i.revoked_at > ${from.r}::timestamptz - ${BELOW}
           and (i.distribution_id = ${distributionId}::uuid
                or (i.kind = 'family' and i.household_id in (select r.household_id from distribution_recipients r where r.distribution_id = ${distributionId}::uuid)))
         order by i.revoked_at, i.id`.execute(tx)).rows;
       const removed = (await sql<{ id: string; t: string }>`
         select r.id, ${sql.raw(TS('r.removed_at'))} as t from distribution_recipients r
-        where r.distribution_id = ${distributionId}::uuid and r.country_id = ${countryId}::uuid and r.status = 'removed' and r.removed_at > ${from.m}::timestamptz
+        where r.distribution_id = ${distributionId}::uuid and r.country_id = ${countryId}::uuid and r.status = 'removed' and r.removed_at > ${from.m}::timestamptz - ${BELOW}
         order by r.removed_at, r.id`.execute(tx)).rows;
 
       await sql`select app.record_field_pull(${distributionId}::uuid, ${deviceId}::uuid)`.execute(tx);

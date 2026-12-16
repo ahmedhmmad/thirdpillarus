@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
+import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChangesSchema, FieldConfigSchema } from '@bms/shared';
 import { startHarness } from '../../../test/harness';
@@ -64,9 +65,15 @@ describe('field changes feed and config', () => {
     const second = await changes(p, d.id, parsed.cursor);
     expect(second.body.revokedHashes).toEqual([await hashOf(d.hh[0]!)]);
     expect(JSON.stringify(second.body)).not.toMatch(/family-|token"/);
+    // Within the overlap window the same item is delivered again (the phone dedups); the cursor does not move.
     const third = await changes(p, d.id, second.body.cursor);
-    expect(third.body).toMatchObject({ revokedHashes: [], removedRecipientIds: [], collectedRecipientIds: [] });
+    expect(third.body.revokedHashes).toEqual(second.body.revokedHashes);
     expect(third.body.cursor).toBe(second.body.cursor);
+    // Beyond the overlap (a cursor 10 minutes newer) it is no longer listed.
+    const cur = JSON.parse(Buffer.from(second.body.cursor, 'base64url').toString('utf8')) as { r: string };
+    cur.r = new Date(Date.parse(cur.r) + 600_000).toISOString().replace('Z', '000Z');
+    const old = await changes(p, d.id, Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(second.body.cursor, 'base64url').toString('utf8')), r: cur.r }), 'utf8').toString('base64url'));
+    expect(old.body.revokedHashes).toEqual([]);
   });
 
   it('lists a collection made on the web with time, station and staff name', async () => {
@@ -83,7 +90,7 @@ describe('field changes feed and config', () => {
     expect(r.body.collectedRecipientIds).toHaveLength(1);
     expect(r.body.collectedRecipientIds[0]).toMatchObject({ id: rec.id, stationName: station.name, staffName: expect.stringContaining('User') });
     expect(new Date(r.body.collectedRecipientIds[0].at).getTime()).toBeGreaterThan(Date.now() - 60_000);
-    expect((await changes(p, d.id, r.body.cursor)).body.collectedRecipientIds).toEqual([]);
+    expect((await changes(p, d.id, r.body.cursor)).body.collectedRecipientIds.map((x: { id: string }) => x.id)).toEqual([rec.id]);
   });
 
   it('lists a recipient removed from the list', async () => {
@@ -93,7 +100,29 @@ describe('field changes feed and config', () => {
     await h.admin(`update distribution_recipients set status = 'removed' where id = $1`, [d.recs[1]!.id]);
     const r = await changes(p, d.id, c0);
     expect(r.body.removedRecipientIds).toEqual([d.recs[1]!.id]);
-    expect((await changes(p, d.id, r.body.cursor)).body.removedRecipientIds).toEqual([]);
+    expect((await changes(p, d.id, r.body.cursor)).body.removedRecipientIds).toEqual([d.recs[1]!.id]);
+  });
+
+  it('still delivers a revocation that commits after a later one was read (late commit)', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const c0 = (await changes(p, d.id)).body.cursor;
+    const a = new pg.Client({ connectionString: h.db.url });
+    await a.connect();
+    try {
+      // A starts first (stamp t1) and stays open; B starts later (stamp t2 > t1) and commits; the feed reads B only.
+      await a.query('begin');
+      await a.query(`update digital_ids set revoked_at = now(), revoked_by = $2, revoke_reason = 'lost' where household_id = $1 and kind = 'family'`, [d.hh[0], issuer]);
+      await h.admin(`update digital_ids set revoked_at = now(), revoked_by = $2, revoke_reason = 'lost' where household_id = $1 and kind = 'family'`, [d.hh[1], issuer]);
+      const mid = await changes(p, d.id, c0);
+      expect(mid.body.revokedHashes).toEqual([await hashOf(d.hh[1]!)]);
+      await a.query('commit');
+      const next = await changes(p, d.id, mid.body.cursor);
+      expect([...next.body.revokedHashes].sort()).toEqual([await hashOf(d.hh[0]!), await hashOf(d.hh[1]!)].sort());
+    } finally {
+      await a.query('rollback').catch(() => undefined);
+      await a.end();
+    }
   });
 
   it('gives the status, and wipe "distribution" for a closed one', async () => {

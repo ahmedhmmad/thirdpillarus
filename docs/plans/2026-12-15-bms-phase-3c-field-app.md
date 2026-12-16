@@ -155,9 +155,9 @@
 - Test: `apps/api/src/modules/field/changes.e2e.test.ts`
 
 **Interfaces:**
-- `GET /api/field/distributions/:id/changes?since=<cursor>` returns `Changes`. The cursor is opaque (base64url of the last `received_at`/id seen across collections, revocations and recipient removals). `wipe` is `distribution` when the distribution is closed or cancelled or its country is locked down, `all` when the device has a wipe order.
+- `GET /api/field/distributions/:id/changes?since=<cursor>` returns `Changes`. The cursor is opaque (base64url of the newest server time seen per source). The feed re-reads `FEED_OVERLAP_SECONDS` (120 s, `field/feed-overlap.ts`) below the cursor so late-committing rows are not skipped; the phone dedups by id/hash. `wipe` is `distribution` when the distribution is closed or cancelled or its country is locked down, `all` when the device has a wipe order.
 - `GET /api/field/config` returns `FieldConfig`.
-- The device's `last_seen_at` and the package's last pull time are stored (Task 6 uses the last pull for call 16).
+- The device's `last_seen_at` and the package's last pull time are stored (Task 6 uses the last pull for call 16, always through `pulledBefore(lastPulledAt)` from `field/feed-overlap.ts`, never the raw value).
 
 - [ ] **Step 1: Write failing tests:** after a family token is revoked, the feed lists its hash once and a second call with the new cursor lists nothing; a collection made on the web appears in `collectedRecipientIds` with time, station and staff name; a recipient removed from the list appears; a closed distribution gives `wipe: 'distribution'`; a locked country gives `wipe: 'distribution'` for its distributions; a device with a wipe order gets 410 `device_wipe`; the config returns `onlineTimeoutMs: 3000`.
 - [ ] **Step 2: Run** `npx vitest run apps/api/src/modules/field/changes`. Expected: FAIL.
