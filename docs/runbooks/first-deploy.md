@@ -123,6 +123,16 @@ Since 2026-12-16 the Cognito sign-in page is also at `https://auth.thirdpillar.u
 identity stack output `AuthDomainCloudFrontTarget`); the old `bms-staging-479323463192.auth.us-east-1.amazoncognito.com` address still works.
 Without `authDomain`/`authCertificateArn` a deploy would delete the custom sign-in domain and break sign-in for the web build.
 
+**Monitoring stack only:** `bms-staging-monitoring` also needs the alert addresses and the account budget (staging owns
+the account's one budget while prod is not in the account). Without them a deploy removes the alert e-mail subscriptions
+and the monthly budget. The addresses are not kept in the repo; read the current ones from the topic:
+
+```bash
+TOPIC=$(aws sns list-topics --query "Topics[?contains(TopicArn,'bms-staging')].TopicArn" --output text)
+STAGING_ALERT_EMAILS=$(aws sns list-subscriptions-by-topic --topic-arn "$TOPIC" --query "Subscriptions[?Protocol=='email'].Endpoint" --output text | tr '\t' ',')
+npx cdk diff -e bms-staging-monitoring $STAGING_CTX -c alertEmail="$STAGING_ALERT_EMAILS" -c accountBudget=true   # must show no differences
+```
+
 A command with `-c originProtocol=http`, or without `originDomain`/`appDomain`/`appCertificateArn`, would move staging
 back to the HTTP origin or drop the app domain (Cognito would then redirect to the CloudFront address). Always run
 `cdk diff` first: on an unchanged stack it must show no differences. Without `githubRepo`, the deploy stack's role
