@@ -34,6 +34,11 @@ services:
     shm_size: 256m
     # Chromium's helper processes are reparented to PID 1 when it exits: init (tini) reaps them, otherwise every PDF job leaves zombies.
     init: true
+    # Docker's default seccomp blocks the namespaces Chromium's sandbox needs (unshare / clone with namespace flags, allowed
+    # there only with CAP_SYS_ADMIN). This profile is Docker's default plus that one rule; it keeps the sandbox ON.
+    # Never seccomp=unconfined, never --no-sandbox. Shipped to /opt/bms by ssm-run.sh.
+    security_opt:
+      - seccomp=/opt/bms/chromium-seccomp.json
     env_file: worker.env
     environment:
       DB_ROLE: app_worker

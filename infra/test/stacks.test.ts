@@ -46,6 +46,26 @@ describe('PDF export storage and worker sizing', () => {
     expect(worker).toMatch(/^\s+init: true$/m); // reaps Chromium's orphaned helpers
   });
 
+  it('worker runs Chromium under its own seccomp profile: Docker default plus clone/unshare, shipped by ssm-run.sh', () => {
+    const compose = readFileSync(join(__dirname, '../compose/docker-compose.yml'), 'utf8');
+    const worker = compose.slice(compose.indexOf('\n  worker:'), compose.indexOf('\n  # Origin proxy'));
+    expect(worker).toMatch(/^\s+- seccomp=\/opt\/bms\/chromium-seccomp\.json$/m);
+    const config = compose.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+    expect(config).not.toMatch(/seccomp[=:]\s*unconfined/);
+    const api = compose.slice(compose.indexOf('\n  api:'), compose.indexOf('\n  worker:'));
+    expect(api).not.toMatch(/seccomp/); // only the worker runs Chromium
+
+    const profile = JSON.parse(readFileSync(join(__dirname, '../compose/chromium-seccomp.json'), 'utf8'));
+    expect(profile.defaultAction).toBe('SCMP_ACT_ERRNO'); // still deny-by-default, like Docker's
+    expect(profile.archMap.map((a: { architecture: string }) => a.architecture)).toContain('SCMP_ARCH_AARCH64');
+    const unconditional = profile.syscalls.filter((r: any) => r.action === 'SCMP_ACT_ALLOW' && !r.includes && !r.excludes && !r.args);
+    const opened = unconditional.flatMap((r: any) => r.names as string[]);
+    expect(opened).toEqual(expect.arrayContaining(['clone', 'unshare']));
+    for (const risky of ['mount', 'setns', 'pivot_root', 'bpf', 'ptrace', 'kexec_load', 'init_module']) expect(opened).not.toContain(risky);
+
+    expect(readFileSync(join(__dirname, '../scripts/ssm-run.sh'), 'utf8')).toMatch(/infra\/compose\/chromium-seccomp\.json/);
+  });
+
   it('worker.env carries FILES_BUCKET', () => {
     expect(readFileSync(join(__dirname, '../scripts/render-env.sh'), 'utf8')).toMatch(/echo "FILES_BUCKET=\$FILES_BUCKET"/);
   });

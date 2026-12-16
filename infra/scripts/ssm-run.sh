@@ -11,7 +11,8 @@ INSTANCE="${1:?instance id}"; SUB="${2:?subcommand}"
 REGION="${AWS_REGION:-us-east-1}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BUNDLE="$(cd "$ROOT" && tar -czf - --transform 's|^infra/compose/||;s|^infra/scripts/|scripts/|' \
-  infra/compose/docker-compose.yml infra/compose/Caddyfile infra/scripts/deploy.sh infra/scripts/render-env.sh | base64 -w0)"
+  infra/compose/docker-compose.yml infra/compose/Caddyfile infra/compose/chromium-seccomp.json \
+  infra/scripts/deploy.sh infra/scripts/render-env.sh | base64 -w0)"
 SCRIPT="set -euo pipefail
 mkdir -p /opt/bms && cd /opt/bms
 echo '${BUNDLE}' | base64 -d | tar -xzf - -C /opt/bms

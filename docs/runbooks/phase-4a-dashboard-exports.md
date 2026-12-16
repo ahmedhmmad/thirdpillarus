@@ -1,6 +1,21 @@
 # Phase 4a runbook: dashboard and PDF exports
 
-Status: built on branch `feat/phase-4a-dashboard-exports`; not merged and not deployed. Nothing here has been run against staging.
+Status: merged (PR #26, `bc04f25`) and deployed to staging on 2026-12-16. Production: not deployed.
+
+**Staging result, 2026-12-16.** The first in-image check on the staging host (Amazon Linux 2023, arm64, Docker Engine) failed:
+- Chromium printed "No usable sandbox".
+- Inside the container, `unshare -U` gives "Operation not permitted", while the host kernel allows user namespaces (`user.max_user_namespaces = 7058`).
+- So the block is Docker's default seccomp profile, as step 2 below predicted.
+
+The fix is `infra/compose/chromium-seccomp.json`, attached to the worker only:
+- It is Docker's default profile (moby/profiles `seccomp/default.json`) plus one rule that allows `clone` and `unshare`. Docker allows those only with CAP_SYS_ADMIN, which the worker does not have.
+- Nothing else is opened: no `mount`, `setns`, `pivot_root` or `ptrace`. The infra test asserts this.
+- It was tested on the host against the deployed image, in throwaway containers:
+  - Docker default: `"ok":false`, sandboxing failed.
+  - The profile: `"ok":true`, uid 1000, 0 Chromium processes left, 2.9 s.
+- Peak memory on arm64 was **505 MiB**, higher than the 333–355 MiB measured on amd64. It is still under the 768m limit and the 614 MiB upgrade trigger.
+
+To refresh the profile from a newer Docker default, take moby's file and re-add the single `clone` and `unshare` rule.
 Every AWS step below needs the user: the user signs in (`aws sso login`) and approves each deploy.
 
 What ships: migrations `0044_reporting.sql` and `0045_export_threshold.sql`; the API's `/api/dashboard*` and `/api/reports/exports*`; the
@@ -29,8 +44,9 @@ dialogs; the `exports/` lifecycle rule on the files bucket.
    user-namespace sandbox even though the same image passed under Podman locally.
    1. Run the in-image check on the host first (the two commands in "arm64 check"). If it prints `"ok":true`, stop here.
    2. If it fails with a sandbox or namespace error (for example "No usable sandbox", "clone ... Operation not permitted"), expect a seccomp problem.
-      Next try a Chromium seccomp profile: save the profile as `/opt/bms/chromium-seccomp.json` and add to the `worker` service in
-      `infra/compose/docker-compose.yml` `security_opt: ["seccomp=/opt/bms/chromium-seccomp.json"]`. Redeploy and run the check again. Never use `seccomp=unconfined`.
+      The Chromium seccomp profile is now in place (`infra/compose/chromium-seccomp.json`; `ssm-run.sh` ships it to `/opt/bms`, and the `worker` service
+      has `security_opt: ["seccomp=/opt/bms/chromium-seccomp.json"]`). If the check still fails, confirm the file exists on the host and that
+      `docker inspect` shows the profile on the worker, then redeploy and run the check again. Never use `seccomp=unconfined`.
    3. `--no-sandbox` only with the user's explicit approval, recorded as a decision in the rulings file. It is a code change (the launch flags) and a weaker
       isolation for rendering data we froze ourselves; say so when asking.
    4. No real export until the check prints `"ok":true`. Until then the export button may stay, but a request ends `pdf_failed`.
