@@ -59,6 +59,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
               (t) => t.status.isIn([
                 QueueStatus.waiting.name,
                 QueueStatus.rejected.name,
+                QueueStatus.lost.name,
               ]),
             ))
             .get();

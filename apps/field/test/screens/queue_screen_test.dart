@@ -288,6 +288,68 @@ void main() {
     );
   });
 
+  testWidgets(
+    'an unreadable saved item says why and who to tell, and offers no Send again',
+    (tester) async {
+      late int id;
+      await tester.runAsync(() async {
+        id = await h.db.enqueue(payloadJson: 'not json', ownerUserId: 'u1');
+        await h.services.queue.rejectUnreadable();
+      });
+      await show(tester);
+      expect(
+        tester.widget<Text>(find.byKey(Key('queue-reason-$id'))).data,
+        allOf(contains('cannot be read'), contains('Country Manager')),
+      );
+      expect(find.byKey(Key('resend-$id')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'an item deleted before it was sent says so, and that the server never got it',
+    (tester) async {
+      late int id;
+      await tester.runAsync(() async {
+        id = await queueLostStub(h.db, n: 7);
+      });
+      await show(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(Key('queue-status-$id')),
+          matching: find.text('Deleted before it was sent'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<Text>(find.byKey(Key('queue-reason-$id'))).data,
+        allOf(
+          contains('more than 14 days old'),
+          contains('never received it'),
+          contains('Country Manager'),
+        ),
+      );
+      expect(find.byKey(Key('resend-$id')), findsNothing);
+    },
+  );
+
+  for (final lang in ['en', 'ar']) {
+    testWidgets(
+      'queue with lost and unreadable items golden, $lang, 360 px wide',
+      (tester) async {
+        await tester.runAsync(() async {
+          await queueLostStub(h.db, n: 7);
+          await h.db.enqueue(payloadJson: 'not json', ownerUserId: 'u1');
+          await h.services.queue.rejectUnreadable();
+        });
+        await show(tester, user: 'u1', lang: lang);
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../goldens/queue_lost_$lang.png'),
+        );
+      },
+    );
+  }
+
   for (final lang in ['en', 'ar']) {
     testWidgets('queue golden, $lang, 360 px wide', (tester) async {
       await tester.runAsync(() async {

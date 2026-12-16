@@ -2909,10 +2909,31 @@
       "notConfigured": "Sign-in is not set up in this build of the app. Ask the person who gave you the app for the current version."
     },
     "updateRequired": {
-      "title": "Update required"
+      "title": "Update required",
+      "sending": "Sending what is saved on this phone before you update…"
     },
     "deviceBlocked": {
-      "title": "This phone cannot be used"
+      "title": "This phone cannot be used",
+      "wiping": "Sending what is saved on this phone, then clearing it…",
+      "wiped": "The saved data on this phone has been deleted.",
+      "lostOne": "1 saved handover could not be sent before the phone was cleared, so it was deleted and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
+      "lost": "{n} saved handovers could not be sent before the phone was cleared, so they were deleted and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
+      "notConfirmed": "The server has not been told yet that this phone was cleared. That happens by itself the next time you sign in while the phone is online."
+    },
+    "signOut": {
+      "action": "Sign out",
+      "confirmTitle": "Sign out?",
+      "confirmBody": "Everything saved on this phone has been sent. Signing out deletes the downloaded lists and saved data from this phone. You will need a connection to sign in again.",
+      "waitingTitle": "Saved items are waiting to be sent",
+      "waitingBody": "Not sent yet: {n}. Send them now; the phone signs out once they are all sent.",
+      "sendAndSignOut": "Send and sign out",
+      "cancel": "Cancel",
+      "sending": "Sending…",
+      "discardTitle": "Some items could not be sent",
+      "discardBody": "Not sent: {waiting} waiting, {refused} not accepted by the server, {files} receipt files. Signing out now deletes them for good and the server will not have them. To keep them, stay signed in, connect to the internet and press Send now in the queue. If the server keeps refusing them, ask a Country Manager.",
+      "keep": "Stay signed in",
+      "discard": "Delete them and sign out",
+      "failed": "Signing out could not be finished. Nothing was deleted. Try again."
     },
     "home": {
       "signedInAs": "Signed in as {name}"
@@ -3136,6 +3157,10 @@
       "statusReview": "Sent: it needs a review",
       "statusClock": "Sent: the phone's clock differs from the server's",
       "statusRejected": "Not accepted",
+      "statusLost": "Deleted before it was sent",
+      "lostTitle": "Deleted before they were sent",
+      "lostHelp": "This phone deleted the distribution’s data before this could be sent, because the distribution is more than 14 days old or its country was locked. The server never received it. Tell a Country Manager so the handover can be recorded again.",
+      "itemUnreadable": "This saved item cannot be read, so it can never be sent. Tell a Country Manager or System Admin.",
       "rejectedHelp": "When this is resolved, send it again. The handover stays saved on this phone until then.",
       "reasonUnknown": "The server did not accept it (code {code}). Ask a Country Manager.",
       "offlineNote": "The phone could not reach the server. It tries again by itself, or press Send now.",

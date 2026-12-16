@@ -54,6 +54,34 @@ void main() {
     await h.close();
   });
 
+  test('a row that holds nothing the server could read is rejected with a reason, so it cannot keep the queue from being empty', () async {
+    final bad = await h.db.enqueue(payloadJson: 'not json', ownerUserId: 'u1');
+    final other = await h.db.enqueue(payloadJson: '{}', ownerUserId: 'u2');
+    await queueHandover(h.db, n: 1);
+    await sender.flush();
+
+    for (final id in [bad, other]) {
+      final row = await queueRow(h.db, id);
+      expect(row.status, QueueStatus.rejected);
+      expect(
+        jsonDecode(row.resultJson!),
+        containsPair('error', 'item_unreadable'),
+      );
+    }
+    expect(syncs, hasLength(1));
+    expect((body(syncs.single)['items'] as List), hasLength(1));
+    final waiting = await (h.db.select(
+      h.db.queueItems,
+    )..where((t) => t.status.equalsValue(QueueStatus.waiting))).get();
+    expect(waiting, isEmpty);
+
+    // Offline too: the mark does not need the server.
+    online = false;
+    final again = await h.db.enqueue(payloadJson: '[]', ownerUserId: 'u1');
+    await sender.flush();
+    expect((await queueRow(h.db, again)).status, QueueStatus.rejected);
+  });
+
   test('sends only what the server schema defines, with a batch id and the phone id', () async {
     await queueHandover(h.db, n: 1);
     await queueDenial(h.db, n: 2);

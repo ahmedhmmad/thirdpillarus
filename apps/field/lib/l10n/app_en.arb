@@ -382,7 +382,17 @@
   "field_deny_outside_area": "Outside the distribution area",
   "field_deny_photo_mismatch": "ID photo does not match the person",
   "field_deny_similar_aid_this_month": "Already received similar aid this month",
+  "field_deviceBlocked_lost": "{n} saved handovers could not be sent before the phone was cleared, so they were deleted and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
+  "@field_deviceBlocked_lost": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_deviceBlocked_lostOne": "1 saved handover could not be sent before the phone was cleared, so it was deleted and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
+  "field_deviceBlocked_notConfirmed": "The server has not been told yet that this phone was cleared. That happens by itself the next time you sign in while the phone is online.",
   "field_deviceBlocked_title": "This phone cannot be used",
+  "field_deviceBlocked_wiped": "The saved data on this phone has been deleted.",
+  "field_deviceBlocked_wiping": "Sending what is saved on this phone, then clearing it…",
   "field_dist_action_again": "Download again",
   "field_dist_action_download": "Download",
   "field_dist_action_resume": "Resume",
@@ -555,8 +565,11 @@
     }
   },
   "field_queue_intro": "Handovers and denied scans saved on this phone are sent to the server whenever the phone is online.",
+  "field_queue_itemUnreadable": "This saved item cannot be read, so it can never be sent. Tell a Country Manager or System Admin.",
   "field_queue_kindCollection": "Handover",
   "field_queue_kindDenial": "Denied scan",
+  "field_queue_lostHelp": "This phone deleted the distribution’s data before this could be sent, because the distribution is more than 14 days old or its country was locked. The server never received it. Tell a Country Manager so the handover can be recorded again.",
+  "field_queue_lostTitle": "Deleted before they were sent",
   "field_queue_offlineNote": "The phone could not reach the server. It tries again by itself, or press Send now.",
   "field_queue_ownerWaiting": "{n} handovers by {name} are waiting. {name} or a Country Manager of {country} must sign in to send them.",
   "@field_queue_ownerWaiting": {
@@ -587,6 +600,7 @@
   "field_queue_sentTitle": "Sent",
   "field_queue_statusClock": "Sent: the phone's clock differs from the server's",
   "field_queue_statusDuplicate": "Collected twice: sent for review",
+  "field_queue_statusLost": "Deleted before it was sent",
   "field_queue_statusRejected": "Not accepted",
   "field_queue_statusReview": "Sent: it needs a review",
   "field_queue_statusSent": "Sent",
@@ -770,6 +784,31 @@
   "field_scan_tokenHint": "The code is used once to look the card up and is not saved on this phone.",
   "field_scan_tokenLabel": "Card code",
   "field_scan_yourStation": "Your station",
+  "field_signOut_action": "Sign out",
+  "field_signOut_cancel": "Cancel",
+  "field_signOut_confirmBody": "Everything saved on this phone has been sent. Signing out deletes the downloaded lists and saved data from this phone. You will need a connection to sign in again.",
+  "field_signOut_confirmTitle": "Sign out?",
+  "field_signOut_discard": "Delete them and sign out",
+  "field_signOut_discardBody": "Not sent: {waiting} waiting, {refused} not accepted by the server, {files} receipt files. Signing out now deletes them for good and the server will not have them. To keep them, stay signed in, connect to the internet and press Send now in the queue. If the server keeps refusing them, ask a Country Manager.",
+  "@field_signOut_discardBody": {
+    "placeholders": {
+      "waiting": {},
+      "refused": {},
+      "files": {}
+    }
+  },
+  "field_signOut_discardTitle": "Some items could not be sent",
+  "field_signOut_failed": "Signing out could not be finished. Nothing was deleted. Try again.",
+  "field_signOut_keep": "Stay signed in",
+  "field_signOut_sendAndSignOut": "Send and sign out",
+  "field_signOut_sending": "Sending…",
+  "field_signOut_waitingBody": "Not sent yet: {n}. Send them now; the phone signs out once they are all sent.",
+  "@field_signOut_waitingBody": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_signOut_waitingTitle": "Saved items are waiting to be sent",
   "field_signin_button": "Sign in",
   "field_signin_eyebrow": "Staff only",
   "field_signin_failed": "Sign-in failed. Check that the phone is online and try again.",
@@ -778,5 +817,6 @@
   "field_signin_signingIn": "Signing in...",
   "field_signin_title": "Sign in to the field app",
   "field_startFailed": "The app could not open its saved data on this phone, so it stopped to protect it. Do not clear the app's storage. Tell your Country Manager or System Admin.",
+  "field_updateRequired_sending": "Sending what is saved on this phone before you update…",
   "field_updateRequired_title": "Update required"
 }

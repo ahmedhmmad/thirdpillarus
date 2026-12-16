@@ -135,6 +135,9 @@ class _QueueScreenState extends State<QueueScreen> {
     final sent = _rows
         .where((r) => r.entry.status == QueueStatus.sent)
         .toList();
+    final lost = _rows
+        .where((r) => r.entry.status == QueueStatus.lost)
+        .toList();
 
     // Call 10: other users' waiting handovers this user may not send, grouped by owner.
     final held = <String, List<QueueEntry>>{};
@@ -244,6 +247,7 @@ class _QueueScreenState extends State<QueueScreen> {
                             ),
                           ),
                         ..._section(t.field_queue_rejectedTitle, rejected, t),
+                        ..._section(t.field_queue_lostTitle, lost, t),
                         ..._section(t.field_queue_waitingTitle, waiting, t),
                         ..._section(t.field_queue_sentTitle, sent, t),
                       ],
@@ -285,6 +289,7 @@ class _QueueScreenState extends State<QueueScreen> {
 
   /// A refusal in words, with who or what is needed; a code this app has no text for says so and who to ask.
   String _reason(AppLocalizations t, String code, Map<String, Object?> params) {
+    if (code == 'item_unreadable') return t.field_queue_itemUnreadable;
     final text = knownErrorText(
       t,
       ApiError(code: code, status: 0, params: params),
@@ -332,6 +337,11 @@ class _QueueScreenState extends State<QueueScreen> {
       ),
       QueueStatus.rejected => (
         t.field_queue_statusRejected,
+        AppColors.dangerBg,
+        AppColors.dangerFg,
+      ),
+      QueueStatus.lost => (
+        t.field_queue_statusLost,
         AppColors.dangerBg,
         AppColors.dangerFg,
       ),
@@ -401,6 +411,17 @@ class _QueueScreenState extends State<QueueScreen> {
               ),
             ),
           ),
+          if (e.status == QueueStatus.lost) ...[
+            const SizedBox(height: 10),
+            Text(
+              t.field_queue_lostHelp,
+              key: Key('queue-reason-${e.id}'),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: AppColors.dangerFg,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
           if (e.status == QueueStatus.rejected) ...[
             const SizedBox(height: 10),
             Semantics(
@@ -414,14 +435,16 @@ class _QueueScreenState extends State<QueueScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              t.field_queue_rejectedHelp,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.slate2,
+            if (e.error != 'item_unreadable') ...[
+              const SizedBox(height: 6),
+              Text(
+                t.field_queue_rejectedHelp,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.slate2,
+                ),
               ),
-            ),
-            if (e.mayBeSentBy(_me)) ...[
+            ],
+            if (e.mayBeSentBy(_me) && e.error != 'item_unreadable') ...[
               const SizedBox(height: 12),
               OutlinedButton(
                 key: Key('resend-${e.id}'),

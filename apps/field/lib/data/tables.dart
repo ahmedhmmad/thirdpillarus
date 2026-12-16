@@ -1,7 +1,15 @@
 import 'package:drift/drift.dart';
 
 /// Where a queued handover stands. Stored as its name.
-enum QueueStatus { waiting, sent, rejected }
+enum QueueStatus {
+  waiting,
+  sent,
+  rejected,
+
+  /// Deleted from this phone before it could be sent (its distribution was wiped by the 14-day rule or a lockdown). Only
+  /// the facts needed to say so are kept; the server never received it.
+  lost,
+}
 
 /// Where a receipt file stands on its way to the server (see [Files]). Stored as its name.
 enum FileStatus {

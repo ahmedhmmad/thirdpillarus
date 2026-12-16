@@ -127,7 +127,32 @@ class QueueSender {
     return result;
   }
 
+  /// Marks every waiting row that holds nothing the server could read (not a handover or a denial, or no ids) as
+  /// rejected with `item_unreadable`, whoever owns it: it could never be sent, so left waiting it would keep the queue
+  /// from ever being empty. The queue screen shows it. Returns how many.
+  Future<int> rejectUnreadable() async {
+    var n = 0;
+    final waiting = await (db.select(
+      db.queueItems,
+    )..where((t) => t.status.equalsValue(QueueStatus.waiting))).get();
+    for (final r in waiting) {
+      if (QueueEntry.fromRow(r).toSyncItem() != null) continue;
+      await (db.update(db.queueItems)..where((t) => t.id.equals(r.id))).write(
+        QueueItemsCompanion(
+          status: const Value(QueueStatus.rejected),
+          resultJson: Value(
+            jsonEncode({'result': 'rejected', 'error': 'item_unreadable'}),
+          ),
+        ),
+      );
+      n++;
+    }
+    if (n > 0) _changed();
+    return n;
+  }
+
   Future<FlushResult> _once() async {
+    await rejectUnreadable();
     if (!_isOnline()) return const FlushResult();
     final session = await db.currentSession();
     if (session == null) return const FlushResult();
@@ -143,7 +168,7 @@ class QueueSender {
     ];
     final mine = [
       for (final e in waiting)
-        if (e.mayBeSentBy(user) && e.toSyncItem() != null) e,
+        if (e.mayBeSentBy(user)) e,
     ];
     final heldBack = waiting.where((e) => !e.mayBeSentBy(user)).length;
 

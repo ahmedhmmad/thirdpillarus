@@ -88,6 +88,32 @@ Future<int> queueDenial(
   }),
 );
 
+/// A handover the wipe deleted before it was sent: only what is needed to say so is kept.
+Future<int> queueLostStub(
+  AppDatabase db, {
+  required int n,
+  String owner = 'u1',
+}) async {
+  final id = await db.enqueue(
+    ownerUserId: owner,
+    payloadJson: jsonEncode({
+      'type': 'collection',
+      'distributionId': dId,
+      'collection': {'id': uuid(n), 'deviceTime': '2026-12-02T09:00:00.000Z'},
+      'stationName': 'Hall A',
+      'ownerName': 'Amina R.',
+      'countryCode': 'GZ',
+    }),
+  );
+  await (db.update(db.queueItems)..where((t) => t.id.equals(id))).write(
+    QueueItemsCompanion(
+      status: const Value(QueueStatus.lost),
+      resultJson: Value(jsonEncode({'result': 'lost', 'error': 'wipe_unsent'})),
+    ),
+  );
+  return id;
+}
+
 /// Writes the bytes of a receipt file under [root] and adds its row.
 Future<StoredFile> addFile(
   AppDatabase db,
@@ -97,6 +123,7 @@ Future<StoredFile> addFile(
   String kind = 'signature',
   String owner = 'u1',
   String country = 'c1',
+  String distribution = '',
   List<int> bytes = const [137, 80, 78, 71, 1, 2, 3],
 }) async {
   final ext = switch (kind) {
@@ -119,6 +146,7 @@ Future<StoredFile> addFile(
           status: status,
           ownerUserId: Value(owner),
           countryId: Value(country),
+          distributionId: Value(distribution),
         ),
       );
   return (db.select(db.files)..where((t) => t.id.equals(id))).getSingle();

@@ -382,7 +382,17 @@
   "field_deny_outside_area": "خارج منطقة التوزيع",
   "field_deny_photo_mismatch": "صورة الهوية لا تطابق الشخص",
   "field_deny_similar_aid_this_month": "سبق أن استلمت مساعدة مماثلة هذا الشهر",
+  "field_deviceBlocked_lost": "تعذّر إرسال {n} من عمليات التسليم المحفوظة قبل مسح الهاتف، فحُذفت ولا يملكها الخادم. أبلغ مدير الدولة أو مسؤول النظام لتُسجَّل من جديد.",
+  "@field_deviceBlocked_lost": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_deviceBlocked_lostOne": "تعذّر إرسال تسليم واحد محفوظ قبل مسح الهاتف، فحُذف ولا يملكه الخادم. أبلغ مدير الدولة أو مسؤول النظام ليُسجَّل من جديد.",
+  "field_deviceBlocked_notConfirmed": "لم يُبلَّغ الخادم بعد بأن الهاتف قد مُسح. سيحدث ذلك تلقائيًا عند تسجيل دخولك التالي والهاتف متصل بالإنترنت.",
   "field_deviceBlocked_title": "لا يمكن استخدام هذا الهاتف",
+  "field_deviceBlocked_wiped": "حُذفت البيانات المحفوظة على هذا الهاتف.",
+  "field_deviceBlocked_wiping": "جارٍ إرسال ما هو محفوظ على هذا الهاتف ثم مسحه…",
   "field_dist_action_again": "تنزيل من جديد",
   "field_dist_action_download": "تنزيل",
   "field_dist_action_resume": "متابعة التنزيل",
@@ -555,8 +565,11 @@
     }
   },
   "field_queue_intro": "تُرسَل عمليات التسليم وعمليات المسح المرفوضة المحفوظة على هذا الهاتف إلى الخادم كلما كان الهاتف متصلًا.",
+  "field_queue_itemUnreadable": "تعذّرت قراءة هذا العنصر المحفوظ، فلا يمكن إرساله أبدًا. أبلغ مدير الدولة أو مسؤول النظام.",
   "field_queue_kindCollection": "تسليم",
   "field_queue_kindDenial": "مسح مرفوض",
+  "field_queue_lostHelp": "حذف هذا الهاتف بيانات التوزيع قبل إرسال هذا العنصر، لأن التوزيع مضى عليه أكثر من 14 يومًا أو أُغلقت دولته. لم يستلمه الخادم قط. أبلغ مدير الدولة ليُسجَّل التسليم من جديد.",
+  "field_queue_lostTitle": "حُذفت قبل إرسالها",
   "field_queue_offlineNote": "تعذّر على الهاتف الوصول إلى الخادم. سيعيد المحاولة تلقائيًا، أو اضغط أرسل الآن.",
   "field_queue_ownerWaiting": "هناك {n} عمليات تسليم لدى {name} بانتظار الإرسال. على {name} أو على مدير الدولة في {country} تسجيل الدخول لإرسالها.",
   "@field_queue_ownerWaiting": {
@@ -587,6 +600,7 @@
   "field_queue_sentTitle": "أُرسلت",
   "field_queue_statusClock": "أُرسلت: ساعة الهاتف تختلف عن ساعة الخادم",
   "field_queue_statusDuplicate": "استُلمت مرتين: أُرسلت للمراجعة",
+  "field_queue_statusLost": "حُذفت قبل إرسالها",
   "field_queue_statusRejected": "لم تُقبل",
   "field_queue_statusReview": "أُرسلت: تحتاج إلى مراجعة",
   "field_queue_statusSent": "أُرسلت",
@@ -770,6 +784,31 @@
   "field_scan_tokenHint": "يُستخدم الرمز مرة واحدة للبحث عن البطاقة ولا يُحفظ على هذا الهاتف.",
   "field_scan_tokenLabel": "رمز البطاقة",
   "field_scan_yourStation": "نقطتك",
+  "field_signOut_action": "تسجيل الخروج",
+  "field_signOut_cancel": "إلغاء",
+  "field_signOut_confirmBody": "أُرسل كل ما هو محفوظ على هذا الهاتف. يؤدي تسجيل الخروج إلى حذف القوائم المنزَّلة والبيانات المحفوظة من هذا الهاتف. ستحتاج إلى اتصال بالإنترنت لتسجيل الدخول مجددًا.",
+  "field_signOut_confirmTitle": "تسجيل الخروج؟",
+  "field_signOut_discard": "احذفها وسجّل الخروج",
+  "field_signOut_discardBody": "لم يُرسَل: {waiting} بانتظار الإرسال، و{refused} لم يقبلها الخادم، و{files} من ملفات الإيصال. تسجيل الخروج الآن يحذفها نهائيًا ولن تكون لدى الخادم. للاحتفاظ بها ابقَ مسجّلًا، واتصل بالإنترنت، ثم اضغط أرسل الآن في قائمة الإرسال. وإن واصل الخادم رفضها فاطلب المساعدة من مدير الدولة.",
+  "@field_signOut_discardBody": {
+    "placeholders": {
+      "waiting": {},
+      "refused": {},
+      "files": {}
+    }
+  },
+  "field_signOut_discardTitle": "تعذّر إرسال بعض العناصر",
+  "field_signOut_failed": "تعذّر إكمال تسجيل الخروج. لم يُحذف شيء. حاول مرة أخرى.",
+  "field_signOut_keep": "البقاء مسجّلًا",
+  "field_signOut_sendAndSignOut": "أرسل ثم سجّل الخروج",
+  "field_signOut_sending": "جارٍ الإرسال…",
+  "field_signOut_waitingBody": "لم يُرسَل بعد: {n}. أرسلها الآن، وسيسجّل الهاتف خروجك بعد إرسالها جميعًا.",
+  "@field_signOut_waitingBody": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_signOut_waitingTitle": "عناصر محفوظة بانتظار الإرسال",
   "field_signin_button": "تسجيل الدخول",
   "field_signin_eyebrow": "للموظفين فقط",
   "field_signin_failed": "تعذّر تسجيل الدخول. تأكد أن الهاتف متصل بالإنترنت ثم حاول مرة أخرى.",
@@ -778,5 +817,6 @@
   "field_signin_signingIn": "جارٍ تسجيل الدخول...",
   "field_signin_title": "تسجيل الدخول إلى تطبيق العمل الميداني",
   "field_startFailed": "تعذّر على التطبيق فتح بياناته المحفوظة على هذا الهاتف، فتوقف لحمايتها. لا تمسح بيانات التطبيق. أبلغ مدير الدولة أو مسؤول النظام.",
+  "field_updateRequired_sending": "جارٍ إرسال ما هو محفوظ على هذا الهاتف قبل التحديث…",
   "field_updateRequired_title": "التحديث مطلوب"
 }

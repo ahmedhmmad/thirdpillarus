@@ -262,9 +262,14 @@ class ScanFacts {
     AppDatabase db,
     String distributionId,
   ) async {
-    final items = await (db.select(
-      db.queueItems,
-    )..where((t) => t.status.isNotValue(QueueStatus.rejected.name))).get();
+    final items =
+        await (db.select(db.queueItems)..where(
+              (t) => t.status.isNotIn([
+                QueueStatus.rejected.name,
+                QueueStatus.lost.name,
+              ]),
+            ))
+            .get();
     final ids = <String, _Queued>{};
     for (final i in items) {
       try {
