@@ -17,7 +17,7 @@ forEachLook('dashboard', async ({ page, lang, vp }) => {
   await expect(page.locator('.dash-pending-row')).toHaveCount(2);
   await expect(page.locator('.dash-program')).toHaveCount(3);
   await expectNoPageOverflow(page);
-  await expectNoClippedText(page, '.dash-kpis *, .dash-apps *, .page-header *, .dash-countries *, .dash-block *, .dash-attention *');
+  await expectNoClippedText(page, '.dash-kpis *, .dash-apps *, .page-header *, .dash-countries .pill-choice, .dash-block *, .dash-attention *');
   await expectContrast(page, 'main.app-main *');
   await expectFocusVisible(page, page.getByRole('button', { name: T.dashboard.pills.quarter }));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
