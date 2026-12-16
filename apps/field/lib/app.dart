@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'api/client.dart';
 import 'api/errors.dart';
@@ -7,12 +10,14 @@ import 'api/field_config.dart';
 import 'auth/session.dart';
 import 'auth/sign_in.dart';
 import 'data/db.dart';
+import 'handover/confirm.dart';
 import 'handover/handover_request.dart';
+import 'handover/photo.dart';
 import 'l10n/app_localizations.dart';
 import 'screens/device_blocked_screen.dart';
 import 'scan/camera.dart';
-import 'screens/handover_stub_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/receipt_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/update_required_screen.dart';
 import 'security/app_lock.dart';
@@ -34,8 +39,17 @@ class AppServices {
     Downloader? downloader,
     ChangesPuller? puller,
     this.camera = const MobileScannerCamera(),
+    this.photoCamera = const ImagePickerCamera(),
+    this.resizer = const JpegResizer(),
+    Future<Directory> Function()? filesDir,
     HandoverStarter? startHandover,
-  }) : startHandover = startHandover ?? openHandoverStub,
+    Confirm? confirm,
+  }) : // A named parameter cannot be private, so these two are not initializing formals.
+       // ignore: prefer_initializing_formals
+       _startHandover = startHandover,
+       // ignore: prefer_initializing_formals
+       _confirm = confirm,
+       filesDir = filesDir ?? getApplicationSupportDirectory,
        clock = clock ?? DateTime.now,
        downloader = downloader ?? Downloader(api: api, db: db, clock: clock),
        puller = puller ?? ChangesPuller(api: api, db: db, clock: clock) {
@@ -58,11 +72,34 @@ class AppServices {
   /// The camera of the scan screen, behind an interface so tests use a fake.
   final QrCamera camera;
 
-  /// Where Confirm on the family screen leads: Task 15's receipt step.
-  final HandoverStarter startHandover;
+  /// The camera of the thumbprint photo and the resizer that shrinks it (call 8), behind interfaces so tests use fakes.
+  final PhotoCamera photoCamera;
+  final ImageResizer resizer;
+
+  /// The app's private files directory: receipt files are written here and nowhere else (never the gallery).
+  final Future<Directory> Function() filesDir;
+
+  final HandoverStarter? _startHandover;
+  final Confirm? _confirm;
+
+  /// Confirms a handover online or offline (see [Confirm]).
+  late final Confirm confirm =
+      _confirm ??
+      Confirm(
+        db: db,
+        api: api,
+        filesDir: filesDir,
+        clock: clock,
+        onReachable: connection.report,
+      );
+
+  /// Where Confirm on the family screen leads: the receipt screen, unless a test replaces it.
+  late final HandoverStarter startHandover =
+      _startHandover ??
+      (context, request) => openReceipt(context, this, request);
 
   /// The one way to start a handover: a held-trust distribution without a connection is refused here (returns false),
-  /// so whatever [startHandover] does, it inherits the rule. Task 15 must start handovers through this.
+  /// so whatever [startHandover] does, it inherits the rule. Every handover starts through this.
   Future<bool> beginHandover(
     BuildContext context,
     HandoverRequest request,

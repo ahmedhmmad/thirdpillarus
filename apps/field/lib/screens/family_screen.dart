@@ -183,7 +183,15 @@ class _FamilyScreenState extends State<FamilyScreen> {
         heldTrust: widget.dist.heldTrust,
       ),
     );
-    if (!started && mounted) setState(() {});
+    if (!mounted) return;
+    if (!started) {
+      setState(() {});
+      return;
+    }
+    // The receipt step recorded a handover (or learned the family had already collected): this family is done, back to the
+    // scanner for the next one.
+    final now = await RecipientView.local(_s.db, widget.dist, _r.id);
+    if (mounted && now?.status == 'collected') Navigator.of(context).pop();
   }
 
   Future<void> _mark(String status, {String? reason}) async {
