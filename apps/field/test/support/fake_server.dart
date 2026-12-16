@@ -87,6 +87,9 @@ class FakeServer {
   /// What the changes feed answers for a cursor (null on the first pull); the cursors asked with are kept.
   Map<String, Object?> Function(String? since)? changes;
   final sinceSeen = <String?>[];
+
+  /// The `Date` header the changes feed answers with (the server's clock), when set.
+  String? date;
   bool offline = false;
 
   /// The complete call fails like this: no signal, or an error code with its status.
@@ -132,7 +135,7 @@ class FakeServer {
       return http.Response(
         jsonEncode(changes!(r.url.queryParameters['since'])),
         200,
-        headers: {'content-type': 'application/json'},
+        headers: {'content-type': 'application/json', 'date': ?date},
       );
     }
     final chunk = RegExp(r'^/api/field/packages/([^/]+)/chunks/(\d+)$')

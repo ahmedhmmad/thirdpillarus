@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../api/client.dart';
 import '../api/errors.dart';
 import '../data/db.dart';
+import '../security/wiper.dart';
 import 'downloader.dart';
 import 'manifest_verifier.dart';
 
@@ -84,15 +86,22 @@ class ChangesPuller {
   ChangesPuller({
     required this.api,
     required this.db,
+    required this.wiper,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   final ApiClient api;
   final AppDatabase db;
+
+  /// Deletes a distribution the server says to wipe (when plan call 17 lets it).
+  final Wiper wiper;
   final DateTime Function() _clock;
 
   /// Runs before each pull round with the country (the downloader's retry of unacknowledged `complete` calls).
   Future<void> Function(String countryId)? beforePull;
+
+  /// Runs after each round that reached the server, so the answer's `Date` (the server's clock) can be used (the 14-day wipe).
+  Future<void> Function()? afterPull;
 
   /// Goes up by one each time a pull changed what the phone holds (a revoked card, a removed or collected family, a
   /// distribution's status), never for a feed that only repeats what is already applied. Screens listen to reload.
@@ -157,7 +166,15 @@ class ChangesPuller {
         } on TypeError {
           // An answer that is not the changes feed (a proxy page, a newer server): skip it, never stop the timer.
           continue;
+        } on FileSystemException {
+          // A wipe that could not delete a receipt file keeps its rows and is tried again at the next pull.
+          continue;
         }
+      }
+      try {
+        await afterPull?.call();
+      } on Object {
+        // The retention check must never stop the timer; it runs again with the next pull.
       }
       return true;
     } finally {
@@ -181,8 +198,37 @@ class ChangesPuller {
 
   /// Applies [changes] to the package [packageId] in one transaction. Safe to run twice with the same changes.
   Future<void> apply(String packageId, Changes changes) async {
+    final wiped = await _wipeIfDue(packageId, changes);
+    if (wiped) {
+      revision.value++;
+      return;
+    }
     final changed = await _apply(packageId, changes);
     if (changed) revision.value++;
+  }
+
+  /// The feed's `wipe: 'distribution'` (plan call 17). The server says it for a closed or cancelled distribution and for a
+  /// country lockdown alike; the feed's status tells them apart.
+  ///  - Closed or cancelled: wiped only when this phone has nothing of it unsent (every queue item taken, every receipt
+  ///    file uploaded). Otherwise it stays (its status and cursor are stored as usual) and [Wiper.settledClosed] deletes
+  ///    it once the queue is sent.
+  ///  - Any other status: a lockdown; wiped at once, unsent items are reported on the queue screen as deleted unsent.
+  /// Returns whether the distribution was deleted.
+  Future<bool> _wipeIfDue(String packageId, Changes changes) async {
+    if (changes.wipe != 'distribution') return false;
+    final row = await (db.select(
+      db.distributions,
+    )..where((t) => t.packageId.equals(packageId))).getSingleOrNull();
+    if (row == null) return false;
+    final manifest = PackageManifest.tryParse(jsonDecode(row.manifestJson));
+    if (manifest == null) return false;
+    final closed =
+        changes.status == null ||
+        changes.status == 'closed' ||
+        changes.status == 'cancelled';
+    if (closed && !await wiper.isSettled(manifest.distributionId)) return false;
+    await wiper.distribution(manifest.distributionId);
+    return true;
   }
 
   /// Returns whether anything other than the cursor changed.
@@ -193,17 +239,12 @@ class ChangesPuller {
           db.distributions,
         )..where((t) => t.packageId.equals(packageId))).getSingleOrNull();
         if (row == null) return false;
-        final manifest = PackageManifest.tryParse(jsonDecode(row.manifestJson));
 
         if (changes.wipe == 'all') {
           for (final d in await db.select(db.distributions).get()) {
             final m = PackageManifest.tryParse(jsonDecode(d.manifestJson));
             if (m != null) await deleteDistributionData(db, m.distributionId);
           }
-          return true;
-        }
-        if (changes.wipe == 'distribution' && manifest != null) {
-          await deleteDistributionData(db, manifest.distributionId);
           return true;
         }
 

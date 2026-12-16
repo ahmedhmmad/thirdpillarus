@@ -11,6 +11,7 @@ import 'api/field_config.dart';
 import 'auth/session.dart';
 import 'auth/sign_in.dart';
 import 'data/db.dart';
+import 'data/key_store.dart';
 import 'handover/confirm.dart';
 import 'handover/handover_request.dart';
 import 'handover/photo.dart';
@@ -23,6 +24,7 @@ import 'screens/sign_in_screen.dart';
 import 'screens/update_required_screen.dart';
 import 'security/app_lock.dart';
 import 'security/app_lock_gate.dart';
+import 'security/wiper.dart';
 import 'sync/changes_puller.dart';
 import 'sync/connection.dart';
 import 'sync/downloader.dart';
@@ -45,6 +47,8 @@ class AppServices {
     this.photoCamera = const ImagePickerCamera(),
     this.resizer = const JpegResizer(),
     Future<Directory> Function()? filesDir,
+    KeyStore? keys,
+    Future<void> Function(String newKey)? rekey,
     HandoverStarter? startHandover,
     Confirm? confirm,
   }) : // A named parameter cannot be private, so these two are not initializing formals.
@@ -55,8 +59,19 @@ class AppServices {
        filesDir = filesDir ?? getApplicationSupportDirectory,
        clock = clock ?? DateTime.now,
        downloader = downloader ?? Downloader(api: api, db: db, clock: clock),
-       puller = puller ?? ChangesPuller(api: api, db: db, clock: clock) {
+       wiper = Wiper(
+         db: db,
+         filesDir: filesDir ?? getApplicationSupportDirectory,
+         keys: keys,
+         api: api,
+         rekey: rekey,
+         clock: clock,
+       ) {
+    this.puller =
+        puller ?? ChangesPuller(api: api, db: db, clock: clock, wiper: wiper);
+    wiper.onChanged = _wiped;
     this.puller.beforePull ??= this.downloader.completePending;
+    this.puller.afterPull ??= enforceRetention;
     this.puller.onReachable = connection.report;
     // Call: the queue is also sent when the phone regains a connection.
     connection.addListener(_connectionChanged);
@@ -69,7 +84,47 @@ class AppServices {
   final SignIn signIn;
   final DateTime Function() clock;
   final Downloader downloader;
-  final ChangesPuller puller;
+  late final ChangesPuller puller;
+
+  /// Deletes distributions and the whole phone (plan call 17).
+  final Wiper wiper;
+
+  /// Goes up when the person signed out (the wipe is done): the screen at the root goes back to sign-in.
+  final signedOut = ValueNotifier<int>(0);
+
+  void _wiped() {
+    puller.revision.value++;
+    queue.revision.value++;
+  }
+
+  /// A revoked phone or a wipe order (plan call 11): sends what can be sent one last time, then deletes everything and
+  /// tells the server. [WipeReport.lost] counts what could not be sent and went with it.
+  Future<WipeReport> wipeDevice(WipeReason reason) async {
+    stopSync();
+    await flushQueue();
+    queue.cancelRetry();
+    return wiper.all(reason: reason);
+  }
+
+  /// Signs out: deletes everything on the phone and sends the person back to sign-in. Callers have asked what to do with
+  /// anything unsent first (see `signOutFlow`).
+  Future<void> signOut() async {
+    stopSync();
+    queue.cancelRetry();
+    await wiper.all(reason: WipeReason.signOut);
+    signals.clear();
+    signedOut.value++;
+  }
+
+  /// Plan call 17: a distribution is deleted 14 days after its date, synced or not, by the phone's clock and by the
+  /// server's date at the next contact (the phone's clock may be wrong). What can be sent is sent first; what could not
+  /// be is reported on the queue screen as deleted unsent.
+  Future<void> enforceRetention() async {
+    final due = await wiper.expired(now: clock(), serverDate: api.serverDate);
+    if (due.isEmpty) return;
+    await flushQueue();
+    await wiper.wipeExpired(now: clock(), serverDate: api.serverDate);
+  }
 
   /// Whether the server answered the last time the app asked (the mode banner on every field screen).
   final connection = ConnectionMode();
@@ -116,6 +171,8 @@ class AppServices {
     try {
       if (retryBlocked) await uploader.unblock();
       await queue.flush();
+      // What the flush settled may have made a closed distribution safe to delete.
+      await wiper.settledClosed();
     } on Object {
       // A flush must never break the screen that asked for it; what it could not do is still in the queue.
       return;
@@ -289,6 +346,12 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   DateTime? _distributionEnd;
   bool _loaded = false;
 
+  /// An update is required and the phone is sending what it holds before saying so (see [_signalled]).
+  bool _sendingBeforeUpdate = false;
+
+  /// The flush for the current update gate is done (cleared when the signals leave the gate).
+  bool _updateFlushed = false;
+
   AppServices get _s => widget.services;
 
   @override
@@ -296,6 +359,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _s.signals.addListener(_signalled);
+    _s.signedOut.addListener(_signedOut);
     _load();
   }
 
@@ -303,6 +367,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _s.signals.removeListener(_signalled);
+    _s.signedOut.removeListener(_signedOut);
     _s.stopSync();
     super.dispose();
   }
@@ -316,6 +381,13 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   }
 
   Future<void> _load() async {
+    // Plan call 17: a distribution 14 days past its date is deleted at start and whenever the app comes back, by the
+    // phone's clock (the server's date is used at each contact, see [AppServices.enforceRetention]).
+    try {
+      await _s.enforceRetention();
+    } on Object {
+      // Not being able to delete now must not keep the app from opening; it is tried again at the next start or pull.
+    }
     final row = await _s.db.currentSession();
     final end = await latestDistributionEnd(_s.db);
     if (!mounted) return;
@@ -350,9 +422,18 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
       if (mounted) setState(() => _session = null);
     } else {
       // An update is required: the sync and the uploads stay open for an old app (the server's passthrough), so what the
-      // phone holds is sent before the person updates. (After a refused token nothing can be sent: it is not tried.)
+      // phone holds is sent first and only then is Update required shown. One flush per arrival at this state: more 426s
+      // while it runs (or a server that wrongly answers the sync with one) change nothing, so this cannot loop.
       if (_s.signals.status == ApiStatus.updateRequired) {
-        unawaited(_s.flushQueue());
+        if (!_sendingBeforeUpdate && !_updateFlushed) {
+          _sendingBeforeUpdate = true;
+          if (mounted) setState(() {});
+          await _s.flushQueue();
+          _updateFlushed = true;
+          _sendingBeforeUpdate = false;
+        }
+      } else {
+        _updateFlushed = false;
       }
       if (mounted) setState(() {});
     }
@@ -367,6 +448,15 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     return end == null
         ? s.withinServerSession(now)
         : s.canOpenOffline(now, distributionEnd: end);
+  }
+
+  /// The wipe after a sign-out is done: back to the sign-in screen with nothing of the last user.
+  void _signedOut() {
+    if (!mounted) return;
+    setState(() {
+      _session = null;
+      _distributionEnd = null;
+    });
   }
 
   Future<void> _signIn() async {
@@ -395,14 +485,19 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     }
     switch (_s.signals.status) {
       case ApiStatus.updateRequired:
+        if (_sendingBeforeUpdate) return const SendingBeforeUpdateScreen();
         return UpdateRequiredScreen(minVersion: _s.signals.minVersion ?? '');
       case ApiStatus.deviceRevoked:
-        return const DeviceBlockedScreen(
-          error: ApiError(code: 'device_revoked', status: 403),
+        return DeviceBlockedScreen(
+          key: const ValueKey('device_revoked'),
+          services: _s,
+          error: const ApiError(code: 'device_revoked', status: 403),
         );
       case ApiStatus.deviceWipe:
-        return const DeviceBlockedScreen(
-          error: ApiError(code: 'device_wipe', status: 410),
+        return DeviceBlockedScreen(
+          key: const ValueKey('device_wipe'),
+          services: _s,
+          error: const ApiError(code: 'device_wipe', status: 410),
         );
       case ApiStatus.ok:
       case ApiStatus.unauthorized:

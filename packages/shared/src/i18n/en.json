@@ -2918,7 +2918,8 @@
       "wiped": "The saved data on this phone has been deleted.",
       "lostOne": "1 saved handover could not be sent before the phone was cleared, so it was deleted and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
       "lost": "{n} saved handovers could not be sent before the phone was cleared, so they were deleted and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
-      "notConfirmed": "The server has not been told yet that this phone was cleared. That happens by itself the next time you sign in while the phone is online."
+      "notConfirmed": "The server has not been told yet that this phone was cleared. That happens by itself the next time you sign in while the phone is online.",
+      "failed": "The saved data on this phone could not be deleted completely. Close the app and open it again to try once more. If it keeps happening, tell a Country Manager or System Admin."
     },
     "signOut": {
       "action": "Sign out",

@@ -382,6 +382,7 @@
   "field_deny_outside_area": "Outside the distribution area",
   "field_deny_photo_mismatch": "ID photo does not match the person",
   "field_deny_similar_aid_this_month": "Already received similar aid this month",
+  "field_deviceBlocked_failed": "The saved data on this phone could not be deleted completely. Close the app and open it again to try once more. If it keeps happening, tell a Country Manager or System Admin.",
   "field_deviceBlocked_lost": "{n} saved handovers could not be sent before the phone was cleared, so they were deleted and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
   "@field_deviceBlocked_lost": {
     "placeholders": {

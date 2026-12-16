@@ -84,7 +84,7 @@ class Wiper {
   final DateTime Function() _clock;
 
   /// Told after anything was deleted, so screens read again.
-  final void Function()? onChanged;
+  void Function()? onChanged;
 
   // ---- one distribution
 

@@ -12,6 +12,7 @@ import '../sync/downloader.dart';
 import '../theme.dart';
 import 'queue_screen.dart';
 import 'scan_screen.dart';
+import 'sign_out_flow.dart';
 
 /// Today's and upcoming distributions with their download state (mockup gap: built from the rows of the web
 /// DistributionsList: a white card per distribution on the cream page, status pill, progress bar, navy button).
@@ -192,6 +193,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
             style: TextButton.styleFrom(foregroundColor: AppColors.cream),
             child: Text(t.field_dist_refresh),
           ),
+          SignOutButton(services: _s),
         ],
       ),
       body: SafeArea(

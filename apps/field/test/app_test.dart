@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +7,7 @@ import 'package:bms_field/app.dart';
 import 'package:bms_field/auth/device.dart';
 import 'package:bms_field/auth/sign_in.dart';
 import 'package:bms_field/data/db.dart';
+import 'package:bms_field/data/key_store.dart';
 import 'package:bms_field/env.dart';
 import 'package:bms_field/security/app_lock.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
@@ -43,10 +45,16 @@ void main() {
   late AppLock lock;
   late AppServices services;
   late http.Response Function(http.Request) respond;
+  Future<http.Response?> Function(http.Request)? respondFirst;
   late DateTime now;
+  late Directory files;
+  final requests = <http.Request>[];
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
+    files = Directory.systemTemp.createTempSync('bms_app_');
+    requests.clear();
+    respondFirst = null;
     db = AppDatabase(NativeDatabase.memory());
     auth = _Auth();
     lock = AppLock(auth);
@@ -56,7 +64,11 @@ void main() {
     final signals = ApiSignals();
     final api = ApiClient(
       baseUrl: 'https://api.example.test',
-      httpClient: MockClient((r) async => respond(r)),
+      httpClient: MockClient((r) async {
+        requests.add(r);
+        final held = await respondFirst?.call(r);
+        return held ?? respond(r);
+      }),
       deviceId: device.id,
       appVersion: Env.appVersion,
       token: () async => (await db.currentSession())?.token,
@@ -76,9 +88,13 @@ void main() {
         clock: () => now,
       ),
       clock: () => now,
+      filesDir: () async => files,
     );
   });
-  tearDown(() => db.close());
+  tearDown(() async {
+    await db.close();
+    if (files.existsSync()) files.deleteSync(recursive: true);
+  });
 
   Future<void> start(WidgetTester tester, {String lang = 'en'}) async {
     await tester.pumpWidget(
@@ -246,23 +262,218 @@ void main() {
     expect(await db.queueFor('u1'), hasLength(1));
   });
 
-  testWidgets(
-    'device_revoked and device_wipe show their text (Task 17 takes over from here)',
-    (tester) async {
+  group('the update gate (426)', () {
+    final update = http.Response(
+      jsonEncode({
+        'error': 'app_update_required',
+        'params': {'minVersion': '2.0.0'},
+      }),
+      426,
+    );
+
+    Future<void> pumpReal(WidgetTester tester, [int rounds = 6]) async {
+      for (var i = 0; i < rounds; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 40)),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+    }
+
+    testWidgets(
+      'the queue is sent before Update required is shown; meanwhile the screen says it is sending',
+      (tester) async {
+        final release = Completer<void>();
+        var syncs = 0;
+        await signedIn();
+        await queueHandover(db, n: 1, owner: 'u1');
+        respond = (_) => update;
+        respondFirst = (r) async {
+          if (r.url.path != '/api/field/sync') return null;
+          syncs++;
+          await release.future;
+          return syncResponse(r, null);
+        };
+        await tester.pumpWidget(
+          BmsFieldApp(locale: const Locale('en'), services: services),
+        );
+        await pumpReal(tester);
+        expect(syncs, 1);
+        expect(find.byKey(const Key('update-sending')), findsOneWidget);
+        expect(find.text('Update required'), findsNothing);
+
+        release.complete();
+        await pumpReal(tester);
+        await tester.pumpAndSettle();
+        expect(find.text('Update required'), findsOneWidget);
+        expect(find.byKey(const Key('update-sending')), findsNothing);
+        expect((await db.queueFor('u1')).single.status, QueueStatus.sent);
+      },
+    );
+
+    testWidgets(
+      'a server that answers 426 to the sync too does not make a loop: one send, then the screen',
+      (tester) async {
+        var syncs = 0;
+        await signedIn();
+        await queueHandover(db, n: 1, owner: 'u1');
+        respond = (r) {
+          if (r.url.path == '/api/field/sync') syncs++;
+          return update;
+        };
+        await tester.pumpWidget(
+          BmsFieldApp(locale: const Locale('en'), services: services),
+        );
+        await pumpReal(tester, 10);
+        await tester.pumpAndSettle();
+        expect(find.text('Update required'), findsOneWidget);
+        // Start-up sends once (the open-gate's own flush) and the gate once; never an unbounded series.
+        expect(syncs, lessThanOrEqualTo(2));
+        final seen = syncs;
+        await pumpReal(tester, 10);
+        expect(syncs, seen, reason: 'nothing keeps sending on its own');
+        expect((await db.queueFor('u1')).single.status, QueueStatus.waiting);
+      },
+    );
+  });
+
+  group('a revoked phone or a wipe order (plan calls 11 and 17)', () {
+    var syncStatus = 200;
+    var wipedAnswers = true;
+    late List<String> order;
+    String? error;
+
+    setUp(() {
+      syncStatus = 200;
+      wipedAnswers = true;
+      order = [];
+      error = null;
+      respond = (r) {
+        order.add(r.url.path);
+        if (r.url.path == '/api/field/sync') {
+          return syncStatus == 200
+              ? syncResponse(
+                  r,
+                  (id) => {
+                    'id': id,
+                    'status': 'accepted',
+                    'flags': ['needs_review'],
+                  },
+                )
+              : http.Response('bad gateway', syncStatus);
+        }
+        if (r.url.path == '/api/field/devices/wiped') {
+          if (!wipedAnswers) throw const SocketException('no signal');
+          return http.Response('{"ok":true}', 200);
+        }
+        final code = error;
+        if (code != null) {
+          return http.Response(
+            jsonEncode({'error': code, 'params': {}}),
+            code == 'device_wipe' ? 410 : 403,
+          );
+        }
+        return http.Response('{}', 200);
+      };
+    });
+
+    Future<void> hitBlocked(WidgetTester tester, String code) async {
       await signedIn();
-      respond = (_) => http.Response(
-        jsonEncode({'error': 'device_revoked', 'params': {}}),
-        403,
+      await db.saveSession(
+        userId: 'u1',
+        name: 'Sami',
+        token: 'tok-u1',
+        lastOnlineContact: now,
       );
+      await queueHandover(db, n: 1, owner: 'u1');
+      await queueHandover(db, n: 2, owner: 'u1');
+      error = null;
       await start(tester);
+      error = code;
       await expectLater(
         services.api.get('/api/field/config'),
         throwsA(anything),
       );
+      // File and database work run in real time; the progress bar animates until it is done.
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        if (find.byKey(const Key('blocked-wiping')).evaluate().isEmpty) break;
+      }
       await tester.pumpAndSettle();
-      expect(find.textContaining('removed from field work'), findsOneWidget);
-    },
-  );
+    }
+
+    testWidgets(
+      'device_revoked: what waits is sent first, then everything is deleted, the key is gone and the server is told; the screen says why and who to ask',
+      (tester) async {
+        final before = await KeyStore().databaseKey();
+        await hitBlocked(tester, 'device_revoked');
+
+        final sync = order.indexOf('/api/field/sync');
+        final wiped = order.indexOf('/api/field/devices/wiped');
+        expect(sync, isNonNegative);
+        expect(wiped, greaterThan(sync));
+        expect(
+          requests.last.headers['Authorization'],
+          'Bearer tok-u1',
+          reason: 'the session token, read before the session was deleted',
+        );
+        for (final t in ['queue', 'session', 'files', 'distributions']) {
+          expect(
+            (await db.customSelect('SELECT count(*) AS n FROM $t').getSingle())
+                .read<int>('n'),
+            0,
+            reason: t,
+          );
+        }
+        expect(await KeyStore().databaseKey(), isNot(before));
+        expect(find.textContaining('removed from field work'), findsOneWidget);
+        expect(
+          find.textContaining('Country Manager or System Admin'),
+          findsWidgets,
+        );
+        expect(
+          find.text('The saved data on this phone has been deleted.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('could not be sent before'), findsNothing);
+      },
+    );
+
+    testWidgets('device_wipe: the same, with the order\'s own text', (
+      tester,
+    ) async {
+      await hitBlocked(tester, 'device_wipe');
+      expect(order, contains('/api/field/devices/wiped'));
+      expect(find.textContaining('ordered wiped'), findsOneWidget);
+      expect((await db.currentSession()), isNull);
+    });
+
+    testWidgets(
+      'what could not be sent is counted on the screen, never silent',
+      (tester) async {
+        syncStatus = 502;
+        await hitBlocked(tester, 'device_revoked');
+        expect(
+          find.textContaining('2 saved handovers could not be sent'),
+          findsOneWidget,
+        );
+        expect(await db.select(db.queueItems).get(), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'no answer for the wiped call: the wipe stands and the screen says the server will be told at the next sign-in',
+      (tester) async {
+        wipedAnswers = false;
+        await hitBlocked(tester, 'device_wipe');
+        expect(await db.currentSession(), isNull);
+        expect(find.textContaining('has not been told yet'), findsOneWidget);
+      },
+    );
+  });
 
   group(
     'the open-gate (plan call 13) is judged again when the app comes back',

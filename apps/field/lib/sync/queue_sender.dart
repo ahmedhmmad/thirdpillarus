@@ -108,6 +108,14 @@ class QueueSender {
     revision.dispose();
   }
 
+  /// Drops the pending automatic retry (after a wipe there is nothing left to retry).
+  void cancelRetry() {
+    _timer?.cancel();
+    _timer = null;
+    retryAt = null;
+    _retry = null;
+  }
+
   /// Sends what waits, now. A flush asked for while one runs makes that one go round again once it is done.
   Future<FlushResult> flush() {
     final running = _current;

@@ -26,7 +26,8 @@ Future<void> main() async {
 
 /// Opens the encrypted database, then builds what the app runs on. The lock is closed until the person unlocks it.
 Future<AppServices> _start() async {
-  final db = await openDatabase(keyStore: KeyStore());
+  final keys = KeyStore();
+  final db = await openDatabase(keyStore: keys);
   final device = DeviceIdentity();
   final signals = ApiSignals();
   final api = ApiClient(
@@ -40,6 +41,9 @@ Future<AppServices> _start() async {
   return AppServices(
     db: db,
     lock: AppLock(LocalAuthAuthenticator()),
+    keys: keys,
+    // A wipe replaces the database key; SQLCipher re-encrypts the open database under the new one first.
+    rekey: (newKey) => db.customStatement('PRAGMA rekey = "x\'$newKey\'";'),
     api: api,
     signals: signals,
     signIn: SignIn(

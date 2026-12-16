@@ -44,3 +44,34 @@ class UpdateRequiredScreen extends StatelessWidget {
     );
   }
 }
+
+/// Shown while the phone sends what it holds before it says an update is required (plan call 17's update gate).
+class SendingBeforeUpdateScreen extends StatelessWidget {
+  const SendingBeforeUpdateScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const LinearProgressIndicator(),
+                const SizedBox(height: 16),
+                Text(
+                  t.field_updateRequired_sending,
+                  key: const Key('update-sending'),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

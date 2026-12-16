@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:bms_field/data/db.dart';
+import 'package:bms_field/security/wiper.dart';
 import 'package:bms_field/sync/changes_puller.dart';
 import 'package:bms_field/sync/downloader.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
@@ -8,9 +10,14 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_server.dart';
+import '../support/queue_support.dart' show queueRow;
 
 class _CountingPuller extends ChangesPuller {
-  _CountingPuller({required super.api, required super.db});
+  _CountingPuller({
+    required super.api,
+    required super.db,
+    required super.wiper,
+  });
   int pulls = 0;
   @override
   Future<bool> pullAll(String countryId) async {
@@ -43,7 +50,12 @@ void main() {
       countryId: 'c1',
       header: {'id': distId, 'date': '2026-12-20', 'status': 'scheduled'},
     );
-    puller = ChangesPuller(api: server.api(), db: db, clock: () => now);
+    puller = ChangesPuller(
+      api: server.api(),
+      db: db,
+      wiper: Wiper(db: db, filesDir: () async => Directory.systemTemp),
+      clock: () => now,
+    );
   });
   tearDown(() => db.close());
 
@@ -200,6 +212,124 @@ void main() {
     await puller.pullAll('c1');
   });
 
+  group('wipe: distribution (plan call 17)', () {
+    // The test distribution's id differs from the harness one; queue items are tied to it by payload.
+    Future<int> waiting(String status) async {
+      final id = await db.enqueue(
+        ownerUserId: 'u1',
+        payloadJson: jsonEncode({
+          'type': 'collection',
+          'distributionId': distId,
+          'collection': {'id': 'c-1', 'recipientId': 'r1'},
+        }),
+      );
+      await db.setQueueStatus(id, QueueStatus.values.byName(status));
+      return id;
+    }
+
+    Future<int> packages() async =>
+        (await db.select(db.distributions).get()).length;
+
+    test('a closed distribution with a handover still waiting is kept, its status and cursor stored; it goes once the queue is sent', () async {
+      final id = await waiting('waiting');
+      await puller.apply(
+        (await package()).packageId,
+        Changes.fromJson(
+          feed(
+            cursor: 'cur-9',
+            distribution: {'status': 'closed'},
+            wipe: 'distribution',
+          ),
+        ),
+      );
+      expect(await packages(), 1);
+      expect(await db.select(db.recipients).get(), isNotEmpty);
+      expect((await package()).cursor, 'cur-9');
+      expect(jsonDecode((await package()).headerJson)['status'], 'closed');
+      expect((await queueRow(db, id)).status, QueueStatus.waiting);
+
+      // The queue was sent. The next feed (or the end of that flush) deletes it.
+      await db.setQueueStatus(id, QueueStatus.sent);
+      expect(await puller.wiper.settledClosed(), 1);
+      expect(await packages(), 0);
+    });
+
+    test(
+      'a closed distribution with a file not uploaded is kept too',
+      () async {
+        await db
+            .into(db.files)
+            .insert(
+              FilesCompanion.insert(
+                collectionId: 'c-1',
+                kind: 'signature',
+                path: 'receipts/c-1/signature.png',
+                sha256: 'a' * 64,
+                size: 3,
+                status: FileStatus.ready,
+                distributionId: Value(distId),
+              ),
+            );
+        await puller.apply(
+          (await package()).packageId,
+          Changes.fromJson(
+            feed(distribution: {'status': 'cancelled'}, wipe: 'distribution'),
+          ),
+        );
+        expect(await packages(), 1);
+      },
+    );
+
+    test('a closed distribution whose items are all sent is wiped, the sent rows with it', () async {
+      final id = await waiting('sent');
+      await puller.apply(
+        (await package()).packageId,
+        Changes.fromJson(
+          feed(distribution: {'status': 'closed'}, wipe: 'distribution'),
+        ),
+      );
+      expect(await packages(), 0);
+      expect(
+        await (db.select(db.queueItems)..where((t) => t.id.equals(id))).get(),
+        isEmpty,
+      );
+    });
+
+    test('a lockdown (a status that is not closed) wipes at once, and the unsent item is reported as deleted unsent', () async {
+      final id = await waiting('waiting');
+      await puller.apply(
+        (await package()).packageId,
+        Changes.fromJson(
+          feed(distribution: {'status': 'scheduled'}, wipe: 'distribution'),
+        ),
+      );
+      expect(await packages(), 0);
+      expect((await queueRow(db, id)).status, QueueStatus.lost);
+    });
+
+    test('a refused handover keeps a closed distribution (a person can still see it)', () async {
+      await waiting('rejected');
+      await puller.apply(
+        (await package()).packageId,
+        Changes.fromJson(
+          feed(distribution: {'status': 'closed'}, wipe: 'distribution'),
+        ),
+      );
+      expect(await packages(), 1);
+    });
+  });
+
+  test('afterPull runs after a round that reached the server, not after one that did not', () async {
+    var after = 0;
+    puller.afterPull = () async => after++;
+    server.changes = (_) => feed();
+    await puller.pullAll('c1');
+    expect(after, 1);
+    server.offline = true;
+    await puller.pullAll('c1');
+    expect(after, 1);
+  });
+
   test(
     'a pull sends the stored cursor, keeps the new one and applies what came',
     () async {
@@ -266,7 +396,11 @@ void main() {
   });
 
   test('it pulls on an interval until stopped', () async {
-    final counting = _CountingPuller(api: server.api(), db: db);
+    final counting = _CountingPuller(
+      api: server.api(),
+      db: db,
+      wiper: Wiper(db: db, filesDir: () async => Directory.systemTemp),
+    );
     counting.start(
       interval: const Duration(milliseconds: 30),
       countryId: () => 'c1',
@@ -301,7 +435,12 @@ void changeSignalTests() {
         countryId: 'c1',
         header: {'id': distId, 'date': '2026-12-20', 'status': 'scheduled'},
       );
-      puller = ChangesPuller(api: server.api(), db: db, clock: () => now);
+      puller = ChangesPuller(
+        api: server.api(),
+        db: db,
+        wiper: Wiper(db: db, filesDir: () async => Directory.systemTemp),
+        clock: () => now,
+      );
     });
     tearDown(() => db.close());
 
