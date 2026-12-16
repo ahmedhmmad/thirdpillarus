@@ -148,8 +148,14 @@ class SignaturePad extends StatelessWidget {
     label: semanticLabel,
     child: LayoutBuilder(
       builder: (context, box) {
-        final scale = box.maxWidth / signatureCanvasWidth;
-        Offset toCanvas(Offset local) => local / scale;
+        // As in the mockup, x and y are mapped separately: the pad is `width` x `height` on the screen and always
+        // 1400 x 560 in the canvas, so a stroke at the bottom edge of the pad is at the bottom edge of the saved PNG.
+        final sx = box.maxWidth / signatureCanvasWidth;
+        final sy = height / signatureCanvasHeight;
+        Offset toCanvas(Offset local) => Offset(
+          (local.dx / sx).clamp(0, signatureCanvasWidth),
+          (local.dy / sy).clamp(0, signatureCanvasHeight),
+        );
         return RawGestureDetector(
           gestures: {
             EagerGestureRecognizer:
@@ -171,7 +177,7 @@ class SignaturePad extends StatelessWidget {
             child: CustomPaint(
               key: const Key('signature-pad'),
               size: Size(box.maxWidth, height),
-              painter: _PadPainter(controller, scale),
+              painter: _PadPainter(controller, sx, sy),
             ),
           ),
         );
@@ -181,9 +187,10 @@ class SignaturePad extends StatelessWidget {
 }
 
 class _PadPainter extends CustomPainter {
-  _PadPainter(this.controller, this.scale) : super(repaint: controller);
+  _PadPainter(this.controller, this.sx, this.sy) : super(repaint: controller);
   final SignaturePadController controller;
-  final double scale;
+  final double sx;
+  final double sy;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -194,13 +201,14 @@ class _PadPainter extends CustomPainter {
     canvas.drawRRect(box, Paint()..color = AppColors.surface);
     canvas.save();
     canvas.clipRRect(box);
-    paintStrokes(canvas, controller.strokes, scale);
+    canvas.scale(sx, sy);
+    paintStrokes(canvas, controller.strokes, 1);
     canvas.restore();
     _dash(canvas, box.deflate(1));
   }
 
   @override
-  bool shouldRepaint(_PadPainter old) => old.scale != scale;
+  bool shouldRepaint(_PadPainter old) => old.sx != sx || old.sy != sy;
 }
 
 /// A white box with the same 2 px dashed navy border as the signature area (the mockup's photo and signature inputs).
