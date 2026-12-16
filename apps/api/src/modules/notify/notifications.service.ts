@@ -7,7 +7,7 @@ export interface NotificationView {
   kind: 'zakat_changes' | 'override_added' | 'export_threshold';
   countryId: string;
   /** Ids only: never names or outcome values. */
-  payload: { householdId?: string; runId?: string; distributionId?: string; recipientId?: string; count?: number };
+  payload: { householdId?: string; runId?: string; distributionId?: string; recipientId?: string; count?: number; /** Who exported, for export_threshold only (a display name, never the id). */ actorName?: string };
   readAt: string | null;
   createdAt: string;
 }
@@ -18,14 +18,20 @@ const UNREAD_CAP = 100;
 @Injectable()
 export class NotificationsService {
   /** Newest 50 and the unread count, capped at 100 (the bell shows "99+"). */
-  async list(ctx: RequestCtx): Promise<{ items: NotificationView[]; unread: number }> {
+  async list(ctx: RequestCtx, lang: 'ar' | 'en' = 'en'): Promise<{ items: NotificationView[]; unread: number }> {
     return withTx(ctx, async (tx) => {
       const rows = await sql<{ id: string; country_id: string; kind: 'zakat_changes' | 'override_added' | 'export_threshold'; payload: NotificationView['payload']; read_at: Date | null; created_at: Date }>`
         select id, country_id, kind, payload, read_at, created_at from staff_notifications
         order by created_at desc, id desc limit 50`.execute(tx);
+      const actorIds = [...new Set(rows.rows.filter((r) => r.kind === 'export_threshold').map((r) => (r.payload as { userId?: string }).userId).filter((x): x is string => !!x))];
+      const names = new Map<string, string>();
+      if (actorIds.length) {
+        const u = await sql<{ id: string; name_en: string; name_ar: string | null }>`select id, name_en, name_ar from users where id = any (${actorIds}::uuid[])`.execute(tx);
+        for (const x of u.rows) names.set(x.id, lang === 'ar' && x.name_ar ? x.name_ar : x.name_en);
+      }
       const n = await sql<{ n: string }>`select count(*)::text as n from (select 1 from staff_notifications where read_at is null limit ${UNREAD_CAP}) u`.execute(tx);
       return {
-        items: rows.rows.map((r) => ({ id: r.id, countryId: r.country_id, kind: r.kind, payload: publicPayload(r.payload), readAt: r.read_at ? r.read_at.toISOString() : null, createdAt: r.created_at.toISOString() })),
+        items: rows.rows.map((r) => ({ id: r.id, countryId: r.country_id, kind: r.kind, payload: publicPayload(r.payload, names), readAt: r.read_at ? r.read_at.toISOString() : null, createdAt: r.created_at.toISOString() })),
         unread: Number(n.rows[0]!.n),
       };
     });
@@ -43,9 +49,10 @@ export class NotificationsService {
   }
 }
 
-/** The staff id an export alert carries (who exported) is protected data: it stays in the table and never leaves the API. */
-function publicPayload(p: NotificationView['payload'] & { userId?: string }): NotificationView['payload'] {
+/** The staff id an export alert carries is protected data: it stays in the table. The API gives the display name of who exported instead. */
+function publicPayload(p: NotificationView['payload'] & { userId?: string }, names: Map<string, string>): NotificationView['payload'] {
   const rest = { ...p };
+  const actor = p.userId ? names.get(p.userId) : undefined;
   delete rest.userId;
-  return rest;
+  return actor ? { ...rest, actorName: actor } : rest;
 }

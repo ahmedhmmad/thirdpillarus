@@ -3,7 +3,7 @@
  * Staff emails NEVER carry beneficiary names or zakat status: templates may only use
  * the variables below, and the API refuses anything else before it reaches the outbox.
  */
-export const STAFF_EMAIL_VARS = ['recipientName', 'link', 'count'] as const;
+export const STAFF_EMAIL_VARS = ['recipientName', 'link', 'count', 'actorName'] as const;
 export type StaffEmailVar = (typeof STAFF_EMAIL_VARS)[number];
 export type StaffEmailVars = Partial<Record<StaffEmailVar, string | number>>;
 
@@ -47,3 +47,6 @@ export const templateFileName = (t: StaffEmailTemplate, locale: 'ar' | 'en'): st
 export const REPORT_REFRESH_QUEUE = 'reporting.refresh';
 export const REPORT_PDF_QUEUE = 'reporting.pdf';
 export const REPORT_SWEEP_QUEUE = 'reporting.sweep';
+
+/** Options of the `reporting.pdf` queue (call 16), in one place: the worker and the API both create it, idempotently. */
+export const REPORT_PDF_QUEUE_OPTIONS = { retryLimit: 2, retryDelay: 30, expireInSeconds: 180, deleteAfterSeconds: JOB_RETENTION_SECONDS } as const;

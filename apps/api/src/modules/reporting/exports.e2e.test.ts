@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { randomUUID } from 'node:crypto';
-import { DashboardResponseSchema, ExportSchema, todayIn } from '@bms/shared';
+import { DashboardResponseSchema, ExportSchema, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, todayIn } from '@bms/shared';
 import { startHarness, type Session } from '../../../test/harness';
+import { createBoss } from '../../../../worker/src/boss';
+import { ensurePdfQueue } from './pdf-queue';
+import { DB_TOKEN } from '../../platform/db';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
@@ -207,6 +210,23 @@ describe('exports', () => {
     }
   });
 
+  it('a non-admin Country Manager of a locked Egypt is 423 country_locked (en and ar), not "no role"; no role is still country_not_allowed', async () => {
+    const wbOnly = await h.login(await h.newUser([[h.country('WB'), 'country_manager']]));
+    const second = await h.login(await h.newUser([[eg, 'country_manager'], [gz, 'country_manager']])); // keeps a session while Egypt is locked
+    await h.admin(`update countries set locked_at = now() where id = $1`, [eg]);
+    try {
+      const res = await create(second, dashBody([eg])).expect(423);
+      expect(res.body).toMatchObject({ error: 'country_locked', params: { countryName: 'Egypt' } });
+      expect(res.body.message).toContain('unlock');
+      const ar = await h.post('/api/reports/exports', second, dashBody([eg])).set('x-country-id', eg).set('Idempotency-Key', key()).set('Accept-Language', 'ar').expect(423);
+      expect(ar.body.params.countryName).not.toBe('Egypt');
+      // a user with no role in Egypt is told they have no access, not that it is locked
+      expect((await create(wbOnly, dashBody([eg])).expect(403)).body.error).toBe('country_not_allowed');
+    } finally {
+      await h.admin(`update countries set locked_at = null where id = $1`, [eg]);
+    }
+  });
+
   it('an empty sections list is 422 sections_required', async () => {
     const res = await create(egManager, dashBody([eg], { sections: [] })).expect(422);
     expect(res.body).toMatchObject({ error: 'sections_required' });
@@ -303,7 +323,12 @@ describe('exports', () => {
       expect(got.map((g) => g.user_id)).not.toContain(dead.id);
       const mails = await emails();
       expect(mails.length - emailsBefore).toBe(admins);
-      expect(JSON.stringify(mails.slice(-admins).map((m) => m.vars))).not.toMatch(/User \d/);
+      const actorName = (await h.admin<{ name_en: string }>(`select name_en from users where id = $1`, [u.id]))[0]!.name_en;
+      expect(mails.slice(-admins).map((m) => m.vars.actorName)).toEqual(Array(admins).fill(actorName)); // the email names who exported
+      // the System Admin's bell: the display name, never the id
+      const bell = (await h.get('/api/notifications', sysAdmin).expect(200)).body.items.find((n: Row) => n.kind === 'export_threshold');
+      expect(bell.payload).toEqual({ count: 21, actorName });
+      expect(JSON.stringify(bell)).not.toContain(u.id);
       await create(s, dashBody([eg])).expect(202); // the 22nd
       expect(await alerts(u.id)).toHaveLength(admins);
 
@@ -340,5 +365,37 @@ describe('exports', () => {
       // a person of another country is not found
       await create(finance, { ...body, personId: randomUUID() }).expect(404);
     });
+  });
+});
+
+
+describe('exports around the pdf queue', () => {
+  it('a request before the queue exists is 503 pdf_unavailable, not a 500; the bootstrap creates it again, idempotently', async () => {
+    const h = await startHarness();
+    try {
+      const eg = h.country('EG');
+      const s = await h.login(await h.newUser([[eg, 'country_manager']]));
+      const body = { kind: 'dashboard', countryIds: [eg], period: { kind: 'month' }, sections: ['key_figures'], lang: 'en', displayTimeZone: 'UTC' };
+      const send = () => h.post('/api/reports/exports', s, body).set('x-country-id', eg).set('Idempotency-Key', randomUUID());
+      const owner = createBoss(h.db.url);
+      await owner.start();
+      try {
+        await owner.deleteQueue(REPORT_PDF_QUEUE);
+        const res = await send().expect(503);
+        expect(res.body).toMatchObject({ error: 'pdf_unavailable' });
+        expect(await h.admin(`select 1 from report_exports`)).toHaveLength(0); // the whole request rolled back
+        // the API's own bootstrap must never poison its pool, whether or not its role may create the queue (twice: idempotent)
+        const apiDb = h.app.get(DB_TOKEN);
+        const made = await ensurePdfQueue(apiDb);
+        expect(await ensurePdfQueue(apiDb)).toBe(made);
+        if (!made) await owner.createQueue(REPORT_PDF_QUEUE, { ...REPORT_PDF_QUEUE_OPTIONS });
+        expect(await h.admin(`select 1 from pgboss.queue where name = $1`, [REPORT_PDF_QUEUE])).toHaveLength(1);
+        await send().expect(202);
+      } finally {
+        await owner.stop({ graceful: false });
+      }
+    } finally {
+      await h.stop();
+    }
   });
 });

@@ -6,7 +6,7 @@ import { api } from '../api/client';
 import { IconBell } from '../ui/icons';
 import { Ltr } from '../ui/Ltr';
 
-interface Notice { id: string; countryId?: string; kind: string; payload: { householdId?: string; runId?: string; count?: number }; readAt: string | null; createdAt: string }
+interface Notice { id: string; countryId?: string; kind: string; payload: { householdId?: string; runId?: string; count?: number; actorName?: string }; readAt: string | null; createdAt: string }
 interface Notices { items: Notice[]; unread: number }
 
 /** In-app notices. The payload has ids only, so each one links to its household page. The list opens as a popover. */
@@ -58,7 +58,7 @@ export function NotificationBell() {
           {items.length === 0 ? <p className="bell-empty">{t('notifications.none')}</p> : (
             <ul>
               {items.map((n) => {
-                const text = t(n.kind === 'override_added' ? 'notifications.override_added' : n.kind === 'export_threshold' ? 'notifications.export_threshold' : 'notifications.zakat_changes', { count: n.payload.count ?? 0 });
+                const text = t(n.kind === 'override_added' ? 'notifications.override_added' : n.kind === 'export_threshold' ? 'notifications.export_threshold' : 'notifications.zakat_changes', { count: n.payload.count ?? 0, name: n.payload.actorName ?? '' });
                 return (
                   <li key={n.id} data-read={n.readAt ? 'true' : 'false'}>
                     {n.payload.householdId ? (

@@ -20,6 +20,7 @@ export const REPORTING_ERRORS = {
   export_expired: { status: 410, params: ['days'] },
   export_limit: { status: 429, params: ['max'] },
   pdf_failed: { status: 500, params: [] },
+  pdf_unavailable: { status: 503, params: [] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type ReportingErrorCode = keyof typeof REPORTING_ERRORS;

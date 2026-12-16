@@ -135,7 +135,10 @@ export class ExportsService {
       const count = Number(recent.rows[0]!.n);
       if (count >= EXPORT_ALERT_AT) await this.alertAdmins(tx, ctx.userId, count, id);
       // 8. the job, in the same transaction
-      const jobId = await this.boss.send(REPORT_PDF_QUEUE, { exportId: id }, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
+      const jobId = await this.boss.send(REPORT_PDF_QUEUE, { exportId: id }, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS }).catch((e: unknown) => {
+        if (/does not exist/i.test(String((e as Error)?.message))) throw new ReportingError('pdf_unavailable', 'PDF exports are not ready yet because the report service has not started. Try again in a few minutes; if it persists, tell the system administrator.');
+        throw e;
+      });
       if (!jobId) throw new Error('pg-boss did not accept the export job');
       await sql`select app.report_export_set_job(${id}::uuid, ${jobId}::uuid)`.execute(tx);
       return { id };
@@ -144,10 +147,16 @@ export class ExportsService {
 
   private async alertAdmins(tx: Kysely<DB>, userId: string, count: number, exportId: string): Promise<void> {
     const r = await sql<{ report_export_threshold_alert: string }>`select app.report_export_threshold_alert(${userId}::uuid, ${count}::int)`.execute(tx);
+    if (r.rows.length === 0) return;
+    const ids = [userId, ...r.rows.map((x) => x.report_export_threshold_alert)];
+    const people = new Map((await sql<{ id: string; name_en: string; name_ar: string | null; locale: Lang }>`select id, name_en, name_ar, locale from users where id = any (${ids}::uuid[])`.execute(tx)).rows.map((u) => [u.id, u]));
+    const actor = people.get(userId);
     for (const row of r.rows) {
       const admin = row.report_export_threshold_alert;
+      // the email names who exported, in the recipient's language (a staff name, never beneficiary data)
+      const actorName = actor ? (people.get(admin)?.locale === 'ar' && actor.name_ar ? actor.name_ar : actor.name_en) : '';
       await this.notify.queueStaffEmail(tx, {
-        userId: admin, template: 'export_threshold', vars: { link: this.baseUrl, count }, idempotencyKey: `export_threshold:${admin}:${userId}:${exportId}`,
+        userId: admin, template: 'export_threshold', vars: { link: this.baseUrl, count, actorName }, idempotencyKey: `export_threshold:${admin}:${userId}:${exportId}`,
       });
     }
   }

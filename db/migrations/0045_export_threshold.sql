@@ -48,3 +48,9 @@ begin
 end $$;
 revoke all on function app.report_export_guard_api(uuid) from public;
 grant execute on function app.report_export_guard_api(uuid) to app_api;
+
+-- The export alert email names the staff member who exported (a staff display name, never beneficiary data): one more allowed variable.
+alter table outbox_messages drop constraint staff_vars_allowlist;
+alter table outbox_messages add constraint staff_vars_allowlist check (
+  recipient_kind <> 'staff' or (jsonb_typeof(vars) = 'object' and (vars - array['recipientName', 'link', 'count', 'actorName']) = '{}'::jsonb)
+);

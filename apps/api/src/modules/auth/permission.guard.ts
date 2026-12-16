@@ -1,6 +1,8 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Inject, Injectable } from '@nestjs/common';
 import { ContextIdFactory, ModuleRef, Reflector } from '@nestjs/core';
 import { AUTHENTICATED_KEY, PERMISSION_KEY, PUBLIC_KEY, type PermissionMeta } from '../../platform/permission';
+import { sql, type Kysely } from 'kysely';
+import { DB_TOKEN, type DB } from '../../platform/db';
 import { PermissionsService } from '../identity/permissions.service';
 import type { AuthedRequest } from './session.guard';
 
@@ -73,6 +75,7 @@ export class PermissionGuard implements CanActivate {
     if (!UUID.test(countryId)) throw new ForbiddenException({ error: 'country_required', message: 'This request needs the x-country-id header with the id of the country you are working in.', params: {} });
     // The country must also be one the session is scoped to (locked countries are dropped from ctx).
     if (!ctx.countryIds.includes(countryId)) {
+      await this.refuseLocked(req, perms, ctx.userId, countryId);
       throw new ForbiddenException({ error: 'country_not_allowed', message: 'You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there.', params: {} });
     }
     const has = await Promise.all(required.map((p) => perms.can(ctx.userId, countryId, p)));
@@ -80,5 +83,22 @@ export class PermissionGuard implements CanActivate {
     // Say what is missing (the web shows errors.permission_denied with it): the first permission the user lacks, or the first listed of an any-of.
     const missing = meta.anyOf ? meta.permission : required[has.findIndex((h) => !h)]!;
     throw new ForbiddenException({ error: 'permission_denied', message: `You do not have the ${missing} permission in this country. Ask a Country Manager or System Admin to grant it.`, missingPermission: missing });
+  }
+
+  /**
+   * A country that is locked is dropped from the session, which would read as "no role there". When the user does hold a role in it,
+   * say what is true instead: 423 country_locked naming it (en or ar by Accept-Language). A country with no role falls through.
+   */
+  private async refuseLocked(req: AuthedRequest, perms: PermissionsService, userId: string, countryId: string): Promise<void> {
+    const db = this.moduleRef.get<Kysely<DB>>(DB_TOKEN, { strict: false });
+    const c = (await sql<{ name_en: string; name_ar: string; locked_at: Date | null }>`select name_en, name_ar, locked_at from countries where id = ${countryId}::uuid`.execute(db)).rows[0];
+    if (!c?.locked_at || (await perms.summary(userId, [countryId])).length === 0) return;
+    const ar = /^\s*ar/i.test(String(req.headers['accept-language'] ?? ''));
+    const countryName = ar ? c.name_ar : c.name_en;
+    throw new HttpException({
+      error: 'country_locked',
+      message: `${countryName} is locked. Only System Admins can open it, and no export can include it. Ask a System Admin to unlock it, or remove it from your selection.`,
+      params: { countryName },
+    }, 423);
   }
 }

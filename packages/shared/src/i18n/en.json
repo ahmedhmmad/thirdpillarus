@@ -728,7 +728,7 @@
     "new": "new",
     "zakat_changes": "Zakat status changes need a look",
     "override_added": "A family was added to a distribution at the table and needs your review",
-    "export_threshold": "A staff member requested {count} PDF exports in 24 hours"
+    "export_threshold": "{name} requested {count} PDF exports in 24 hours"
   },
   "zakat": {
     "settings": {
@@ -1784,7 +1784,8 @@
     "snapshot_stale": "The dashboard figures changed since you opened the page. Reload the dashboard, then export again.",
     "export_expired": "This export was deleted after {days} days. Create the export again.",
     "export_limit": "You already have {max} exports in progress. Wait for one to finish, then try again.",
-    "pdf_failed": "The PDF could not be created, so nothing was produced. Try again; if it keeps failing, tell the system administrator."
+    "pdf_failed": "The PDF could not be created, so nothing was produced. Try again; if it keeps failing, tell the system administrator.",
+    "pdf_unavailable": "PDF exports are not ready yet because the report service has not started. Try again in a few minutes; if it persists, tell the system administrator."
   },
   "distributions": {
     "overrideReasons": {

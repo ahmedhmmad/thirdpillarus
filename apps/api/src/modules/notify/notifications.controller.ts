@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, Param, Post, Req } from '@nestjs/common';
+import { Controller, Get, Headers, Inject, Param, Post, Req } from '@nestjs/common';
 import { uuidSchema } from '@bms/shared';
 import { Authenticated } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
@@ -14,8 +14,8 @@ export class NotificationsController {
   /** The signed-in user's notices (newest 50) and the unread count. */
   @Get()
   @Authenticated()
-  list(@Req() req: { ctx: RequestCtx }) {
-    return this.notifications.list(req.ctx);
+  list(@Headers('accept-language') accept: string | undefined, @Req() req: { ctx: RequestCtx }) {
+    return this.notifications.list(req.ctx, /^\s*ar/i.test(accept ?? '') ? 'ar' : 'en');
   }
 
   @Post(':id/read')

@@ -125,6 +125,11 @@ describe('templates', () => {
       expect(en.html).not.toContain('<b>x</b>');
       expect(en.html).not.toMatch(/\{\{/);
       expect(ar.html).toContain('dir="rtl"');
+      if (t === 'export_threshold') {
+        const named = await renderStaffEmail(t, 'en', { recipientName: 'A', link: 'https://a.example', count: 21, actorName: 'Nour Saleh' });
+        expect(named.html).toContain('Nour Saleh');
+        expect((await renderStaffEmail(t, 'ar', { recipientName: 'س', link: 'https://a.example', count: 21, actorName: 'نور صالح' })).html).toContain('نور صالح');
+      }
       expect(en.html).not.toContain('dir="rtl"');
     }
   });
