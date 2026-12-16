@@ -81,7 +81,7 @@ test('a country switch with a slow response keeps the old figures labelled with 
   await page.goto('/');
   const apps = page.getByRole('region', { name: T.dashboard.applications });
   await expect(apps).toContainText(T.dashboard.allCountries);
-  await page.getByLabel(T.dashboard.country, { exact: true }).selectOption(GZ);
+  await page.getByRole('radio', { name: /Gaza|غزة/ }).check();
   await expect(page.locator('.dash-figures')).toHaveAttribute('aria-busy', 'true');
   await expect(apps).toContainText(T.dashboard.allCountries);
   await expect(page.locator('.dash-kpis')).not.toContainText('Gaza');
@@ -99,22 +99,25 @@ test('a 422 from the server shows its errors text with params', async ({ page })
   await expect(page.getByRole('alert')).toContainText('366 days');
 });
 
-test('a one-country user sees the country name and no select', async ({ page }) => {
+test('a one-country user sees the country name and no pills', async ({ page }) => {
   await open(page, oneCountryMe, dashboard({ countries: [EG_ROW] }));
-  await expect(page.getByLabel(T.dashboard.country, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: T.dashboard.allCountries })).toHaveCount(0);
   await expect(page.locator('.dash-country-name')).toHaveText(/Egypt|مصر/);
 });
 
 test('a two-country user picks All countries or one; the call carries every id and an x-country-id of one of them', async ({ page }) => {
   const seen = await open(page);
-  const select = page.getByLabel(T.dashboard.country, { exact: true });
-  await expect(select.locator('option').first()).toHaveText(T.dashboard.allCountries);
-  await expect(select.locator('option')).toHaveCount(3);
+  const pills = page.getByRole('navigation', { name: T.dashboard.country }).getByRole('radio');
+  await expect(pills).toHaveCount(3);
+  await expect(pills.first()).toBeChecked();
+  await expect(page.getByRole('navigation', { name: T.dashboard.country }).locator('.pill-choice').first()).toHaveText(T.dashboard.allCountries);
   const first = dashCalls(seen)[0]!;
   expect(first.path).toContain(`countryIds=${EG}`);
   expect(first.path).toContain(`countryIds=${GZ}`);
   expect([EG, GZ]).toContain(first.headers['x-country-id']);
-  await select.selectOption(GZ);
+  await pills.nth(2).focus();
+  await page.keyboard.press('Space'); // keyboard reachable: the pill is a real radio
+  await expect(pills.nth(2)).toBeChecked();
   await expect.poll(() => dashCalls(seen).length).toBe(2);
   const second = dashCalls(seen)[1]!;
   expect(second.path).toContain(`countryIds=${GZ}`);

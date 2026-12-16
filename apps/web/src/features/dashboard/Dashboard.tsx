@@ -9,6 +9,7 @@ import { nameFor, useCountries } from '../../api/hooks';
 import { localeFor, type Lang } from '../../i18n/format';
 import { Notice } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { PillGroup } from '../../ui/PillGroup';
 import { countriesWith, useMe } from '../auth/me';
 import { Applications } from './Applications';
 import { AssistanceByProgram } from './AssistanceByProgram';
@@ -174,20 +175,12 @@ export function Dashboard() {
         title={t('dashboard.title')}
         actions={(
           <>
-            {scopes.length > 1 ? (
-              <div className="field dash-field">
-                <label className="label" htmlFor="dash-country">{t('dashboard.country')}</label>
-                <select id="dash-country" value={choice} onChange={(e) => setChoice(e.target.value)}>
-                  <option value="all">{t('dashboard.allCountries')}</option>
-                  {scopes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-              </div>
-            ) : scopes[0] ? (
+            {scopes.length === 1 && (
               <div className="field dash-field">
                 <span className="label">{t('dashboard.country')}</span>
-                <span className="dash-country-name">{scopes[0].name}</span>
+                <span className="dash-country-name">{scopes[0]!.name}</span>
               </div>
-            ) : null}
+            )}
             <div className="field dash-field">
               <label className="label" htmlFor="dash-period">{t('dashboard.period')}</label>
               <select id="dash-period" value={period.kind === 'custom' ? CUSTOM : period.kind} onChange={(e) => (e.target.value === CUSTOM ? editCustom(custom) : pick({ kind: e.target.value as (typeof STANDARD_PERIODS)[number] }))}>
@@ -204,6 +197,14 @@ export function Dashboard() {
           </>
         )}
       />
+      {scopes.length > 1 && (
+        <nav aria-label={t('dashboard.country')} className="dash-countries">
+          <PillGroup
+            name="dash-country" legend={t('dashboard.country')} hideLegend value={choice} onChange={setChoice}
+            options={[['all', t('dashboard.allCountries')], ...scopes.map((s) => [s.id, s.name] as const)]}
+          />
+        </nav>
+      )}
       {period.kind === 'custom' && (
         <div className="dash-custom">
           <div className="field dash-field">

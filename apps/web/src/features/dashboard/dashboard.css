@@ -186,3 +186,8 @@
 .exp-file { font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; min-inline-size: 0; }
 .exp-when, .exp-state { color: var(--c-slate); }
 .dash-export { display: inline-flex; align-items: center; gap: var(--sp-8); align-self: flex-end; }
+
+/* Country pills (Main.dc.html "Country filter"): they wrap onto more rows, never past the page edge. */
+.dash-countries { min-inline-size: 0; }
+.dash-countries .pill-choice { max-inline-size: 100%; }
+.dash-countries .pill-choice > span { overflow-wrap: anywhere; }
