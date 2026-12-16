@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS } from '@bms/shared';
 import { startHarness, type Session } from '../../../test/harness';
+import { createBoss } from '../../../../worker/src/boss';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 type Dist = { id: string; stations: { id: string }[]; items: { id: string; kind: string }[]; funding: { id: string; partnerId: string | null }[] };
@@ -158,6 +160,27 @@ describe('close with allocation, reopen, partner snapshot', () => {
     // a repeat close changes nothing and queues nothing more
     await close(d.id).expect(200);
     expect((await seen()).jobs).toEqual(['all']);
+  });
+
+  it('a close still succeeds when the reporting.refresh queue does not exist: the snapshots are marked dirty and the cron covers the refresh', async () => {
+    const owner = createBoss(h.db.url);
+    await owner.start();
+    try {
+      await owner.deleteQueue(REPORT_REFRESH_QUEUE);
+      const d = await dist();
+      const f = await household('Rq', true);
+      await add(d.id, [f.hh]);
+      await collect(d.id, f);
+      await h.admin(`update report_refresh_state set dirty_at = null`);
+      const res = await close(d.id).expect(200); // no 500: the failed send is rolled back to its savepoint
+      expect(res.body.status).toBe('closed');
+      expect((await h.admin<{ dirty_at: string | null }>(`select dirty_at from report_refresh_state`))[0]!.dirty_at).not.toBeNull();
+      expect((await h.admin<{ status: string }>(`select status from distributions where id = $1`, [d.id]))[0]!.status).toBe('closed');
+      expect(await allocations(d.id)).toHaveLength(1); // the whole close committed
+    } finally {
+      await owner.createQueue(REPORT_REFRESH_QUEUE, { ...REPORT_REFRESH_QUEUE_OPTIONS });
+      await owner.stop({ graceful: false });
+    }
   });
 
   it('two closes at once store one allocation run and both answer closed', async () => {

@@ -48,5 +48,10 @@ export const REPORT_REFRESH_QUEUE = 'reporting.refresh';
 export const REPORT_PDF_QUEUE = 'reporting.pdf';
 export const REPORT_SWEEP_QUEUE = 'reporting.sweep';
 
+/** Options of the `reporting.refresh` queue, in one place: the worker and the API both create it, idempotently. Stately: one waiting refresh (singleton key 'all'), a send while one runs queues the follow-up. */
+export const REPORT_REFRESH_QUEUE_OPTIONS = {
+  policy: 'stately', retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS,
+} as const;
+
 /** Options of the `reporting.pdf` queue (call 16), in one place: the worker and the API both create it, idempotently. */
 export const REPORT_PDF_QUEUE_OPTIONS = { retryLimit: 2, retryDelay: 30, expireInSeconds: 180, deleteAfterSeconds: JOB_RETENTION_SECONDS } as const;
