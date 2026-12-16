@@ -41,6 +41,10 @@ jobs:
           key: ms-playwright-chromium-headless-shell-1.65.2-${{ runner.os }}
       - name: Install Chromium headless shell for PDF tests
         run: pnpm --filter @bms/worker exec playwright-core install --with-deps chromium-headless-shell
+      # Ubuntu 24.04 runners block unprivileged user namespaces (AppArmor), which Chromium's sandbox needs.
+      # Allow them on this throwaway runner so the PDF tests run with the sandbox ON, as in production (never --no-sandbox).
+      - name: Allow user namespaces for the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm test
 
   i18n-keys:
