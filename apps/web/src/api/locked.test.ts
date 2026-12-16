@@ -4,7 +4,7 @@ import { ApiError } from './client';
 import { clearLocked, noteQuerySuccess, reportRefusal, useLockedRefusal } from './locked';
 
 const LOCKED = new ApiError(423, { error: 'country_locked', params: { countryName: 'Gaza' } });
-const q = (hash: string, root = 'dist') => ({ queryHash: hash, queryKey: [root, 'c', 'd', hash] }) as unknown as Query;
+const q = (hash: string, root = 'dist', observers = 1) => ({ queryHash: hash, queryKey: [root, 'c', 'd', hash], getObserversCount: () => observers }) as unknown as Query;
 describe('the shell notice is cleared by the same query only', () => {
   afterEach(() => clearLocked());
   const shown = async () => {
@@ -30,6 +30,14 @@ describe('the shell notice is cleared by the same query only', () => {
     reportRefusal(LOCKED, recipients);
     noteQuerySuccess(q('sheets'));
     noteQuerySuccess(recipients);
+    hook.rerender();
+    expect(hook.result.current).toBeNull();
+  });
+
+  it('a family member loading clears it once nothing shows the refused query any more (a country choice changed)', async () => {
+    const hook = await shown();
+    reportRefusal(LOCKED, q('gaza', 'dashboard', 0));
+    noteQuerySuccess(q('egypt', 'dashboard'));
     hook.rerender();
     expect(hook.result.current).toBeNull();
   });
