@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
 
 import '../api/client.dart';
 import '../api/errors.dart';
@@ -93,6 +94,14 @@ class ChangesPuller {
   /// Runs before each pull round with the country (the downloader's retry of unacknowledged `complete` calls).
   Future<void> Function(String countryId)? beforePull;
 
+  /// Goes up by one each time a pull changed what the phone holds (a revoked card, a removed or collected family, a
+  /// distribution's status), never for a feed that only repeats what is already applied. Screens listen to reload.
+  final revision = ValueNotifier<int>(0);
+
+  /// Told after each pull that asked the server: true when it answered (even with a refusal), false when it could not
+  /// be reached. A round with nothing downloaded asks nobody, so it says nothing.
+  void Function(bool reachable)? onReachable;
+
   Timer? _timer;
   bool _running = false;
 
@@ -134,9 +143,12 @@ class ChangesPuller {
       for (final row in rows) {
         try {
           await pull(row, countryId);
+          onReachable?.call(true);
         } on ApiUnreachable {
+          onReachable?.call(false);
           return false;
         } on ApiError {
+          onReachable?.call(true);
           // The refusal (a revoked phone, an update) is on the signals the screen at the root watches; the others
           // wait for the next tick.
           continue;
@@ -168,12 +180,19 @@ class ChangesPuller {
   }
 
   /// Applies [changes] to the package [packageId] in one transaction. Safe to run twice with the same changes.
-  Future<void> apply(String packageId, Changes changes) =>
+  Future<void> apply(String packageId, Changes changes) async {
+    final changed = await _apply(packageId, changes);
+    if (changed) revision.value++;
+  }
+
+  /// Returns whether anything other than the cursor changed.
+  Future<bool> _apply(String packageId, Changes changes) =>
       db.transaction(() async {
+        var changed = false;
         final row = await (db.select(
           db.distributions,
         )..where((t) => t.packageId.equals(packageId))).getSingleOrNull();
-        if (row == null) return;
+        if (row == null) return false;
         final manifest = PackageManifest.tryParse(jsonDecode(row.manifestJson));
 
         if (changes.wipe == 'all') {
@@ -181,14 +200,23 @@ class ChangesPuller {
             final m = PackageManifest.tryParse(jsonDecode(d.manifestJson));
             if (m != null) await deleteDistributionData(db, m.distributionId);
           }
-          return;
+          return true;
         }
         if (changes.wipe == 'distribution' && manifest != null) {
           await deleteDistributionData(db, manifest.distributionId);
-          return;
+          return true;
         }
 
         if (changes.revokedHashes.isNotEmpty) {
+          final fresh =
+              await (db.select(db.tokenHashes)..where(
+                    (t) =>
+                        t.hash.isIn(changes.revokedHashes) &
+                        t.recipientId.isInQuery(_recipientsOf(packageId)) &
+                        t.revoked.equals(false),
+                  ))
+                  .get();
+          if (fresh.isNotEmpty) changed = true;
           await (db.update(db.tokenHashes)..where(
                 (t) =>
                     t.hash.isIn(changes.revokedHashes) &
@@ -197,19 +225,23 @@ class ChangesPuller {
               .write(const TokenHashesCompanion(revoked: Value(true)));
         }
         for (final id in changes.removedRecipientIds) {
-          await _setRecipient(packageId, id, (data) {
+          if (await _setRecipient(packageId, id, (data) {
             data['status'] = 'removed';
-          });
+          })) {
+            changed = true;
+          }
         }
         for (final c in changes.collected) {
-          await _setRecipient(packageId, c.id, (data) {
+          if (await _setRecipient(packageId, c.id, (data) {
             // A removed recipient stays removed; a collection that arrives twice leaves the same marks.
             if (data['status'] == 'removed') return;
             data['status'] = 'collected';
             data['collectedAt'] = c.at;
             data['collectedStation'] = c.stationName;
             data['collectedBy'] = c.staffName;
-          });
+          })) {
+            changed = true;
+          }
         }
 
         var header = row.headerJson;
@@ -222,6 +254,7 @@ class ChangesPuller {
             h.remove('lateUntil');
           }
           header = jsonEncode(h);
+          if (header != row.headerJson) changed = true;
         }
         await (db.update(
           db.distributions,
@@ -232,6 +265,7 @@ class ChangesPuller {
             lastPulledAt: Value(_clock()),
           ),
         );
+        return changed;
       });
 
   JoinedSelectStatement<HasResultSet, dynamic> _recipientsOf(
@@ -240,7 +274,7 @@ class ChangesPuller {
     ..addColumns([db.recipients.id])
     ..where(db.recipients.packageId.equals(packageId));
 
-  Future<void> _setRecipient(
+  Future<bool> _setRecipient(
     String packageId,
     String id,
     void Function(Map<String, dynamic> data) change,
@@ -249,14 +283,15 @@ class ChangesPuller {
         await (db.select(db.recipients)
               ..where((t) => t.id.equals(id) & t.packageId.equals(packageId)))
             .getSingleOrNull();
-    if (r == null) return;
+    if (r == null) return false;
     final data = jsonDecode(r.dataJson) as Map<String, dynamic>;
     final before = jsonEncode(data);
     change(data);
     final after = jsonEncode(data);
-    if (after == before) return;
+    if (after == before) return false;
     await (db.update(db.recipients)..where((t) => t.id.equals(id))).write(
       RecipientsCompanion(dataJson: Value(after)),
     );
+    return true;
   }
 }

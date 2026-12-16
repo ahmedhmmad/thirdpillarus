@@ -20,6 +20,7 @@ class _CountingPuller extends ChangesPuller {
 }
 
 void main() {
+  changeSignalTests();
   setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
 
   late AppDatabase db;
@@ -276,5 +277,81 @@ void main() {
     expect(n, greaterThanOrEqualTo(3));
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(counting.pulls, n);
+  });
+}
+
+/// Task 14: the screens reload when a pull changed something, and the connection state follows the pulls.
+void changeSignalTests() {
+  group('change signals', () {
+    late AppDatabase db;
+    late FakeServer server;
+    late ChangesPuller puller;
+
+    setUp(() async {
+      final now = DateTime.utc(2026, 12, 20, 9);
+      db = AppDatabase(NativeDatabase.memory());
+      server = FakeServer(chunks: 1, perChunk: 2);
+      await Downloader(
+        api: server.api(),
+        db: db,
+        publicKey: server.publicKey,
+        clock: () => now,
+      ).download(
+        distId,
+        countryId: 'c1',
+        header: {'id': distId, 'date': '2026-12-20', 'status': 'scheduled'},
+      );
+      puller = ChangesPuller(api: server.api(), db: db, clock: () => now);
+    });
+    tearDown(() => db.close());
+
+    Map<String, Object?> feed({
+      List<String> removed = const [],
+      Map<String, Object?>? distribution,
+    }) => {
+      'cursor': 'c',
+      'revokedHashes': <String>[],
+      'removedRecipientIds': removed,
+      'collectedRecipientIds': <Object?>[],
+      'distribution': ?distribution,
+    };
+
+    test(
+      'the revision moves when something changed, not for the same feed again',
+      () async {
+        final id = (await db.select(db.distributions).getSingle()).packageId;
+        final seen = <int>[];
+        puller.revision.addListener(() => seen.add(puller.revision.value));
+        final changes = Changes.fromJson(feed(removed: ['r1']));
+        await puller.apply(id, changes);
+        expect(seen, [1]);
+        // The 120 second overlap sends it again: the rows stay as they are, so nothing needs reloading.
+        await puller.apply(id, changes);
+        expect(seen, [1]);
+        await puller.apply(
+          id,
+          Changes.fromJson(feed(distribution: {'status': 'closed'})),
+        );
+        expect(seen, [1, 2]);
+      },
+    );
+
+    test('reachability is reported after a pull that reached the server, and when it could not', () async {
+      final reports = <bool>[];
+      puller.onReachable = reports.add;
+      server.changes = (_) => feed();
+      await puller.pullAll('c1');
+      server.offline = true;
+      await puller.pullAll('c1');
+      expect(reports, [true, false]);
+    });
+
+    test('with no downloaded distribution nothing is reported (the server was not asked)', () async {
+      await db.delete(db.distributions).go();
+      final reports = <bool>[];
+      puller.onReachable = reports.add;
+      await puller.pullAll('c1');
+      expect(reports, isEmpty);
+    });
   });
 }
