@@ -33,6 +33,14 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      # PDF tests launch Chromium via playwright-core 1.65.2 (PDF_CHROMIUM_PATH unset in CI).
+      - uses: actions/cache@v4
+        id: pw-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-chromium-headless-shell-1.65.2-${{ runner.os }}
+      - name: Install Chromium headless shell for PDF tests
+        run: pnpm --filter @bms/worker exec playwright-core install --with-deps chromium-headless-shell
       - run: pnpm test
 
   i18n-keys:

@@ -549,9 +549,9 @@ test('the dialog is keyboard accessible: focus goes in and stays in, Escape clos
   const dialog = page.getByRole('dialog', { name: T.exports.title });
   await expect(dialog).toBeVisible();
   const inside = () => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')));
-  expect(await inside()).toBe(true);
-  for (let i = 0; i < 25; i += 1) { await page.keyboard.press('Tab'); expect(await inside()).toBe(true); }
-  for (let i = 0; i < 25; i += 1) { await page.keyboard.press('Shift+Tab'); expect(await inside()).toBe(true); }
+  await expect.poll(inside).toBe(true);
+  for (let i = 0; i < 25; i += 1) { await page.keyboard.press('Tab'); await expect.poll(inside).toBe(true); }
+  for (let i = 0; i < 25; i += 1) { await page.keyboard.press('Shift+Tab'); await expect.poll(inside).toBe(true); }
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(button).toBeFocused();
@@ -565,7 +565,7 @@ test('while the panel is open the rest of the page is inert: a click outside doe
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   expect(page.url()).toBe(url);
   await expect(dialog).toBeVisible();
-  expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true);
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true);
   expect(await page.locator('.dash-kpis').evaluate((el) => el.closest('[inert]') !== null)).toBe(true);
   await dialog.getByRole('button', { name: T.exports.close }).click();
   await expect(dialog).toHaveCount(0);

@@ -50,6 +50,7 @@ describe('report pdf job', () => {
     logs = [];
     await admin(`delete from report_exports`);
     await admin(`update countries set locked_at = null`);
+    await admin(`update countries set name_en = 'Egypt' where id = $1`, [eg]);
   });
 
   it('renders a queued dashboard export to exports/<id>-1.pdf and finishes it', async () => {
@@ -84,8 +85,11 @@ describe('report pdf job', () => {
   it('renders the frozen report_data even after the source tables change', async () => {
     const id = await mk();
     await admin(`update countries set name_en = 'Changed Name' where id = $1`, [eg]);
-    await runReportPdf(deps(), { data: { exportId: id }, ...first });
-    await admin(`update countries set name_en = 'Egypt' where id = $1`, [eg]);
+    try {
+      await runReportPdf(deps(), { data: { exportId: id }, ...first });
+    } finally {
+      await admin(`update countries set name_en = 'Egypt' where id = $1`, [eg]);
+    }
     const t = await text(s3.objects.get(`exports/${id}-1.pdf`)!.body);
     expect(t).toContain('Egypt');
     expect(t).not.toContain('Changed Name');
