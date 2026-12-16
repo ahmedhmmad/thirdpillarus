@@ -86,6 +86,9 @@ class QueueSender {
   /// Goes up whenever the queue changed, so screens read it again.
   final revision = ValueNotifier<int>(0);
 
+  /// What the last flush did (the queue screen says when it could not reach the server, or was refused).
+  FlushResult? lastResult;
+
   /// When the next automatic retry is due, or null.
   DateTime? retryAt;
 
@@ -212,14 +215,20 @@ class QueueSender {
       if (up.networkError) network = true;
     }
     _settle(network);
-    if (sent + rejected > 0) _changed();
-    return FlushResult(
+    final result = FlushResult(
       sent: sent,
       rejected: rejected,
       heldBack: heldBack,
       networkError: network,
       error: error,
     );
+    final changed =
+        sent + rejected > 0 ||
+        result.networkError != lastResult?.networkError ||
+        result.error?.code != lastResult?.error?.code;
+    lastResult = result;
+    if (changed) _changed();
+    return result;
   }
 
   /// Applies each item's answer. Returns (taken, refused).

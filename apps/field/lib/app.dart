@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -25,6 +26,8 @@ import 'security/app_lock_gate.dart';
 import 'sync/changes_puller.dart';
 import 'sync/connection.dart';
 import 'sync/downloader.dart';
+import 'sync/file_uploader.dart';
+import 'sync/queue_sender.dart';
 import 'theme.dart';
 
 /// What the running app is made of, built once at start (main.dart) or by a test.
@@ -55,6 +58,8 @@ class AppServices {
        puller = puller ?? ChangesPuller(api: api, db: db, clock: clock) {
     this.puller.beforePull ??= this.downloader.completePending;
     this.puller.onReachable = connection.report;
+    // Call: the queue is also sent when the phone regains a connection.
+    connection.addListener(_connectionChanged);
   }
 
   final AppDatabase db;
@@ -68,6 +73,45 @@ class AppServices {
 
   /// Whether the server answered the last time the app asked (the mode banner on every field screen).
   final connection = ConnectionMode();
+
+  /// Uploads the receipt files of handovers the server holds (call 8).
+  late final FileUploader uploader = FileUploader(
+    db: db,
+    api: api,
+    filesDir: filesDir,
+    onReachable: connection.report,
+  );
+
+  /// Sends the queue of handovers and denials, then their files, with backoff on network trouble. Triggers: after every
+  /// confirm, on regaining a connection, after sign-in and at start, and before an update (see [flushQueue]).
+  late final QueueSender queue = QueueSender(
+    db: db,
+    api: api,
+    clock: clock,
+    files: uploader,
+    isOnline: () => connection.online != false,
+    onReachable: connection.report,
+  );
+
+  bool? _wasOnline;
+
+  void _connectionChanged() {
+    final now = connection.online;
+    final regained = now == true && _wasOnline != true;
+    _wasOnline = now;
+    if (regained) unawaited(flushQueue());
+  }
+
+  /// Sends what is waiting and uploads what is ready. Safe to call at any time: a flush already running takes it over,
+  /// and nothing happens with nobody signed in or while the phone knows it is offline.
+  Future<void> flushQueue() async {
+    try {
+      await queue.flush();
+    } on Object {
+      // A flush must never break the screen that asked for it; what it could not do is still in the queue.
+      return;
+    }
+  }
 
   /// The camera of the scan screen, behind an interface so tests use a fake.
   final QrCamera camera;
@@ -91,6 +135,7 @@ class AppServices {
         filesDir: filesDir,
         clock: clock,
         onReachable: connection.report,
+        onRecorded: () => unawaited(flushQueue()),
       );
 
   /// Where Confirm on the family screen leads: the receipt screen, unless a test replaces it.
@@ -272,6 +317,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     // The server's settings are read again at every start and return, not only at sign-in.
     if (row != null) {
       await _s.refreshConfig();
+      unawaited(_s.flushQueue());
       final country = row.countryId;
       if (country != null) await _s.retryPendingCompletes(country);
       if (!mounted) return;
@@ -292,8 +338,13 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
       await _s.db.clearSession();
       _s.signals.clear();
       if (mounted) setState(() => _session = null);
-    } else if (mounted) {
-      setState(() {});
+    } else {
+      // An update is required: the sync and the uploads stay open for an old app (the server's passthrough), so what the
+      // phone holds is sent before the person updates. (After a refused token nothing can be sent: it is not tried.)
+      if (_s.signals.status == ApiStatus.updateRequired) {
+        unawaited(_s.flushQueue());
+      }
+      if (mounted) setState(() {});
     }
   }
 
@@ -312,6 +363,9 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     final result = await _s.signIn.run();
     _s.config = result.config;
     _s.signals.clear();
+    // The phone is online (the sign-in just reached the server): what was saved offline can go now.
+    _s.connection.report(true);
+    unawaited(_s.flushQueue());
     final end = await latestDistributionEnd(_s.db);
     if (!mounted) return;
     setState(() {

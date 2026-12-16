@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import '../api/errors.dart';
 import '../app.dart';
 import '../auth/session.dart';
+import '../data/db.dart';
 import '../l10n/app_localizations.dart';
 import '../sync/distribution_list.dart';
 import '../sync/downloader.dart';
 import '../theme.dart';
+import 'queue_screen.dart';
 import 'scan_screen.dart';
 
 /// Today's and upcoming distributions with their download state (mockup gap: built from the rows of the web
@@ -34,6 +36,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
   bool _loaded = false;
   bool _online = false;
   Object? _loadError;
+  int _queued = 0;
   final _active = <String, (int, int)>{};
   final _errors = <String, Object>{};
 
@@ -46,11 +49,26 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     _load();
     // The puller is the session's (AppServices), not this screen's. When a pull changed something the list is read again.
     _s.puller.revision.addListener(_load);
+    _s.queue.revision.addListener(_countQueue);
+    _countQueue();
+  }
+
+  Future<void> _countQueue() async {
+    final n =
+        await (_s.db.select(_s.db.queueItems)..where(
+              (t) => t.status.isIn([
+                QueueStatus.waiting.name,
+                QueueStatus.rejected.name,
+              ]),
+            ))
+            .get();
+    if (mounted) setState(() => _queued = n.length);
   }
 
   @override
   void dispose() {
     _s.puller.revision.removeListener(_load);
+    _s.queue.revision.removeListener(_countQueue);
     super.dispose();
   }
 
@@ -118,6 +136,15 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     await _load();
   }
 
+  Future<void> _openQueue() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => QueueScreen(session: widget.session, services: _s),
+      ),
+    );
+    if (mounted) await _countQueue();
+  }
+
   Future<void> _openScan(DistributionEntry entry) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -181,6 +208,22 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                   const SizedBox(height: 8),
                   _ModeChip(online: _online),
                   const SizedBox(height: 12),
+                  if (_queued > 0) ...[
+                    OutlinedButton(
+                      key: const Key('open-queue'),
+                      onPressed: _openQueue,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        foregroundColor: AppColors.navy,
+                        side: const BorderSide(color: AppColors.navy),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: Text('${t.field_queue_title} ($_queued)'),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (stale) ...[
                     _Banner(
                       key: const Key('stale-banner'),

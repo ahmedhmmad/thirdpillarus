@@ -90,6 +90,7 @@ class Confirm {
     DateTime Function()? clock,
     String Function()? newId,
     this.onReachable,
+    this.onRecorded,
   }) : _clock = clock ?? DateTime.now,
        _newId = newId ?? uuidV4;
 
@@ -104,8 +105,21 @@ class Confirm {
   /// Told whether the server answered (the mode banner).
   final void Function(bool reachable)? onReachable;
 
+  /// Told after every handover that was recorded, online or queued: the queue is sent at once if the phone can.
+  final void Function()? onRecorded;
+
   /// [collectionId] is passed again when the same handover is retried after [HeldTrustNeedsConnection].
   Future<ConfirmOutcome> run(
+    HandoverRequest request,
+    Receipt? receipt, {
+    String? collectionId,
+  }) async {
+    final outcome = await _run(request, receipt, collectionId: collectionId);
+    if (outcome is HandoverSaved) onRecorded?.call();
+    return outcome;
+  }
+
+  Future<ConfirmOutcome> _run(
     HandoverRequest request,
     Receipt? receipt, {
     String? collectionId,

@@ -246,7 +246,12 @@ void main() {
       'collection',
       'stationName',
       'staffName',
+      'ownerName',
+      'countryId',
+      'countryCode',
     });
+    expect(item['ownerName'], 'Amina R.');
+    expect(item['countryId'], 'c1');
     expect(item['type'], 'collection');
     expect(item['distributionId'], dId);
     expect(item['stationName'], 'Hall A');

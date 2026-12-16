@@ -16,6 +16,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'support/queue_support.dart' show queueHandover, syncResponse;
+
 class _Auth implements Authenticator {
   bool result = true;
   @override
@@ -472,4 +474,95 @@ void main() {
     ).firstMatch(File('pubspec.yaml').readAsStringSync())!;
     expect(Env.appVersion, line.group(1));
   });
+
+  testWidgets(
+    'after signing in, what was saved offline is sent (the queue survives sign-in)',
+    (tester) async {
+      var syncs = 0;
+      await queueHandover(db, n: 1, owner: 'u1');
+      respond = (r) {
+        switch ('${r.method} ${r.url.path}') {
+          case 'POST /api/auth/exchange':
+            return http.Response(
+              jsonEncode({'userId': 'u1', 'token': 'tok'}),
+              201,
+            );
+          case 'GET /api/me':
+            return http.Response(
+              jsonEncode({
+                'id': 'u1',
+                'name_en': 'Sami',
+                'name_ar': null,
+                'locale': 'en',
+                'countries': [
+                  {
+                    'countryId': 'c1',
+                    'code': 'GZ',
+                    'roles': ['country_manager'],
+                    'permissions': ['distributions', 'approve_overrides'],
+                  },
+                ],
+              }),
+              200,
+            );
+          case 'GET /api/field/config':
+            return http.Response(
+              jsonEncode({
+                'onlineTimeoutMs': 3000,
+                'minAppVersion': '0.0.0',
+                'packageMaxAgeHours': 24,
+                'changesIntervalSeconds': 60,
+              }),
+              200,
+            );
+          case 'POST /api/field/sync':
+            syncs++;
+            return syncResponse(r, null);
+        }
+        return http.Response('{}', 201);
+      };
+      await start(tester);
+      expect(syncs, 0, reason: 'nobody was signed in');
+      await tester.tap(find.byType(FilledButton));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pumpAndSettle();
+      expect(syncs, 1);
+      expect((await db.queueFor('u1')).single.status, QueueStatus.sent);
+      final s = (await db.currentSession())!;
+      expect(s.countryCode, 'GZ');
+      expect(s.leadCountryIds, 'c1');
+    },
+  );
+
+  testWidgets(
+    'an update is required: the queue is still sent first (the sync stays open for an old app)',
+    (tester) async {
+      var syncs = 0;
+      await signedIn();
+      await queueHandover(db, n: 1, owner: 'u1');
+      respond = (r) {
+        if (r.url.path == '/api/field/sync') {
+          syncs++;
+          return syncResponse(r, null);
+        }
+        return http.Response(
+          jsonEncode({
+            'error': 'app_update_required',
+            'params': {'minVersion': '2.0.0'},
+          }),
+          426,
+        );
+      };
+      await start(tester);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Update required'), findsOneWidget);
+      expect(syncs, 1);
+      expect((await db.queueFor('u1')).single.status, QueueStatus.sent);
+    },
+  );
 }
