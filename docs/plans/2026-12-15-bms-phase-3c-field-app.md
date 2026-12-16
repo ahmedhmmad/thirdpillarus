@@ -23,7 +23,7 @@
 - **The server re-checks eligibility and wakalah as of the distribution date and never trusts the phone.** The phone's `eligibilityId` is stored only as evidence.
 - **The app is Android-only for now:** `minSdkVersion 26`. The iOS folder is generated but not built or tested on Windows (3d).
 - **No beneficiary data outside the encrypted database and the app's private storage:** `android:allowBackup="false"`, `FLAG_SECURE` on every screen, photos never saved to the gallery.
-- Migrations continue at `db/migrations/0044_*.sql`, append-only, each with a test in `db/`.
+- Migrations continue at `db/migrations/0046_*.sql (renumbered 2026-12-16 after Phase 4a took 0044-0045)`, append-only, each with a test in `db/`.
 - Test data only: tests build their own fixtures; nothing seeds families or devices. Staging only for the Task 18 smoke script.
 - No merge, push, deploy or `cdk deploy` without the user's approval.
 
@@ -84,7 +84,7 @@
 ### Task 2: Devices, bearer sessions and the field guard
 
 **Files:**
-- Create: `db/migrations/0044_devices.sql`, `apps/api/src/modules/field/devices.service.ts`, `devices.controller.ts`, `field-client.guard.ts`
+- Create: `db/migrations/0046_devices.sql`, `apps/api/src/modules/field/devices.service.ts`, `devices.controller.ts`, `field-client.guard.ts`
 - Modify: `apps/api/src/modules/auth/auth.controller.ts`, `session.guard.ts`, `csrf.guard.ts`, `session.service.ts`
 - Test: `db/devices.test.ts`, `apps/api/src/modules/field/devices.e2e.test.ts`, `apps/api/src/modules/auth/bearer.e2e.test.ts`
 
@@ -131,7 +131,7 @@
 ### Task 4: The offline package (download in signed chunks)
 
 **Files:**
-- Create: `db/migrations/0045_field_packages.sql`, `apps/api/src/modules/field/package.service.ts`, `package.controller.ts`, `thumbnails.ts`, `signing.ts`
+- Create: `db/migrations/0047_field_packages.sql`, `apps/api/src/modules/field/package.service.ts`, `package.controller.ts`, `thumbnails.ts`, `signing.ts`
 - Modify: `apps/api/src/modules/distributions/tokens.service.ts` (`warnOfflinePhones`)
 - Test: `db/field_packages.test.ts`, `apps/api/src/modules/field/package.e2e.test.ts`, `signing.test.ts`
 
@@ -168,7 +168,7 @@
 ### Task 6: Sync (offline handovers and scan denials)
 
 **Files:**
-- Create: `db/migrations/0046_offline_collections.sql`, `apps/api/src/modules/field/sync.service.ts`, `sync.controller.ts`
+- Create: `db/migrations/0049_offline_collections.sql`, `apps/api/src/modules/field/sync.service.ts`, `sync.controller.ts`
 - Modify: `apps/api/src/modules/distributions/collections.service.ts`, `scan.service.ts` (denials), `review.service.ts` (show `clock_gap`, `mode`, `receipt`)
 - Test: `db/offline_collections.test.ts`, `apps/api/src/modules/field/sync.e2e.test.ts`, `sync.concurrency.test.ts`
 
@@ -193,7 +193,7 @@
 ### Task 7: Signature and photo uploads, and close with missing files
 
 **Files:**
-- Create: `db/migrations/0047_collection_files.sql`, `apps/api/src/modules/field/files.service.ts`, `files.controller.ts`
+- Create: `db/migrations/0050_collection_files.sql`, `apps/api/src/modules/field/files.service.ts`, `files.controller.ts`
 - Modify: `apps/api/src/modules/distributions/allocation.service.ts` (`close`), `review.service.ts` (file links on the duplicate detail), `packages/shared/src/schemas/distributions.ts` (`CloseSchema` gains `closeWithMissingFiles?: boolean`)
 - Test: `db/collection_files.test.ts`, `apps/api/src/modules/field/files.e2e.test.ts`, `apps/api/src/modules/distributions/close.e2e.test.ts`
 

@@ -1876,6 +1876,230 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/field/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DevicesController_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/devices/wiped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DevicesController_wiped"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DevicesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/devices/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DevicesController_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/devices/{id}/wipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DevicesController_wipe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/distributions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PackageController_distributions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/distributions/{id}/package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PackageController_createPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/packages/{packageId}/chunks/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PackageController_packageChunk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/packages/{packageId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PackageController_completePackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/distributions/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChangesController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FieldConfigController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FieldStubController_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/files/presign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FieldStubController_presignFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/files/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FieldStubController_completeFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2139,6 +2363,9 @@ export interface operations {
             content: {
                 "application/json": {
                     idToken: string;
+                    /** @enum {string} */
+                    client?: "web" | "field";
+                    deviceId?: string;
                 };
             };
         };
@@ -2151,6 +2378,8 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         userId?: string;
+                        /** @description only for client field: the bearer token (no cookie is set) */
+                        token?: string;
                     };
                 };
             };
@@ -6131,13 +6360,24 @@ export interface operations {
                     stationId?: string;
                     /** @enum {string} */
                     method: "scan" | "manual";
-                    /** @enum {unknown} */
-                    mode: "online";
+                    /** @enum {string} */
+                    mode: "online" | "offline";
                     deviceTime: string;
                     collectedByPersonId: string;
                     /** @enum {unknown} */
                     identityChecked: true;
                     otherStationReason?: string;
+                    /** @enum {string} */
+                    receipt?: "signature" | "thumbprint" | "paper";
+                    files?: {
+                        /** @enum {string} */
+                        kind: "signature" | "signature_strokes" | "thumbprint";
+                        sha256: string;
+                        size: number;
+                    }[];
+                    tokenHash?: string;
+                    eligibilityId?: string;
+                    deviceId?: string;
                 };
             };
         };
@@ -6247,13 +6487,24 @@ export interface operations {
                     stationId?: string;
                     /** @enum {string} */
                     method: "scan" | "manual";
-                    /** @enum {unknown} */
-                    mode: "online";
+                    /** @enum {string} */
+                    mode: "online" | "offline";
                     deviceTime: string;
                     collectedByPersonId: string;
                     /** @enum {unknown} */
                     identityChecked: true;
                     otherStationReason?: string;
+                    /** @enum {string} */
+                    receipt?: "signature" | "thumbprint" | "paper";
+                    files?: {
+                        /** @enum {string} */
+                        kind: "signature" | "signature_strokes" | "thumbprint";
+                        sha256: string;
+                        size: number;
+                    }[];
+                    tokenHash?: string;
+                    eligibilityId?: string;
+                    deviceId?: string;
                     reason: string;
                 };
             };
@@ -7345,6 +7596,704 @@ export interface operations {
                         };
                     };
                 };
+            };
+        };
+    };
+    DevicesController_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    deviceId: string;
+                    /** @enum {string} */
+                    platform: "android" | "ios";
+                    model: string;
+                    osVersion: string;
+                    appVersion: string;
+                };
+            };
+        };
+        responses: {
+            /** @description device_other_user */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DevicesController_wiped: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description device_not_registered */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DevicesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description device_scope (needsRole country_manager): the device belongs to a user outside your countries */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DevicesController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description device_scope (needsRole country_manager): the device belongs to a user outside your countries */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DevicesController_wipe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description device_scope (needsRole country_manager): the device belongs to a user outside your countries */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PackageController_distributions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            refCode: string;
+                            title: string;
+                            date: string;
+                            lateUntil?: string;
+                            /** @enum {string} */
+                            status: "pending" | "scheduled" | "closed" | "cancelled";
+                            /** @enum {string} */
+                            unit: "household" | "person";
+                            /** @enum {string} */
+                            fundRule: "zakat_and_sadaqah" | "zakat_only" | "sadaqah_only";
+                            /** @enum {string} */
+                            fundingSource: "pool" | "held_trust";
+                            currency: string;
+                            stations: {
+                                id: string;
+                                name: string;
+                            }[];
+                            location: {
+                                name: string;
+                                address: string;
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PackageController_createPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        packageId: string;
+                        distributionId: string;
+                        generatedAt: string;
+                        chunkCount: number;
+                        chunkSha256: string[];
+                        publicKeyId: string;
+                        signature: string;
+                    };
+                };
+            };
+            /** @description device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description distribution_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description distribution_not_downloadable */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PackageController_packageChunk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        index: number;
+                        recipients: {
+                            id: string;
+                            householdId: string;
+                            householdRef: string;
+                            displayName: string;
+                            size: number;
+                            stationId: string;
+                            /** @enum {string} */
+                            status: "waiting" | "collected" | "denied" | "absent" | "removed";
+                            /** @enum {string} */
+                            fundRule: "zakat_and_sadaqah" | "zakat_only" | "sadaqah_only";
+                            eligibleForFund: boolean;
+                            eligibilityId?: string;
+                            wakalah?: {
+                                id: string;
+                                scopes: string[];
+                                validFrom: string;
+                                validTo: string;
+                            };
+                            amount: {
+                                items: {
+                                    /** @enum {string} */
+                                    kind: "cash" | "food_parcel" | "clothing_voucher" | "hygiene_kit" | "blankets" | "other_aid";
+                                    money: {
+                                        amount: string;
+                                        /** @enum {string} */
+                                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                                    };
+                                    item?: string;
+                                    quantity?: number;
+                                }[];
+                            };
+                            tokenHashes: {
+                                hash: string;
+                                /** @enum {string} */
+                                kind: "family" | "distribution";
+                                revoked: boolean;
+                                distributionId?: string;
+                            }[];
+                            people: {
+                                id: string;
+                                name: string;
+                                role: string;
+                                mayCollect: boolean;
+                                thumbnail?: string;
+                            }[];
+                            mayReceive: {
+                                name: string;
+                                note: string;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            /** @description device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description package_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description package_expired */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PackageController_completePackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description package_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description package_expired */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ChangesController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor: string;
+                        revokedHashes: string[];
+                        removedRecipientIds: string[];
+                        collectedRecipientIds: {
+                            id: string;
+                            at: string;
+                            stationName: string;
+                            staffName: string;
+                        }[];
+                        distribution?: {
+                            /** @enum {string} */
+                            status: "pending" | "scheduled" | "closed" | "cancelled";
+                            lateUntil?: string;
+                        };
+                        /** @enum {string} */
+                        wipe?: "distribution" | "all";
+                    };
+                };
+            };
+            /** @description invalid_cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_not_registered, device_revoked (the state of the X-Device-Id phone) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description distribution_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FieldConfigController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        onlineTimeoutMs: number;
+                        minAppVersion: string;
+                        /** @enum {unknown} */
+                        packageMaxAgeHours: 24;
+                        /** @enum {unknown} */
+                        changesIntervalSeconds: 60;
+                    };
+                };
+            };
+            /** @description device_not_registered, device_revoked */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FieldStubController_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    batchId: string;
+                    deviceId: string;
+                    items: ({
+                        /** @enum {unknown} */
+                        type: "collection";
+                        distributionId: string;
+                        collection: {
+                            id: string;
+                            recipientId: string;
+                            stationId?: string;
+                            /** @enum {string} */
+                            method: "scan" | "manual";
+                            /** @enum {string} */
+                            mode: "online" | "offline";
+                            deviceTime: string;
+                            collectedByPersonId: string;
+                            /** @enum {unknown} */
+                            identityChecked: true;
+                            otherStationReason?: string;
+                            /** @enum {string} */
+                            receipt?: "signature" | "thumbprint" | "paper";
+                            files?: {
+                                /** @enum {string} */
+                                kind: "signature" | "signature_strokes" | "thumbprint";
+                                sha256: string;
+                                size: number;
+                            }[];
+                            tokenHash?: string;
+                            eligibilityId?: string;
+                            deviceId?: string;
+                        };
+                    } | {
+                        /** @enum {unknown} */
+                        type: "scan_denial";
+                        distributionId: string;
+                        denial: {
+                            id: string;
+                            tokenHash?: string;
+                            householdId?: string;
+                            stationId: string;
+                            /** @enum {string} */
+                            result: "on_list" | "on_list_other_station" | "not_on_list" | "already_collected" | "revoked" | "not_valid_for_distribution" | "not_eligible_for_fund" | "unknown_token";
+                            reason?: string;
+                            deviceTime: string;
+                        };
+                    })[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            /** @enum {string} */
+                            status: "accepted" | "replay" | "duplicate" | "rejected";
+                            error?: string;
+                            params?: {
+                                [key: string]: unknown;
+                            };
+                            flags?: ("needs_review" | "clock_gap")[];
+                        }[];
+                    };
+                };
+            };
+            /** @description device_not_registered, queue_owner_only (per item, in the result) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_implemented (temporary stub) */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FieldStubController_presignFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    collectionId: string;
+                    /** @enum {string} */
+                    kind: "signature" | "signature_strokes" | "thumbprint";
+                    sha256: string;
+                    size: number;
+                    /** @enum {string} */
+                    contentType: "image/png" | "image/jpeg" | "application/json";
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        expiresAt: string;
+                    };
+                };
+            };
+            /** @description file_not_expected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_implemented (temporary stub) */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FieldStubController_completeFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    collectionId: string;
+                    /** @enum {string} */
+                    kind: "signature" | "signature_strokes" | "thumbprint";
+                };
+            };
+        };
+        responses: {
+            /** @description file_mismatch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_implemented (temporary stub) */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
