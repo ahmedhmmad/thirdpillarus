@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/scan/classify.dart';
 import 'package:bms_field/scan/token.dart';
-import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, Variable, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -262,5 +262,98 @@ void main() {
         expect((await scan(h)).result, 'on_list');
       },
     );
+
+    group('children sharing one family hash (person distribution)', () {
+      Future<void> addChild(String id, String status) async {
+        await addRecipient(id, 's1', {'status': status});
+        await db
+            .into(db.tokenHashes)
+            .insert(
+              TokenHashesCompanion.insert(
+                hash: h,
+                recipientId: id,
+                kind: 'family',
+                distributionId: dist,
+              ),
+            );
+      }
+
+      Future<void> setStatus(String id, String status) => db.customUpdate(
+        "UPDATE recipients SET data_json = json_set(data_json, '\$.status', ?, '\$.collectedAt', 't1', '\$.collectedStation', 'Hall', '\$.collectedBy', 'Sara') WHERE id = ?",
+        variables: [Variable.withString(status), Variable.withString(id)],
+        updates: {db.recipients},
+      );
+
+      Future<void> queue(String id) => db.enqueue(
+        payloadJson: jsonEncode({
+          'type': 'collection',
+          'distributionId': dist,
+          'stationName': 'Gate',
+          'staffName': 'Omar',
+          'collection': {
+            'recipientId': id,
+            'deviceTime': '2026-12-20T10:00:00Z',
+          },
+        }),
+        ownerUserId: 'u1',
+      );
+
+      setUp(() async {
+        // r1 (from the outer setUp) is child A; its second token row is not needed here.
+        await addChild('r2', 'waiting');
+      });
+
+      test('A collected, B waiting: B is picked', () async {
+        await setStatus('r1', 'collected');
+        final r = await scan(h);
+        expect(r.result, 'on_list');
+        expect(r.recipientId, 'r2');
+      });
+
+      test('A queued locally, B waiting: B is picked', () async {
+        await queue('r1');
+        final r = await scan(h);
+        expect(r.result, 'on_list');
+        expect(r.recipientId, 'r2');
+      });
+
+      test('both collected: already_collected', () async {
+        await setStatus('r1', 'collected');
+        await setStatus('r2', 'collected');
+        expect((await scan(h)).result, 'already_collected');
+      });
+
+      test(
+        'both waiting: the lowest id, as the server breaks the tie',
+        () async {
+          expect((await scan(h)).recipientId, 'r1');
+        },
+      );
+
+      test(
+        'collected details come from data_json, else from the queue',
+        () async {
+          await setStatus('r1', 'collected');
+          await queue('r2');
+          var f = await ScanFacts.fromLocal(db, dist, h, 's1');
+          expect(f.recipient!.id, 'r1');
+          expect(f.recipient!.collectedAt, 't1');
+          expect(f.recipient!.collectedStation, 'Hall');
+          expect(f.recipient!.collectedBy, 'Sara');
+          await setStatus('r1', 'waiting');
+          await db.customUpdate(
+            "UPDATE recipients SET data_json = json_remove(data_json, '\$.collectedAt', '\$.collectedStation', '\$.collectedBy') WHERE id = 'r1'",
+            updates: {db.recipients},
+          );
+          await queue('r1');
+          f = await ScanFacts.fromLocal(db, dist, h, 's1');
+          // both queued now: all collected, lowest id
+          expect(f.recipient!.id, 'r1');
+          expect(f.recipient!.collectedAt, '2026-12-20T10:00:00Z');
+          expect(f.recipient!.collectedStation, 'Gate');
+          expect(f.recipient!.collectedBy, 'Omar');
+        },
+      );
+    });
   });
 }

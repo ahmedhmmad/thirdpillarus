@@ -26,12 +26,28 @@ class RecipientFacts {
     required this.status,
     required this.fundRule,
     required this.eligibleForFund,
+    this.collectedAt,
+    this.collectedStation,
+    this.collectedBy,
   });
   final String id;
   final String stationId;
   final String status;
   final String fundRule;
   final bool eligibleForFund;
+
+  /// For a collected recipient: when, at which station and by whom (from the package or feed, or from the handover
+  /// still queued on this phone where the queue item carries them). Not part of classification.
+  final String? collectedAt;
+  final String? collectedStation;
+  final String? collectedBy;
+}
+
+class _Queued {
+  const _Queued({this.at, this.station, this.staff});
+  final String? at;
+  final String? station;
+  final String? staff;
 }
 
 class ScanResult {
@@ -128,31 +144,54 @@ class ScanFacts {
 
     RecipientFacts? recipient;
     if (inPackage.isNotEmpty) {
-      final r =
+      // On a person distribution several recipients of a household share one family hash.
+      final ids = {for (final t in inPackage) t.recipientId};
+      final rows =
           await (db.select(db.recipients)..where(
-                (t) =>
-                    t.id.equals(inPackage.first.recipientId) &
-                    t.packageId.equals(row.packageId),
+                (t) => t.id.isIn(ids) & t.packageId.equals(row.packageId),
               ))
-              .getSingleOrNull();
-      if (r != null) {
+              .get();
+      final queued = await _queuedCollections(db, distributionId);
+      final candidates = <RecipientFacts>[];
+      for (final r in rows) {
         final data = jsonDecode(r.dataJson) as Map<String, dynamic>;
         var status = data['status'] as String? ?? 'waiting';
-        if (status == 'waiting' &&
-            (await _queuedCollections(db, distributionId)).contains(r.id)) {
+        var at = data['collectedAt'] as String?;
+        var station = data['collectedStation'] as String?;
+        var by = data['collectedBy'] as String?;
+        final q = queued[r.id];
+        if (status == 'waiting' && q != null) {
           status = 'collected';
+          at ??= q.at;
+          station ??= q.station;
+          by ??= q.staff;
         }
-        recipient = RecipientFacts(
-          id: r.id,
-          stationId: r.stationId,
-          status: status,
-          fundRule:
-              data['fundRule'] as String? ??
-              header['fundRule'] as String? ??
-              'zakat_and_sadaqah',
-          eligibleForFund: data['eligibleForFund'] == true,
+        candidates.add(
+          RecipientFacts(
+            id: r.id,
+            stationId: r.stationId,
+            status: status,
+            fundRule:
+                data['fundRule'] as String? ??
+                header['fundRule'] as String? ??
+                'zakat_and_sadaqah',
+            eligibleForFund: data['eligibleForFund'] == true,
+            collectedAt: at,
+            collectedStation: station,
+            collectedBy: by,
+          ),
         );
       }
+      // The server's order (scan.service.ts recipientOf): not removed, a waiting one first, then by id.
+      final live = candidates.where((c) => c.status != 'removed').toList()
+        ..sort((a, b) {
+          final w =
+              (b.status == 'waiting' ? 1 : 0) - (a.status == 'waiting' ? 1 : 0);
+          return w != 0 ? w : a.id.compareTo(b.id);
+        });
+      recipient = live.isNotEmpty
+          ? live.first
+          : (candidates.isNotEmpty ? candidates.first : null);
     }
     return ScanFacts(
       tokenHash: hash,
@@ -188,14 +227,14 @@ class ScanFacts {
   }
 
   /// Recipient ids with a handover still on this phone for [distributionId].
-  static Future<Set<String>> _queuedCollections(
+  static Future<Map<String, _Queued>> _queuedCollections(
     AppDatabase db,
     String distributionId,
   ) async {
     final items = await (db.select(
       db.queueItems,
     )..where((t) => t.status.isNotValue(QueueStatus.rejected.name))).get();
-    final ids = <String>{};
+    final ids = <String, _Queued>{};
     for (final i in items) {
       try {
         final p = jsonDecode(i.payloadJson) as Map<String, dynamic>;
@@ -203,8 +242,16 @@ class ScanFacts {
             p['distributionId'] != distributionId) {
           continue;
         }
-        final id = (p['collection'] as Map<String, dynamic>)['recipientId'];
-        if (id is String) ids.add(id);
+        final c = p['collection'] as Map<String, dynamic>;
+        final id = c['recipientId'];
+        if (id is! String) continue;
+        // Optional names a handover may carry for "collected at X by Y"; the device time is the time.
+        String? str(String k) => (c[k] ?? p[k]) as String?;
+        ids[id] = _Queued(
+          at: str('deviceTime'),
+          station: str('stationName'),
+          staff: str('staffName'),
+        );
       } on Object {
         continue;
       }
