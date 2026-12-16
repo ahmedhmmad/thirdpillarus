@@ -1,6 +1,6 @@
 import 'package:bms_field/auth/session.dart';
 import 'package:bms_field/data/db.dart';
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -113,25 +113,30 @@ void main() {
     });
   });
 
-  test(
-    'latestDistributionEnd reads the downloaded headers; null when none',
-    () async {
-      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-      final db = AppDatabase(NativeDatabase.memory());
-      addTearDown(db.close);
-      expect(await latestDistributionEnd(db), isNull);
-      Future<void> add(String id, String header) => db
-          .into(db.distributions)
-          .insert(
-            DistributionsCompanion.insert(
-              packageId: id,
-              headerJson: header,
-              manifestJson: '{}',
-            ),
-          );
-      await add('p1', '{"date":"2026-12-22"}');
-      await add('p2', '{"date":"2026-12-21","lateUntil":"2026-12-26"}');
-      expect(await latestDistributionEnd(db), DateTime(2026, 12, 27));
-    },
-  );
+  test('latestDistributionEnd reads the downloaded headers; null when none', () async {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    expect(await latestDistributionEnd(db), isNull);
+    Future<void> add(String id, String header, {bool active = true}) => db
+        .into(db.distributions)
+        .insert(
+          DistributionsCompanion.insert(
+            packageId: id,
+            headerJson: header,
+            manifestJson: '{}',
+            activatedAt: Value(active ? DateTime(2026, 12, 20) : null),
+          ),
+        );
+    await add('p0', '{"date":"2027-01-30"}', active: false);
+    expect(
+      await latestDistributionEnd(db),
+      isNull,
+      reason:
+          'a package still downloading is not usable, so it keeps nothing open',
+    );
+    await add('p1', '{"date":"2026-12-22"}');
+    await add('p2', '{"date":"2026-12-21","lateUntil":"2026-12-26"}');
+    expect(await latestDistributionEnd(db), DateTime(2026, 12, 27));
+  });
 }

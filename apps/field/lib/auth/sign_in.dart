@@ -91,6 +91,21 @@ class SignIn {
   /// A slow connection must not fail the sign-in as an online scan would.
   static const _patience = Duration(seconds: 30);
 
+  /// The first country in which this user holds the `distributions` permission, or null.
+  static String? _distributionCountry(Map<String, dynamic> me) {
+    final countries = me['countries'];
+    if (countries is! List) return null;
+    for (final c in countries) {
+      if (c is Map &&
+          c['countryId'] is String &&
+          c['permissions'] is List &&
+          (c['permissions'] as List).contains('distributions')) {
+        return c['countryId'] as String;
+      }
+    }
+    return null;
+  }
+
   Future<SignInResult> run() async {
     final idToken = await oauth.idToken();
 
@@ -126,12 +141,14 @@ class SignIn {
     final name = (me['locale'] == 'ar' && nameAr != null && nameAr.isNotEmpty)
         ? nameAr
         : me['name_en'] as String;
+    final countryId = _distributionCountry(me);
     final now = _clock();
     await db.saveSession(
       userId: exchanged['userId'] as String,
       name: name,
       token: token,
       lastOnlineContact: now,
+      countryId: countryId,
     );
     api.timeout = config.onlineTimeout;
     return SignInResult(
@@ -140,6 +157,7 @@ class SignIn {
         name: name,
         token: token,
         lastOnlineContact: now,
+        countryId: countryId,
       ),
       config: config,
     );

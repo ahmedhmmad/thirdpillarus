@@ -28,7 +28,21 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        // Version 2: a person or a family token may sit in more than one downloaded distribution (the keys now include
+        // the recipient), and the session remembers the country whose distributions are listed.
+        await m.alterTable(TableMigration(people));
+        await m.alterTable(TableMigration(tokenHashes));
+        await m.addColumn(sessions, sessions.countryId);
+      }
+    },
+  );
 
   // Queue
 
@@ -71,6 +85,7 @@ class AppDatabase extends _$AppDatabase {
     required String name,
     required String token,
     DateTime? lastOnlineContact,
+    String? countryId,
   }) => transaction(() async {
     await delete(sessions).go();
     await into(sessions).insert(
@@ -79,6 +94,7 @@ class AppDatabase extends _$AppDatabase {
         name: name,
         token: token,
         lastOnlineContact: Value(lastOnlineContact),
+        countryId: Value(countryId),
       ),
     );
   });

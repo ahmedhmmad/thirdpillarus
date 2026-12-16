@@ -15,6 +15,7 @@ class Session {
     required this.name,
     required this.token,
     this.lastOnlineContact,
+    this.countryId,
   });
 
   factory Session.fromRow(SessionRow r) => Session(
@@ -22,12 +23,16 @@ class Session {
     name: r.name,
     token: r.token,
     lastOnlineContact: r.lastOnlineContact,
+    countryId: r.countryId,
   );
 
   final String userId;
   final String name;
   final String token;
   final DateTime? lastOnlineContact;
+
+  /// The country whose distributions are listed; null when this user may run none.
+  final String? countryId;
 
   /// Call 13: the app opens offline (with the phone's own unlock) until [distributionEnd] (the end of the last
   /// downloaded distribution's day plus its late window) and at most 72 hours after the last online contact. With no
@@ -66,7 +71,11 @@ DateTime distributionEnd({required String date, String? lateUntil}) {
 /// The end of the latest downloaded distribution, or null when none is on the phone.
 Future<DateTime?> latestDistributionEnd(AppDatabase db) async {
   DateTime? latest;
-  for (final row in await db.select(db.distributions).get()) {
+  // Only an activated package counts: one that is still downloading is not usable, so it keeps nothing open.
+  final rows = await (db.select(
+    db.distributions,
+  )..where((t) => t.activatedAt.isNotNull())).get();
+  for (final row in rows) {
     final header = jsonDecode(row.headerJson) as Map<String, dynamic>;
     final end = distributionEnd(
       date: header['date'] as String,

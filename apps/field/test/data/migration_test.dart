@@ -1,0 +1,66 @@
+import 'package:bms_field/data/db.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
+
+  test('version 1 data survives the upgrade, and a person or token can then sit in two recipients', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) {
+          raw.execute(
+            'CREATE TABLE people (id TEXT NOT NULL, recipient_id TEXT NOT NULL, name TEXT NOT NULL, thumbnail BLOB NULL, PRIMARY KEY (id))',
+          );
+          raw.execute(
+            'CREATE INDEX people_by_recipient ON people (recipient_id)',
+          );
+          raw.execute(
+            'CREATE TABLE token_hashes (hash TEXT NOT NULL, recipient_id TEXT NOT NULL, kind TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)), distribution_id TEXT NOT NULL, PRIMARY KEY (hash))',
+          );
+          raw.execute(
+            'CREATE INDEX token_hashes_by_recipient ON token_hashes (recipient_id)',
+          );
+          raw.execute(
+            'CREATE TABLE session (user_id TEXT NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL, last_online_contact INTEGER NULL, PRIMARY KEY (user_id))',
+          );
+          raw.execute("INSERT INTO people VALUES ('p1', 'r1', 'Amal', NULL)");
+          raw.execute(
+            "INSERT INTO token_hashes VALUES ('h1', 'r1', 'family', 1, 'd1')",
+          );
+          raw.execute("INSERT INTO session VALUES ('u1', 'Sami', 'tok', NULL)");
+          raw.execute('PRAGMA user_version = 1');
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    expect((await db.select(db.people).getSingle()).name, 'Amal');
+    expect((await db.select(db.tokenHashes).getSingle()).revoked, isTrue);
+    final session = await db.currentSession();
+    expect(session!.name, 'Sami');
+    expect(session.countryId, isNull);
+
+    await db.customStatement(
+      "INSERT INTO people (id, recipient_id, name) VALUES ('p1', 'r2', 'Amal')",
+    );
+    await db.customStatement(
+      "INSERT INTO token_hashes (hash, recipient_id, kind, distribution_id) VALUES ('h1', 'r2', 'family', 'd2')",
+    );
+    expect(await db.select(db.people).get(), hasLength(2));
+    expect(await db.select(db.tokenHashes).get(), hasLength(2));
+
+    final indexes =
+        (await db
+                .customSelect(
+                  "SELECT name FROM sqlite_master WHERE type = 'index'",
+                )
+                .get())
+            .map((r) => r.read<String>('name'));
+    expect(
+      indexes,
+      containsAll(['people_by_recipient', 'token_hashes_by_recipient']),
+    );
+  });
+}

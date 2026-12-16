@@ -54,8 +54,8 @@ class TokenHashes extends Table {
   BoolColumn get revoked => boolean().withDefault(const Constant(false))();
   TextColumn get distributionId => text()();
 
-  @override
-  Set<Column> get primaryKey => {hash};
+  @override // a family token can be in more than one downloaded distribution, once per recipient
+  Set<Column> get primaryKey => {hash, recipientId};
 }
 
 /// People of a recipient household, with the small photo used to check who is at the table.
@@ -67,8 +67,8 @@ class People extends Table {
   TextColumn get name => text()();
   BlobColumn get thumbnail => blob().nullable()();
 
-  @override
-  Set<Column> get primaryKey => {id};
+  @override // a person can be in the household of recipients of more than one downloaded distribution
+  Set<Column> get primaryKey => {id, recipientId};
 }
 
 /// Handovers and denials waiting to reach the server, kept per signed-in user.
@@ -108,6 +108,9 @@ class Sessions extends Table {
   TextColumn get name => text()();
   TextColumn get token => text()();
   DateTimeColumn get lastOnlineContact => dateTime().nullable()();
+
+  /// The country whose distributions the app lists (the first one this user may run distributions in).
+  TextColumn get countryId => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {userId};
