@@ -292,17 +292,25 @@ class Wiper {
   Future<WipeReport> all({required WipeReason reason}) async {
     final token = (await db.currentSession())?.token;
     final unsent = await this.unsent();
-    final dir = Directory(p.join((await filesDir()).path, 'receipts'));
-    if (await dir.exists()) await dir.delete(recursive: true);
-    await db.transaction(() async {
-      for (final t in db.allTables) {
-        await db.delete(t).go();
-      }
-    });
-    await db.customStatement('VACUUM');
-    await keys.rotate(rekey);
+    Object? failure;
+    StackTrace? trace;
+    try {
+      final dir = Directory(p.join((await filesDir()).path, 'receipts'));
+      if (await dir.exists()) await dir.delete(recursive: true);
+      await db.transaction(() async {
+        for (final t in db.allTables) {
+          await db.delete(t).go();
+        }
+      });
+      await db.customStatement('VACUUM');
+      await keys.rotate(rekey);
+    } on Object catch (e, s) {
+      failure = e;
+      trace = s;
+    }
     onChanged?.call();
 
+    // The server is told even when a step above failed: what the phone could delete it did, and the order is answered.
     var confirmed = false;
     if (reason != WipeReason.signOut && token != null && api != null) {
       try {
@@ -314,6 +322,7 @@ class Wiper {
         // The server did not take it (not registered, another user's phone): nothing more this phone can do.
       }
     }
+    if (failure != null) Error.throwWithStackTrace(failure, trace!);
     return WipeReport(
       lost: unsent.waiting + unsent.rejected,
       confirmed: confirmed,

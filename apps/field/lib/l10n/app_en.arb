@@ -799,7 +799,7 @@
     }
   },
   "field_signOut_discardTitle": "Some items could not be sent",
-  "field_signOut_failed": "Signing out could not be finished. Nothing was deleted. Try again.",
+  "field_signOut_failed": "Signing out could not be finished. Close the app and open it again. If it keeps happening, tell a Country Manager or System Admin.",
   "field_signOut_keep": "Stay signed in",
   "field_signOut_sendAndSignOut": "Send and sign out",
   "field_signOut_sending": "Sending…",

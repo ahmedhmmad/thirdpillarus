@@ -178,7 +178,11 @@ class FakeResizer implements ImageResizer {
 /// What a screen test needs: an in-memory database with a signed-in session and downloaded packages, services with a
 /// fake camera and an API that answers as the test says.
 class ScanHarness {
-  ScanHarness({this.now, bool realHandover = false}) {
+  ScanHarness({
+    this.now,
+    bool realHandover = false,
+    Future<void> Function(String newKey)? rekey,
+  }) {
     filesRoot = Directory.systemTemp.createTempSync('bms_files_');
     FlutterSecureStorage.setMockInitialValues({});
     now ??= DateTime.utc(2026, 12, 20, 9);
@@ -215,6 +219,7 @@ class ScanHarness {
       photoCamera: photoCamera,
       resizer: resizer,
       filesDir: () async => filesRoot,
+      rekey: rekey,
       startHandover: realHandover
           ? null
           : (context, request) async => handovers.add(request),

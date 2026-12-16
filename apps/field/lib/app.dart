@@ -108,12 +108,28 @@ class AppServices {
 
   /// Signs out: deletes everything on the phone and sends the person back to sign-in. Callers have asked what to do with
   /// anything unsent first (see `signOutFlow`).
-  Future<void> signOut() async {
+  ///
+  /// [expected] is what the person was shown and agreed to. If something is unsent that was not there then (a handover
+  /// saved while the dialog was open), nothing is deleted and false is returned, so the caller asks again. Whether it
+  /// worked or not, the screen at the root re-reads the session (so a failed wipe cannot leave it on a signed-out home).
+  Future<bool> signOut({Unsent? expected}) async {
+    if (expected != null) {
+      final now = await wiper.unsent();
+      if (now.waiting != expected.waiting ||
+          now.rejected != expected.rejected ||
+          now.files != expected.files) {
+        return false;
+      }
+    }
     stopSync();
     queue.cancelRetry();
-    await wiper.all(reason: WipeReason.signOut);
-    signals.clear();
-    signedOut.value++;
+    try {
+      await wiper.all(reason: WipeReason.signOut);
+      signals.clear();
+    } finally {
+      signedOut.value++;
+    }
+    return true;
   }
 
   /// Plan call 17: a distribution is deleted 14 days after its date, synced or not, by the phone's clock and by the
@@ -451,12 +467,15 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   }
 
   /// The wipe after a sign-out is done: back to the sign-in screen with nothing of the last user.
-  void _signedOut() {
+  Future<void> _signedOut() async {
+    final row = await _s.db.currentSession();
+    final end = await latestDistributionEnd(_s.db);
     if (!mounted) return;
     setState(() {
-      _session = null;
-      _distributionEnd = null;
+      _session = row == null ? null : Session.fromRow(row);
+      _distributionEnd = end;
     });
+    if (row != null && row.countryId != null) _s.startSync(row.countryId!);
   }
 
   Future<void> _signIn() async {

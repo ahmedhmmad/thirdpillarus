@@ -799,7 +799,7 @@
     }
   },
   "field_signOut_discardTitle": "تعذّر إرسال بعض العناصر",
-  "field_signOut_failed": "تعذّر إكمال تسجيل الخروج. لم يُحذف شيء. حاول مرة أخرى.",
+  "field_signOut_failed": "تعذّر إكمال تسجيل الخروج. أغلق التطبيق وافتحه من جديد. وإن تكرر ذلك فأبلغ مدير الدولة أو مسؤول النظام.",
   "field_signOut_keep": "البقاء مسجّلًا",
   "field_signOut_sendAndSignOut": "أرسل ثم سجّل الخروج",
   "field_signOut_sending": "جارٍ الإرسال…",

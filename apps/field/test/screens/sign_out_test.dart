@@ -17,9 +17,16 @@ void main() {
   late List<http.Request> syncs;
   var syncStatus = 200;
   var signedOutCount = 0;
+  var rekeyFails = false;
 
   setUp(() async {
-    h = ScanHarness(now: DateTime(2026, 12, 20, 11));
+    rekeyFails = false;
+    h = ScanHarness(
+      now: DateTime(2026, 12, 20, 11),
+      rekey: (k) async {
+        if (rekeyFails) throw StateError('disk full');
+      },
+    );
     h.services.connection.report(true);
     syncs = [];
     syncStatus = 200;
@@ -102,6 +109,39 @@ void main() {
       expect(await rows(tester, 'queue'), 0);
       expect(await rows(tester, 'session'), 0);
       expect(await rows(tester, 'distributions'), 0);
+    },
+  );
+
+  testWidgets(
+    'a handover saved while the question is open is not deleted: the person is asked again with it counted',
+    (tester) async {
+      await show(tester);
+      await tester.tap(find.byKey(const Key('sign-out')));
+      await real(tester);
+      expect(find.text('Sign out?'), findsOneWidget);
+      // Saved while the dialog is open.
+      await tester.runAsync(() => queueHandover(h.db, n: 1));
+      await tester.tap(find.byKey(const Key('sign-out-confirm')));
+      await real(tester, 10);
+      expect(signedOutCount, 0);
+      expect(await rows(tester, 'queue'), 1);
+      expect(await rows(tester, 'session'), 1);
+      expect(find.text('Saved items are waiting to be sent'), findsOneWidget);
+      expect(find.textContaining('Not sent yet: 1'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a wipe that fails half-way still sends the screen back to re-read the session, and says so',
+    (tester) async {
+      rekeyFails = true;
+      await show(tester);
+      await tester.tap(find.byKey(const Key('sign-out')));
+      await real(tester);
+      await tester.tap(find.byKey(const Key('sign-out-confirm')));
+      await real(tester, 10);
+      expect(signedOutCount, 1);
+      expect(find.textContaining('could not be finished'), findsOneWidget);
     },
   );
 

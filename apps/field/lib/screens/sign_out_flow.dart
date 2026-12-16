@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../l10n/app_localizations.dart';
+import '../security/wiper.dart' show Unsent;
 import '../theme.dart';
 
 /// Signing out deletes everything on the phone (plan call 17), so it never starts without asking, and never throws away
@@ -30,7 +31,7 @@ Future<void> signOutFlow(BuildContext context, AppServices s) async {
       noKey: 'sign-out-cancel',
       no: (t) => t.field_signOut_cancel,
     );
-    if (ok == true && context.mounted) await _finish(context, s);
+    if (ok == true && context.mounted) await _finish(context, s, unsent);
     return;
   }
 
@@ -49,7 +50,7 @@ Future<void> signOutFlow(BuildContext context, AppServices s) async {
     unsent = await s.wiper.unsent();
     if (!context.mounted) return;
     if (unsent.total == 0) {
-      await _finish(context, s);
+      await _finish(context, s, unsent);
       return;
     }
   }
@@ -68,12 +69,15 @@ Future<void> signOutFlow(BuildContext context, AppServices s) async {
     no: (t) => t.field_signOut_keep,
     destructive: true,
   );
-  if (discard == true && context.mounted) await _finish(context, s);
+  if (discard == true && context.mounted) await _finish(context, s, unsent);
 }
 
-Future<void> _finish(BuildContext context, AppServices s) async {
+/// The wipe, for exactly what the person was shown ([shown]). Something new in the queue since then sends them back to
+/// the question instead of being deleted.
+Future<void> _finish(BuildContext context, AppServices s, Unsent shown) async {
   try {
-    await s.signOut();
+    final done = await s.signOut(expected: shown);
+    if (!done && context.mounted) await signOutFlow(context, s);
   } on Object {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
