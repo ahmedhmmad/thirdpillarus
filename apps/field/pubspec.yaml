@@ -19,6 +19,8 @@ dependencies:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
   http: ^1.7.0
+  image: ^4.13.1
+  image_picker: ^1.2.4
   intl: any
   local_auth: ^3.0.4
   mobile_scanner: ^7.5.1
