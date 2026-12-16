@@ -45,7 +45,24 @@ export function ExportDialog({ options, initialIds, initialPeriod, page, lang, r
   const exp = useExport();
   const n = (iso: string) => asOfText(iso, lang);
 
-  useEffect(() => { root.current?.querySelector<HTMLElement>('h2')?.focus(); }, []);
+  useEffect(() => {
+    root.current?.querySelector<HTMLElement>('h2')?.focus();
+    // The panel is a modal dialog: everything else on the page is inert (no clicks, no focus, hidden from assistive
+    // technology) until it closes. Every sibling along the path from the panel up to <body> is marked.
+    const marked: HTMLElement[] = [];
+    for (let node: HTMLElement | null = root.current; node && node !== document.body; node = node.parentElement) {
+      for (const sib of Array.from(node.parentElement?.children ?? [])) {
+        if (sib !== node && sib instanceof HTMLElement && !sib.inert) { sib.inert = true; marked.push(sib); }
+      }
+    }
+    // A click on inert content lands on the page behind it and would drop focus to <body>; focus goes back into the panel.
+    const keepFocus = () => setTimeout(() => {
+      if (root.current && !root.current.contains(document.activeElement)) root.current.querySelector<HTMLElement>('h2')?.focus();
+    }, 0);
+    const panel = root.current;
+    panel?.addEventListener('focusout', keepFocus);
+    return () => { panel?.removeEventListener('focusout', keepFocus); for (const el of marked) el.inert = false; };
+  }, []);
 
   // The recent exports load only now that the panel is open.
   const recent = useQuery({
@@ -135,6 +152,7 @@ export function ExportDialog({ options, initialIds, initialPeriod, page, lang, r
           )}
           {exp.state === 'slow' && <span role="status" className="exp-status">{t('exports.slow')}</span>}
         </div>
+        {exp.pollFailed && working && <Notice kind="error">{t('exports.pollFailed')}</Notice>}
         {exp.error && exp.state !== 'working' && <Notice kind="error">{apiErrorText(exp.error, t)}</Notice>}
         <span className="exp-note">{t('exports.audit')}</span>
       </form>

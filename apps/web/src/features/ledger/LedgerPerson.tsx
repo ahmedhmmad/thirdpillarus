@@ -54,6 +54,8 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
   const perms = me?.countries.find((c) => c.countryId === countryId)?.permissions ?? [];
   const canRecord = perms.includes('ledger_record_spend');
   const canPayout = perms.includes('ledger_payout_revoke');
+  // The statement PDF is authorised by the same permissions as the screen (LEDGER_ANY in this country), never by `export`.
+  const canStatementPdf = canRecord || canPayout;
 
   const [panel, setPanel] = useState<PanelName | null>(null);
   const [saved, setSaved] = useState('');
@@ -229,7 +231,7 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
           {canRecord && <button type="button" aria-expanded={panel === 'opening'} onClick={() => open('opening')}>{t('ledger.action.opening')}</button>}
           {canRecord && <button type="button" aria-expanded={panel === 'convert'} onClick={() => open('convert')}>{t('ledger.action.convert')}</button>}
           <button type="button" onClick={() => void download()}>{t('ledger.action.statement')}</button>
-          <button type="button" disabled={pdf.state === 'working'} onClick={() => void pdf.start({ countryId, body: { kind: 'statement', personId, lang } })}>{t('ledger.action.statementPdf')}</button>
+          {canStatementPdf && <button type="button" disabled={pdf.state === 'working'} onClick={() => void pdf.start({ countryId, body: { kind: 'statement', personId, lang } })}>{t('ledger.action.statementPdf')}</button>}
           {canPayout && due.length > 0 && <button type="button" aria-expanded={panel === 'payoutDue'} onClick={() => open('payoutDue')}>{t('ledger.action.payoutDue')}</button>}
           {canPayout && h && revocable && <button type="button" className="lg-btn-danger" aria-expanded={panel === 'revoke'} onClick={() => open('revoke')}>{t('ledger.action.revoke')}</button>}
         </div>

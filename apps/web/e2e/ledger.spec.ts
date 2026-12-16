@@ -200,6 +200,18 @@ test('Download PDF requests a statement export in the UI language and downloads 
   await expect(page.getByRole('status').filter({ hasText: 'statement-ledger-2026-12-12.pdf is ready' })).toBeVisible();
 });
 
+test('Download PDF follows the ledger permissions: a payout-only user sees it, a user without a ledger permission never does', async ({ page }) => {
+  const payoutOnly = { ...ledgerMe, countries: [{ ...ledgerMe.countries[0]!, permissions: ['dashboard', 'ledger_payout_revoke'] }] };
+  await open(page, `/ledger/${FATIMA}`, payoutOnly);
+  await expect(page.getByRole('button', { name: 'Download statement' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  // The API would refuse this user (no ledger permission, even with `export`): the screen is the permission page.
+  await open(page, `/ledger/${FATIMA}`, { ...caseWorkerMe, countries: [{ ...caseWorkerMe.countries[0]!, countryId: GZ, permissions: ['dashboard', 'export'] }] });
+  await expect(page.getByText('You do not have permission to view this.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download PDF' })).toHaveCount(0);
+});
+
 test('as a Case Worker the nav has no Wakalah & held zakat item and /ledger shows the permission page', async ({ page }) => {
   const { seen } = await open(page, '/ledger', caseWorkerMe);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Wakalah & held zakat' })).toHaveCount(0);

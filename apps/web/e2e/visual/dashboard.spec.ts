@@ -56,7 +56,7 @@ forEachLook('dashboard-export', async ({ page, lang, vp }) => {
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.exp-dialog *');
   await expectContrast(page, '.exp-dialog *');
-  await snap(page, `dashboard-export-${lang}-${vp}`);
+  await snap(page, `dashboard-export-${lang}-${vp}`, { fullPage: vp === 'mobile' });
 
   // The disabled button with its hint.
   await dialog.getByRole('checkbox', { name: lang === 'ar' ? 'مصر' : 'Egypt' }).uncheck();
@@ -64,5 +64,5 @@ forEachLook('dashboard-export', async ({ page, lang, vp }) => {
   await expect(dialog.getByRole('button', { name: T.exports.create })).toBeDisabled();
   await expectNoClippedText(page, '.exp-dialog *');
   await expectContrast(page, '.exp-dialog *');
-  await snap(page, `dashboard-export-empty-${lang}-${vp}`);
+  await snap(page, `dashboard-export-empty-${lang}-${vp}`, { fullPage: vp === 'mobile' });
 });

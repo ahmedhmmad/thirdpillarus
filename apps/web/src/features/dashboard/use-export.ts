@@ -46,6 +46,13 @@ export function snapshotsFor(countryIds: readonly string[], period: Period, page
 /** The link of a finished export; the browser then saves the file. */
 export async function downloadExport(id: string): Promise<void> {
   const { url } = await api<{ url: string }>(`/api/reports/exports/${encodeURIComponent(id)}/download`);
+  // Only a web link is followed (never javascript:, data: or file:); anything else is a server problem.
+  let target: URL | null = null;
+  if (!url) throw new ApiError(502, undefined);
+  try { target = new URL(url); } catch {
+    try { target = new URL(url, window.location.href); } catch { /* not a URL */ } // a path on this site
+  }
+  if (!target || (target.protocol !== 'https:' && target.protocol !== 'http:')) throw new ApiError(502, undefined);
   window.location.href = url;
 }
 
@@ -60,12 +67,15 @@ export function useExport(): {
   start: (req: ExportRequest) => Promise<void>;
   state: ExportState;
   error?: ApiError;
+  /** Three polls in a row got no answer: the page says the status cannot be checked while it keeps trying. */
+  pollFailed: boolean;
   exportRow?: Export;
   download: () => Promise<void>;
   reset: () => void;
 } {
   const [state, setState] = useState<ExportState>('idle');
   const [error, setError] = useState<ApiError | undefined>();
+  const [pollFailed, setPollFailed] = useState(false);
   const [exportRow, setExportRow] = useState<Export | undefined>();
   const sending = useRef(false);
   const attempt = useRef<{ key: string; fingerprint: string } | null>(null);
@@ -81,11 +91,14 @@ export function useExport(): {
   };
 
   const poll = useCallback((id: string, mine: number, since: number) => {
+    let misses = 0;
     const tick = async () => {
       if (run.current !== mine) return;
       try {
         const row = await api<Export>(`/api/reports/exports/${encodeURIComponent(id)}`);
         if (run.current !== mine) return;
+        misses = 0;
+        setPollFailed(false);
         setExportRow(row);
         if (row.status === 'done') { setState('ready'); return; }
         if (row.status === 'failed') {
@@ -96,6 +109,8 @@ export function useExport(): {
       } catch (e) {
         if (run.current !== mine) return;
         if (e instanceof ApiError) { fail(e); return; } // a refusal ends it; a lost connection just tries again
+        misses += 1;
+        if (misses >= 3) setPollFailed(true);
       }
       if (Date.now() - since >= POLL_LIMIT_MS) { setState('slow'); return; }
       timer.current = setTimeout(() => void tick(), POLL_EVERY_MS);
@@ -110,6 +125,7 @@ export function useExport(): {
     clearTimeout(timer.current);
     const mine = run.current;
     setError(undefined);
+    setPollFailed(false);
     setExportRow(undefined);
     setState('working');
     const body: CreateExportInput = req.body.kind === 'dashboard'
@@ -146,8 +162,8 @@ export function useExport(): {
   const reset = useCallback(() => {
     run.current += 1;
     clearTimeout(timer.current);
-    setState('idle'); setError(undefined); setExportRow(undefined);
+    setState('idle'); setError(undefined); setPollFailed(false); setExportRow(undefined);
   }, []);
 
-  return { start, state, ...(error ? { error } : {}), ...(exportRow ? { exportRow } : {}), download, reset };
+  return { start, state, pollFailed, ...(error ? { error } : {}), ...(exportRow ? { exportRow } : {}), download, reset };
 }

@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { POLL_LIMIT_MS, snapshotsFor, useExport, type ExportRequest } from './use-export';
+import { downloadExport, POLL_LIMIT_MS, snapshotsFor, useExport, type ExportRequest } from './use-export';
 
 const EG = '22222222-2222-4222-8222-222222222222';
 const GZ = '11111111-1111-4111-8111-111111111111';
@@ -121,5 +121,38 @@ describe('useExport', () => {
     await tick(30_000);
     expect(calls).toHaveLength(n);
     expect(n).toBeLessThanOrEqual(92);
+  });
+
+  it('after 3 failed polls in a row it says the status cannot be checked, keeps polling, and clears the notice on the next success', async () => {
+    const fail = () => { throw new TypeError('network'); };
+    answers.push(() => json({ id: ID }, 202), fail, fail, () => json({ ...base, status: 'running' }), fail, fail, fail, () => json({ ...base, status: 'running' }));
+    const { result } = renderHook(() => useExport());
+    await act(async () => { await result.current.start(req()); });
+    await tick(2000); await tick(2000);
+    expect(result.current.pollFailed).toBe(false); // two in a row
+    await tick(2000); // a success resets the count
+    await tick(2000); await tick(2000);
+    expect(result.current.pollFailed).toBe(false);
+    await tick(2000); // third failure in a row
+    expect(result.current.pollFailed).toBe(true);
+    expect(result.current.state).toBe('working');
+    await tick(2000);
+    expect(result.current.pollFailed).toBe(false);
+  });
+});
+
+describe('downloadExport', () => {
+  it('navigates only to http(s) links', async () => {
+    const loc = { href: 'https://app.example/' };
+    vi.stubGlobal('location', loc);
+    answers.push(() => json({ url: 'https://files.example/a.pdf' }));
+    await downloadExport(ID);
+    expect(loc.href).toBe('https://files.example/a.pdf');
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', '']) {
+      loc.href = 'https://app.example/';
+      answers.push(() => json({ url: bad }));
+      await expect(downloadExport(ID)).rejects.toMatchObject({ status: 502 });
+      expect(loc.href).toBe('https://app.example/');
+    }
   });
 });

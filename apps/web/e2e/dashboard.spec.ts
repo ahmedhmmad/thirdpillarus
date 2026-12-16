@@ -552,6 +552,37 @@ test('the dialog is keyboard accessible: focus goes in and stays in, Escape clos
   await expect(button).toBeFocused();
 });
 
+test('while the panel is open the rest of the page is inert: a click outside does nothing and focus stays inside', async ({ page }) => {
+  const { dialog } = await openExport(page);
+  const link = page.getByRole('link', { name: 'Admin & settings' });
+  const box = (await link.boundingBox())!;
+  const url = page.url();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  expect(page.url()).toBe(url);
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true);
+  expect(await page.locator('.dash-kpis').evaluate((el) => el.closest('[inert]') !== null)).toBe(true);
+  await dialog.getByRole('button', { name: T.exports.close }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.locator('.dash-kpis').evaluate((el) => el.closest('[inert]') !== null)).toBe(false);
+  await link.click();
+  await expect(page).not.toHaveURL(url);
+});
+
+test('three failed status checks show the notice while polling goes on; the next success clears it', async ({ page }) => {
+  let n = 0;
+  const { dialog } = await openExport(page, { statuses: [exportRow('running')] });
+  await page.route(`**/api/reports/exports/${EXPORT_ID}`, (route) => {
+    n += 1;
+    if (n <= 3) return route.abort('connectionfailed');
+    return route.fulfill({ json: exportRow('running') });
+  });
+  await dialog.getByRole('button', { name: T.exports.create }).click();
+  await expect(dialog).toContainText(T.exports.pollFailed, { timeout: 12_000 });
+  await expect(dialog).not.toContainText(T.exports.pollFailed, { timeout: 8000 });
+  expect(n).toBeGreaterThan(3);
+});
+
 test('Arabic: the dialog and a refusal read in Arabic', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('bms.lang', 'ar'));
   await open(page, { ...exporterMe, locale: 'ar' }, dashboard(), '/', RECENT, () => mockExports(page, { post: { status: 429, body: { error: 'export_limit', message: 'x', params: { max: 3 } } } }));
