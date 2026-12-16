@@ -138,11 +138,15 @@ class _SessionRootState extends State<SessionRoot> {
     }
   }
 
-  /// Offline rule (plan call 13), or an online session that can still be alive on the server.
+  /// Plan call 13 when a distribution is downloaded: open only until its end and at most 72 hours after the last online
+  /// contact, whatever the server session says. With nothing downloaded there is no end to hold to, so a session the
+  /// server can still have alive (12 hours) opens.
   bool _mayOpen(Session s) {
     final now = _s.clock();
-    return s.canOpenOffline(now, distributionEnd: _distributionEnd) ||
-        s.withinServerSession(now);
+    final end = _distributionEnd;
+    return end == null
+        ? s.withinServerSession(now)
+        : s.canOpenOffline(now, distributionEnd: end);
   }
 
   Future<void> _signIn() async {

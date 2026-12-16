@@ -174,6 +174,13 @@ void main() {
     },
   );
 
+  test('a stale stored token is not sent to the exchange', () async {
+    await db.saveSession(userId: 'old', name: 'Old', token: 'stale-token');
+    await build(_OAuth('t')).run();
+    expect(calls[0].url.path, '/api/auth/exchange');
+    expect(calls[0].headers.containsKey('Authorization'), isFalse);
+  });
+
   test('signing in again keeps the queue waiting on the phone', () async {
     await db.enqueue(payloadJson: '{}', ownerUserId: 'user-1');
     await build(_OAuth('t')).run();

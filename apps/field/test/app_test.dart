@@ -128,6 +128,42 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a downloaded distribution already past its day and late window needs a sign-in, even 1 hour after the last contact',
+    (tester) async {
+      await signedIn(age: const Duration(hours: 1));
+      await db
+          .into(db.distributions)
+          .insert(
+            DistributionsCompanion.insert(
+              packageId: 'p1',
+              headerJson: '{"date":"2026-12-10"}',
+              manifestJson: '{}',
+            ),
+          );
+      await start(tester);
+      expect(find.text('Sign in to the field app'), findsOneWidget);
+      expect(find.textContaining('Signed in as'), findsNothing);
+    },
+  );
+
+  testWidgets('a downloaded distribution still running keeps the home open', (
+    tester,
+  ) async {
+    await signedIn(age: const Duration(hours: 1));
+    await db
+        .into(db.distributions)
+        .insert(
+          DistributionsCompanion.insert(
+            packageId: 'p1',
+            headerJson: '{"date":"2026-12-20"}',
+            manifestJson: '{}',
+          ),
+        );
+    await start(tester);
+    expect(find.text('Signed in as Sami'), findsOneWidget);
+  });
+
   testWidgets('tapping Sign in runs the flow and lands on the home', (
     tester,
   ) async {

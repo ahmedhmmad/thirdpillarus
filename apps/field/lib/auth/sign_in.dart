@@ -101,6 +101,7 @@ class SignIn {
         'client': 'field',
         'deviceId': await device.id(),
       },
+      auth: false,
       timeout: _patience,
     ) as Map<String, dynamic>;
     final token = exchanged['token'] as String;

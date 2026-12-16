@@ -71,15 +71,20 @@ class ApiClient {
   final Future<String?> Function() _token;
   final String Function() _newKey;
 
-  /// [bearer] replaces the stored token (sign-in, before the session is stored); [timeout] replaces [this.timeout].
-  Future<Object?> get(String path, {String? bearer, Duration? timeout}) =>
-      _send('GET', path, bearer: bearer, timeout: timeout);
+  /// [auth] false sends no Authorization header. [bearer] replaces the stored token (sign-in, before the session is stored); [timeout] replaces [this.timeout].
+  Future<Object?> get(
+    String path, {
+    String? bearer,
+    bool auth = true,
+    Duration? timeout,
+  }) => _send('GET', path, bearer: bearer, auth: auth, timeout: timeout);
 
   /// A POST with a fresh `Idempotency-Key`; pass [idempotencyKey] to send the same one again when retrying.
   Future<Object?> post(
     String path, {
     Object? body,
     String? bearer,
+    bool auth = true,
     String? idempotencyKey,
     Duration? timeout,
   }) => _send(
@@ -87,6 +92,7 @@ class ApiClient {
     path,
     body: body,
     bearer: bearer,
+    auth: auth,
     idempotencyKey: idempotencyKey ?? _newKey(),
     timeout: timeout,
   );
@@ -96,10 +102,12 @@ class ApiClient {
     String path, {
     Object? body,
     String? bearer,
+    bool auth = true,
     String? idempotencyKey,
     Duration? timeout,
   }) async {
-    final token = bearer ?? await _token();
+    // auth: false sends no Authorization at all, not even the stored token (sign-in exchange).
+    final token = auth ? (bearer ?? await _token()) : null;
     final request = http.Request(method, Uri.parse('$baseUrl$path'))
       ..headers.addAll({
         'Accept': 'application/json',
