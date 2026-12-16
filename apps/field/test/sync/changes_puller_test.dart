@@ -66,6 +66,7 @@ void main() {
     List<Map<String, Object?>> collected = const [],
     Map<String, Object?>? distribution,
     String? wipe,
+    String? wipeReason,
   }) => {
     'cursor': cursor,
     'revokedHashes': revoked,
@@ -73,6 +74,7 @@ void main() {
     'collectedRecipientIds': collected,
     'distribution': ?distribution,
     'wipe': ?wipe,
+    'wipeReason': ?wipeReason,
   };
 
   Future<DistributionRow> package() => db.select(db.distributions).getSingle();
@@ -305,6 +307,59 @@ void main() {
       );
       expect(await packages(), 0);
       expect((await queueRow(db, id)).status, QueueStatus.lost);
+    });
+
+    test('wipeReason closed keeps it while something is waiting; wipeReason lockdown tries one flush, then wipes at once even though its status is closed', () async {
+      final id = await waiting('waiting');
+      var flushes = 0;
+      puller.beforeLockdownWipe = () async => flushes++;
+      await puller.apply(
+        (await package()).packageId,
+        Changes.fromJson(
+          feed(
+            distribution: {'status': 'closed'},
+            wipe: 'distribution',
+            wipeReason: 'closed',
+          ),
+        ),
+      );
+      expect(await packages(), 1);
+      expect(flushes, 0);
+
+      await puller.apply(
+        (await package()).packageId,
+        Changes.fromJson(
+          feed(
+            distribution: {'status': 'closed'},
+            wipe: 'distribution',
+            wipeReason: 'lockdown',
+          ),
+        ),
+      );
+      expect(flushes, 1);
+      expect(await packages(), 0);
+      expect((await queueRow(db, id)).status, QueueStatus.lost);
+    });
+
+    test('a lockdown flush that sends the item leaves nothing lost', () async {
+      final id = await waiting('waiting');
+      puller.beforeLockdownWipe = () async =>
+          db.setQueueStatus(id, QueueStatus.sent);
+      await puller.apply(
+        (await package()).packageId,
+        Changes.fromJson(
+          feed(
+            distribution: {'status': 'closed'},
+            wipe: 'distribution',
+            wipeReason: 'lockdown',
+          ),
+        ),
+      );
+      expect(await packages(), 0);
+      expect(
+        await (db.select(db.queueItems)..where((t) => t.id.equals(id))).get(),
+        isEmpty,
+      );
     });
 
     test('a refused handover keeps a closed distribution (a person can still see it)', () async {

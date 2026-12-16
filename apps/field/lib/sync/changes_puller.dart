@@ -22,6 +22,7 @@ class Changes {
     this.status,
     this.lateUntil,
     this.wipe,
+    this.wipeReason,
   });
 
   factory Changes.fromJson(Map<String, dynamic> j) {
@@ -50,6 +51,7 @@ class Changes {
           ? distribution['lateUntil'] as String?
           : null,
       wipe: j['wipe'] as String?,
+      wipeReason: j['wipeReason'] as String?,
     );
   }
 
@@ -62,6 +64,9 @@ class Changes {
 
   /// `distribution` or `all`.
   final String? wipe;
+
+  /// Why a `distribution` wipe: `closed` or `lockdown`. Null from a server that does not say (then the status decides).
+  final String? wipeReason;
 }
 
 class CollectedChange {
@@ -99,6 +104,9 @@ class ChangesPuller {
 
   /// Runs before each pull round with the country (the downloader's retry of unacknowledged `complete` calls).
   Future<void> Function(String countryId)? beforePull;
+
+  /// Runs once before a lockdown wipe, to send what the phone still holds if it can (set by the app to the queue flush).
+  Future<void> Function()? beforeLockdownWipe;
 
   /// Runs after each round that reached the server, so the answer's `Date` (the server's clock) can be used (the 14-day wipe).
   Future<void> Function()? afterPull;
@@ -207,12 +215,13 @@ class ChangesPuller {
     if (changed) revision.value++;
   }
 
-  /// The feed's `wipe: 'distribution'` (plan call 17). The server says it for a closed or cancelled distribution and for a
-  /// country lockdown alike; the feed's status tells them apart.
-  ///  - Closed or cancelled: wiped only when this phone has nothing of it unsent (every queue item taken, every receipt
-  ///    file uploaded). Otherwise it stays (its status and cursor are stored as usual) and [Wiper.settledClosed] deletes
-  ///    it once the queue is sent.
-  ///  - Any other status: a lockdown; wiped at once, unsent items are reported on the queue screen as deleted unsent.
+  /// The feed's `wipe: 'distribution'` (plan call 17), by its `wipeReason`:
+  ///  - `closed` (closed or cancelled): wiped only when this phone has nothing of it unsent (every queue item taken, every
+  ///    receipt file uploaded). Otherwise it stays (its status and cursor are stored as usual) and [Wiper.settledClosed]
+  ///    deletes it once the queue is sent.
+  ///  - `lockdown`: the phone tries one flush if it is online, then wipes at once; whatever could not be sent is left as
+  ///    `lost` stubs on the queue screen.
+  /// A server that gives no reason is read by the status: not closed or cancelled means a lockdown.
   /// Returns whether the distribution was deleted.
   Future<bool> _wipeIfDue(String packageId, Changes changes) async {
     if (changes.wipe != 'distribution') return false;
@@ -222,11 +231,23 @@ class ChangesPuller {
     if (row == null) return false;
     final manifest = PackageManifest.tryParse(jsonDecode(row.manifestJson));
     if (manifest == null) return false;
-    final closed =
-        changes.status == null ||
-        changes.status == 'closed' ||
-        changes.status == 'cancelled';
-    if (closed && !await wiper.isSettled(manifest.distributionId)) return false;
+    final lockdown = switch (changes.wipeReason) {
+      'lockdown' => true,
+      'closed' => false,
+      _ =>
+        changes.status != null &&
+            changes.status != 'closed' &&
+            changes.status != 'cancelled',
+    };
+    if (lockdown) {
+      try {
+        await beforeLockdownWipe?.call();
+      } on Object {
+        // Nothing sent is reported as lost below; the wipe goes ahead.
+      }
+    } else if (!await wiper.isSettled(manifest.distributionId)) {
+      return false;
+    }
     await wiper.distribution(manifest.distributionId);
     return true;
   }

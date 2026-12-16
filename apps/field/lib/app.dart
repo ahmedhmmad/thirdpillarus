@@ -72,6 +72,7 @@ class AppServices {
     wiper.onChanged = _wiped;
     this.puller.beforePull ??= this.downloader.completePending;
     this.puller.afterPull ??= enforceRetention;
+    this.puller.beforeLockdownWipe ??= flushQueue;
     this.puller.onReachable = connection.report;
     // Call: the queue is also sent when the phone regains a connection.
     connection.addListener(_connectionChanged);
