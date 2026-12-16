@@ -8,7 +8,7 @@
  *   npx tsx scripts/staging-smoke-3c.ts
  *
  * Needs, all made by the operator first (see docs/runbooks/first-deploy.md, "Phase 3c"):
- *  - 3c deployed to staging, and the SSM parameter /bms/<env>/field-signing-key created BEFORE that deploy (the API refuses to
+ *  - 3c deployed to staging, and the SSM parameter /bms/field-signing-key created BEFORE that deploy (the API refuses to
  *    boot without it); SMOKE_FIELD_PUBLIC_KEY is the matching public key printed by scripts/field-signing-key.ts;
  *  - a Country Manager signed in to staging in a browser (the two cookies), and an ID token of the same person from the
  *    FieldClient app client (sign in through its hosted UI and copy the id_token from the callback);

@@ -126,7 +126,7 @@ Parameter names follow the existing convention (`/bms/...`, one environment per 
    `npx cdk deploy bms-<env>-identity` with approval. The pipeline does not deploy infrastructure.
 4. **Roll out the API.** The next API deploy renders `FIELD_SIGNING_KEY` and `FIELD_APP_MIN_VERSION` into the API env file.
    In production the API refuses to start without `FIELD_SIGNING_KEY` (a missing key shows in the container log at boot).
-   `FIELD_ONLINE_TIMEOUT_MS` defaults to 3000 and is not an SSM parameter. To force an upgrade, raise
+   `FIELD_ONLINE_TIMEOUT_MS` is not an SSM parameter and `infra/scripts/render-env.sh` does not render it, so the default of 3000 ms applies; a manual edit of the API env file is reset at the next deploy until render-env supports it. To force an upgrade, raise
    `/bms/field-app-min-version` and redeploy the API (or re-run render-env); older apps are then refused with a clear message.
 5. **Build the APK** from `apps/field` with this environment's values: the `FieldClientId` output (identity stack), the Cognito
    domain (`VITE_COGNITO_DOMAIN` output, no `https://`), the API base URL and the public key from step 1, for example
@@ -140,8 +140,9 @@ Parameter names follow the existing convention (`/bms/...`, one environment per 
 7. **Checklist before the first 3c deploy to an environment** (nothing here is done by the pipeline):
    (a) `/bms/field-signing-key` exists (step 2: the API will not boot without it); (b) the identity stack was reviewed with
    `cdk diff` and deployed (step 3); (c) `/bms/field-app-min-version` is `0.0.0` until a build is out, then the build's version;
-   (d) `FIELD_ONLINE_TIMEOUT_MS` is left at 3000 unless the pilot asks otherwise (it is an API environment variable, not an SSM
-   parameter: change it in the API env file and restart the API; phones pick it up from `GET /api/field/config`);
+   (d) `FIELD_ONLINE_TIMEOUT_MS` stays at its default of 3000 ms: render-env does not render it, so a manual edit of the API env file
+   is not persistent (reset at the next deploy) until render-env supports it (a follow-up, see the rulings); phones read the value
+   from `GET /api/field/config`;
    (e) the APK is built with this environment's `FIELD_SIGNING_PUBLIC_KEY` (step 5): an app with another key refuses every package
    with "the package signature did not verify". The parameter names carry no environment segment (`/bms/...`) because each
    environment has its own account.
