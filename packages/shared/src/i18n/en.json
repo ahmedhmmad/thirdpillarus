@@ -2947,7 +2947,8 @@
       "action": {
         "download": "Download",
         "resume": "Resume",
-        "again": "Download again"
+        "again": "Download again",
+        "scan": "Open scanner"
       },
       "status": {
         "pending": "Pending",
@@ -2956,6 +2957,159 @@
         "cancelled": "Cancelled"
       },
       "staleBanner": "A downloaded list is more than {hours} hours old. Connect to the internet and download it again before handing out aid."
+    },
+    "mode": {
+      "online": "Online",
+      "offline": "Offline: scans are checked against the list on this phone"
+    },
+    "scan": {
+      "eyebrow": "Scanning for",
+      "progress": "{count} of {total} collected",
+      "pointCamera": "Point the camera at the QR code on the card",
+      "noCamera": "This phone cannot read QR codes with the camera. Type or paste the code from the card below.",
+      "cameraDenied": "The camera could not be opened. Allow camera access for this app in the phone settings, or type the code from the card below.",
+      "tokenLabel": "Card code",
+      "tokenHint": "The code is used once to look the card up and is not saved on this phone.",
+      "lookUp": "Look up",
+      "looking": "Looking up…",
+      "manualLink": "No phone or lost ID? Search manually",
+      "yourStation": "Your station",
+      "noList": "This phone is offline and has no downloaded list for this distribution, so the card cannot be checked. Connect to the internet and scan again, or download the list while online.",
+      "queuedNote": "Checked on this phone. The scan is saved and is sent when the phone is online.",
+      "next": "Scan next",
+      "backToScanner": "Back to scanner",
+      "cancel": "Cancel – wrong person",
+      "openFamily": "Check the person",
+      "checkPhoto": "Check this photo from the record matches the person in front of you",
+      "householdOf": "{ref} · household of {count}",
+      "give": "Give: {items}",
+      "checks": {
+        "onList": "On this distribution’s list",
+        "idActive": "Digital ID is active",
+        "notCollected": "Has not collected from this distribution",
+        "zakat": "Zakat eligible (zakat-funded distribution)",
+        "sadaqah": "Paid as sadaqah (not zakat-eligible, or a sadaqah distribution)",
+        "otherStation": "Listed at {station}, not at this station"
+      },
+      "note": {
+        "head_of_household": "Zakat: hand it to {name} (head of the family)",
+        "guardian": "Zakat: hand it to {name} (the guardian)",
+        "beneficiary": "{name} is the beneficiary of this aid"
+      },
+      "kind": {
+        "cash": "Cash",
+        "food_parcel": "Food parcel",
+        "clothing_voucher": "Clothing voucher",
+        "hygiene_kit": "Hygiene kit",
+        "blankets": "Blankets",
+        "other_aid": "Other aid"
+      },
+      "result": {
+        "on_list": {
+          "title": "On the list"
+        },
+        "on_list_other_station": {
+          "title": "At another station",
+          "text": "{name} is listed at {station}, not at this station. A handover here needs a reason."
+        },
+        "not_on_list": {
+          "title": "Not on the list",
+          "text": "This person is not on this distribution’s list, so nothing was handed over. To add them to the distribution, ask a Country Manager to do it in the web app."
+        },
+        "already_collected": {
+          "title": "Already collected",
+          "full": "{name} ({ref}) collected from this distribution at {at} at {station} (scanned by {staff}). Nothing was logged.",
+          "atOnly": "{name} ({ref}) collected from this distribution at {at}. Nothing was logged.",
+          "none": "{name} ({ref}) has already collected from this distribution. Nothing was logged.",
+          "needsLead": "A second collection needs a Country Manager to approve it in the web app."
+        },
+        "revoked": {
+          "title": "Revoked or lost ID",
+          "text": "This card was revoked or reported lost. Nothing was logged. Ask the family to visit the office for a new card."
+        },
+        "not_valid_for_distribution": {
+          "title": "Not valid for this distribution",
+          "text": "This card was issued for a different distribution, or this one is closed. Nothing was logged. Ask the family to visit the office."
+        },
+        "not_eligible_for_fund": {
+          "title": "Not eligible for this fund",
+          "text": "{name} ({ref}) is on the list, but this distribution pays zakat only and they are not zakat-eligible. Nothing was logged. Ask a Country Manager if their eligibility record needs review."
+        },
+        "unknown_token": {
+          "title": "Code not recognised",
+          "text": "Check that the whole QR code is in view and scan again. If it keeps failing, ask the family to visit the office."
+        }
+      }
+    },
+    "family": {
+      "openedByScan": "Opened by scanning the QR code · {time}",
+      "openedBySearch": "Opened from the manual search, no card scanned · {time}",
+      "checkNote": "Check the photo matches the person in front of you before marking aid.",
+      "photoOpen": "Open the photo",
+      "photoClose": "Close",
+      "photoMustOpen": "Open the photo and check it matches the person in front of you before confirming.",
+      "noPhoto": "No photo in the download; check the record",
+      "identity": "I checked this person against their ID or the record",
+      "identityNeeded": "Tick the box once you have checked this person against their ID or the record, then confirm.",
+      "zakat": "Zakat",
+      "zakatEligible": "Eligible",
+      "zakatNotEligible": "Not eligible",
+      "sadaqah": "Paid as sadaqah",
+      "today": "Today’s distribution",
+      "confirm": "Confirm handed over & log",
+      "stationReason": "Why is this person collecting at this station?",
+      "stationReasonNeeded": "Write why this person is collecting at this station before confirming.",
+      "aidDenied": "Aid denied",
+      "notPresent": "Not present",
+      "denyReason": "Reason",
+      "choose": "Choose…",
+      "confirmDenial": "Confirm denial",
+      "cancelDeny": "Cancel",
+      "markedAbsent": "Not present",
+      "markedAbsentText": "Marked at {time}. They can still collect until {date}.",
+      "markedDenied": "Aid denied",
+      "markedDeniedText": "Reason: {reason} · marked at {time}.",
+      "markOnlineOnly": "Marking needs a connection. Nothing is handed over, so you can mark this family later.",
+      "markFailed": "The mark was not saved. Try again.",
+      "scanNext": "Scan next family",
+      "members": "Family members ({count})",
+      "member": "{name} · {role}",
+      "noCollector": "This family has no living head of the family on record, so the handover cannot be logged. A case worker needs to record who the head is first.",
+      "notWaiting": {
+        "removed": "This family was removed from this distribution, so nothing can be handed over. Ask a Country Manager if this is a mistake."
+      },
+      "role": {
+        "head": "Head of the family",
+        "spouse": "Spouse",
+        "child": "Child",
+        "other_child": "Other child",
+        "parent": "Parent",
+        "sibling": "Sibling",
+        "other_adult": "Other adult"
+      }
+    },
+    "lookup": {
+      "title": "Search manually",
+      "label": "Name, household reference or station",
+      "prompt": "Type at least two letters of a name, a household reference or a station name. This searches the list on this phone, so it works offline.",
+      "none": "No family on this phone’s list matches “{query}”. Check the spelling, or try the household reference.",
+      "noList": "This phone has no downloaded list for this distribution, so there is nothing to search. Connect to the internet and download the list first.",
+      "rowSub": "{ref} · household of {count}",
+      "station": "Station: {station}",
+      "status": {
+        "waiting": "Waiting",
+        "collected": "Collected",
+        "denied": "Denied",
+        "absent": "Not present"
+      }
+    },
+    "deny": {
+      "outside_area": "Outside the distribution area",
+      "not_enrolled": "Not enrolled in this program",
+      "not_zakat_eligible": "Not zakat-eligible (zakat-funded)",
+      "photo_mismatch": "ID photo does not match the person",
+      "similar_aid_this_month": "Already received similar aid this month",
+      "other": "Other"
     }
   }
 }

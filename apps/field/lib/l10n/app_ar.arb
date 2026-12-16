@@ -376,10 +376,17 @@
       "distributionRef": {}
     }
   },
+  "field_deny_not_enrolled": "غير مسجّلة في هذا البرنامج",
+  "field_deny_not_zakat_eligible": "غير مستحقة للزكاة (تمويل زكاة)",
+  "field_deny_other": "أخرى",
+  "field_deny_outside_area": "خارج منطقة التوزيع",
+  "field_deny_photo_mismatch": "صورة الهوية لا تطابق الشخص",
+  "field_deny_similar_aid_this_month": "سبق أن استلمت مساعدة مماثلة هذا الشهر",
   "field_deviceBlocked_title": "لا يمكن استخدام هذا الهاتف",
   "field_dist_action_again": "تنزيل من جديد",
   "field_dist_action_download": "تنزيل",
   "field_dist_action_resume": "متابعة التنزيل",
+  "field_dist_action_scan": "فتح الماسح",
   "field_dist_mode_offline": "دون اتصال: تُعرض البيانات المحفوظة على هذا الهاتف",
   "field_dist_mode_online": "متصل بالإنترنت",
   "field_dist_noCountry": "ليس لهذا الحساب توزيعات في أي دولة. اطلب من مدير الدولة أو مسؤول النظام تكليفك.",
@@ -412,6 +419,80 @@
   "field_download_failed": "فشل التنزيل. حاول مرة أخرى، وإن تكرر ذلك فأبلغ مدير الدولة أو مسؤول النظام.",
   "field_download_notVerified": "تعذّر التحقق من التنزيل فتم تجاهله. حاول مرة أخرى، وإن تكرر ذلك فأبلغ مدير الدولة أو مسؤول النظام.",
   "field_download_unreachable": "تعذّر الوصول إلى الخادم فتوقف التنزيل. اتصل بالإنترنت وحاول مرة أخرى؛ ما وصل منه محفوظ.",
+  "field_family_aidDenied": "رفض المساعدة",
+  "field_family_cancelDeny": "إلغاء",
+  "field_family_checkNote": "تأكّد من أن الصورة تطابق الشخص الذي أمامك قبل تسجيل المساعدة.",
+  "field_family_choose": "اختر…",
+  "field_family_confirm": "تأكيد التسليم وتسجيله",
+  "field_family_confirmDenial": "تأكيد الرفض",
+  "field_family_denyReason": "السبب",
+  "field_family_identity": "تحققت من هذا الشخص بمقارنته بهويته أو بالسجل",
+  "field_family_identityNeeded": "ضع علامة في المربع بعد التحقق من هذا الشخص بمقارنته بهويته أو بالسجل، ثم أكّد.",
+  "field_family_markFailed": "لم يُحفظ التعليم. حاول مرة أخرى.",
+  "field_family_markOnlineOnly": "التعليم يحتاج إلى اتصال بالإنترنت. لم يُسلَّم شيء، لذلك يمكنك تعليم هذه الأسرة لاحقًا.",
+  "field_family_markedAbsent": "غير حاضر",
+  "field_family_markedAbsentText": "سُجّل في {time}. يمكنهم الاستلام حتى {date}.",
+  "@field_family_markedAbsentText": {
+    "placeholders": {
+      "time": {},
+      "date": {}
+    }
+  },
+  "field_family_markedDenied": "تم رفض المساعدة",
+  "field_family_markedDeniedText": "السبب: {reason} · سُجّل في {time}.",
+  "@field_family_markedDeniedText": {
+    "placeholders": {
+      "reason": {},
+      "time": {}
+    }
+  },
+  "field_family_member": "{name} · {role}",
+  "@field_family_member": {
+    "placeholders": {
+      "name": {},
+      "role": {}
+    }
+  },
+  "field_family_members": "أفراد الأسرة ({count})",
+  "@field_family_members": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "field_family_noCollector": "لا يوجد في سجل هذه الأسرة رب أسرة على قيد الحياة، لذلك لا يمكن تسجيل التسليم. على موظف الحالات أن يسجّل رب الأسرة أولًا.",
+  "field_family_noPhoto": "لا توجد صورة في التنزيل؛ تحقّق من السجل",
+  "field_family_notPresent": "غير حاضر",
+  "field_family_notWaiting_removed": "أُزيلت هذه الأسرة من هذا التوزيع، لذلك لا يمكن تسليمها شيئًا. اسأل مدير الدولة إن كان ذلك خطأ.",
+  "field_family_openedByScan": "فُتح بمسح رمز QR · {time}",
+  "@field_family_openedByScan": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "field_family_openedBySearch": "فُتح من البحث اليدوي دون مسح بطاقة · {time}",
+  "@field_family_openedBySearch": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "field_family_photoClose": "إغلاق",
+  "field_family_photoMustOpen": "افتح الصورة وتأكّد من أنها تطابق الشخص الذي أمامك قبل التأكيد.",
+  "field_family_photoOpen": "فتح الصورة",
+  "field_family_role_child": "ابن/ابنة",
+  "field_family_role_head": "رب الأسرة",
+  "field_family_role_other_adult": "بالغ آخر",
+  "field_family_role_other_child": "طفل آخر",
+  "field_family_role_parent": "أحد الوالدين",
+  "field_family_role_sibling": "أخ/أخت",
+  "field_family_role_spouse": "الزوج/الزوجة",
+  "field_family_sadaqah": "تُدفع كصدقة",
+  "field_family_scanNext": "مسح الأسرة التالية",
+  "field_family_stationReason": "لماذا يستلم هذا الشخص من هذه النقطة؟",
+  "field_family_stationReasonNeeded": "اكتب سبب استلام هذا الشخص من هذه النقطة قبل التأكيد.",
+  "field_family_today": "توزيع اليوم",
+  "field_family_zakat": "الزكاة",
+  "field_family_zakatEligible": "مستحقة",
+  "field_family_zakatNotEligible": "غير مستحقة",
   "field_home_signedInAs": "تم تسجيل الدخول باسم {name}",
   "@field_home_signedInAs": {
     "placeholders": {
@@ -423,7 +504,160 @@
   "field_lock_title": "التطبيق مقفل",
   "field_lock_unavailable": "لا يوجد قفل للشاشة على هذا الهاتف. أعدّ رمز PIN أو نمطاً أو بصمة من إعدادات الهاتف ثم افتح التطبيق مرة أخرى.",
   "field_lock_unlock": "فتح القفل",
+  "field_lookup_label": "الاسم أو الرقم المرجعي للأسرة أو النقطة",
+  "field_lookup_noList": "ليست على هذا الهاتف قائمة منزَّلة لهذا التوزيع، لذلك لا يوجد ما يمكن البحث فيه. اتصل بالإنترنت ونزّل القائمة أولًا.",
+  "field_lookup_none": "لا توجد أسرة في قائمة هذا الهاتف تطابق «{query}». تحقق من الكتابة، أو جرّب الرقم المرجعي للأسرة.",
+  "@field_lookup_none": {
+    "placeholders": {
+      "query": {}
+    }
+  },
+  "field_lookup_prompt": "اكتب حرفين على الأقل من اسم، أو الرقم المرجعي للأسرة، أو اسم النقطة. يبحث هذا في القائمة المحفوظة على هذا الهاتف، لذلك يعمل دون اتصال.",
+  "field_lookup_rowSub": "{ref} · أسرة من {count}",
+  "@field_lookup_rowSub": {
+    "placeholders": {
+      "ref": {},
+      "count": {}
+    }
+  },
+  "field_lookup_station": "النقطة: {station}",
+  "@field_lookup_station": {
+    "placeholders": {
+      "station": {}
+    }
+  },
+  "field_lookup_status_absent": "غير حاضرة",
+  "field_lookup_status_collected": "استلمت",
+  "field_lookup_status_denied": "مرفوضة",
+  "field_lookup_status_waiting": "في الانتظار",
+  "field_lookup_title": "البحث اليدوي",
+  "field_mode_offline": "دون اتصال: يتم فحص البطاقات على القائمة المحفوظة في هذا الهاتف",
+  "field_mode_online": "متصل بالإنترنت",
   "field_role_countryManager": "مدير الدولة",
+  "field_scan_backToScanner": "العودة إلى الماسح",
+  "field_scan_cameraDenied": "تعذّر فتح الكاميرا. اسمح للتطبيق باستخدام الكاميرا من إعدادات الهاتف، أو اكتب الرمز الموجود على البطاقة في الحقل أدناه.",
+  "field_scan_cancel": "إلغاء – شخص آخر",
+  "field_scan_checkPhoto": "تأكّد من أن الصورة في السجل تطابق الشخص الذي أمامك",
+  "field_scan_checks_idActive": "الهوية الرقمية فعّالة",
+  "field_scan_checks_notCollected": "لم تستلم الأسرة من هذا التوزيع",
+  "field_scan_checks_onList": "ضمن قائمة هذا التوزيع",
+  "field_scan_checks_otherStation": "مسجّلة في {station} وليس في هذه النقطة",
+  "@field_scan_checks_otherStation": {
+    "placeholders": {
+      "station": {}
+    }
+  },
+  "field_scan_checks_sadaqah": "تُدفع كصدقة (غير مستحقة للزكاة، أو توزيع صدقة)",
+  "field_scan_checks_zakat": "مستحقة للزكاة (توزيع ممول من الزكاة)",
+  "field_scan_eyebrow": "المسح لصالح",
+  "field_scan_give": "المطلوب تسليمه: {items}",
+  "@field_scan_give": {
+    "placeholders": {
+      "items": {}
+    }
+  },
+  "field_scan_householdOf": "{ref} · أسرة من {count}",
+  "@field_scan_householdOf": {
+    "placeholders": {
+      "ref": {},
+      "count": {}
+    }
+  },
+  "field_scan_kind_blankets": "بطانيات",
+  "field_scan_kind_cash": "نقد",
+  "field_scan_kind_clothing_voucher": "قسيمة ملابس",
+  "field_scan_kind_food_parcel": "طرد غذائي",
+  "field_scan_kind_hygiene_kit": "حقيبة نظافة",
+  "field_scan_kind_other_aid": "مساعدة أخرى",
+  "field_scan_lookUp": "بحث",
+  "field_scan_looking": "جارٍ البحث…",
+  "field_scan_manualLink": "لا يوجد هاتف أو الهوية مفقودة؟ ابحث يدويًا",
+  "field_scan_next": "مسح التالي",
+  "field_scan_noCamera": "لا يستطيع هذا الهاتف قراءة رموز QR بالكاميرا. اكتب الرمز الموجود على البطاقة أو الصقه في الحقل أدناه.",
+  "field_scan_noList": "هذا الهاتف غير متصل بالإنترنت وليس عليه قائمة منزَّلة لهذا التوزيع، لذلك لا يمكن فحص البطاقة. اتصل بالإنترنت وأعد المسح، أو نزّل القائمة وأنت متصل.",
+  "field_scan_note_beneficiary": "المستفيد من هذه المساعدة هو {name}",
+  "@field_scan_note_beneficiary": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_scan_note_guardian": "الزكاة: سلّمها إلى {name} (الوصي)",
+  "@field_scan_note_guardian": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_scan_note_head_of_household": "الزكاة: سلّمها إلى {name} (رب الأسرة)",
+  "@field_scan_note_head_of_household": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_scan_openFamily": "التحقق من الشخص",
+  "field_scan_pointCamera": "وجّه الكاميرا إلى رمز QR على البطاقة",
+  "field_scan_progress": "تم استلام {count} من {total}",
+  "@field_scan_progress": {
+    "placeholders": {
+      "count": {},
+      "total": {}
+    }
+  },
+  "field_scan_queuedNote": "تم الفحص على هذا الهاتف. المسح محفوظ ويُرسَل عندما يتصل الهاتف بالإنترنت.",
+  "field_scan_result_already_collected_atOnly": "استلمت أسرة {name} ({ref}) من هذا التوزيع في {at}. لم يُسجَّل شيء.",
+  "@field_scan_result_already_collected_atOnly": {
+    "placeholders": {
+      "name": {},
+      "ref": {},
+      "at": {}
+    }
+  },
+  "field_scan_result_already_collected_full": "استلمت أسرة {name} ({ref}) من هذا التوزيع في {at} عند {station} (قام بالمسح {staff}). لم يُسجَّل شيء.",
+  "@field_scan_result_already_collected_full": {
+    "placeholders": {
+      "name": {},
+      "ref": {},
+      "at": {},
+      "station": {},
+      "staff": {}
+    }
+  },
+  "field_scan_result_already_collected_needsLead": "الاستلام الثاني يحتاج إلى موافقة مدير الدولة من تطبيق الويب.",
+  "field_scan_result_already_collected_none": "سبق أن استلمت أسرة {name} ({ref}) من هذا التوزيع. لم يُسجَّل شيء.",
+  "@field_scan_result_already_collected_none": {
+    "placeholders": {
+      "name": {},
+      "ref": {}
+    }
+  },
+  "field_scan_result_already_collected_title": "سبق أن استلمت",
+  "field_scan_result_not_eligible_for_fund_text": "أسرة {name} ({ref}) مدرجة في القائمة، لكن هذا التوزيع يدفع من الزكاة فقط وهي غير مستحقة للزكاة. لم يُسجَّل شيء. اطلب من مدير الدولة مراجعة سجل الاستحقاق إن لزم.",
+  "@field_scan_result_not_eligible_for_fund_text": {
+    "placeholders": {
+      "name": {},
+      "ref": {}
+    }
+  },
+  "field_scan_result_not_eligible_for_fund_title": "غير مستحقة لهذا الصندوق",
+  "field_scan_result_not_on_list_text": "هذا الشخص غير مدرج في قائمة هذا التوزيع، لذلك لم يُسلَّم شيء. لإضافته إلى التوزيع اطلب من مدير الدولة ذلك من تطبيق الويب.",
+  "field_scan_result_not_on_list_title": "خارج القائمة",
+  "field_scan_result_not_valid_for_distribution_text": "صدرت هذه البطاقة لتوزيع آخر، أو أن هذا التوزيع مغلق. لم يُسجَّل شيء. اطلب من العائلة زيارة المكتب.",
+  "field_scan_result_not_valid_for_distribution_title": "غير صالحة لهذا التوزيع",
+  "field_scan_result_on_list_other_station_text": "اسم {name} مسجّل في {station} وليس في هذه النقطة. يحتاج التسليم هنا إلى ذكر السبب.",
+  "@field_scan_result_on_list_other_station_text": {
+    "placeholders": {
+      "name": {},
+      "station": {}
+    }
+  },
+  "field_scan_result_on_list_other_station_title": "في نقطة أخرى",
+  "field_scan_result_on_list_title": "ضمن القائمة",
+  "field_scan_result_revoked_text": "هذه البطاقة ملغاة أو أُبلغ عن فقدانها. لم يُسجَّل شيء. اطلب من العائلة زيارة المكتب للحصول على بطاقة جديدة.",
+  "field_scan_result_revoked_title": "هوية ملغاة أو مفقودة",
+  "field_scan_result_unknown_token_text": "تأكّد من ظهور رمز QR كاملًا وأعد المسح. إذا استمر الفشل فاطلب من العائلة زيارة المكتب.",
+  "field_scan_result_unknown_token_title": "الرمز غير معروف",
+  "field_scan_tokenHint": "يُستخدم الرمز مرة واحدة للبحث عن البطاقة ولا يُحفظ على هذا الهاتف.",
+  "field_scan_tokenLabel": "رمز البطاقة",
+  "field_scan_yourStation": "نقطتك",
   "field_signin_button": "تسجيل الدخول",
   "field_signin_eyebrow": "للموظفين فقط",
   "field_signin_failed": "تعذّر تسجيل الدخول. تأكد أن الهاتف متصل بالإنترنت ثم حاول مرة أخرى.",
