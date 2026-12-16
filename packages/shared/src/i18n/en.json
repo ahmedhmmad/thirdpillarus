@@ -2964,6 +2964,7 @@
     },
     "scan": {
       "eyebrow": "Scanning for",
+      "heldTrustOnline": "No connection. This distribution pays from held zakat and needs a connection. Try again.",
       "progress": "{count} of {total} collected",
       "pointCamera": "Point the camera at the QR code on the card",
       "noCamera": "This phone cannot read QR codes with the camera. Type or paste the code from the card below.",

@@ -205,6 +205,7 @@ class ScanHarness {
     String status = 'scheduled',
     String title = 'Winter food parcels',
     String unit = 'household',
+    String fundingSource = 'pool',
   }) async {
     final pid = 'pkg-$distribution';
     final header = {
@@ -215,7 +216,7 @@ class ScanHarness {
       'status': status,
       'unit': unit,
       'fundRule': fundRule,
-      'fundingSource': 'pool',
+      'fundingSource': fundingSource,
       'currency': 'USD',
       'stations':
           stations ??

@@ -556,6 +556,7 @@
       "items": {}
     }
   },
+  "field_scan_heldTrustOnline": "لا يوجد اتصال. يُدفع هذا التوزيع من الزكاة المحتجزة ويحتاج إلى اتصال بالإنترنت. حاول مرة أخرى.",
   "field_scan_householdOf": "{ref} · أسرة من {count}",
   "@field_scan_householdOf": {
     "placeholders": {

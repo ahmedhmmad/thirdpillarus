@@ -61,6 +61,17 @@ class AppServices {
   /// Where Confirm on the family screen leads: Task 15's receipt step.
   final HandoverStarter startHandover;
 
+  /// The one way to start a handover: a held-trust distribution without a connection is refused here (returns false),
+  /// so whatever [startHandover] does, it inherits the rule. Task 15 must start handovers through this.
+  Future<bool> beginHandover(
+    BuildContext context,
+    HandoverRequest request,
+  ) async {
+    if (request.refusedOffline) return false;
+    await startHandover(context, request);
+    return true;
+  }
+
   String? _syncCountry;
 
   /// Starts the changes puller for the whole signed-in session: now and then every `changesIntervalSeconds` of the

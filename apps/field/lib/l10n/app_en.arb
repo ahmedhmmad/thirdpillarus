@@ -556,6 +556,7 @@
       "items": {}
     }
   },
+  "field_scan_heldTrustOnline": "No connection. This distribution pays from held zakat and needs a connection. Try again.",
   "field_scan_householdOf": "{ref} · household of {count}",
   "@field_scan_householdOf": {
     "placeholders": {

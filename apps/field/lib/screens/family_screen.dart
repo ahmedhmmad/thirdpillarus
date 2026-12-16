@@ -117,7 +117,11 @@ class _FamilyScreenState extends State<FamilyScreen> {
     return code == 'on_list' ? null : code;
   }
 
+  bool get _heldOffline =>
+      widget.dist.heldTrust && _s.connection.online != true;
+
   bool get _canConfirm =>
+      !_heldOffline &&
       _blockedBy() == null &&
       _r.collector != null &&
       (_hasPhoto ? _viewed : _identity) &&
@@ -160,7 +164,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
     final stationName = widget.dist.stationName(
       widget.stationId ?? _r.stationId,
     );
-    await _s.startHandover(
+    final started = await _s.beginHandover(
       context,
       HandoverRequest(
         distributionId: widget.dist.id,
@@ -176,8 +180,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
         stationName: stationName,
         otherStationReason: _otherStation ? _reason.text.trim() : null,
         tokenHash: widget.tokenHash,
+        heldTrust: widget.dist.heldTrust,
       ),
     );
+    if (!started && mounted) setState(() {});
   }
 
   Future<void> _mark(String status, {String? reason}) async {
@@ -626,7 +632,19 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 ),
               ),
             _confirmButton(t),
-            if (!_canConfirm && _r.collector != null)
+            if (_heldOffline)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  t.field_scan_heldTrustOnline,
+                  key: const Key('held-trust-online'),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: AppColors.dangerFg,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            if (!_canConfirm && _r.collector != null && !_heldOffline)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(

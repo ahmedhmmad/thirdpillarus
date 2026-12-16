@@ -25,6 +25,7 @@ class HandoverRequest {
     this.otherStationReason,
     this.tokenHash,
     this.identityChecked = true,
+    this.heldTrust = false,
   });
 
   final String distributionId;
@@ -49,6 +50,12 @@ class HandoverRequest {
   /// SHA-256 of the scanned token; null for a manual handover.
   final String? tokenHash;
   final bool identityChecked;
+
+  /// The distribution pays from held zakat: online-only (plan call 2).
+  final bool heldTrust;
+
+  /// Held trust with no connection: the handover must not start.
+  bool get refusedOffline => heldTrust && !online;
 }
 
 /// Where Confirm leads. Task 15 replaces the default with the receipt and signature step.

@@ -21,6 +21,7 @@ class DistributionInfo {
     required this.date,
     required this.stations,
     required this.locationName,
+    this.fundingSource = 'pool',
     this.lateUntil,
   });
 
@@ -33,6 +34,7 @@ class DistributionInfo {
         unit: h['unit'] as String? ?? 'household',
         fundRule: h['fundRule'] as String? ?? 'zakat_and_sadaqah',
         currency: h['currency'] as String? ?? '',
+        fundingSource: h['fundingSource'] as String? ?? 'pool',
         date: h['date'] as String? ?? '',
         lateUntil: h['lateUntil'] as String?,
         locationName: (h['location'] as Map?)?['name'] as String? ?? '',
@@ -52,6 +54,10 @@ class DistributionInfo {
   final String unit;
   final String fundRule;
   final String currency;
+
+  /// `pool` or `held_trust` (the package header's `fundingSource`). Held trust is online-only (plan call 2).
+  final String fundingSource;
+  bool get heldTrust => fundingSource == 'held_trust';
   final String date;
   final String? lateUntil;
   final String locationName;

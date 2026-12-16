@@ -50,6 +50,14 @@ class NoLocalList implements Exception {
   String toString() => 'NoLocalList';
 }
 
+/// A held-trust distribution pays from held zakat and is online-only: with no answer in time there is no offline
+/// decision to show (plan call 2).
+class HeldTrustOffline implements Exception {
+  const HeldTrustOffline();
+  @override
+  String toString() => 'HeldTrustOffline';
+}
+
 /// Resolves one scanned or typed token. Online it asks `POST /api/distributions/:id/scan` (the one place the token is
 /// sent in plain text, in the body); with no answer inside the API client's timeout, or offline, it classifies on the
 /// phone from the downloaded package and the token's SHA-256. A blocked answer from the phone is queued as a
@@ -93,8 +101,11 @@ class ScanService {
       return await _fromOnline(dist, body, hash);
     } on ApiUnreachable {
       onReachable?.call(false);
+      if (dist.heldTrust) throw const HeldTrustOffline();
     } on TypeError {
-      // An answer that is not a scan result (a proxy page, a newer server): the phone's own list decides.
+      // An answer that is not a scan result (a proxy page, a newer server): the phone's own list decides, except on a
+      // held-trust distribution, which never falls back.
+      if (dist.heldTrust) throw const HeldTrustOffline();
     }
     return _local(dist, hash, stationId);
   }

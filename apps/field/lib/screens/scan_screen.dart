@@ -130,6 +130,8 @@ class _ScanScreenState extends State<ScanScreen> {
         _outcome = outcome;
         _token.clear();
       });
+    } on HeldTrustOffline {
+      if (mounted) setState(() => _error = t.field_scan_heldTrustOnline);
     } on NoLocalList {
       if (mounted) setState(() => _error = t.field_scan_noList);
     } on ApiError catch (e) {
