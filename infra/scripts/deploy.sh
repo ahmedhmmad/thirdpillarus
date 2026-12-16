@@ -36,6 +36,20 @@ up() { # $1 = tag
   TAG="$1" docker compose up -d --remove-orphans
 }
 
+# After a healthy release: drop this project's images (repo prefix $REGISTRY/) whose tag is neither the new tag nor the
+# remembered previous one (the rollback target), then dangling layers. Never `prune -a`. Best effort: never fails a release.
+cleanup_images() { # $1 = new tag, $2 = previous tag (may be empty)
+  local ref removed=0
+  while IFS= read -r ref; do
+    [ -n "$ref" ] || continue
+    case "$ref" in "$REGISTRY"/*) ;; *) continue ;; esac
+    case "${ref##*:}" in "$1" | "$2" | '<none>') continue ;; esac
+    if docker rmi "$ref" >/dev/null 2>&1; then removed=$((removed + 1)); fi
+  done < <(docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null || true)
+  docker image prune -f >/dev/null 2>&1 || true
+  echo "{\"event\":\"deploy_image_cleanup\",\"kept\":[\"$1\",\"${2:-}\"],\"removed\":$removed}"
+}
+
 case "$cmd" in
   migrate)
     ecr_login
@@ -64,6 +78,7 @@ case "$cmd" in
     if up "$TAG" && wait_healthy; then
       echo "$TAG" > current-tag
       echo "released $TAG (previous: ${prev:-none})"
+      cleanup_images "$TAG" "$prev"
     else
       echo "release of $TAG failed; restoring ${prev:-<none>}" >&2
       if [ -n "$prev" ] && [ "$prev" != "$TAG" ]; then

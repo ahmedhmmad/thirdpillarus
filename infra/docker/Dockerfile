@@ -18,6 +18,16 @@ RUN pnpm install --frozen-lockfile --prod --filter "@bms/${APP}..." --filter "@b
 FROM node:22-bookworm-slim
 ARG APP
 ENV NODE_ENV=production APP=${APP}
+# Worker only: Debian's chromium (with its own font/library dependencies) for PDF exports. Root, and FIRST in this stage
+# (before any COPY of app code) so this ~700 MB layer is identical between releases: hosts and registries keep one copy.
+# The API image does not get it. Chromium runs as `node` with its own sandbox on (apps/worker/src/pdf/render-pdf.ts).
+RUN if [ "$APP" = worker ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends chromium \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
+# Read only by the worker; the API never launches a browser.
+ENV PDF_CHROMIUM_PATH=/usr/bin/chromium
 WORKDIR /srv
 COPY --from=deps /srv/ ./
 COPY tsconfig.base.json ./
@@ -28,15 +38,6 @@ COPY apps/${APP} apps/${APP}
 # trust the RDS CA by default). Baked in so the api image also covers deploy.sh migrate. See infra/certs/README.md.
 RUN install -d -m 0755 /etc/bms  # BuildKit would create the parent with the COPY --chmod mode (0444: not traversable)
 COPY --chmod=0444 infra/certs/rds-global-bundle.pem /etc/bms/rds-ca.pem
-# Worker only: Debian's chromium (with its own font/library dependencies) for PDF exports. Run as root, before USER node.
-# The API image does not get it. Chromium runs as `node` with its own sandbox on (apps/worker/src/pdf/render-pdf.ts).
-RUN if [ "$APP" = worker ]; then \
-      apt-get update \
-      && apt-get install -y --no-install-recommends chromium \
-      && rm -rf /var/lib/apt/lists/*; \
-    fi
-# Read only by the worker; the API never launches a browser.
-ENV PDF_CHROMIUM_PATH=/usr/bin/chromium
 USER node
 WORKDIR /srv/apps/${APP}
 # Run from the app dir so tsx picks up the app tsconfig (the API needs experimentalDecorators).

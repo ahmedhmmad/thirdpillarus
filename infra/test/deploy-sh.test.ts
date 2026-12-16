@@ -8,7 +8,7 @@ const script = join(__dirname, '..', 'scripts', 'deploy.sh');
 const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
 const posix = (p: string) => p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1');
 
-function sandbox(opts: { healthyTag: string; currentTag?: string; migrateFails?: boolean }) {
+function sandbox(opts: { healthyTag: string; currentTag?: string; migrateFails?: boolean; images?: string }) {
   const dir = mkdtempSync(join(tmpdir(), 'bms-deploy-'));
   const bms = join(dir, 'bms');
   const bin = join(dir, 'bin');
@@ -29,6 +29,7 @@ function sandbox(opts: { healthyTag: string; currentTag?: string; migrateFails?:
   stub('docker', `
 echo "docker TAG=\${TAG:-} $*" >> "$CALLS"
 if [ "$1" = login ]; then cat >/dev/null; fi
+if [ "$1" = images ]; then printf '%b' "\${IMAGES:-}"; exit 0; fi
 if [ "$1" = compose ] && [ "$2" = exec ]; then [ "\${TAG:-}" = "$HEALTHY_TAG" ]; exit $?; fi
 if [ "$1" = run ]; then
   prev=""; for a in "$@"; do [ "$prev" = --env-file ] && sed 's/^/ENVFILE /' "$a" >> "$CALLS"; prev="$a"; done
@@ -49,12 +50,34 @@ exit 0`);
         HEALTHY_TAG: opts.healthyTag,
         MIGRATE_FAILS: opts.migrateFails ? '1' : '0',
         HEALTH_TRIES: '2',
+        IMAGES: opts.images ?? '',
       },
     });
   return { run, log: () => readFileSync(log, 'utf8'), current: () => (existsSync(join(bms, 'current-tag')) ? readFileSync(join(bms, 'current-tag'), 'utf8').trim() : null) };
 }
 
 describe.skipIf(!hasBash)('deploy.sh', () => {
+  const R = '123456789012.dkr.ecr.us-east-1.amazonaws.com/bms/prod';
+  const imgs = ['api:v3', 'worker:v3', 'api:v2', 'worker:v2', 'api:v1', 'worker:v1'].map((x) => `${R}/${x}\n`).join('') + 'caddy:2-alpine\npostgres:16\n' + `${R}/worker:<none>\n`;
+
+  it('healthy release: removes this project\'s images except the new and previous tags, then prunes dangling only', () => {
+    const s = sandbox({ healthyTag: 'v3', currentTag: 'v2', images: imgs });
+    const r = s.run('release', 'v3');
+    expect(r.status).toBe(0);
+    const rmi = s.log().split('\n').filter((l) => l.includes(' rmi '));
+    expect(rmi.map((l) => l.split(' rmi ')[1]).sort()).toEqual([`${R}/api:v1`, `${R}/worker:v1`]);
+    expect(s.log()).toMatch(/docker TAG=v3 image prune -f/);
+    expect(s.log()).not.toMatch(/prune -a|--all/);
+    expect(r.stdout).toContain('"event":"deploy_image_cleanup"');
+    expect(r.stdout).not.toContain('"alert"');
+  });
+
+  it('failed release: no image is removed (rollback path intact)', () => {
+    const s = sandbox({ healthyTag: 'v2', currentTag: 'v2', images: imgs });
+    expect(s.run('release', 'v3').status).not.toBe(0);
+    expect(s.log()).not.toMatch(/ rmi | image prune/);
+  });
+
   it('failed health check: previous tag restored once, current-tag unchanged, exit non-zero', () => {
     const s = sandbox({ healthyTag: 'v1', currentTag: 'v1' });
     const r = s.run('release', 'v2');
