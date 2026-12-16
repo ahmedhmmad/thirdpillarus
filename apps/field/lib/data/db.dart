@@ -1,0 +1,123 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'key_store.dart';
+import 'tables.dart';
+
+export 'tables.dart' show QueueStatus;
+
+part 'db.g.dart';
+
+@DriftDatabase(
+  tables: [
+    Distributions,
+    Chunks,
+    Recipients,
+    TokenHashes,
+    People,
+    QueueItems,
+    Files,
+    Sessions,
+  ],
+)
+class AppDatabase extends _$AppDatabase {
+  AppDatabase(super.executor);
+
+  @override
+  int get schemaVersion => 1;
+
+  // Queue
+
+  Future<int> enqueue({
+    required String payloadJson,
+    required String ownerUserId,
+  }) => into(queueItems).insert(
+    QueueItemsCompanion.insert(
+      payloadJson: payloadJson,
+      ownerUserId: ownerUserId,
+    ),
+  );
+
+  Future<List<QueueRow>> queueFor(String ownerUserId, {QueueStatus? status}) {
+    final q = select(queueItems)
+      ..where((t) => t.ownerUserId.equals(ownerUserId));
+    if (status != null) q.where((t) => t.status.equalsValue(status));
+    q.orderBy([(t) => OrderingTerm.asc(t.id)]);
+    return q.get();
+  }
+
+  Future<void> setQueueStatus(int id, QueueStatus status) =>
+      (update(queueItems)..where((t) => t.id.equals(id))).write(
+        QueueItemsCompanion(status: Value(status)),
+      );
+
+  Future<void> recordAttempt(int id) => customUpdate(
+    'UPDATE queue SET attempts = attempts + 1 WHERE id = ?',
+    variables: [Variable.withInt(id)],
+    updates: {queueItems},
+  );
+
+  // Session
+
+  Future<SessionRow?> currentSession() => select(sessions).getSingleOrNull();
+
+  /// Replaces whatever session was there: the phone holds one signed-in user at a time.
+  Future<void> saveSession({
+    required String userId,
+    required String name,
+    required String token,
+    DateTime? lastOnlineContact,
+  }) => transaction(() async {
+    await delete(sessions).go();
+    await into(sessions).insert(
+      SessionsCompanion.insert(
+        userId: userId,
+        name: name,
+        token: token,
+        lastOnlineContact: Value(lastOnlineContact),
+      ),
+    );
+  });
+
+  Future<void> clearSession() => delete(sessions).go();
+}
+
+/// Opens the encrypted database in app storage (or [file]) with the key from [keyStore].
+///
+/// With [requireCipher] (the default) it throws unless SQLCipher is really the library in use: without it `PRAGMA key`
+/// does nothing and the data would be written in the clear. Only host tests on a machine without SQLCipher turn it off.
+Future<AppDatabase> openDatabase({
+  KeyStore? keyStore,
+  File? file,
+  bool requireCipher = true,
+}) async {
+  final key = await (keyStore ?? KeyStore()).databaseKey();
+  file ??= File(
+    p.join((await getApplicationSupportDirectory()).path, 'bms_field.db'),
+  );
+  final db = AppDatabase(
+    NativeDatabase(
+      file,
+      setup: (raw) {
+        final cipher = raw.select('PRAGMA cipher_version');
+        if (cipher.isEmpty) {
+          if (requireCipher) {
+            raw.close();
+            throw StateError(
+              'SQLCipher is not loaded, so the database would not be encrypted. Refusing to open it.',
+            );
+          }
+          return;
+        }
+        raw.execute("PRAGMA key = \"x'$key'\";");
+      },
+    ),
+  );
+  // Touch the file now so a wrong key fails here, not on the first screen.
+  await db.customSelect('SELECT count(*) AS n FROM sqlite_master').get();
+  return db;
+}

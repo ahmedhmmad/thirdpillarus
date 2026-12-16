@@ -8,16 +8,34 @@ environment:
   sdk: ^3.13.5
 
 dependencies:
+  drift: ^2.36.0
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  flutter_secure_storage: ^11.2.0
   intl: any
+  local_auth: ^3.0.4
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  sqlcipher_flutter_libs: ^0.7.0+eol
+  sqlite3: ^3.9.3
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  drift_dev: ^2.36.0
+  build_runner: ^2.17.2
+
+# SQLCipher on Android and in Linux CI (sqlite3 v3 build hook). Windows is only a developer host here (Application Control
+# blocks the downloaded sqlcipher.dll), so it keeps plain SQLite and the encryption test skips there with a reason.
+hooks:
+  user_defines:
+    sqlite3:
+      source:
+        windows: sqlite3
+        default: sqlcipher
 
 flutter:
   uses-material-design: true

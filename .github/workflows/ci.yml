@@ -102,9 +102,13 @@ jobs:
       - run: git diff --exit-code -- apps/field/lib/l10n
       - run: flutter pub get
         working-directory: apps/field
+      # drift output is not committed: generated here, before format, analyze and test.
+      - run: dart run build_runner build
+        working-directory: apps/field
       - run: dart format --set-exit-if-changed .
         working-directory: apps/field
       - run: flutter analyze
         working-directory: apps/field
+      # Host tests use real SQLCipher here (pubspec build hook on Linux); the encryption tests skip where it is missing.
       - run: flutter test
         working-directory: apps/field
