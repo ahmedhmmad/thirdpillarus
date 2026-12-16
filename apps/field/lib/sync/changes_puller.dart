@@ -1,0 +1,254 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+
+import '../api/client.dart';
+import '../api/errors.dart';
+import '../data/db.dart';
+import 'downloader.dart';
+import 'manifest_verifier.dart';
+
+/// What `GET /api/field/distributions/:id/changes` said.
+class Changes {
+  const Changes({
+    required this.cursor,
+    this.revokedHashes = const [],
+    this.removedRecipientIds = const [],
+    this.collected = const [],
+    this.status,
+    this.lateUntil,
+    this.wipe,
+  });
+
+  factory Changes.fromJson(Map<String, dynamic> j) {
+    final distribution = j['distribution'];
+    return Changes(
+      cursor: j['cursor'] as String,
+      revokedHashes: [
+        for (final h in (j['revokedHashes'] as List? ?? const []))
+          (h as String).toLowerCase(),
+      ],
+      removedRecipientIds: [
+        for (final i in (j['removedRecipientIds'] as List? ?? const []))
+          i as String,
+      ],
+      collected: [
+        for (final c in (j['collectedRecipientIds'] as List? ?? const []))
+          CollectedChange(
+            id: (c as Map<String, dynamic>)['id'] as String,
+            at: c['at'] as String?,
+            stationName: c['stationName'] as String? ?? '',
+            staffName: c['staffName'] as String? ?? '',
+          ),
+      ],
+      status: distribution is Map ? distribution['status'] as String? : null,
+      lateUntil: distribution is Map
+          ? distribution['lateUntil'] as String?
+          : null,
+      wipe: j['wipe'] as String?,
+    );
+  }
+
+  final String cursor;
+  final List<String> revokedHashes;
+  final List<String> removedRecipientIds;
+  final List<CollectedChange> collected;
+  final String? status;
+  final String? lateUntil;
+
+  /// `distribution` or `all`.
+  final String? wipe;
+}
+
+class CollectedChange {
+  const CollectedChange({
+    required this.id,
+    this.at,
+    this.stationName = '',
+    this.staffName = '',
+  });
+  final String id;
+  final String? at;
+  final String stationName;
+  final String staffName;
+}
+
+/// Asks the server for what changed in each downloaded distribution and applies it.
+///
+/// The server deliberately re-sends items stamped within the last 120 seconds below the cursor (feed overlap), so every
+/// change here is applied as "make it so": revoking an already revoked hash, removing an already removed recipient or
+/// marking an already collected one again changes nothing.
+class ChangesPuller {
+  ChangesPuller({
+    required this.api,
+    required this.db,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
+  final ApiClient api;
+  final AppDatabase db;
+  final DateTime Function() _clock;
+
+  Timer? _timer;
+  bool _running = false;
+
+  /// Pulls now and then every [interval] (the config's `changesIntervalSeconds`) until [stop]. A tick that finds the
+  /// phone offline does nothing and the next one tries again. A pull still running makes the next tick wait.
+  void start({
+    required Duration interval,
+    required String? Function() countryId,
+  }) {
+    stop();
+    Future<void> tick() async {
+      final country = countryId();
+      if (country == null) return;
+      await pullAll(country);
+    }
+
+    unawaited(tick());
+    _timer = Timer.periodic(interval, (_) => unawaited(tick()));
+  }
+
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// Pulls every activated distribution. Returns false when the server could not be reached (offline).
+  Future<bool> pullAll(String countryId) async {
+    if (_running) return true;
+    _running = true;
+    try {
+      final rows = await (db.select(
+        db.distributions,
+      )..where((t) => t.activatedAt.isNotNull())).get();
+      for (final row in rows) {
+        try {
+          await pull(row, countryId);
+        } on ApiUnreachable {
+          return false;
+        } on ApiError {
+          // The refusal (a revoked phone, an update) is on the signals the screen at the root watches; the others
+          // wait for the next tick.
+          continue;
+        } on FormatException {
+          continue;
+        } on TypeError {
+          // An answer that is not the changes feed (a proxy page, a newer server): skip it, never stop the timer.
+          continue;
+        }
+      }
+      return true;
+    } finally {
+      _running = false;
+    }
+  }
+
+  /// One distribution: ask since its cursor, apply, remember the new cursor.
+  Future<void> pull(DistributionRow row, String countryId) async {
+    final manifest = PackageManifest.tryParse(jsonDecode(row.manifestJson));
+    if (manifest == null) return;
+    final since = row.cursor == null
+        ? ''
+        : '?since=${Uri.encodeQueryComponent(row.cursor!)}';
+    final body = await api.get(
+      '/api/field/distributions/${manifest.distributionId}/changes$since',
+      headers: {'x-country-id': countryId},
+    ) as Map<String, dynamic>;
+    await apply(row.packageId, Changes.fromJson(body));
+  }
+
+  /// Applies [changes] to the package [packageId] in one transaction. Safe to run twice with the same changes.
+  Future<void> apply(String packageId, Changes changes) =>
+      db.transaction(() async {
+        final row = await (db.select(
+          db.distributions,
+        )..where((t) => t.packageId.equals(packageId))).getSingleOrNull();
+        if (row == null) return;
+        final manifest = PackageManifest.tryParse(jsonDecode(row.manifestJson));
+
+        if (changes.wipe == 'all') {
+          for (final d in await db.select(db.distributions).get()) {
+            final m = PackageManifest.tryParse(jsonDecode(d.manifestJson));
+            if (m != null) await deleteDistributionData(db, m.distributionId);
+          }
+          return;
+        }
+        if (changes.wipe == 'distribution' && manifest != null) {
+          await deleteDistributionData(db, manifest.distributionId);
+          return;
+        }
+
+        if (changes.revokedHashes.isNotEmpty) {
+          await (db.update(db.tokenHashes)..where(
+                (t) =>
+                    t.hash.isIn(changes.revokedHashes) &
+                    t.recipientId.isInQuery(_recipientsOf(packageId)),
+              ))
+              .write(const TokenHashesCompanion(revoked: Value(true)));
+        }
+        for (final id in changes.removedRecipientIds) {
+          await _setRecipient(packageId, id, (data) {
+            data['status'] = 'removed';
+          });
+        }
+        for (final c in changes.collected) {
+          await _setRecipient(packageId, c.id, (data) {
+            // A removed recipient stays removed; a collection that arrives twice leaves the same marks.
+            if (data['status'] == 'removed') return;
+            data['status'] = 'collected';
+            data['collectedAt'] = c.at;
+            data['collectedStation'] = c.stationName;
+            data['collectedBy'] = c.staffName;
+          });
+        }
+
+        var header = row.headerJson;
+        if (changes.status != null) {
+          final h = jsonDecode(row.headerJson) as Map<String, dynamic>;
+          h['status'] = changes.status;
+          if (changes.lateUntil != null) {
+            h['lateUntil'] = changes.lateUntil;
+          } else {
+            h.remove('lateUntil');
+          }
+          header = jsonEncode(h);
+        }
+        await (db.update(
+          db.distributions,
+        )..where((t) => t.packageId.equals(packageId))).write(
+          DistributionsCompanion(
+            headerJson: Value(header),
+            cursor: Value(changes.cursor),
+            lastPulledAt: Value(_clock()),
+          ),
+        );
+      });
+
+  JoinedSelectStatement<HasResultSet, dynamic> _recipientsOf(
+    String packageId,
+  ) => db.selectOnly(db.recipients)
+    ..addColumns([db.recipients.id])
+    ..where(db.recipients.packageId.equals(packageId));
+
+  Future<void> _setRecipient(
+    String packageId,
+    String id,
+    void Function(Map<String, dynamic> data) change,
+  ) async {
+    final r =
+        await (db.select(db.recipients)
+              ..where((t) => t.id.equals(id) & t.packageId.equals(packageId)))
+            .getSingleOrNull();
+    if (r == null) return;
+    final data = jsonDecode(r.dataJson) as Map<String, dynamic>;
+    final before = jsonEncode(data);
+    change(data);
+    final after = jsonEncode(data);
+    if (after == before) return;
+    await (db.update(db.recipients)..where((t) => t.id.equals(id))).write(
+      RecipientsCompanion(dataJson: Value(after)),
+    );
+  }
+}

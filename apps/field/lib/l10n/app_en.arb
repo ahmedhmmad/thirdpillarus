@@ -377,6 +377,41 @@
     }
   },
   "field_deviceBlocked_title": "This phone cannot be used",
+  "field_dist_action_again": "Download again",
+  "field_dist_action_download": "Download",
+  "field_dist_action_resume": "Resume",
+  "field_dist_mode_offline": "Offline: showing what is on this phone",
+  "field_dist_mode_online": "Online",
+  "field_dist_noCountry": "This account has no distributions in any country. Ask a Country Manager or System Admin to assign you.",
+  "field_dist_none": "No distributions for you today or coming up.",
+  "field_dist_refresh": "Refresh",
+  "field_dist_staleBanner": "A downloaded list is more than {hours} hours old. Connect to the internet and download it again before handing out aid.",
+  "@field_dist_staleBanner": {
+    "placeholders": {
+      "hours": {}
+    }
+  },
+  "field_dist_state_downloading": "Downloading {done} of {total}",
+  "@field_dist_state_downloading": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "field_dist_state_notDownloaded": "Not downloaded",
+  "field_dist_state_outOfDate": "Out of date",
+  "field_dist_state_ready": "Ready",
+  "field_dist_status_cancelled": "Cancelled",
+  "field_dist_status_closed": "Closed",
+  "field_dist_status_pending": "Pending",
+  "field_dist_status_scheduled": "Scheduled",
+  "field_dist_title": "Distributions",
+  "field_dist_today": "Today",
+  "field_dist_upcoming": "Upcoming",
+  "field_download_corrupt": "A part of the download kept arriving damaged. Check the connection and download again; the parts already received are kept.",
+  "field_download_failed": "The download failed. Try again; if it keeps happening, tell your Country Manager or System Admin.",
+  "field_download_notVerified": "The download could not be verified, so it was discarded. Try again. If it keeps happening, tell your Country Manager or System Admin.",
+  "field_download_unreachable": "The server could not be reached, so the download stopped. Connect to the internet and try again; what was received is kept.",
   "field_home_signedInAs": "Signed in as {name}",
   "@field_home_signedInAs": {
     "placeholders": {

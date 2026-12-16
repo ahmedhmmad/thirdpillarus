@@ -2920,6 +2920,42 @@
     "role": {
       "countryManager": "Country Manager"
     },
-    "startFailed": "The app could not open its saved data on this phone, so it stopped to protect it. Do not clear the app's storage. Tell your Country Manager or System Admin."
+    "startFailed": "The app could not open its saved data on this phone, so it stopped to protect it. Do not clear the app's storage. Tell your Country Manager or System Admin.",
+    "download": {
+      "notVerified": "The download could not be verified, so it was discarded. Try again. If it keeps happening, tell your Country Manager or System Admin.",
+      "corrupt": "A part of the download kept arriving damaged. Check the connection and download again; the parts already received are kept.",
+      "unreachable": "The server could not be reached, so the download stopped. Connect to the internet and try again; what was received is kept.",
+      "failed": "The download failed. Try again; if it keeps happening, tell your Country Manager or System Admin."
+    },
+    "dist": {
+      "title": "Distributions",
+      "refresh": "Refresh",
+      "today": "Today",
+      "upcoming": "Upcoming",
+      "none": "No distributions for you today or coming up.",
+      "noCountry": "This account has no distributions in any country. Ask a Country Manager or System Admin to assign you.",
+      "mode": {
+        "online": "Online",
+        "offline": "Offline: showing what is on this phone"
+      },
+      "state": {
+        "notDownloaded": "Not downloaded",
+        "downloading": "Downloading {done} of {total}",
+        "ready": "Ready",
+        "outOfDate": "Out of date"
+      },
+      "action": {
+        "download": "Download",
+        "resume": "Resume",
+        "again": "Download again"
+      },
+      "status": {
+        "pending": "Pending",
+        "scheduled": "Scheduled",
+        "closed": "Closed",
+        "cancelled": "Cancelled"
+      },
+      "staleBanner": "A downloaded list is more than {hours} hours old. Connect to the internet and download it again before handing out aid."
+    }
   }
 }

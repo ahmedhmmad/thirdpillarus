@@ -77,7 +77,32 @@ class ApiClient {
     String? bearer,
     bool auth = true,
     Duration? timeout,
-  }) => _send('GET', path, bearer: bearer, auth: auth, timeout: timeout);
+    Map<String, String>? headers,
+  }) => _send(
+    'GET',
+    path,
+    bearer: bearer,
+    auth: auth,
+    timeout: timeout,
+    headers: headers,
+  );
+
+  /// A GET whose body is returned exactly as the server sent it, never decoded: the package chunks are hashed over
+  /// these bytes. A refusal is an [ApiError] as everywhere else.
+  Future<Uint8List> getBytes(
+    String path, {
+    Duration? timeout,
+    Map<String, String>? headers,
+  }) async {
+    final response = await _perform(
+      'GET',
+      path,
+      timeout: timeout,
+      headers: headers,
+    );
+    _throwIfRefused(response);
+    return response.bodyBytes;
+  }
 
   /// A POST with a fresh `Idempotency-Key`; pass [idempotencyKey] to send the same one again when retrying.
   Future<Object?> post(
@@ -87,6 +112,7 @@ class ApiClient {
     bool auth = true,
     String? idempotencyKey,
     Duration? timeout,
+    Map<String, String>? headers,
   }) => _send(
     'POST',
     path,
@@ -95,9 +121,10 @@ class ApiClient {
     auth: auth,
     idempotencyKey: idempotencyKey ?? _newKey(),
     timeout: timeout,
+    headers: headers,
   );
 
-  Future<Object?> _send(
+  Future<http.Response> _perform(
     String method,
     String path, {
     Object? body,
@@ -105,6 +132,7 @@ class ApiClient {
     bool auth = true,
     String? idempotencyKey,
     Duration? timeout,
+    Map<String, String>? headers,
   }) async {
     // auth: false sends no Authorization at all, not even the stored token (sign-in exchange).
     final token = auth ? (bearer ?? await _token()) : null;
@@ -115,6 +143,7 @@ class ApiClient {
         'X-Device-Id': await _deviceId(),
         'X-App-Version': appVersion,
         'Idempotency-Key': ?idempotencyKey,
+        ...?headers,
       });
     if (method == 'POST') {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
@@ -133,7 +162,11 @@ class ApiClient {
     } on http.ClientException catch (e) {
       throw ApiUnreachable(e.message);
     }
+    return response;
+  }
 
+  void _throwIfRefused(http.Response response) {
+    if (response.statusCode >= 200 && response.statusCode < 300) return;
     Object? parsed;
     try {
       parsed = response.body.isEmpty
@@ -142,9 +175,40 @@ class ApiClient {
     } on FormatException {
       parsed = null;
     }
-    if (response.statusCode >= 200 && response.statusCode < 300) return parsed;
     final error = ApiError.fromBody(response.statusCode, parsed);
     signals?.report(error);
     throw error;
+  }
+
+  Future<Object?> _send(
+    String method,
+    String path, {
+    Object? body,
+    String? bearer,
+    bool auth = true,
+    String? idempotencyKey,
+    Duration? timeout,
+    Map<String, String>? headers,
+  }) async {
+    final response = await _perform(
+      method,
+      path,
+      body: body,
+      bearer: bearer,
+      auth: auth,
+      idempotencyKey: idempotencyKey,
+      timeout: timeout,
+      headers: headers,
+    );
+    _throwIfRefused(response);
+    Object? parsed;
+    try {
+      parsed = response.body.isEmpty
+          ? null
+          : jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      parsed = null;
+    }
+    return parsed;
   }
 }

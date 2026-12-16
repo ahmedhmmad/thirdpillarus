@@ -377,6 +377,41 @@
     }
   },
   "field_deviceBlocked_title": "لا يمكن استخدام هذا الهاتف",
+  "field_dist_action_again": "تنزيل من جديد",
+  "field_dist_action_download": "تنزيل",
+  "field_dist_action_resume": "متابعة التنزيل",
+  "field_dist_mode_offline": "دون اتصال: تُعرض البيانات المحفوظة على هذا الهاتف",
+  "field_dist_mode_online": "متصل بالإنترنت",
+  "field_dist_noCountry": "ليس لهذا الحساب توزيعات في أي دولة. اطلب من مدير الدولة أو مسؤول النظام تكليفك.",
+  "field_dist_none": "لا توجد توزيعات لك اليوم أو في الأيام القادمة.",
+  "field_dist_refresh": "تحديث",
+  "field_dist_staleBanner": "مضى على قائمة منزَّلة أكثر من {hours} ساعة. اتصل بالإنترنت ونزّلها من جديد قبل تسليم المساعدات.",
+  "@field_dist_staleBanner": {
+    "placeholders": {
+      "hours": {}
+    }
+  },
+  "field_dist_state_downloading": "جارٍ التنزيل {done} من {total}",
+  "@field_dist_state_downloading": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "field_dist_state_notDownloaded": "غير منزَّل",
+  "field_dist_state_outOfDate": "يحتاج إلى تحديث",
+  "field_dist_state_ready": "جاهز",
+  "field_dist_status_cancelled": "ملغى",
+  "field_dist_status_closed": "مغلق",
+  "field_dist_status_pending": "قيد الانتظار",
+  "field_dist_status_scheduled": "مجدول",
+  "field_dist_title": "التوزيعات",
+  "field_dist_today": "اليوم",
+  "field_dist_upcoming": "القادمة",
+  "field_download_corrupt": "ظل جزء من التنزيل يصل تالفاً. تحقق من الاتصال ثم نزّل من جديد؛ الأجزاء التي وصلت سابقاً محفوظة.",
+  "field_download_failed": "فشل التنزيل. حاول مرة أخرى، وإن تكرر ذلك فأبلغ مدير الدولة أو مسؤول النظام.",
+  "field_download_notVerified": "تعذّر التحقق من التنزيل فتم تجاهله. حاول مرة أخرى، وإن تكرر ذلك فأبلغ مدير الدولة أو مسؤول النظام.",
+  "field_download_unreachable": "تعذّر الوصول إلى الخادم فتوقف التنزيل. اتصل بالإنترنت وحاول مرة أخرى؛ ما وصل منه محفوظ.",
   "field_home_signedInAs": "تم تسجيل الدخول باسم {name}",
   "@field_home_signedInAs": {
     "placeholders": {

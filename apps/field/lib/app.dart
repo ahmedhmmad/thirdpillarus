@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api/client.dart';
 import 'api/errors.dart';
+import 'api/field_config.dart';
 import 'auth/session.dart';
 import 'auth/sign_in.dart';
 import 'data/db.dart';
@@ -13,6 +14,8 @@ import 'screens/sign_in_screen.dart';
 import 'screens/update_required_screen.dart';
 import 'security/app_lock.dart';
 import 'security/app_lock_gate.dart';
+import 'sync/changes_puller.dart';
+import 'sync/downloader.dart';
 import 'theme.dart';
 
 /// What the running app is made of, built once at start (main.dart) or by a test.
@@ -24,7 +27,11 @@ class AppServices {
     required this.signals,
     required this.signIn,
     DateTime Function()? clock,
-  }) : clock = clock ?? DateTime.now;
+    Downloader? downloader,
+    ChangesPuller? puller,
+  }) : clock = clock ?? DateTime.now,
+       downloader = downloader ?? Downloader(api: api, db: db, clock: clock),
+       puller = puller ?? ChangesPuller(api: api, db: db, clock: clock);
 
   final AppDatabase db;
   final AppLock lock;
@@ -32,6 +39,30 @@ class AppServices {
   final ApiSignals signals;
   final SignIn signIn;
   final DateTime Function() clock;
+  final Downloader downloader;
+  final ChangesPuller puller;
+
+  /// The server's settings: the defaults until `GET /api/field/config` has answered (at sign-in and at every start).
+  FieldConfig config = const FieldConfig.defaults();
+
+  /// Asks the server for its settings again and applies them (the online timeout of the API client). Offline, or when the
+  /// answer is a refusal (an update is required, the phone is blocked: the signals tell the screen at the root) or
+  /// not what was expected, the settings stay as they were.
+  Future<void> refreshConfig() async {
+    try {
+      final body = await api.get('/api/field/config');
+      config = FieldConfig.fromJson(body as Map<String, dynamic>);
+      api.timeout = config.onlineTimeout;
+    } on ApiUnreachable {
+      return;
+    } on ApiError {
+      return;
+    } on TypeError {
+      return;
+    } on FormatException {
+      return;
+    }
+  }
 }
 
 class BmsFieldApp extends StatelessWidget {
@@ -96,7 +127,7 @@ class SessionRoot extends StatefulWidget {
   State<SessionRoot> createState() => _SessionRootState();
 }
 
-class _SessionRootState extends State<SessionRoot> {
+class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   Session? _session;
   DateTime? _distributionEnd;
   bool _loaded = false;
@@ -106,14 +137,24 @@ class _SessionRootState extends State<SessionRoot> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _s.signals.addListener(_signalled);
     _load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _s.signals.removeListener(_signalled);
     super.dispose();
+  }
+
+  /// Plan call 13 is judged again whenever the app comes back to the front: the clock has moved on while it was away,
+  /// and the session and the downloaded distributions may have changed. (When the app lock closes, [AppLockGate] drops
+  /// this whole subtree, so unlocking builds it new and it loads again.)
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
   }
 
   Future<void> _load() async {
@@ -125,6 +166,8 @@ class _SessionRootState extends State<SessionRoot> {
       _distributionEnd = end;
       _loaded = true;
     });
+    // The server's settings are read again at every start and return, not only at sign-in.
+    if (row != null) await _s.refreshConfig();
   }
 
   Future<void> _signalled() async {
@@ -151,6 +194,7 @@ class _SessionRootState extends State<SessionRoot> {
 
   Future<void> _signIn() async {
     final result = await _s.signIn.run();
+    _s.config = result.config;
     _s.signals.clear();
     final end = await latestDistributionEnd(_s.db);
     if (!mounted) return;
@@ -186,6 +230,6 @@ class _SessionRootState extends State<SessionRoot> {
     if (session == null || !_mayOpen(session)) {
       return SignInScreen(onSignIn: _signIn);
     }
-    return HomeScreen(session: session);
+    return HomeScreen(session: session, services: _s);
   }
 }

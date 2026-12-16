@@ -1,21 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../app.dart';
 import '../auth/session.dart';
-import '../l10n/app_localizations.dart';
+import 'distributions_screen.dart';
 
-/// Placeholder for the signed-in app: the distribution list comes in Task 12.
+/// The signed-in app: for now its only screen is the distributions list.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.session});
+  const HomeScreen({super.key, required this.session, required this.services});
 
   final Session session;
+  final AppServices services;
 
   @override
-  Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: Center(child: Text(t.field_home_signedInAs(session.name))),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      DistributionsScreen(session: session, services: services);
 }

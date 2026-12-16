@@ -8,8 +8,10 @@ environment:
   sdk: ^3.13.5
 
 dependencies:
+  crypto: ^3.0.8
   device_info_plus: ^13.3.0
   drift: ^2.36.0
+  ed25519_edwards: ^0.3.2
   flutter:
     sdk: flutter
   flutter_appauth: ^13.2.0

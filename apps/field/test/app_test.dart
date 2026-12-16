@@ -8,7 +8,7 @@ import 'package:bms_field/auth/sign_in.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/env.dart';
 import 'package:bms_field/security/app_lock.dart';
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -139,6 +139,7 @@ void main() {
               packageId: 'p1',
               headerJson: '{"date":"2026-12-10"}',
               manifestJson: '{}',
+              activatedAt: Value(now),
             ),
           );
       await start(tester);
@@ -158,6 +159,7 @@ void main() {
             packageId: 'p1',
             headerJson: '{"date":"2026-12-20"}',
             manifestJson: '{}',
+            activatedAt: Value(now),
           ),
         );
     await start(tester);
@@ -215,13 +217,8 @@ void main() {
         }),
         426,
       );
+      // The settings the app reads at its start are what first meets the 426.
       await start(tester);
-      expect(find.text('Signed in as Sami'), findsOneWidget);
-
-      await expectLater(
-        services.api.get('/api/field/config'),
-        throwsA(anything),
-      );
       await tester.pumpAndSettle();
       expect(find.text('Update required'), findsOneWidget);
       expect(find.textContaining('version 2.0.0'), findsOneWidget);
@@ -264,6 +261,166 @@ void main() {
       expect(find.textContaining('removed from field work'), findsOneWidget);
     },
   );
+
+  group(
+    'the open-gate (plan call 13) is judged again when the app comes back',
+    () {
+      Future<void> background(WidgetTester tester) async {
+        for (final s in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(s);
+        }
+        await tester.pump();
+      }
+
+      Future<void> foreground(WidgetTester tester) async {
+        for (final s in [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(s);
+        }
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets(
+        'resuming after the server session has run out goes to sign-in, without a first build to do it',
+        (tester) async {
+          await signedIn(age: const Duration(hours: 11));
+          await start(tester);
+          expect(find.text('Signed in as Sami'), findsOneWidget);
+
+          now = now.add(
+            const Duration(hours: 2),
+          ); // the app was away; 13 hours since the last contact
+          await background(tester);
+          await foreground(tester);
+          expect(find.text('Sign in to the field app'), findsOneWidget);
+          expect(find.textContaining('Signed in as'), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'resuming after the downloaded distribution has ended goes to sign-in',
+        (tester) async {
+          await signedIn(age: const Duration(hours: 1));
+          await db
+              .into(db.distributions)
+              .insert(
+                DistributionsCompanion.insert(
+                  packageId: 'p1',
+                  headerJson: '{"date":"2026-12-20"}',
+                  manifestJson: '{}',
+                  activatedAt: Value(now),
+                ),
+              );
+          await start(tester);
+          expect(find.text('Signed in as Sami'), findsOneWidget);
+
+          now = DateTime.utc(
+            2026,
+            12,
+            21,
+            0,
+            30,
+          ); // past the end of 20 December
+          await background(tester);
+          await foreground(tester);
+          expect(find.text('Sign in to the field app'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'resuming within the limits keeps the app open, and the lock closing then opening judges it again',
+        (tester) async {
+          await signedIn(age: const Duration(hours: 1));
+          await start(tester);
+          await background(tester);
+          await foreground(tester);
+          expect(find.text('Signed in as Sami'), findsOneWidget);
+
+          // Locked, none of the app is built; the person unlocks and the gate is judged on the clock of that moment.
+          now = now.add(const Duration(hours: 12));
+          lock.lock();
+          await tester.pump();
+          expect(find.text('Locked'), findsOneWidget);
+          await tester.tap(find.text('Unlock'));
+          await tester.pumpAndSettle();
+          expect(find.text('Sign in to the field app'), findsOneWidget);
+        },
+      );
+    },
+  );
+
+  group('the server settings are read again at every start', () {
+    String config(int timeout) => jsonEncode({
+      'onlineTimeoutMs': timeout,
+      'minAppVersion': '0.0.0',
+      'packageMaxAgeHours': 24,
+      'changesIntervalSeconds': 45,
+    });
+
+    testWidgets(
+      'online, the timeout and the pull interval come from GET /api/field/config at start',
+      (tester) async {
+        await signedIn();
+        final asked = <String>[];
+        respond = (r) {
+          asked.add('${r.method} ${r.url.path}');
+          if (r.url.path == '/api/field/config') {
+            expect(r.headers['Authorization'], 'Bearer tok');
+            return http.Response(config(7500), 200);
+          }
+          return http.Response('{}', 200);
+        };
+        expect(services.api.timeout, const Duration(milliseconds: 3000));
+        await start(tester);
+        expect(asked, contains('GET /api/field/config'));
+        expect(services.api.timeout, const Duration(milliseconds: 7500));
+        expect(services.config.changesIntervalSeconds, 45);
+      },
+    );
+
+    testWidgets('offline, the app opens as before and keeps what it had', (
+      tester,
+    ) async {
+      await signedIn();
+      respond = (_) => throw const SocketException('no signal');
+      await start(tester);
+      expect(find.text('Signed in as Sami'), findsOneWidget);
+      expect(services.api.timeout, const Duration(milliseconds: 3000));
+    });
+
+    testWidgets(
+      'a minimum version above this app shows Update required at start',
+      (tester) async {
+        await signedIn();
+        respond = (_) => http.Response(
+          jsonEncode({
+            'error': 'app_update_required',
+            'params': {'minVersion': '9.0.0'},
+          }),
+          426,
+        );
+        await start(tester);
+        expect(find.text('Update required'), findsOneWidget);
+      },
+    );
+
+    testWidgets('nothing is asked while signed out', (tester) async {
+      final asked = <String>[];
+      respond = (r) {
+        asked.add(r.url.path);
+        return http.Response('{}', 200);
+      };
+      await start(tester);
+      expect(asked, isEmpty);
+    });
+  });
 
   test('the app version constant matches pubspec.yaml', () {
     final line = RegExp(
