@@ -24,6 +24,16 @@ dialogs; the `exports/` lifecycle rule on the files bucket.
 5. **arm64 check.** The image is built for `linux/arm64` but the developer machine cannot run arm64 containers, so the Chromium and PDF checks
    ran on `linux/amd64` only. Follow "arm64 check" in `docs/runbooks/first-deploy.md` (section "Phase 4a (PDF exports) operator notes") on the staging
    host, with the user's approval, before the first real export. Do not trigger a real export until it prints `"ok":true`.
+
+   **Decision tree if the check fails on the sandbox.** The staging host runs Docker Engine, whose default seccomp profile may block Chromium's
+   user-namespace sandbox even though the same image passed under Podman locally.
+   1. Run the in-image check on the host first (the two commands in "arm64 check"). If it prints `"ok":true`, stop here.
+   2. If it fails with a sandbox or namespace error (for example "No usable sandbox", "clone ... Operation not permitted"), expect a seccomp problem.
+      Next try a Chromium seccomp profile: save the profile as `/opt/bms/chromium-seccomp.json` and add to the `worker` service in
+      `infra/compose/docker-compose.yml` `security_opt: ["seccomp=/opt/bms/chromium-seccomp.json"]`. Redeploy and run the check again. Never use `seccomp=unconfined`.
+   3. `--no-sandbox` only with the user's explicit approval, recorded as a decision in the rulings file. It is a code change (the launch flags) and a weaker
+      isolation for rendering data we froze ourselves; say so when asking.
+   4. No real export until the check prints `"ok":true`. Until then the export button may stay, but a request ends `pdf_failed`.
 6. Migrations 0044 and 0045 are additive and backward-compatible: the previous API and worker keep running during the deploy.
    (Phase 3c's migrations are renumbered 0046 to 0048 after this merges; see the 3c ledger.)
 
@@ -41,8 +51,10 @@ dialogs; the `exports/` lifecycle rule on the files bucket.
 ## Operations
 
 ### Logs
-Lines are one JSON object per line, on the container log group `/bms/<env>/containers`. They use the `event` key and never `alert`, so they never
-page (the existing alarm filters on `$.alert`). They carry ids, codes and timings only, never names, figures or rendered HTML.
+Lines are one JSON object per line, on the container log group `/bms/<env>/containers`. They use the `event` key and never `alert`, so the `reporting.refresh`, `reporting.pdf`
+and `reporting.sweep` lines themselves never page (the existing alarm filters on `$.alert`). One exception is indirect: a refresh job that fails all its
+retries is caught by the existing `jobs.failed-watch` job, which logs `alert: job_failed` with `queue: reporting.refresh` and does page. On-call then reads the
+`reporting.refresh` line and "When the dashboard shows the stale banner" below, fixes the cause, and forces a refresh with `select app.report_mark_dirty();`. They carry ids, codes and timings only, never names, figures or rendered HTML.
 - `{"event":"reporting.refresh","countries","ms","ok"}` plus `"warn":"slow"` above 10 s.
 - `{"event":"reporting.pdf","exportId","kind","attempt","ms","sizeBytes","outcome","error"}`; outcome is `done`, `refused`, `released`, `stale`, `skipped` or `failed`.
 - `{"event":"reporting.sweep","requeued","resent","failed","purged","pruned","errors"}` every 5 minutes.
