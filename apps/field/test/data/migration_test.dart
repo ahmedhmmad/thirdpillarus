@@ -28,6 +28,9 @@ void main() {
           raw.execute(
             'CREATE TABLE session (user_id TEXT NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL, last_online_contact INTEGER NULL, PRIMARY KEY (user_id))',
           );
+          raw.execute(
+            'CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, status TEXT NOT NULL)',
+          );
           raw.execute("INSERT INTO people VALUES ('p1', 'r1', 'Amal', NULL)");
           raw.execute(
             "INSERT INTO token_hashes VALUES ('h1', 'r1', 'family', 1, 'd1')",
@@ -69,5 +72,28 @@ void main() {
       indexes,
       containsAll(['people_by_recipient', 'token_hashes_by_recipient']),
     );
+  });
+
+  test('version 3 files keep their rows and get an owner and an attempt count (version 4)', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) {
+          raw.execute(
+            'CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, status TEXT NOT NULL)',
+          );
+          raw.execute(
+            "INSERT INTO files (collection_id, kind, path, sha256, size, status) VALUES ('c1', 'signature', 'receipts/c1/signature.png', '${'a' * 64}', 10, 'ready')",
+          );
+          raw.execute('PRAGMA user_version = 3');
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    final f = (await db.select(db.files).get()).single;
+    expect(f.collectionId, 'c1');
+    expect(f.status, FileStatus.ready);
+    expect(f.ownerUserId, '');
+    expect(f.attempts, 0);
   });
 }

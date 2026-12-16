@@ -3,6 +3,21 @@ import 'package:drift/drift.dart';
 /// Where a queued handover stands. Stored as its name.
 enum QueueStatus { waiting, sent, rejected }
 
+/// Where a receipt file stands on its way to the server (see [Files]). Stored as its name.
+enum FileStatus {
+  /// Its handover is still in the queue: the server has not heard of the file, so it cannot be presigned yet.
+  pendingHandover,
+
+  /// The server has the handover (posted online, or the queue sent it): presign, PUT, complete.
+  ready,
+
+  /// The server accepted it (`complete` answered, or 409 `file_already_uploaded`).
+  uploaded,
+
+  /// The server refused it for good; the bytes are kept for a person to look at.
+  rejected,
+}
+
 /// One downloaded distribution package: its header and manifest JSON and how far the pull got.
 @DataClassName('DistributionRow')
 class Distributions extends Table {
@@ -90,16 +105,32 @@ class QueueItems extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
-/// Signature and thumbprint files kept in app storage until they are uploaded.
+/// Signature, stroke and thumbprint files of a handover, kept in the app's private storage until they are uploaded.
+///
+/// One row per file a handover declared (`collection.files` of the queue item or of the online POST). The uploader
+/// (Task 16) takes rows whose [status] is `ready` and, for each: presign `{collectionId, kind, sha256, size,
+/// contentType}`, PUT the bytes, complete `{collectionId, kind}`. A cut upload starts again from the presign (files are
+/// at most 2 MB, call 8). A queue item that reaches `sent` turns the `pendingHandover` rows with its collection id to
+/// `ready`.
 @DataClassName('StoredFile')
 class Files extends Table {
   IntColumn get id => integer().autoIncrement()();
+
+  /// The handover's UUID (`collection.id`).
   TextColumn get collectionId => text()();
+
+  /// `signature` (PNG), `signature_strokes` (JSON) or `thumbprint` (JPEG); the content type follows from it.
   TextColumn get kind => text()();
+
+  /// Relative to the app's private files directory (`receipts/<collectionId>/<kind>.<ext>`), never an absolute path.
   TextColumn get path => text()();
   TextColumn get sha256 => text()();
   IntColumn get size => integer()();
-  TextColumn get status => text()();
+  TextColumn get status => textEnum<FileStatus>()();
+
+  /// The signed-in user who made the handover; only they (or a Country Manager) may upload it (queue_owner_only).
+  TextColumn get ownerUserId => text().withDefault(const Constant(''))();
+  IntColumn get attempts => integer().withDefault(const Constant(0))();
 }
 
 /// The one signed-in field user; the token and the last time the server was reached keep the offline session alive.

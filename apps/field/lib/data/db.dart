@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'key_store.dart';
 import 'tables.dart';
 
-export 'tables.dart' show QueueStatus;
+export 'tables.dart' show FileStatus, QueueStatus;
 
 part 'db.g.dart';
 
@@ -28,7 +28,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -44,6 +44,11 @@ class AppDatabase extends _$AppDatabase {
       if (from < 3) {
         // Version 3: the phone remembers whether the server has been told a package is complete.
         await m.addColumn(distributions, distributions.completedAt);
+      }
+      if (from < 4) {
+        // Version 4: a receipt file remembers who made its handover and how often an upload was tried.
+        await m.addColumn(files, files.ownerUserId);
+        await m.addColumn(files, files.attempts);
       }
     },
   );
