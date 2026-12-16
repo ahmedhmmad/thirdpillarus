@@ -47,6 +47,9 @@
 .rv-handover dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-8); }
 .rv-handover dt { font-size: var(--fs-meta); color: var(--c-slate); }
 .rv-handover dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; text-align: end; }
+.rv-receipt-files { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.rv-receipt-img { max-inline-size: 100%; max-block-size: 8rem; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); object-fit: contain; }
+.rv-clock { margin: 0; }
 .rv-handover-items { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-6); }
 .rv-handover-items li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); padding-block-start: var(--sp-6); border-block-start: 1px solid var(--c-line-soft); }
 .rv-handover-items li.is-reversed .rv-amount { text-decoration: line-through; }

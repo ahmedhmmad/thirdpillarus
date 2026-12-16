@@ -118,6 +118,10 @@ export interface DistView {
   startTime: string | null; endTime: string | null; programId: string; programNameAr: string; programNameEn: string; locationName: string;
   unit: 'household' | 'person' | string; fundRule: string; fundingSource: string; currency: CurrencyCode; recipientsTotal: number; recipientsCollected: number;
   closedWithoutSheet: boolean; closedAt: string | null; duplicateCount: number; pendingRateCount: number;
+  /** Files (signature, strokes, thumbprint) that had not arrived when it was closed: a snapshot, a file can still arrive later. */
+  filesMissing?: { collectionId: string; kind: 'signature' | 'signature_strokes' | 'thumbprint' }[];
+  /** Files still missing now. */
+  filesPendingCount?: number;
   items: { id: string; kind: string; money: { amount: string; currency: CurrencyCode }; item: string | null; quantity: number | null }[];
   stations: { id: string; name: string; position: number }[];
 }
