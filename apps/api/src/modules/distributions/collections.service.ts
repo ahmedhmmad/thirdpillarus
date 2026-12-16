@@ -10,6 +10,7 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 import { checkEvent } from '../money/assistance.checks';
 import { AssistanceService, type AssistanceEventView, type DistributionItemView } from '../money/assistance.service';
 import { mapLedgerError } from '../money/money.errors';
+import { COLLECTION_FILE_TYPES, collectionFileKey } from './collection-files';
 import { DistributionError, type DistributionErrorCode } from './distributions.errors';
 import { assertOfflineAllowed, assertReceipt, OFFLINE_CONFLICT_REASON, ReviewTrail, type OfflineOptions } from './offline-policy';
 import { CLOSED_MESSAGE, lockOpenDistribution } from './distributions.service';
@@ -348,6 +349,11 @@ export class CollectionsService {
         throw new DistributionError('already_collected', 'This family has just been recorded as collected by someone else. Open the recipient to see when and where.', { at: '', stationName, staffName: '' });
       }
       throw e;
+    }
+    // The files this handover declared: each is expected from the phone (POST /api/field/files/presign and /complete) before the distribution closes.
+    for (const f of new Map((input.files ?? []).map((x) => [x.kind, x])).values()) {
+      await sql`insert into collection_files (collection_id, country_id, distribution_id, kind, sha256, size, content_type, s3_key)
+        values (${input.id}::uuid, ${countryId}::uuid, ${distributionId}::uuid, ${f.kind}, ${f.sha256}, ${f.size}::int, ${COLLECTION_FILE_TYPES[f.kind]}, ${collectionFileKey(countryId, distributionId, input.id, f.kind)})`.execute(tx);
     }
     const events: AssistanceEventView[] = [];
     try {

@@ -7,6 +7,7 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 import { PG_BOSS } from '../notify/notify.service';
 import { markDirtyAndRefresh } from '../reporting/refresh';
 import { allocate, type Funder, type Group } from './allocation';
+import { FieldError } from '../field/field.errors';
 import { DistributionError } from './distributions.errors';
 import { DistributionsService, type DistributionView } from './distributions.service';
 
@@ -78,8 +79,11 @@ export class AllocationService {
    * Closes the distribution and stores the allocation of the current run, in one transaction. A repeat close (also two at once:
    * the second waits on the lock) returns the stored result and stores nothing.
    */
-  close(ctx: RequestCtx, countryId: string, id: string, input: CloseInput): Promise<DistributionView> {
+  close(ctx: RequestCtx, countryId: string, id: string, input: CloseInput, lead = false): Promise<DistributionView> {
     return withTx(ctx, async (tx) => {
+      if (input.closeWithMissingFiles === true && !lead) {
+        throw new DistributionError('close_files_needs_lead', 'Closing with files still missing needs a Country Manager. Ask a Country Manager, or wait until the phones have sent their files.', { needsPermission: 'approve_overrides' });
+      }
       const d = await this.lock(tx, countryId, id);
       if (d.status === 'closed') return this.distributions.load(tx, countryId, id);
       if (d.status === 'cancelled') throw new DistributionError('distribution_cancelled', 'This distribution was cancelled, so it cannot be closed. Create a new distribution instead.');
@@ -88,6 +92,18 @@ export class AllocationService {
         where distribution_id = ${id}::uuid and reverses_event_id is null and status = 'recorded' and flag_pending_rate`.execute(tx)).rows[0]!.n);
       if (pending > 0) {
         throw new DistributionError('pending_rate_events', `${pending} collections are waiting for an exchange rate, so the distribution cannot close. Ask Finance to enter the rate, then close again.`, { count: pending });
+      }
+      // Signatures and thumbprints that have not reached the server: a close waits for them unless a Country Manager closes anyway, with a reason.
+      const missing = (await sql<{ collection_id: string; kind: string }>`select f.collection_id, f.kind from collection_files f join collection_events c on c.id = f.collection_id
+        where f.distribution_id = ${id}::uuid and f.uploaded_at is null and not c.reversed order by f.created_at, f.collection_id, f.kind`.execute(tx)).rows
+        .map((m) => ({ collectionId: m.collection_id, kind: m.kind }));
+      if (missing.length > 0) {
+        if (input.closeWithMissingFiles !== true) {
+          throw new FieldError('files_pending', `${missing.length} signature or thumbprint files have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.`, { count: missing.length });
+        }
+        if (input.reason === undefined) {
+          throw new DistributionError('close_files_reason_required', 'Say why the distribution is being closed with files still missing (for example, a phone was lost), then close again.');
+        }
       }
       const plan = await this.plan(tx, id);
       const where = new Map(plan.placements.map((p) => [p.householdId, p.fundingId]));
@@ -98,9 +114,10 @@ export class AllocationService {
             from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(funding_id uuid, household_id uuid, event_id uuid, amount_minor bigint)`.execute(tx);
       }
       const noSheet = !(await sql`select 1 from signed_sheets where distribution_id = ${id}::uuid and removed_at is null`.execute(tx)).rows.length;
-      await sql`update distributions set status = 'closed', closed_at = now(), closed_by = ${ctx.userId}::uuid, closed_without_sheet = ${noSheet} where id = ${id}::uuid`.execute(tx);
+      await sql`update distributions set status = 'closed', closed_at = now(), closed_by = ${ctx.userId}::uuid, closed_without_sheet = ${noSheet},
+        files_missing = ${missing.length > 0 ? JSON.stringify(missing) : null}::jsonb where id = ${id}::uuid`.execute(tx);
       await sql`select app.audit_business('distribution_closed', ${input.reason ?? null}, ${JSON.stringify({
-        distributionId: id, countryId, runNo: d.allocation_run, families: plan.groups.length, events: rows.length, closedWithoutSheet: noSheet,
+        distributionId: id, countryId, runNo: d.allocation_run, families: plan.groups.length, events: rows.length, closedWithoutSheet: noSheet, filesMissing: missing.length,
       })}::jsonb)`.execute(tx);
       // a closed distribution changes the dashboard figures: mark them stale and queue a refresh, in this transaction
       await markDirtyAndRefresh(tx, this.boss);
@@ -131,7 +148,7 @@ export class AllocationService {
         throw new DistributionError('reopen_needs_new_date', `Collections for this distribution ended on ${until}, so reopening it would still refuse every collection. Choose a new last collection date, then reopen.`, { until });
       }
       await sql`update distributions set status = 'scheduled', allocation_run = allocation_run + 1, reopened_at = now(), closed_at = null, closed_by = null,
-        closed_without_sheet = false, late_until = ${lateUntil}::date where id = ${id}::uuid`.execute(tx);
+        closed_without_sheet = false, files_missing = null, late_until = ${lateUntil}::date where id = ${id}::uuid`.execute(tx);
       await sql`select app.audit_business('distribution_reopened', ${input.reason}, ${JSON.stringify({ distributionId: id, countryId, fromRun: d.allocation_run, toRun: d.allocation_run + 1, oldLateUntil: t.late_until, newLateUntil: lateUntil })}::jsonb)`.execute(tx);
       return this.distributions.load(tx, countryId, id);
     });

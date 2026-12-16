@@ -55,6 +55,8 @@ export const DISTRIBUTION_ERRORS = {
   already_closed: { status: 409, params: [] },
   not_closed: { status: 409, params: [] },
   reopen_needs_lead: { status: 403, params: ['needsPermission'] },
+  close_files_needs_lead: { status: 403, params: ['needsPermission'] },
+  close_files_reason_required: { status: 422, params: [] },
   reopen_needs_new_date: { status: 409, params: ['until'] },
   reopen_date_invalid: { status: 422, params: ['minDate'] },
   // Collected-twice review (Task 10)

@@ -266,7 +266,8 @@ export type ScanDenialInput = z.output<typeof ScanDenialSchema>;
 export const SignedSheetSchema = z.object({ documentId: uuidSchema });
 export type SignedSheetInput = z.output<typeof SignedSheetSchema>;
 
-export const CloseSchema = z.object({ reason: optText(1000) });
+/** `closeWithMissingFiles` (a Country Manager, with a `reason`) closes although signature or thumbprint files have not reached the server. */
+export const CloseSchema = z.object({ reason: optText(1000), closeWithMissingFiles: z.boolean().optional() });
 export type CloseInput = z.output<typeof CloseSchema>;
 
 /** `lateUntil` is a new last collection date; it is required when the old window has already passed. */

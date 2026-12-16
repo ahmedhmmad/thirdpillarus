@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { Idempotent, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
+import { PermissionsService } from '../identity/permissions.service';
 import { toSchema } from './distributions.openapi';
 import { DistributionsService, type DistributionRow, type DistributionView, type FundingView, type HouseholdDistributionView, type StaffView, type StationView } from './distributions.service';
 import { RecipientsService, type AddResult, type RecipientRow } from './recipients.service';
@@ -31,6 +32,7 @@ export class DistributionsController {
   constructor(
     @Inject(DistributionsService) private readonly distributions: DistributionsService,
     @Inject(RecipientsService) private readonly recipients: RecipientsService,
+    @Inject(PermissionsService) private readonly perms: PermissionsService,
   ) {}
 
   @Get('distributions')
@@ -59,7 +61,7 @@ export class DistributionsController {
       type: 'array',
       items: {
         type: 'object',
-        required: ['id', 'refCode', 'title', 'status', 'date', 'lateUntil', 'programId', 'programNameAr', 'programNameEn', 'currency', 'unit', 'fundRule', 'recipient', 'items'],
+        required: ['id', 'refCode', 'title', 'status', 'date', 'lateUntil', 'programId', 'programNameAr', 'programNameEn', 'currency', 'unit', 'fundRule', 'recipient', 'items', 'files'],
         properties: {
           id: { type: 'string', format: 'uuid' }, refCode: { type: 'string' }, title: { type: 'string' }, status: { type: 'string' }, date: { type: 'string', format: 'date' },
           lateUntil: { type: 'string', format: 'date', nullable: true }, programId: { type: 'string', format: 'uuid' }, programNameAr: { type: 'string' }, programNameEn: { type: 'string' },
@@ -68,6 +70,7 @@ export class DistributionsController {
             type: 'object', required: ['id', 'personId', 'status'],
             properties: { id: { type: 'string', format: 'uuid' }, personId: { type: 'string', format: 'uuid', nullable: true }, status: { type: 'string' } },
           },
+          files: { type: 'object', description: 'Five-minute links to the handover signature and thumbprint photo (records holders only, once uploaded).', properties: { signature: { type: 'string' }, thumbprint: { type: 'string' } } },
           items: {
             type: 'array',
             items: {
@@ -83,8 +86,8 @@ export class DistributionsController {
       },
     },
   })
-  forHousehold(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<HouseholdDistributionView[]> {
-    return this.distributions.forHousehold(req.ctx, country(c), id);
+  async forHousehold(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<HouseholdDistributionView[]> {
+    return this.distributions.forHousehold(req.ctx, country(c), id, await this.perms.can(req.ctx.userId, country(c), 'records'));
   }
 
   @Get('distributions/staff')

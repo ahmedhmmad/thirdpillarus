@@ -237,6 +237,53 @@ describe('close with allocation, reopen, partner snapshot', () => {
     expect(late.body).toMatchObject({ error: 'distribution_closed', params: { needsPermission: 'approve_overrides' } });
   });
 
+  describe('files that have not reached the server', () => {
+    const declared = { kind: 'signature', sha256: 'c'.repeat(64), size: 321 };
+    const withFile = async () => {
+      const d = await dist();
+      const f = await household('Files', true);
+      await add(d.id, [f.hh]);
+      const coll = (await collect(d.id, f, 201, { files: [declared] })).body.collection.id as string;
+      return { d, f, coll };
+    };
+
+    it('a close with one missing file is refused with its count, and a Country Manager closes anyway with a reason; the missing file is listed', async () => {
+      const { d, coll } = await withFile();
+      const refused = await close(d.id).expect(409);
+      expect(refused.body).toMatchObject({ error: 'files_pending', params: { count: 1 } });
+      expect((await inC(h.get(`/api/distributions/${d.id}`, worker)).expect(200)).body).toMatchObject({ status: 'scheduled', filesPendingCount: 1 });
+      // a Country Manager must say why
+      expect((await close(d.id, manager, { closeWithMissingFiles: true }).expect(422)).body.error).toBe('close_files_reason_required');
+      const ok = await close(d.id, manager, { closeWithMissingFiles: true, reason: 'The phone was lost' }).expect(200);
+      expect(ok.body).toMatchObject({ status: 'closed', filesMissing: [{ collectionId: coll, kind: 'signature' }], filesPendingCount: 1 });
+      const audit = await h.admin<{ reason: string; context: { filesMissing: number } }>(`select reason, context from audit_log where action = 'distribution_closed' and context ->> 'distributionId' = $1`, [d.id]);
+      expect(audit[0]).toMatchObject({ reason: 'The phone was lost', context: { filesMissing: 1 } });
+      // a reopen clears the list
+      const re = await reopen(d.id, manager).expect(200);
+      expect(re.body.filesMissing).toEqual([]);
+    });
+
+    it('a Case Worker cannot pass closeWithMissingFiles, and is told who can', async () => {
+      const { d } = await withFile();
+      const res = await close(d.id, worker, { closeWithMissingFiles: true, reason: 'No time' }).expect(403);
+      expect(res.body).toMatchObject({ error: 'close_files_needs_lead', params: { needsPermission: 'approve_overrides' } });
+      expect((await h.admin<{ status: string }>(`select status from distributions where id = $1`, [d.id]))[0]!.status).toBe('scheduled');
+    });
+
+    it('closes normally once the file is uploaded, and a reversed handover no longer holds the close', async () => {
+      const { d, coll } = await withFile();
+      await h.admin(`select app.complete_collection_file($1::uuid, 'signature', $2, $3)`, [coll, declared.sha256, declared.size]).catch(async () => {
+        // the definer needs a session user: mark it the way the owner role would
+        await h.admin(`update collection_files set uploaded_at = now() where collection_id = $1`, [coll]);
+      });
+      const ok = await close(d.id).expect(200);
+      expect(ok.body).toMatchObject({ status: 'closed', filesMissing: [], filesPendingCount: 0 });
+      const d2 = await withFile();
+      await h.admin(`update collection_events set reversed = true where id = $1`, [d2.coll]);
+      await close(d2.d.id).expect(200);
+    });
+  });
+
   it('refuses to close a pending distribution and to reopen one that is not closed, saying what to do', async () => {
     const d = await dist({ status: 'pending' });
     const res = await close(d.id).expect(409);

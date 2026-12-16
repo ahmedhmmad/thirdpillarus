@@ -2077,7 +2077,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FieldStubController_presignFile"];
+        post: operations["FilesController_presign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2093,7 +2093,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["FieldStubController_completeFile"];
+        post: operations["FilesController_complete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6027,6 +6027,11 @@ export interface operations {
                             personId: string | null;
                             status: string;
                         };
+                        /** @description Five-minute links to the handover signature and thumbprint photo (records holders only, once uploaded). */
+                        files: {
+                            signature?: string;
+                            thumbprint?: string;
+                        };
                         items: {
                             /** Format: uuid */
                             id: string;
@@ -6737,6 +6742,7 @@ export interface operations {
             content: {
                 "application/json": {
                     reason?: string;
+                    closeWithMissingFiles?: boolean;
                 };
             };
         };
@@ -6844,7 +6850,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The duplicate beside the handover it duplicates (first is null when that record is gone), and its decision once made. */
+            /** @description The duplicate beside the handover it duplicates (first is null when that record is gone), and its decision once made. Each handover carries five-minute links to its signature and thumbprint photo (`files`, empty unless the caller holds `records`). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6881,6 +6887,10 @@ export interface operations {
                             duplicate: boolean;
                             reversed: boolean;
                             overrideReason: string | null;
+                            files: {
+                                signature?: string;
+                                thumbprint?: string;
+                            };
                             station: {
                                 /** Format: uuid */
                                 id: string;
@@ -6929,6 +6939,10 @@ export interface operations {
                             duplicate: boolean;
                             reversed: boolean;
                             overrideReason: string | null;
+                            files: {
+                                signature?: string;
+                                thumbprint?: string;
+                            };
                             station: {
                                 /** Format: uuid */
                                 id: string;
@@ -8220,7 +8234,7 @@ export interface operations {
             };
         };
     };
-    FieldStubController_presignFile: {
+    FilesController_presign: {
         parameters: {
             query?: never;
             header?: never;
@@ -8252,15 +8266,15 @@ export interface operations {
                     };
                 };
             };
-            /** @description file_not_expected */
-            409: {
+            /** @description queue_owner_only (the handover was made by someone else), device_not_registered */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description not_implemented (temporary stub) */
-            501: {
+            /** @description file_not_expected (the handover did not declare this file), file_mismatch (the hash, size or type differs from the declaration) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8268,7 +8282,7 @@ export interface operations {
             };
         };
     };
-    FieldStubController_completeFile: {
+    FilesController_complete: {
         parameters: {
             query?: never;
             header?: never;
@@ -8285,15 +8299,15 @@ export interface operations {
             };
         };
         responses: {
-            /** @description file_mismatch */
-            409: {
+            /** @description queue_owner_only, device_not_registered */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description not_implemented (temporary stub) */
-            501: {
+            /** @description file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

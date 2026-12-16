@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { Idempotent, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
+import { PermissionsService } from '../identity/permissions.service';
 import { toSchema } from './distributions.openapi';
 import { ReviewService, type ReviewKind } from './review.service';
 
@@ -26,6 +27,7 @@ const page = obj({ items: { type: 'array', items: itemView }, nextCursor: nullab
 const collectionDetail = obj({
   id: uuid, receivedAt: ts, deviceTime: ts, late: { type: 'boolean' }, mode: { type: 'string', enum: ['online', 'offline'] }, receipt: nullable({ type: 'string', enum: ['signature', 'thumbprint', 'paper'] }),
   clockGap: { type: 'boolean' }, duplicate: { type: 'boolean' }, reversed: { type: 'boolean' }, overrideReason: nullable(str),
+  files: obj({ signature: str, thumbprint: str }, []),
   station: obj({ id: uuid, name: str }), staff: obj({ id: uuid, name: nullable(str) }),
   collectedBy: obj({ personId: uuid, nameAr: nullable(str), nameEn: nullable(str) }),
   items: {
@@ -56,7 +58,10 @@ const uuidParam = new ZodPipe(uuidSchema);
  */
 @Controller('api')
 export class ReviewController {
-  constructor(@Inject(ReviewService) private readonly review: ReviewService) {}
+  constructor(
+    @Inject(ReviewService) private readonly review: ReviewService,
+    @Inject(PermissionsService) private readonly perms: PermissionsService,
+  ) {}
 
   @Get('distribution-review')
   @Permission('approve_overrides', 'country')
@@ -70,11 +75,12 @@ export class ReviewController {
 
   @Get('distribution-review/duplicates/:collectionId')
   @Permission('approve_overrides', 'country')
-  @ApiOkResponse({ schema: pairView, description: 'The duplicate beside the handover it duplicates (first is null when that record is gone), and its decision once made.' })
+  @ApiOkResponse({ schema: pairView, description: 'The duplicate beside the handover it duplicates (first is null when that record is gone), and its decision once made. Each handover carries five-minute links to its signature and thumbprint photo (`files`, empty unless the caller holds `records`).' })
   @ApiResponse({ status: 404, ...refusal('collection_not_found') })
   @ApiResponse({ status: 409, ...refusal('not_a_duplicate') })
-  pair(@Param('collectionId', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }) {
-    return this.review.pair(req.ctx, c.toLowerCase(), id);
+  async pair(@Param('collectionId', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }) {
+    const country = c.toLowerCase();
+    return this.review.pair(req.ctx, country, id, await this.perms.can(req.ctx.userId, country, 'records'));
   }
 
   @Post('distribution-review/duplicates/:collectionId/decision')

@@ -7215,7 +7215,8 @@
                       "unit",
                       "fundRule",
                       "recipient",
-                      "items"
+                      "items",
+                      "files"
                     ],
                     "properties": {
                       "id": {
@@ -7286,6 +7287,18 @@
                             "nullable": true
                           },
                           "status": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "files": {
+                        "type": "object",
+                        "description": "Five-minute links to the handover signature and thumbprint photo (records holders only, once uploaded).",
+                        "properties": {
+                          "signature": {
+                            "type": "string"
+                          },
+                          "thumbprint": {
                             "type": "string"
                           }
                         }
@@ -8578,6 +8591,9 @@
                 "properties": {
                   "reason": {
                     "type": "string"
+                  },
+                  "closeWithMissingFiles": {
+                    "type": "boolean"
                   }
                 },
                 "required": []
@@ -8764,7 +8780,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "The duplicate beside the handover it duplicates (first is null when that record is gone), and its decision once made.",
+            "description": "The duplicate beside the handover it duplicates (first is null when that record is gone), and its decision once made. Each handover carries five-minute links to its signature and thumbprint photo (`files`, empty unless the caller holds `records`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -8868,6 +8884,18 @@
                           "type": "string",
                           "nullable": true
                         },
+                        "files": {
+                          "type": "object",
+                          "properties": {
+                            "signature": {
+                              "type": "string"
+                            },
+                            "thumbprint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": []
+                        },
                         "station": {
                           "type": "object",
                           "properties": {
@@ -8993,6 +9021,7 @@
                         "duplicate",
                         "reversed",
                         "overrideReason",
+                        "files",
                         "station",
                         "staff",
                         "collectedBy",
@@ -9047,6 +9076,18 @@
                           "type": "string",
                           "nullable": true
                         },
+                        "files": {
+                          "type": "object",
+                          "properties": {
+                            "signature": {
+                              "type": "string"
+                            },
+                            "thumbprint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": []
+                        },
                         "station": {
                           "type": "object",
                           "properties": {
@@ -9172,6 +9213,7 @@
                         "duplicate",
                         "reversed",
                         "overrideReason",
+                        "files",
                         "station",
                         "staff",
                         "collectedBy",
@@ -11458,7 +11500,7 @@
     },
     "/api/field/files/presign": {
       "post": {
-        "operationId": "FieldStubController_presignFile",
+        "operationId": "FilesController_presign",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -11527,18 +11569,18 @@
               }
             }
           },
-          "409": {
-            "description": "file_not_expected"
+          "403": {
+            "description": "queue_owner_only (the handover was made by someone else), device_not_registered"
           },
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "409": {
+            "description": "file_not_expected (the handover did not declare this file), file_mismatch (the hash, size or type differs from the declaration)"
           }
         }
       }
     },
     "/api/field/files/complete": {
       "post": {
-        "operationId": "FieldStubController_completeFile",
+        "operationId": "FilesController_complete",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -11568,11 +11610,11 @@
           }
         },
         "responses": {
-          "409": {
-            "description": "file_mismatch"
+          "403": {
+            "description": "queue_owner_only, device_not_registered"
           },
-          "501": {
-            "description": "not_implemented (temporary stub)"
+          "409": {
+            "description": "file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start"
           }
         }
       }

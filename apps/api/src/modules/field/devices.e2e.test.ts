@@ -214,7 +214,7 @@ describe('devices and the field guard', () => {
       expect((await h.admin<{ app_version: string }>(`select app_version from devices where id = $1`, [p.deviceId]))[0]!.app_version).toBe(VERSION);
     });
 
-    it('is on every field route, the stubs of later tasks and the sync included', async () => {
+    it('is on every field route, the files and the sync included', async () => {
       const p = await phone([[gz, 'case_worker']]);
       const d = id();
       for (const path of [`/api/field/distributions`, `/api/field/distributions/${d}/changes`, `/api/field/packages/${d}/chunks/0`]) {
