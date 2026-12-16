@@ -56,4 +56,81 @@ void main() {
     await store.reset();
     expect(await store.databaseKey(), isNot(first));
   });
+
+  group('rotating the key survives a kill at any point', () {
+    const pendingName = 'bms_field_database_key_pending';
+    const storage = FlutterSecureStorage();
+
+    test('the new key is stored as pending before the rekey, and the key replaces it after', () async {
+      final store = KeyStore();
+      final old = await store.databaseKey();
+      String? during;
+      String? mainDuring;
+      await store.rotate((newKey) async {
+        during = await storage.read(key: pendingName);
+        mainDuring = await storage.read(key: name);
+        expect(newKey, during);
+      });
+      expect(
+        mainDuring,
+        old,
+        reason: 'the old key stays until the rekey is done',
+      );
+      expect(await storage.read(key: pendingName), isNull);
+      expect(await storage.read(key: name), during);
+      expect(await KeyStore().databaseKey(), during);
+    });
+
+    test(
+      'a failed rekey drops the pending key and keeps the old one',
+      () async {
+        final store = KeyStore();
+        final old = await store.databaseKey();
+        await expectLater(
+          store.rotate((_) async => throw StateError('disk full')),
+          throwsA(isA<StateError>()),
+        );
+        expect(await storage.read(key: pendingName), isNull);
+        expect(await KeyStore().databaseKey(), old);
+      },
+    );
+
+    test('killed after the rekey, before the key was stored: the next open uses the pending key and promotes it', () async {
+      final old = 'a' * 64;
+      final fresh = 'b' * 64;
+      FlutterSecureStorage.setMockInitialValues({
+        name: old,
+        pendingName: fresh,
+      });
+      final tried = <String>[];
+      final opened = await KeyStore().openRecovering((key) async {
+        tried.add(key);
+        if (key == old) throw StateError('file is not a database');
+        return 'db';
+      });
+      expect(opened, 'db');
+      expect(tried, [old, fresh]);
+      expect(await storage.read(key: name), fresh);
+      expect(await storage.read(key: pendingName), isNull);
+    });
+
+    test('killed before the rekey: the old key opens, the stale pending key is dropped', () async {
+      final old = 'a' * 64;
+      FlutterSecureStorage.setMockInitialValues({
+        name: old,
+        pendingName: 'c' * 64,
+      });
+      final opened = await KeyStore().openRecovering((key) async => key);
+      expect(opened, old);
+      expect(await storage.read(key: pendingName), isNull);
+      expect(await storage.read(key: name), old);
+    });
+
+    test('with no pending key a failing open throws as before', () async {
+      await expectLater(
+        KeyStore().openRecovering((_) async => throw StateError('bad')),
+        throwsA(isA<StateError>()),
+      );
+    });
+  });
 }

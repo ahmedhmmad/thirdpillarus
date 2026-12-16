@@ -39,14 +39,44 @@ class KeyStore {
     return attempt;
   }
 
-  /// Replaces the key with a new one. [rekey] re-encrypts the open database under it first (nothing is stored until that
-  /// worked, so a failure leaves the old key and a readable database); then the new key is kept and the old one is gone,
-  /// which is what a wipe wants: whatever was ever written under it cannot be read again.
+  static const _pendingName = 'bms_field_database_key_pending';
+
+  /// Replaces the key with a new one, crash-safe. The new key is stored as pending first, then [rekey] re-encrypts the
+  /// open database under it, then it becomes the key and the pending copy goes. A kill at any point leaves a database that
+  /// [openRecovering] can still open (with the old key before the rekey, with the pending one after it). A failed rekey
+  /// drops the pending key and leaves the old key. The old key is gone at the end, which is what a wipe wants.
   Future<void> rotate(Future<void> Function(String newKey)? rekey) async {
     final key = _generate();
-    await rekey?.call(key);
+    await _storage.write(key: _pendingName, value: key);
+    try {
+      await rekey?.call(key);
+    } on Object {
+      await _storage.delete(key: _pendingName);
+      rethrow;
+    }
     await _storage.write(key: _name, value: key);
+    await _storage.delete(key: _pendingName);
     _pending = Future.value(key);
+  }
+
+  /// Runs [open] with the key. If that fails and an unfinished [rotate] left a pending key, opens with that one instead and
+  /// promotes it to the key (the app was killed between the rekey and the key being stored). A pending key that turned
+  /// out not to be needed (killed before the rekey) is dropped.
+  Future<T> openRecovering<T>(Future<T> Function(String key) open) async {
+    final key = await databaseKey();
+    final pending = await _storage.read(key: _pendingName);
+    try {
+      final opened = await open(key);
+      if (pending != null) await _storage.delete(key: _pendingName);
+      return opened;
+    } on Object {
+      if (pending == null || !_hex64.hasMatch(pending)) rethrow;
+      final opened = await open(pending);
+      await _storage.write(key: _name, value: pending);
+      await _storage.delete(key: _pendingName);
+      _pending = Future.value(pending);
+      return opened;
+    }
   }
 
   static String _generate() {

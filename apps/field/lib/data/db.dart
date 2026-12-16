@@ -137,29 +137,36 @@ Future<AppDatabase> openDatabase({
   File? file,
   bool requireCipher = true,
 }) async {
-  final key = await (keyStore ?? KeyStore()).databaseKey();
   file ??= File(
     p.join((await getApplicationSupportDirectory()).path, 'bms_field.db'),
   );
-  final db = AppDatabase(
-    NativeDatabase(
-      file,
-      setup: (raw) {
-        final cipher = raw.select('PRAGMA cipher_version');
-        if (cipher.isEmpty) {
-          if (requireCipher) {
-            raw.close();
-            throw StateError(
-              'SQLCipher is not loaded, so the database would not be encrypted. Refusing to open it.',
-            );
+  final target = file;
+  return (keyStore ?? KeyStore()).openRecovering((key) async {
+    final db = AppDatabase(
+      NativeDatabase(
+        target,
+        setup: (raw) {
+          final cipher = raw.select('PRAGMA cipher_version');
+          if (cipher.isEmpty) {
+            if (requireCipher) {
+              raw.close();
+              throw StateError(
+                'SQLCipher is not loaded, so the database would not be encrypted. Refusing to open it.',
+              );
+            }
+            return;
           }
-          return;
-        }
-        raw.execute("PRAGMA key = \"x'$key'\";");
-      },
-    ),
-  );
-  // Touch the file now so a wrong key fails here, not on the first screen.
-  await db.customSelect('SELECT count(*) AS n FROM sqlite_master').get();
-  return db;
+          raw.execute("PRAGMA key = \"x'$key'\";");
+        },
+      ),
+    );
+    try {
+      // Touch the file now so a wrong key fails here, not on the first screen.
+      await db.customSelect('SELECT count(*) AS n FROM sqlite_master').get();
+    } on Object {
+      await db.close();
+      rethrow;
+    }
+    return db;
+  });
 }
