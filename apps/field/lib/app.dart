@@ -7,14 +7,18 @@ import 'api/field_config.dart';
 import 'auth/session.dart';
 import 'auth/sign_in.dart';
 import 'data/db.dart';
+import 'handover/handover_request.dart';
 import 'l10n/app_localizations.dart';
 import 'screens/device_blocked_screen.dart';
+import 'scan/camera.dart';
+import 'screens/handover_stub_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/update_required_screen.dart';
 import 'security/app_lock.dart';
 import 'security/app_lock_gate.dart';
 import 'sync/changes_puller.dart';
+import 'sync/connection.dart';
 import 'sync/downloader.dart';
 import 'theme.dart';
 
@@ -29,10 +33,14 @@ class AppServices {
     DateTime Function()? clock,
     Downloader? downloader,
     ChangesPuller? puller,
-  }) : clock = clock ?? DateTime.now,
+    this.camera = const MobileScannerCamera(),
+    HandoverStarter? startHandover,
+  }) : startHandover = startHandover ?? openHandoverStub,
+       clock = clock ?? DateTime.now,
        downloader = downloader ?? Downloader(api: api, db: db, clock: clock),
        puller = puller ?? ChangesPuller(api: api, db: db, clock: clock) {
     this.puller.beforePull ??= this.downloader.completePending;
+    this.puller.onReachable = connection.report;
   }
 
   final AppDatabase db;
@@ -43,6 +51,40 @@ class AppServices {
   final DateTime Function() clock;
   final Downloader downloader;
   final ChangesPuller puller;
+
+  /// Whether the server answered the last time the app asked (the mode banner on every field screen).
+  final connection = ConnectionMode();
+
+  /// The camera of the scan screen, behind an interface so tests use a fake.
+  final QrCamera camera;
+
+  /// Where Confirm on the family screen leads: Task 15's receipt step.
+  final HandoverStarter startHandover;
+
+  String? _syncCountry;
+
+  /// Starts the changes puller for the whole signed-in session: now and then every `changesIntervalSeconds` of the
+  /// config as it stands (call this after [refreshConfig] has answered). Owned here, not by a screen, so it goes on
+  /// while the scan screens are open.
+  void startSync(String countryId) {
+    _syncCountry = countryId;
+    puller.start(
+      interval: config.changesInterval,
+      countryId: () => _syncCountry,
+    );
+  }
+
+  void stopSync() {
+    _syncCountry = null;
+    puller.stop();
+  }
+
+  /// One explicit pull now (the scan screen does this each time the user comes back to it). Null country: signed out.
+  Future<void> pullNow() async {
+    final country = _syncCountry;
+    if (country == null) return;
+    await puller.pullAll(country);
+  }
 
   /// The server's settings: the defaults until `GET /api/field/config` has answered (at sign-in and at every start).
   FieldConfig config = const FieldConfig.defaults();
@@ -158,6 +200,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _s.signals.removeListener(_signalled);
+    _s.stopSync();
     super.dispose();
   }
 
@@ -183,12 +226,21 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
       await _s.refreshConfig();
       final country = row.countryId;
       if (country != null) await _s.retryPendingCompletes(country);
+      if (!mounted) return;
+      // The changes puller belongs to the signed-in session, not to a screen; the interval is the one the config
+      // just answered. A session that may not open any more (call 13) pulls nothing.
+      if (country != null && _mayOpen(Session.fromRow(row))) {
+        _s.startSync(country);
+      } else {
+        _s.stopSync();
+      }
     }
   }
 
   Future<void> _signalled() async {
     if (_s.signals.status == ApiStatus.unauthorized) {
       // Back to sign-in. Only the session goes; the queue of handovers stays on the phone.
+      _s.stopSync();
       await _s.db.clearSession();
       _s.signals.clear();
       if (mounted) setState(() => _session = null);
@@ -218,6 +270,8 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
       _session = result.session;
       _distributionEnd = end;
     });
+    final country = result.session.countryId;
+    if (country != null) _s.startSync(country);
   }
 
   @override

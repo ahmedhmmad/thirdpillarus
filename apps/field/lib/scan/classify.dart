@@ -152,36 +152,9 @@ class ScanFacts {
               ))
               .get();
       final queued = await _queuedCollections(db, distributionId);
-      final candidates = <RecipientFacts>[];
-      for (final r in rows) {
-        final data = jsonDecode(r.dataJson) as Map<String, dynamic>;
-        var status = data['status'] as String? ?? 'waiting';
-        var at = data['collectedAt'] as String?;
-        var station = data['collectedStation'] as String?;
-        var by = data['collectedBy'] as String?;
-        final q = queued[r.id];
-        if (status == 'waiting' && q != null) {
-          status = 'collected';
-          at ??= q.at;
-          station ??= q.station;
-          by ??= q.staff;
-        }
-        candidates.add(
-          RecipientFacts(
-            id: r.id,
-            stationId: r.stationId,
-            status: status,
-            fundRule:
-                data['fundRule'] as String? ??
-                header['fundRule'] as String? ??
-                'zakat_and_sadaqah',
-            eligibleForFund: data['eligibleForFund'] == true,
-            collectedAt: at,
-            collectedStation: station,
-            collectedBy: by,
-          ),
-        );
-      }
+      final candidates = <RecipientFacts>[
+        for (final r in rows) _factsOf(r, header, queued),
+      ];
       // The server's order (scan.service.ts recipientOf): not removed, a waiting one first, then by id.
       final live = candidates.where((c) => c.status != 'removed').toList()
         ..sort((a, b) {
@@ -203,6 +176,64 @@ class ScanFacts {
       scannedStationId: stationId,
     );
   }
+
+  static RecipientFacts _factsOf(
+    RecipientRow r,
+    Map<String, dynamic> header,
+    Map<String, _Queued> queued,
+  ) {
+    final data = jsonDecode(r.dataJson) as Map<String, dynamic>;
+    var status = data['status'] as String? ?? 'waiting';
+    var at = data['collectedAt'] as String?;
+    var station = data['collectedStation'] as String?;
+    var by = data['collectedBy'] as String?;
+    final q = queued[r.id];
+    if (status == 'waiting' && q != null) {
+      status = 'collected';
+      at ??= q.at;
+      station ??= q.station;
+      by ??= q.staff;
+    }
+    return RecipientFacts(
+      id: r.id,
+      stationId: r.stationId,
+      status: status,
+      fundRule:
+          data['fundRule'] as String? ??
+          header['fundRule'] as String? ??
+          'zakat_and_sadaqah',
+      eligibleForFund: data['eligibleForFund'] == true,
+      collectedAt: at,
+      collectedStation: station,
+      collectedBy: by,
+    );
+  }
+
+  /// Whether an activated package of [distributionId] is on this phone (without one nothing can be classified).
+  static Future<bool> hasPackage(AppDatabase db, String distributionId) async =>
+      await _activePackage(db, distributionId) != null;
+
+  /// The facts of every recipient of the downloaded package, a handover still queued on this phone counted.
+  static Future<Map<String, RecipientFacts>> factsForPackage(
+    AppDatabase db,
+    String distributionId,
+  ) async {
+    final pkg = await _activePackage(db, distributionId);
+    if (pkg == null) return const {};
+    final (row, header) = pkg;
+    final rows = await (db.select(
+      db.recipients,
+    )..where((t) => t.packageId.equals(row.packageId))).get();
+    final queued = await _queuedCollections(db, distributionId);
+    return {for (final r in rows) r.id: _factsOf(r, header, queued)};
+  }
+
+  /// One recipient's facts from the downloaded package; null when it is not there.
+  static Future<RecipientFacts?> factsForRecipient(
+    AppDatabase db,
+    String distributionId,
+    String recipientId,
+  ) async => (await factsForPackage(db, distributionId))[recipientId];
 
   static Future<(DistributionRow, Map<String, dynamic>)?> _activePackage(
     AppDatabase db,

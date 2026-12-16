@@ -303,6 +303,21 @@ void main() {
     },
   );
 
+  testWidgets('a ready distribution opens the scanner, online or not', (
+    tester,
+  ) async {
+    await seed('en');
+    online = false;
+    await show(tester);
+    final scan = find.byKey(const Key('scan-$idToday'));
+    expect(scan, findsOneWidget);
+    expect(find.text('Open scanner'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(scan).onPressed, isNotNull);
+    // Not for the one that is only downloading or out of date.
+    expect(find.byKey(const Key('scan-$idOld')), findsNothing);
+    expect(find.byKey(const Key('scan-$idDownloading')), findsNothing);
+  });
+
   testWidgets('no banner when every package is fresh', (tester) async {
     final h = header(idToday, 'Winter food parcels', '2026-12-20');
     remote = [h];

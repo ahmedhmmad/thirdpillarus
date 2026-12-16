@@ -9,6 +9,7 @@ import '../l10n/app_localizations.dart';
 import '../sync/distribution_list.dart';
 import '../sync/downloader.dart';
 import '../theme.dart';
+import 'scan_screen.dart';
 
 /// Today's and upcoming distributions with their download state (mockup gap: built from the rows of the web
 /// DistributionsList: a white card per distribution on the cream page, status pill, progress bar, navy button).
@@ -43,17 +44,13 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
   void initState() {
     super.initState();
     _load();
-    if (_country != null) {
-      _s.puller.start(
-        interval: _s.config.changesInterval,
-        countryId: () => _country,
-      );
-    }
+    // The puller is the session's (AppServices), not this screen's. When a pull changed something the list is read again.
+    _s.puller.revision.addListener(_load);
   }
 
   @override
   void dispose() {
-    _s.puller.stop();
+    _s.puller.revision.removeListener(_load);
     super.dispose();
   }
 
@@ -88,6 +85,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
       }
     }
     if (!mounted) return;
+    if (country != null) _s.connection.report(online);
     setState(() {
       _entries = listEntries(remote: remote, local: local, now: now);
       _online = online;
@@ -118,6 +116,19 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
       if (mounted) setState(() => _active.remove(entry.id));
     }
     await _load();
+  }
+
+  Future<void> _openScan(DistributionEntry entry) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ScanScreen(
+          session: widget.session,
+          services: _s,
+          distributionId: entry.id,
+        ),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   String _downloadError(AppLocalizations t, Object e) {
@@ -240,6 +251,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                 : _downloadError(t, _errors[e.id]!),
             canDownload: _online,
             onDownload: () => _download(e),
+            onScan: () => _openScan(e),
           ),
         ),
     ];
@@ -327,6 +339,7 @@ class _EntryCard extends StatelessWidget {
     required this.error,
     required this.canDownload,
     required this.onDownload,
+    required this.onScan,
   });
 
   final DistributionEntry entry;
@@ -336,6 +349,7 @@ class _EntryCard extends StatelessWidget {
   final String? error;
   final bool canDownload;
   final VoidCallback onDownload;
+  final VoidCallback onScan;
 
   @override
   Widget build(BuildContext context) {
@@ -452,6 +466,22 @@ class _EntryCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+            ),
+          ],
+          if (state == DownloadState.ready) ...[
+            const SizedBox(height: 12),
+            OutlinedButton(
+              key: Key('scan-${entry.id}'),
+              onPressed: onScan,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                foregroundColor: AppColors.navy,
+                side: const BorderSide(color: AppColors.navy),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: Text(t.field_dist_action_scan),
             ),
           ],
           if (action != null) ...[

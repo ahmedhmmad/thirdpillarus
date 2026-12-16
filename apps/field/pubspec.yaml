@@ -21,6 +21,7 @@ dependencies:
   http: ^1.7.0
   intl: any
   local_auth: ^3.0.4
+  mobile_scanner: ^7.5.1
   path: ^1.9.1
   path_provider: ^2.1.6
   sqlcipher_flutter_libs: ^0.7.0+eol
