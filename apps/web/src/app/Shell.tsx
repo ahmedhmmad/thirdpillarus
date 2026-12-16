@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
+import { apiErrorText } from '../api/error-text';
+import { clearLocked, useLockedRefusal } from '../api/locked';
 import { clearAccessToken } from '../features/auth/cognitoToken';
 import { getSignInAdapter } from '../features/auth/signin';
 import { nameFor, useCountries } from '../api/hooks';
@@ -60,6 +62,8 @@ function ShellLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const section = useSection();
+  const locked = useLockedRefusal();
+  useEffect(() => { clearLocked(); }, [pathname]); // the notice is about the last screen's request
   const roleLine = useRoleLine(me, lang);
 
   // Signed in: the user's stored locale wins over the localStorage/browser fallback.
@@ -181,6 +185,12 @@ function ShellLayout() {
       </aside>
       <main className="app-main">
         {section && <SectionNav section={section} />}
+        {locked && (
+          <p role="status" className="notice error app-locked">
+            {apiErrorText(locked, t)}{' '}
+            <button type="button" className="compact" onClick={clearLocked}>{t('common.close')}</button>
+          </p>
+        )}
         <Outlet />
       </main>
     </div>

@@ -223,6 +223,18 @@ test('a statement that stays slow says to try Download PDF again (no dashboard p
   expect(posts).toHaveLength(1); // the earlier request was used, not a second one
 });
 
+test('a locked country on the ledger says why, who can unlock it and what to do, whatever the screen words its own failures as', async ({ page }) => {
+  await open(page);
+  const refuse = { status: 423, json: { error: 'country_locked', message: 'x', params: { countryName: 'Gaza' } } };
+  await page.route('**/api/ledger/**', (r) => r.fulfill(refuse));
+  await page.goto('/ledger');
+  const note = page.getByRole('status').filter({ hasText: 'Gaza is locked' });
+  await expect(note).toBeVisible({ timeout: 5000 });
+  await expect(note).toContainText('Only a System Admin can unlock it');
+  await expect(note).toContainText('work in another country');
+  await expect(note).not.toContainText('country_locked');
+});
+
 test('Download PDF follows the ledger permissions: a payout-only user sees it, a user without a ledger permission never does', async ({ page }) => {
   const payoutOnly = { ...ledgerMe, countries: [{ ...ledgerMe.countries[0]!, permissions: ['dashboard', 'ledger_payout_revoke'] }] };
   await open(page, `/ledger/${FATIMA}`, payoutOnly);

@@ -97,7 +97,7 @@ export class PermissionGuard implements CanActivate {
     const countryName = ar ? c.name_ar : c.name_en;
     throw new HttpException({
       error: 'country_locked',
-      message: `${countryName} is locked. Only System Admins can open it, and no export can include it. Ask a System Admin to unlock it, or remove it from your selection.`,
+      message: `${countryName} is locked, so nothing in it can be opened or changed right now. Only a System Admin can unlock it. Until then, work in another country, or ask a System Admin to unlock it.`,
       params: { countryName },
     }, 423);
   }
