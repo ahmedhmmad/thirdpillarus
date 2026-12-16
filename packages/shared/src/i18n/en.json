@@ -3111,6 +3111,43 @@
       "photo_mismatch": "ID photo does not match the person",
       "similar_aid_this_month": "Already received similar aid this month",
       "other": "Other"
+    },
+    "receipt": {
+      "eyebrow": "Confirm receipt",
+      "declaration": "I confirm I received this aid from Third Pillar today: {amount}.",
+      "tabSignature": "Signature",
+      "tabThumbprint": "Thumbprint",
+      "tabPaper": "On paper",
+      "signHere": "Recipient signs here with a finger, stylus or mouse",
+      "padLabel": "Signature area",
+      "inkWaiting": "Waiting for signature",
+      "inkCaptured": "Signature captured",
+      "clear": "Clear",
+      "photoLabel": "Photo of inked thumbprint, or of the recipient holding their ID",
+      "takePhoto": "Take photo",
+      "retakePhoto": "Take another photo",
+      "photoWaiting": "Opens the camera on a phone",
+      "photoAttached": "Photo attached",
+      "photoFailed": "The photo could not be taken or prepared. Try again, or use the signature or the paper sheet instead.",
+      "photoTooLarge": "The photo is still larger than 2 MB after shrinking it. Take it again, closer to the thumbprint or ID.",
+      "paperCheck": "The recipient signed the printed sign sheet. The scanned sheet must be attached before this distribution can be closed.",
+      "cashNeedsReceipt": "Cash needs a receipt. Take a signature or a thumbprint photo, or tick the paper sheet, then save.",
+      "optionalNote": "A receipt is optional for this aid. If the family signs, add it here.",
+      "save": "Save confirmation",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "saveFailed": "The handover could not be saved on this phone. Free some storage space and try again. If it keeps failing, ask a Country Manager.",
+      "nothingLogged": "Nothing was handed over or logged.",
+      "doneTitle": "Handover recorded",
+      "doneLine": "{name} · {amount} · {how} · {time} · {staff}",
+      "how": {
+        "signature": "Signed on screen",
+        "thumbprint": "Thumbprint photo",
+        "paper": "Signed on paper sheet",
+        "none": "No receipt"
+      },
+      "doneOnline": "Saved to the family’s assistance history. The receipt files are uploaded when the phone is online.",
+      "doneOffline": "Saved on this phone. The handover and its receipt files are sent when the phone is online."
     }
   }
 }
