@@ -11147,6 +11147,13 @@
                         "distribution",
                         "all"
                       ]
+                    },
+                    "wipeReason": {
+                      "type": "string",
+                      "enum": [
+                        "closed",
+                        "lockdown"
+                      ]
                     }
                   },
                   "required": [

@@ -133,7 +133,7 @@ describe('field changes feed and config', () => {
     expect(open.body.wipe).toBeUndefined();
     await h.admin(`update distributions set status = 'cancelled' where id = $1`, [d.id]);
     const r = await changes(p, d.id, open.body.cursor);
-    expect(r.body).toMatchObject({ distribution: { status: 'cancelled' }, wipe: 'distribution' });
+    expect(r.body).toMatchObject({ distribution: { status: 'cancelled' }, wipe: 'distribution', wipeReason: 'closed' });
   });
 
   it('gives wipe "distribution" when the country is locked down', async () => {
@@ -144,6 +144,19 @@ describe('field changes feed and config', () => {
       const r = await changes(admin, d.id);
       expect(r.status).toBe(200);
       expect(r.body.wipe).toBe('distribution');
+    } finally {
+      await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
+    }
+  });
+
+  it('a closed distribution in a locked country says lockdown, which wins over closed', async () => {
+    const admin = await phone([[gz, 'system_admin'], [gz, 'country_manager']]);
+    const d = await setup();
+    await h.admin(`update distributions set status = 'closed' where id = $1`, [d.id]);
+    await h.admin(`update countries set locked_at = now() where id = $1`, [gz]);
+    try {
+      const r = await changes(admin, d.id);
+      expect(r.body).toMatchObject({ wipe: 'distribution', wipeReason: 'lockdown' });
     } finally {
       await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
     }

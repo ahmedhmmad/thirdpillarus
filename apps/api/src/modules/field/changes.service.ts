@@ -79,7 +79,9 @@ export class ChangesService {
         removedRecipientIds: removed.map((r) => r.id),
         collectedRecipientIds: collected.map((r) => ({ id: r.id, at: r.at, stationName: r.station, staffName: r.staff })),
         distribution: { status: dist.status, ...(dist.late_until ? { lateUntil: dist.late_until } : {}) },
-        ...(closed || dist.locked ? { wipe: 'distribution' as const } : {}),
+        ...(closed || dist.locked
+          ? { wipe: 'distribution' as const, wipeReason: dist.locked ? ('lockdown' as const) : ('closed' as const) }
+          : {}),
       };
     });
   }

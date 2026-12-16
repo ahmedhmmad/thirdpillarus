@@ -131,6 +131,8 @@ export const ChangesSchema = z.object({
   collectedRecipientIds: z.array(z.object({ id: uuidSchema, at: dateTime, stationName: z.string(), staffName: z.string() })),
   distribution: z.object({ status: z.enum(DISTRIBUTION_STATUSES), lateUntil: IsoDateSchema.optional() }).optional(),
   wipe: z.enum(['distribution', 'all']).optional(),
+  /** Why a `distribution` wipe: it is closed or cancelled (the phone may first send what it still holds), or its country is locked down (wipe at the next contact). */
+  wipeReason: z.enum(['closed', 'lockdown']).optional(),
 });
 export type Changes = z.output<typeof ChangesSchema>;
 

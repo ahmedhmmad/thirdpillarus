@@ -8059,6 +8059,8 @@ export interface operations {
                         };
                         /** @enum {string} */
                         wipe?: "distribution" | "all";
+                        /** @enum {string} */
+                        wipeReason?: "closed" | "lockdown";
                     };
                 };
             };
