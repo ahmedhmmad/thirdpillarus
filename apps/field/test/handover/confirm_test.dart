@@ -534,4 +534,39 @@ void main() {
     expect(rows.every((f) => f.collectionId == first.collectionId), isTrue);
     expect(rows.every((f) => f.status == FileStatus.unconfirmed), isTrue);
   });
+
+  test('a same-UUID retry whose rows cannot be recorded leaves the earlier unresolved rows and files in place', () async {
+    h.offline = true;
+    final first = await confirm.run(
+      await request('r2', heldTrust: true),
+      signature(),
+    ) as HeldTrustNeedsConnection;
+    final before = await h.db.select(h.db.files).get();
+    expect(before, hasLength(2));
+
+    await h.db.customStatement(
+      "CREATE TRIGGER no_insert BEFORE INSERT ON files BEGIN SELECT RAISE(ABORT, 'boom'); END",
+    );
+    final out = await confirm.run(
+      await request('r2', heldTrust: true),
+      signature(),
+      collectionId: first.collectionId,
+    );
+    expect(out, isA<HandoverNotSaved>());
+
+    final after = await h.db.select(h.db.files).get();
+    expect(
+      after.map((f) => (f.id, f.path, f.sha256, f.status)),
+      before.map((f) => (f.id, f.path, f.sha256, f.status)),
+    );
+    for (final f in after) {
+      expect(File('${dir.path}/${f.path}').readAsBytesSync(), isNotEmpty);
+    }
+    final onDisk = dir.listSync(recursive: true).whereType<File>().toList();
+    expect(
+      onDisk,
+      hasLength(2),
+      reason: 'the failed attempt removed what it created',
+    );
+  });
 }

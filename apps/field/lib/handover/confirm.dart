@@ -136,14 +136,31 @@ class Confirm {
     final collectedAt = _clock();
     final deviceId = await api.deviceId();
     final stored = <_Stored>[];
+    // An earlier attempt under this UUID that was never resolved (held trust, no answer) has rows and files the server
+    // may need. This attempt then writes to its own folder and touches the earlier ones only once its own rows are
+    // recorded; if it fails it removes only what it created.
+    final earlier = await (db.select(
+      db.files,
+    )..where((t) => t.collectionId.equals(id))).get();
+    final folder = earlier.isEmpty
+        ? ''
+        : 'try-${_clock().microsecondsSinceEpoch}';
     try {
-      stored.addAll(await _write(id, files));
+      stored.addAll(await _write(id, files, folder));
       // The file rows are durable BEFORE the POST (unconfirmed): whatever happens after the request leaves, a crash
       // included, the files of a handover the server may hold are on record and can be uploaded or cleaned up later.
       await _recordFiles(stored, id, request.ownerUserId);
+      for (final old in earlier) {
+        if (stored.every((n) => n.path != old.path)) {
+          await _deleteFile(old.path);
+        }
+      }
     } on Object {
-      await _discard(id);
-      await _forgetFiles(id);
+      if (earlier.isEmpty) {
+        await _discard(id);
+      } else {
+        await _deleteFolder(id, folder);
+      }
       return const HandoverNotSaved();
     }
 
@@ -294,12 +311,21 @@ class Confirm {
 
   // Files
 
-  Future<List<_Stored>> _write(String id, List<ReceiptFile> files) async {
+  Future<List<_Stored>> _write(
+    String id,
+    List<ReceiptFile> files,
+    String folder,
+  ) async {
     if (files.isEmpty) return const [];
     final root = await filesDir();
     final out = <_Stored>[];
     for (final f in files) {
-      final rel = p.posix.join('receipts', id, '${f.kind}.${f.extension}');
+      final rel = p.posix.join(
+        'receipts',
+        id,
+        folder,
+        '${f.kind}.${f.extension}',
+      );
       final file = File(p.join(root.path, rel));
       await file.parent.create(recursive: true);
       await file.writeAsBytes(f.bytes, flush: true);
@@ -313,6 +339,26 @@ class Confirm {
       );
     }
     return out;
+  }
+
+  Future<void> _deleteFile(String rel) async {
+    try {
+      final f = File(p.join((await filesDir()).path, rel));
+      if (await f.exists()) await f.delete();
+    } on Object {
+      // the folder is private; a stray file is harmless
+    }
+  }
+
+  Future<void> _deleteFolder(String id, String folder) async {
+    try {
+      final d = Directory(
+        p.join((await filesDir()).path, 'receipts', id, folder),
+      );
+      if (await d.exists()) await d.delete(recursive: true);
+    } on Object {
+      // as above
+    }
   }
 
   /// Drops the file rows of [id] (a definite answer: the server has no such handover).

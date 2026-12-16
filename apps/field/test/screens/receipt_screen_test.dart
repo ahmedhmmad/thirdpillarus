@@ -106,8 +106,19 @@ void main() {
     // Real time: the PNG encoder and the files do not run on the fake clock.
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const Key('save-receipt')));
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
     });
+    // Wait (in real time, up to ~10 s) until the button is no longer busy; a loaded machine can be slow.
+    for (var i = 0; i < 60; i++) {
+      await tester.pump();
+      if (find.text('Saving…').evaluate().isEmpty &&
+          find.text('جارٍ الحفظ…').evaluate().isEmpty) {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 150)),
+      );
+    }
     await tester.pumpAndSettle();
   }
 
