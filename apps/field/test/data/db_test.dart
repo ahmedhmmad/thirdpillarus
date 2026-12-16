@@ -34,6 +34,15 @@ void main() {
   File dbFile() => File('${dir.path}/bms.db');
 
   test(
+    'in CI SQLCipher must be loaded, so the encryption tests cannot skip there',
+    () {
+      if (Platform.environment['CI'] == 'true') {
+        expect(cipherLoaded, isTrue, reason: noCipher);
+      }
+    },
+  );
+
+  test(
     'the key is made once: the same across two reads, different after reset',
     () async {
       final first = await keys.databaseKey();
