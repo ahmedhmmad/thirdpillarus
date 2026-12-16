@@ -26,8 +26,8 @@ const locale = (lang: PdfLang): string => `${lang}-u-nu-latn`;
 
 export const fmtInt = (lang: PdfLang, n: number): string => new Intl.NumberFormat(locale(lang)).format(Number.isFinite(n) ? n : 0);
 
-/** Up to one decimal, e.g. 4.5 or 9. */
-export const fmtDecimal = (lang: PdfLang, n: number): string => new Intl.NumberFormat(locale(lang), { maximumFractionDigits: 1 }).format(Number.isFinite(n) ? n : 0);
+/** Exactly one decimal, as the dashboard shows it: 4.5 and 4.0. */
+export const fmtDecimal = (lang: PdfLang, n: number): string => new Intl.NumberFormat(locale(lang), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Number.isFinite(n) ? n : 0);
 
 /** A minor-units integer string as a decimal amount with grouping, e.g. ('8642000', 2) -> '86,420.00'. Exact: no floating point. */
 export function fmtMinor(lang: PdfLang, minor: string, digits = 2): string {

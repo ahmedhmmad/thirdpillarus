@@ -151,7 +151,8 @@ test('stale shows the banner', async ({ page }) => {
 test('reversals add the gross / reversed line, and pending-rate events add the note', async ({ page }) => {
   const f = figures({ assistance: { reversedUsdMinor: '358000', grossUsdMinor: '9000000', netUsdMinor: '8642000', pendingRateEvents: 3 } });
   await open(page, twoCountryMe, dashboard({ figures: f }));
-  await expect(page.locator('.dash-kpi').nth(2)).toContainText('Gross $90,000 · Reversed $3,580');
+  await expect(page.locator('.dash-kpi').nth(2)).toContainText('Gross $90,000 · Reversed (recorded in this period) $3,580');
+  await expect(page.getByRole('region', { name: T.dashboard.peopleServed })).toContainText('People reached do not include aid that was later reversed.');
   await expect(page.locator('.dash-kpi').nth(2)).toContainText('3 events pending a rate');
 });
 

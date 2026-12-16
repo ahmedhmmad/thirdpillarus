@@ -74,7 +74,7 @@ function peopleServed(lang: PdfLang, f: DashboardFigures): string {
   const tiles = [tile(t('directBeneficiaries'), num(lang, r.directBeneficiaries)), tile(t('householdsServed'), num(lang, r.householdsServed)), tile(t('membersReached'), num(lang, total))].join('');
   const gender = bars([[t('female'), r.gender.female], [t('male'), r.gender.male], [t('unknown'), r.gender.unknown]]);
   const age = bars((Object.keys(r.age) as Array<keyof typeof r.age>).map((k) => [t(`ageBands.${k}`), r.age[k]] as [string, number]));
-  return `<div class="tiles">${tiles}</div><div class="cols2"><div><div class="sub">${esc(t('gender'))}</div>${gender}</div><div><div class="sub">${esc(t('age'))}</div>${age}</div></div>`;
+  return `<div class="tiles">${tiles}</div><div class="note">${esc(t('peopleServedReversedNote'))}</div><div class="cols2"><div><div class="sub">${esc(t('gender'))}</div>${gender}</div><div><div class="sub">${esc(t('age'))}</div>${age}</div></div>`;
 }
 
 function assistance(lang: PdfLang, d: MetricsInput): string {
@@ -120,7 +120,9 @@ export function metricsHtml(d: MetricsInput): string {
   const head = `<header class="head"><div class="brand">${esc(t('brand'))}</div><h1>${esc(t('title'))}</h1>`
     + (d.sameRange ? `<p class="meta">${esc(t('period'))}: ${esc(periodText)}</p>` : '')
     + `<p class="meta">${esc(t('countries'))}: ${esc(d.countries.map((c) => c.name).join(', '))}</p>`
-    + `<p class="meta">${esc(t('asOf', { time: fmtInstant(lang, d.asOf, d.displayTimeZone) }))}</p>${ranges}</header>`;
+    + `<p class="meta">${esc(t('asOf', { time: fmtInstant(lang, d.asOf, d.displayTimeZone) }))}</p>`
+    + (d.sections.some((s) => s === 'key_figures' || s === 'assistance') ? `<p class="meta">${esc(t('exactNote'))}</p>` : '')
+    + `${ranges}</header>`;
   const f = d.combined;
   const bodies: Record<ExportSection, () => string> = {
     key_figures: () => section('key_figures', t('sections.key_figures'), null, keyFigures(lang, f).replaceAll('{period}', esc(periodText))),

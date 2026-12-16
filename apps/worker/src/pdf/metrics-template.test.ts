@@ -45,6 +45,27 @@ describe('metricsHtml', () => {
     expect(none).not.toContain('Reversed');
   });
 
+  it('says what the figures mean: reversals recorded in this period, reach without reversed aid, exact amounts', () => {
+    const en = metricsHtml(dashboardData({ reversals: true }));
+    expect(en).toContain('Reversed (recorded in this period)');
+    expect(en).toContain('Reversal events (recorded in this period)');
+    expect(en).toContain('People reached do not include aid that was later reversed.');
+    expect(en).toContain('Amounts are exact; the dashboard rounds to whole units.');
+    const ar = metricsHtml(dashboardData({ lang: 'ar', reversals: true }));
+    expect(ar).toContain('المعكوس (المسجَّل في هذه الفترة)');
+    expect(ar).toContain('لا يشمل عدد من وصلتهم المساعدة ما عُكس منها لاحقًا.');
+    expect(ar).toContain('المبالغ هنا دقيقة');
+    // the exact-amounts line is only where amounts are shown
+    expect(metricsHtml(dashboardData({ sections: ['people_served'] }))).not.toContain('Amounts are exact');
+  });
+
+  it('shows averages with one decimal, as the dashboard does (4.0 not 4)', () => {
+    const html = metricsHtml(dashboardData({ sections: ['applications'] }));
+    expect(html).toContain('<span class="num">4.5</span> days'); // approved
+    expect(html).toContain('<span class="num">9.0</span> days'); // waiting list: exactly 9
+    expect(html).toContain('<span class="num">0.0</span> days'); // denied: three decisions, no time
+  });
+
   it('isolates every amount and count inside Arabic sentences as a left-to-right span', () => {
     const html = metricsHtml(dashboardData({ lang: 'ar', pending: 3, reversals: true }));
     const body = html.slice(html.indexOf('<body'));

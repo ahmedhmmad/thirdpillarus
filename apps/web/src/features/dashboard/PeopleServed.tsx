@@ -43,6 +43,7 @@ export function PeopleServed({ reach, lang, periodText }: { reach: Reach; lang: 
       <div className="dash-block-head">
         <h2>{t('dashboard.peopleServed')}</h2>
         <span className="dash-apps-sub">{t('dashboard.peopleServedNote', { period: periodText })}</span>
+        <span className="dash-apps-sub">{t('dashboard.peopleServedReversedNote')}</span>
         <ScopeLabel scope="selected_period" period={periodText} />
       </div>
       <div className="dash-numbers">
