@@ -533,6 +533,69 @@
   "field_lookup_title": "البحث اليدوي",
   "field_mode_offline": "دون اتصال: يتم فحص البطاقات على القائمة المحفوظة في هذا الهاتف",
   "field_mode_online": "متصل بالإنترنت",
+  "field_queue_batchRefused": "لم يقبل الخادم قائمة الإرسال. {reason}",
+  "@field_queue_batchRefused": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "field_queue_empty": "لا شيء بانتظار الإرسال. كل ما حُفظ على هذا الهاتف قد أُرسل.",
+  "field_queue_fileLost": "الملف لم يعد موجودًا على هذا الهاتف، لذا لا يمكن إرساله. اطلب المساعدة من مدير الدولة.",
+  "field_queue_filesRefused": "ملفات إيصال تعذّر رفعها: {n}. {reason}",
+  "@field_queue_filesRefused": {
+    "placeholders": {
+      "n": {},
+      "reason": {}
+    }
+  },
+  "field_queue_filesWaiting": "ملفات الإيصال بانتظار الرفع: {n}.",
+  "@field_queue_filesWaiting": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_queue_intro": "تُرسَل عمليات التسليم وعمليات المسح المرفوضة المحفوظة على هذا الهاتف إلى الخادم كلما كان الهاتف متصلًا.",
+  "field_queue_kindCollection": "تسليم",
+  "field_queue_kindDenial": "مسح مرفوض",
+  "field_queue_offlineNote": "تعذّر على الهاتف الوصول إلى الخادم. سيعيد المحاولة تلقائيًا، أو اضغط أرسل الآن.",
+  "field_queue_ownerWaiting": "هناك {n} عمليات تسليم لدى {name} بانتظار الإرسال. على {name} أو على مدير الدولة في {country} تسجيل الدخول لإرسالها.",
+  "@field_queue_ownerWaiting": {
+    "placeholders": {
+      "n": {},
+      "name": {},
+      "country": {}
+    }
+  },
+  "field_queue_ownerWaitingOne": "هناك تسليم واحد لدى {name} بانتظار الإرسال. على {name} أو على مدير الدولة في {country} تسجيل الدخول لإرساله.",
+  "@field_queue_ownerWaitingOne": {
+    "placeholders": {
+      "name": {},
+      "country": {}
+    }
+  },
+  "field_queue_reasonUnknown": "لم يقبلها الخادم (الرمز {code}). اطلب المساعدة من مدير الدولة.",
+  "@field_queue_reasonUnknown": {
+    "placeholders": {
+      "code": {}
+    }
+  },
+  "field_queue_rejectedHelp": "عند معالجة السبب، أرسلها مرة أخرى. يبقى التسليم محفوظًا على هذا الهاتف حتى ذلك الحين.",
+  "field_queue_rejectedTitle": "لم تُقبل",
+  "field_queue_resend": "أرسل مرة أخرى",
+  "field_queue_sendNow": "أرسل الآن",
+  "field_queue_sending": "جارٍ الإرسال…",
+  "field_queue_sentTitle": "أُرسلت",
+  "field_queue_statusClock": "أُرسلت: ساعة الهاتف تختلف عن ساعة الخادم",
+  "field_queue_statusDuplicate": "استُلمت مرتين: أُرسلت للمراجعة",
+  "field_queue_statusRejected": "لم تُقبل",
+  "field_queue_statusReview": "أُرسلت: تحتاج إلى مراجعة",
+  "field_queue_statusSent": "أُرسلت",
+  "field_queue_statusWaiting": "بانتظار الإرسال",
+  "field_queue_thisCountry": "هذه الدولة",
+  "field_queue_title": "قائمة الإرسال",
+  "field_queue_unknownFamily": "الأسرة غير موجودة على هذا الهاتف",
+  "field_queue_unknownOwner": "مستخدم آخر",
+  "field_queue_waitingTitle": "بانتظار الإرسال",
   "field_receipt_cancel": "إلغاء",
   "field_receipt_cashNeedsReceipt": "تسليم النقد يحتاج إلى إيصال. التقط توقيعًا أو صورة بصمة، أو ضع علامة على الورقة، ثم احفظ.",
   "field_receipt_clear": "مسح",
@@ -580,6 +643,7 @@
   "field_receipt_tabSignature": "التوقيع",
   "field_receipt_tabThumbprint": "بصمة الإبهام",
   "field_receipt_takePhoto": "التقاط صورة",
+  "field_role_approveOverrides": "الموافقة على الاستثناءات (مدير الدولة أو مدير النظام)",
   "field_role_countryManager": "مدير الدولة",
   "field_scan_backToScanner": "العودة إلى الماسح",
   "field_scan_cameraDenied": "تعذّر فتح الكاميرا. اسمح للتطبيق باستخدام الكاميرا من إعدادات الهاتف، أو اكتب الرمز الموجود على البطاقة في الحقل أدناه.",

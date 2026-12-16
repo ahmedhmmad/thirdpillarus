@@ -52,6 +52,9 @@ String _param(AppLocalizations t, ApiError e, String name) {
   if (name == 'needsRole' && v == 'country_manager') {
     return t.field_role_countryManager;
   }
+  if (name == 'needsPermission' && v == 'approve_overrides') {
+    return t.field_role_approveOverrides;
+  }
   return '$v';
 }
 

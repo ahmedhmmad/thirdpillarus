@@ -2918,7 +2918,8 @@
       "signedInAs": "Signed in as {name}"
     },
     "role": {
-      "countryManager": "Country Manager"
+      "countryManager": "Country Manager",
+      "approveOverrides": "Approve overrides (Country Manager or System Admin)"
     },
     "startFailed": "The app could not open its saved data on this phone, so it stopped to protect it. Do not clear the app's storage. Tell your Country Manager or System Admin.",
     "download": {
@@ -3111,6 +3112,37 @@
       "photo_mismatch": "ID photo does not match the person",
       "similar_aid_this_month": "Already received similar aid this month",
       "other": "Other"
+    },
+    "queue": {
+      "title": "Queue",
+      "intro": "Handovers and denied scans saved on this phone are sent to the server whenever the phone is online.",
+      "waitingTitle": "Waiting to be sent",
+      "sentTitle": "Sent",
+      "rejectedTitle": "Not accepted",
+      "empty": "Nothing is waiting. Everything saved on this phone has been sent.",
+      "sendNow": "Send now",
+      "sending": "Sending…",
+      "resend": "Send again",
+      "ownerWaiting": "{n} handovers by {name} are waiting. {name} or a Country Manager of {country} must sign in to send them.",
+      "ownerWaitingOne": "1 handover by {name} is waiting. {name} or a Country Manager of {country} must sign in to send it.",
+      "thisCountry": "this country",
+      "unknownOwner": "another user",
+      "kindCollection": "Handover",
+      "kindDenial": "Denied scan",
+      "unknownFamily": "Family not on this phone",
+      "statusWaiting": "Waiting to be sent",
+      "statusSent": "Sent",
+      "statusDuplicate": "Collected twice: sent for review",
+      "statusReview": "Sent: it needs a review",
+      "statusClock": "Sent: the phone's clock differs from the server's",
+      "statusRejected": "Not accepted",
+      "rejectedHelp": "When this is resolved, send it again. The handover stays saved on this phone until then.",
+      "reasonUnknown": "The server did not accept it (code {code}). Ask a Country Manager.",
+      "offlineNote": "The phone could not reach the server. It tries again by itself, or press Send now.",
+      "batchRefused": "The server did not take the queue. {reason}",
+      "filesWaiting": "Receipt files waiting to be uploaded: {n}.",
+      "filesRefused": "Receipt files that could not be uploaded: {n}. {reason}",
+      "fileLost": "The file is no longer on this phone, so it cannot be sent. Ask a Country Manager."
     },
     "receipt": {
       "eyebrow": "Confirm receipt",

@@ -533,6 +533,69 @@
   "field_lookup_title": "Search manually",
   "field_mode_offline": "Offline: scans are checked against the list on this phone",
   "field_mode_online": "Online",
+  "field_queue_batchRefused": "The server did not take the queue. {reason}",
+  "@field_queue_batchRefused": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "field_queue_empty": "Nothing is waiting. Everything saved on this phone has been sent.",
+  "field_queue_fileLost": "The file is no longer on this phone, so it cannot be sent. Ask a Country Manager.",
+  "field_queue_filesRefused": "Receipt files that could not be uploaded: {n}. {reason}",
+  "@field_queue_filesRefused": {
+    "placeholders": {
+      "n": {},
+      "reason": {}
+    }
+  },
+  "field_queue_filesWaiting": "Receipt files waiting to be uploaded: {n}.",
+  "@field_queue_filesWaiting": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_queue_intro": "Handovers and denied scans saved on this phone are sent to the server whenever the phone is online.",
+  "field_queue_kindCollection": "Handover",
+  "field_queue_kindDenial": "Denied scan",
+  "field_queue_offlineNote": "The phone could not reach the server. It tries again by itself, or press Send now.",
+  "field_queue_ownerWaiting": "{n} handovers by {name} are waiting. {name} or a Country Manager of {country} must sign in to send them.",
+  "@field_queue_ownerWaiting": {
+    "placeholders": {
+      "n": {},
+      "name": {},
+      "country": {}
+    }
+  },
+  "field_queue_ownerWaitingOne": "1 handover by {name} is waiting. {name} or a Country Manager of {country} must sign in to send it.",
+  "@field_queue_ownerWaitingOne": {
+    "placeholders": {
+      "name": {},
+      "country": {}
+    }
+  },
+  "field_queue_reasonUnknown": "The server did not accept it (code {code}). Ask a Country Manager.",
+  "@field_queue_reasonUnknown": {
+    "placeholders": {
+      "code": {}
+    }
+  },
+  "field_queue_rejectedHelp": "When this is resolved, send it again. The handover stays saved on this phone until then.",
+  "field_queue_rejectedTitle": "Not accepted",
+  "field_queue_resend": "Send again",
+  "field_queue_sendNow": "Send now",
+  "field_queue_sending": "Sending…",
+  "field_queue_sentTitle": "Sent",
+  "field_queue_statusClock": "Sent: the phone's clock differs from the server's",
+  "field_queue_statusDuplicate": "Collected twice: sent for review",
+  "field_queue_statusRejected": "Not accepted",
+  "field_queue_statusReview": "Sent: it needs a review",
+  "field_queue_statusSent": "Sent",
+  "field_queue_statusWaiting": "Waiting to be sent",
+  "field_queue_thisCountry": "this country",
+  "field_queue_title": "Queue",
+  "field_queue_unknownFamily": "Family not on this phone",
+  "field_queue_unknownOwner": "another user",
+  "field_queue_waitingTitle": "Waiting to be sent",
   "field_receipt_cancel": "Cancel",
   "field_receipt_cashNeedsReceipt": "Cash needs a receipt. Take a signature or a thumbprint photo, or tick the paper sheet, then save.",
   "field_receipt_clear": "Clear",
@@ -580,6 +643,7 @@
   "field_receipt_tabSignature": "Signature",
   "field_receipt_tabThumbprint": "Thumbprint",
   "field_receipt_takePhoto": "Take photo",
+  "field_role_approveOverrides": "Approve overrides (Country Manager or System Admin)",
   "field_role_countryManager": "Country Manager",
   "field_scan_backToScanner": "Back to scanner",
   "field_scan_cameraDenied": "The camera could not be opened. Allow camera access for this app in the phone settings, or type the code from the card below.",
