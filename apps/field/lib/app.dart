@@ -75,10 +75,15 @@ class AppServices {
   final connection = ConnectionMode();
 
   /// Uploads the receipt files of handovers the server holds (call 8).
+  /// Collection ids whose online POST may be in flight (shared by [confirm] and [uploader]).
+  final inFlight = <String>{};
+
   late final FileUploader uploader = FileUploader(
     db: db,
     api: api,
     filesDir: filesDir,
+    clock: clock,
+    inFlight: inFlight,
     onReachable: connection.report,
   );
 
@@ -104,8 +109,12 @@ class AppServices {
 
   /// Sends what is waiting and uploads what is ready. Safe to call at any time: a flush already running takes it over,
   /// and nothing happens with nobody signed in or while the phone knows it is offline.
-  Future<void> flushQueue() async {
+  ///
+  /// [retryBlocked]: files the server refused for who is sending (a 403) are asked again. Done at sign-in and when a
+  /// person presses Send now, since either can change the answer.
+  Future<void> flushQueue({bool retryBlocked = false}) async {
     try {
+      if (retryBlocked) await uploader.unblock();
       await queue.flush();
     } on Object {
       // A flush must never break the screen that asked for it; what it could not do is still in the queue.
@@ -136,6 +145,7 @@ class AppServices {
         clock: clock,
         onReachable: connection.report,
         onRecorded: () => unawaited(flushQueue()),
+        inFlight: inFlight,
       );
 
   /// Where Confirm on the family screen leads: the receipt screen, unless a test replaces it.
@@ -365,7 +375,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     _s.signals.clear();
     // The phone is online (the sign-in just reached the server): what was saved offline can go now.
     _s.connection.report(true);
-    unawaited(_s.flushQueue());
+    unawaited(_s.flushQueue(retryBlocked: true));
     final end = await latestDistributionEnd(_s.db);
     if (!mounted) return;
     setState(() {

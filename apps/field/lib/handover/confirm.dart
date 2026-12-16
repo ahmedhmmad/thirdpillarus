@@ -91,7 +91,9 @@ class Confirm {
     String Function()? newId,
     this.onReachable,
     this.onRecorded,
-  }) : _clock = clock ?? DateTime.now,
+    Set<String>? inFlight,
+  }) : inFlight = inFlight ?? <String>{},
+       _clock = clock ?? DateTime.now,
        _newId = newId ?? uuidV4;
 
   final AppDatabase db;
@@ -105,6 +107,10 @@ class Confirm {
   /// Told whether the server answered (the mode banner).
   final void Function(bool reachable)? onReachable;
 
+  /// The collection ids whose POST may still be in flight. The uploader leaves their `unconfirmed` rows alone: the server
+  /// may not have the handover yet, and a presign now would say `file_not_expected` and delete a receipt it is about to need.
+  final Set<String> inFlight;
+
   /// Told after every handover that was recorded, online or queued: the queue is sent at once if the phone can.
   final void Function()? onRecorded;
 
@@ -114,16 +120,23 @@ class Confirm {
     Receipt? receipt, {
     String? collectionId,
   }) async {
-    final outcome = await _run(request, receipt, collectionId: collectionId);
+    final id = collectionId ?? _newId();
+    inFlight.add(id);
+    final ConfirmOutcome outcome;
+    try {
+      outcome = await _run(request, receipt, id);
+    } finally {
+      inFlight.remove(id);
+    }
     if (outcome is HandoverSaved) onRecorded?.call();
     return outcome;
   }
 
   Future<ConfirmOutcome> _run(
     HandoverRequest request,
-    Receipt? receipt, {
-    String? collectionId,
-  }) async {
+    Receipt? receipt,
+    String id,
+  ) async {
     final cash = request.recipient.items.any((i) => i.kind == 'cash');
     if (cash && receipt == null) return const ReceiptRequired();
     final files = receipt?.files ?? const <ReceiptFile>[];
@@ -146,7 +159,6 @@ class Confirm {
       );
     }
 
-    final id = collectionId ?? _newId();
     final collectedAt = _clock();
     final deviceId = await api.deviceId();
     final stored = <_Stored>[];

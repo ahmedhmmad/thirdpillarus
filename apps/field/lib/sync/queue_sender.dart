@@ -305,6 +305,18 @@ class QueueSender {
         ),
       );
       if (e.isCollection && e.itemId != null) {
+        // Files the server refused for who sent them are asked about again too (the cause may have been fixed).
+        await (db.update(db.files)..where(
+              (t) =>
+                  t.collectionId.equals(e.itemId!) &
+                  t.status.equalsValue(FileStatus.blocked),
+            ))
+            .write(
+              const FilesCompanion(
+                status: Value(FileStatus.ready),
+                lastError: Value(null),
+              ),
+            );
         await (db.update(db.files)..where(
               (t) =>
                   t.collectionId.equals(e.itemId!) &

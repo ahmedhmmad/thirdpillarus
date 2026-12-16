@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/handover/confirm.dart';
 import 'package:bms_field/handover/handover_request.dart';
+import 'package:bms_field/handover/receipt.dart';
+import 'package:bms_field/sync/file_uploader.dart';
 import 'package:bms_field/scan/distribution_info.dart';
 import 'package:bms_field/scan/recipient_view.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -91,6 +95,87 @@ void main() {
       expect(syncs, hasLength(1));
     },
   );
+
+  test('a flush while a confirm is still posting leaves its receipt alone; it uploads once the POST has landed', () async {
+    final gate = Completer<http.Response>();
+    final seen = <String>[];
+    h.handler = (r) async {
+      seen.add(r.url.path);
+      if (r.url.path.endsWith('/collections')) return gate.future;
+      if (r.url.path == '/api/field/files/presign') {
+        return http.Response(
+          jsonEncode({
+            'url': 'https://files.example.test/put/1',
+            'expiresAt': 'x',
+          }),
+          201,
+          headers: json,
+        );
+      }
+      if (r.url.path == '/put/1') return http.Response('', 200);
+      if (r.url.path == '/api/field/files/complete') {
+        return http.Response('{"ok":true}', 200, headers: json);
+      }
+      return http.Response('{}', 200);
+    };
+    // An uploader that sees the rows as old (an hour on), so only the in-flight rule can keep it away.
+    final uploader = FileUploader(
+      db: h.db,
+      api: h.api,
+      filesDir: () async => h.filesRoot,
+      clock: () => DateTime.now().add(const Duration(hours: 1)),
+      inFlight: h.services.inFlight,
+    );
+    final dist = (await DistributionInfo.load(h.db, dId))!;
+    final view = (await RecipientView.local(h.db, dist, 'r1'))!;
+    final run = h.services.confirm.run(
+      HandoverRequest(
+        distributionId: dId,
+        countryId: 'c1',
+        recipient: view,
+        collectedByPersonId: 'p-r1',
+        method: 'scan',
+        online: true,
+        deviceTime: h.now!,
+        staffName: 'Amina R.',
+        ownerUserId: 'u1',
+        stationId: sA,
+        stationName: 'Hall A',
+        tokenHash: 'a' * 64,
+      ),
+      SignatureReceipt(
+        png: Uint8List.fromList([137, 80, 78, 71, 1]),
+        strokesJson: Uint8List.fromList(utf8.encode('{"strokes":[]}')),
+      ),
+    );
+    // Wait until the POST is out and the rows are on record.
+    while (!seen.any((p) => p.endsWith('/collections'))) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(
+      (await h.db.select(h.db.files).get()).map((f) => f.status),
+      everyElement(FileStatus.unconfirmed),
+    );
+
+    await uploader.flush();
+    expect(seen.where((p) => p.contains('/files/')), isEmpty);
+    expect(await h.db.select(h.db.files).get(), hasLength(2));
+
+    gate.complete(
+      http.Response(
+        jsonEncode({'collection': {}, 'events': [], 'replay': false}),
+        201,
+        headers: json,
+      ),
+    );
+    await run;
+    // (The confirm's own flush may have taken one or both already.)
+    await h.services.uploader.flush();
+    expect(
+      (await h.db.select(h.db.files).get()).map((f) => f.status),
+      everyElement(FileStatus.uploaded),
+    );
+  });
 
   test(
     'no flush while the phone knows it is offline, even when asked',

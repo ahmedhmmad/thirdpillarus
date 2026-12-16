@@ -46,7 +46,20 @@ class FileUploader implements UploadRun {
     required this.api,
     required this.filesDir,
     this.onReachable,
-  });
+    DateTime Function()? clock,
+    Set<String>? inFlight,
+    this.graceMargin = const Duration(seconds: 30),
+  }) : _clock = clock ?? DateTime.now,
+       inFlight = inFlight ?? <String>{};
+
+  final DateTime Function() _clock;
+
+  /// Collection ids whose online POST may still be running (Confirm's set): their `unconfirmed` rows are left alone.
+  final Set<String> inFlight;
+
+  /// An `unconfirmed` row is asked about only once it is older than the online timeout plus this: a POST that is still
+  /// running (or a held-trust one that got no answer) has had time to land by then. Age is the file's own write time.
+  final Duration graceMargin;
 
   final AppDatabase db;
   final ApiClient api;
@@ -84,7 +97,7 @@ class FileUploader implements UploadRun {
           row.ownerUserId == user.userId ||
           (row.countryId.isNotEmpty &&
               user.leadCountryIds.contains(row.countryId));
-      if (!mine) continue;
+      if (!mine || !await _settled(row)) continue;
       final step = await _one(row);
       if (step == _Step.uploaded) uploaded++;
       if (step == _Step.refused) refused++;
@@ -100,6 +113,36 @@ class FileUploader implements UploadRun {
       refused: refused,
       networkError: network,
     );
+  }
+
+  /// Asks again about files the server refused for who is sending (see [FileStatus.blocked]).
+  Future<void> unblock({String? collectionId}) async {
+    final q = db.update(db.files)
+      ..where((t) => t.status.equalsValue(FileStatus.blocked));
+    if (collectionId != null) {
+      q.where((t) => t.collectionId.equals(collectionId));
+    }
+    await q.write(
+      const FilesCompanion(
+        status: Value(FileStatus.ready),
+        lastError: Value(null),
+      ),
+    );
+    revision.value++;
+  }
+
+  /// False while an `unconfirmed` row may still be about to be confirmed by its own POST.
+  Future<bool> _settled(StoredFile row) async {
+    if (row.status != FileStatus.unconfirmed) return true;
+    if (inFlight.contains(row.collectionId)) return false;
+    final file = await _file(row);
+    final DateTime written;
+    try {
+      written = await file.lastModified();
+    } on FileSystemException {
+      return true; // nothing to wait for: the row resolves as a lost file
+    }
+    return _clock().difference(written) > api.timeout + graceMargin;
   }
 
   Future<File> _file(StoredFile row) async =>
@@ -200,14 +243,21 @@ class FileUploader implements UploadRun {
             return _Step.refused;
           default:
             if (e.status >= 500) return _Step.network;
-            // Someone else's handover (queue_owner_only), a permission, an old app, a revoked phone: the file stays as it is
-            // and the refusal is kept for the queue screen. Nothing more can be done in this round.
-            await (db.update(db.files)..where((t) => t.id.equals(row.id)))
-                .write(FilesCompanion(lastError: Value(e.code)));
-            revision.value++;
-            return e.status == 401 || e.status == 426 || e.status == 403
-                ? _Step.stop
-                : _Step.next;
+            // The token or the app version: the root screen takes over, nothing more can be sent this round. A refused
+            // phone (revoked, wiped, unknown) likewise.
+            if (e.status == 401 ||
+                e.status == 426 ||
+                const {
+                  'device_revoked',
+                  'device_wipe',
+                  'device_not_registered',
+                }.contains(e.code)) {
+              return _Step.stop;
+            }
+            // Someone else's handover (queue_owner_only), a revoked permission...: this file is blocked with the reason,
+            // and the next one goes on. It is asked again only after a resend, a sign-in or Send now.
+            await _set(row.id, FileStatus.blocked, error: e.code);
+            return _Step.next;
         }
       }
     }

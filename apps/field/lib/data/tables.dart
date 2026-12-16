@@ -20,6 +20,10 @@ enum FileStatus {
   /// The server accepted it (`complete` answered, or 409 `file_already_uploaded`).
   uploaded,
 
+  /// The server answered 403 or another refusal about who is sending (`queue_owner_only`, `permission_denied`): not asked
+  /// again until something that can change the answer happens (a resend, a sign-in, Send now). The reason is in `lastError`.
+  blocked,
+
   /// The server refused it for good; the bytes are kept for a person to look at.
   rejected,
 }

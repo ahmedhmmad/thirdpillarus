@@ -68,16 +68,27 @@ void main() {
     String country = 'c1',
     String kind = 'signature',
     List<int>? bytes,
-  }) => addFile(
-    h.db,
-    h.filesRoot,
-    collectionId: uuid(1),
-    status: status,
-    owner: owner,
-    country: country,
-    kind: kind,
-    bytes: bytes ?? const [137, 80, 78, 71, 1, 2, 3],
-  );
+    String? collection,
+    bool old = true,
+  }) async {
+    final f = await addFile(
+      h.db,
+      h.filesRoot,
+      collectionId: collection ?? uuid(1),
+      status: status,
+      owner: owner,
+      country: country,
+      kind: kind,
+      bytes: bytes ?? const [137, 80, 78, 71, 1, 2, 3],
+    );
+    // An unconfirmed row is asked about only once its file is older than the grace period: these are old.
+    if (old) {
+      File('${h.filesRoot.path}/${f.path}').setLastModifiedSync(
+        DateTime.now().subtract(const Duration(minutes: 10)),
+      );
+    }
+    return f;
+  }
 
   File fileOf(StoredFile f) => File('${h.filesRoot.path}/${f.path}');
 
@@ -250,7 +261,7 @@ void main() {
       expect((await fileRow(h.db, f.id)).status, FileStatus.uploaded);
     });
 
-    test('a refusal as another user keeps the file and says why', () async {
+    test('a refusal as another user blocks the file and says why', () async {
       final f = await ready(owner: 'u2');
       await signInAs(h.db, id: 'u9', leads: ['c1']);
       presignAnswer = (r) => refusal(403, 'queue_owner_only', {
@@ -259,7 +270,7 @@ void main() {
       });
       await up.flush();
       final row = await fileRow(h.db, f.id);
-      expect(row.status, FileStatus.ready);
+      expect(row.status, FileStatus.blocked);
       expect(row.lastError, 'queue_owner_only');
     });
   });
@@ -293,5 +304,94 @@ void main() {
 
   test('keeps Value import used', () {
     expect(const Value(1).value, 1);
+  });
+
+  group('a 403 on one file', () {
+    test(
+      'does not stop the next ones, and is not asked again on the next flush',
+      () async {
+        final stuck = await ready(owner: 'u2', collection: uuid(1));
+        await signInAs(h.db, id: 'u9', leads: ['c1']);
+        final good = await ready(
+          owner: 'u9',
+          collection: uuid(2),
+          country: 'c-other',
+        );
+        presignAnswer = (r) => body(r)['collectionId'] == uuid(1)
+            ? refusal(403, 'queue_owner_only', {
+                'ownerName': 'Sami',
+                'needsRole': 'Country Manager',
+              })
+            : null;
+        final first = await up.flush();
+        expect(first.uploaded, 1);
+        expect((await fileRow(h.db, good.id)).status, FileStatus.uploaded);
+        expect((await fileRow(h.db, stuck.id)).status, FileStatus.blocked);
+        expect(
+          presigns.where((r) => body(r)['collectionId'] == uuid(1)),
+          hasLength(1),
+        );
+
+        await up.flush();
+        expect(
+          presigns.where((r) => body(r)['collectionId'] == uuid(1)),
+          hasLength(1),
+        );
+      },
+    );
+
+    test(
+      'is asked again after unblock (sign-in, Send now) or a resend',
+      () async {
+        final stuck = await ready(owner: 'u2');
+        await signInAs(h.db, id: 'u9', leads: ['c1']);
+        var refuse = true;
+        presignAnswer = (r) => refuse
+            ? refusal(403, 'permission_denied', {
+                'missingPermission': 'distributions',
+              })
+            : null;
+        await up.flush();
+        expect((await fileRow(h.db, stuck.id)).status, FileStatus.blocked);
+        refuse = false;
+        await up.unblock();
+        expect((await fileRow(h.db, stuck.id)).status, FileStatus.ready);
+        await up.flush();
+        expect((await fileRow(h.db, stuck.id)).status, FileStatus.uploaded);
+      },
+    );
+
+    test('a 401 still ends the round', () async {
+      await ready(collection: uuid(1));
+      await ready(collection: uuid(2), kind: 'thumbprint');
+      presignAnswer = (r) => refusal(401, 'unauthenticated');
+      await up.flush();
+      expect(presigns, hasLength(1));
+    });
+  });
+
+  group('unconfirmed rows wait for their own POST', () {
+    test('a fresh row (inside the grace period) is not presigned', () async {
+      final f = await ready(status: FileStatus.unconfirmed, old: false);
+      await up.flush();
+      expect(presigns, isEmpty);
+      expect((await fileRow(h.db, f.id)).status, FileStatus.unconfirmed);
+    });
+
+    test('an old row whose collection is in flight is not presigned', () async {
+      final shared = <String>{uuid(1)};
+      final u = FileUploader(
+        db: h.db,
+        api: h.api,
+        filesDir: () async => h.filesRoot,
+        inFlight: shared,
+      );
+      final f = await ready(status: FileStatus.unconfirmed);
+      await u.flush();
+      expect(presigns, isEmpty);
+      shared.clear();
+      await u.flush();
+      expect((await fileRow(h.db, f.id)).status, FileStatus.uploaded);
+    });
   });
 }

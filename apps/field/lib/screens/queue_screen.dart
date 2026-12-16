@@ -88,7 +88,12 @@ class _QueueScreenState extends State<QueueScreen> {
           )
           .length;
       _filesRefused = files
-          .where((f) => f.status == FileStatus.rejected && f.lastError != null)
+          .where(
+            (f) =>
+                (f.status == FileStatus.rejected ||
+                    f.status == FileStatus.blocked) &&
+                f.lastError != null,
+          )
           .toList();
       _loaded = true;
     });
@@ -105,7 +110,8 @@ class _QueueScreenState extends State<QueueScreen> {
 
   Future<void> _sendNow() async {
     setState(() => _sending = true);
-    await _s.flushQueue();
+    // A person pressing Send now may have changed the answer (a permission given): blocked files are asked about again.
+    await _s.flushQueue(retryBlocked: true);
     if (mounted) setState(() => _sending = false);
     await _load();
   }
@@ -220,7 +226,7 @@ class _QueueScreenState extends State<QueueScreen> {
                             key: const Key('files-refused'),
                             text: t.field_queue_filesRefused(
                               _filesRefused.length,
-                              _fileReason(t, _filesRefused.first.lastError!),
+                              _fileReason(t, _filesRefused.first),
                             ),
                             tone: _Tone.danger,
                           ),
@@ -262,8 +268,20 @@ class _QueueScreenState extends State<QueueScreen> {
         : t.field_queue_ownerWaiting(group.length, name, country);
   }
 
-  String _fileReason(AppLocalizations t, String code) =>
-      code == 'file_lost' ? t.field_queue_fileLost : _reason(t, code, const {});
+  String _fileReason(AppLocalizations t, StoredFile f) {
+    final code = f.lastError!;
+    if (code == 'file_lost') return t.field_queue_fileLost;
+    // queue_owner_only names whose handover it is: the queue item of that handover knows.
+    final owner = _rows
+        .map((r) => r.entry)
+        .where((e) => e.itemId == f.collectionId)
+        .map((e) => e.ownerName)
+        .firstOrNull;
+    return _reason(t, code, {
+      'ownerName': owner ?? t.field_queue_unknownOwner,
+      'needsRole': 'country_manager',
+    });
+  }
 
   /// A refusal in words, with who or what is needed; a code this app has no text for says so and who to ask.
   String _reason(AppLocalizations t, String code, Map<String, Object?> params) {
