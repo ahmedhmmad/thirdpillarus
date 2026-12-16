@@ -68,6 +68,9 @@ class ApiClient {
 
   final http.Client _http;
   final Future<String> Function() _deviceId;
+
+  /// This phone's id (the `X-Device-Id` of every request; `deviceId` of an offline collection).
+  Future<String> deviceId() => _deviceId();
   final Future<String?> Function() _token;
   final String Function() _newKey;
 

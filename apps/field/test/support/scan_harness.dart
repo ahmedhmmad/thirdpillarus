@@ -11,6 +11,7 @@ import 'package:bms_field/auth/sign_in.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/handover/handover_request.dart';
 import 'package:bms_field/l10n/app_localizations.dart';
+import 'package:bms_field/handover/photo.dart';
 import 'package:bms_field/scan/camera.dart';
 import 'package:bms_field/scan/token.dart';
 import 'package:bms_field/security/app_lock.dart';
@@ -87,6 +88,8 @@ Map<String, Object?> recipientJson({
   String? collectedAt,
   String? collectedStation,
   String? collectedBy,
+  String itemKind = 'food_parcel',
+  String? eligibilityId,
 }) => {
   'id': id,
   'householdId': 'h-$id',
@@ -97,13 +100,14 @@ Map<String, Object?> recipientJson({
   'status': status,
   'fundRule': fundRule,
   'eligibleForFund': eligible,
+  'eligibilityId': ?eligibilityId,
   'collectedAt': ?collectedAt,
   'collectedStation': ?collectedStation,
   'collectedBy': ?collectedBy,
   'amount': {
     'items': [
       {
-        'kind': 'food_parcel',
+        'kind': itemKind,
         'money': {'amount': '45.00', 'currency': 'USD'},
         'quantity': 1,
       },
@@ -136,10 +140,38 @@ Map<String, Object?> tokenJson(
   'distributionId': ?distributionId,
 };
 
+/// A thumbprint camera that hands back what the test gives it (null: the person backed out), and a resizer that
+/// passes it through, or fails as the test says.
+class FakePhotoCamera implements PhotoCamera {
+  Uint8List? next;
+  Object? failure;
+  int opened = 0;
+
+  @override
+  Future<Uint8List?> takePhoto() async {
+    opened++;
+    if (failure != null) throw failure!;
+    return next;
+  }
+}
+
+class FakeResizer implements ImageResizer {
+  Object? failure;
+  final shrunk = <Uint8List>[];
+
+  @override
+  Future<Uint8List> shrink(Uint8List original) async {
+    if (failure != null) throw failure!;
+    shrunk.add(original);
+    return original;
+  }
+}
+
 /// What a screen test needs: an in-memory database with a signed-in session and downloaded packages, services with a
 /// fake camera and an API that answers as the test says.
 class ScanHarness {
-  ScanHarness({this.now}) {
+  ScanHarness({this.now, bool realHandover = false}) {
+    filesRoot = Directory.systemTemp.createTempSync('bms_files_');
     FlutterSecureStorage.setMockInitialValues({});
     now ??= DateTime.utc(2026, 12, 20, 9);
     db = AppDatabase(NativeDatabase.memory());
@@ -172,7 +204,12 @@ class ScanHarness {
       ),
       clock: () => now!,
       camera: camera,
-      startHandover: (context, request) async => handovers.add(request),
+      photoCamera: photoCamera,
+      resizer: resizer,
+      filesDir: () async => filesRoot,
+      startHandover: realHandover
+          ? null
+          : (context, request) async => handovers.add(request),
     );
   }
 
@@ -181,6 +218,9 @@ class ScanHarness {
   late final ApiClient api;
   late final AppServices services;
   final camera = FakeCamera();
+  final photoCamera = FakePhotoCamera();
+  final resizer = FakeResizer();
+  late final Directory filesRoot;
   final requests = <http.Request>[];
   final handovers = <HandoverRequest>[];
   bool offline = false;
@@ -194,7 +234,10 @@ class ScanHarness {
     countryId: 'c1',
   );
 
-  Future<void> close() => db.close();
+  Future<void> close() async {
+    await db.close();
+    if (filesRoot.existsSync()) filesRoot.deleteSync(recursive: true);
+  }
 
   /// Stores one activated package of [distribution] with [recipients] (as the server sends them).
   Future<void> seed({
