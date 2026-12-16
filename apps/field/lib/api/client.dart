@@ -201,13 +201,27 @@ class ApiClient {
     } on http.ClientException catch (e) {
       throw ApiUnreachable(e.message);
     }
-    _noteServerDate(response);
+    _noteServerDate(response, request.url.path);
     return response;
   }
 
-  void _noteServerDate(http.Response response) {
+  /// Keeps the `Date` of a genuine API answer only: an /api path, a JSON body, and either a 2xx or the API's own error shape.
+  /// A captive portal or a proxy page (or a wrong date it may carry) must not move the server date, since the 14-day wipe
+  /// goes by it.
+  void _noteServerDate(http.Response response, String path) {
     final text = response.headers['date'];
     if (text == null) return;
+    if (!path.startsWith('/api/')) return;
+    final type = response.headers['content-type'] ?? '';
+    if (!type.toLowerCase().contains('application/json')) return;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      try {
+        final body = jsonDecode(utf8.decode(response.bodyBytes));
+        if (body is! Map || body['error'] is! String) return;
+      } on Object {
+        return;
+      }
+    }
     try {
       _serverDate = HttpDate.parse(text).toUtc();
     } on Object {

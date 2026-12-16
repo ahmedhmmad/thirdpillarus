@@ -28,28 +28,97 @@ http.Response json(int status, Object body) => http.Response(
 );
 
 void main() {
-  test('the server\'s Date header is kept as the server date, even on a refusal; no header leaves it as it was', () async {
-    var headers = <String, String>{'date': 'Sun, 20 Dec 2026 09:30:15 GMT'};
+  group('the server date (the Date header of a genuine API answer)', () {
+    const jsonType = 'application/json; charset=utf-8';
+    var headers = <String, String>{};
     var status = 200;
-    final c = clientFor(
-      MockClient((r) async => http.Response('{}', status, headers: headers)),
+    var body = '{}';
+    late ApiClient c;
+
+    setUp(() {
+      headers = {};
+      status = 200;
+      body = '{}';
+      c = clientFor(
+        MockClient((r) async => http.Response(body, status, headers: headers)),
+      );
+    });
+
+    Future<void> hit([String path = '/api/me']) async {
+      try {
+        await c.get(path);
+      } on ApiError {
+        // refusals are fine here
+      }
+    }
+
+    test(
+      'kept from a 2xx JSON answer and from an API error, not before one',
+      () async {
+        expect(c.serverDate, isNull);
+        headers = {
+          'date': 'Sun, 20 Dec 2026 09:30:15 GMT',
+          'content-type': jsonType,
+        };
+        await hit();
+        expect(c.serverDate, DateTime.utc(2026, 12, 20, 9, 30, 15));
+
+        headers = {
+          'date': 'Mon, 21 Dec 2026 10:00:00 GMT',
+          'content-type': jsonType,
+        };
+        status = 403;
+        body = '{"error":"device_revoked","params":{}}';
+        await hit();
+        expect(c.serverDate, DateTime.utc(2026, 12, 21, 10));
+      },
     );
-    expect(c.serverDate, isNull);
-    await c.get('/api/me');
-    expect(c.serverDate, DateTime.utc(2026, 12, 20, 9, 30, 15));
 
-    headers = {'date': 'Mon, 21 Dec 2026 10:00:00 GMT'};
-    status = 403;
-    await expectLater(c.get('/api/me'), throwsA(isA<ApiError>()));
-    expect(c.serverDate, DateTime.utc(2026, 12, 21, 10));
+    test('a non-API answer never moves it: a captive portal page, a proxy error, a path outside /api', () async {
+      headers = {
+        'date': 'Sun, 20 Dec 2026 09:30:15 GMT',
+        'content-type': jsonType,
+      };
+      await hit();
+      final good = DateTime.utc(2026, 12, 20, 9, 30, 15);
 
-    headers = {'date': 'not a date'};
-    status = 200;
-    await c.get('/api/me');
-    expect(c.serverDate, DateTime.utc(2026, 12, 21, 10));
-    headers = {};
-    await c.get('/api/me');
-    expect(c.serverDate, DateTime.utc(2026, 12, 21, 10));
+      final future = 'Fri, 01 Jan 2100 00:00:00 GMT';
+      // An HTML page with 200 (captive portal).
+      headers = {'date': future, 'content-type': 'text/html'};
+      body = '<html>log in</html>';
+      await hit();
+      expect(c.serverDate, good);
+      // A JSON proxy error that is not the API's error shape.
+      headers = {'date': future, 'content-type': jsonType};
+      status = 502;
+      body = '{"message":"bad gateway"}';
+      await hit();
+      expect(c.serverDate, good);
+      // An HTML 502 page.
+      headers = {'date': future, 'content-type': 'text/html'};
+      body = 'bad gateway';
+      await hit();
+      expect(c.serverDate, good);
+      // JSON 200 but not an /api path.
+      status = 200;
+      headers = {'date': future, 'content-type': jsonType};
+      body = '{}';
+      await hit('/portal/login');
+      expect(c.serverDate, good);
+    });
+
+    test('a header that is not a date, or none, leaves the last one', () async {
+      headers = {
+        'date': 'Sun, 20 Dec 2026 09:30:15 GMT',
+        'content-type': jsonType,
+      };
+      await hit();
+      headers = {'date': 'not a date', 'content-type': jsonType};
+      await hit();
+      headers = {'content-type': jsonType};
+      await hit();
+      expect(c.serverDate, DateTime.utc(2026, 12, 20, 9, 30, 15));
+    });
   });
 
   test('every request carries Authorization, X-Device-Id and X-App-Version; a POST also an Idempotency-Key', () async {
