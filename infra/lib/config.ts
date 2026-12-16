@@ -39,6 +39,12 @@ export interface BmsConfig {
   /** Sender address for Cognito mail; defaults to no-reply@<sesDomain>. Must belong to the verified sesDomain. */
   emailFrom?: string;
   cognitoDomainPrefix?: string;
+  /**
+   * Optional custom sign-in address (e.g. auth.thirdpillar.us), added next to the prefix domain, which stays. Cognito
+   * requires its parent domain to have an A record. Needs authCertificateArn, in us-east-1, DNS-validated out of band.
+   */
+  authDomain?: string;
+  authCertificateArn?: string;
   googleClientId?: string;
   microsoftClientId?: string;
   microsoftTenantId?: string;
@@ -87,6 +93,11 @@ export function resolveOriginProtocol(config: BmsConfig): OriginProtocol {
   if (config.appCertificateArn && !config.appDomain) throw new Error('appCertificateArn requires appDomain');
   if (config.appCertificateArn && !config.appCertificateArn.startsWith('arn:aws:acm:us-east-1:')) {
     throw new Error('appCertificateArn must be an ACM certificate in us-east-1 (CloudFront)');
+  }
+  if (config.authDomain && !config.authCertificateArn) throw new Error('authCertificateArn is required with authDomain');
+  if (config.authCertificateArn && !config.authDomain) throw new Error('authCertificateArn requires authDomain');
+  if (config.authCertificateArn && !config.authCertificateArn.startsWith('arn:aws:acm:us-east-1:')) {
+    throw new Error('authCertificateArn must be an ACM certificate in us-east-1 (Cognito custom domains read certificates only there)');
   }
   if (p === 'https' && !config.originDomain) {
     throw new Error('originDomain is required when originProtocol=https');

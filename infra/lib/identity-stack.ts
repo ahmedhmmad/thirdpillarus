@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CfnOutput, Duration, RemovalPolicy, SecretValue, Stack, StackProps } from 'aws-cdk-lib';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as ses from 'aws-cdk-lib/aws-ses';
@@ -134,11 +135,31 @@ export class IdentityStack extends Stack {
     branding.node.addDependency(domain);
     branding.node.addDependency(this.client);
 
+    // Optional custom sign-in address (auth.<domain>), added next to the prefix domain, which stays: a pool may have
+    // one of each, so the old address keeps working until the web build moves to the new one. Branding is per app
+    // client, so it applies on both addresses. DNS: a CNAME from authDomain to AuthDomainCloudFrontTarget (DNS only).
+    let signInHost = domain.baseUrl().replace('https://', '');
+    if (config.authDomain && config.authCertificateArn) {
+      const custom = this.userPool.addDomain('AuthDomain', {
+        customDomain: {
+          domainName: config.authDomain,
+          certificate: acm.Certificate.fromCertificateArn(this, 'AuthCert', config.authCertificateArn),
+        },
+        managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN,
+      });
+      // Cognito allows one domain change on a pool at a time; create the custom one after the prefix domain.
+      custom.node.addDependency(domain);
+      new CfnOutput(this, 'AuthDomainCloudFrontTarget', {
+        value: (custom.node.defaultChild as cognito.CfnUserPoolDomain).attrCloudFrontDistribution,
+      });
+      signInHost = config.authDomain;
+    }
+
     // Values for the web build (apps/web reads VITE_COGNITO_DOMAIN and VITE_COGNITO_CLIENT_ID).
     // Logical ids drop the underscores: VITECOGNITOUSERPOOLID etc.
     new CfnOutput(this, 'VITE_COGNITO_USER_POOL_ID', { value: this.userPool.userPoolId });
     new CfnOutput(this, 'VITE_COGNITO_CLIENT_ID', { value: this.client.userPoolClientId });
-    new CfnOutput(this, 'VITE_COGNITO_DOMAIN', { value: domain.baseUrl().replace('https://', '') });
+    new CfnOutput(this, 'VITE_COGNITO_DOMAIN', { value: signInHost });
     new CfnOutput(this, 'VITE_COGNITO_REGION', { value: this.region });
   }
 }

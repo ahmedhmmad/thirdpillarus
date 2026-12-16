@@ -338,6 +338,31 @@ describe('identity', () => {
     expect(JSON.stringify(b.DependsOn)).toContain('HostedUi');
   });
 
+  it('custom sign-in domain is added next to the prefix domain, and the web build points at it', () => {
+    const cert = 'arn:aws:acm:us-east-1:000000000000:certificate/abc';
+    const base = { envName: 'staging' as const, account: '000000000000', originDomain: 'o.example.org', alertEmail: 'a@b.c', sesDomain: 'example.org' };
+    const id = Template.fromStack(buildApp({ ...base, authDomain: 'auth.example.org', authCertificateArn: cert }).identity);
+    id.resourceCountIs('AWS::Cognito::UserPoolDomain', 2);
+    id.hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: 'bms-staging-000000000000', ManagedLoginVersion: 2 });
+    id.hasResourceProperties('AWS::Cognito::UserPoolDomain', {
+      Domain: 'auth.example.org', CustomDomainConfig: { CertificateArn: cert }, ManagedLoginVersion: 2,
+    });
+    const outs = id.toJSON().Outputs;
+    expect(outs.VITECOGNITODOMAIN.Value).toBe('auth.example.org');
+    expect(Object.keys(outs)).toContain('AuthDomainCloudFrontTarget');
+    // without authDomain: one prefix domain, and the output stays the prefix host
+    const plain = Template.fromStack(buildApp(base).identity);
+    plain.resourceCountIs('AWS::Cognito::UserPoolDomain', 1);
+    expect(Object.keys(plain.toJSON().Outputs)).not.toContain('AuthDomainCloudFrontTarget');
+  });
+
+  it('authDomain and authCertificateArn come together, and the certificate is in us-east-1', () => {
+    const base = { envName: 'staging' as const, account: '000000000000', originDomain: 'o.example.org', alertEmail: 'a@b.c', sesDomain: 'example.org' };
+    expect(() => buildApp({ ...base, authDomain: 'auth.example.org' })).toThrow(/authCertificateArn is required/);
+    expect(() => buildApp({ ...base, authCertificateArn: 'arn:aws:acm:us-east-1:0:certificate/x' })).toThrow(/requires authDomain/);
+    expect(() => buildApp({ ...base, authDomain: 'auth.example.org', authCertificateArn: 'arn:aws:acm:eu-west-1:0:certificate/x' })).toThrow(/us-east-1/);
+  });
+
   it('SES domain identity with DKIM', () => {
     t.identity.hasResourceProperties('AWS::SES::EmailIdentity', { EmailIdentity: 'example.org' });
   });
