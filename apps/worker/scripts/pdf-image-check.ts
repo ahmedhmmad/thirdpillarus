@@ -1,10 +1,11 @@
 // Runs INSIDE the built worker image (as the `node` user, Chromium sandbox on):
 //   podman run --rm --init --shm-size 256m --memory 768m <image> node_modules/.bin/tsx scripts/pdf-image-check.ts
 // (--init matches compose's init: true; without an init process Chromium's exited helpers stay as zombies under PID 1.)
-// Renders a 30-program Arabic table (a placeholder; Task 9 swaps in the real fixture and re-runs this), checks %PDF-,
+// Renders the real Arabic metrics report with 30 programs (the Task 9 fixture), checks %PDF-,
 // that no chromium process is left, and prints the container's peak memory. Prints sizes and timings only, never content.
 import { readFileSync, readdirSync } from 'node:fs';
-import { fontFaceCss } from '../src/pdf/fonts';
+import { metricsHtml } from '../src/pdf/metrics-template';
+import { dashboardData } from '../src/pdf/pdf-fixtures';
 import { renderPdf } from '../src/pdf/render-pdf';
 
 function chromiumProcesses(): number {
@@ -17,19 +18,11 @@ function chromiumProcesses(): number {
   return n;
 }
 
-function placeholderHtml(): string {
-  const rows = Array.from({ length: 30 }, (_, i) =>
-    `<tr><td>برنامج المساعدة رقم ${i + 1}</td><td>${(i + 1) * 12}</td><td>${(i + 1) * 340}.00 USD</td></tr>`).join('');
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>${fontFaceCss()}
-body{font-family:'IBM Plex Sans Arabic','Source Sans 3',sans-serif}h1{font-family:'League Spartan','IBM Plex Sans Arabic'}
-table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px}</style></head>
-<body><h1>تقرير المؤشرات</h1><table><thead><tr><th>البرنامج</th><th>العدد</th><th>المبلغ</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
-}
-
 async function main(): Promise<void> {
   if (process.getuid?.() === 0) throw new Error('must run as the non-root node user');
   const started = Date.now();
-  const pdf = await renderPdf(placeholderHtml());
+  // the real Arabic metrics template with the review-focus fixture: 30 programs, a 60-character name, per-country ranges
+  const pdf = await renderPdf(metricsHtml(dashboardData({ lang: 'ar', programs: 30, sameRange: false, reversals: true })));
   if (pdf.subarray(0, 5).toString() !== '%PDF-') throw new Error('output is not a PDF');
   // Chromium's helpers may take a moment to leave /proc after browser.close(): allow 5 s, then it is a leak.
   let left = chromiumProcesses();

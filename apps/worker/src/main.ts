@@ -2,7 +2,7 @@ import { CompiledQuery, Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { checkWatchHeartbeat, createBoss, registerJobs, startBoss, WORKER_POOL_SIZE } from './boss';
 import { jsonAlert } from './email-ports';
-import { S3ObjectStore } from './s3-object-store';
+import { S3FileStore, S3ObjectStore } from './s3-object-store';
 import { SesEmailSender } from './ses-email-sender';
 
 function need(name: string): string {
@@ -15,6 +15,8 @@ async function main(): Promise<void> {
   const url = need('DATABASE_URL');
   // Staff emails carry a link to the web app: refuse to run in a deployed environment without it.
   if (!process.env.APP_BASE_URL && process.env.NODE_ENV !== 'test' && process.env.NODE_ENV !== 'development') throw new Error('APP_BASE_URL is required');
+  // The PDF exports are written to the files bucket (outside tests, a missing bucket would fail every export at the upload).
+  if (!process.env.FILES_BUCKET && process.env.NODE_ENV !== 'test') throw new Error('FILES_BUCKET is required');
   const role = process.env.DB_ROLE ?? 'app_worker';
   if (!/^[a-z_][a-z0-9_]*$/.test(role)) throw new Error(`Invalid role name: ${role}`);
   const db = new Kysely({
@@ -35,6 +37,7 @@ async function main(): Promise<void> {
     db,
     sender: new SesEmailSender(need('SES_FROM'), region),
     s3: new S3ObjectStore(need('AUDIT_BUCKET'), region),
+    files: process.env.FILES_BUCKET ? new S3FileStore(process.env.FILES_BUCKET, region) : undefined,
     alert: jsonAlert,
     baseUrl: process.env.APP_BASE_URL ?? 'http://localhost:5173', // unset only in test/development (guarded above)
   });
