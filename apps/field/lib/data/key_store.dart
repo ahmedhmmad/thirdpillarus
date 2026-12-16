@@ -39,17 +39,31 @@ class KeyStore {
     return attempt;
   }
 
+  /// Replaces the key with a new one. [rekey] re-encrypts the open database under it first (nothing is stored until that
+  /// worked, so a failure leaves the old key and a readable database); then the new key is kept and the old one is gone,
+  /// which is what a wipe wants: whatever was ever written under it cannot be read again.
+  Future<void> rotate(Future<void> Function(String newKey)? rekey) async {
+    final key = _generate();
+    await rekey?.call(key);
+    await _storage.write(key: _name, value: key);
+    _pending = Future.value(key);
+  }
+
+  static String _generate() {
+    final random = Random.secure();
+    return List.generate(
+      32,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }
+
   Future<String> _load() async {
     final existing = await _storage.read(key: _name);
     if (existing != null) {
       if (!_hex64.hasMatch(existing)) throw KeyStoreCorrupt(existing.length);
       return existing;
     }
-    final random = Random.secure();
-    final key = List.generate(
-      32,
-      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
+    final key = _generate();
     await _storage.write(key: _name, value: key);
     return key;
   }

@@ -257,13 +257,14 @@ class ScanHarness {
     String title = 'Winter food parcels',
     String unit = 'household',
     String fundingSource = 'pool',
+    String date = '2026-12-20',
   }) async {
     final pid = 'pkg-$distribution';
     final header = {
       'id': distribution,
       'refCode': 'DST-1',
       'title': title,
-      'date': '2026-12-20',
+      'date': date,
       'status': status,
       'unit': unit,
       'fundRule': fundRule,
