@@ -391,20 +391,31 @@ export class MoneyReadService {
     });
   }
 
-  /** Every entry of journal(), as CSV text: UTF-8 with a BOM (Excel opens Arabic correctly), CRLF lines, en or ar headers. */
-  async statementCsv(ctx: RequestCtx, countryId: string, personId: string, lang: StatementLang): Promise<string> {
+  /**
+   * Every entry of journal() as table cells: the CSV's columns and order, plain text (no quoting). The CSV and the PDF statement
+   * export both use this, so they cannot disagree. The person must be in `countryId` (else person_not_found).
+   */
+  async statementRows(ctx: RequestCtx, countryId: string, personId: string, lang: StatementLang): Promise<{ columns: string[]; rows: string[][] }> {
     return withTx(ctx, async (tx) => {
       await this.requirePerson(tx, countryId, personId);
       const rows = (await this.journalRows(tx, countryId, personId, sql``, sql``)).map(toJournalEntry);
-      const lines = [CSV_HEADERS[lang].map((x) => csvCell(x)).join(',')];
-      for (const r of rows) {
-        const note = r.memo?.note ?? r.memo?.reason ?? '';
-        const fixed = [r.createdAt, CSV_KIND[lang][r.kind], CSV_ACCOUNT[lang][r.account], r.currency, r.amount, r.heldBalance, r.payoutDueBalance];
-        const text = [r.donorRef ?? '', r.sourceRef ?? '', note];
-        lines.push([...fixed.map((x) => csvCell(x)), ...text.map((x) => csvCell(x, true))].join(','));
-      }
-      return `${BOM}${lines.join('\r\n')}\r\n`;
+      return {
+        columns: CSV_HEADERS[lang],
+        rows: rows.map((r) => [
+          r.createdAt, CSV_KIND[lang][r.kind], CSV_ACCOUNT[lang][r.account], r.currency, r.amount, r.heldBalance, r.payoutDueBalance,
+          r.donorRef ?? '', r.sourceRef ?? '', r.memo?.note ?? r.memo?.reason ?? '',
+        ]),
+      };
     });
+  }
+
+  /** Every entry of journal(), as CSV text: UTF-8 with a BOM (Excel opens Arabic correctly), CRLF lines, en or ar headers. */
+  async statementCsv(ctx: RequestCtx, countryId: string, personId: string, lang: StatementLang): Promise<string> {
+    const { columns, rows } = await this.statementRows(ctx, countryId, personId, lang);
+    const lines = [columns.map((x) => csvCell(x)).join(',')];
+    // the last three columns are free text: csvCell neutralises a leading = + - @
+    for (const r of rows) lines.push(r.map((x, i) => csvCell(x, i >= 7)).join(','));
+    return `${BOM}${lines.join('\r\n')}\r\n`;
   }
 
   // ----------------------------------------------------------------------------------------------- GET /ledger/counters

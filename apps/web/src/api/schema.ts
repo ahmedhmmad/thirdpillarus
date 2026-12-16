@@ -1835,9 +1835,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["ReportingStubsController_listExports"];
+        get: operations["ExportsController_list"];
         put?: never;
-        post: operations["ReportingStubsController_createExport"];
+        post: operations["ExportsController_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1851,7 +1851,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["ReportingStubsController_getExport"];
+        get: operations["ExportsController_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1867,7 +1867,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["ReportingStubsController_download"];
+        get: operations["ExportsController_download"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7011,7 +7011,7 @@ export interface operations {
             };
         };
     };
-    ReportingStubsController_listExports: {
+    ExportsController_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -7020,34 +7020,184 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Not built yet. */
-            501: {
+            /** @description The requester's last 10 exports, newest first. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "dashboard" | "statement";
+                        /** @enum {string} */
+                        status: "queued" | "running" | "done" | "failed";
+                        fileName: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        finishedAt?: string;
+                        /** Format: date-time */
+                        dataAsOf: string;
+                        /** @description Why a failed export failed: an error code the web shows as errors.<code> */
+                        error?: string;
+                        errorParams?: {
+                            [key: string]: unknown;
+                        };
+                    }[];
+                };
             };
         };
     };
-    ReportingStubsController_createExport: {
+    ExportsController_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description CreateExportSchema. A dashboard export needs `export` in every country listed; a statement needs a ledger permission in the country of x-country-id, which must be the person's country. */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "dashboard";
+                    countryIds: string[];
+                    period: {
+                        /** @enum {string} */
+                        kind: "month" | "d30" | "quarter" | "year";
+                    } | {
+                        /** @enum {string} */
+                        kind: "custom";
+                        /** @example 2026-12-01 */
+                        from: string;
+                        /** @example 2026-12-15 */
+                        to: string;
+                    };
+                    sections: ("key_figures" | "applications" | "people_served" | "assistance")[];
+                    /** @enum {string} */
+                    lang: "en" | "ar";
+                    /**
+                     * @description IANA time zone the PDF shows its times in
+                     * @example Africa/Cairo
+                     */
+                    displayTimeZone: string;
+                    /** @description The versions the page showed (DashboardResponse.countries[].snapshotVersion): the export freezes exactly those. */
+                    snapshotVersions?: {
+                        /** Format: uuid */
+                        countryId: string;
+                        version: string;
+                    }[];
+                } | {
+                    /** @enum {string} */
+                    kind: "statement";
+                    /** Format: uuid */
+                    personId: string;
+                    /** @enum {string} */
+                    lang: "en" | "ar";
+                    /**
+                     * @description IANA time zone the PDF shows its times in
+                     * @example Africa/Cairo
+                     */
+                    displayTimeZone: string;
+                };
+            };
+        };
         responses: {
-            /** @description Not built yet. */
-            501: {
+            /** @description The export is queued; poll GET /api/reports/exports/{id}. */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description permission_needed (needsPermission, countryName) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description snapshot_stale: the version on screen is no longer kept; reload the dashboard */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description sections_required, time_zone_invalid, period_invalid or countries_duplicate; also idempotency_key_reused */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description country_locked (countryName), for every role */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description export_limit (max): three exports are already queued or running */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
             };
         };
     };
-    ReportingStubsController_getExport: {
+    ExportsController_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -7056,16 +7206,52 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Not built yet. */
-            501: {
+            /** @description ExportSchema: the status of one export. Never carries the frozen data. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "dashboard" | "statement";
+                        /** @enum {string} */
+                        status: "queued" | "running" | "done" | "failed";
+                        fileName: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                        /** Format: date-time */
+                        finishedAt?: string;
+                        /** Format: date-time */
+                        dataAsOf: string;
+                        /** @description Why a failed export failed: an error code the web shows as errors.<code> */
+                        error?: string;
+                        errorParams?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description export_not_found (also for another user's export) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
             };
         };
     };
-    ReportingStubsController_download: {
+    ExportsController_download: {
         parameters: {
             query?: never;
             header?: never;
@@ -7074,12 +7260,91 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Not built yet. */
-            501: {
+            /** @description A short-lived link; the download is audited. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        url: string;
+                    };
+                };
+            };
+            /** @description permission_revoked (countryName) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description export_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description export_not_ready (status) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description export_expired (days) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description country_locked (countryName) */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
             };
         };
     };

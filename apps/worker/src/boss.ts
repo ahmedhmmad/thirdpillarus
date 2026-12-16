@@ -2,7 +2,7 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, REPORT_REFRESH_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, REPORT_PDF_QUEUE, REPORT_REFRESH_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
   type ImportCommitJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
 import { jsonAlert, type AlertHook, type EmailSender } from './email-ports';
@@ -56,6 +56,8 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(REPORT_REFRESH_QUEUE, {
     policy: 'stately', retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS,
   });
+  // one PDF at a time is the worker's concern (localConcurrency); the queue itself retries a thrown attempt twice, 30 s apart (call 16).
+  await boss.createQueue(REPORT_PDF_QUEUE, { retryLimit: 2, retryDelay: 30, expireInSeconds: 180, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FAILED_WATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   const c = new pg.Client({ connectionString });
   await c.connect();

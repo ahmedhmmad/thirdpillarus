@@ -18,6 +18,6 @@ import { ReversalService } from './reversal.service';
   imports: [RatesModule, ZakatModule],
   controllers: [LedgerController, AssistanceController, ReversalController, FlagsController],
   providers: [LedgerService, AssistanceService, ReversalService, PayoutService, FlagsService, MoneyReadService, PermissionsService],
-  exports: [LedgerService, AssistanceService, ReversalService],
+  exports: [LedgerService, AssistanceService, ReversalService, MoneyReadService],
 })
 export class MoneyModule {}

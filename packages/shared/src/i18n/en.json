@@ -727,7 +727,8 @@
     "none": "No notifications.",
     "new": "new",
     "zakat_changes": "Zakat status changes need a look",
-    "override_added": "A family was added to a distribution at the table and needs your review"
+    "override_added": "A family was added to a distribution at the table and needs your review",
+    "export_threshold": "A staff member requested {count} PDF exports in 24 hours"
   },
   "zakat": {
     "settings": {

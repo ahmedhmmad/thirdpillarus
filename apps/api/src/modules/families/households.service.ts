@@ -313,6 +313,19 @@ export class HouseholdsService {
     });
   }
 
+  /** What a printed statement shows of a person: the household's ref_code and the person's display name (null when the person is not in the country). */
+  async statementHeader(ctx: RequestCtx, countryId: string, personId: string, lang: 'ar' | 'en'): Promise<{ refCode: string | null; name: string } | null> {
+    return withTx(ctx, async (tx) => {
+      const r = await sql<{ ref_code: string | null; name_ar: string | null; name_en: string | null }>`
+        select h.ref_code, p.name_ar, p.name_en from persons p
+        join households h on h.id = p.household_id and h.country_id = p.country_id
+        where p.id = ${personId}::uuid and p.country_id = ${countryId}::uuid`.execute(tx);
+      const x = r.rows[0];
+      if (!x) return null;
+      return { refCode: x.ref_code, name: (lang === 'ar' ? x.name_ar ?? x.name_en : x.name_en ?? x.name_ar) ?? '' };
+    });
+  }
+
   async patchPerson(ctx: RequestCtx, countryId: string, id: string, raw: unknown): Promise<{ id: string }> {
     return withTx(ctx, async (tx) => {
       const body = await this.parse(tx, countryId, raw, makePersonPatchSchema);
