@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { Money } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { apiErrorText, refusal } from '../../api/error-text';
+import { errorText, isCountryLocked } from '../../api/locked';
 import { nameFor, type Page } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
 import { formatDay, formatMoney, formatNumber, type Lang } from '../../i18n/format';
@@ -96,7 +97,7 @@ export function Partners() {
     <section className="page pt-page">
       <PageHeader eyebrow={t('nav.admin')} title={t('partners.title')} actions={<button type="button" className="primary" onClick={add}><IconPlus />{t('partners.add')}</button>} />
       <p className="pt-intro">{t('partners.intro')}</p>
-      {list.isPending ? <p>{t('common.loading')}</p> : list.isError ? <Notice kind="error">{partnerError(list.error, t)}</Notice> : (
+      {list.isPending ? <p>{t('common.loading')}</p> : list.isError ? (isCountryLocked(list.error) ? null : <Notice kind="error">{partnerError(list.error, t)}</Notice>) : (
         <>
           <div role="tablist" aria-label={t('partners.tabsLabel')} className="tabs-pills pt-tabs">
             {partners.map((p) => (
@@ -201,7 +202,7 @@ function PartnerEditor({ partner, headers, onSaved }: { partner: PartnerRow | nu
         {done && !save.isPending && !save.isError && <span role="status" className="ok">{t('partners.saved')}</span>}
       </div>
       {mediaBad && <p className="pt-need">{t('partners.err.mediaBad')}</p>}
-      {save.isError && <Notice kind="error">{partnerError(save.error, t)}</Notice>}
+      {save.isError && !isCountryLocked(save.error) && <Notice kind="error">{partnerError(save.error, t)}</Notice>}
     </form>
   );
 }
@@ -253,7 +254,7 @@ function PartnerDocs({ id, headers }: { id: string; headers: Record<string, stri
         a.href = r.url; a.download = ''; a.rel = 'noopener noreferrer'; a.target = '_blank';
         a.click();
       } else window.open(r.url, '_blank', 'noopener,noreferrer');
-    } catch (e) { setOpening(e instanceof ApiError && !refusal(e).code ? t('partners.err.docOpen') : apiErrorText(e, t)); }
+    } catch (e) { setOpening(e instanceof ApiError && !refusal(e).code ? t('partners.err.docOpen') : errorText(e, t)); }
   };
   const submit = (e: FormEvent) => { e.preventDefault(); if (type && file) upload.mutate(); };
   const chip = (d: PartnerDoc): { tone: 'solid' | 'muted' | 'success'; key: string } =>
@@ -266,7 +267,7 @@ function PartnerDocs({ id, headers }: { id: string; headers: Record<string, stri
         <h2>{t('partners.docs.title')}</h2>
         <span className="pt-sub">{t('partners.docs.intro')}</span>
       </span>
-      {detail.isError && <Notice kind="error">{partnerError(detail.error, t)}</Notice>}
+      {detail.isError && !isCountryLocked(detail.error) && <Notice kind="error">{partnerError(detail.error, t)}</Notice>}
       {docs.map((d) => {
         const c = chip(d);
         return (
@@ -304,7 +305,7 @@ function PartnerDocs({ id, headers }: { id: string; headers: Record<string, stri
         <button type="submit" className="primary" disabled={!type || !file || upload.isPending}>{t(upload.isPending ? 'partners.uploading' : 'partners.upload')}</button>
       </form>
       <span className="pt-note">{t('partners.uploadNote')} {t('partners.uploadFormats')}</span>
-      {upload.isError && <Notice kind="error">{upload.error instanceof UploadProblem ? t(upload.error.key) : partnerError(upload.error, t)}</Notice>}
+      {upload.isError && !isCountryLocked(upload.error) && <Notice kind="error">{upload.error instanceof UploadProblem ? t(upload.error.key) : partnerError(upload.error, t)}</Notice>}
     </div>
   );
 }
