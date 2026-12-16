@@ -147,4 +147,26 @@ void main() {
     expect(s.countryCode, isNull);
     expect(s.leadCountryIds, '');
   });
+
+  test('version 5 files get the distribution they belong to (version 6)', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) {
+          raw.execute(
+            'CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, status TEXT NOT NULL, owner_user_id TEXT NOT NULL DEFAULT \'\', attempts INTEGER NOT NULL DEFAULT 0, country_id TEXT NOT NULL DEFAULT \'\', last_error TEXT NULL)',
+          );
+          raw.execute(
+            "INSERT INTO files (collection_id, kind, path, sha256, size, status, owner_user_id) VALUES ('c1', 'signature', 'receipts/c1/signature.png', '${'a' * 64}', 10, 'uploaded', 'u1')",
+          );
+          raw.execute('PRAGMA user_version = 5');
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    final f = (await db.select(db.files).get()).single;
+    expect(f.collectionId, 'c1');
+    expect(f.status, FileStatus.uploaded);
+    expect(f.distributionId, '');
+  });
 }

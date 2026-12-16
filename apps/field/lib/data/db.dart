@@ -28,7 +28,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -58,6 +58,10 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(files, files.lastError);
         await m.addColumn(sessions, sessions.countryCode);
         await m.addColumn(sessions, sessions.leadCountryIds);
+      }
+      if (from < 6) {
+        // Version 6: a receipt file knows its distribution, so a wipe of the distribution removes its files too.
+        await m.addColumn(files, files.distributionId);
       }
     },
   );

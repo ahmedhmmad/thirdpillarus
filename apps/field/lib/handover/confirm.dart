@@ -175,7 +175,13 @@ class Confirm {
       stored.addAll(await _write(id, files, folder));
       // The file rows are durable BEFORE the POST (unconfirmed): whatever happens after the request leaves, a crash
       // included, the files of a handover the server may hold are on record and can be uploaded or cleaned up later.
-      await _recordFiles(stored, id, request.ownerUserId, request.countryId);
+      await _recordFiles(
+        stored,
+        id,
+        request.ownerUserId,
+        request.countryId,
+        request.distributionId,
+      );
       for (final old in earlier) {
         if (stored.every((n) => n.path != old.path)) {
           await _deleteFile(old.path);
@@ -406,9 +412,17 @@ class Confirm {
     String id,
     String owner,
     String country,
+    String distribution,
   ) => db.transaction(() async {
     await _forgetFiles(id);
-    await _insertFiles(stored, id, owner, country, FileStatus.unconfirmed);
+    await _insertFiles(
+      stored,
+      id,
+      owner,
+      country,
+      distribution,
+      FileStatus.unconfirmed,
+    );
   });
 
   Future<void> _discard(String id) async {
@@ -426,6 +440,7 @@ class Confirm {
     String id,
     String owner,
     String country,
+    String distribution,
     FileStatus status,
   ) async {
     for (final s in stored) {
@@ -441,6 +456,7 @@ class Confirm {
               status: status,
               ownerUserId: Value(owner),
               countryId: Value(country),
+              distributionId: Value(distribution),
             ),
           );
     }

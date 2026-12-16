@@ -28,6 +28,30 @@ http.Response json(int status, Object body) => http.Response(
 );
 
 void main() {
+  test('the server\'s Date header is kept as the server date, even on a refusal; no header leaves it as it was', () async {
+    var headers = <String, String>{'date': 'Sun, 20 Dec 2026 09:30:15 GMT'};
+    var status = 200;
+    final c = clientFor(
+      MockClient((r) async => http.Response('{}', status, headers: headers)),
+    );
+    expect(c.serverDate, isNull);
+    await c.get('/api/me');
+    expect(c.serverDate, DateTime.utc(2026, 12, 20, 9, 30, 15));
+
+    headers = {'date': 'Mon, 21 Dec 2026 10:00:00 GMT'};
+    status = 403;
+    await expectLater(c.get('/api/me'), throwsA(isA<ApiError>()));
+    expect(c.serverDate, DateTime.utc(2026, 12, 21, 10));
+
+    headers = {'date': 'not a date'};
+    status = 200;
+    await c.get('/api/me');
+    expect(c.serverDate, DateTime.utc(2026, 12, 21, 10));
+    headers = {};
+    await c.get('/api/me');
+    expect(c.serverDate, DateTime.utc(2026, 12, 21, 10));
+  });
+
   test('every request carries Authorization, X-Device-Id and X-App-Version; a POST also an Idempotency-Key', () async {
     final seen = <http.Request>[];
     final c = clientFor(

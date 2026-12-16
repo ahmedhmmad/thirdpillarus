@@ -150,6 +150,10 @@ class Files extends Table {
   /// version 5: only the owner uploads those.
   TextColumn get countryId => text().withDefault(const Constant(''))();
 
+  /// The distribution this handover belongs to, so wiping the distribution can delete its files. Empty on rows made before
+  /// version 6 (found through the queue row of the handover, when there is one).
+  TextColumn get distributionId => text().withDefault(const Constant(''))();
+
   /// The code of the server's last refusal of this file (`file_mismatch`...), for the queue screen. Null otherwise.
   TextColumn get lastError => text().nullable()();
 }

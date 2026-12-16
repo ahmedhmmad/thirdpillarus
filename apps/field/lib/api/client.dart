@@ -63,6 +63,11 @@ class ApiClient {
   final String appVersion;
   final ApiSignals? signals;
 
+  /// The server's clock as of the last answer (its `Date` header, which every response carries), or null before any. The
+  /// phone's own clock may be wrong; the 14-day wipe also goes by this (plan call 17).
+  DateTime? get serverDate => _serverDate;
+  DateTime? _serverDate;
+
   /// How long an online call may take. 3000 ms until `GET /api/field/config` says otherwise (plan call 14).
   Duration timeout;
 
@@ -196,7 +201,18 @@ class ApiClient {
     } on http.ClientException catch (e) {
       throw ApiUnreachable(e.message);
     }
+    _noteServerDate(response);
     return response;
+  }
+
+  void _noteServerDate(http.Response response) {
+    final text = response.headers['date'];
+    if (text == null) return;
+    try {
+      _serverDate = HttpDate.parse(text).toUtc();
+    } on Object {
+      // A header that is not a date says nothing; the last one stands.
+    }
   }
 
   void _throwIfRefused(http.Response response) {
