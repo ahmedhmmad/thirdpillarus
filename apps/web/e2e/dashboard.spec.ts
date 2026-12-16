@@ -1,13 +1,14 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 import ar from '../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../packages/shared/src/i18n/en.json' with { type: 'json' };
-import { dashboard, EG_ROW, figures, fullMe, GZ_ROW, oneCountryMe, PARTNERS, PROGRAMS, REACH, RECENT, twoCountryMe } from './dashboard-fixtures';
+import { dashboard, EG_ROW, EXPORT_ID, exporterMe, exportRow, figures, fullMe, GZ_ROW, oneCountryMe, PARTNERS, PROGRAMS, REACH, RECENT, twoCountryMe } from './dashboard-fixtures';
 import { EG, GZ, mockApi, type Recorded } from './helpers';
 
 const T = en as typeof en;
 
-async function open(page: Page, me: unknown = twoCountryMe, route: unknown | ((r: Request) => unknown) = dashboard(), url = '/', recent: unknown = RECENT) {
+async function open(page: Page, me: unknown = twoCountryMe, route: unknown | ((r: Request) => unknown) = dashboard(), url = '/', recent: unknown = RECENT, after?: () => Promise<unknown>) {
   const seen = await mockApi(page, me, { 'GET /api/dashboard': route, 'GET /api/dashboard/recent': recent });
+  await after?.(); // routes added after mockApi's catch-all take precedence over it
   await page.goto(url);
   return seen;
 }
@@ -341,4 +342,222 @@ test('empty data shows zeros and no NaN anywhere', async ({ page }) => {
   await open(page, fullMe, dashboard(), '/', { events: [], pendingApplications: [] });
   await expect(page.locator('.dash-kpi')).toHaveCount(4);
   await expect(page.locator('main')).not.toContainText('NaN');
+});
+
+// ---------- Export PDF (Task 10) ----------
+
+interface ExportMock { post?: { status: number; body: unknown }; statuses?: Array<Record<string, unknown>>; list?: unknown[]; download?: { status: number; body: unknown } }
+/** The export routes: POST answers once (202 {id}) unless told otherwise, each status poll takes the next row (the last repeats), the list and the download link. */
+async function mockExports(page: Page, o: ExportMock = {}) {
+  const posts: Recorded[] = [];
+  const polls: string[] = [];
+  const lists: string[] = [];
+  let n = 0;
+  await page.route('**/api/reports/exports**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const p = url.pathname;
+    if (req.method() === 'POST') {
+      posts.push({ method: 'POST', path: p, headers: req.headers(), body: req.postDataJSON(), raw: req.postData() });
+      const r = o.post ?? { status: 202, body: { id: EXPORT_ID } };
+      return route.fulfill({ status: r.status, json: r.body });
+    }
+    if (p.endsWith('/download')) {
+      const d = o.download ?? { status: 200, body: { url: '/files/metrics.pdf' } };
+      return route.fulfill({ status: d.status, json: d.body });
+    }
+    if (p === '/api/reports/exports') { lists.push(p); return route.fulfill({ json: o.list ?? [] }); }
+    polls.push(p);
+    const rows = o.statuses ?? [exportRow('done')];
+    return route.fulfill({ json: rows[Math.min(n++, rows.length - 1)] });
+  });
+  await page.route('**/files/metrics.pdf', (r) => r.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'content-disposition': 'attachment; filename="metrics.pdf"' }, body: '%PDF-1.4' }));
+  return { posts, polls, lists };
+}
+
+async function openExport(page: Page, o: ExportMock = {}, me: unknown = exporterMe, dash: unknown | ((r: Request) => unknown) = dashboard()) {
+  let mocks!: Awaited<ReturnType<typeof mockExports>>;
+  const seen = await open(page, me, dash, '/', RECENT, async () => { mocks = await mockExports(page, o); });
+  await page.getByRole('button', { name: T.exports.button }).click();
+  const dialog = page.getByRole('dialog', { name: T.exports.title });
+  await expect(dialog).toBeVisible();
+  return { dialog, seen, ...mocks };
+}
+
+test('no Export PDF button without the export permission', async ({ page }) => {
+  await open(page, twoCountryMe);
+  await expect(page.locator('.dash-kpi')).toHaveCount(4);
+  await expect(page.getByRole('button', { name: T.exports.button })).toHaveCount(0);
+});
+
+test('the dialog has the mockup parts: Period pills, Countries preset, four sections, Download PDF and the audit note', async ({ page }) => {
+  const { dialog } = await openExport(page);
+  await expect(dialog.getByRole('heading', { name: T.exports.title })).toBeVisible();
+  await expect(dialog).toContainText(T.exports.subtitle);
+  const period = dialog.getByRole('group', { name: T.exports.period });
+  await expect(period.getByRole('radio')).toHaveCount(4);
+  await expect(period.getByRole('radio', { name: T.dashboard.pills.month })).toBeChecked();
+  const countries = dialog.getByRole('group', { name: T.exports.countries });
+  await expect(countries.getByRole('checkbox', { name: 'Egypt' })).toBeChecked();
+  await expect(countries.getByRole('checkbox', { name: 'Gaza' })).toBeChecked();
+  const include = dialog.getByRole('group', { name: T.exports.include });
+  await expect(include.getByRole('checkbox')).toHaveCount(4);
+  for (const label of Object.values(T.exports.sections)) await expect(include.getByRole('checkbox', { name: label })).toBeChecked();
+  await expect(dialog.getByRole('button', { name: T.exports.create })).toBeEnabled();
+  await expect(dialog).toContainText(T.exports.audit);
+});
+
+test('with no country or no section the button is disabled and says why', async ({ page }) => {
+  const { dialog, posts } = await openExport(page);
+  const go = dialog.getByRole('button', { name: T.exports.create });
+  await dialog.getByRole('checkbox', { name: 'Egypt' }).uncheck();
+  await dialog.getByRole('checkbox', { name: 'Gaza' }).uncheck();
+  await expect(go).toBeDisabled();
+  await expect(dialog).toContainText(T.exports.pickOne);
+  await dialog.getByRole('checkbox', { name: 'Egypt' }).check();
+  await expect(go).toBeEnabled();
+  for (const label of Object.values(T.exports.sections)) await dialog.getByRole('checkbox', { name: label }).uncheck();
+  await expect(go).toBeDisabled();
+  await expect(dialog).toContainText(T.exports.pickOne);
+  expect(posts).toHaveLength(0);
+});
+
+test('a double click sends one request with one key', async ({ page }) => {
+  const { dialog, posts } = await openExport(page, { statuses: [exportRow('running')] });
+  await dialog.getByRole('button', { name: T.exports.create }).dblclick();
+  await expect(dialog.getByRole('status')).toBeVisible();
+  expect(posts).toHaveLength(1);
+  expect(posts[0]!.headers['idempotency-key']).toBeTruthy();
+  expect(posts[0]!.headers['x-country-id']).toBe(EG);
+  expect(posts[0]!.headers['accept-language']).toBe('en');
+  expect(posts[0]!.body).toMatchObject({ kind: 'dashboard', countryIds: [EG, GZ], period: { kind: 'month' }, sections: ['key_figures', 'applications', 'people_served', 'assistance'], lang: 'en' });
+  expect((posts[0]!.body as { displayTimeZone: string }).displayTimeZone).toBeTruthy();
+});
+
+test('unchanged selection sends the page snapshotVersions; after changing a country it sends none', async ({ page }) => {
+  const { dialog, posts } = await openExport(page);
+  await dialog.getByRole('button', { name: T.exports.create }).click();
+  await expect(dialog.getByRole('button', { name: T.exports.download, exact: true })).toBeVisible();
+  expect(posts[0]!.body).toMatchObject({ snapshotVersions: [{ countryId: EG, version: '7' }, { countryId: GZ, version: '7' }] });
+  await dialog.getByRole('checkbox', { name: 'Gaza' }).uncheck();
+  await dialog.getByRole('button', { name: T.exports.create }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts[1]!.body).not.toHaveProperty('snapshotVersions');
+  expect(posts[1]!.body).toMatchObject({ countryIds: [EG] });
+  expect(posts[1]!.headers['idempotency-key']).not.toBe(posts[0]!.headers['idempotency-key']);
+});
+
+test('queued, running, done shows the file, the countries, the as-of time and a Download link that downloads', async ({ page }) => {
+  const { dialog } = await openExport(page, { statuses: [exportRow('queued'), exportRow('running'), exportRow('done')] });
+  await dialog.getByRole('button', { name: T.exports.create }).click();
+  await expect(dialog.getByRole('status')).toBeVisible();
+  const ready = dialog.getByRole('status').filter({ hasText: 'third-pillar-metrics-2026-12-12.pdf is ready · Egypt, Gaza' });
+  await expect(ready).toBeVisible({ timeout: 10_000 });
+  await expect(ready).toContainText(/As of Dec 12, 2026/);
+  const download = page.waitForEvent('download');
+  await ready.getByRole('button', { name: T.exports.download, exact: true }).click();
+  expect((await download).suggestedFilename()).toBe('metrics.pdf');
+});
+
+test('a released retry (queued, running, queued, running, done) keeps showing working and ends ready', async ({ page }) => {
+  const { dialog, polls } = await openExport(page, { statuses: [exportRow('queued'), exportRow('running'), exportRow('queued'), exportRow('running'), exportRow('done')] });
+  await dialog.getByRole('button', { name: T.exports.create }).click();
+  await expect(dialog.getByRole('status')).toContainText(T.exports.working);
+  await expect.poll(() => polls.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(4);
+  await expect(dialog.getByRole('button', { name: T.exports.download, exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('status')).toContainText(/Waiting to start|Being created/);
+  await expect(dialog.getByRole('button', { name: T.exports.download, exact: true })).toBeVisible({ timeout: 10_000 });
+});
+
+for (const [code, params, text] of [
+  ['pdf_failed', {}, en.errors.pdf_failed],
+  ['country_locked', { countryName: 'Egypt' }, en.errors.country_locked.replace('{countryName}', 'Egypt')],
+  ['permission_revoked', { countryName: 'Gaza' }, en.errors.permission_revoked.replace('{countryName}', 'Gaza')],
+] as const) {
+  test(`a failed export (${code}) shows its message with its params`, async ({ page }) => {
+    const { dialog } = await openExport(page, { statuses: [exportRow('running'), exportRow('failed', { error: code, errorParams: params })] });
+    await dialog.getByRole('button', { name: T.exports.create }).click();
+    await expect(dialog.getByRole('alert')).toContainText(text, { timeout: 10_000 });
+    await expect(dialog.getByRole('button', { name: T.exports.download, exact: true })).toHaveCount(0);
+  });
+}
+
+test('409 snapshot_stale reloads the dashboard and says so', async ({ page }) => {
+  const { dialog, seen } = await openExport(page, { post: { status: 409, body: { error: 'snapshot_stale', message: 'x', params: {} } } });
+  const before = dashCalls(seen).filter((r) => r.path.startsWith('/api/dashboard?')).length;
+  await dialog.getByRole('button', { name: T.exports.create }).click();
+  await expect(dialog.getByRole('alert')).toContainText(en.errors.snapshot_stale);
+  await expect.poll(() => dashCalls(seen).filter((r) => r.path.startsWith('/api/dashboard?')).length).toBeGreaterThan(before);
+});
+
+test('429 shows the limit', async ({ page }) => {
+  const { dialog } = await openExport(page, { post: { status: 429, body: { error: 'export_limit', message: 'x', params: { max: 3 } } } });
+  await dialog.getByRole('button', { name: T.exports.create }).click();
+  await expect(dialog.getByRole('alert')).toContainText(en.errors.export_limit.replace('{max}', '3'));
+});
+
+test('423 shows the country name', async ({ page }) => {
+  const { dialog } = await openExport(page, { post: { status: 423, body: { error: 'country_locked', message: 'x', params: { countryName: 'Gaza' } } } });
+  await dialog.getByRole('button', { name: T.exports.create }).click();
+  await expect(dialog.getByRole('alert')).toContainText(en.errors.country_locked.replace('{countryName}', 'Gaza'));
+});
+
+test('after 3 minutes it shows Still working and stops polling', async ({ page }) => {
+  await page.clock.install();
+  const { dialog, polls } = await openExport(page, { statuses: [exportRow('running')] });
+  await dialog.getByRole('button', { name: T.exports.create }).click();
+  await expect(dialog.getByRole('status')).toContainText(T.exports.working);
+  for (let i = 0; i < 100 && !(await dialog.getByText(T.exports.slow).isVisible()); i += 1) {
+    await page.clock.runFor(2000);
+    await page.waitForTimeout(0).catch(() => undefined);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  await expect(dialog.getByText(/^Still working…/)).toBeVisible();
+  const n = polls.length;
+  expect(n).toBeGreaterThan(80);
+  await page.clock.runFor(20_000);
+  await new Promise((r) => setTimeout(r, 200));
+  expect(polls.length).toBe(n);
+});
+
+test('Your recent exports loads when the dialog opens, not on page load, and lists Download for done ones', async ({ page }) => {
+  const list = [exportRow('done'), exportRow('failed', { id: 'e0000000-0000-4000-8000-000000000002', fileName: 'older.pdf', error: 'pdf_failed' }), exportRow('queued', { id: 'e0000000-0000-4000-8000-000000000003', fileName: 'newer.pdf' })];
+  let mocks!: Awaited<ReturnType<typeof mockExports>>;
+  await open(page, exporterMe, dashboard(), '/', RECENT, async () => { mocks = await mockExports(page, { list }); });
+  await expect(page.locator('.dash-kpi')).toHaveCount(4);
+  expect(mocks.lists).toHaveLength(0);
+  await page.getByRole('button', { name: T.exports.button }).click();
+  const recent = page.getByRole('region', { name: T.exports.list });
+  await expect(recent.locator('li')).toHaveCount(3);
+  expect(mocks.lists).toHaveLength(1);
+  await expect(recent.getByRole('button', { name: T.exports.download, exact: true })).toHaveCount(1);
+  const download = page.waitForEvent('download');
+  await recent.getByRole('button', { name: T.exports.download, exact: true }).click();
+  expect((await download).suggestedFilename()).toBe('metrics.pdf');
+});
+
+test('the dialog is keyboard accessible: focus goes in and stays in, Escape closes, focus returns to the button', async ({ page }) => {
+  await open(page, exporterMe, dashboard(), '/', RECENT, () => mockExports(page));
+  const button = page.getByRole('button', { name: T.exports.button });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: T.exports.title });
+  await expect(dialog).toBeVisible();
+  const inside = () => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')));
+  expect(await inside()).toBe(true);
+  for (let i = 0; i < 25; i += 1) { await page.keyboard.press('Tab'); expect(await inside()).toBe(true); }
+  for (let i = 0; i < 25; i += 1) { await page.keyboard.press('Shift+Tab'); expect(await inside()).toBe(true); }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(button).toBeFocused();
+});
+
+test('Arabic: the dialog and a refusal read in Arabic', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('bms.lang', 'ar'));
+  await open(page, { ...exporterMe, locale: 'ar' }, dashboard(), '/', RECENT, () => mockExports(page, { post: { status: 429, body: { error: 'export_limit', message: 'x', params: { max: 3 } } } }));
+  await page.getByRole('button', { name: ar.exports.button }).click();
+  const dialog = page.getByRole('dialog', { name: ar.exports.title });
+  await expect(dialog).toContainText(ar.exports.audit);
+  await dialog.getByRole('button', { name: ar.exports.create }).click();
+  await expect(dialog.getByRole('alert')).toContainText(ar.errors.export_limit.replace('{max}', '3'));
 });

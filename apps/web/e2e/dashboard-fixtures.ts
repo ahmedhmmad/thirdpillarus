@@ -87,3 +87,14 @@ export const RECENT = {
     { reviewItemId: 'c0000000-0000-4000-8000-000000000002', name: 'Yusuf Adel', source: 'import', people: 3, waitingDays: 3 },
   ],
 };
+
+/** The same user with `export` in both countries: the Export PDF button shows. */
+export const exporterMe = {
+  ...twoCountryMe,
+  countries: twoCountryMe.countries.map((c) => ({ ...c, permissions: [...c.permissions, 'export'] })),
+};
+
+export const EXPORT_ID = 'e0000000-0000-4000-8000-000000000001';
+export const exportRow = (status: string, over: Record<string, unknown> = {}) => ({
+  id: EXPORT_ID, kind: 'dashboard', status, fileName: 'third-pillar-metrics-2026-12-12.pdf', createdAt: '2026-12-12T09:55:00Z', dataAsOf: AS_OF, ...over,
+});

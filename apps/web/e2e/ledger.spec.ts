@@ -177,6 +177,29 @@ test('Download statement asks for the CSV in the user language and saves it as a
   expect(req?.headers['x-country-id']).toBe(GZ);
 });
 
+test('Download PDF requests a statement export in the UI language and downloads it when ready', async ({ page }) => {
+  await open(page);
+  const ID = 'e0000000-0000-4000-8000-000000000009';
+  const row = (status: string) => ({ id: ID, kind: 'statement', status, fileName: 'statement-ledger-2026-12-12.pdf', createdAt: '2026-12-12T09:55:00Z', dataAsOf: '2026-12-12T09:50:00Z' });
+  const posts = await intercept(page, '**/api/reports/exports', (_n, route) => route.fulfill({ status: 202, json: { id: ID } }));
+  const rows = [row('queued'), row('done')];
+  let polls = 0;
+  await page.route(`**/api/reports/exports/${ID}`, (route) => route.fulfill({ json: rows[Math.min(polls++, rows.length - 1)] }));
+  await page.route(`**/api/reports/exports/${ID}/download`, (route) => route.fulfill({ json: { url: '/files/statement.pdf' } }));
+  await page.route('**/files/statement.pdf', (route) => route.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'content-disposition': 'attachment; filename="statement.pdf"' }, body: '%PDF-1.4' }));
+  const download = page.waitForEvent('download', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Download PDF' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Creating the statement PDF' })).toBeVisible();
+  expect((await download).suggestedFilename()).toBe('statement.pdf');
+  expect(posts).toHaveLength(1);
+  expect(posts[0]?.headers['x-country-id']).toBe(GZ);
+  expect(posts[0]?.headers['idempotency-key']).toBeTruthy();
+  expect(posts[0]?.headers['accept-language']).toBe('en');
+  expect(posts[0]?.body).toMatchObject({ kind: 'statement', personId: FATIMA, lang: 'en' });
+  expect((posts[0]?.body as { displayTimeZone: string }).displayTimeZone).toBeTruthy();
+  await expect(page.getByRole('status').filter({ hasText: 'statement-ledger-2026-12-12.pdf is ready' })).toBeVisible();
+});
+
 test('as a Case Worker the nav has no Wakalah & held zakat item and /ledger shows the permission page', async ({ page }) => {
   const { seen } = await open(page, '/ledger', caseWorkerMe);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Wakalah & held zakat' })).toHaveCount(0);

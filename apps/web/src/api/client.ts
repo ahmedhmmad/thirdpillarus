@@ -7,6 +7,12 @@ export function readCookie(name: string, cookie = document.cookie): string | und
     .find(([k]) => k === name)?.[1];
 }
 
+let apiLanguage: 'ar' | 'en' = 'en';
+/** The UI language the client sends as Accept-Language on every request. The i18n instance keeps it current (createI18n). */
+export function setApiLanguage(lang: string): void {
+  apiLanguage = lang === 'ar' ? 'ar' : 'en';
+}
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly body: unknown) {
     super(`API ${status}`);
@@ -22,6 +28,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     if (token) headers.set('x-csrf-token', decodeURIComponent(token));
   }
   if (init.json !== undefined) headers.set('content-type', 'application/json');
+  if (!headers.has('Accept-Language')) headers.set('Accept-Language', apiLanguage);
   const res = await fetch(path, {
     ...init,
     method,

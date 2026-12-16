@@ -1293,6 +1293,7 @@
       "opening": "Opening balance",
       "convert": "Convert",
       "statement": "Download statement",
+      "statementPdf": "Download PDF",
       "payoutDue": "Pay out what is owed",
       "revoke": "Revoke wakalah & pay out balance"
     },
@@ -2735,7 +2736,16 @@
     "createdAt": "Created {time}",
     "pollStopped": "The PDF is taking longer than expected, so the page stopped checking. Open Your exports later to download it.",
     "pollFailed": "The status of the PDF could not be checked. Check the connection and reload the page.",
-    "statement": "Statement PDF"
+    "statement": "Statement PDF",
+    "pickOne": "Choose at least one country and at least one section to include.",
+    "working": "Creating the PDF… This usually takes a few seconds.",
+    "slow": "Still working… The PDF is taking longer than usual and this page stopped checking. Open Your exports later to download it.",
+    "close": "Close",
+    "recentEmpty": "You have no exports yet.",
+    "recentFailed": "Your exports could not be loaded. Close this panel and open it again.",
+    "downloadFailed": "The file could not be downloaded.",
+    "statementWorking": "Creating the statement PDF…",
+    "statementReady": "{file} is ready · As of {time}"
   },
   "pdf": {
     "title": "Metrics report",

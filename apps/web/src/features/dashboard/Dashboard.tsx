@@ -1,6 +1,6 @@
 import { DashboardResponseSchema, RecentSchema, type DashboardResponse, type Period, type Recent } from '@bms/shared';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
@@ -14,6 +14,7 @@ import { Applications } from './Applications';
 import { AssistanceByProgram } from './AssistanceByProgram';
 import { Attention } from './Attention';
 import { asOfText, holders, periodProblem, rangeInfo, readPeriod, STANDARD_PERIODS, writePeriod, type DraftPeriod } from './dashboard-model';
+import { ExportDialog } from './ExportDialog';
 import { KeyFigures } from './KeyFigures';
 import { PartnersTable } from './PartnersTable';
 import { PeopleServed } from './PeopleServed';
@@ -84,7 +85,7 @@ export function DashboardView({ data, period, busy, onPick, recent, canManagePar
 
 const CUSTOM = 'custom';
 
-/** Dashboard (Main.dc.html): the header with the period and country choices, then the figures. The export dialog (Task 10) goes with the header's Export PDF button. */
+/** Dashboard (Main.dc.html): the header with the period and country choices, then the figures. The Export PDF button opens the export panel. */
 export function Dashboard() {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
@@ -92,7 +93,10 @@ export function Dashboard() {
   const countryNames = useCountries().data?.items;
   const allowed = countriesWith(me, 'dashboard');
   const { period, setPeriod } = usePeriod();
+  const qc = useQueryClient();
   const [choice, setChoice] = useState<'all' | string>('all');
+  const [exporting, setExporting] = useState(false);
+  const exportButton = useRef<HTMLButtonElement>(null);
   const [custom, setCustom] = useState({ from: period.kind === 'custom' ? period.from : '', to: period.kind === 'custom' ? period.to : '' });
 
   // One localized name per country, from the shared countries list: the server's name follows the browser's language header, not the app's.
@@ -145,13 +149,18 @@ export function Dashboard() {
     queryFn: async () => {
       const qs = new URLSearchParams();
       for (const id of recentIds) qs.append('countryIds', id);
-      const raw = await api<unknown>(`/api/dashboard/recent?${qs}`, { headers: { 'x-country-id': recentIds[0]!, 'Accept-Language': lang } });
+      const raw = await api<unknown>(`/api/dashboard/recent?${qs}`, { headers: { 'x-country-id': recentIds[0]! } });
       const parsed = RecentSchema.safeParse(raw);
       if (!parsed.success) throw new Error('recent response shape');
       return parsed.data;
     },
   });
   const recentError = recentQuery.isError ? (recentQuery.error instanceof ApiError ? apiErrorText(recentQuery.error, t) : t('dashboard.recentFailed')) : null;
+  // Export needs the `export` permission in the countries listed. The panel offers the chosen countries that hold it.
+  const exportIds = new Set(countriesWith(me, 'export').map((c) => c.countryId));
+  const exportOptions = scopes.filter((s) => exportIds.has(s.id));
+  const exportPeriod: Period | null = period.kind === 'custom' ? (period.from && period.to && !problem ? period : null) : period;
+  const closeExport = () => { setExporting(false); setTimeout(() => exportButton.current?.focus(), 0); };
   const canManagePartners = ids.some((id) => countriesWith(me, 'partners').some((c) => c.countryId === id));
 
   const eyebrow = t('dashboard.overview', { month: new Intl.DateTimeFormat(localeFor(lang), { month: 'long', year: 'numeric', numberingSystem: 'latn' }).format(new Date()) });
@@ -186,7 +195,12 @@ export function Dashboard() {
                 <option value={CUSTOM}>{t('dashboard.periods.custom')}</option>
               </select>
             </div>
-            {/* The Export PDF button is not drawn until the export dialog exists (Task 10). */}
+            {exportOptions.length > 0 && (
+              <button type="button" className="primary dash-export" ref={exportButton} aria-expanded={exporting} onClick={() => setExporting(true)}>
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
+                {t('exports.button')}
+              </button>
+            )}
           </>
         )}
       />
@@ -201,6 +215,18 @@ export function Dashboard() {
             <input id="dash-to" type="date" value={custom.to} onChange={(e) => editCustom({ ...custom, to: e.target.value })} />
           </div>
         </div>
+      )}
+      {exporting && exportOptions.length > 0 && (
+        <ExportDialog
+          options={exportOptions}
+          initialIds={exportOptions.filter((o) => ids.includes(o.id)).map((o) => o.id)}
+          initialPeriod={exportPeriod ?? { kind: 'month' }}
+          page={{ countryIds: ids, period: exportPeriod ?? { kind: 'month' }, versions: (query.isPlaceholderData ? [] : query.data?.countries ?? []).map((c) => ({ countryId: c.countryId, version: c.snapshotVersion })) }}
+          lang={lang}
+          rangeText={shown && !query.isPlaceholderData ? (rangeInfo(shown, lang).same ? rangeInfo(shown, lang).text : undefined) : undefined}
+          onClose={closeExport}
+          onStale={() => void qc.invalidateQueries({ queryKey: ['dashboard'] })}
+        />
       )}
       {problem && <Notice kind="error">{t(`errors.${problem.code}`, problem.params)}</Notice>}
       {ready && query.isPending && <p aria-busy="true">{t('common.loading')}</p>}
