@@ -221,7 +221,7 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
 
         {saved && <p role="status" className="lg-saved">{saved}</p>}
         {pdf.state === 'working' && <p role="status" className="lg-saved">{t('exports.statementWorking')}</p>}
-        {pdf.state === 'slow' && <p role="status" className="lg-saved">{t('exports.slow')}</p>}
+        {pdf.state === 'slow' && <p role="status" className="lg-saved">{t('exports.statementSlow')}</p>}
         {pdf.state === 'ready' && pdf.exportRow && <p role="status" className="lg-saved">{t('exports.statementReady', { file: pdf.exportRow.fileName, time: formatDay(pdf.exportRow.dataAsOf.slice(0, 10), lang) })}{' '}<button type="button" className="compact" onClick={() => void pdf.download()}>{t('exports.download')}</button></p>}
         {pdf.error && pdf.state !== 'working' && <Notice kind="error">{apiErrorText(pdf.error, t)}</Notice>}
         {downloadFailure && <Notice kind="error">{t(downloadFailure.key, downloadFailure.vars)}</Notice>}

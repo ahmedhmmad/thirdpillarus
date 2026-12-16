@@ -123,6 +123,46 @@ describe('useExport', () => {
     expect(n).toBeLessThanOrEqual(92);
   });
 
+  describe('a statement that went slow', () => {
+    const PERSON = '33333333-3333-4333-8333-333333333333';
+    const stmt = (): ExportRequest => ({ countryId: GZ, body: { kind: 'statement', personId: PERSON, lang: 'en' } });
+    const goSlow = async (result: { current: ReturnType<typeof useExport> }) => {
+      answers.push(() => json({ id: ID }, 202));
+      for (let i = 0; i < 200; i += 1) answers.push(() => json({ ...base, kind: 'statement', status: 'running' }));
+      await act(async () => { await result.current.start(stmt()); });
+      await tick(POLL_LIMIT_MS + 4000);
+      expect(result.current.state).toBe('slow');
+      answers.length = 0;
+    };
+
+    it('a retry offers the earlier export when it has finished, without a new request', async () => {
+      const { result } = renderHook(() => useExport());
+      await goSlow(result);
+      const n = calls.length;
+      answers.push(() => json({ ...base, kind: 'statement', status: 'done', finishedAt: '2026-12-12T09:05:00Z' }));
+      await act(async () => { await result.current.start(stmt()); });
+      expect(result.current.state).toBe('ready');
+      expect(result.current.exportRow?.id).toBe(ID);
+      expect(calls.slice(n).map((c) => `${c.method} ${c.url}`)).toEqual([`GET /api/reports/exports/${ID}`]);
+    });
+
+    it('a retry keeps following the earlier export while it runs, and asks for a new one only when it failed', async () => {
+      const { result } = renderHook(() => useExport());
+      await goSlow(result);
+      const n = calls.length;
+      answers.push(() => json({ ...base, kind: 'statement', status: 'running' }), () => json({ ...base, kind: 'statement', status: 'running' }));
+      await act(async () => { await result.current.start(stmt()); });
+      expect(result.current.state).toBe('working');
+      expect(calls.slice(n).some((c) => c.method === 'POST')).toBe(false);
+      await tick(POLL_LIMIT_MS + 4000); // slow again; now the earlier one failed
+      answers.length = 0;
+      answers.push(() => json({ ...base, kind: 'statement', status: 'failed', error: 'pdf_failed' }), () => json({ id: 'e0000000-0000-4000-8000-000000000002' }, 202));
+      const m = calls.length;
+      await act(async () => { await result.current.start(stmt()); });
+      expect(calls.slice(m).map((c) => c.method)).toEqual(['GET', 'POST']);
+    });
+  });
+
   it('after 3 failed polls in a row it says the status cannot be checked, keeps polling, and clears the notice on the next success', async () => {
     const fail = () => { throw new TypeError('network'); };
     answers.push(() => json({ id: ID }, 202), fail, fail, () => json({ ...base, status: 'running' }), fail, fail, fail, () => json({ ...base, status: 'running' }));

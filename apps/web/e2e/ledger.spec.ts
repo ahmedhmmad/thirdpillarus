@@ -200,6 +200,29 @@ test('Download PDF requests a statement export in the UI language and downloads 
   await expect(page.getByRole('status').filter({ hasText: 'statement-ledger-2026-12-12.pdf is ready' })).toBeVisible();
 });
 
+test('a statement that stays slow says to try Download PDF again (no dashboard panel needed), and the retry offers the finished one', async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  const ID = 'e0000000-0000-4000-8000-000000000009';
+  const row = (status: string) => ({ id: ID, kind: 'statement', status, fileName: 'statement-ledger-2026-12-12.pdf', createdAt: '2026-12-12T09:55:00Z', dataAsOf: '2026-12-12T09:50:00Z' });
+  const posts = await intercept(page, '**/api/reports/exports', (_n, route) => route.fulfill({ status: 202, json: { id: ID } }));
+  let finished = false;
+  await page.route(`**/api/reports/exports/${ID}`, (route) => route.fulfill({ json: row(finished ? 'done' : 'running') }));
+  const button = page.getByRole('button', { name: 'Download PDF' });
+  await button.click();
+  const slow = page.getByRole('status').filter({ hasText: 'Try Download PDF again in a minute' });
+  for (let i = 0; i < 100 && !(await slow.isVisible()); i += 1) {
+    await page.clock.runFor(2000);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  await expect(slow).toBeVisible();
+  await expect(page.getByText('Open Your exports later')).toHaveCount(0);
+  finished = true;
+  await button.click();
+  await expect(page.getByRole('status').filter({ hasText: 'statement-ledger-2026-12-12.pdf is ready' })).toBeVisible();
+  expect(posts).toHaveLength(1); // the earlier request was used, not a second one
+});
+
 test('Download PDF follows the ledger permissions: a payout-only user sees it, a user without a ledger permission never does', async ({ page }) => {
   const payoutOnly = { ...ledgerMe, countries: [{ ...ledgerMe.countries[0]!, permissions: ['dashboard', 'ledger_payout_revoke'] }] };
   await open(page, `/ledger/${FATIMA}`, payoutOnly);

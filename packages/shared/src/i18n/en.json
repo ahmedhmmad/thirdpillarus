@@ -2745,6 +2745,7 @@
     "recentFailed": "Your exports could not be loaded. Close this panel and open it again.",
     "downloadFailed": "The file could not be downloaded.",
     "statementWorking": "Creating the statement PDF…",
+    "statementSlow": "Still being created. Try Download PDF again in a minute: the statement already requested will be used if it has finished.",
     "statementReady": "{file} is ready · As of {time}"
   },
   "pdf": {

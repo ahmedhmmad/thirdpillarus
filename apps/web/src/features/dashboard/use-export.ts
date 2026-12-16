@@ -82,6 +82,9 @@ export function useExport(): {
   const run = useRef(0); // a new start or reset cancels the polling of the one before
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const idRef = useRef<string | undefined>(undefined);
+  /** The statement export the page stopped following (state 'slow'): a retry of the same statement looks at it first, so it is not requested twice. */
+  const slowKey = useRef<string | undefined>(undefined); // identifies the statement being followed: person and language
+  const slow = useRef<{ id: string; key: string } | null>(null);
 
   useEffect(() => () => { run.current += 1; clearTimeout(timer.current); }, []);
 
@@ -112,7 +115,7 @@ export function useExport(): {
         misses += 1;
         if (misses >= 3) setPollFailed(true);
       }
-      if (Date.now() - since >= POLL_LIMIT_MS) { setState('slow'); return; }
+      if (Date.now() - since >= POLL_LIMIT_MS) { slow.current = slowKey.current ? { id, key: slowKey.current } : null; setState('slow'); return; }
       timer.current = setTimeout(() => void tick(), POLL_EVERY_MS);
     };
     timer.current = setTimeout(() => void tick(), POLL_EVERY_MS);
@@ -124,10 +127,29 @@ export function useExport(): {
     run.current += 1;
     clearTimeout(timer.current);
     const mine = run.current;
+    const key = req.body.kind === 'statement' ? `${req.body.personId}:${req.body.lang}` : undefined;
+    const earlier = slow.current && slow.current.key === key ? slow.current : null;
+    slow.current = null;
+    slowKey.current = key;
     setError(undefined);
     setPollFailed(false);
     setExportRow(undefined);
     setState('working');
+    if (earlier) {
+      // The same statement was still being created when the page stopped checking: use that one when it has finished,
+      // keep following it while it runs, and only ask for a new one when it failed or cannot be read.
+      try {
+        const row = await api<Export>(`/api/reports/exports/${encodeURIComponent(earlier.id)}`);
+        if (run.current === mine && (row.status === 'done' || row.status === 'queued' || row.status === 'running')) {
+          idRef.current = row.id;
+          setExportRow(row);
+          if (row.status === 'done') setState('ready');
+          else poll(row.id, mine, Date.now());
+          sending.current = false;
+          return;
+        }
+      } catch { /* ask for a new one below */ }
+    }
     const body: CreateExportInput = req.body.kind === 'dashboard'
       ? { ...req.body, displayTimeZone: displayTimeZone(), ...(snapshotsFor(req.body.countryIds, req.body.period, req.page) ? { snapshotVersions: snapshotsFor(req.body.countryIds, req.body.period, req.page)! } : {}) }
       : { ...req.body, displayTimeZone: displayTimeZone() };
