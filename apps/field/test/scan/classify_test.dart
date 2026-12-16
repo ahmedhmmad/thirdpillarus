@@ -1,0 +1,266 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:bms_field/data/db.dart';
+import 'package:bms_field/scan/classify.dart';
+import 'package:bms_field/scan/token.dart';
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+ScanFacts factsOf(Map<String, dynamic> j) {
+  final d = j['distribution'] as Map<String, dynamic>;
+  final r = j['recipient'] as Map<String, dynamic>?;
+  return ScanFacts(
+    tokenHash: j['tokenHash'] as String,
+    tokenKind: j['tokenKind'] as String?,
+    tokenRevoked: j['tokenRevoked'] as bool?,
+    tokenDistributionId: j['tokenDistributionId'] as String?,
+    distribution: DistributionFacts(
+      id: d['id'] as String,
+      status: d['status'] as String,
+      unit: d['unit'] as String,
+    ),
+    recipient: r == null
+        ? null
+        : RecipientFacts(
+            id: r['id'] as String,
+            stationId: r['stationId'] as String,
+            status: r['status'] as String,
+            fundRule: r['fundRule'] as String,
+            eligibleForFund: r['eligibleForFund'] as bool,
+          ),
+    scannedStationId: j['scannedStationId'] as String?,
+  );
+}
+
+void main() {
+  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
+
+  group('golden vectors (packages/shared/src/scan-vectors.json)', () {
+    final list = jsonDecode(
+      File('../../packages/shared/src/scan-vectors.json').readAsStringSync(),
+    ) as List;
+    test('cover every result code', () {
+      expect(
+        {for (final v in list) (v['expected'] as Map)['result']},
+        {
+          'on_list',
+          'on_list_other_station',
+          'not_on_list',
+          'already_collected',
+          'revoked',
+          'not_valid_for_distribution',
+          'not_eligible_for_fund',
+          'unknown_token',
+        },
+      );
+    });
+    for (final v in list) {
+      test(v['name'] as String, () {
+        final got = classifyScan(factsOf(v['facts'] as Map<String, dynamic>));
+        final want = v['expected'] as Map<String, dynamic>;
+        expect(got.result, want['result']);
+        expect(got.recipientId, want['recipientId']);
+      });
+    }
+  });
+
+  test('decideFund follows the rule', () {
+    expect(decideFund('zakat_only', false), isNull);
+    expect(decideFund('zakat_only', true), 'zakat');
+    expect(decideFund('zakat_and_sadaqah', false), 'sadaqah');
+    expect(decideFund('zakat_and_sadaqah', true), 'zakat');
+    expect(decideFund('sadaqah_only', true), 'sadaqah');
+    expect(decideFund('sadaqah_only', false), 'sadaqah');
+  });
+
+  test('extractToken takes the raw token or the last path segment', () {
+    expect(extractToken('tp1.abc'), 'tp1.abc');
+    expect(extractToken('  tp1.abc\n'), 'tp1.abc');
+    expect(extractToken('https://x.example/id/tp1.abc'), 'tp1.abc');
+    expect(extractToken('https://x.example/id/tp1.abc/?a=1#b'), 'tp1.abc');
+  });
+
+  test('hashToken is the SHA-256 hex the API computes', () {
+    expect(
+      hashToken('tp1.abc'),
+      '1f146c52a1e1eea133582ae0b78af78e7ee1213efe8a23331e3e54a6981c2e55',
+    );
+  });
+
+  group('ScanFacts.fromLocal', () {
+    late AppDatabase db;
+    const dist = 'd1';
+    final h = hashToken('tp1.fam');
+    final hd = hashToken('tp1.dist');
+
+    Future<void> addRecipient(
+      String id,
+      String station,
+      Map<String, Object?> data,
+    ) => db
+        .into(db.recipients)
+        .insert(
+          RecipientsCompanion.insert(
+            id: id,
+            packageId: 'p1',
+            stationId: station,
+            dataJson: jsonEncode({
+              'id': id,
+              'eligibleForFund': true,
+              'fundRule': 'zakat_only',
+              ...data,
+            }),
+          ),
+        );
+
+    setUp(() async {
+      db = AppDatabase(NativeDatabase.memory());
+      await db
+          .into(db.distributions)
+          .insert(
+            DistributionsCompanion.insert(
+              packageId: 'p1',
+              headerJson: jsonEncode({
+                'id': dist,
+                'status': 'scheduled',
+                'unit': 'household',
+                'fundRule': 'zakat_only',
+              }),
+              manifestJson: '{}',
+              activatedAt: Value(DateTime.utc(2026, 12, 20)),
+            ),
+          );
+      await addRecipient('r1', 's1', {'status': 'waiting'});
+      await db
+          .into(db.tokenHashes)
+          .insert(
+            TokenHashesCompanion.insert(
+              hash: h,
+              recipientId: 'r1',
+              kind: 'family',
+              distributionId: dist,
+            ),
+          );
+      await db
+          .into(db.tokenHashes)
+          .insert(
+            TokenHashesCompanion.insert(
+              hash: hd,
+              recipientId: 'r1',
+              kind: 'distribution',
+              distributionId: dist,
+            ),
+          );
+    });
+    tearDown(() => db.close());
+
+    Future<ScanResult> scan(String hash, [String? station = 's1']) async =>
+        classifyScan(await ScanFacts.fromLocal(db, dist, hash, station));
+
+    test('a listed family at its station is on the list', () async {
+      final r = await scan(h);
+      expect(r.result, 'on_list');
+      expect(r.recipientId, 'r1');
+    });
+
+    test('an unknown hash is unknown', () async {
+      expect((await scan(hashToken('nope'))).result, 'unknown_token');
+    });
+
+    test('nothing is usable before activation', () async {
+      await (db.update(db.distributions))
+          .write(const DistributionsCompanion(activatedAt: Value(null)));
+      expect((await scan(h)).result, 'unknown_token');
+    });
+
+    test('a revoked hash is revoked', () async {
+      await (db.update(db.tokenHashes))
+          .write(const TokenHashesCompanion(revoked: Value(true)));
+      expect((await scan(h)).result, 'revoked');
+    });
+
+    test('a distribution token of another distribution is not valid', () async {
+      await (db.update(db.tokenHashes)..where((t) => t.hash.equals(hd))).write(
+        const TokenHashesCompanion(distributionId: Value('other')),
+      );
+      expect((await scan(hd)).result, 'not_valid_for_distribution');
+    });
+
+    test('a closed distribution token is not valid', () async {
+      await (db.update(db.distributions)).write(
+        DistributionsCompanion(
+          headerJson: Value(jsonEncode({'id': dist, 'status': 'closed'})),
+        ),
+      );
+      expect((await scan(hd)).result, 'not_valid_for_distribution');
+    });
+
+    test('collected and removed recipients', () async {
+      await db.customUpdate(
+        "UPDATE recipients SET data_json = json_set(data_json, '\$.status', 'collected', '\$.collectedAt', 't')",
+        updates: {db.recipients},
+      );
+      expect((await scan(h)).result, 'already_collected');
+      await db.customUpdate(
+        "UPDATE recipients SET data_json = json_set(data_json, '\$.status', 'removed')",
+        updates: {db.recipients},
+      );
+      expect((await scan(h)).result, 'not_on_list');
+    });
+
+    test('another station and no station', () async {
+      expect((await scan(h, 's2')).result, 'on_list_other_station');
+      expect((await scan(h, null)).result, 'on_list');
+    });
+
+    test('zakat_only with an ineligible recipient is blocked', () async {
+      await db.customUpdate(
+        "UPDATE recipients SET data_json = json_set(data_json, '\$.eligibleForFund', json('false'))",
+        updates: {db.recipients},
+      );
+      expect((await scan(h)).result, 'not_eligible_for_fund');
+    });
+
+    test(
+      'a handover on this phone not yet synced counts as collected',
+      () async {
+        await db.enqueue(
+          payloadJson: jsonEncode({
+            'type': 'collection',
+            'distributionId': dist,
+            'collection': {'recipientId': 'r1', 'stationId': 's1'},
+          }),
+          ownerUserId: 'u1',
+        );
+        expect((await scan(h)).result, 'already_collected');
+      },
+    );
+
+    test(
+      'a rejected or other-distribution queue item does not count',
+      () async {
+        final id = await db.enqueue(
+          payloadJson: jsonEncode({
+            'type': 'collection',
+            'distributionId': dist,
+            'collection': {'recipientId': 'r1'},
+          }),
+          ownerUserId: 'u1',
+        );
+        await db.setQueueStatus(id, QueueStatus.rejected);
+        await db.enqueue(
+          payloadJson: jsonEncode({
+            'type': 'collection',
+            'distributionId': 'other',
+            'collection': {'recipientId': 'r1'},
+          }),
+          ownerUserId: 'u1',
+        );
+        await db.enqueue(payloadJson: 'not json', ownerUserId: 'u1');
+        expect((await scan(h)).result, 'on_list');
+      },
+    );
+  });
+}
