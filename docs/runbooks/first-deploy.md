@@ -115,9 +115,13 @@ Since 2026-12-13 staging runs on its domain: viewers use `https://app.thirdpilla
 over HTTPS at `origin.thirdpillar.us` (`switch-to-domain.md`). **Every** staging `cdk` command uses this context:
 
 ```bash
-STAGING_CTX="-c env=staging -c account=479323463192 -c originProtocol=https -c originDomain=origin.thirdpillar.us -c sesDomain=thirdpillar.us -c sesCognito=false -c appDomain=app.thirdpillar.us -c appCertificateArn=arn:aws:acm:us-east-1:479323463192:certificate/b5de075e-b350-42d3-86ad-2bc4940fd989 -c githubRepo=ahmedhmmad@9095455/thirdpillarus@1491001273"
+STAGING_CTX="-c env=staging -c account=479323463192 -c originProtocol=https -c originDomain=origin.thirdpillar.us -c sesDomain=thirdpillar.us -c sesCognito=false -c appDomain=app.thirdpillar.us -c appCertificateArn=arn:aws:acm:us-east-1:479323463192:certificate/b5de075e-b350-42d3-86ad-2bc4940fd989 -c githubRepo=ahmedhmmad@9095455/thirdpillarus@1491001273 -c authDomain=auth.thirdpillar.us -c authCertificateArn=arn:aws:acm:us-east-1:479323463192:certificate/8f98f0e8-8afa-4ffa-91f5-2856a5c1f337"
 cd infra && npx cdk diff -e bms-staging-<stack> $STAGING_CTX   # then the same with deploy
 ```
+
+Since 2026-12-16 the Cognito sign-in page is also at `https://auth.thirdpillar.us` (`authDomain`, a DNS-only Cloudflare CNAME to the
+identity stack output `AuthDomainCloudFrontTarget`); the old `bms-staging-479323463192.auth.us-east-1.amazoncognito.com` address still works.
+Without `authDomain`/`authCertificateArn` a deploy would delete the custom sign-in domain and break sign-in for the web build.
 
 A command with `-c originProtocol=http`, or without `originDomain`/`appDomain`/`appCertificateArn`, would move staging
 back to the HTTP origin or drop the app domain (Cognito would then redirect to the CloudFront address). Always run
