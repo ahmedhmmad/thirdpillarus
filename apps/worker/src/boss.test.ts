@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { startTestDb, type TestDb } from '@bms/test-db';
 import { sql } from 'kysely';
-import { checkWatchHeartbeat, createBoss, startBoss, watchFailedJobs } from './boss';
+import { checkWatchHeartbeat, createBoss, registerJobs, startBoss, watchFailedJobs } from './boss';
 import type { Alert } from './email-ports';
 import type { PgBoss } from 'pg-boss';
 
@@ -99,5 +99,51 @@ describe('jobs.failed-watch', () => {
     expect(await checkWatchHeartbeat(db, (a) => void logged.push(a))).toBe(true);
     expect(logged.map((l) => l.alert)).toEqual(['watch_stale']);
     expect(JSON.stringify(logged[0])).toMatch(/^\{"alert":"watch_stale"/);
+  });
+});
+
+describe('reporting.refresh queue', () => {
+  let tdb: TestDb;
+  let boss: PgBoss;
+  const admin = async <T extends pg.QueryResultRow>(text: string, params: unknown[] = []) => {
+    const c = new pg.Client({ connectionString: tdb.url });
+    await c.connect();
+    try {
+      return (await c.query<T>(text, params)).rows;
+    } finally {
+      await c.end();
+    }
+  };
+  beforeAll(async () => {
+    tdb = await startTestDb();
+    await tdb.migrate();
+    boss = createBoss(tdb.url);
+    await startBoss(boss, tdb.url);
+  });
+  afterAll(async () => {
+    await boss.stop({ graceful: false });
+    await tdb.stop();
+  });
+
+  it('is a stately queue with retry and expiry, scheduled every 15 minutes in UTC', async () => {
+    const q = (await admin<Record<string, unknown>>(`select policy, retry_limit, expire_seconds from pgboss.queue where name = 'reporting.refresh'`))[0];
+    expect(q).toMatchObject({ policy: 'stately', retry_limit: 2, expire_seconds: 300 });
+    await registerJobs(boss, { db: tdb.asRole('app_worker'), sender: { send: async () => undefined } as never, s3: {} as never, files: { put: async () => undefined, delete: async () => undefined }, alert: () => undefined });
+    const s = (await admin<Record<string, unknown>>(`select cron, timezone from pgboss.schedule where name = 'reporting.refresh'`))[0];
+    expect(s).toMatchObject({ cron: '*/15 * * * *', timezone: 'UTC' });
+  });
+
+  it('schedules the sweeper every 5 minutes in UTC and works the pdf queue (an unknown export completes without error)', async () => {
+    const s = (await admin<Record<string, unknown>>(`select cron, timezone from pgboss.schedule where name = 'reporting.sweep'`))[0];
+    expect(s).toMatchObject({ cron: '*/5 * * * *', timezone: 'UTC' });
+    const q = (await admin<Record<string, unknown>>(`select retry_limit, retry_delay, expire_seconds from pgboss.queue where name = 'reporting.pdf'`))[0];
+    expect(q).toMatchObject({ retry_limit: 2, retry_delay: 30, expire_seconds: 180 });
+    const id = (await boss.send('reporting.pdf', { exportId: '00000000-0000-4000-8000-0000000000ee' }))!;
+    let state = '';
+    for (let i = 0; i < 40 && state !== 'completed'; i++) {
+      state = (await admin<{ state: string }>(`select state from pgboss.job where id = $1`, [id]))[0]!.state;
+      if (state !== 'completed') await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(state).toBe('completed');
   });
 });

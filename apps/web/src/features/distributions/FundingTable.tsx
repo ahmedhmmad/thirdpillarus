@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Money, normalizeDigits } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import type { Page } from '../../api/hooks';
 import { formatMoney, formatNumber, type Lang } from '../../i18n/format';
 import { Notice } from '../../ui/Field';
@@ -130,7 +131,7 @@ export function FundingTable({ dist, summary, countryId, lang, onSaved }: {
         </div>
       )}
       {over && <p role="alert" className="dd-over">{t('distributions.detail.funding.over')}</p>}
-      {save.isError && <Notice kind="error">{apiErrorText(save.error, t)}</Notice>}
+      {save.isError && !isCountryLocked(save.error) && <Notice kind="error">{apiErrorText(save.error, t)}</Notice>}
     </section>
   );
 }

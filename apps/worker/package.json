@@ -11,10 +11,12 @@
     "mjml": "^5.4.1",
     "pg": "^8.23.1",
     "pg-boss": "^12.41.0",
+    "playwright-core": "1.65.2",
     "tsx": "4.19.0"
   },
   "devDependencies": {
     "@bms/test-db": "workspace:*",
-    "@types/mjml": "^5.4.2"
+    "@types/mjml": "^5.4.2",
+    "pdf-parse": "^2.4.5"
   }
 }

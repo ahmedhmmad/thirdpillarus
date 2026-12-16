@@ -5,6 +5,7 @@
   "type": "module",
   "main": "migrate.ts",
   "devDependencies": {
+    "@bms/shared": "workspace:*",
     "@bms/test-db": "workspace:*"
   },
   "dependencies": {

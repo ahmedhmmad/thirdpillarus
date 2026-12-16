@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../api/client';
 import { nameFor, useCountries, useList } from '../../api/hooks';
 import { apiErrorText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import { countriesWith, useMe } from '../auth/me';
 import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
@@ -85,7 +86,7 @@ export function Programs() {
       {programs.isPending ? <p>{t('common.loading')}</p> : programs.isError ? <Notice kind="error">{t('common.error')}</Notice> : (
         <div className="card pg-list">
           {frequency.isError && <Notice kind="error">{t(programError(frequency.error, 'patch').key, programError(frequency.error, 'patch').vars)}</Notice>}
-          {funders.isError && <Notice kind="error">{apiErrorText(funders.error, t)}</Notice>}
+          {funders.isError && !isCountryLocked(funders.error) && <Notice kind="error">{apiErrorText(funders.error, t)}</Notice>}
           {link.isError && <Notice kind="error">{t(programError(link.error, 'attach').key, programError(link.error, 'attach').vars)}</Notice>}
           <TableWrap>
             <table className="table pg-table">

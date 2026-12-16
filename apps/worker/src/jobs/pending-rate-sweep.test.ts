@@ -1,12 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { startTestDb, type TestDb } from '@bms/test-db';
-import { sweepPendingRates } from './pending-rate-sweep';
+import { REPORT_REFRESH_QUEUE } from '@bms/shared';
+import type { PgBoss } from 'pg-boss';
+import { createBoss, startBoss } from '../boss';
+import { runPendingRateSweep, sweepPendingRates } from './pending-rate-sweep';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 describe('pending-rate sweep job', () => {
   let tdb: TestDb;
+  let boss: PgBoss;
   let db: ReturnType<TestDb['asRole']>;
   let gz: string, hh: string, p: string, program: string;
   const LOGGER = '00000000-0000-0000-0000-0000000000a1';
@@ -36,12 +40,17 @@ describe('pending-rate sweep job', () => {
     tdb = await startTestDb();
     await tdb.migrate();
     db = tdb.asRole('app_worker');
+    boss = createBoss(tdb.url);
+    await startBoss(boss, tdb.url);
     gz = (await admin(`select id from countries where code = 'GZ'`))[0]!.id;
     hh = (await admin(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [gz]))[0]!.id;
     p = (await admin(`insert into persons (country_id, household_id, role_in_household, name_en) values ($1,$2,'head','P') returning id`, [gz, hh]))[0]!.id;
     program = (await admin(`insert into programs (code, name_ar, name_en) values ('FOOD','f','Food') returning id`))[0]!.id;
   });
-  afterAll(() => tdb?.stop());
+  afterAll(async () => {
+    await boss?.stop({ graceful: false });
+    await tdb?.stop();
+  });
 
   it('sets the USD value of the events a confirmed rate now covers, exactly once', async () => {
     const dec3 = await pendingIls('2026-12-03');
@@ -62,5 +71,23 @@ describe('pending-rate sweep job', () => {
     expect(await sweepPendingRates({ db }, { currency: 'ILS' })).toBe(0);
     expect((await ev(dec5)).usd).toBe('3333');
     expect(await admin(`select 1 from event_resolutions where event_id = $1`, [dec5])).toHaveLength(1);
+  });
+
+  it('marks the snapshots dirty and queues one refresh when a sweep resolves events, and does neither when it resolves none', async () => {
+    const dirty = async () => (await admin(`select dirty_at from report_refresh_state`))[0]!.dirty_at;
+    const queued = async () => (await admin(`select singleton_key from pgboss.job where name = $1 and state = 'created'`, [REPORT_REFRESH_QUEUE])).map((r) => r.singleton_key);
+    await admin(`update report_refresh_state set dirty_at = null`);
+    await admin(`delete from pgboss.job where name = $1`, [REPORT_REFRESH_QUEUE]);
+    // nothing pending in USD: a sweep that resolves nothing
+    expect(await runPendingRateSweep({ db }, boss, { currency: 'USD' })).toBe(0);
+    expect(await dirty()).toBeNull();
+    expect(await queued()).toEqual([]);
+
+    const e = await pendingIls('2026-12-20');
+    await admin(`insert into rates (rate_date, currency, usd_per_unit, source, status) values ('2026-12-19','ILS',0.3,'manual','confirmed')`);
+    expect(await runPendingRateSweep({ db }, boss, { currency: 'ILS' })).toBe(1);
+    expect((await ev(e)).flag_pending_rate).toBe(false);
+    expect(await dirty()).not.toBeNull();
+    expect(await queued()).toEqual(['all']);
   });
 });

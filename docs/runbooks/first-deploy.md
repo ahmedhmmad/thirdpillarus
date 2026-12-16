@@ -83,6 +83,27 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
   `docs/plans/2026-12-15-phase-3b-arabic-review.md`; the decisions taken without the user are in
   `docs/plans/2026-12-15-phase-3b-rulings.md`.
 
+### Phase 4a (PDF exports) operator notes
+
+- **Worker image and memory.** The worker image now includes Debian's `chromium` (worker only; the API image is unchanged)
+  and runs it as the non-root `node` user with Chromium's own sandbox on, JavaScript off and every non-`data:` request
+  aborted. The worker container is `mem_limit: 768m` with `shm_size: 256m` on the t4g.small (2 GB RAM + 2 GB swap).
+  PDF jobs run one at a time (`PDF_CONCURRENCY: "1"`). Upgrade trigger: if `docker stats` shows the worker near 768m
+  during an export, or exports are slow, move the host to a t4g.medium instead of raising the limit further.
+- **Files bucket.** Exports are stored under `exports/` and expire after 7 days (older noncurrent versions after 1 day).
+  The worker reads `FILES_BUCKET` from `worker.env` (rendered from SSM `/bms/files-bucket`).
+- **arm64 check (required before the first real export).** The pipeline builds the worker for `linux/arm64`, but the
+  developer machine cannot run arm64 containers (no emulation), so the Chromium and PDF checks ran on `linux/amd64`
+  only. After the first staging deploy of this phase, with the user's approval, run on the host:
+  `docker compose exec worker /usr/bin/chromium --version` and
+  `docker compose exec worker node_modules/.bin/tsx scripts/pdf-image-check.ts`
+  (it renders an Arabic table with the sandbox on, checks `%PDF-`, and that no chromium process is left). Do not trigger
+  a real export until it prints `"ok":true`.
+  If the sandbox fails (Docker's default seccomp profile may block Chromium's user-namespace sandbox even though Podman passed): (1) run the in-image
+  check on the host; (2) on a sandbox error expect seccomp, and try a Chromium seccomp profile at `/opt/bms/chromium-seccomp.json` via
+  `security_opt: ["seccomp=/opt/bms/chromium-seccomp.json"]` on the `worker` service in `infra/compose/docker-compose.yml`; (3) `--no-sandbox` only with the
+  user's explicit approval, recorded as a decision; (4) no real export until the check passes. Details: `phase-4a-dashboard-exports.md`.
+
 Migration rule (every release): migrations must be backward-compatible with the previous release, because old and new API containers run side by side during a deploy. Add, backfill, then remove in a later release.
 Edge note: when the CloudFront distribution changes, the OriginSecretSync resource re-sets the origin header, and `/api` may return 403 for a short window.
 

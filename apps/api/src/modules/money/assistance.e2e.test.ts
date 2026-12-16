@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import pg from 'pg';
 import { startHarness, type Session } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
+import { AssistanceService } from './assistance.service';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 
@@ -79,6 +81,40 @@ describe('logging assistance', () => {
 
   it('every route of the real AppModule is guarded', () => {
     expect(findUnguardedRoutes(listRoutes(h.app))).toEqual([]);
+  });
+
+  describe('recent', () => {
+    it('the newest events of the chosen countries with display names, USD and the logger; reversals and other countries left out', async () => {
+      const { head } = await household();
+      const [u] = await h.admin<{ id: string }>(`select id from users limit 1`);
+      await h.admin(`update users set name_en = 'Logger Name', name_ar = null where id = $1`, [u!.id]);
+      // an event takes its logger from the session's app.user_id
+      const asUser = async (text: string, params: unknown[]) => {
+        const c = new pg.Client({ connectionString: h.db.url });
+        await c.connect();
+        try {
+          await c.query(`select set_config('app.user_id', $1, false)`, [u!.id]);
+          return (await c.query<{ id: string }>(text, params)).rows;
+        } finally {
+          await c.end();
+        }
+      };
+      const cols = `country_id, household_id, person_id, collected_by_person_id, program_id, type, method, amount_minor, currency, fund, funding_source, event_date, usd_per_unit, usd_amount_minor, created_at, reverses_event_id`;
+      const [a] = await asUser(
+        `insert into assistance_events (${cols}) select $1, household_id, id, id, $2, 'food_parcel', 'cash', 5000, 'USD', 'sadaqah', 'pool', '2099-01-02', 1, 5000, '2099-01-02T10:00:00Z', null from persons where id = $3 returning id`,
+        [gz, oneOff, head]);
+      await asUser(
+        `insert into assistance_events (${cols}) select $1, household_id, id, id, $2, 'food_parcel', 'cash', -5000, 'USD', 'sadaqah', 'pool', '2099-01-03', 1, -5000, '2099-01-03T10:00:00Z', $4 from persons where id = $3`,
+        [gz, oneOff, head, a!.id]);
+      const svc = h.app.get(AssistanceService, { strict: false });
+      const ctx = { userId: u!.id, countryIds: [gz], requestId: randomUUID() };
+      const rows = await svc.recent(ctx, [gz], 10);
+      expect(rows[0]).toMatchObject({ date: '2099-01-02', countryCode: 'GZ', amount: { amount: '50.00', currency: 'USD' }, usd: '50.00', by: 'Logger Name' });
+      expect(rows[0]!.name).toMatch(/^P-/);
+      expect(rows.every((r) => Number(r.amount.amount) > 0)).toBe(true);
+      expect(await svc.recent(ctx, [gz], 1)).toHaveLength(1);
+      expect(await svc.recent({ ...ctx, countryIds: [eg] }, [gz], 10)).toEqual([]);
+    });
   });
 
   describe('USD value', () => {

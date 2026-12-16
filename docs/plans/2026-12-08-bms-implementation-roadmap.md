@@ -9,9 +9,11 @@ This roadmap fixes the module boundaries, the workstreams, and the order of the 
 | 1. Foundation | `2026-12-08-bms-phase-1-foundation.md` | Merged; on staging |
 | 2. Families | `2026-12-11-bms-phase-2-families.md` | Merged (PR #7, #9); on staging 2026-12-12; decisions in `2026-12-12-phase-2-rulings.md` |
 | 3a. Money | `2026-12-13-bms-phase-3a-money.md` | Merged |
-| 3b. Distributions | `2026-12-15-bms-phase-3b-distributions.md` | Built on branch `feat/phase-3b-distributions` (Tasks 1 to 17 done, reviewed per task); not merged or deployed; decisions in `2026-12-15-phase-3b-rulings.md` |
-| 3c. Field app | not yet written | After 3b is merged |
-| 4. Reach | `bms-phase-4-reach.md` | Written when Phase 3 is merged |
+| 3b. Distributions | `2026-12-15-bms-phase-3b-distributions.md` | Merged (PR #25); on staging 2026-12-15; decisions in `2026-12-15-phase-3b-rulings.md` |
+| 3c. Field app (core) | `2026-12-15-bms-phase-3c-field-app.md` (on branch `feat/phase-3c-field-app`) | Paused 2026-12-15 by user priority (web first): Tasks 1–5 built, unmerged; renumbers its migrations after 4a |
+| 4a. Dashboard and PDF exports | `2026-12-15-bms-phase-4a-dashboard-exports.md` (revision 2) | Built on branch `feat/phase-4a-dashboard-exports`; not merged or deployed. Phase 3c's migrations (0044 to 0046) must be renumbered to 0046 to 0048 after it merges; Phase 5 note: historical household status ("status as of date D") can be rebuilt from the audit log, which records every `households.status` change, but it is a row log with no index on status, so it needs a scan or a new index or derived table |
+| 4b. Public and invitation links, public digital ID | not yet written | After 4a |
+| 4c. Messaging to families, replies, rates feed | not yet written | After 4b |
 | 5. Extras | `bms-phase-5-extras.md` | Written when Phase 4 is merged |
 
 The plans don't depend on team size and set no dates. One team works through the tasks in order. Several teams take one workstream each and meet only at the contracts below.

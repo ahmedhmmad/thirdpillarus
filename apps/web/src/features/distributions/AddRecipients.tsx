@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
 import { apiErrorText, refusalText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import type { Page } from '../../api/hooks';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
@@ -74,7 +75,7 @@ export function AddRecipients({ dist, countryId, lang, onAdded, onClose }: { dis
       <span className="dl-hint">{t(person ? 'distributions.detail.add.helpPerson' : 'distributions.detail.add.help')}</span>
       <input type="search" aria-label={t('distributions.form.searchFamilies')} placeholder={t('distributions.form.searchPlaceholder')} value={text} onChange={(e) => { setText(e.target.value); setOpen(null); }} />
       {q && found.isPending && <p className="dl-hint">{t('common.loading')}</p>}
-      {found.isError && <Notice kind="error">{apiErrorText(found.error, t)}</Notice>}
+      {found.isError && !isCountryLocked(found.error) && <Notice kind="error">{apiErrorText(found.error, t)}</Notice>}
       {found.data && !open && (
         <div className="dl-list" role="list" aria-label={t('distributions.form.results')}>
           {found.data.items.map((r) => (person
@@ -91,7 +92,7 @@ export function AddRecipients({ dist, countryId, lang, onAdded, onClose }: { dis
       {open && (
         <div className="dl-list" role="list" aria-label={t('distributions.detail.add.members', { name: nameOf(open.head, lang) })}>
           {members.isPending && <p className="dl-empty">{t('common.loading')}</p>}
-          {members.isError && <Notice kind="error">{apiErrorText(members.error, t)}</Notice>}
+          {members.isError && !isCountryLocked(members.error) && <Notice kind="error">{apiErrorText(members.error, t)}</Notice>}
           {members.data?.members.filter((m) => !m.deceased).map((m) => rowFor(m.id, nameOf(m, lang), open.refCode, m.dob ?? ''))}
           <button type="button" className="quiet compact" onClick={() => setOpen(null)}>{t('distributions.detail.add.back')}</button>
         </div>
@@ -102,7 +103,7 @@ export function AddRecipients({ dist, countryId, lang, onAdded, onClose }: { dis
           <ul>{refused.map((r, i) => <li key={i}><span dir="auto">{r.name}</span>: {r.text}</li>)}</ul>
         </div>
       )}
-      {add.isError && <Notice kind="error">{apiErrorText(add.error, t)}</Notice>}
+      {add.isError && !isCountryLocked(add.error) && <Notice kind="error">{apiErrorText(add.error, t)}</Notice>}
     </div>
   );
 }

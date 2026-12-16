@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { isAllowedMapUrl } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import { nameFor, useCountries, type Page } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
 import { WorkspaceGate } from '../../app/WorkspaceGate';
@@ -111,12 +112,12 @@ function LocationsScreen({ countryId, canWrite }: { countryId: string; canWrite:
             <button type="submit" className="primary" disabled={!locationReady(form) || save.isPending}>{t('locations.save')}</button>
             <button type="button" className="neutral" onClick={close}>{t('common.cancel')}</button>
           </div>
-          {save.isError && <Notice kind="error">{apiErrorText(save.error, t)}</Notice>}
+          {save.isError && !isCountryLocked(save.error) && <Notice kind="error">{apiErrorText(save.error, t)}</Notice>}
         </form>
       )}
 
       <input type="search" aria-label={t('locations.searchLabel')} placeholder={t('locations.searchLabel')} value={text} onChange={(e) => setText(e.target.value)} />
-      {toggle.isError && <Notice kind="error">{apiErrorText(toggle.error, t)}</Notice>}
+      {toggle.isError && !isCountryLocked(toggle.error) && <Notice kind="error">{apiErrorText(toggle.error, t)}</Notice>}
       {list.isPending ? <p>{t('common.loading')}</p> : list.isError ? <Notice kind="error">{apiErrorText(list.error, t)}</Notice> : rows.length === 0 ? (
         <EmptyState>{t(q ? 'locations.noMatch' : 'locations.none')}</EmptyState>
       ) : (

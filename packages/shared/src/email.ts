@@ -3,11 +3,11 @@
  * Staff emails NEVER carry beneficiary names or zakat status: templates may only use
  * the variables below, and the API refuses anything else before it reaches the outbox.
  */
-export const STAFF_EMAIL_VARS = ['recipientName', 'link', 'count'] as const;
+export const STAFF_EMAIL_VARS = ['recipientName', 'link', 'count', 'actorName'] as const;
 export type StaffEmailVar = (typeof STAFF_EMAIL_VARS)[number];
 export type StaffEmailVars = Partial<Record<StaffEmailVar, string | number>>;
 
-export const STAFF_EMAIL_TEMPLATES = ['invite', 'status_changes', 'rate_stale', 'zakat_changes'] as const;
+export const STAFF_EMAIL_TEMPLATES = ['invite', 'status_changes', 'rate_stale', 'zakat_changes', 'export_threshold'] as const;
 export type StaffEmailTemplate = (typeof STAFF_EMAIL_TEMPLATES)[number];
 
 /** Name-free staff email sent once per case worker after the daily zakat recheck changed something. */
@@ -37,7 +37,21 @@ export const EMAIL_SUBJECTS: Record<StaffEmailTemplate, Record<'ar' | 'en', stri
   status_changes: { en: 'Updates are waiting for you in the BMS', ar: 'توجد تحديثات بانتظارك في النظام' },
   rate_stale: { en: 'An exchange or metal rate needs updating', ar: 'يلزم تحديث سعر الصرف أو سعر المعدن' },
   zakat_changes: { en: 'Changes are waiting for your review in the BMS', ar: 'توجد تغييرات بانتظار مراجعتك في النظام' },
+  export_threshold: { en: 'Unusually many PDF exports in the BMS', ar: 'عدد غير معتاد من ملفات PDF المُصدَّرة في النظام' },
 };
 
 /** The template file name for a template id (underscores become dashes). */
 export const templateFileName = (t: StaffEmailTemplate, locale: 'ar' | 'en'): string => `${t.replace(/_/g, '-')}.${locale}.mjml`;
+
+/** Phase 4a reporting queues. Payloads carry ids only: the worker reads everything else from the database. */
+export const REPORT_REFRESH_QUEUE = 'reporting.refresh';
+export const REPORT_PDF_QUEUE = 'reporting.pdf';
+export const REPORT_SWEEP_QUEUE = 'reporting.sweep';
+
+/** Options of the `reporting.refresh` queue, in one place: the worker and the API both create it, idempotently. Stately: one waiting refresh (singleton key 'all'), a send while one runs queues the follow-up. */
+export const REPORT_REFRESH_QUEUE_OPTIONS = {
+  policy: 'stately', retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS,
+} as const;
+
+/** Options of the `reporting.pdf` queue (call 16), in one place: the worker and the API both create it, idempotently. */
+export const REPORT_PDF_QUEUE_OPTIONS = { retryLimit: 2, retryDelay: 30, expireInSeconds: 180, deleteAfterSeconds: JOB_RETENTION_SECONDS } as const;

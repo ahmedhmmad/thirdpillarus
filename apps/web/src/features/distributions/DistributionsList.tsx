@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
 import { nameFor, useCountries, type Page } from '../../api/hooks';
@@ -25,8 +25,10 @@ export interface DistributionListRow {
   locationName: string; unit: string; recipientsTotal: number; recipientsCollected: number; closedWithoutSheet: boolean;
 }
 
-const FILTERS = ['all', 'live', 'scheduled', 'pending', 'closed', 'cancelled'] as const;
+const FILTERS = ['all', 'live', 'scheduled', 'pending', 'closed', 'cancelled', 'without_sheet'] as const;
 type Filter = (typeof FILTERS)[number];
+/** `without_sheet` is not a status: closed distributions that have no signed sheet (the dashboard's attention link, `?filter=without_sheet`). */
+const matches = (f: Filter, r: DistributionListRow) => (f === 'all' ? true : f === 'without_sheet' ? r.closedWithoutSheet : listStatus(r) === f);
 const TONE: Record<ListStatus, Tone> = { live: 'solid', scheduled: 'info', pending: 'warn', closed: 'neutral', cancelled: 'muted' };
 const SHEET_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 const MAX_SHEET_BYTES = 10 * 1024 * 1024;
@@ -52,7 +54,8 @@ function ListScreen({ countryId }: { countryId: string }) {
   const qc = useQueryClient();
   const country = useCountries().data?.items.find((c) => c.id === countryId);
   const headers = { 'x-country-id': countryId };
-  const [filter, setFilter] = useState<Filter>('all');
+  const [sp] = useSearchParams();
+  const [filter, setFilter] = useState<Filter>(() => FILTERS.find((f) => f === sp.get('filter')) ?? 'all');
   const [text, setText] = useState('');
 
   const list = useInfiniteQuery({
@@ -63,9 +66,9 @@ function ListScreen({ countryId }: { countryId: string }) {
   });
   const all = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data]);
   const q = text.trim().toLowerCase();
-  const rows = all.filter((r) => (filter === 'all' || listStatus(r) === filter)
+  const rows = all.filter((r) => matches(filter, r)
     && (!q || `${r.title} ${r.programNameEn} ${r.programNameAr} ${r.locationName} ${r.refCode}`.toLowerCase().includes(q)));
-  const count = (f: Filter) => (f === 'all' ? all.length : all.filter((r) => listStatus(r) === f).length);
+  const count = (f: Filter) => all.filter((r) => matches(f, r)).length;
 
   // Attach signed sheet: presigned upload, confirm, then attach to the distribution (the Phase 2 path).
   const [attached, setAttached] = useState<Record<string, true>>({});
@@ -110,7 +113,7 @@ function ListScreen({ countryId }: { countryId: string }) {
       <p className="dl-intro">{t('distributions.list.intro')}</p>
       <div className="dl-tools">
         <div role="group" aria-label={t('distributions.list.statusLabel')} className="dl-pills">
-          {FILTERS.map((f) => (
+          {FILTERS.filter((f) => f !== 'without_sheet' || filter === f).map((f) => (
             <button key={f} type="button" className="pill" aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {t(`distributions.list.filter.${f}`)} · {formatNumber(count(f), lang)}
             </button>

@@ -177,6 +177,76 @@ test('Download statement asks for the CSV in the user language and saves it as a
   expect(req?.headers['x-country-id']).toBe(GZ);
 });
 
+test('Download PDF requests a statement export in the UI language and downloads it when ready', async ({ page }) => {
+  await open(page);
+  const ID = 'e0000000-0000-4000-8000-000000000009';
+  const row = (status: string) => ({ id: ID, kind: 'statement', status, fileName: 'statement-ledger-2026-12-12.pdf', createdAt: '2026-12-12T09:55:00Z', dataAsOf: '2026-12-12T09:50:00Z' });
+  const posts = await intercept(page, '**/api/reports/exports', (_n, route) => route.fulfill({ status: 202, json: { id: ID } }));
+  const rows = [row('queued'), row('done')];
+  let polls = 0;
+  await page.route(`**/api/reports/exports/${ID}`, (route) => route.fulfill({ json: rows[Math.min(polls++, rows.length - 1)] }));
+  await page.route(`**/api/reports/exports/${ID}/download`, (route) => route.fulfill({ json: { url: '/files/statement.pdf' } }));
+  await page.route('**/files/statement.pdf', (route) => route.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'content-disposition': 'attachment; filename="statement.pdf"' }, body: '%PDF-1.4' }));
+  const download = page.waitForEvent('download', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Download PDF' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Creating the statement PDF' })).toBeVisible();
+  expect((await download).suggestedFilename()).toBe('statement.pdf');
+  expect(posts).toHaveLength(1);
+  expect(posts[0]?.headers['x-country-id']).toBe(GZ);
+  expect(posts[0]?.headers['idempotency-key']).toBeTruthy();
+  expect(posts[0]?.headers['accept-language']).toBe('en');
+  expect(posts[0]?.body).toMatchObject({ kind: 'statement', personId: FATIMA, lang: 'en' });
+  expect((posts[0]?.body as { displayTimeZone: string }).displayTimeZone).toBeTruthy();
+  await expect(page.getByRole('status').filter({ hasText: 'statement-ledger-2026-12-12.pdf is ready' })).toBeVisible();
+});
+
+test('a statement that stays slow says to try Download PDF again (no dashboard panel needed), and the retry offers the finished one', async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  const ID = 'e0000000-0000-4000-8000-000000000009';
+  const row = (status: string) => ({ id: ID, kind: 'statement', status, fileName: 'statement-ledger-2026-12-12.pdf', createdAt: '2026-12-12T09:55:00Z', dataAsOf: '2026-12-12T09:50:00Z' });
+  const posts = await intercept(page, '**/api/reports/exports', (_n, route) => route.fulfill({ status: 202, json: { id: ID } }));
+  let finished = false;
+  await page.route(`**/api/reports/exports/${ID}`, (route) => route.fulfill({ json: row(finished ? 'done' : 'running') }));
+  const button = page.getByRole('button', { name: 'Download PDF' });
+  await button.click();
+  const slow = page.getByRole('status').filter({ hasText: 'Try Download PDF again in a minute' });
+  for (let i = 0; i < 100 && !(await slow.isVisible()); i += 1) {
+    await page.clock.runFor(2000);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  await expect(slow).toBeVisible();
+  await expect(page.getByText('Open Your exports later')).toHaveCount(0);
+  finished = true;
+  await button.click();
+  await expect(page.getByRole('status').filter({ hasText: 'statement-ledger-2026-12-12.pdf is ready' })).toBeVisible();
+  expect(posts).toHaveLength(1); // the earlier request was used, not a second one
+});
+
+test('a locked country on the ledger says why, who can unlock it and what to do, whatever the screen words its own failures as', async ({ page }) => {
+  await open(page);
+  const refuse = { status: 423, json: { error: 'country_locked', message: 'x', params: { countryName: 'Gaza' } } };
+  await page.route('**/api/ledger/**', (r) => r.fulfill(refuse));
+  await page.goto('/ledger');
+  const note = page.getByRole('status').filter({ hasText: 'Gaza is locked' });
+  await expect(note).toBeVisible({ timeout: 5000 });
+  await expect(note).toContainText('Only a System Admin can unlock it');
+  await expect(note).toContainText('work in another country');
+  await expect(note).not.toContainText('country_locked');
+});
+
+test('Download PDF follows the ledger permissions: a payout-only user sees it, a user without a ledger permission never does', async ({ page }) => {
+  const payoutOnly = { ...ledgerMe, countries: [{ ...ledgerMe.countries[0]!, permissions: ['dashboard', 'ledger_payout_revoke'] }] };
+  await open(page, `/ledger/${FATIMA}`, payoutOnly);
+  await expect(page.getByRole('button', { name: 'Download statement' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  // The API would refuse this user (no ledger permission, even with `export`): the screen is the permission page.
+  await open(page, `/ledger/${FATIMA}`, { ...caseWorkerMe, countries: [{ ...caseWorkerMe.countries[0]!, countryId: GZ, permissions: ['dashboard', 'export'] }] });
+  await expect(page.getByText('You do not have permission to view this.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download PDF' })).toHaveCount(0);
+});
+
 test('as a Case Worker the nav has no Wakalah & held zakat item and /ledger shows the permission page', async ({ page }) => {
   const { seen } = await open(page, '/ledger', caseWorkerMe);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Wakalah & held zakat' })).toHaveCount(0);

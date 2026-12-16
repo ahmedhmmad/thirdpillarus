@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS } from '@bms/shared';
 import { startHarness, type Session } from '../../../test/harness';
+import { createBoss } from '../../../../worker/src/boss';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 type Dist = { id: string; stations: { id: string }[]; items: { id: string; kind: string }[]; funding: { id: string; partnerId: string | null }[] };
@@ -128,6 +130,57 @@ describe('close with allocation, reopen, partner snapshot', () => {
     expect(res.body.message).toContain('Ask Finance');
     expect(await allocations(d.id)).toHaveLength(0);
     expect((await h.admin<{ status: string }>(`select status from distributions where id = $1`, [d.id]))[0]!.status).toBe('scheduled');
+  });
+
+  it('a close marks the dashboard snapshots dirty and queues one refresh in its transaction; a refused close does neither', async () => {
+    const reset = async () => {
+      await h.admin(`delete from pgboss.job where name = 'reporting.refresh'`);
+      await h.admin(`update report_refresh_state set dirty_at = null`);
+    };
+    const seen = async () => ({
+      dirty: (await h.admin<{ dirty_at: string | null }>(`select dirty_at from report_refresh_state`))[0]!.dirty_at !== null,
+      jobs: (await h.admin<{ singleton_key: string }>(`select singleton_key from pgboss.job where name = 'reporting.refresh' and state = 'created'`)).map((r) => r.singleton_key),
+    });
+    // refused: a collection waits for a rate, the close rolls back
+    const bad = await dist({ currency: 'ILS', items: [{ kind: 'cash', money: { amount: '100.00', currency: 'ILS' } }] });
+    const fb = await household('Rb', true);
+    await add(bad.id, [fb.hh]);
+    await collect(bad.id, fb);
+    await reset();
+    await close(bad.id).expect(409);
+    expect(await seen()).toEqual({ dirty: false, jobs: [] });
+
+    const d = await dist();
+    const f = await household('Rd', true);
+    await add(d.id, [f.hh]);
+    await collect(d.id, f);
+    await reset();
+    await close(d.id).expect(200);
+    expect(await seen()).toEqual({ dirty: true, jobs: ['all'] });
+    // a repeat close changes nothing and queues nothing more
+    await close(d.id).expect(200);
+    expect((await seen()).jobs).toEqual(['all']);
+  });
+
+  it('a close still succeeds when the reporting.refresh queue does not exist: the snapshots are marked dirty and the cron covers the refresh', async () => {
+    const owner = createBoss(h.db.url);
+    await owner.start();
+    try {
+      await owner.deleteQueue(REPORT_REFRESH_QUEUE);
+      const d = await dist();
+      const f = await household('Rq', true);
+      await add(d.id, [f.hh]);
+      await collect(d.id, f);
+      await h.admin(`update report_refresh_state set dirty_at = null`);
+      const res = await close(d.id).expect(200); // no 500: the failed send is rolled back to its savepoint
+      expect(res.body.status).toBe('closed');
+      expect((await h.admin<{ dirty_at: string | null }>(`select dirty_at from report_refresh_state`))[0]!.dirty_at).not.toBeNull();
+      expect((await h.admin<{ status: string }>(`select status from distributions where id = $1`, [d.id]))[0]!.status).toBe('closed');
+      expect(await allocations(d.id)).toHaveLength(1); // the whole close committed
+    } finally {
+      await owner.createQueue(REPORT_REFRESH_QUEUE, { ...REPORT_REFRESH_QUEUE_OPTIONS });
+      await owner.stop({ graceful: false });
+    }
   });
 
   it('two closes at once store one allocation run and both answer closed', async () => {

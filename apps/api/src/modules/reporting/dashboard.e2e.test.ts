@@ -1,0 +1,274 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import pg from 'pg';
+import { DashboardResponseSchema, RecentSchema } from '@bms/shared';
+import { startHarness, type Session } from '../../../test/harness';
+import { randomUUID } from 'node:crypto';
+import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
+import { DashboardService } from './dashboard.service';
+import { ReportingError } from './reporting.errors';
+
+type H = Awaited<ReturnType<typeof startHarness>>;
+
+describe('dashboard reads', () => {
+  let h: H;
+  let eg: string;
+  let gz: string;
+  let wb: string;
+  let egManager: Session;
+  let bothManager: Session;
+  let bothManagerId: string;
+  let viewOnly: Session;
+  let finance: Session;
+  const seededIds: string[] = [];
+  const dash = (s: Session, qs: string, country = eg) => h.get(`/api/dashboard?${qs}`, s).set('x-country-id', country);
+  const recent = (s: Session, qs: string, country = eg) => h.get(`/api/dashboard/recent?${qs}`, s).set('x-country-id', country);
+  const refresh = async (country: string) => {
+    await h.admin(`select app.report_refresh($1, (now() at time zone (select time_zone from countries where id = $1))::date)`, [country]);
+  };
+
+  /** Runs one statement with app.user_id set: an assistance event takes its logger from the session. */
+  async function asUser(userId: string, text: string, params: unknown[]): Promise<void> {
+    const c = new pg.Client({ connectionString: h.db.url });
+    await c.connect();
+    try {
+      await c.query(`select set_config('app.user_id', $1, false)`, [userId]);
+      await c.query(text, params);
+    } finally {
+      await c.end();
+    }
+  }
+
+  /** One household with a head, and one assistance event logged by `by` today in the country. */
+  async function seedEvent(country: string, by: string, name: string, usdMinor = 10000) {
+    const [p] = await h.admin<{ id: string }>(
+      `insert into programs (code, name_ar, name_en) values ($1, $1, $1) returning id`, [`PRG-${name}-${seededIds.length}`]);
+    await h.admin(`insert into program_countries (program_id, country_id) values ($1,$2)`, [p!.id, country]);
+    const [hh] = await h.admin<{ id: string }>(
+      `insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [country]);
+    const [pe] = await h.admin<{ id: string }>(
+      `insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,'head',$3,'1985-01-01','female') returning id`, [country, hh!.id, name]);
+    await asUser(by,
+      `insert into assistance_events (country_id, household_id, person_id, collected_by_person_id, program_id, type, method, amount_minor, currency, fund, funding_source,
+         event_date, usd_per_unit, usd_amount_minor)
+       values ($1,$2,$3,$3,$4,'food_parcel','cash',$5,'USD','sadaqah','pool',(now() at time zone (select time_zone from countries where id = $1))::date,1,$5)`,
+      [country, hh!.id, pe!.id, p!.id, usdMinor]);
+    seededIds.push(by, hh!.id, pe!.id); // not the program: byProgram.programId is part of the response contract
+  }
+
+  beforeAll(async () => {
+    h = await startHarness();
+    eg = h.country('EG');
+    gz = h.country('GZ');
+    wb = h.country('WB');
+    egManager = await h.login(await h.newUser([[eg, 'country_manager']]));
+    const both = await h.newUser([[eg, 'country_manager'], [gz, 'country_manager']]);
+    bothManagerId = both.id;
+    bothManager = await h.login(both);
+    viewOnly = await h.login(await h.newUser([[eg, 'view_only']]));
+    finance = await h.login(await h.newUser([[eg, 'finance']]));
+    // the same staff member logs in both countries
+    await seedEvent(eg, bothManagerId, 'Layla Seed');
+    await seedEvent(gz, bothManagerId, 'Huda Seed', 2500);
+    await refresh(eg);
+  });
+  afterAll(() => h?.stop());
+
+  it('both routes are declared with a permission, and every route is guarded', () => {
+    const routes = listRoutes(h.app);
+    expect(findUnguardedRoutes(routes)).toEqual([]);
+    const find = (path: string) => routes.find((r) => r.path === path);
+    expect(find('api/dashboard')).toMatchObject({ hasPermission: true, handler: 'dashboard' });
+    expect(find('api/dashboard/recent')).toMatchObject({ hasPermission: true });
+    expect(routes.filter((r) => r.controller === 'ReportingStubsController' && r.path.startsWith('api/dashboard'))).toEqual([]);
+  });
+
+  it('a country the user holds no dashboard permission in is 403 naming that country', async () => {
+    const res = await dash(egManager, `countryIds=${eg}&countryIds=${gz}&period=month`).expect(403);
+    expect(res.body).toMatchObject({ params: { needsPermission: 'dashboard', countryName: 'Gaza' } });
+    expect(res.body.error).toBeTruthy();
+    expect(res.body.message).toBeTruthy();
+    // the same via a comma-separated list
+    const res2 = await dash(egManager, `countryIds=${eg},${gz}&period=month`).expect(403);
+    expect(res2.body.params.countryName).toBe('Gaza');
+  });
+
+  it('Egypt alone with month returns the latest snapshot: its asOf and version', async () => {
+    const [snap] = await h.admin<{ version: string; as_of: Date }>(
+      `select version::text, as_of from report_snapshots_latest where country_id = $1 and period_kind = 'month'`, [eg]);
+    const res = await dash(egManager, `countryIds=${eg}&period=month`).expect(200);
+    const body = DashboardResponseSchema.parse(res.body);
+    expect(body.countries).toHaveLength(1);
+    expect(body.countries[0]).toMatchObject({ countryId: eg, code: 'EG', name: 'Egypt', currency: 'EGP', timeZone: 'Africa/Cairo', snapshotVersion: snap!.version });
+    expect(new Date(body.countries[0]!.asOf).getTime()).toBe(snap!.as_of.getTime());
+    expect(new Date(body.combined.asOf).getTime()).toBe(snap!.as_of.getTime());
+    expect(body.countries[0]!.figures.period.assistance.events).toBe(1);
+    expect(body.stale).toBe(false);
+  });
+
+  it('Egypt and Gaza for a user with both: one staff member counts once, and no id is in the body', async () => {
+    await refresh(gz);
+    const res = await dash(bothManager, `countryIds=${eg}&countryIds=${gz}&period=month`).expect(200);
+    const body = DashboardResponseSchema.parse(res.body);
+    expect(body.countries).toHaveLength(2);
+    expect(body.combined.figures.period.assistance.staff).toBe(1);
+    expect(body.combined.figures.period.assistance.events).toBe(2);
+    expect(body.combined.figures.period.assistance.netUsdMinor).toBe('12500');
+    const [c0, c1] = body.countries;
+    expect(body.combined.sameRange).toBe(c0!.from === c1!.from && c0!.to === c1!.to); // the zones differ only around midnight
+    for (const id of seededIds) expect(res.text).not.toContain(id);
+    expect(res.text).not.toContain('distinct');
+    expect(res.text).not.toContain('staffIds');
+  });
+
+  it('a country with no snapshot is computed live, with asOf now and no version', async () => {
+    await h.admin(`delete from report_snapshots where country_id = $1`, [gz]);
+    const before = Date.now();
+    const res = await dash(bothManager, `countryIds=${eg}&countryIds=${gz}&period=month`).expect(200);
+    const body = DashboardResponseSchema.parse(res.body);
+    const g = body.countries.find((c) => c.countryId === gz)!;
+    expect(g.snapshotVersion).toBeNull();
+    expect(new Date(g.asOf).getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(g.figures.period.assistance.events).toBe(1);
+    expect(body.combined.figures.period.assistance.staff).toBe(1);
+    // asOf of the combined view is the oldest (the Egypt snapshot)
+    expect(new Date(body.combined.asOf).getTime()).toBeLessThanOrEqual(new Date(g.asOf).getTime());
+    await refresh(gz);
+  });
+
+  it('custom needs at most 366 days and not a future end: 422 period_invalid', async () => {
+    const res = await dash(egManager, `countryIds=${eg}&period=custom&from=2025-01-01&to=2026-02-05`).expect(422);
+    expect(res.body).toMatchObject({ error: 'period_invalid', params: { maxDays: 366 } });
+    await dash(egManager, `countryIds=${eg}&period=custom&from=2026-02-05&to=2026-01-01`).expect(422);
+    const future = await dash(egManager, `countryIds=${eg}&period=custom&from=2026-01-01&to=2999-01-01`).expect(422);
+    expect(future.body.error).toBe('period_invalid');
+  });
+
+  it('a valid custom range is computed live for every country', async () => {
+    const res = await dash(bothManager, `countryIds=${eg}&countryIds=${gz}&period=custom&from=2020-01-01&to=2020-02-01`).expect(200);
+    const body = DashboardResponseSchema.parse(res.body);
+    expect(body.countries.every((c) => c.snapshotVersion === null && c.from === '2020-01-01' && c.to === '2020-02-01')).toBe(true);
+    expect(body.combined.sameRange).toBe(true);
+    expect(body.combined.figures.period.assistance.events).toBe(0);
+    expect(body.stale).toBe(false);
+  });
+
+  it('duplicate countryIds are 422 countries_duplicate', async () => {
+    const res = await dash(egManager, `countryIds=${eg}&countryIds=${eg}&period=month`).expect(422);
+    expect(res.body.error).toBe('countries_duplicate');
+  });
+
+  it('a snapshot older than 45 minutes makes the answer stale', async () => {
+    await refresh(eg);
+    await h.admin(`update report_snapshots set as_of = now() - interval '50 minutes' where country_id = $1`, [eg]);
+    const res = await dash(egManager, `countryIds=${eg}&period=month`).expect(200);
+    expect(res.body.stale).toBe(true);
+    await h.admin(`update report_snapshots set as_of = now() - interval '30 minutes' where country_id = $1`, [eg]);
+    expect((await dash(egManager, `countryIds=${eg}&period=month`).expect(200)).body.stale).toBe(false);
+    await refresh(eg);
+  });
+
+  it('a country outside the session is refused too (403 naming it)', async () => {
+    const res = await dash(egManager, `countryIds=${wb}&period=month`).expect(403);
+    expect(res.body.params).toMatchObject({ needsPermission: 'dashboard', countryName: 'West Bank' });
+  });
+
+  describe('recent rows', () => {
+    beforeAll(async () => {
+      const [hh] = await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language, case_worker_id) values ($1,'pending_review','staff','ar',$2) returning id`, [eg, bothManagerId]);
+      await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en) values ($1,$2,'head','Applicant Head')`, [eg, hh!.id]);
+      await h.admin(`insert into review_items (country_id, kind, household_id, created_at) values ($1,'application',$2, now() - interval '9 days')`, [eg, hh!.id]);
+    });
+
+    it('a Country Manager gets both lists, shaped by RecentSchema', async () => {
+      const res = await recent(egManager, `countryIds=${eg}`).expect(200);
+      const body = RecentSchema.parse(res.body);
+      expect(body.events).toHaveLength(1);
+      expect(body.events![0]).toMatchObject({ name: 'Layla Seed', countryCode: 'EG', amount: { amount: '100.00', currency: 'USD' }, usd: '100.00' });
+      expect(body.pendingApplications).toHaveLength(1);
+      expect(body.pendingApplications![0]).toMatchObject({ name: 'Applicant Head', source: 'staff', people: 1, waitingDays: 9 });
+    });
+
+    it('View Only (dashboard, records) gets events and no pendingApplications', async () => {
+      const res = await recent(viewOnly, `countryIds=${eg}`).expect(200);
+      expect(res.body.events).toHaveLength(1);
+      expect(res.body.pendingApplications).toBeUndefined();
+    });
+
+    it('Finance (dashboard only) is 403 on /recent', async () => {
+      const res = await recent(finance, `countryIds=${eg}`).expect(403);
+      expect(res.body.error).toBeTruthy();
+      expect(JSON.stringify(res.body)).toContain('records');
+    });
+
+    it('duplicate countryIds are 422 countries_duplicate', async () => {
+      expect((await recent(egManager, `countryIds=${eg}&countryIds=${eg}`).expect(422)).body.error).toBe('countries_duplicate');
+    });
+
+    it('Gaza and Egypt together: the last 10 events across both countries', async () => {
+      const res = await recent(bothManager, `countryIds=${eg}&countryIds=${gz}`).expect(200);
+      expect(res.body.events.map((e: { countryCode: string }) => e.countryCode).sort()).toEqual(['EG', 'GZ']);
+    });
+  });
+
+  describe('permissions across countries, locks and the database check', () => {
+    it('/recent leaves out a country where neither permission is held, and keeps the call', async () => {
+      const u = await h.login(await h.newUser([[eg, 'view_only'], [gz, 'finance']]));
+      const res = await recent(u, `countryIds=${eg},${gz}`, eg).expect(200);
+      expect(res.body.events.map((e: { countryCode: string }) => e.countryCode)).toEqual(['EG']);
+      expect(JSON.stringify(res.body)).not.toContain('Huda Seed');
+      expect(res.body.pendingApplications).toBeUndefined();
+    });
+
+    it('/recent with neither permission in any chosen country is 403 naming the first one and both permissions', async () => {
+      const u = await h.login(await h.newUser([[eg, 'view_only'], [gz, 'finance']]));
+      const res = await recent(u, `countryIds=${gz}`, eg).expect(403);
+      expect(res.body).toMatchObject({ error: 'permission_needed', params: { needsPermission: 'records, approve_applications', countryName: 'Gaza' } });
+    });
+
+    it('header country A, countryIds [B], dashboard missing in B: 403 naming B', async () => {
+      const res = await dash(egManager, `countryIds=${gz}&period=month`, eg).expect(403);
+      expect(res.body).toMatchObject({ error: 'permission_needed', params: { needsPermission: 'dashboard', countryName: 'Gaza' } });
+    });
+
+    it('dashboard held in B but not in the header country A: the route guard refuses', async () => {
+      const u = await h.login(await h.newUser([[eg, 'intake_only'], [gz, 'country_manager']]));
+      const res = await dash(u, `countryIds=${gz}&period=month`, eg).expect(403);
+      expect(res.body).toMatchObject({ error: 'permission_denied', missingPermission: 'dashboard' });
+    });
+
+    it('a locked country: 423 country_locked for a non-admin on both routes; a System Admin still reads it', async () => {
+      const mgr = await h.newUser([[eg, 'country_manager'], [wb, 'country_manager']]);
+      const admin = await h.newUser([[eg, 'system_admin']]);
+      await h.admin(`update countries set locked_at = now() where id = $1`, [wb]);
+      try {
+        const m = await h.login(mgr);
+        const a = await h.login(admin);
+        const d = await dash(m, `countryIds=${wb}&period=month`, eg).expect(423);
+        expect(d.body).toMatchObject({ error: 'country_locked', params: { countryName: 'West Bank' } });
+        const r = await recent(m, `countryIds=${wb}`, eg).expect(423);
+        expect(r.body).toMatchObject({ error: 'country_locked', params: { countryName: 'West Bank' } });
+        const ok = await dash(a, `countryIds=${eg}&countryIds=${wb}&period=month`, eg).expect(200);
+        expect(ok.body.countries.map((c: { code: string }) => c.code).sort()).toEqual(['EG', 'WB']);
+        await recent(a, `countryIds=${wb}`, eg).expect(200);
+      } finally {
+        await h.admin(`update countries set locked_at = null where id = $1`, [wb]);
+      }
+    });
+
+    it('a country outside the session that is not locked stays permission_needed', async () => {
+      const res = await dash(egManager, `countryIds=${wb}&period=month`, eg).expect(403);
+      expect(res.body.error).toBe('permission_needed');
+    });
+
+    it('the database 42501 from report_figures_api is the same 403', async () => {
+      // a service whose own check allows everything, so only the database check can refuse (intake only has no dashboard permission)
+      const cw = await h.newUser([[eg, 'intake_only']]);
+      const svc = await h.app.resolve(DashboardService);
+      (svc as unknown as { perms: { can: () => Promise<boolean> } }).perms = { can: () => Promise.resolve(true) };
+      const err = await svc.dashboard({ userId: cw.id, countryIds: [eg], requestId: randomUUID() }, { countryIds: eg, period: 'custom', from: '2020-01-01', to: '2020-01-31' }, 'en').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ReportingError);
+      expect((err as ReportingError).getStatus()).toBe(403);
+      expect((err as ReportingError).getResponse()).toMatchObject({ error: 'permission_needed', params: { needsPermission: 'dashboard', countryName: 'Egypt' } });
+    });
+  });
+});

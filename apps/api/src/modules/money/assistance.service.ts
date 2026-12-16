@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { sql, type Kysely } from 'kysely';
+import { sql, type Kysely, type RawBuilder } from 'kysely';
 import {
   AID_KIND_MAP, EVENT_FLAGS, Money, toUsdMinor, type AidKind,
   type AssistanceCheckQuery, type AssistanceMethod, type AssistanceType, type CurrencyCode, type EventFlag, type Fund, type FundingSource,
@@ -100,6 +100,17 @@ export function toEventView(e: EventRow): AssistanceEventView {
     flags: EVENT_FLAGS.filter((f) => set[f]), reversesEventId: e.reverses_event_id, journalId: e.journal_id,
     createdBy: e.created_by, createdAt: e.created_at.toISOString(),
   };
+}
+
+/** One line of the dashboard's recent assistance events: display names only, amounts as strings. */
+export interface RecentEventRow {
+  date: string;
+  name: string;
+  program: string;
+  countryCode: string;
+  amount: { amount: string; currency: CurrencyCode };
+  usd?: string;
+  by: string;
 }
 
 @Injectable()
@@ -256,6 +267,38 @@ export class AssistanceService {
   async view(tx: Kysely<DB>, id: string): Promise<AssistanceEventView> {
     const r = await sql<EventRow>`select ${eventCols} from assistance_events e where e.id = ${id}::uuid`.execute(tx);
     return toEventView(r.rows[0]!);
+  }
+
+  /**
+   * The newest assistance events across `countryIds` (the caller has checked `records` in each), for the dashboard's recent list:
+   * recorded events only (a reversal is a correction, not aid given), newest first by `created_at`. Names are display names in
+   * `lang` (the other language when one is missing).
+   */
+  async recent(ctx: RequestCtx, countryIds: string[], limit: number, lang: 'ar' | 'en' = 'en'): Promise<RecentEventRow[]> {
+    if (countryIds.length === 0) return [];
+    return withTx(ctx, async (tx) => {
+      const pick = (ar: RawBuilder<unknown>, en: RawBuilder<unknown>) => (lang === 'ar' ? sql`coalesce(${ar}, ${en})` : sql`coalesce(${en}, ${ar})`);
+      const r = await sql<{
+        event_date: string; name: string; program: string; country_code: string; amount_minor: string; currency: CurrencyCode; usd_amount_minor: string | null; by: string | null;
+      }>`
+        select to_char(e.event_date, 'YYYY-MM-DD') as event_date, coalesce(${pick(sql`pf.name_ar`, sql`pf.name_en`)}, '') as name,
+               ${pick(sql`pr.name_ar`, sql`pr.name_en`)} as program, c.code as country_code, e.amount_minor::text, e.currency, e.usd_amount_minor::text,
+               ${pick(sql`u.name_ar`, sql`u.name_en`)} as by
+        from assistance_events e
+        join countries c on c.id = e.country_id
+        join programs pr on pr.id = e.program_id
+        join persons pf on pf.id = e.person_id
+        left join users u on u.id = e.created_by
+        where e.country_id = any (${countryIds}::uuid[]) and e.reverses_event_id is null
+        order by e.created_at desc, e.id desc
+        limit ${limit}`.execute(tx);
+      return r.rows.map((x) => ({
+        date: x.event_date, name: x.name, program: x.program, countryCode: x.country_code,
+        amount: { amount: Money.fromMinor(BigInt(x.amount_minor), x.currency).toString(), currency: x.currency },
+        usd: x.usd_amount_minor === null ? undefined : Money.fromMinor(BigInt(x.usd_amount_minor), 'USD').toString(),
+        by: x.by ?? '',
+      }));
+    });
   }
 
   /** Today in the country's time zone. */

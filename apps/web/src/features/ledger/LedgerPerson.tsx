@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Money, type CurrencyCode } from '@bms/shared';
 import { api, ApiError, readCookie } from '../../api/client';
+import { apiErrorText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
+import { useExport } from '../dashboard/use-export';
 import { useCountries, type Page } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
@@ -52,9 +55,15 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
   const perms = me?.countries.find((c) => c.countryId === countryId)?.permissions ?? [];
   const canRecord = perms.includes('ledger_record_spend');
   const canPayout = perms.includes('ledger_payout_revoke');
+  // The statement PDF is authorised by the same permissions as the screen (LEDGER_ANY in this country), never by `export`.
+  const canStatementPdf = canRecord || canPayout;
 
   const [panel, setPanel] = useState<PanelName | null>(null);
   const [saved, setSaved] = useState('');
+  // Statement PDF: frozen on the server, made by the worker, then downloaded through the link when it is ready.
+  const pdf = useExport();
+  const pdfReady = pdf.state === 'ready';
+  useEffect(() => { if (pdfReady) void pdf.download(); }, [pdfReady]);
   const [downloadFailure, setDownloadFailure] = useState<ReturnType<typeof ledgerErrorText> | null>(null);
 
   // The two screen calls: the person's holder row (wakalahs and balances) and the first page of the ledger.
@@ -212,6 +221,10 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
         )}
 
         {saved && <p role="status" className="lg-saved">{saved}</p>}
+        {pdf.state === 'working' && <p role="status" className="lg-saved">{t('exports.statementWorking')}</p>}
+        {pdf.state === 'slow' && <p role="status" className="lg-saved">{t('exports.statementSlow')}</p>}
+        {pdf.state === 'ready' && pdf.exportRow && <p role="status" className="lg-saved">{t('exports.statementReady', { file: pdf.exportRow.fileName, time: formatDay(pdf.exportRow.dataAsOf.slice(0, 10), lang) })}{' '}<button type="button" className="compact" onClick={() => void pdf.download()}>{t('exports.download')}</button></p>}
+        {pdf.error && !isCountryLocked(pdf.error) && pdf.state !== 'working' && <Notice kind="error">{apiErrorText(pdf.error, t)}</Notice>}
         {downloadFailure && <Notice kind="error">{t(downloadFailure.key, downloadFailure.vars)}</Notice>}
         <div className="lg-actions">
           {canRecord && <button type="button" className="primary" aria-expanded={panel === 'spend'} onClick={() => open('spend')}>{t('ledger.action.spend')}</button>}
@@ -219,6 +232,7 @@ function PersonScreen({ countryId, personId }: { countryId: string; personId: st
           {canRecord && <button type="button" aria-expanded={panel === 'opening'} onClick={() => open('opening')}>{t('ledger.action.opening')}</button>}
           {canRecord && <button type="button" aria-expanded={panel === 'convert'} onClick={() => open('convert')}>{t('ledger.action.convert')}</button>}
           <button type="button" onClick={() => void download()}>{t('ledger.action.statement')}</button>
+          {canStatementPdf && <button type="button" disabled={pdf.state === 'working'} onClick={() => void pdf.start({ countryId, body: { kind: 'statement', personId, lang } })}>{t('ledger.action.statementPdf')}</button>}
           {canPayout && due.length > 0 && <button type="button" aria-expanded={panel === 'payoutDue'} onClick={() => open('payoutDue')}>{t('ledger.action.payoutDue')}</button>}
           {canPayout && h && revocable && <button type="button" className="lg-btn-danger" aria-expanded={panel === 'revoke'} onClick={() => open('revoke')}>{t('ledger.action.revoke')}</button>}
         </div>

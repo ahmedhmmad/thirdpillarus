@@ -39,6 +39,8 @@
   padding: var(--sp-20) var(--sp-16) var(--sp-24);
 }
 
+.app-locked { margin: 0; }
+
 .app-main {
   flex: 999 1 var(--w-main-min);
   min-inline-size: 0;

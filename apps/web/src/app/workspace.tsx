@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
+import { clearLocked } from '../api/locked';
 import { nameFor, useCountries } from '../api/hooks';
 import { useMe, type Me } from '../features/auth/me';
 import { IconLock } from '../ui/icons';
@@ -55,6 +56,7 @@ export function WorkspaceProvider({ me, children }: { me: Me; children: ReactNod
   const set = (v: WorkspaceValue) => {
     if (v === 'all' ? !pickAll : !held(me, v)) return;
     setValue(v);
+    clearLocked(); // a locked-country notice is about the country just left
     // A stale `?country=` would switch the workspace back on the next navigation: drop it.
     if (sp.has('country') && sp.get('country') !== v) {
       setSp((prev) => {

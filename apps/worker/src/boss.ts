@@ -2,15 +2,19 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
   type ImportCommitJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
 import { jsonAlert, type AlertHook, type EmailSender } from './email-ports';
 import { exportAuditDay, type ObjectStore } from './jobs/audit-export';
 import { commitImport, markImportFailed } from './jobs/import-commit';
-import { sweepPendingRates } from './jobs/pending-rate-sweep';
+import { runPendingRateSweep } from './jobs/pending-rate-sweep';
+import { runReportPdf, type PdfFileStore, type ReportPdfJob } from './jobs/report-pdf';
+import { runReportRefresh } from './jobs/report-refresh';
+import { runReportSweep } from './jobs/report-sweep';
 import { sendEmail } from './jobs/send-email';
 import { markExpiredForReview, recheck } from './jobs/zakat-recheck';
+import { renderPdf } from './pdf/render-pdf';
 
 /** Connection budget: pg-boss gets 4 connections, the worker's own pool gets 4. */
 export const BOSS_POOL_SIZE = 4;
@@ -51,6 +55,11 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(PENDING_RATE_SWEEP_QUEUE, {
     policy: 'stately', retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 900, deleteAfterSeconds: JOB_RETENTION_SECONDS,
   });
+  // stately: one waiting refresh at most (singleton key 'all'), and a send while one runs queues the follow-up run.
+  await boss.createQueue(REPORT_REFRESH_QUEUE, { ...REPORT_REFRESH_QUEUE_OPTIONS });
+  // one PDF at a time is the worker's concern (localConcurrency); the queue itself retries a thrown attempt twice, 30 s apart (call 16).
+  await boss.createQueue(REPORT_PDF_QUEUE, { ...REPORT_PDF_QUEUE_OPTIONS });
+  await boss.createQueue(REPORT_SWEEP_QUEUE, { retryLimit: 1, retryDelay: 30, expireInSeconds: 240, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FAILED_WATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   const c = new pg.Client({ connectionString });
   await c.connect();
@@ -75,6 +84,8 @@ export interface WorkerDeps {
   db: Kysely<any>;
   sender: EmailSender;
   s3: ObjectStore;
+  /** The files bucket the PDF exports are written to. Without it the PDF queue is not worked (tests that do not need it). */
+  files?: PdfFileStore;
   alert: AlertHook;
   now?: () => Date;
 }
@@ -167,7 +178,27 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   // Daily at 02:30 UTC over every currency; the API also queues a sweep per currency when Finance confirms rates.
   await boss.schedule(PENDING_RATE_SWEEP_QUEUE, '30 2 * * *', { currency: null } satisfies PendingRateSweepJob, { tz: 'UTC', singletonKey: pendingRateSweepKey(null) });
   await boss.work<PendingRateSweepJob>(PENDING_RATE_SWEEP_QUEUE, async (batch) => {
-    for (const job of batch) await sweepPendingRates({ db: deps.db }, job.data);
+    for (const job of batch) await runPendingRateSweep({ db: deps.db }, boss, job.data);
+  });
+  // Dashboard snapshots every 15 minutes, and on demand when something marks them dirty.
+  await boss.schedule(REPORT_REFRESH_QUEUE, '*/15 * * * *', {}, { tz: 'UTC', singletonKey: 'all' });
+  await boss.work(REPORT_REFRESH_QUEUE, async () => {
+    const r = await runReportRefresh(deps.db, boss, now());
+    if (r.failed > 0) throw new Error(`report refresh failed for ${r.failed} countries`);
+  });
+  // PDF exports: one at a time (Chromium is heavy), retried by pg-boss; the handler sees retryCount through includeMetadata.
+  const log = (line: Record<string, unknown>): void => console.log(JSON.stringify(line));
+  if (deps.files) {
+    const files = deps.files;
+    await boss.work<ReportPdfJob['data']>(REPORT_PDF_QUEUE, { includeMetadata: true, localConcurrency: 1 }, async (batch) => {
+      for (const job of batch as Array<JobWithMetadata<ReportPdfJob['data']>>) {
+        await runReportPdf({ db: deps.db, s3: files, render: renderPdf, now, log }, { data: job.data, retryCount: job.retryCount, retryLimit: job.retryLimit });
+      }
+    });
+  }
+  await boss.schedule(REPORT_SWEEP_QUEUE, '*/5 * * * *', {}, { tz: 'UTC' });
+  await boss.work(REPORT_SWEEP_QUEUE, async () => {
+    await runReportSweep({ db: deps.db, boss, now, log });
   });
   await boss.schedule(FAILED_WATCH_QUEUE, '*/5 * * * *', null, { tz: 'UTC' });
   await boss.work(FAILED_WATCH_QUEUE, async () => {

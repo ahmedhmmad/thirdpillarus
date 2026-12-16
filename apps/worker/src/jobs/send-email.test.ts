@@ -118,13 +118,18 @@ describe('email.send job', () => {
 
 describe('templates', () => {
   it('render in both locales, Arabic is rtl, values are escaped, no beneficiary data placeholders', async () => {
-    for (const t of ['invite', 'status_changes', 'rate_stale'] as const) {
+    for (const t of ['invite', 'status_changes', 'rate_stale', 'export_threshold'] as const) {
       const en = await renderStaffEmail(t, 'en', { recipientName: '<b>x</b>', link: 'https://a.example/?a=1&b=2', count: 4 });
       const ar = await renderStaffEmail(t, 'ar', { recipientName: 'س', link: 'https://a.example', count: 4 });
       expect(en.html).toContain('&lt;b&gt;x&lt;/b&gt;');
       expect(en.html).not.toContain('<b>x</b>');
       expect(en.html).not.toMatch(/\{\{/);
       expect(ar.html).toContain('dir="rtl"');
+      if (t === 'export_threshold') {
+        const named = await renderStaffEmail(t, 'en', { recipientName: 'A', link: 'https://a.example', count: 21, actorName: 'Nour Saleh' });
+        expect(named.html).toContain('Nour Saleh');
+        expect((await renderStaffEmail(t, 'ar', { recipientName: 'س', link: 'https://a.example', count: 21, actorName: 'نور صالح' })).html).toContain('نور صالح');
+      }
       expect(en.html).not.toContain('dir="rtl"');
     }
   });

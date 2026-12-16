@@ -1,5 +1,6 @@
 import { createInstance, type i18n as I18n } from 'i18next';
 import ICU from 'i18next-icu';
+import { setApiLanguage } from '../api/client';
 import type { Lang } from './format';
 
 export const LANG_KEY = 'bms.lang';
@@ -43,6 +44,8 @@ export function createI18n(lang: Lang = detectLang()) {
     interpolation: { escapeValue: false },
     initImmediate: false,
   });
+  setApiLanguage(lang);
+  i18n.on('languageChanged', setApiLanguage); // synchronous, so a request made right after a switch already carries the new language
   return i18n;
 }
 

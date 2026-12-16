@@ -84,6 +84,9 @@ export class DataStack extends Stack {
     const webOrigin = config.appDomain ? `https://${config.appDomain}` : 'https://*.cloudfront.net';
     this.filesBucket = bucket('FilesBucket', {
       versioned: true,
+      // PDF exports live under exports/ only for the download window: the object goes after 7 days, and the noncurrent
+      // versions that versioning keeps behind it (a retried job rewrites the same key) after 1 day.
+      lifecycleRules: [{ id: 'exports-expiry', prefix: 'exports/', expiration: Duration.days(7), noncurrentVersionExpiration: Duration.days(1) }],
       cors: [{ allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET], allowedOrigins: [webOrigin], allowedHeaders: ['content-type', 'content-length'], exposedHeaders: ['ETag'], maxAge: 300 }],
     });
     // Not secret: the API reads it into FILES_BUCKET (infra/scripts/render-env.sh) to presign document uploads and downloads.

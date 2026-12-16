@@ -160,6 +160,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 /* A radio group drawn as pills (ui/PillGroup.tsx). The input covers the pill, so keyboard focus and clicks land on it. */
 .pill-group { display: flex; flex-direction: column; gap: var(--sp-8); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .pill-group > legend { padding: 0; margin-block-end: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+.pill-group > legend.visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pill-group .field-error { margin-block-start: var(--sp-2); }
 .pill-choices { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 .pill-choice {

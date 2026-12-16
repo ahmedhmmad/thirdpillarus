@@ -29,7 +29,11 @@ services:
 
   worker:
     image: ${REGISTRY:?}/worker:${TAG:?}
-    mem_limit: 512m
+    # Headless Chromium for PDF exports (one job at a time): 768m for the worker plus the browser, 256m /dev/shm for it.
+    mem_limit: 768m
+    shm_size: 256m
+    # Chromium's helper processes are reparented to PID 1 when it exits: init (tini) reaps them, otherwise every PDF job leaves zombies.
+    init: true
     env_file: worker.env
     environment:
       DB_ROLE: app_worker

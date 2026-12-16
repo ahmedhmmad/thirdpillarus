@@ -33,7 +33,7 @@ export class NotifyModule {
         { provide: RECHECK_ENQUEUE, inject: [NotifyService], useFactory: (n: NotifyService) => ({ enqueue: (tx: Kysely<DB>, job: ZakatRecheckJob) => n.queueZakatRecheck(tx, job) }) },
         { provide: SWEEP_ENQUEUE, inject: [NotifyService], useFactory: (n: NotifyService) => ({ enqueue: (tx: Kysely<DB>, job: PendingRateSweepJob) => n.queuePendingRateSweep(tx, job) }) },
       ],
-      exports: [NotifyService, OutboxInviteMailer, FinanceRateAlerts, APP_BASE_URL, RECHECK_ENQUEUE, SWEEP_ENQUEUE],
+      exports: [PG_BOSS, NotifyService, OutboxInviteMailer, FinanceRateAlerts, APP_BASE_URL, RECHECK_ENQUEUE, SWEEP_ENQUEUE],
     };
   }
 }

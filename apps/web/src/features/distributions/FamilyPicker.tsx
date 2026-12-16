@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { FundRule } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
+import { isCountryLocked } from '../../api/locked';
 import type { Page } from '../../api/hooks';
 import { Badge } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
@@ -96,7 +97,7 @@ export function FamilyPicker({ countryId, rule, picked, listed, removed, canAdd,
           <span className="dl-hint">{t('distributions.form.addHelp')}</span>
           <input type="search" aria-label={t('distributions.form.searchFamilies')} placeholder={t('distributions.form.searchPlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
           {q && found.isPending && <p className="dl-hint">{t('common.loading')}</p>}
-          {found.isError && <Notice kind="error">{apiErrorText(found.error, t)}</Notice>}
+          {found.isError && !isCountryLocked(found.error) && <Notice kind="error">{apiErrorText(found.error, t)}</Notice>}
           {found.data && (
             <div className="dl-list" role="list" aria-label={t('distributions.form.results')}>
               {available.map((r) => {

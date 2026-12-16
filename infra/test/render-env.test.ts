@@ -56,7 +56,7 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(read('api.env')).toContain('ID_NUMBER_KEY_ID=arn:aws:kms:us-east-1:111:key/abc\n');
     expect(read('worker.env')).not.toContain('ID_NUMBER_KEY_ID');
     expect(read('api.env')).toContain('FILES_BUCKET=files-bkt\n');
-    expect(read('worker.env')).not.toContain('FILES_BUCKET');
+    expect(read('worker.env')).toContain('FILES_BUCKET=files-bkt\n'); // the worker stores PDF exports there
     // Full TLS verification against the baked-in RDS CA, for every Postgres URL.
     const tls = '@db.internal:5432/bms?sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem\n';
     expect(read('api.env')).toContain(`DATABASE_URL=postgres://bms_api:encoded${tls}`);

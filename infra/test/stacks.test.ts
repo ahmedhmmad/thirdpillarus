@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Template, Match } from 'aws-cdk-lib/assertions';
 import { buildApp, type BmsStacks } from '../lib/app';
@@ -24,6 +26,30 @@ beforeAll(() => {
 });
 
 const allTemplates = () => Object.values(t);
+
+describe('PDF export storage and worker sizing', () => {
+  it('files bucket expires exports/ after 7 days and their noncurrent versions after 1 day', () => {
+    t.data.hasResourceProperties('AWS::S3::Bucket', {
+      VersioningConfiguration: { Status: 'Enabled' },
+      CorsConfiguration: Match.anyValue(),
+      LifecycleConfiguration: {
+        Rules: [Match.objectLike({ Status: 'Enabled', Prefix: 'exports/', ExpirationInDays: 7, NoncurrentVersionExpiration: { NoncurrentDays: 1 } })],
+      },
+    });
+  });
+
+  it('worker container has mem_limit 768m, shm_size 256m and an init process', () => {
+    const compose = readFileSync(join(__dirname, '../compose/docker-compose.yml'), 'utf8');
+    const worker = compose.slice(compose.indexOf('\n  worker:'), compose.indexOf('\n  caddy:') > 0 ? compose.indexOf('\n  # Origin proxy') : undefined);
+    expect(worker).toMatch(/^\s+mem_limit: 768m$/m);
+    expect(worker).toMatch(/^\s+shm_size: 256m$/m);
+    expect(worker).toMatch(/^\s+init: true$/m); // reaps Chromium's orphaned helpers
+  });
+
+  it('worker.env carries FILES_BUCKET', () => {
+    expect(readFileSync(join(__dirname, '../scripts/render-env.sh'), 'utf8')).toMatch(/echo "FILES_BUCKET=\$FILES_BUCKET"/);
+  });
+});
 
 describe('network', () => {
   it('EC2 SG has exactly one ingress: CloudFront prefix list on 443', () => {
