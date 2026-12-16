@@ -118,7 +118,7 @@ function LocationsScreen({ countryId, canWrite }: { countryId: string; canWrite:
 
       <input type="search" aria-label={t('locations.searchLabel')} placeholder={t('locations.searchLabel')} value={text} onChange={(e) => setText(e.target.value)} />
       {toggle.isError && !isCountryLocked(toggle.error) && <Notice kind="error">{apiErrorText(toggle.error, t)}</Notice>}
-      {list.isPending ? <p>{t('common.loading')}</p> : list.isError ? <Notice kind="error">{apiErrorText(list.error, t)}</Notice> : rows.length === 0 ? (
+      {list.isPending ? <p>{t('common.loading')}</p> : list.isError ? (isCountryLocked(list.error) ? null : <Notice kind="error">{apiErrorText(list.error, t)}</Notice>) : rows.length === 0 ? (
         <EmptyState>{t(q ? 'locations.noMatch' : 'locations.none')}</EmptyState>
       ) : (
         <div className="card lc-list">

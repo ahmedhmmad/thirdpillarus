@@ -1,9 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState, type ChangeEvent } from 'react';
+import { errorText } from '../../api/locked';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
-import { apiErrorText } from '../../api/error-text';
 import { formatDate, type Lang } from '../../i18n/format';
 import { Notice } from '../../ui/Field';
 import { DateText } from '../../ui/Ltr';
@@ -21,7 +21,7 @@ export function SignedSheets({ dist, sheets, countryId, lang, tz, onChanged }: {
   const { t } = useTranslation();
   const headers = { 'x-country-id': countryId };
   const [problem, setProblem] = useState<string | null>(null);
-  const fail = (e: unknown) => setProblem(e instanceof SheetProblem ? t(e.key) : apiErrorText(e, t));
+  const fail = (e: unknown) => setProblem(e instanceof SheetProblem ? t(e.key) : errorText(e, t));
   const attach = useMutation({
     mutationFn: async (files: File[]) => { for (const f of files) await uploadSignedSheet(countryId, dist.id, f); },
     onSuccess: () => { setProblem(null); onChanged(); },

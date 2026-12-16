@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type ChangeEvent } from 'react';
+import { isCountryLocked, errorText } from '../../api/locked';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
@@ -90,7 +91,7 @@ function ListScreen({ countryId }: { countryId: string }) {
       return id;
     },
     onSuccess: async (id) => { setProblem(null); setAttached((a) => ({ ...a, [id]: true })); await qc.invalidateQueries({ queryKey: ['distributions', countryId] }); },
-    onError: (e, v) => setProblem({ id: v.id, text: e instanceof SheetProblem ? t(e.key) : apiErrorText(e, t) }),
+    onError: (e, v) => { const text = e instanceof SheetProblem ? t(e.key) : errorText(e, t); setProblem(text ? { id: v.id, text } : null); },
   });
   const pick = (id: string) => (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -121,7 +122,7 @@ function ListScreen({ countryId }: { countryId: string }) {
         </div>
         <input type="search" className="dl-search" aria-label={t('distributions.list.searchLabel')} placeholder={t('distributions.list.searchPlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
       </div>
-      {list.isPending ? <p>{t('common.loading')}</p> : list.isError ? <Notice kind="error">{apiErrorText(list.error, t)}</Notice> : rows.length === 0 ? (
+      {list.isPending ? <p>{t('common.loading')}</p> : list.isError ? (isCountryLocked(list.error) ? null : <Notice kind="error">{apiErrorText(list.error, t)}</Notice>) : rows.length === 0 ? (
         <EmptyState>{t(all.length === 0 ? 'distributions.list.none' : 'distributions.list.noMatch')}</EmptyState>
       ) : (
         <div className="card dl-card">

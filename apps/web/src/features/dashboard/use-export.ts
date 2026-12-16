@@ -1,6 +1,7 @@
 import type { CreateExportInput, Export, Period } from '@bms/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../../api/client';
+import { reportRefusal } from '../../api/locked';
 import { newIdempotencyKey } from '../assistance/log-model';
 
 export type ExportState = 'idle' | 'working' | 'ready' | 'failed' | 'slow';
@@ -8,6 +9,8 @@ export type ExportState = 'idle' | 'working' | 'ready' | 'failed' | 'slow';
 /** Polling: every 2 s, for at most 3 minutes; after that the page says so and stops. */
 export const POLL_EVERY_MS = 2000;
 export const POLL_LIMIT_MS = 3 * 60 * 1000;
+/** A retry only goes back to an earlier statement export requested within this time; an older PDF may be stale, so a new one is made. */
+export const REUSE_WINDOW_MS = 15 * 60 * 1000;
 
 type Dashboard = Extract<CreateExportInput, { kind: 'dashboard' }>;
 type Statement = Extract<CreateExportInput, { kind: 'statement' }>;
@@ -84,16 +87,17 @@ export function useExport(): {
   const idRef = useRef<string | undefined>(undefined);
   /** The statement export the page stopped following (state 'slow'): a retry of the same statement looks at it first, so it is not requested twice. */
   const slowKey = useRef<string | undefined>(undefined); // identifies the statement being followed: person and language
-  const slow = useRef<{ id: string; key: string } | null>(null);
+  const slow = useRef<{ id: string; key: string; at: number } | null>(null);
 
   useEffect(() => () => { run.current += 1; clearTimeout(timer.current); }, []);
 
   const fail = (e: unknown) => {
+    reportRefusal(e); // a locked country is said once, by the shell
     setError(e instanceof ApiError ? e : new ApiError(0, undefined));
     setState('failed');
   };
 
-  const poll = useCallback((id: string, mine: number, since: number) => {
+  const poll = useCallback((id: string, mine: number, since: number, requestedAt: number = since) => {
     let misses = 0;
     const tick = async () => {
       if (run.current !== mine) return;
@@ -115,7 +119,7 @@ export function useExport(): {
         misses += 1;
         if (misses >= 3) setPollFailed(true);
       }
-      if (Date.now() - since >= POLL_LIMIT_MS) { slow.current = slowKey.current ? { id, key: slowKey.current } : null; setState('slow'); return; }
+      if (Date.now() - since >= POLL_LIMIT_MS) { slow.current = slowKey.current ? { id, key: slowKey.current, at: requestedAt } : null; setState('slow'); return; }
       timer.current = setTimeout(() => void tick(), POLL_EVERY_MS);
     };
     timer.current = setTimeout(() => void tick(), POLL_EVERY_MS);
@@ -128,7 +132,7 @@ export function useExport(): {
     clearTimeout(timer.current);
     const mine = run.current;
     const key = req.body.kind === 'statement' ? `${req.body.personId}:${req.body.lang}` : undefined;
-    const earlier = slow.current && slow.current.key === key ? slow.current : null;
+    const earlier = slow.current && slow.current.key === key && Date.now() - slow.current.at < REUSE_WINDOW_MS ? slow.current : null;
     slow.current = null;
     slowKey.current = key;
     setError(undefined);
@@ -144,7 +148,7 @@ export function useExport(): {
           idRef.current = row.id;
           setExportRow(row);
           if (row.status === 'done') setState('ready');
-          else poll(row.id, mine, Date.now());
+          else poll(row.id, mine, Date.now(), earlier.at); // the window counts from the original request, not from this retry
           sending.current = false;
           return;
         }
@@ -177,6 +181,7 @@ export function useExport(): {
     try {
       await downloadExport(id);
     } catch (e) {
+      reportRefusal(e);
       setError(e instanceof ApiError ? e : new ApiError(0, undefined));
     }
   }, []);

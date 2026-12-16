@@ -1,5 +1,6 @@
 import { WithLanguages } from '../../i18n/WithLanguages';
 import { useQuery } from '@tanstack/react-query';
+import { isCountryLocked } from '../../api/locked';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api/client';
@@ -40,7 +41,7 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
   });
   const back = <Link to={`/distributions/${id}`} className="dl-link noprint">{t('distributions.print.back')}</Link>;
   if (q.isPending) return <section className="page pr-page"><p>{t('common.loading')}</p></section>;
-  if (q.isError) return <section className="page pr-page">{back}<Notice kind="error">{apiErrorText(q.error, t)}</Notice></section>;
+  if (q.isError) return <section className="page pr-page">{back}{!isCountryLocked(q.error) && <Notice kind="error">{apiErrorText(q.error, t)}</Notice>}</section>;
   const { distribution: d, kind, rows } = q.data;
   const cols = sheetColumns(kind);
   const s = (k: string, vars?: Record<string, unknown>) => ar(`distributions.print.sheet.${k}`, vars);

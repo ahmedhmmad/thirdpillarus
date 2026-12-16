@@ -1,10 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { errorText } from '../../api/locked';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { DISTRIBUTION_DENY_REASONS, type DistributionDenyReason } from '@bms/shared';
 import { api } from '../../api/client';
-import { apiErrorText, refusal } from '../../api/error-text';
+import { refusal } from '../../api/error-text';
 import { formatDate, formatNumber, type Lang } from '../../i18n/format';
 import { Badge, type Tone } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
@@ -38,7 +39,7 @@ export function RecipientRow({ row, dist, countryId, lang, tz, perms, onChanged 
     const r = refusal(e);
     // The time of the first collection is shown in the country's time zone, not as the server's UTC text.
     const at = r.vars.at ? formatDate(new Date(r.vars.at), tz, Intl.DateTimeFormat().resolvedOptions().timeZone, lang) : '';
-    setProblem(apiErrorText(e, t, at ? { at } : {}));
+    setProblem(errorText(e, t, at ? { at } : {}));
     if (r.code === 'already_collected') onChanged();
   };
   const receive = useMutation({
