@@ -28,7 +28,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -40,6 +40,10 @@ class AppDatabase extends _$AppDatabase {
         await m.alterTable(TableMigration(people));
         await m.alterTable(TableMigration(tokenHashes));
         await m.addColumn(sessions, sessions.countryId);
+      }
+      if (from < 3) {
+        // Version 3: the phone remembers whether the server has been told a package is complete.
+        await m.addColumn(distributions, distributions.completedAt);
       }
     },
   );

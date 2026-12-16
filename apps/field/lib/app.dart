@@ -31,7 +31,9 @@ class AppServices {
     ChangesPuller? puller,
   }) : clock = clock ?? DateTime.now,
        downloader = downloader ?? Downloader(api: api, db: db, clock: clock),
-       puller = puller ?? ChangesPuller(api: api, db: db, clock: clock);
+       puller = puller ?? ChangesPuller(api: api, db: db, clock: clock) {
+    this.puller.beforePull ??= this.downloader.completePending;
+  }
 
   final AppDatabase db;
   final AppLock lock;
@@ -44,6 +46,16 @@ class AppServices {
 
   /// The server's settings: the defaults until `GET /api/field/config` has answered (at sign-in and at every start).
   FieldConfig config = const FieldConfig.defaults();
+
+  /// Tells the server about packages it has not heard are complete (a phone offline after activation, or the app killed
+  /// between activation and the call). Offline or refused, it just stays for the next try.
+  Future<void> retryPendingCompletes(String countryId) async {
+    try {
+      await downloader.completePending(countryId);
+    } on Object {
+      return;
+    }
+  }
 
   /// Asks the server for its settings again and applies them (the online timeout of the API client). Offline, or when the
   /// answer is a refusal (an update is required, the phone is blocked: the signals tell the screen at the root) or
@@ -167,7 +179,11 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
       _loaded = true;
     });
     // The server's settings are read again at every start and return, not only at sign-in.
-    if (row != null) await _s.refreshConfig();
+    if (row != null) {
+      await _s.refreshConfig();
+      final country = row.countryId;
+      if (country != null) await _s.retryPendingCompletes(country);
+    }
   }
 
   Future<void> _signalled() async {

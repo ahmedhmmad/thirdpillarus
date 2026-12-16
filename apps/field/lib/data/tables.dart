@@ -10,6 +10,10 @@ class Distributions extends Table {
   TextColumn get headerJson => text()();
   TextColumn get manifestJson => text()();
   DateTimeColumn get activatedAt => dateTime().nullable()();
+
+  /// When the server acknowledged `complete` for this package (or it was given up on). Null on an activated package
+  /// means the server has not heard yet, and the call is retried.
+  DateTimeColumn get completedAt => dateTime().nullable()();
   DateTimeColumn get lastPulledAt => dateTime().nullable()();
   TextColumn get cursor => text().nullable()();
 

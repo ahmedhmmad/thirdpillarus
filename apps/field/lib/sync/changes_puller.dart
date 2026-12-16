@@ -90,6 +90,9 @@ class ChangesPuller {
   final AppDatabase db;
   final DateTime Function() _clock;
 
+  /// Runs before each pull round with the country (the downloader's retry of unacknowledged `complete` calls).
+  Future<void> Function(String countryId)? beforePull;
+
   Timer? _timer;
   bool _running = false;
 
@@ -120,6 +123,11 @@ class ChangesPuller {
     if (_running) return true;
     _running = true;
     try {
+      try {
+        await beforePull?.call(countryId);
+      } on Object {
+        // A failed retry must not stop the pull.
+      }
       final rows = await (db.select(
         db.distributions,
       )..where((t) => t.activatedAt.isNotNull())).get();

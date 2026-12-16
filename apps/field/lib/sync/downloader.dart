@@ -103,14 +103,54 @@ class Downloader {
     }
 
     await _activate(row.packageId, manifest);
+    // The package is Ready from here on. Whatever the complete call answers is not a failure of the download: the marker
+    // stays and it is tried again (every changes tick, every start).
+    await _tryComplete(row.packageId, manifest.packageId, headers);
+  }
+
+  /// Tells the server the package is complete. True once it is acknowledged (or given up on). Never throws: offline and
+  /// refusals leave `completedAt` null so the next try goes on.
+  ///
+  /// A package the server says is expired or gone cannot be completed, ever; retrying would repeat the same refusal
+  /// for a package that is "Out of date" anyway, so that answer ends the retries (the phone downloads a new package).
+  Future<bool> _tryComplete(
+    String packageId,
+    String serverPackageId,
+    Map<String, String> headers,
+  ) async {
     try {
       await api.post(
-        '/api/field/packages/${manifest.packageId}/complete',
+        '/api/field/packages/$serverPackageId/complete',
         headers: headers,
         timeout: chunkTimeout,
       );
     } on ApiUnreachable {
-      // Every chunk is on the phone and the package is ready; the server just did not hear it yet.
+      return false;
+    } on ApiError catch (e) {
+      if (e.code != 'package_expired' && e.code != 'package_not_found') {
+        return false;
+      }
+    } on Object {
+      return false;
+    }
+    await (db.update(db.distributions)
+          ..where((t) => t.packageId.equals(packageId)))
+        .write(DistributionsCompanion(completedAt: Value(_clock())));
+    return true;
+  }
+
+  /// Retries `complete` for every activated package the server has not acknowledged yet. Safe to call at any time; one
+  /// that cannot be reached stops the round.
+  Future<void> completePending(String countryId) async {
+    final rows = await (db.select(
+      db.distributions,
+    )..where((t) => t.activatedAt.isNotNull() & t.completedAt.isNull())).get();
+    for (final row in rows) {
+      final m = PackageManifest.tryParse(jsonDecode(row.manifestJson));
+      if (m == null) continue;
+      await _tryComplete(row.packageId, m.packageId, {
+        'x-country-id': countryId,
+      });
     }
   }
 

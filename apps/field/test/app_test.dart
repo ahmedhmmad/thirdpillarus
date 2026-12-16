@@ -356,6 +356,49 @@ void main() {
     },
   );
 
+  testWidgets(
+    'an activated package the server was never told about (app killed before complete) is told at start',
+    (tester) async {
+      await db.saveSession(
+        userId: 'u1',
+        name: 'Sami',
+        token: 'tok',
+        lastOnlineContact: now.subtract(const Duration(hours: 1)),
+        countryId: 'c1',
+      );
+      await db
+          .into(db.distributions)
+          .insert(
+            DistributionsCompanion.insert(
+              packageId: 'p1',
+              headerJson:
+                  '{"id":"d1","date":"2026-12-20","status":"scheduled"}',
+              manifestJson: jsonEncode({
+                'packageId': 'pkg-1',
+                'distributionId': 'd1',
+                'generatedAt': '2026-12-20T08:00:00.000Z',
+                'chunkCount': 0,
+                'chunkSha256': <String>[],
+                'publicKeyId': 'k',
+                'signature': 'AAAA',
+              }),
+              activatedAt: Value(now),
+            ),
+          );
+      final asked = <String>[];
+      respond = (r) {
+        asked.add('${r.method} ${r.url.path} ${r.headers["x-country-id"]}');
+        return http.Response('{}', 200);
+      };
+      await start(tester);
+      expect(asked, contains('POST /api/field/packages/pkg-1/complete c1'));
+      expect(
+        (await db.select(db.distributions).getSingle()).completedAt,
+        isNotNull,
+      );
+    },
+  );
+
   group('the server settings are read again at every start', () {
     String config(int timeout) => jsonEncode({
       'onlineTimeoutMs': timeout,

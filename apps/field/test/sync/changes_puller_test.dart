@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/sync/changes_puller.dart';
 import 'package:bms_field/sync/downloader.dart';
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -245,6 +245,23 @@ void main() {
     final before = await snapshot();
     expect(await puller.pullAll('c1'), isFalse);
     expect(await snapshot(), before);
+  });
+
+  test('every pull round first retries the complete calls the server has not heard', () async {
+    final d = Downloader(
+      api: server.api(),
+      db: db,
+      publicKey: server.publicKey,
+    );
+    puller.beforePull = d.completePending;
+    server.changes = (_) => feed();
+    await db
+        .update(db.distributions)
+        .write(const DistributionsCompanion(completedAt: Value(null)));
+    expect(server.completes, 1);
+    await puller.pullAll('c1');
+    expect(server.completes, 2);
+    expect((await package()).completedAt, isNotNull);
   });
 
   test('it pulls on an interval until stopped', () async {

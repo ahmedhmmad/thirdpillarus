@@ -23,6 +23,9 @@ void main() {
             'CREATE INDEX token_hashes_by_recipient ON token_hashes (recipient_id)',
           );
           raw.execute(
+            'CREATE TABLE distributions (package_id TEXT NOT NULL, header_json TEXT NOT NULL, manifest_json TEXT NOT NULL, activated_at INTEGER NULL, last_pulled_at INTEGER NULL, cursor TEXT NULL, PRIMARY KEY (package_id))',
+          );
+          raw.execute(
             'CREATE TABLE session (user_id TEXT NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL, last_online_contact INTEGER NULL, PRIMARY KEY (user_id))',
           );
           raw.execute("INSERT INTO people VALUES ('p1', 'r1', 'Amal', NULL)");
@@ -38,6 +41,10 @@ void main() {
 
     expect((await db.select(db.people).getSingle()).name, 'Amal');
     expect((await db.select(db.tokenHashes).getSingle()).revoked, isTrue);
+    expect(
+      await db.select(db.distributions).get(),
+      isEmpty,
+    ); // the new completed_at column is readable
     final session = await db.currentSession();
     expect(session!.name, 'Sami');
     expect(session.countryId, isNull);

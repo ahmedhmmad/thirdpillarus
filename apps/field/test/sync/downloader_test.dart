@@ -5,7 +5,7 @@ import 'package:bms_field/auth/session.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/l10n/app_localizations_en.dart';
 import 'package:bms_field/sync/downloader.dart';
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -224,4 +224,69 @@ void main() {
       expect(server.packagePosts, 1);
     },
   );
+
+  group('telling the server the package is complete', () {
+    Future<DistributionRow> row() => db.select(db.distributions).getSingle();
+
+    test('offline after activation: the download still succeeds, the package is Ready, and a later try clears the marker', () async {
+      server.completeOffline = true;
+      await run();
+      expect((await row()).activatedAt, isNotNull);
+      expect(
+        (await row()).completedAt,
+        isNull,
+        reason: 'the server has not heard yet',
+      );
+      expect(server.completes, 0);
+
+      await downloader.completePending('c1');
+      expect((await row()).completedAt, isNull, reason: 'still offline');
+
+      server.completeOffline = false;
+      await downloader.completePending('c1');
+      expect(server.completes, 1);
+      expect((await row()).completedAt, isNotNull);
+
+      await downloader.completePending('c1');
+      expect(server.completes, 1, reason: 'nothing left to tell');
+    });
+
+    test('a refusal after activation is not a failure of the download: no error, Ready, retried later', () async {
+      server.completeError = ('internal_error', 500);
+      await run(); // does not throw
+      expect((await row()).activatedAt, isNotNull);
+      expect((await row()).completedAt, isNull);
+
+      server.completeError = null;
+      await downloader.completePending('c1');
+      expect((await row()).completedAt, isNotNull);
+    });
+
+    test('an expired or unknown package at complete time ends the retries; the package stays Ready until it is out of date', () async {
+      server.completeError = ('package_expired', 409);
+      await run();
+      expect((await row()).activatedAt, isNotNull);
+      expect(
+        (await row()).completedAt,
+        isNotNull,
+        reason: 'it can never be completed, so it is not asked again',
+      );
+    });
+
+    test('a package activated but never completed (app killed) is told on the next round', () async {
+      await db
+          .into(db.distributions)
+          .insert(
+            DistributionsCompanion.insert(
+              packageId: server.packageId,
+              headerJson: '{}',
+              manifestJson: jsonEncode(server.manifest().toJson()),
+              activatedAt: Value(DateTime.utc(2026, 12, 20, 9)),
+            ),
+          );
+      await downloader.completePending('c1');
+      expect(server.completes, 1);
+      expect((await row()).completedAt, isNotNull);
+    });
+  });
 }

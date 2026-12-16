@@ -89,6 +89,10 @@ class FakeServer {
   final sinceSeen = <String?>[];
   bool offline = false;
 
+  /// The complete call fails like this: no signal, or an error code with its status.
+  bool completeOffline = false;
+  (String, int)? completeError;
+
   PackageManifest manifest() {
     final unsigned = PackageManifest(
       packageId: packageId,
@@ -159,6 +163,14 @@ class FakeServer {
       );
     }
     if (r.method == 'POST' && path.endsWith('/complete')) {
+      if (completeOffline) throw const SocketException('no signal');
+      final err = completeError;
+      if (err != null) {
+        return http.Response(
+          jsonEncode({'error': err.$1, 'message': ''}),
+          err.$2,
+        );
+      }
       completes++;
       return http.Response('{"ok":true}', 200);
     }

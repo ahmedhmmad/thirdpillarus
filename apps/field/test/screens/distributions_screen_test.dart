@@ -181,7 +181,7 @@ void main() {
     WidgetTester tester, {
     String lang = 'en',
     String? country = 'c1',
-    Size size = const Size(390, 1100),
+    Size size = const Size(360, 1100),
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -423,7 +423,7 @@ void main() {
   });
 
   for (final lang in ['en', 'ar']) {
-    testWidgets('distributions list golden, $lang, 390 px wide', (
+    testWidgets('distributions list golden, $lang, 360 px wide', (
       tester,
     ) async {
       await seed(lang);
@@ -437,7 +437,7 @@ void main() {
     testWidgets('distributions list offline golden, $lang', (tester) async {
       await seed(lang);
       online = false;
-      await show(tester, lang: lang, size: const Size(390, 700));
+      await show(tester, lang: lang, size: const Size(360, 700));
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('../goldens/distributions_offline_$lang.png'),
