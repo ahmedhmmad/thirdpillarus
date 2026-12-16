@@ -1801,6 +1801,7 @@
     "package_not_found": "This download is not available to this phone. It may belong to another phone or user, or be a part that does not exist. Download the distribution again.",
     "files_pending": "{count} signature or thumbprint files have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.",
     "file_not_expected": "This file was not declared by the handover it is for, so it was not accepted. Send the handover first, then its files.",
+    "file_already_uploaded": "The {kind} file already reached the server, so nothing more needs to be sent for it.",
     "file_mismatch": "The uploaded {kind} file does not match what the phone declared, so it was not accepted. Send the file again from the phone.",
     "queue_owner_only": "These saved handovers belong to {ownerName}, so only they, or a {needsRole} of this country, can send them. Ask {ownerName} to sign in and send, or ask a {needsRole}.",
     "distribution_not_downloadable": "This distribution is {status}, so it cannot be downloaded for offline use. Choose a distribution that is pending or scheduled.",

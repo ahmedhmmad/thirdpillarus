@@ -32,6 +32,10 @@ export class FilesService {
   /** A five-minute URL to PUT the file to. Only for a file the handover declared, with the declared hash, size and type. */
   async presign(ctx: RequestCtx, input: FilePresignInput): Promise<{ url: string; expiresAt: string }> {
     const f = await this.declared(ctx, input.collectionId, input.kind);
+    // An uploaded file is final: handing out another PUT would let stored evidence be replaced unnoticed.
+    if (f.uploaded_at !== null) {
+      throw new FieldError('file_already_uploaded', `The ${input.kind} file already reached the server, so nothing more needs to be sent for it.`, { kind: input.kind });
+    }
     if (f.sha256 !== input.sha256 || f.size !== input.size || f.content_type !== input.contentType) throw this.mismatch(input.kind);
     const url = await this.files.presignPut(f.s3_key, f.content_type, f.size);
     return { url, expiresAt: new Date(Date.now() + PRESIGN_SECONDS * 1000).toISOString() };
@@ -40,6 +44,8 @@ export class FilesService {
   /** Reads the stored object and marks the file uploaded when its SHA-256 and size are the declared ones; otherwise 409 `file_mismatch`. */
   async complete(ctx: RequestCtx, input: FileCompleteInput): Promise<{ ok: true }> {
     const f = await this.declared(ctx, input.collectionId, input.kind);
+    // Already accepted (a repeat after a lost answer): success, and the stored object is not read again. The first completion did the check.
+    if (f.uploaded_at !== null) return { ok: true };
     const head = await this.files.head(f.s3_key);
     if (!head || (head.contentType !== undefined && head.contentType !== f.content_type)) throw this.mismatch(input.kind);
     try {

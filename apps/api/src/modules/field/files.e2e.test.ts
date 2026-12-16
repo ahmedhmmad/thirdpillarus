@@ -103,8 +103,14 @@ describe('field files', () => {
     const done = await p.post('/api/field/files/complete', { collectionId: c, kind: 'signature' });
     expect(done.status).toBe(200);
     expect((await fileRow(c)).uploaded_at).not.toBeNull();
-    // sent again: still fine
+    // sent again: still fine, also after the stored object was swapped behind our back (it is not read again)
+    h.files.put(`collections/${gz}/${d.id}/${c}/signature`, Buffer.from('swapped'), 'image/png');
     expect((await p.post('/api/field/files/complete', { collectionId: c, kind: 'signature' })).status).toBe(200);
+    // and no new PUT is handed out for a file that already reached the server
+    const again = await p.post('/api/field/files/presign', declare(c, 'signature', PNG));
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ error: 'file_already_uploaded', params: { kind: 'signature' } });
+    expect(h.files.puts.filter((x) => x.key.endsWith(`${c}/signature`))).toHaveLength(1);
   });
 
   it('refuses a file the handover did not declare (file_not_expected), also for an unknown handover', async () => {
@@ -151,6 +157,7 @@ describe('field files', () => {
     const c = await handover(p, d, 0, [{ kind: 'thumbprint', bytes }]);
     const key = `collections/${gz}/${d.id}/${c}/thumbprint`;
     expect((await p.post('/api/field/files/presign', declare(c, 'thumbprint', bytes))).status).toBe(201);
+    expect((await p.post('/api/field/files/presign', declare(c, 'thumbprint', bytes))).status).toBe(201); // a repeat before completion still works
     h.files.put(key, bytes.subarray(0, 1000), 'image/jpeg'); // the connection dropped part way
     const cut = await p.post('/api/field/files/complete', { collectionId: c, kind: 'thumbprint' });
     expect(cut.body.error).toBe('file_mismatch');

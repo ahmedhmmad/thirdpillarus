@@ -8273,7 +8273,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description file_not_expected (the handover did not declare this file), file_mismatch (the hash, size or type differs from the declaration) */
+            /** @description file_not_expected (the handover did not declare this file), file_mismatch (the hash, size or type differs from the declaration), file_already_uploaded (the file is final; nothing more to send) */
             409: {
                 headers: {
                     [name: string]: unknown;

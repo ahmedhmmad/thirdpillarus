@@ -19,6 +19,7 @@ export const FIELD_ERRORS = {
   files_pending: { status: 409, params: ['count'] },
   file_not_expected: { status: 409, params: [] },
   file_mismatch: { status: 409, params: ['kind'] },
+  file_already_uploaded: { status: 409, params: ['kind'] },
   queue_owner_only: { status: 403, params: ['ownerName', 'needsRole'] },
   distribution_not_downloadable: { status: 409, params: ['status'] },
   receipt_required: { status: 422, params: [] },

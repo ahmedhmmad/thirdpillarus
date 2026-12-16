@@ -21,7 +21,7 @@ export class FilesController {
   @field({
     implemented: true, body: FilePresignSchema, ok: z.object({ url: z.string(), expiresAt: z.string() }), status: 201,
     refusals: {
-      403: 'queue_owner_only (the handover was made by someone else), device_not_registered', 409: 'file_not_expected (the handover did not declare this file), file_mismatch (the hash, size or type differs from the declaration)',
+      403: 'queue_owner_only (the handover was made by someone else), device_not_registered', 409: 'file_not_expected (the handover did not declare this file), file_mismatch (the hash, size or type differs from the declaration), file_already_uploaded (the file is final; nothing more to send)',
     },
   })
   presign(@Body(new ZodPipe(FilePresignSchema)) body: FilePresignInput, @Req() req: { ctx: RequestCtx }): Promise<{ url: string; expiresAt: string }> {
