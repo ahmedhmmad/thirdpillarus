@@ -11095,6 +11095,12 @@
                         "type": "string"
                       }
                     },
+                    "reversedRecipientIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "collectedRecipientIds": {
                       "type": "array",
                       "items": {
@@ -11160,6 +11166,7 @@
                     "cursor",
                     "revokedHashes",
                     "removedRecipientIds",
+                    "reversedRecipientIds",
                     "collectedRecipientIds"
                   ]
                 }

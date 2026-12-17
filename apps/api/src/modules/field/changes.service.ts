@@ -12,15 +12,17 @@ const EPOCH = '1970-01-01T00:00:00.000000Z';
 /** Rows are read from the cursor minus FEED_OVERLAP_SECONDS (late commits); the cursor itself only moves forward. */
 const BELOW = sql`make_interval(secs => ${FEED_OVERLAP_SECONDS})`;
 
-/** The opaque cursor: the newest server time seen in each source (collections, revocations, removals). Never the phone's clock. */
-interface Cursor { c: string; r: string; m: string }
+/** The opaque cursor: the newest server time seen in each source (collections, revocations, removals, reversals). Never the phone's clock. */
+interface Cursor { c: string; r: string; m: string; v: string }
 const encode = (c: Cursor): string => Buffer.from(JSON.stringify(c), 'utf8').toString('base64url');
 function decode(text: string): Cursor {
   try {
     const v = JSON.parse(Buffer.from(text, 'base64url').toString('utf8')) as Partial<Cursor>;
-    if (typeof v.c === 'string' && typeof v.r === 'string' && typeof v.m === 'string' && ISO_US.test(v.c) && ISO_US.test(v.r) && ISO_US.test(v.m)) return { c: v.c, r: v.r, m: v.m };
+    // a cursor made before reversals were in the feed has no `v`: reversals are read from its collections position
+    const rv = v.v ?? v.c;
+    if (typeof v.c === 'string' && typeof v.r === 'string' && typeof v.m === 'string' && typeof rv === 'string' && ISO_US.test(v.c) && ISO_US.test(v.r) && ISO_US.test(v.m) && ISO_US.test(rv)) return { c: v.c, r: v.r, m: v.m, v: rv };
   } catch { /* falls through */ }
-  throw new BadRequestException({ error: 'invalid_cursor', message: 'The changes cursor is not one this server made. Ask for the changes again without `since`.' });
+  throw new BadRequestException({ error: 'invalid_cursor', params: {}, message: 'The changes cursor is not one this server made. Ask for the changes again without `since`.' });
 }
 const newest = (seen: string[], from: string): string => seen.reduce((a, b) => (b > a ? b : a), from);
 
@@ -49,7 +51,7 @@ export class ChangesService {
           where distribution_id = ${distributionId}::uuid and device_id = ${deviceId}::uuid and user_id = ${ctx.userId}::uuid
           order by generated_at desc limit 1`.execute(tx)).rows[0];
         const t = pkg?.t ?? EPOCH;
-        from = { c: t, r: t, m: t };
+        from = { c: t, r: t, m: t, v: t };
       }
 
       const collected = (await sql<{ id: string; at: string; station: string; staff: string; t: string }>`
@@ -70,11 +72,20 @@ export class ChangesService {
         where r.distribution_id = ${distributionId}::uuid and r.country_id = ${countryId}::uuid and r.status = 'removed' and r.removed_at > ${from.m}::timestamptz - ${BELOW}
         order by r.removed_at, r.id`.execute(tx)).rows;
 
+      // a collection reversed since: its recipient is waiting again (the first collection of a recipient only; a reversed duplicate never counted)
+      const reversed = (await sql<{ id: string; t: string }>`
+        select ce.recipient_id as id, ${sql.raw(TS('cr.created_at'))} as t
+        from collection_reversals cr join collection_events ce on ce.id = cr.collection_id
+        where ce.distribution_id = ${distributionId}::uuid and ce.country_id = ${countryId}::uuid and not ce.duplicate
+          and cr.created_at > ${from.v}::timestamptz - ${BELOW}
+        order by cr.created_at, cr.id`.execute(tx)).rows;
+
       await sql`select app.record_field_pull(${distributionId}::uuid, ${deviceId}::uuid)`.execute(tx);
 
       const closed = dist.status === 'closed' || dist.status === 'cancelled';
       return {
-        cursor: encode({ c: newest(collected.map((r) => r.t), from.c), r: newest(revoked.map((r) => r.t), from.r), m: newest(removed.map((r) => r.t), from.m) }),
+        cursor: encode({ c: newest(collected.map((r) => r.t), from.c), r: newest(revoked.map((r) => r.t), from.r), m: newest(removed.map((r) => r.t), from.m), v: newest(reversed.map((r) => r.t), from.v) }),
+        reversedRecipientIds: [...new Set(reversed.map((r) => r.id))],
         revokedHashes: revoked.map((r) => r.hash),
         removedRecipientIds: removed.map((r) => r.id),
         collectedRecipientIds: collected.map((r) => ({ id: r.id, at: r.at, stationName: r.station, staffName: r.staff })),

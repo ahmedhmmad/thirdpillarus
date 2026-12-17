@@ -1826,13 +1826,15 @@
     "pdf_failed": "The PDF could not be created, so nothing was produced. Try again; if it keeps failing, tell the system administrator.",
     "pdf_unavailable": "PDF exports are not ready yet because the report service has not started. Try again in a few minutes; if it persists, tell the system administrator.",
     "app_update_required": "This version of the app is too old to work with the system. Update the app to version {minVersion} or later, then try again. Anything already saved on the phone is kept.",
+    "client_mismatch": "This sign-in belongs to the {expected} app, not the app you are using, so it was refused. Sign in again from this app.",
     "device_not_registered": "This phone is not registered for field work. Sign in on the phone while it is online, so it can be registered, then try again.",
-    "device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. Ask a Country Manager or System Admin to restore access or give you another phone.",
+    "device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
     "device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.",
-    "device_other_user": "This phone is already registered to {ownerName}. They must be signed out and the phone removed from their devices first. Ask a Country Manager or System Admin to do that.",
+    "device_other_user": "This phone is already registered to {ownerName}, so it cannot be used by another account. A Country Manager or System Admin can revoke it from {ownerName}'s devices; after that, reinstall the app on it so it registers as a new phone, or use another phone.",
     "device_scope": "This account may not manage the devices of that user. Ask a {needsRole} of one of their countries, or a System Admin, to do it.",
     "held_trust_online_only": "Aid from held trust funds can only be recorded while the phone is online, so this handover was not saved. Connect to the internet and record it again.",
-    "package_not_ready": "The offline list for this distribution is not ready yet. Wait a minute and download it again.",
+    "package_rate_limited": "This phone has already downloaded this distribution {max} times in the last hour, which is the most allowed. Wait an hour, or keep working from the list already on the phone.",
+    "invalid_cursor": "The list of changes could not be read because its position marker is not one this server made. Reload the distribution; the app will start the changes again.",
     "package_expired": "The offline list on this phone is more than 24 hours old. Connect to the internet and download it again before handing out aid.",
     "package_not_found": "This download is not available to this phone. It may belong to another phone or user, or be a part that does not exist. Download the distribution again.",
     "files_pending": "{count} signature or thumbprint files have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.",
@@ -1842,7 +1844,6 @@
     "queue_owner_only": "These saved handovers belong to {ownerName}, so only they, or a {needsRole} of this country, can send them. Ask {ownerName} to sign in and send, or ask a {needsRole}.",
     "distribution_not_downloadable": "This distribution is {status}, so it cannot be downloaded for offline use. Choose a distribution that is pending or scheduled.",
     "receipt_required": "Cash handovers need a receipt: a signature, a thumbprint, or the paper sheet. Choose how the family confirmed receipt, then save again.",
-    "mark_online_only": "Denied and not-present marks can only be set while the phone is online. Connect to the internet and mark again.",
     "sync_item_invalid": "The server could not read this saved item ({problem}), so it was not saved. Update the app and send again; if it keeps happening, ask a Country Manager to report it.",
     "offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch."
   },
@@ -2913,6 +2914,7 @@
       "sending": "Sending what is saved on this phone before you update…"
     },
     "deviceBlocked": {
+      "startAgain": "Start again",
       "title": "This phone cannot be used",
       "wiping": "Sending what is saved on this phone, then clearing it…",
       "wiped": "The saved data on this phone has been deleted.",
@@ -2985,6 +2987,12 @@
       "online": "Online",
       "offline": "Offline: scans are checked against the list on this phone"
     },
+    "country": {
+      "title": "Choose your country",
+      "hint": "You may run distributions in more than one country. You can switch later with the country button on the distributions screen without signing out. Handovers already saved on this phone keep their own country.",
+      "option": "Country {code}",
+      "switch": "Switch country"
+    },
     "scan": {
       "eyebrow": "Scanning for",
       "heldTrustOnline": "No connection. This distribution pays from held zakat and needs a connection. Try again.",
@@ -2998,6 +3006,7 @@
       "looking": "Looking up…",
       "manualLink": "No phone or lost ID? Search manually",
       "yourStation": "Your station",
+      "pickStation": "This distribution has several stations. Choose your station above before scanning, so the scan is judged against the right one.",
       "noList": "This phone is offline and has no downloaded list for this distribution, so the card cannot be checked. Connect to the internet and scan again, or download the list while online.",
       "queuedNote": "Checked on this phone. The scan is saved and is sent when the phone is online.",
       "next": "Scan next",
@@ -3089,6 +3098,7 @@
       "choose": "Choose…",
       "confirmDenial": "Confirm denial",
       "cancelDeny": "Cancel",
+      "markOffline": "This mark could not be saved because the phone cannot reach the server, and marks are only recorded online. Connect to the internet and mark again.",
       "markedAbsent": "Not present",
       "markedAbsentText": "Marked at {time}. They can still collect until {date}.",
       "markedDenied": "Aid denied",
@@ -3163,7 +3173,7 @@
       "lostHelp": "This phone deleted the distribution’s data before this could be sent, because the distribution is more than 14 days old or its country was locked. The server never received it. Tell a Country Manager so the handover can be recorded again.",
       "itemUnreadable": "This saved item cannot be read, so it can never be sent. Tell a Country Manager or System Admin.",
       "rejectedHelp": "When this is resolved, send it again. The handover stays saved on this phone until then.",
-      "reasonUnknown": "The server did not accept it (code {code}). Ask a Country Manager.",
+      "reasonUnknown": "The server refused this item for a reason this version of the app cannot explain (code: {code}). Update the app, then ask a Country Manager to look at it and tell them the code.",
       "offlineNote": "The phone could not reach the server. It tries again by itself, or press Send now.",
       "batchRefused": "The server did not take the queue. {reason}",
       "filesWaiting": "Receipt files waiting to be uploaded: {n}.",

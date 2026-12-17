@@ -93,6 +93,35 @@ describe('field changes feed and config', () => {
     expect((await changes(p, d.id, r.body.cursor)).body.collectedRecipientIds.map((x: { id: string }) => x.id)).toEqual([rec.id]);
   });
 
+  it('lists the recipient of a reversed collection, so the phone shows waiting again; a duplicate reversed does not', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const staff = await h.newUser([[gz, 'case_worker']]);
+    const rec = d.recs[0]!;
+    const person = (await h.admin<{ id: string }>(`select id from persons where household_id = $1`, [rec.household_id]))[0]!.id;
+    const station = (await h.admin<{ id: string }>(`select id from distribution_stations where distribution_id = $1`, [d.id]))[0]!.id;
+    const id = randomUUID();
+    await h.admin(`insert into collection_events (id, country_id, distribution_id, recipient_id, household_id, station_id, method, mode, staff_user_id, device_time, late, collected_by_person_id)
+      values ($1,$2,$3,$4,$5,$6,'manual','online',$7, now(), false, $8)`, [id, gz, d.id, rec.id, rec.household_id, station, staff.id, person]);
+    const c0 = (await changes(p, d.id)).body.cursor;
+    expect((await changes(p, d.id, c0)).body.reversedRecipientIds).toEqual([]);
+    await h.admin(`insert into collection_reversals (country_id, collection_id, reversal_event_ids, reason, created_by) values ($1,$2,array[gen_random_uuid()],'wrong family',$3)`, [gz, id, issuer]);
+    await h.admin(`update collection_events set reversed = true where id = $1`, [id]);
+    const r = await changes(p, d.id, c0);
+    expect(ChangesSchema.parse(r.body).reversedRecipientIds).toEqual([rec.id]);
+    expect(r.body.collectedRecipientIds).toEqual([]); // a reversed collection is not "collected"
+    // listed again inside the overlap window (the phone applies it idempotently)
+    expect((await changes(p, d.id, r.body.cursor)).body.reversedRecipientIds).toEqual([rec.id]);
+  });
+
+  it('refuses a cursor it did not make with invalid_cursor and a clear message', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const r = await changes(p, d.id, 'not-a-cursor');
+    expect(r.status).toBe(400);
+    expect(r.body).toMatchObject({ error: 'invalid_cursor' });
+  });
+
   it('lists a recipient removed from the list', async () => {
     const p = await phone([[gz, 'case_worker']]);
     const d = await setup();

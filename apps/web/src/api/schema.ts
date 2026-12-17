@@ -8046,6 +8046,7 @@ export interface operations {
                         cursor: string;
                         revokedHashes: string[];
                         removedRecipientIds: string[];
+                        reversedRecipientIds: string[];
                         collectedRecipientIds: {
                             id: string;
                             at: string;

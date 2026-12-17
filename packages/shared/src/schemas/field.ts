@@ -128,6 +128,8 @@ export const ChangesSchema = z.object({
   cursor: z.string(),
   revokedHashes: z.array(hex64Schema),
   removedRecipientIds: z.array(uuidSchema),
+  /** Recipients whose collection was reversed: they are waiting again. Applied before collectedRecipientIds (a corrected collection may follow). */
+  reversedRecipientIds: z.array(uuidSchema),
   collectedRecipientIds: z.array(z.object({ id: uuidSchema, at: dateTime, stationName: z.string(), staffName: z.string() })),
   distribution: z.object({ status: z.enum(DISTRIBUTION_STATUSES), lateUntil: IsoDateSchema.optional() }).optional(),
   wipe: z.enum(['distribution', 'all']).optional(),

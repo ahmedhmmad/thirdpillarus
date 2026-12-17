@@ -7,14 +7,15 @@ import { HttpException } from '@nestjs/common';
  */
 export const FIELD_ERRORS = {
   app_update_required: { status: 426, params: ['minVersion'] },
+  client_mismatch: { status: 422, params: ['expected'] },
   device_not_registered: { status: 403, params: [] },
   device_revoked: { status: 403, params: [] },
   device_wipe: { status: 410, params: [] },
   device_other_user: { status: 409, params: ['ownerName'] },
   device_scope: { status: 403, params: ['needsRole'] },
   held_trust_online_only: { status: 409, params: [] },
-  package_not_ready: { status: 409, params: [] },
   package_expired: { status: 409, params: [] },
+  package_rate_limited: { status: 429, params: ['max'] },
   package_not_found: { status: 404, params: [] },
   files_pending: { status: 409, params: ['count'] },
   file_not_expected: { status: 409, params: [] },
@@ -23,7 +24,7 @@ export const FIELD_ERRORS = {
   queue_owner_only: { status: 403, params: ['ownerName', 'needsRole'] },
   distribution_not_downloadable: { status: 409, params: ['status'] },
   receipt_required: { status: 422, params: [] },
-  mark_online_only: { status: 409, params: [] },
+  invalid_cursor: { status: 400, params: [] },
   sync_item_invalid: { status: 422, params: ['problem'] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
