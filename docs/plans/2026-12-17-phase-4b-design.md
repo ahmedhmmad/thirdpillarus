@@ -1,6 +1,6 @@
 # Phase 4b design: getting families in (links, digital ID, automatic sending)
 
-Status: draft for the user's approval, 2026-12-17.
+Status: final draft for the user's approval, 2026-12-17. Builder check done; calls are in §10.
 Builds on: the spec `2026-12-07-third-pillar-bms-design.md` (§3, §4, §7, §9). It also builds on Phases 1–3c and 4a, which are merged. Where this document and the spec differ, this document is the newer decision. The spec gets a short note pointing here.
 
 ## 1. Intent
@@ -34,7 +34,12 @@ The user's words, which every choice below follows: "everything should be automa
    - rate limits in the application;
    - token-lookup limits;
    - monitoring and alarms.
-8. **AWS WAF as code,** off by default, with a separate switch per environment and for Cognito.
+8. **Messaging consent** (§5.8):
+   - consent for new registrations;
+   - a one-time, evidence-based migration for existing beneficiaries;
+   - withdrawal and re-consent;
+   - consent-preserving imports.
+9. **AWS WAF as code,** off by default, with a separate switch per environment and for Cognito.
 
 ### Non-goals (moved to 4c or later)
 - **To 4c:**
@@ -192,7 +197,7 @@ This reuses the existing `outbox_messages` and pg-boss pattern from staff email 
 - It runs under the `app_hooks` database role with a narrow `security definer` function, never `app_api`.
 
 **STOP/START:**
-- Twilio's own opt-out handling plus the inbound STOP webhook mark a number opted out; only the same number can START again.
+- Twilio's own opt-out handling plus the inbound STOP webhook write a `withdrawn` consent for the number (§5.8). Only the same number can START again.
 - 4b stores opt-outs only. Showing replies is 4c.
 
 **Staff work is never blocked:** queuing is a row insert in the caller's transaction. Twilio, SSM or Turnstile outages only delay sending. The dashboard shows "messages delayed" when any message has waited more than 30 minutes past its `not_before`.
@@ -425,12 +430,13 @@ The fallback only moves to channels the consent covers. Consent is never widened
   - `invitations`
   - `public_drafts`
   - `rate_counters`
-  - `phone_opt_outs`
+  - `messaging_consents` (replaces a separate opt-out table; STOP is a `withdrawn` row)
+  - `consent_migration_batches`
 - **Changed:**
   - `outbox_messages`: the columns above;
   - `households.intake_source`: a CHECK in `0016`; drop and recreate it to add `invitation` and `public_link`;
   - `digital_ids.kind`: a CHECK in `0039`, tied to `distribution_id`; recreate it to add `digital`, and keep the `digital_ids_one_live` index working (one live `digital` per household);
-  - permissions: `invitations`, plus `messaging_settings` (locked to System Admin).
+  - permissions: `invitations`, plus `messaging_settings` and `consent_migration` (both locked to System Admin).
 - **Roles:**
   - `app_public` and `app_hooks` get only `security definer` functions;
   - `app_worker` gets the outbox columns it updates.
@@ -517,7 +523,7 @@ Production adds the same items when it is built.
 
 ## 9. Limits and open points
 
-- **Single host:** the API and worker share one EC2 role, so "worker read-only" is enforced in code, not IAM (§5.8).
+- **Single host:** the API and worker share one EC2 role, so "worker read-only" is enforced in code, not IAM (§5.9).
 - **Cognito sign-in** stays unprotected by WAF unless `enableCognitoWaf` is turned on.
 - **Twilio and Meta approvals are outside engineering:**
   - the WhatsApp sender;
