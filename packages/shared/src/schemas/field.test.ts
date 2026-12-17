@@ -59,8 +59,8 @@ describe('field schemas', () => {
       people: [{ id, name: 'A', role: 'head', mayCollect: true }], mayReceive: [{ name: 'B', note: 'wakalah' }],
     };
     expect(PackageChunkSchema.safeParse({ index: 0, recipients: [recipient] }).success).toBe(true);
-    expect(ChangesSchema.safeParse({ cursor: 'c', revokedHashes: [hex], removedRecipientIds: [id], collectedRecipientIds: [{ id, at: '2026-12-20T10:00:00Z', stationName: 'S', staffName: 'N' }], wipe: 'all' }).success).toBe(true);
-    expect(ChangesSchema.safeParse({ cursor: 'c', revokedHashes: [], removedRecipientIds: [], collectedRecipientIds: [], wipe: 'some' }).success).toBe(false);
+    expect(ChangesSchema.safeParse({ cursor: 'c', revokedHashes: [hex], removedRecipientIds: [id], reversedRecipientIds: [id], collectedRecipientIds: [{ id, at: '2026-12-20T10:00:00Z', stationName: 'S', staffName: 'N' }], wipe: 'all' }).success).toBe(true);
+    expect(ChangesSchema.safeParse({ cursor: 'c', revokedHashes: [], removedRecipientIds: [], reversedRecipientIds: [], collectedRecipientIds: [], wipe: 'some' }).success).toBe(false);
     expect(FilePresignSchema.safeParse({ collectionId: id, kind: 'signature', sha256: hex, size: 10, contentType: 'image/png' }).success).toBe(true);
     expect(FilePresignSchema.safeParse({ collectionId: id, kind: 'signature', sha256: hex, size: 10, contentType: 'text/html' }).success).toBe(false);
     expect(FieldConfigSchema.safeParse({ onlineTimeoutMs: 3000, minAppVersion: '1.0.0', packageMaxAgeHours: 24, changesIntervalSeconds: 60 }).success).toBe(true);
