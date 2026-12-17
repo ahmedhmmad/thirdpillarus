@@ -6,6 +6,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1188.0",
     "@aws-sdk/client-sesv2": "^3.1188.0",
+    "@bms/messaging": "workspace:^",
     "@bms/shared": "workspace:^",
     "kysely": "^0.29.9",
     "mjml": "^5.4.1",

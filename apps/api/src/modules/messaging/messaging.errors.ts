@@ -1,0 +1,30 @@
+import { HttpException } from '@nestjs/common';
+
+/**
+ * Every refusal of the messaging settings, its HTTP status and the params the web fills into `errors.<code>`
+ * (en.json and ar.json). The body is `{ error, message, params }`; `message` is English for logs and API clients.
+ * errors.i18n.test.ts checks that each code has an en and an ar text carrying every param as `{param}`.
+ * Nothing here ever carries a secret value.
+ */
+export const MESSAGING_ERRORS = {
+  config_changed: { status: 409, params: ['at', 'byName'] },
+  credentials_incomplete: { status: 422, params: ['fields'] },
+  credentials_invalid: { status: 422, params: ['endpoints'] },
+  auth_token_invalid: { status: 422, params: [] },
+  signature_self_test_failed: { status: 422, params: [] },
+  twilio_unreachable: { status: 503, params: [] },
+  secrets_store_unavailable: { status: 503, params: [] },
+  activation_failed: { status: 503, params: [] },
+  history_not_found: { status: 404, params: [] },
+  rollback_invalid: { status: 422, params: ['problems'] },
+  version_expired: { status: 409, params: ['activatedAt'] },
+} as const satisfies Record<string, { status: number; params: readonly string[] }>;
+
+export type MessagingErrorCode = keyof typeof MESSAGING_ERRORS;
+
+/** `{ error, message, params }` with the status of the code. */
+export class MessagingError extends HttpException {
+  constructor(readonly code: MessagingErrorCode, message: string, params: Record<string, unknown> = {}) {
+    super({ error: code, message, params }, MESSAGING_ERRORS[code].status);
+  }
+}

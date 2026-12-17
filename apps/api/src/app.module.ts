@@ -13,6 +13,7 @@ import { DistributionsModule } from './modules/distributions/distributions.modul
 import { FieldModule } from './modules/field/field.module';
 import { MoneyModule } from './modules/money/money.module';
 import { ReportingModule } from './modules/reporting/reporting.module';
+import { MessagingModule, type MessagingOptions } from './modules/messaging/messaging.module';
 import { PlatformModule, type PlatformOptions } from './platform/platform.module';
 
 export type AppOptions = PlatformOptions & {
@@ -23,6 +24,8 @@ export type AppOptions = PlatformOptions & {
   inviteMailer?: InviteMailer;
   /** Public web URL for links in emails. */
   appBaseUrl?: string;
+  /** Secret store and Twilio client; default to SSM and the fetch client (the fakes only under NODE_ENV=test). */
+  messaging?: MessagingOptions;
 };
 
 @Module({})
@@ -45,6 +48,7 @@ export class AppModule {
         DistributionsModule,
         ReportingModule,
         FieldModule,
+        MessagingModule.register(opts.messaging),
       ],
     };
   }
