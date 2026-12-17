@@ -8,6 +8,7 @@ import * as ses from 'aws-cdk-lib/aws-ses';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
 import { SSM_PREFIX, resolveEmailFrom, type BmsConfig } from './config';
+import { addOptionalWaf } from './waf';
 
 export interface IdentityStackProps extends StackProps {
   config: BmsConfig;
@@ -54,6 +55,8 @@ export class IdentityStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
     if (identity) this.userPool.node.addDependency(identity);
+    // Optional REGIONAL web ACL on the pool (enableCognitoWaf, default off: creates nothing).
+    addOptionalWaf(this, { enabled: config.enableCognitoWaf ?? false, mode: config.wafMode ?? 'count', name: `bms-${config.envName}`, userPool: this.userPool });
 
     // The API's identity module creates users (invite and direct creation), looks them up, and deletes one again when
     // its database step fails. The policy lives in this stack and only references the role (identity -> compute).

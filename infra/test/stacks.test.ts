@@ -227,7 +227,7 @@ describe('edge', () => {
     });
     t.edge.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
       ResponseHeadersPolicyConfig: Match.objectLike({
-        CustomHeadersConfig: { Items: [{ Header: 'Cache-Control', Value: 'no-cache', Override: true }] },
+        CustomHeadersConfig: { Items: Match.arrayWith([{ Header: 'Cache-Control', Value: 'no-cache', Override: true }]) },
       }),
     });
   });
@@ -415,7 +415,7 @@ describe('backup', () => {
 describe('monitoring', () => {
   it('alerts: metric filter on $.alert, health, memory and OOM alarms to SNS', () => {
     t.monitoring.hasResourceProperties('AWS::Logs::MetricFilter', { FilterPattern: '{ $.alert = "*" }' });
-    t.monitoring.resourceCountIs('AWS::CloudWatch::Alarm', 4); // alert lines, health, memory, oom
+    t.monitoring.resourceCountIs('AWS::CloudWatch::Alarm', 10); // alert lines, health, memory, oom + 6 Phase 4b application alarms
     t.monitoring.hasResourceProperties('AWS::CloudWatch::Alarm', { MetricName: 'mem_used_percent', Threshold: 80 });
     t.monitoring.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email', Endpoint: 'ops@example.org' });
   });
@@ -632,11 +632,12 @@ describe('account hardening (brief 2)', () => {
     stg = tplsOf(buildApp({ envName: 'staging', account: '479323463192', originProtocol: 'http', alertEmail: 'a@b.c' }));
   });
 
-  it('3 KMS keys per env: data + id-number (primary) and the DR key', () => {
+  it('4 KMS keys per env: data, id-number and messaging (primary) and the DR key', () => {
     for (const set of [t, stg]) {
       const total = Object.values(set).reduce((n, tpl) => n + Object.keys(tpl.findResources('AWS::KMS::Key')).length, 0);
-      expect(total).toBe(3);
+      expect(total).toBe(4);
       set.data.resourceCountIs('AWS::KMS::Key', 2);
+      set.compute.resourceCountIs('AWS::KMS::Key', 1);
       set.backupDr.resourceCountIs('AWS::KMS::Key', 1);
     }
   });
@@ -809,5 +810,151 @@ describe('fix round (brief 2)', () => {
     const c = Template.fromStack(stg.compute);
     c.hasResourceProperties('AWS::Logs::LogGroup', { RetentionInDays: 30 });
     c.hasResourceProperties('AWS::Lambda::Function', { LoggingConfig: { LogGroup: Match.anyValue() } });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Phase 4b: messaging key and SSM write scope, client IP, public page headers, alarms
+// ---------------------------------------------------------------------------------------------------------------
+const statements = (tpl: Template, type: string): any[] =>
+  Object.values(tpl.findResources(type)).flatMap((r: any) => [r.Properties.PolicyDocument ?? r.Properties.KeyPolicy]).flatMap((d: any) => (Array.isArray(d.Statement) ? d.Statement : [d.Statement]));
+const arr = (x: any): any[] => (Array.isArray(x) ? x : [x]);
+const arnText = (x: any) => JSON.stringify(x);
+
+/** CloudFront behaviours by path pattern ('' for the default) with their ResponseHeadersPolicy resolved to its config. */
+function behaviours(): Record<string, { policy: any; fns: string[]; raw: any }> {
+  const dist: any = Object.values(t.edge.findResources('AWS::CloudFront::Distribution'))[0];
+  const cfg = dist.Properties.DistributionConfig;
+  const policies = t.edge.findResources('AWS::CloudFront::ResponseHeadersPolicy');
+  const fnRes = t.edge.findResources('AWS::CloudFront::Function');
+  const out: Record<string, any> = {};
+  for (const b of [{ ...cfg.DefaultCacheBehavior, PathPattern: '' }, ...cfg.CacheBehaviors]) {
+    const ref = b.ResponseHeadersPolicyId?.Ref;
+    out[b.PathPattern] = {
+      policy: ref ? (policies[ref] as any).Properties.ResponseHeadersPolicyConfig : undefined,
+      fns: (b.FunctionAssociations ?? []).map((f: any) => (fnRes[f.FunctionARN['Fn::GetAtt'][0]] as any).Properties.FunctionCode),
+      raw: b,
+    };
+  }
+  return out;
+}
+const headerOf = (policy: any, name: string) =>
+  (policy.CustomHeadersConfig?.Items ?? []).find((h: any) => h.Header.toLowerCase() === name.toLowerCase())?.Value;
+
+describe('Phase 4b infrastructure', () => {
+  it('with enableWaf=false no AWS::WAFv2 resource exists in any stack', () => {
+    for (const tpl of allTemplates()) {
+      const types = Object.values(tpl.toJSON().Resources ?? {}).map((r: any) => r.Type);
+      expect(types.filter((x: string) => x.startsWith('AWS::WAFv2::'))).toEqual([]);
+    }
+  });
+
+  it('messaging key: rotation on, alias bms-<env>-messaging', () => {
+    t.compute.hasResourceProperties('AWS::KMS::Key', { EnableKeyRotation: true, Description: Match.stringLikeRegexp('messaging') });
+    t.compute.hasResourceProperties('AWS::KMS::Alias', { AliasName: 'alias/bms-prod-messaging' });
+  });
+
+  it('the host role can PutParameter only under /bms/twilio/* and /bms/turnstile/*', () => {
+    const put = statements(t.compute, 'AWS::IAM::Policy').filter((st) => arr(st.Action).includes('ssm:PutParameter'));
+    expect(put).toHaveLength(1);
+    expect(put[0].Effect).toBe('Allow');
+    expect(arr(put[0].Action)).toEqual(['ssm:PutParameter']);
+    const res = arnText(put[0].Resource);
+    expect(res).toContain('parameter/bms/twilio/*');
+    expect(res).toContain('parameter/bms/turnstile/*');
+    expect(arr(put[0].Resource)).toHaveLength(2);
+    // No other statement lets the host write SSM parameters, and no wildcard resource carries PutParameter.
+    for (const st of statements(t.compute, 'AWS::IAM::Policy')) {
+      if (st === put[0]) continue;
+      expect(arr(st.Action).filter((a: string) => /^ssm:(Put|Delete|Label|Add)/.test(a) || a === 'ssm:*' || a === '*')).toEqual([]);
+    }
+  });
+
+  it('the host role may Encrypt/Decrypt with the messaging key only for the twilio and turnstile PARAMETER_ARN context', () => {
+    const keyId = Object.entries(t.compute.findResources('AWS::KMS::Key')).find(([, r]: any) => String(r.Properties.Description).includes('messaging'))![0];
+    const idStatements = statements(t.compute, 'AWS::IAM::Policy').filter((st) => arnText(st.Resource).includes(keyId));
+    expect(idStatements).toHaveLength(1);
+    const st = idStatements[0];
+    expect(arr(st.Action).sort()).toEqual(['kms:Decrypt', 'kms:DescribeKey', 'kms:Encrypt']);
+    const ctx = st.Condition.StringLike['kms:EncryptionContext:PARAMETER_ARN'];
+    expect(arnText(ctx)).toContain('parameter/bms/twilio/*');
+    expect(arnText(ctx)).toContain('parameter/bms/turnstile/*');
+  });
+
+  it('the messaging key policy limits Encrypt and Decrypt to the PARAMETER_ARN context of those paths', () => {
+    const key: any = Object.values(t.compute.findResources('AWS::KMS::Key')).find((r: any) => String(r.Properties.Description).includes('messaging'));
+    const deny = key.Properties.KeyPolicy.Statement.find((st: any) => st.Effect === 'Deny');
+    expect(arr(deny.Action).sort()).toEqual(['kms:Decrypt', 'kms:Encrypt']);
+    expect(deny.Principal).toEqual({ AWS: '*' });
+    const ctx = deny.Condition.StringNotLike['kms:EncryptionContext:PARAMETER_ARN'];
+    expect(arnText(ctx)).toContain('parameter/bms/twilio/*');
+    expect(arnText(ctx)).toContain('parameter/bms/turnstile/*');
+    expect(arr(ctx)).toHaveLength(2);
+  });
+
+  it('/apply/* responses carry a CSP that allows challenges.cloudflare.com; /id does not', () => {
+    const b = behaviours();
+    const csp = (p: any) => p.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy as string;
+    const apply = b['/apply/*'].policy;
+    expect(csp(apply)).toMatch(/script-src [^;]*https:\/\/challenges\.cloudflare\.com/);
+    expect(csp(apply)).toMatch(/frame-src [^;]*https:\/\/challenges\.cloudflare\.com/);
+    const id = b['/id*'].policy;
+    expect(csp(id)).not.toContain('cloudflare');
+    expect(csp(id)).toMatch(/default-src 'self'/);
+    expect(csp(id)).toMatch(/frame-ancestors 'none'/);
+    for (const p of [apply, id]) {
+      expect(p.SecurityHeadersConfig.ContentSecurityPolicy.Override).toBe(true);
+      expect(headerOf(p, 'Cache-Control')).toBe('no-store');
+      expect(headerOf(p, 'X-Robots-Tag')).toBe('noindex');
+      expect(p.SecurityHeadersConfig.ReferrerPolicy).toMatchObject({ ReferrerPolicy: 'no-referrer', Override: true });
+    }
+    // Both read the SPA bucket with caching off and rewrite to their own entry page.
+    for (const [path, entry] of [['/apply/*', '/apply.html'], ['/id*', '/id.html']] as const) {
+      expect(b[path].fns.join('\n')).toContain(entry);
+      expect(b[path].raw.CachePolicyId).toBe('4135ea2d-6df8-44a3-9df3-4b5a84be39ad'); // CachingDisabled
+    }
+  });
+
+  it('the default behaviour carries a staff CSP in report-only mode, without Turnstile', () => {
+    const p = behaviours()[''].policy;
+    const ro = headerOf(p, 'Content-Security-Policy-Report-Only');
+    expect(ro).toMatch(/default-src 'self'/);
+    expect(ro).not.toContain('cloudflare');
+    expect(headerOf(p, 'Content-Security-Policy')).toBeUndefined();
+    expect(p.SecurityHeadersConfig?.ContentSecurityPolicy).toBeUndefined();
+    expect(headerOf(p, 'Cache-Control')).toBe('no-cache'); // unchanged
+  });
+
+  it('the client-ip function overwrites x-bms-client-ip on /api/*', () => {
+    const b = behaviours();
+    const fn = b['/api/*'].fns.join('\n');
+    expect(fn).toMatch(/headers\['x-bms-client-ip'\]\s*=\s*\{\s*value:\s*event\.viewer\.ip\s*\}/);
+    // Plain assignment (no "if absent" guard): evaluate it for real with a spoofed incoming value.
+    const handler = new Function(`${fn}; return handler;`)();
+    const out = handler({ viewer: { ip: '203.0.113.9' }, request: { headers: { 'x-bms-client-ip': { value: '1.2.3.4' }, host: { value: 'h' } } } });
+    expect(out.headers['x-bms-client-ip']).toEqual({ value: '203.0.113.9' });
+    expect(out.headers.host).toEqual({ value: 'h' });
+    // The webhook path gets it too, so a client cannot inject the header there either.
+    expect(b['/hooks/*'].fns.join('\n')).toContain('x-bms-client-ip');
+    expect(b['/api/*'].raw.OriginRequestPolicyId).toBe(b['/hooks/*'].raw.OriginRequestPolicyId);
+  });
+
+  it('adds six log-metric alarms on the existing topic, and no Cognito alarm (metric not provably free)', () => {
+    const names = ['Api5xxRate', 'ApiLatencyP95', 'PublicRefusals', 'InvalidTokenBurst', 'MessagingFailureRate', 'MessagingSpendDaily'];
+    const filters = Object.values(t.monitoring.findResources('AWS::Logs::MetricFilter')) as any[];
+    for (const n of names) {
+      const f = filters.find((x) => x.Properties.MetricTransformations[0].MetricName === n);
+      expect(f, n).toBeTruthy();
+      expect(f.Properties.FilterPattern).toBe(`{ $.metric = "${n}" }`);
+      expect(f.Properties.MetricTransformations[0].MetricNamespace).toBe('BMS');
+      const alarm = Object.values(t.monitoring.findResources('AWS::CloudWatch::Alarm')).find((a: any) => a.Properties.MetricName === n) as any;
+      expect(alarm, n).toBeTruthy();
+      expect(alarm.Properties.AlarmActions).toHaveLength(1);
+      expect(alarm.Properties.TreatMissingData).toBe('notBreaching');
+    }
+    const lat = Object.values(t.monitoring.findResources('AWS::CloudWatch::Alarm')).find((a: any) => a.Properties.MetricName === 'ApiLatencyP95') as any;
+    expect(lat.Properties.ExtendedStatistic).toBe('p95');
+    expect(Object.keys(t.monitoring.findResources('AWS::CloudWatch::Alarm'))).toHaveLength(4 + 6);
+    expect(JSON.stringify(t.monitoring.toJSON())).not.toContain('SignInThrottles');
   });
 });

@@ -69,7 +69,18 @@ export interface BmsConfig {
   enableGuardDuty?: boolean;
   /** Enable once the files bucket receives uploads (Phase 2). */
   enableMalwareProtection?: boolean;
+  /**
+   * Optional AWS WAF on the app CloudFront distribution (default false: no WAFv2 resource exists while off).
+   * Activation is a deliberate, costed step: docs/runbooks/waf.md.
+   */
+  enableWaf?: boolean;
+  /** Optional REGIONAL WAF on the Cognito user pool (default false; same runbook). */
+  enableCognitoWaf?: boolean;
+  /** 'count' (default) records matches without blocking; 'block' enforces. Run 'count' first. */
+  wafMode?: WafMode;
 }
+
+export type WafMode = 'count' | 'block';
 
 export const PRIMARY_REGION = 'us-east-1';
 export const DR_REGION = 'us-west-2';

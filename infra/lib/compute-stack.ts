@@ -5,6 +5,7 @@ import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as kms from 'aws-cdk-lib/aws-kms';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
@@ -52,6 +53,8 @@ export class ComputeStack extends Stack {
   readonly publicIp: string;
   /** The API host's instance role (the identity stack attaches its Cognito user-admin policy to it). */
   readonly hostRole: iam.Role;
+  /** Encrypts the Twilio and Turnstile SecureString parameters; usable only for those parameter paths. */
+  readonly messagingKey: kms.Key;
 
   constructor(scope: Construct, id: string, props: ComputeStackProps) {
     super(scope, id, props);
@@ -128,6 +131,32 @@ export class ComputeStack extends Stack {
     role.addToPolicy(new iam.PolicyStatement({
       actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:GenerateDataKey*', 'kms:DescribeKey'],
       resources: [data.idNumberKey.keyArn],
+    }));
+    // Messaging secrets: the host writes the Twilio and Turnstile SecureStrings itself (settings screens), under a key that
+    // can be used for nothing else. Reading them back (GetParameter WithDecryption, by version too) is covered by the
+    // /bms/* read statement above plus Decrypt on this key. Paths are the only write scope: no other /bms/* parameter.
+    const messagingParams = ['twilio', 'turnstile'].map((p) => `arn:${this.partition}:ssm:${this.region}:${this.account}:parameter${SSM_PREFIX}/${p}/*`);
+    this.messagingKey = new kms.Key(this, 'MessagingKey', {
+      alias: `alias/bms-${props.config.envName}-messaging`,
+      description: 'BMS messaging secrets: Twilio and Turnstile SSM SecureStrings',
+      enableKeyRotation: true,
+      removalPolicy: removal,
+      pendingWindow: staging ? Duration.days(7) : undefined,
+    });
+    // Beyond the identity policy below, the key itself refuses Encrypt/Decrypt from anyone unless SSM names one of those
+    // parameters in the encryption context (account-root delegation stays for administration; a Deny cannot be bypassed).
+    this.messagingKey.addToResourcePolicy(new iam.PolicyStatement({
+      effect: iam.Effect.DENY,
+      principals: [new iam.AnyPrincipal()],
+      actions: ['kms:Encrypt', 'kms:Decrypt'],
+      resources: ['*'],
+      conditions: { StringNotLike: { 'kms:EncryptionContext:PARAMETER_ARN': messagingParams } },
+    }));
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['ssm:PutParameter'], resources: messagingParams }));
+    role.addToPolicy(new iam.PolicyStatement({
+      actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:DescribeKey'],
+      resources: [this.messagingKey.keyArn],
+      conditions: { StringLike: { 'kms:EncryptionContext:PARAMETER_ARN': messagingParams } },
     }));
     // Cognito user admin (create, look up, roll back) is granted by the identity stack, on its pool, to this role:
     // identity already depends on compute (through edge), so the reference runs that way and there is no cycle.
