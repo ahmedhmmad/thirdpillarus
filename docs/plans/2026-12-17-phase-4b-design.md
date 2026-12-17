@@ -1,6 +1,6 @@
 # Phase 4b design: getting families in (links, digital ID, automatic messages)
 
-**Status:** revision 2, for final approval, 2026-12-17.
+**Status:** revision 3, approved for implementation 2026-12-17. §12 holds the approved refinements and wins over earlier sections.
 - It incorporates the user's consolidated review ("Phase 4b — consolidated final design review"). Where that review and revision 1 differed, the review wins.
 - The companion document `2026-12-17-phase-4b-review-response.md` holds the prototype mapping, missing assets, conflicts resolved, open decisions and the task sequence.
 
@@ -578,7 +578,7 @@ The **global kill switch** and global budget sit in `messaging_config`.
   - `invitations` (hash, ciphertext, status, expiry, draft link, consent, history through `replaced_by`);
   - `public_drafts`;
   - `rate_counters`;
-  - `digital_ids`: kind `digital` added, `token_ciphertext` (nullable), and the live-token index adapted (one live `digital` per household).
+  - `digital_ids`: kind `digital` added, `token_ciphertext` (nullable), and the live-token index adapted (holder-aware, see §12.1).
 - **Existing tables:**
   - `households.intake_source`: adds `invitation` and `public_link`;
   - `countries.settings`: new keys with defaults; existing rows are unchanged until edited.
@@ -627,29 +627,33 @@ Each count has a downloadable list.
 - Fully audited.
 - **It only ever covers records up to its cutoff.** It is never a default for later registrations or imports, and an import never reruns it.
 
-## 8. Costs
+## 8. Costs (corrected in revision 3)
+
+Revision 2 counted the KMS key twice: its "baseline" of $39–42 already included the key. The original baseline, before 4b, is **$38–41**. Nothing else in the baseline changed.
 
 **Staging (when running):**
 
 | Item | Cost |
 |---|---|
-| Baseline today | ~$39–42 |
-| Dedicated KMS key | +~$1 |
-| More CloudWatch alarms and metric filters | +~$0.50–1 |
-| CloudFront function (client IP) | ~$0 (about $0.10 per million requests) |
-| **Total** | **≈ $40.50–44** |
+| Baseline before 4b | ~$38–41 |
+| Dedicated KMS key (counted once) | +$1.00 |
+| New CloudWatch alarms (about 6, at $0.10 each beyond the account's 10 free alarms; the staging account uses about 4 today) | +$0.00–0.60 |
+| Log metric filters (free; ingestion already paid) | $0 |
+| CloudFront function for the client IP (first 2 million invocations a month free) | $0 |
+| **Total** | **≈ $39–42.60** |
 
 **Production (when built):**
 
 | Item | Cost |
 |---|---|
-| Spec core subtotal | ~$51–53 |
-| 4b additions | +~$1.50–2 |
-| **Total** | **≈ $53–55** |
+| Spec core subtotal (already includes about $3 for customer-managed KMS keys, logs and alarms) | ~$51–53 |
+| One more KMS key | +$1.00 |
+| Extra alarms | +$0.00–0.60 |
+| **Total** | **≈ $52–54.60** |
 
-The spec had planned WAF at $8–10 on top; it is now deferred, so it is not in this figure.
-
-**Not included:** Twilio messages (pay per message, capped by the budgets), SES email (cents), Turnstile (free).
+- The spec's planned WAF ($8–10) is deferred and not included.
+- **Before provisioning:** the alarms are created by the infrastructure task. Their count and cost are confirmed in that task's report before deploying, and nothing is deployed to production in 4b.
+- **Not included:** Twilio messages (per message, capped by the budgets), SES email (cents), Turnstile (free).
 
 **WAF if turned on** (per environment):
 - app distribution: about $10–12/month (ACL $5, about 5 rules at $1, plus $0.60 per million requests);
@@ -742,3 +746,146 @@ The tests in revision 1 stay, extended to the review's list (§27 A–F). By are
 - The PNG rendering method.
 - The Twilio price-table seed values.
 - Template wording (each country team signs off; Meta approves).
+## 12. Revision 3: approved refinements (2026-12-17)
+
+Approved by the user with the final decisions below. Where this section and §1–11 differ, **this section wins**.
+
+### 12.1 Cardholders (spouse cards)
+
+**Model:**
+- `digital_ids` gains `holder_person_id` and `holder_role`: `head`, `spouse`, and later `representative`, which needs no further schema change.
+- Existing family tokens are backfilled to the household head as `head`. They stay valid: the backfill only adds columns, and no token is revoked or reissued.
+- **Uniqueness:** one live token per (household, kind, holder) for `family` and `digital`. This replaces "one live `digital` per household".
+- **The country setting** "Issue a card and digital ID to both husband and wife when they live together" (off by default) allows a `spouse` holder. The holder must be an adult in the household.
+
+**Independence and links:**
+- Each holder's printed and digital tokens are issued, revoked and replaced independently.
+- Each holder's digital link goes only to **that holder's own** contact point, with that holder's consent.
+- A page shows only the household's shared card fields plus the holder's own name and photo, never the other holder's contact or private details.
+
+**Collection and offline:**
+- All holders reference **the same household entitlement**: the distribution recipient row is per household (or per unit), never per card.
+- The existing already-collected checks (server unique collection per recipient, the phone's local queue check, and sync conflict handling) are unchanged, so a second card can't collect twice.
+- The collector recorded is the **holder person** from the scanned token (or the person chosen on manual lookup).
+- The phone package carries token hash, kind, holder and revoked state. The changes feed carries holder revocations.
+- **Tests:**
+  - two holders scan the same household: the second is "already collected";
+  - one holder revoked, the other still scans;
+  - adding a spouse leaves the head's card valid.
+
+### 12.2 Country display controls
+Per country, each can be turned on or off:
+- photo (default **off** on the digital ID; always on for printed cards when available);
+- covered members;
+- program names;
+- distribution dates;
+- distribution locations;
+- beneficiary since.
+
+Authorized staff always see the photo in the app.
+
+### 12.3 Fonts
+- **Noto Naskh Arabic**, self-hosted, on beneficiary-facing surfaces: digital ID, printed card, public form, and family emails (falling back to Tahoma and Arial in email).
+- **Staff screens keep IBM Plex Sans Arabic.**
+
+### 12.4 Beneficiaries "By program"
+- The existing Beneficiaries **program filter** already covers filtering by program.
+- The separate "By program" view (`ProgramMembers.dc.html`) and Export CSV are documented for **Phase 5**, as is the Document types admin.
+
+### 12.5 Legacy migration: shared numbers
+- A number shared **within** one household is granted per person, as before.
+- A number shared **across** households is **never** treated as a duplicate beneficiary. It goes to an **exception-resolution screen** (System Admin or Country Manager), where staff:
+  - record the arrangement ("shared family phone", "neighbour's phone", …);
+  - grant or decline per person, within the batch's evidence scope;
+  - and nobody re-registers.
+- **Grants are limited** to contact points existing at the cutoff and to the purposes the evidence covers.
+- **Running it in production** needs your separate authorization after you review its dry run.
+
+### 12.6 STOP and START on shared numbers
+- **STOP** suppresses that number and channel at once, for everyone on it, including pending messages.
+- **START, when the number belongs to exactly one person:** restores only that person's tuples that **this STOP** withdrew. These are excluded:
+  - purposes never granted;
+  - other channels;
+  - anything staff withdrew;
+  - anything withdrawn after the STOP.
+- **START, when the number is shared:** restores nothing automatically. It opens a "Consent follow-up: START from a shared number" item, and staff choose whom it applies to (same exclusions).
+
+### 12.7 Invitation consent before a person exists
+- **The invitation holds the consent:** the authorization is stored on the invitation, in `invitation_consents`, with the contact point (`phone_numbers` or email), the scope (purposes and channels), source, wording version, staff member and `recorded_at`.
+- **No household or person is created** to send an invitation.
+- **On submit,** the authorization is copied to the person whose contact point matches the invitation, as consent events with the **original** `recorded_at`, staff, wording and scope, never widened, and a link to the invitation.
+- **If no person** in the application has that contact point, nothing is copied and staff see "Invitation consent not matched".
+- **An unticked optional box writes nothing.** It is "no new consent", not a withdrawal. A withdrawal is always an explicit event.
+- **Batch invitations** carry a consent level **per row**: the batch choice is the default, and each row can change it. Each invitation records its own row's level.
+
+### 12.8 Twilio delivery testing and correlation
+**Three test levels:**
+1. fake Twilio (automated, deterministic);
+2. Twilio test credentials (for the operations they support);
+3. a **controlled live test** with explicitly authorized test recipients, before any production activation. Its procedure goes in `docs/runbooks/messaging-live-test.md`, prepared but not run.
+
+**Correlation:**
+- A Twilio SID is tied to an outbox row only from:
+  - the create response;
+  - a **status callback**, which carries our `?o=<outbox id>` in the URL we set;
+  - or a lookup that yields **exactly one** candidate created under our sender, our Content SID, the recipient and the claim window, with no other outbox row able to claim it.
+- Anything ambiguous stays `awaiting_investigation`. **No automatic resend and no fallback** while the original outcome is unknown.
+- **Distinct idempotency keys:**
+  - manual resend: `manual:<original id>:<staff action id>`;
+  - another channel: `channel:<original id>:<channel>`.
+
+**Credential checks:** the **Auth Token is validated by an authenticated account fetch** (Account SID + Auth Token), which corrects §5.1's "can't be proven by API". Both credentials are checked without sending any message.
+- A webhook-signature self-test signs a sample request with the candidate token and verifies it with the same code path.
+- No live message is needed, and nothing is activated before validation.
+
+### 12.9 Shared internet connections
+**Rate limits combine** client IP, token, draft session, operation type, and an abuse score per IP.
+
+**Limits:**
+
+| What | Limit |
+|---|---|
+| Valid digital ID views | per token, 60 a minute; per IP, generous (600 a minute) |
+| **Invalid** token attempts from one IP | 30 an hour, then slowed |
+| Draft saves | per draft |
+| Submits | per draft and per IP (generous) |
+
+**Signals that raise the score:**
+- many distinct invalid tokens;
+- many new drafts from one IP within minutes;
+- Turnstile failures.
+
+A high score tightens limits only for that IP and that operation.
+
+**Acceptance test:** 100 families behind one public IP can each open their digital ID and complete an application without being refused.
+
+### 12.10 Drafts and connectivity
+**Retention:** 7 days from the **last successful save**.
+- **Expiry and the invitation:** a draft's expiry never invalidates a valid invitation. The same invitation link then starts a new draft, saying "Your earlier answers expired".
+- **During connection loss:** saved data is kept. The page shows "Saving… / Saved / Not saved – will retry", and retries with backoff.
+- **Nothing sensitive is stored on the device.** No form data goes in `localStorage` or `sessionStorage`; there is only an HttpOnly cookie with a random draft id. The invitation token stays in the fragment.
+- Unsaved field values live in memory only.
+- **Carry-over:** the draft follows a resent invitation for the same recipient.
+
+### 12.11 Next distribution on the digital ID
+Shown only while all of these hold:
+- the distribution is `scheduled` (not cancelled or closed);
+- its end time, in the country's time zone, has not passed;
+- the household's recipient row exists and is `waiting`, so a household that is removed, collected, denied or absent sees nothing;
+- the household is still eligible: its status is active, and for zakat-only distributions it is still eligible for zakat.
+
+The page fetches this live on every load (no-store), so the information is never stale.
+- The nearest qualifying distribution is shown first, and up to two more upcoming ones appear as a short list beneath it.
+- The holder's own name and photo (if allowed) are shown.
+
+### 12.12 Production safeguards (this phase)
+Not authorized in 4b:
+- real family messages;
+- the production legacy migration;
+- production messaging activation;
+- DNS changes;
+- WAF activation;
+- new recurring costs;
+- destructive production operations.
+
+The kill switches ship **on** (sending paused). Development and staging use the fake Twilio and test data.
