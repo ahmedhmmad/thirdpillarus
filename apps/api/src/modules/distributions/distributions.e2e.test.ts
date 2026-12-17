@@ -71,7 +71,8 @@ describe('distributions', () => {
   });
 
   it('is live between the date and the late date in the country time zone', async () => {
-    const today = new Date().toISOString().slice(0, 10);
+    // "today" in the country's own time zone (what `live` uses), not in UTC: they differ for hours every day
+    const today = (await h.admin<{ d: string }>(`select to_char((now() at time zone c.time_zone)::date, 'YYYY-MM-DD') as d from countries c where c.id = $1`, [gz]))[0]!.d;
     const live = (await create(worker, { date: today }).expect(201)).body;
     expect(live.live).toBe(true);
     const pending = (await create(worker, { date: today, status: 'pending' }).expect(201)).body;
