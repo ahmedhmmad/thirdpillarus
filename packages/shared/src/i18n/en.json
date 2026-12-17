@@ -1753,6 +1753,7 @@
     "twilio_unreachable": "Twilio could not be reached to check these credentials, so nothing was saved and the current settings are unchanged. Try again in a few minutes.",
     "secrets_store_unavailable": "The secure store for these secrets is not reachable, so nothing was saved and messages keep using the current settings. Try again in a few minutes, or ask the system administrator if it keeps happening.",
     "activation_failed": "The new secrets were stored but could not be switched on, so the current settings are still in use and nothing changed for sending. Try saving again; if it keeps failing, ask the system administrator.",
+    "history_incomplete": "This earlier set of credentials was saved before the account details were recorded with it, so it cannot be restored safely and the current settings are unchanged. Enter the credentials again instead.",
     "history_not_found": "That earlier set of credentials was not found. Reload the page and choose one from the list.",
     "rollback_invalid": "This earlier set of credentials is no longer accepted by Twilio ({problems}), so it was not restored and the current settings are unchanged. Enter new credentials instead.",
     "version_expired": "This earlier set of credentials was activated at {activatedAt} and is too old to restore: the secure store keeps only the latest 100 versions of each secret. Enter the credentials again instead.",

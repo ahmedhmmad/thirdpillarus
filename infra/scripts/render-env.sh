@@ -63,7 +63,9 @@ FILES_BUCKET="$(get /bms/files-bucket)"
 FIELD_CLIENT_ID="$(opt /bms/cognito/field-client-id)"
 FIELD_SIGNING_KEY="$(opt /bms/field-signing-key)"
 FIELD_APP_MIN_VERSION="$(opt /bms/field-app-min-version)"
-for v in DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION; do single_line "$v" "${!v}"; done
+# alias/bms-<env>-messaging, written by the compute stack. Optional: without it the API still boots and saving Twilio settings says the secret store is unavailable.
+MESSAGING_KEY_ALIAS="$(opt /bms/messaging-key-alias)"
+for v in DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
 if [ "$ORIGIN_PROTOCOL" = https ]; then
   TLS_CERT="$(get /bms/origin-tls/cert)"
   TLS_KEY="$(get /bms/origin-tls/key)"
@@ -74,6 +76,7 @@ fi
   echo "DATABASE_URL=postgres://bms_api:${API_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
   echo "ID_HMAC_KEY=$ID_HMAC_KEY"
   echo "ID_NUMBER_KEY_ID=$ID_NUMBER_KEY_ID"
+  [ -z "$MESSAGING_KEY_ALIAS" ] || echo "MESSAGING_KEY_ALIAS=$MESSAGING_KEY_ALIAS"
   echo "FILES_BUCKET=$FILES_BUCKET"
   [ -z "$FIELD_SIGNING_KEY" ] || echo "FIELD_SIGNING_KEY=$FIELD_SIGNING_KEY"
   [ -z "$FIELD_APP_MIN_VERSION" ] || echo "FIELD_APP_MIN_VERSION=$FIELD_APP_MIN_VERSION"

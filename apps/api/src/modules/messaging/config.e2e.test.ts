@@ -183,6 +183,30 @@ describe('messaging config service', () => {
     expect(view.history).toHaveLength(3);
   });
 
+  it('rollback restores the whole set: SIDs and site key as well as the secrets', async () => {
+    const A = { ...set('one', 0), accountSid: 'AC' + '1'.repeat(32), apiKeySid: 'SK' + '1'.repeat(32), turnstileSiteKey: 'site-A' };
+    await svc.saveCredentials(ctx, A);
+    const second = await svc.saveCredentials(ctx, { ...set('two', 1), accountSid: 'AC' + '2'.repeat(32), apiKeySid: 'SK' + '2'.repeat(32), turnstileSiteKey: 'site-B' });
+    expect(second.apiKeySid).toBe('SK' + '2'.repeat(32));
+    const first = second.history.find((x) => x.configVersion === 1)!;
+    const view = await svc.rollback(ctx, first.id, 2);
+    expect(view).toMatchObject({ accountSid: A.accountSid, apiKeySid: A.apiKeySid, turnstileSiteKey: 'site-A', apiKeySecretMask: '0000' });
+    expect(await row()).toMatchObject({ account_sid: A.accountSid, api_key_sid: A.apiKeySid, turnstile_site_key: 'site-A' });
+    const last = (await h.admin<Record<string, unknown>>(`select * from messaging_config_history order by id desc limit 1`))[0]!;
+    expect(last).toMatchObject({ account_sid: A.accountSid, api_key_sid: A.apiKeySid, turnstile_site_key: 'site-A' });
+  });
+
+  it('rollback to a history row written without SIDs (before migration 0057) is refused with history_incomplete', async () => {
+    await svc.saveCredentials(ctx, set('one', 0));
+    await svc.saveCredentials(ctx, set('two', 1));
+    const [old] = await h.admin<{ id: string }>(`update messaging_config_history set account_sid = null, api_key_sid = null, turnstile_site_key = null where config_version = 1 returning id`);
+    const before = { ...(await row()) };
+    const e = await fails(svc.rollback(ctx, old!.id, 2));
+    expect(body(e).error).toBe('history_incomplete');
+    expect(e.getStatus()).toBe(422);
+    expect(await row()).toEqual(before);
+  });
+
   it('rollback to a set Twilio now refuses is refused (rollback_invalid)', async () => {
     await svc.saveCredentials(ctx, set('one', 0));
     const second = await svc.saveCredentials(ctx, set('two', 1));

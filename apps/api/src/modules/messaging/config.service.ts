@@ -58,6 +58,7 @@ interface HistoryRow {
   id: string; config_version: string;
   api_key_secret_version: number | null; auth_token_version: number | null; turnstile_secret_version: number | null;
   api_key_secret_mask: string | null; auth_token_mask: string | null; turnstile_secret_mask: string | null;
+  account_sid: string | null; api_key_sid: string | null; turnstile_site_key: string | null;
   activated_at: Date; name_en: string | null;
 }
 
@@ -201,13 +202,15 @@ export class ConfigService {
       ? await withTx(actor, async (tx) => ({
           cur: await this.readRow(tx),
           h: (await sql<HistoryRow>`select h.id, h.config_version, h.api_key_secret_version, h.auth_token_version, h.turnstile_secret_version,
-              h.api_key_secret_mask, h.auth_token_mask, h.turnstile_secret_mask, h.activated_at, null::text as name_en
+              h.api_key_secret_mask, h.auth_token_mask, h.turnstile_secret_mask, h.account_sid, h.api_key_sid, h.turnstile_site_key, h.activated_at, null::text as name_en
             from messaging_config_history h where h.id = ${historyId}::bigint`.execute(tx)).rows[0],
         }))
       : undefined;
     if (!found?.h) throw new MessagingError('history_not_found', 'That earlier set of credentials was not found.');
     const { cur, h } = found;
     if (Number(cur.config_version) !== expected) throw await withTx(actor, (tx) => this.conflict(tx));
+    // Rows written before migration 0057 hold no SIDs: restoring only the secrets would pair them with the wrong account.
+    if (!h.account_sid || !h.api_key_sid) throw new MessagingError('history_incomplete', 'This earlier set was saved before account details were recorded with it.');
 
     // Older than SSM's 100 versions: the secret is gone, not merely refused.
     const expired = (): MessagingError => new MessagingError('version_expired', 'That earlier set is older than the secret store keeps.', { activatedAt: h.activated_at.toISOString() });
@@ -215,15 +218,15 @@ export class ConfigService {
     const [apiKeySecret, authToken] = [await read(SECRET_NAMES.apiKeySecret, h.api_key_secret_version), await read(SECRET_NAMES.authToken, h.auth_token_version)];
     await read(SECRET_NAMES.turnstileSecret, h.turnstile_secret_version);
     registerLogSecrets([apiKeySecret, authToken]);
-    if (!cur.account_sid || !cur.api_key_sid || !apiKeySecret || !authToken) {
-      throw new MessagingError('rollback_invalid', 'The account details of this set are incomplete.', { problems: 'incomplete' });
+    if (!apiKeySecret || !authToken) {
+      throw new MessagingError('rollback_invalid', 'This set has no API key secret or Auth Token.', { problems: 'incomplete' });
     }
-    await this.validate({ accountSid: cur.account_sid, apiKeySid: cur.api_key_sid, apiKeySecret, authToken }, 'rollback');
+    await this.validate({ accountSid: h.account_sid, apiKeySid: h.api_key_sid, apiKeySecret, authToken }, 'rollback');
 
     return this.activate(actor, {
       kind: 'messaging_credentials_rolled_back',
       expected,
-      accountSid: cur.account_sid, apiKeySid: cur.api_key_sid, turnstileSiteKey: cur.turnstile_site_key,
+      accountSid: h.account_sid, apiKeySid: h.api_key_sid, turnstileSiteKey: h.turnstile_site_key,
       versions: { apiKeySecret: h.api_key_secret_version, authToken: h.auth_token_version, turnstileSecret: h.turnstile_secret_version },
       masks: { apiKeySecret: h.api_key_secret_mask, authToken: h.auth_token_mask, turnstileSecret: h.turnstile_secret_mask },
       fields: [`restoredFromConfigVersion:${h.config_version}`],
@@ -266,9 +269,9 @@ export class ConfigService {
         const row = r.rows[0];
         if (!row) throw await this.conflict(tx); // someone activated first (the update waited for their commit)
         await sql`insert into messaging_config_history (config_version, api_key_secret_version, auth_token_version, turnstile_secret_version,
-            api_key_secret_mask, auth_token_mask, turnstile_secret_mask)
+            api_key_secret_mask, auth_token_mask, turnstile_secret_mask, account_sid, api_key_sid, turnstile_site_key)
           values (${row.config_version}, ${a.versions.apiKeySecret}, ${a.versions.authToken}, ${a.versions.turnstileSecret},
-            ${a.masks.apiKeySecret}, ${a.masks.authToken}, ${a.masks.turnstileSecret})`.execute(tx);
+            ${a.masks.apiKeySecret}, ${a.masks.authToken}, ${a.masks.turnstileSecret}, ${a.accountSid}, ${a.apiKeySid}, ${a.turnstileSiteKey})`.execute(tx);
         await sql`select app.audit_business(${a.kind}, null, ${JSON.stringify({ outcome: 'activated', configVersion: Number(row.config_version), fields: a.fields })}::jsonb)`.execute(tx);
         await sql`select pg_notify('messaging_config', ${row.config_version})`.execute(tx);
         return this.readView(tx);

@@ -65,6 +65,16 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     for (const f of ['api.env', 'worker.env']) expect(read(f)).not.toMatch(/sslmode=(require|no-verify|disable|prefer)/);
   });
 
+  it('MESSAGING_KEY_ALIAS goes to the API only, and only when the parameter exists', () => {
+    const withAlias = render({ ...base, '/bms/origin-protocol': 'http', '/bms/messaging-key-alias': 'alias/bms-staging-messaging' });
+    expect(withAlias.r.status).toBe(0);
+    expect(withAlias.read('api.env')).toContain('MESSAGING_KEY_ALIAS=alias/bms-staging-messaging\n');
+    expect(withAlias.read('worker.env')).not.toContain('MESSAGING_KEY_ALIAS');
+    const without = render({ ...base, '/bms/origin-protocol': 'http' });
+    expect(without.r.status).toBe(0);
+    expect(without.read('api.env')).not.toContain('MESSAGING_KEY_ALIAS');
+  });
+
   it('https mode: port 443, domain site, certificate files from SSM', () => {
     const { r, read } = render({
       ...base, '/bms/origin-protocol': 'https', '/bms/origin-domain': 'origin.example.org',

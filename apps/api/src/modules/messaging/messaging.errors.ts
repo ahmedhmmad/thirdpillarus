@@ -16,6 +16,7 @@ export const MESSAGING_ERRORS = {
   secrets_store_unavailable: { status: 503, params: [] },
   activation_failed: { status: 503, params: [] },
   history_not_found: { status: 404, params: [] },
+  history_incomplete: { status: 422, params: [] },
   rollback_invalid: { status: 422, params: ['problems'] },
   version_expired: { status: 409, params: ['activatedAt'] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;

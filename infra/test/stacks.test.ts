@@ -852,6 +852,7 @@ describe('Phase 4b infrastructure', () => {
   it('messaging key: rotation on, alias bms-<env>-messaging', () => {
     t.compute.hasResourceProperties('AWS::KMS::Key', { EnableKeyRotation: true, Description: Match.stringLikeRegexp('messaging') });
     t.compute.hasResourceProperties('AWS::KMS::Alias', { AliasName: 'alias/bms-prod-messaging' });
+    t.compute.hasResourceProperties('AWS::SSM::Parameter', { Name: '/bms/messaging-key-alias', Type: 'String', Value: 'alias/bms-prod-messaging' });
   });
 
   it('the host role can PutParameter only under /bms/twilio/* and /bms/turnstile/*', () => {
