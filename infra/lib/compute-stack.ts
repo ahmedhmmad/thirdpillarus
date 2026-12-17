@@ -154,10 +154,12 @@ export class ComputeStack extends Stack {
     }));
     role.addToPolicy(new iam.PolicyStatement({ actions: ['ssm:PutParameter'], resources: messagingParams }));
     role.addToPolicy(new iam.PolicyStatement({
-      actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:DescribeKey'],
+      actions: ['kms:Encrypt', 'kms:Decrypt'],
       resources: [this.messagingKey.keyArn],
       conditions: { StringLike: { 'kms:EncryptionContext:PARAMETER_ARN': messagingParams } },
     }));
+    // DescribeKey carries no encryption context, so it cannot take the condition above.
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['kms:DescribeKey'], resources: [this.messagingKey.keyArn] }));
     // Cognito user admin (create, look up, roll back) is granted by the identity stack, on its pool, to this role:
     // identity already depends on compute (through edge), so the reference runs that way and there is no cycle.
     // Deliberately no access to the RDS master secret: db-bootstrap.sql runs from the deploy pipeline/operator role, not the host.

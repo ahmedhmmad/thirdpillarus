@@ -872,10 +872,13 @@ describe('Phase 4b infrastructure', () => {
 
   it('the host role may Encrypt/Decrypt with the messaging key only for the twilio and turnstile PARAMETER_ARN context', () => {
     const keyId = Object.entries(t.compute.findResources('AWS::KMS::Key')).find(([, r]: any) => String(r.Properties.Description).includes('messaging'))![0];
-    const idStatements = statements(t.compute, 'AWS::IAM::Policy').filter((st) => arnText(st.Resource).includes(keyId));
+    const idStatements = statements(t.compute, 'AWS::IAM::Policy').filter((st) => arnText(st.Resource).includes(keyId) && arr(st.Action).includes('kms:Encrypt'));
     expect(idStatements).toHaveLength(1);
     const st = idStatements[0];
-    expect(arr(st.Action).sort()).toEqual(['kms:Decrypt', 'kms:DescribeKey', 'kms:Encrypt']);
+    expect(arr(st.Action).sort()).toEqual(['kms:Decrypt', 'kms:Encrypt']);
+    const describe = statements(t.compute, 'AWS::IAM::Policy').filter((s2) => arr(s2.Action).includes('kms:DescribeKey') && arnText(s2.Resource).includes(keyId));
+    expect(describe).toHaveLength(1);
+    expect(describe[0].Condition).toBeUndefined();
     const ctx = st.Condition.StringLike['kms:EncryptionContext:PARAMETER_ARN'];
     expect(arnText(ctx)).toContain('parameter/bms/twilio/*');
     expect(arnText(ctx)).toContain('parameter/bms/turnstile/*');
@@ -898,7 +901,13 @@ describe('Phase 4b infrastructure', () => {
     const apply = b['/apply/*'].policy;
     expect(csp(apply)).toMatch(/script-src [^;]*https:\/\/challenges\.cloudflare\.com/);
     expect(csp(apply)).toMatch(/frame-src [^;]*https:\/\/challenges\.cloudflare\.com/);
-    const id = b['/id*'].policy;
+    const id = b['/id'].policy;
+    expect(Object.keys(b).filter((p) => p.startsWith('/id')).sort()).toEqual(['/id', '/id/*']);
+    expect(b['/id/*'].policy).toEqual(id);
+    expect(Object.keys(b)).not.toContain('/id*');
+    // /index.html and other "id..." paths match no public-page behaviour (they fall to the default SPA behaviour).
+    expect(b['/index.html']).toBeUndefined();
+    expect(b['/id'].fns.join('\n')).not.toMatch(/index\.html/);
     expect(csp(id)).not.toContain('cloudflare');
     expect(csp(id)).toMatch(/default-src 'self'/);
     expect(csp(id)).toMatch(/frame-ancestors 'none'/);
@@ -909,7 +918,7 @@ describe('Phase 4b infrastructure', () => {
       expect(p.SecurityHeadersConfig.ReferrerPolicy).toMatchObject({ ReferrerPolicy: 'no-referrer', Override: true });
     }
     // Both read the SPA bucket with caching off and rewrite to their own entry page.
-    for (const [path, entry] of [['/apply/*', '/apply.html'], ['/id*', '/id.html']] as const) {
+    for (const [path, entry] of [['/apply/*', '/apply.html'], ['/id', '/id.html'], ['/id/*', '/id.html']] as const) {
       expect(b[path].fns.join('\n')).toContain(entry);
       expect(b[path].raw.CachePolicyId).toBe('4135ea2d-6df8-44a3-9df3-4b5a84be39ad'); // CachingDisabled
     }

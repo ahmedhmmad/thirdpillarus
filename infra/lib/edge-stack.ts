@@ -32,10 +32,10 @@ const SPA_FUNCTION = `function handler(event) {
 }`;
 
 // Public pages are separate Vite entries (apply.html, id.html) in the same bucket: every path under them is that page's
-// client-side route. /id* also matches e.g. /idx; only /id and /id/... are the page, anything else is left to S3 (404).
+// client-side route. /id and /id/* are the digital ID page; nothing else starting with "id" is captured.
 const PUBLIC_PAGE_FUNCTION = `function handler(event) {
   var r = event.request;
-  if (r.uri.indexOf('/apply/') === 0 || r.uri === '/apply') r.uri = '/apply.html';
+  if (r.uri.indexOf('/apply/') === 0) r.uri = '/apply.html';
   else if (r.uri === '/id' || r.uri.indexOf('/id/') === 0) r.uri = '/id.html';
   return r;
 }`;
@@ -186,7 +186,8 @@ export class EdgeStack extends Stack {
       additionalBehaviors: {
         '/api/*': apiBehavior,
         '/apply/*': publicPage(applyHeaders),
-        '/id*': publicPage(idHeaders),
+        '/id': publicPage(idHeaders),
+        '/id/*': publicPage(idHeaders),
         '/hooks/*': apiBehavior,
         // Vite emits content-hashed files under /assets/.
         '/assets/*': { ...staticBase, cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED, responseHeadersPolicy: immutable },
