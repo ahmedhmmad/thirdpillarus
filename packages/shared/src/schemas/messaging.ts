@@ -33,3 +33,33 @@ export type MessageTiming = (typeof MESSAGE_TIMINGS)[number];
 export const MessagePurposeSchema = z.enum(MESSAGE_PURPOSES);
 export const MessageTimingSchema = z.enum(MESSAGE_TIMINGS);
 
+
+// ---- the System Admin settings API (design 5.1)
+const sid = (prefix: string) => z.string().trim().regex(new RegExp(`^${prefix}[0-9a-fA-F]{32}$`), `Must be a Twilio ${prefix} SID`);
+const configVersion = z.number().int().min(0);
+
+/** Secrets are write-only: left out or empty means "keep the active one". */
+export const MessagingCredentialsSchema = z.object({
+  accountSid: sid('AC'),
+  apiKeySid: sid('SK'),
+  apiKeySecret: z.string().max(200).optional(),
+  authToken: z.string().max(200).optional(),
+  turnstileSiteKey: z.string().trim().max(200).optional(),
+  turnstileSecret: z.string().max(200).optional(),
+  expectedConfigVersion: configVersion,
+});
+export type MessagingCredentialsInput = z.infer<typeof MessagingCredentialsSchema>;
+
+export const MessagingRollbackSchema = z.object({ historyId: z.string().regex(/^\d{1,18}$/), expectedConfigVersion: configVersion });
+export type MessagingRollbackInput = z.infer<typeof MessagingRollbackSchema>;
+
+export const MessagingPausedSchema = z.object({ paused: z.boolean() });
+
+/** One country's senders and its purpose x language templates, replaced as a whole. */
+export const MessagingMappingsSchema = z.object({
+  countryId: z.string().uuid(),
+  whatsappSenderSid: z.string().trim().min(1).max(64).nullable(),
+  smsSenderSid: z.string().trim().min(1).max(64).nullable(),
+  mappings: z.array(z.object({ purpose: MessagePurposeSchema, language: z.enum(['ar', 'en']), contentSid: z.string().trim().min(1).max(64) })).max(64),
+}).refine((v) => new Set(v.mappings.map((m) => `${m.purpose}/${m.language}`)).size === v.mappings.length, { message: 'Each purpose and language can be mapped once', path: ['mappings'] });
+export type MessagingMappingsInput = z.infer<typeof MessagingMappingsSchema>;

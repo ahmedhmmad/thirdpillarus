@@ -1,5 +1,6 @@
 import { CompiledQuery, Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
+import { ConfigCache, FetchTwilio, ssmSecretStore } from '@bms/messaging';
 import { checkWatchHeartbeat, createBoss, registerJobs, startBoss, WORKER_POOL_SIZE } from './boss';
 import { jsonAlert } from './email-ports';
 import { S3FileStore, S3ObjectStore } from './s3-object-store';
@@ -32,6 +33,10 @@ async function main(): Promise<void> {
   const boss = createBoss(bossUrl);
   await startBoss(boss, bossUrl);
   const region = process.env.AWS_REGION;
+  // The Twilio set (read by version from SSM, reloaded on notification) for the daily sync. Without the key alias the sync is not run.
+  const alias = process.env.MESSAGING_KEY_ALIAS;
+  const configCache = alias ? new ConfigCache(db, ssmSecretStore(region, alias), url) : undefined;
+  await configCache?.start();
   await checkWatchHeartbeat(db, jsonAlert);
   await registerJobs(boss, {
     db,
@@ -39,10 +44,12 @@ async function main(): Promise<void> {
     s3: new S3ObjectStore(need('AUDIT_BUCKET'), region),
     files: process.env.FILES_BUCKET ? new S3FileStore(process.env.FILES_BUCKET, region) : undefined,
     alert: jsonAlert,
+    messaging: configCache ? { config: configCache, twilio: new FetchTwilio() } : undefined,
     baseUrl: process.env.APP_BASE_URL ?? 'http://localhost:5173', // unset only in test/development (guarded above)
   });
   const stop = async (): Promise<void> => {
     await boss.stop({ graceful: true });
+    await configCache?.stop();
     await db.destroy();
     process.exit(0);
   };

@@ -10924,7 +10924,8 @@
                                   "type": "string",
                                   "enum": [
                                     "family",
-                                    "distribution"
+                                    "distribution",
+                                    "digital"
                                   ]
                                 },
                                 "revoked": {
@@ -11632,6 +11633,225 @@
           }
         }
       }
+    },
+    "/api/messaging/settings": {
+      "get": {
+        "operationId": "SettingsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/credentials": {
+      "put": {
+        "operationId": "SettingsController_saveCredentials",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accountSid": {
+                    "type": "string"
+                  },
+                  "apiKeySid": {
+                    "type": "string"
+                  },
+                  "apiKeySecret": {
+                    "type": "string"
+                  },
+                  "authToken": {
+                    "type": "string"
+                  },
+                  "turnstileSiteKey": {
+                    "type": "string"
+                  },
+                  "turnstileSecret": {
+                    "type": "string"
+                  },
+                  "expectedConfigVersion": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "accountSid",
+                  "apiKeySid",
+                  "expectedConfigVersion"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/test-connection": {
+      "post": {
+        "operationId": "SettingsController_testConnection",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/sync": {
+      "post": {
+        "operationId": "SettingsController_runSync",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/mappings": {
+      "put": {
+        "operationId": "SettingsController_saveMappings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "whatsappSenderSid": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "smsSenderSid": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "mappings": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "purpose": {
+                          "type": "string",
+                          "enum": [
+                            "invitation",
+                            "application_received",
+                            "approval_digital_id",
+                            "waiting_list",
+                            "not_approved",
+                            "additional_document",
+                            "distribution_reminder"
+                          ]
+                        },
+                        "language": {
+                          "type": "string",
+                          "enum": [
+                            "ar",
+                            "en"
+                          ]
+                        },
+                        "contentSid": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "purpose",
+                        "language",
+                        "contentSid"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "countryId",
+                  "whatsappSenderSid",
+                  "smsSenderSid",
+                  "mappings"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/rollback": {
+      "post": {
+        "operationId": "SettingsController_rollback",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "historyId": {
+                    "type": "string"
+                  },
+                  "expectedConfigVersion": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "historyId",
+                  "expectedConfigVersion"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/paused": {
+      "put": {
+        "operationId": "SettingsController_paused",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paused": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "paused"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "info": {
@@ -11954,7 +12174,10 @@
               "users",
               "zakat_review",
               "assistance_log",
-              "partners"
+              "partners",
+              "invitations",
+              "messaging_settings",
+              "consent_migration"
             ]
           },
           "effect": {

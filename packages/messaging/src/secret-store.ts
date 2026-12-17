@@ -1,4 +1,4 @@
-import { GetParameterCommand, PutParameterCommand, type SSMClient } from '@aws-sdk/client-ssm';
+import { GetParameterCommand, PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 
 export type SecretName = '/bms/twilio/api-key-secret' | '/bms/twilio/auth-token' | '/bms/turnstile/secret';
 
@@ -48,3 +48,6 @@ export class SsmSecretStore implements SecretStore {
     }
   }
 }
+
+/** The SSM store the deployed processes use: one client for the region, the customer-managed key by alias. */
+export const ssmSecretStore = (region: string | undefined, keyAlias: string): SecretStore => new SsmSecretStore(new SSMClient({ region }), keyAlias);

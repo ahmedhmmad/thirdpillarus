@@ -2,13 +2,15 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
   type ImportCommitJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
+import type { ActiveConfig, TwilioPort } from '@bms/messaging';
 import { jsonAlert, type AlertHook, type EmailSender } from './email-ports';
 import { exportAuditDay, type ObjectStore } from './jobs/audit-export';
 import { runFieldPackagePurge } from './jobs/field-package-purge';
 import { commitImport, markImportFailed } from './jobs/import-commit';
+import { runMessagingSync } from './jobs/messaging-sync';
 import { runPendingRateSweep } from './jobs/pending-rate-sweep';
 import { runReportPdf, type PdfFileStore, type ReportPdfJob } from './jobs/report-pdf';
 import { runReportRefresh } from './jobs/report-refresh';
@@ -62,6 +64,7 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(REPORT_PDF_QUEUE, { ...REPORT_PDF_QUEUE_OPTIONS });
   await boss.createQueue(REPORT_SWEEP_QUEUE, { retryLimit: 1, retryDelay: 30, expireInSeconds: 240, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FIELD_PACKAGE_PURGE_QUEUE, { retryLimit: 1, retryDelay: 60, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(MESSAGING_SYNC_QUEUE, { retryLimit: 2, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FAILED_WATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   const c = new pg.Client({ connectionString });
   await c.connect();
@@ -89,6 +92,8 @@ export interface WorkerDeps {
   /** The files bucket the PDF exports are written to. Without it the PDF queue is not worked (tests that do not need it). */
   files?: PdfFileStore;
   alert: AlertHook;
+  /** The active Twilio set and the client. Without it the daily messaging sync is neither scheduled nor worked (tests that do not need it). */
+  messaging?: { config: { current(): Promise<ActiveConfig> }; twilio: TwilioPort };
   now?: () => Date;
 }
 
@@ -206,6 +211,13 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.work(FIELD_PACKAGE_PURGE_QUEUE, async () => {
     await runFieldPackagePurge(deps.db, log);
   });
+  if (deps.messaging) {
+    const messaging = deps.messaging;
+    await boss.schedule(MESSAGING_SYNC_QUEUE, '45 3 * * *', null, { tz: 'UTC' });
+    await boss.work(MESSAGING_SYNC_QUEUE, async () => {
+      await runMessagingSync({ db: deps.db, ...messaging, log });
+    });
+  }
   await boss.schedule(FAILED_WATCH_QUEUE, '*/5 * * * *', null, { tz: 'UTC' });
   await boss.work(FAILED_WATCH_QUEUE, async () => {
     await watchFailedJobs(boss, deps.db, deps.alert);

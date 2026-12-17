@@ -19,6 +19,10 @@ export const MESSAGING_ERRORS = {
   history_incomplete: { status: 422, params: [] },
   rollback_invalid: { status: 422, params: ['problems'] },
   version_expired: { status: 409, params: ['activatedAt'] },
+  sync_failed: { status: 503, params: ['detail'] },
+  mapping_template_unusable: { status: 422, params: ['purpose', 'language', 'state'] },
+  mapping_sender_unusable: { status: 422, params: ['sender', 'state'] },
+  mapping_country_unknown: { status: 404, params: [] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type MessagingErrorCode = keyof typeof MESSAGING_ERRORS;

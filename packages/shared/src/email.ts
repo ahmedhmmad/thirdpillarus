@@ -51,6 +51,9 @@ export const REPORT_SWEEP_QUEUE = 'reporting.sweep';
 /** Phase 3c: deletes expired offline-package snapshots of the field app (hourly, no payload). */
 export const FIELD_PACKAGE_PURGE_QUEUE = 'field.package-purge';
 
+/** Phase 4b: reads Twilio senders and templates into the database once a day (no payload; the API also syncs on save and on demand). */
+export const MESSAGING_SYNC_QUEUE = 'messaging.sync';
+
 /** Options of the `reporting.refresh` queue, in one place: the worker and the API both create it, idempotently. Stately: one waiting refresh (singleton key 'all'), a send while one runs queues the follow-up. */
 export const REPORT_REFRESH_QUEUE_OPTIONS = {
   policy: 'stately', retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS,

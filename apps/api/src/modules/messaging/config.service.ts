@@ -1,10 +1,10 @@
-import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import { SecretVersionNotFound, type SecretName, type SecretStore, type TwilioPort } from '@bms/messaging';
+import { ENDPOINT_HINTS, isTwilioUnreachableStatus, type PermissionReport, SecretVersionNotFound, type SecretName, type SecretStore, type TwilioCreds, type TwilioPort } from '@bms/messaging';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { logWarn, redactForLog, registerLogSecrets } from '../../platform/log';
 import { withTx, type RequestCtx } from '../../platform/tx';
-import { PermissionsService } from '../identity/permissions.service';
+import { requireMessagingSettings } from './messaging-access';
 import { MessagingError } from './messaging.errors';
 
 export const SECRET_STORE = Symbol('BMS_MESSAGING_SECRET_STORE');
@@ -29,6 +29,13 @@ export interface ConfigHistoryItem {
   turnstileSecretMask: string | null;
   activatedAt: Date;
   activatedByName: string | null;
+}
+
+export interface ConnectionTest {
+  ok: boolean;
+  apiKey: Array<PermissionReport[number] & { hint?: string }>;
+  authToken: { ok: boolean; status: number };
+  signatureOk: boolean;
 }
 
 /** What the page may see: never a secret, only masks (the last 4 characters of a secret of 8 or more). */
@@ -91,21 +98,51 @@ export class ConfigService {
     @Inject(TWILIO_PORT) private readonly twilio: TwilioPort,
   ) {}
 
-  /** `messaging_settings` is System Admin only; RLS lets any API session write messaging_config, so every method checks it here. */
-  private async requireSettings(actor: RequestCtx): Promise<void> {
-    const held = await new PermissionsService(this.db).countriesWith(actor.userId, 'messaging_settings');
-    if (!held.some((c) => actor.countryIds.includes(c))) {
-      throw new ForbiddenException({
-        error: 'permission_denied',
-        message: 'You do not have the messaging_settings permission in this country. Ask a Country Manager or System Admin to grant it.',
-        missingPermission: 'messaging_settings',
-      });
-    }
+  private requireSettings(actor: RequestCtx): Promise<void> {
+    return requireMessagingSettings(this.db, actor);
   }
 
   async view(actor: RequestCtx): Promise<ConfigView> {
     await this.requireSettings(actor);
     return withTx(actor, (tx) => this.readView(tx));
+  }
+
+  /** The active API key set, for the calls the API makes itself (sync, connection test). Null until credentials were saved. */
+  async activeApiCredentials(actor: RequestCtx): Promise<(TwilioCreds & { authToken: string }) | null> {
+    const cur = await withTx(actor, (tx) => this.readRow(tx));
+    if (!cur.account_sid || !cur.api_key_sid || cur.api_key_secret_version === null || cur.auth_token_version === null) return null;
+    const [apiKeySecret, authToken] = [
+      await this.storeCall(() => this.store.get(SECRET_NAMES.apiKeySecret, cur.api_key_secret_version!)),
+      await this.storeCall(() => this.store.get(SECRET_NAMES.authToken, cur.auth_token_version!)),
+    ];
+    registerLogSecrets([apiKeySecret, authToken]);
+    return { accountSid: cur.account_sid, apiKeySid: cur.api_key_sid, apiKeySecret, authToken };
+  }
+
+  /** Checks the active set against Twilio without changing anything: per endpoint what the API key may do, the Auth Token, and the signature self test. */
+  async testConnection(actor: RequestCtx): Promise<ConnectionTest> {
+    await this.requireSettings(actor);
+    const c = await this.activeApiCredentials(actor);
+    if (!c) throw new MessagingError('credentials_incomplete', 'No credentials are saved yet.', { fields: 'accountSid, apiKeySid, apiKeySecret, authToken' });
+    let report: PermissionReport;
+    let token: { ok: boolean; status: number };
+    try {
+      report = await this.twilio.checkApiKey(c);
+      token = await this.twilio.checkAuthToken(c);
+    } catch (e) {
+      this.logFailure('twilio_check', e);
+      throw new MessagingError('twilio_unreachable', 'Twilio could not be reached to check the credentials.');
+    }
+    if (report.some((r) => isTwilioUnreachableStatus(r.status)) || isTwilioUnreachableStatus(token.status)) {
+      throw new MessagingError('twilio_unreachable', 'Twilio could not be reached to check the credentials.');
+    }
+    const signatureOk = this.twilio.signatureSelfTest(c.authToken);
+    return {
+      ok: report.every((r) => r.ok) && token.ok && signatureOk,
+      apiKey: report.map((r) => ({ ...r, ...(r.ok ? {} : { hint: ENDPOINT_HINTS[r.endpoint] }) })),
+      authToken: token,
+      signatureOk,
+    };
   }
 
   async setGlobalPaused(actor: RequestCtx, paused: boolean): Promise<ConfigView> {
@@ -244,7 +281,8 @@ export class ConfigService {
       this.logFailure('twilio_check', e);
       throw new MessagingError('twilio_unreachable', 'Twilio could not be reached to check the credentials.');
     }
-    if (report.some((r) => r.status >= 500) || token.status >= 500) {
+    // 408/429/5xx say Twilio did not judge the credential (timeout, rate limit, outage): never "invalid".
+    if (report.some((r) => isTwilioUnreachableStatus(r.status)) || isTwilioUnreachableStatus(token.status)) {
       throw new MessagingError('twilio_unreachable', 'Twilio could not be reached to check the credentials.');
     }
     const refused = report.filter((r) => !r.ok).map((r) => r.endpoint);
