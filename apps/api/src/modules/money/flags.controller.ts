@@ -48,6 +48,7 @@ const flaggedView = obj({
   person: obj({ id: uuid, nameAr: nullable(str), nameEn: nullable(str) }),
   householdRefCode: nullable(str),
   program: obj({ id: uuid, nameAr: str, nameEn: str }),
+  clockGap: { type: 'boolean' },
 });
 const page = obj({ items: { type: 'array', items: flaggedView }, nextCursor: nullable(str) });
 const resolveBody = obj({ flag: flagEnum, reason: { ...str, minLength: 5, maxLength: 1000 } });

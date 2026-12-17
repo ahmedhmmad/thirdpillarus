@@ -126,6 +126,8 @@ const ItemSchema = z.object({
   item: optText(200),
   quantity: z.number().int().min(1).max(100_000).optional(),
 });
+/** One aid line of a distribution (also used by the field app package). */
+export const AidItemSchema = ItemSchema;
 
 export const CreateDistributionSchema = z
   .object({
@@ -193,20 +195,38 @@ export type FundingInput = z.output<typeof FundingSchema>;
 export const IssueTokensSchema = z.object({ recipientIds: z.array(uuidSchema).min(1).max(200).optional() });
 export type IssueTokensInput = z.output<typeof IssueTokensSchema>;
 
-export const CollectionInputSchema = z.object({
+export const RECEIPT_KINDS = ['signature', 'thumbprint', 'paper'] as const;
+export const COLLECTION_FILE_KINDS = ['signature', 'signature_strokes', 'thumbprint'] as const;
+export const MAX_COLLECTION_FILE_BYTES = 2_097_152;
+export const hex64Schema = z.string().regex(/^[0-9a-f]{64}$/, 'a SHA-256 as 64 lowercase hex characters');
+
+/** The fields of a collection; the schemas below add the offline rule. (An object, so the lenient and override variants can extend it.) */
+export const CollectionInputObject = z.object({
   id: uuidSchema,
   recipientId: uuidSchema,
   stationId: uuidSchema.optional(),
   method: z.enum(['scan', 'manual']),
-  mode: z.literal('online'),
+  mode: z.enum(['online', 'offline']),
   deviceTime: z.string().datetime({ offset: true }),
   collectedByPersonId: uuidSchema,
   identityChecked: z.literal(true, { errorMap: () => ({ message: 'identity_not_checked: confirm the person matches the record first' }) }),
   otherStationReason: optText(500),
+  receipt: z.enum(RECEIPT_KINDS).optional(),
+  files: z.array(z.object({ kind: z.enum(COLLECTION_FILE_KINDS), sha256: hex64Schema, size: z.number().int().min(1).max(MAX_COLLECTION_FILE_BYTES) })).max(3).optional(),
+  tokenHash: hex64Schema.optional(),
+  eligibilityId: uuidSchema.optional(),
+  deviceId: uuidSchema.optional(),
 });
+export const refineOfflineNeedsDevice = (v: { mode: string; deviceId?: string }, ctx: z.RefinementCtx): void => {
+  if (v.mode === 'offline' && v.deviceId === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['deviceId'], message: 'an offline collection must say which phone recorded it (deviceId)' });
+  }
+};
+export const CollectionInputSchema = CollectionInputObject.superRefine(refineOfflineNeedsDevice);
 export type CollectionInput = z.output<typeof CollectionInputSchema>;
 
-export const OverrideDuplicateSchema = CollectionInputSchema.extend({ reason: reasonSchema });
+export const OverrideDuplicateObject = CollectionInputObject.extend({ reason: reasonSchema });
+export const OverrideDuplicateSchema = OverrideDuplicateObject.superRefine(refineOfflineNeedsDevice);
 export type OverrideDuplicateInput = z.output<typeof OverrideDuplicateSchema>;
 
 export const MarkInputSchema = z
@@ -219,7 +239,7 @@ export const MarkInputSchema = z
 export type MarkInput = z.output<typeof MarkInputSchema>;
 
 /** What "mark as received now" needs besides the recipient (who is made by the override itself). */
-export const OverrideCollectionSchema = CollectionInputSchema.omit({ recipientId: true, method: true, mode: true });
+export const OverrideCollectionSchema = CollectionInputObject.omit({ recipientId: true, method: true, mode: true, receipt: true, files: true, tokenHash: true, eligibilityId: true, deviceId: true });
 export const OverrideAddObject = z.object({
   householdId: uuidSchema,
   personId: uuidSchema.optional(),
@@ -246,7 +266,8 @@ export type ScanDenialInput = z.output<typeof ScanDenialSchema>;
 export const SignedSheetSchema = z.object({ documentId: uuidSchema });
 export type SignedSheetInput = z.output<typeof SignedSheetSchema>;
 
-export const CloseSchema = z.object({ reason: optText(1000) });
+/** `closeWithMissingFiles` (a Country Manager, with a `reason`) closes although signature or thumbprint files have not reached the server. */
+export const CloseSchema = z.object({ reason: optText(1000), closeWithMissingFiles: z.boolean().optional() });
 export type CloseInput = z.output<typeof CloseSchema>;
 
 /** `lateUntil` is a new last collection date; it is required when the old window has already passed. */

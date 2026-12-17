@@ -1,10 +1,12 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { fieldSettingsFromEnv } from './config';
 import { authOptionsFromEnv } from './modules/auth/auth.config';
 import { SsmSecretSource } from './platform/origin.guard';
 
 async function bootstrap(): Promise<void> {
+  fieldSettingsFromEnv(); // refuses to start without FIELD_SIGNING_KEY (only NODE_ENV=test has a fixed fallback)
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is required');
   const app = await NestFactory.create(

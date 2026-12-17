@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
   Money, ROLES, ROLE_PERMISSIONS, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type UpdateDistributionInput,
@@ -6,6 +6,8 @@ import {
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { FILE_STORE, type FileStore } from '../families/file-store';
+import { collectionFileLinks, type CollectionFileLinks } from './collection-files';
 import { DistributionError } from './distributions.errors';
 
 type CurrencyCode = CreateDistributionInput['currency'];
@@ -28,6 +30,8 @@ export interface HouseholdDistributionView {
   fundRule: string;
   recipient: { id: string; personId: string | null; status: string };
   items: ItemView[];
+  /** Five-minute links to the handover's signature and thumbprint photo, for a viewer who holds `records` (empty otherwise, and until uploaded). */
+  files: CollectionFileLinks;
 }
 export interface StaffView { id: string; name: string }
 export interface StationView { id: string; name: string; position: number }
@@ -79,6 +83,10 @@ export interface DistributionView extends DistributionRow {
   pendingRateCount: number;
   allocationRun: number;
   createdAt: string;
+  /** Signature or thumbprint files declared by a collection that have not reached the server (reversed collections left out). */
+  filesPendingCount: number;
+  /** The files still missing when a Country Manager closed the distribution anyway; empty otherwise. */
+  filesMissing: { collectionId: string; kind: 'signature' | 'signature_strokes' | 'thumbprint' }[];
 }
 
 interface Raw {
@@ -141,6 +149,8 @@ function assertItems(items: { kind: string; item?: string }[]): void {
 
 @Injectable()
 export class DistributionsService {
+  constructor(@Inject(FILE_STORE) private readonly fileStore: FileStore) {}
+
   async create(ctx: RequestCtx, countryId: string, input: CreateDistributionInput): Promise<DistributionView> {
     return withTx(ctx, async (tx) => {
       const program = (await sql<{ name_en: string; in_country: boolean; country_name: string }>`
@@ -239,7 +249,7 @@ export class DistributionsService {
    * person-unit distribution), the aid items and the dates. Which of them can take a collection today is decided by the web
    * (distributionChoices) and, finally, by POST /distributions/:id/collections.
    */
-  forHousehold(ctx: RequestCtx, countryId: string, householdId: string): Promise<HouseholdDistributionView[]> {
+  forHousehold(ctx: RequestCtx, countryId: string, householdId: string, withFiles = false): Promise<HouseholdDistributionView[]> {
     return withTx(ctx, async (tx) => {
       const rows = (await sql<{
         id: string; ref_code: string; title: string; status: string; date: string; late_until: string | null; program_id: string; program_ar: string; program_en: string;
@@ -253,10 +263,19 @@ export class DistributionsService {
         from distribution_recipients r join distributions d on d.id = r.distribution_id join programs p on p.id = d.program_id
         where r.country_id = ${countryId}::uuid and r.household_id = ${householdId}::uuid and r.status <> 'removed' and d.status in ('pending', 'scheduled', 'closed')
         order by d.date desc, d.id limit 50`.execute(tx)).rows;
+      // the handover that stands for each recipient: the accepted one (not a duplicate, not reversed)
+      const byRecipient = new Map<string, string>();
+      if (withFiles && rows.length > 0) {
+        const cs = (await sql<{ id: string; recipient_id: string }>`select id, recipient_id from collection_events
+          where recipient_id = any (${rows.map((r) => r.recipient_id)}::uuid[]) and not duplicate and not reversed`.execute(tx)).rows;
+        for (const c of cs) byRecipient.set(c.recipient_id, c.id);
+      }
+      const links = await collectionFileLinks(tx, this.fileStore, [...byRecipient.values()]);
       return rows.map((r) => ({
         id: r.id, refCode: r.ref_code, title: r.title, status: r.status, date: r.date, lateUntil: r.late_until, programId: r.program_id,
         programNameAr: r.program_ar, programNameEn: r.program_en, currency: r.currency, unit: r.unit, fundRule: r.fund_rule,
         recipient: { id: r.recipient_id, personId: r.person_id, status: r.recipient_status },
+        files: links.get(byRecipient.get(r.recipient_id) ?? '') ?? {},
         items: r.items.map((i) => ({
           id: i.id, kind: i.kind, money: { amount: Money.fromMinor(BigInt(i.amount_minor), r.currency).toString(), currency: r.currency }, item: i.item, quantity: i.quantity,
         })),
@@ -342,9 +361,9 @@ export class DistributionsService {
   async load(tx: Kysely<DB>, countryId: string, id: string): Promise<DistributionView> {
     const r = (await sql<Raw & {
       start_time: string | null; end_time: string | null; disclaimer_en: string | null; disclaimer_ar: string | null; closed_at: Date | null;
-      allocation_run: number; created_at: Date; loc_address: string; loc_directions: string | null; loc_map_url: string;
+      allocation_run: number; created_at: Date; files_missing: DistributionView['filesMissing'] | null; loc_address: string; loc_directions: string | null; loc_map_url: string;
     }>`select x.*, d.disclaimer_en, d.disclaimer_ar, to_char(d.start_time, 'HH24:MI') as start_time, to_char(d.end_time, 'HH24:MI') as end_time,
-        d.closed_at, d.allocation_run, d.created_at, l.address as loc_address, l.directions as loc_directions, l.map_url as loc_map_url
+        d.closed_at, d.allocation_run, d.created_at, d.files_missing, l.address as loc_address, l.directions as loc_directions, l.map_url as loc_map_url
       from (${SELECT} where d.id = ${id}::uuid and d.country_id = ${countryId}::uuid) x
       join distributions d on d.id = x.id join locations l on l.id = d.location_id`.execute(tx)).rows[0];
     if (!r) throw notFound();
@@ -355,7 +374,8 @@ export class DistributionsService {
     const staff = (await sql<{ user_id: string; name_en: string; name_ar: string | null }>`
       select s.user_id, u.name_en, u.name_ar from distribution_staff s join users u on u.id = s.user_id
       where s.distribution_id = ${id}::uuid order by u.name_en, s.user_id`.execute(tx)).rows;
-    const counts = (await sql<{ dup: string; rate: string }>`select
+    const counts = (await sql<{ dup: string; rate: string; files: string }>`select
+        (select count(*) from collection_files f join collection_events c on c.id = f.collection_id where f.distribution_id = ${id}::uuid and f.uploaded_at is null and not c.reversed)::text as files,
         (select count(*) from collection_events where distribution_id = ${id}::uuid and duplicate and not reversed)::text as dup,
         (select count(*) from assistance_events where distribution_id = ${id}::uuid and reverses_event_id is null and status = 'recorded' and flag_pending_rate)::text as rate`.execute(tx)).rows[0]!;
     return {
@@ -370,6 +390,7 @@ export class DistributionsService {
       closedAt: r.closed_at ? r.closed_at.toISOString() : null,
       duplicateCount: Number(counts.dup), pendingRateCount: Number(counts.rate),
       allocationRun: r.allocation_run, createdAt: r.created_at.toISOString(),
+      filesPendingCount: Number(counts.files), filesMissing: r.files_missing ?? [],
     };
   }
 }

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Headers, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { ApiBody } from '@nestjs/swagger';
 import {
-  CollectionInputSchema, DISTRIBUTION_DENY_REASONS, MarkInputSchema, OverrideAddObject, OverrideAddSchema, OverrideCollectionSchema, OverrideDuplicateSchema,
+  CollectionInputObject, CollectionInputSchema, DISTRIBUTION_DENY_REASONS, MarkInputSchema, OverrideAddObject, OverrideAddSchema, OverrideCollectionSchema, OverrideDuplicateObject, OverrideDuplicateSchema,
   refineOverrideAdd, uuidSchema,
   type CollectionInput, type MarkInput, type OverrideAddInput, type OverrideDuplicateInput,
 } from '@bms/shared';
@@ -19,8 +19,8 @@ import type { AssistanceEventView } from '../money/assistance.service';
 // refusal code (identityChecked, a reason) when it is missing, so the answer is `identity_not_checked` or
 // `deny_reason_required` with its params, not a generic validation error. The service refuses before anything is written.
 const identity = { identityChecked: z.boolean().optional() };
-const LenientCollection = CollectionInputSchema.extend(identity);
-const LenientDuplicate = OverrideDuplicateSchema.extend(identity);
+const LenientCollection = CollectionInputObject.extend(identity);
+const LenientDuplicate = OverrideDuplicateObject.extend(identity);
 const LenientMark = z.object({
   recipientId: uuidSchema, status: z.enum(['denied', 'absent']), reason: z.enum(DISTRIBUTION_DENY_REASONS).optional(), note: z.string().trim().min(1).max(500).optional(),
 });

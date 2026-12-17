@@ -19,6 +19,8 @@ export class CsrfGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, [context.getHandler(), context.getClass()])) return true;
     const req = context.switchToHttp().getRequest<AuthedRequest>();
     if (SAFE.has(req.method.toUpperCase())) return true;
+    // Bearer requests carry no ambient credentials a third-party page could ride on, so CSRF does not apply to them.
+    if (req.bearer) return true;
     const header = req.headers['x-csrf-token'];
     const cookieHeader = req.headers.cookie;
     const cookie = parseCookies(typeof cookieHeader === 'string' ? cookieHeader : undefined)[CSRF_COOKIE] ?? '';

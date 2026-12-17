@@ -9,6 +9,8 @@ export const systemClock: Clock = { now: () => new Date() };
 export interface AuthOptions {
   userPoolId: string;
   clientId: string;
+  /** The field app's Cognito client (COGNITO_FIELD_CLIENT_ID). Optional: without it only the web client's tokens are accepted. */
+  fieldClientId?: string;
   region: string;
   /** Pre-seeded JWKS (tests); when absent the verifier fetches the pool's published keys. */
   jwks?: Jwks;
@@ -59,7 +61,11 @@ export function authOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): AuthOp
   if (!userPoolId || !clientId || !region) {
     throw new Error('COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID and AWS_REGION are required');
   }
-  return { userPoolId, clientId, region };
+  const fieldClientId = env.COGNITO_FIELD_CLIENT_ID?.trim() || undefined;
+  if (!fieldClientId) {
+    console.warn('COGNITO_FIELD_CLIENT_ID is not set: only web sign-in tokens are accepted; the field app cannot sign in.');
+  }
+  return { userPoolId, clientId, fieldClientId, region };
 }
 
 /** Minimal Cookie header parser (no cookie-parser dependency). */

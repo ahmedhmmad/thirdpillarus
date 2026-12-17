@@ -42,14 +42,24 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "idToken"
-                ],
                 "properties": {
                   "idToken": {
                     "type": "string"
+                  },
+                  "client": {
+                    "type": "string",
+                    "enum": [
+                      "web",
+                      "field"
+                    ]
+                  },
+                  "deviceId": {
+                    "type": "string"
                   }
-                }
+                },
+                "required": [
+                  "idToken"
+                ]
               }
             }
           }
@@ -65,6 +75,10 @@
                     "userId": {
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "token": {
+                      "type": "string",
+                      "description": "only for client field: the bearer token (no cookie is set)"
                     }
                   }
                 }
@@ -6152,6 +6166,9 @@
                               "nameAr",
                               "nameEn"
                             ]
+                          },
+                          "clockGap": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -6178,7 +6195,8 @@
                           "createdAt",
                           "person",
                           "householdRefCode",
-                          "program"
+                          "program",
+                          "clockGap"
                         ]
                       }
                     },
@@ -7197,7 +7215,8 @@
                       "unit",
                       "fundRule",
                       "recipient",
-                      "items"
+                      "items",
+                      "files"
                     ],
                     "properties": {
                       "id": {
@@ -7268,6 +7287,18 @@
                             "nullable": true
                           },
                           "status": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "files": {
+                        "type": "object",
+                        "description": "Five-minute links to the handover signature and thumbprint photo (records holders only, once uploaded).",
+                        "properties": {
+                          "signature": {
+                            "type": "string"
+                          },
+                          "thumbprint": {
                             "type": "string"
                           }
                         }
@@ -7840,8 +7871,10 @@
                     ]
                   },
                   "mode": {
+                    "type": "string",
                     "enum": [
-                      "online"
+                      "online",
+                      "offline"
                     ]
                   },
                   "deviceTime": {
@@ -7856,6 +7889,50 @@
                     ]
                   },
                   "otherStationReason": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string",
+                    "enum": [
+                      "signature",
+                      "thumbprint",
+                      "paper"
+                    ]
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "signature",
+                            "signature_strokes",
+                            "thumbprint"
+                          ]
+                        },
+                        "sha256": {
+                          "type": "string"
+                        },
+                        "size": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "sha256",
+                        "size"
+                      ]
+                    }
+                  },
+                  "tokenHash": {
+                    "type": "string"
+                  },
+                  "eligibilityId": {
+                    "type": "string"
+                  },
+                  "deviceId": {
                     "type": "string"
                   }
                 },
@@ -8050,8 +8127,10 @@
                     ]
                   },
                   "mode": {
+                    "type": "string",
                     "enum": [
-                      "online"
+                      "online",
+                      "offline"
                     ]
                   },
                   "deviceTime": {
@@ -8066,6 +8145,50 @@
                     ]
                   },
                   "otherStationReason": {
+                    "type": "string"
+                  },
+                  "receipt": {
+                    "type": "string",
+                    "enum": [
+                      "signature",
+                      "thumbprint",
+                      "paper"
+                    ]
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "signature",
+                            "signature_strokes",
+                            "thumbprint"
+                          ]
+                        },
+                        "sha256": {
+                          "type": "string"
+                        },
+                        "size": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "sha256",
+                        "size"
+                      ]
+                    }
+                  },
+                  "tokenHash": {
+                    "type": "string"
+                  },
+                  "eligibilityId": {
+                    "type": "string"
+                  },
+                  "deviceId": {
                     "type": "string"
                   },
                   "reason": {
@@ -8468,6 +8591,9 @@
                 "properties": {
                   "reason": {
                     "type": "string"
+                  },
+                  "closeWithMissingFiles": {
+                    "type": "boolean"
                   }
                 },
                 "required": []
@@ -8654,7 +8780,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "The duplicate beside the handover it duplicates (first is null when that record is gone), and its decision once made.",
+            "description": "The duplicate beside the handover it duplicates (first is null when that record is gone), and its decision once made. Each handover carries five-minute links to its signature and thumbprint photo (`files`, empty unless the caller holds `records`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -8729,6 +8855,25 @@
                         "late": {
                           "type": "boolean"
                         },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "online",
+                            "offline"
+                          ]
+                        },
+                        "receipt": {
+                          "type": "string",
+                          "enum": [
+                            "signature",
+                            "thumbprint",
+                            "paper"
+                          ],
+                          "nullable": true
+                        },
+                        "clockGap": {
+                          "type": "boolean"
+                        },
                         "duplicate": {
                           "type": "boolean"
                         },
@@ -8738,6 +8883,18 @@
                         "overrideReason": {
                           "type": "string",
                           "nullable": true
+                        },
+                        "files": {
+                          "type": "object",
+                          "properties": {
+                            "signature": {
+                              "type": "string"
+                            },
+                            "thumbprint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": []
                         },
                         "station": {
                           "type": "object",
@@ -8858,9 +9015,13 @@
                         "receivedAt",
                         "deviceTime",
                         "late",
+                        "mode",
+                        "receipt",
+                        "clockGap",
                         "duplicate",
                         "reversed",
                         "overrideReason",
+                        "files",
                         "station",
                         "staff",
                         "collectedBy",
@@ -8886,6 +9047,25 @@
                         "late": {
                           "type": "boolean"
                         },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "online",
+                            "offline"
+                          ]
+                        },
+                        "receipt": {
+                          "type": "string",
+                          "enum": [
+                            "signature",
+                            "thumbprint",
+                            "paper"
+                          ],
+                          "nullable": true
+                        },
+                        "clockGap": {
+                          "type": "boolean"
+                        },
                         "duplicate": {
                           "type": "boolean"
                         },
@@ -8895,6 +9075,18 @@
                         "overrideReason": {
                           "type": "string",
                           "nullable": true
+                        },
+                        "files": {
+                          "type": "object",
+                          "properties": {
+                            "signature": {
+                              "type": "string"
+                            },
+                            "thumbprint": {
+                              "type": "string"
+                            }
+                          },
+                          "required": []
                         },
                         "station": {
                           "type": "object",
@@ -9015,9 +9207,13 @@
                         "receivedAt",
                         "deviceTime",
                         "late",
+                        "mode",
+                        "receipt",
+                        "clockGap",
                         "duplicate",
                         "reversed",
                         "overrideReason",
+                        "files",
                         "station",
                         "staff",
                         "collectedBy",
@@ -10231,6 +10427,1208 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/field/devices": {
+      "post": {
+        "operationId": "DevicesController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deviceId": {
+                    "type": "string"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "android",
+                      "ios"
+                    ]
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "osVersion": {
+                    "type": "string"
+                  },
+                  "appVersion": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "deviceId",
+                  "platform",
+                  "model",
+                  "osVersion",
+                  "appVersion"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "409": {
+            "description": "device_other_user"
+          },
+          "426": {
+            "description": "app_update_required"
+          }
+        }
+      }
+    },
+    "/api/field/devices/wiped": {
+      "post": {
+        "operationId": "DevicesController_wiped",
+        "parameters": [],
+        "responses": {
+          "403": {
+            "description": "device_not_registered"
+          }
+        }
+      }
+    },
+    "/api/users/{id}/devices": {
+      "get": {
+        "operationId": "DevicesController_list",
+        "parameters": [],
+        "responses": {
+          "403": {
+            "description": "device_scope (needsRole country_manager): the device belongs to a user outside your countries"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}/revoke": {
+      "post": {
+        "operationId": "DevicesController_revoke",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "403": {
+            "description": "device_scope (needsRole country_manager): the device belongs to a user outside your countries"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}/wipe": {
+      "post": {
+        "operationId": "DevicesController_wipe",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "403": {
+            "description": "device_scope (needsRole country_manager): the device belongs to a user outside your countries"
+          }
+        }
+      }
+    },
+    "/api/field/distributions": {
+      "get": {
+        "operationId": "PackageController_distributions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "refCode": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "date": {
+                            "type": "string"
+                          },
+                          "lateUntil": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "scheduled",
+                              "closed",
+                              "cancelled"
+                            ]
+                          },
+                          "unit": {
+                            "type": "string",
+                            "enum": [
+                              "household",
+                              "person"
+                            ]
+                          },
+                          "fundRule": {
+                            "type": "string",
+                            "enum": [
+                              "zakat_and_sadaqah",
+                              "zakat_only",
+                              "sadaqah_only"
+                            ]
+                          },
+                          "fundingSource": {
+                            "type": "string",
+                            "enum": [
+                              "pool",
+                              "held_trust"
+                            ]
+                          },
+                          "currency": {
+                            "type": "string"
+                          },
+                          "stations": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ]
+                            }
+                          },
+                          "location": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "address": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "address"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "refCode",
+                          "title",
+                          "date",
+                          "status",
+                          "unit",
+                          "fundRule",
+                          "fundingSource",
+                          "currency",
+                          "stations",
+                          "location"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "426": {
+            "description": "app_update_required"
+          }
+        }
+      }
+    },
+    "/api/field/distributions/{id}/package": {
+      "post": {
+        "operationId": "PackageController_createPackage",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "packageId": {
+                      "type": "string"
+                    },
+                    "distributionId": {
+                      "type": "string"
+                    },
+                    "generatedAt": {
+                      "type": "string"
+                    },
+                    "chunkCount": {
+                      "type": "number"
+                    },
+                    "chunkSha256": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "publicKeyId": {
+                      "type": "string"
+                    },
+                    "signature": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "packageId",
+                    "distributionId",
+                    "generatedAt",
+                    "chunkCount",
+                    "chunkSha256",
+                    "publicKeyId",
+                    "signature"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned"
+          },
+          "404": {
+            "description": "distribution_not_found"
+          },
+          "409": {
+            "description": "distribution_not_downloadable"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "426": {
+            "description": "app_update_required"
+          }
+        }
+      }
+    },
+    "/api/field/packages/{packageId}/chunks/{index}": {
+      "get": {
+        "operationId": "PackageController_packageChunk",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "index": {
+                      "type": "number"
+                    },
+                    "recipients": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "householdId": {
+                            "type": "string"
+                          },
+                          "householdRef": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "number"
+                          },
+                          "stationId": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "waiting",
+                              "collected",
+                              "denied",
+                              "absent",
+                              "removed"
+                            ]
+                          },
+                          "fundRule": {
+                            "type": "string",
+                            "enum": [
+                              "zakat_and_sadaqah",
+                              "zakat_only",
+                              "sadaqah_only"
+                            ]
+                          },
+                          "eligibleForFund": {
+                            "type": "boolean"
+                          },
+                          "eligibilityId": {
+                            "type": "string"
+                          },
+                          "wakalah": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "scopes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "validFrom": {
+                                "type": "string"
+                              },
+                              "validTo": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "scopes",
+                              "validFrom",
+                              "validTo"
+                            ]
+                          },
+                          "amount": {
+                            "type": "object",
+                            "properties": {
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "cash",
+                                        "food_parcel",
+                                        "clothing_voucher",
+                                        "hygiene_kit",
+                                        "blankets",
+                                        "other_aid"
+                                      ]
+                                    },
+                                    "money": {
+                                      "type": "object",
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "USD",
+                                            "EGP",
+                                            "ILS",
+                                            "JOD"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ]
+                                    },
+                                    "item": {
+                                      "type": "string"
+                                    },
+                                    "quantity": {
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "money"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "items"
+                            ]
+                          },
+                          "tokenHashes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "hash": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "family",
+                                    "distribution"
+                                  ]
+                                },
+                                "revoked": {
+                                  "type": "boolean"
+                                },
+                                "distributionId": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "hash",
+                                "kind",
+                                "revoked"
+                              ]
+                            }
+                          },
+                          "people": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "type": "string"
+                                },
+                                "mayCollect": {
+                                  "type": "boolean"
+                                },
+                                "thumbnail": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "role",
+                                "mayCollect"
+                              ]
+                            }
+                          },
+                          "mayReceive": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "note": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "note"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "householdId",
+                          "householdRef",
+                          "displayName",
+                          "size",
+                          "stationId",
+                          "status",
+                          "fundRule",
+                          "eligibleForFund",
+                          "amount",
+                          "tokenHashes",
+                          "people",
+                          "mayReceive"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "index",
+                    "recipients"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned"
+          },
+          "404": {
+            "description": "package_not_found"
+          },
+          "409": {
+            "description": "package_expired"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "426": {
+            "description": "app_update_required"
+          }
+        }
+      }
+    },
+    "/api/field/packages/{packageId}/complete": {
+      "post": {
+        "operationId": "PackageController_completePackage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "403": {
+            "description": "device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned"
+          },
+          "404": {
+            "description": "package_not_found"
+          },
+          "409": {
+            "description": "package_expired"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "426": {
+            "description": "app_update_required"
+          }
+        }
+      }
+    },
+    "/api/field/distributions/{id}/changes": {
+      "get": {
+        "operationId": "ChangesController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cursor": {
+                      "type": "string"
+                    },
+                    "revokedHashes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "removedRecipientIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "reversedRecipientIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "collectedRecipientIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "stationName": {
+                            "type": "string"
+                          },
+                          "staffName": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "at",
+                          "stationName",
+                          "staffName"
+                        ]
+                      }
+                    },
+                    "distribution": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "scheduled",
+                            "closed",
+                            "cancelled"
+                          ]
+                        },
+                        "lateUntil": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ]
+                    },
+                    "wipe": {
+                      "type": "string",
+                      "enum": [
+                        "distribution",
+                        "all"
+                      ]
+                    },
+                    "wipeReason": {
+                      "type": "string",
+                      "enum": [
+                        "closed",
+                        "lockdown"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "cursor",
+                    "revokedHashes",
+                    "removedRecipientIds",
+                    "reversedRecipientIds",
+                    "collectedRecipientIds"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_cursor"
+          },
+          "403": {
+            "description": "device_not_registered, device_revoked (the state of the X-Device-Id phone)"
+          },
+          "404": {
+            "description": "distribution_not_found"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "426": {
+            "description": "app_update_required"
+          }
+        }
+      }
+    },
+    "/api/field/config": {
+      "get": {
+        "operationId": "FieldConfigController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "onlineTimeoutMs": {
+                      "type": "number"
+                    },
+                    "minAppVersion": {
+                      "type": "string"
+                    },
+                    "packageMaxAgeHours": {
+                      "enum": [
+                        24
+                      ]
+                    },
+                    "changesIntervalSeconds": {
+                      "enum": [
+                        60
+                      ]
+                    }
+                  },
+                  "required": [
+                    "onlineTimeoutMs",
+                    "minAppVersion",
+                    "packageMaxAgeHours",
+                    "changesIntervalSeconds"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "device_not_registered, device_revoked"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "426": {
+            "description": "app_update_required"
+          }
+        }
+      }
+    },
+    "/api/field/sync": {
+      "post": {
+        "operationId": "SyncController_post",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "batchId": {
+                    "type": "string"
+                  },
+                  "deviceId": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "collection"
+                              ]
+                            },
+                            "distributionId": {
+                              "type": "string"
+                            },
+                            "collection": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "recipientId": {
+                                  "type": "string"
+                                },
+                                "stationId": {
+                                  "type": "string"
+                                },
+                                "method": {
+                                  "type": "string",
+                                  "enum": [
+                                    "scan",
+                                    "manual"
+                                  ]
+                                },
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "online",
+                                    "offline"
+                                  ]
+                                },
+                                "deviceTime": {
+                                  "type": "string"
+                                },
+                                "collectedByPersonId": {
+                                  "type": "string"
+                                },
+                                "identityChecked": {
+                                  "enum": [
+                                    true
+                                  ]
+                                },
+                                "otherStationReason": {
+                                  "type": "string"
+                                },
+                                "receipt": {
+                                  "type": "string",
+                                  "enum": [
+                                    "signature",
+                                    "thumbprint",
+                                    "paper"
+                                  ]
+                                },
+                                "files": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "signature",
+                                          "signature_strokes",
+                                          "thumbprint"
+                                        ]
+                                      },
+                                      "sha256": {
+                                        "type": "string"
+                                      },
+                                      "size": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "sha256",
+                                      "size"
+                                    ]
+                                  }
+                                },
+                                "tokenHash": {
+                                  "type": "string"
+                                },
+                                "eligibilityId": {
+                                  "type": "string"
+                                },
+                                "deviceId": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "recipientId",
+                                "method",
+                                "mode",
+                                "deviceTime",
+                                "collectedByPersonId",
+                                "identityChecked"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "distributionId",
+                            "collection"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "scan_denial"
+                              ]
+                            },
+                            "distributionId": {
+                              "type": "string"
+                            },
+                            "denial": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "tokenHash": {
+                                  "type": "string"
+                                },
+                                "householdId": {
+                                  "type": "string"
+                                },
+                                "stationId": {
+                                  "type": "string"
+                                },
+                                "result": {
+                                  "type": "string",
+                                  "enum": [
+                                    "on_list",
+                                    "on_list_other_station",
+                                    "not_on_list",
+                                    "already_collected",
+                                    "revoked",
+                                    "not_valid_for_distribution",
+                                    "not_eligible_for_fund",
+                                    "unknown_token"
+                                  ]
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "deviceTime": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "stationId",
+                                "result",
+                                "deviceTime"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "distributionId",
+                            "denial"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "batchId",
+                  "deviceId",
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "accepted",
+                              "replay",
+                              "duplicate",
+                              "rejected"
+                            ]
+                          },
+                          "error": {
+                            "type": "string"
+                          },
+                          "params": {
+                            "type": "object",
+                            "additionalProperties": true
+                          },
+                          "flags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "needs_review",
+                                "clock_gap"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "status"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "device_not_registered (the phone of the batch is unknown); queue_owner_only, held_trust_online_only, receipt_required and the 3b refusals per item, in the result"
+          }
+        }
+      }
+    },
+    "/api/field/files/presign": {
+      "post": {
+        "operationId": "FilesController_presign",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "collectionId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "signature",
+                      "signature_strokes",
+                      "thumbprint"
+                    ]
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "number"
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "enum": [
+                      "image/png",
+                      "image/jpeg",
+                      "application/json"
+                    ]
+                  }
+                },
+                "required": [
+                  "collectionId",
+                  "kind",
+                  "sha256",
+                  "size",
+                  "contentType"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "queue_owner_only (the handover was made by someone else), device_not_registered"
+          },
+          "409": {
+            "description": "file_not_expected (the handover did not declare this file), file_mismatch (the hash, size or type differs from the declaration), file_already_uploaded (the file is final; nothing more to send)"
+          }
+        }
+      }
+    },
+    "/api/field/files/complete": {
+      "post": {
+        "operationId": "FilesController_complete",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "collectionId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "signature",
+                      "signature_strokes",
+                      "thumbprint"
+                    ]
+                  }
+                },
+                "required": [
+                  "collectionId",
+                  "kind"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "403": {
+            "description": "queue_owner_only, device_not_registered"
+          },
+          "409": {
+            "description": "file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start"
           }
         }
       }

@@ -48,6 +48,9 @@ export const REPORT_REFRESH_QUEUE = 'reporting.refresh';
 export const REPORT_PDF_QUEUE = 'reporting.pdf';
 export const REPORT_SWEEP_QUEUE = 'reporting.sweep';
 
+/** Phase 3c: deletes expired offline-package snapshots of the field app (hourly, no payload). */
+export const FIELD_PACKAGE_PURGE_QUEUE = 'field.package-purge';
+
 /** Options of the `reporting.refresh` queue, in one place: the worker and the API both create it, idempotently. Stately: one waiting refresh (singleton key 'all'), a send while one runs queues the follow-up. */
 export const REPORT_REFRESH_QUEUE_OPTIONS = {
   policy: 'stately', retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS,

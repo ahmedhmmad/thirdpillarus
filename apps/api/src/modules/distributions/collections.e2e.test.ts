@@ -225,6 +225,17 @@ describe('collections', () => {
     expect((await collect(pending.id, body((await recipientOf(pending.id, p.hh)).id, p.head)).expect(409)).body.error).toBe('not_scheduled');
   });
 
+  it('refuses mode offline on the online route and saves nothing', async () => {
+    const d = await dist();
+    const f = await household('Offline', true);
+    await add(d.id, [f.hh]);
+    const r = await recipientOf(d.id, f.hh);
+    const res = await collect(d.id, body(r.id, f.head, { mode: 'offline', deviceId: randomUUID() })).expect(422);
+    expect(res.body).toMatchObject({ error: 'offline_mode_not_here', params: {} });
+    expect(res.body.message).not.toMatch(/_/);
+    expect((await rows(d.id)).find((x) => x.id === r.id)!.status).toBe('waiting');
+  });
+
   it('needs the identity check and a reason for another station', async () => {
     const d = await dist();
     const st = (await idem(inC(h.post(`/api/distributions/${d.id}/stations`, worker, { name: 'Gate 2' }))).expect(201)).body;

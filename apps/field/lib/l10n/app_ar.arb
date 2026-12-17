@@ -1,0 +1,846 @@
+{
+  "@@locale": "ar",
+  "app_loading": "جارٍ التحميل...",
+  "app_name": "الركيزة الثالثة",
+  "common_active": "نشط",
+  "common_cancel": "إلغاء",
+  "common_country": "الدولة",
+  "common_error": "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
+  "common_forbidden": "ليس لديك صلاحية لعرض هذه الصفحة.",
+  "common_forbiddenAction": "ليست لديك صلاحية لهذا الإجراء. اطلب الصلاحية من مدير الدولة أو مدير النظام.",
+  "common_inactive": "غير نشط",
+  "common_invalidRequest": "لم يقبل الخادم هذه البيانات فلم يتغير شيء. راجع الحقول وحاول مرة أخرى.",
+  "common_loadMore": "عرض المزيد",
+  "common_loading": "جارٍ التحميل...",
+  "common_locked": "مقفلة",
+  "common_networkError": "تعذر الوصول إلى الخادم. تحقق من الاتصال وحاول مرة أخرى؛ لم يتغير شيء.",
+  "common_no": "لا",
+  "common_none": "لا يوجد شيء بعد.",
+  "common_reason": "السبب",
+  "common_reasonRequired": "السبب مطلوب",
+  "common_role": "الدور",
+  "common_save": "حفظ",
+  "common_serverProblem": "تعذر حفظ التغيير بسبب مشكلة من جانبنا. حاول مرة أخرى، وإن استمرت المشكلة فأبلغ المسؤول.",
+  "common_signedOut": "انتهت جلسة دخولك فلم يتغير شيء. سجل الدخول من جديد ثم أعد الخطوة.",
+  "common_yes": "نعم",
+  "errors_already_closed": "هذا التوزيع مغلق بالفعل.",
+  "errors_already_collected": "تم الاستلام سابقًا في {at} عند {stationName}، وسجّله {staffName}. وحده مدير الدولة يستطيع تجاوز الاستلام الثاني.",
+  "@errors_already_collected": {
+    "placeholders": {
+      "at": {},
+      "stationName": {},
+      "staffName": {}
+    }
+  },
+  "errors_already_decided": "تم البتّ في هذا البند في {previousAt}. أعد تحميل الصفحة.",
+  "@errors_already_decided": {
+    "placeholders": {
+      "previousAt": {}
+    }
+  },
+  "errors_already_decided_now": "بتّ شخص آخر في هذا البند للتو. أعد تحميل الصفحة.",
+  "errors_app_update_required": "هذه النسخة من التطبيق قديمة ولا تعمل مع النظام. حدّث التطبيق إلى النسخة {minVersion} أو أحدث ثم حاول مجدداً. ما حُفظ على الهاتف يبقى كما هو.",
+  "@errors_app_update_required": {
+    "placeholders": {
+      "minVersion": {}
+    }
+  },
+  "errors_client_mismatch": "تسجيل الدخول هذا يخص تطبيق {expected} وليس التطبيق الذي تستخدمه، فتم رفضه. سجّل الدخول من جديد من هذا التطبيق.",
+  "@errors_client_mismatch": {
+    "placeholders": {
+      "expected": {}
+    }
+  },
+  "errors_close_files_needs_lead": "الإغلاق مع بقاء ملفات ناقصة يحتاج إلى صلاحية {needsPermission}. اطلب من مدير الدولة، أو انتظر حتى ترسل الهواتف ملفاتها.",
+  "@errors_close_files_needs_lead": {
+    "placeholders": {
+      "needsPermission": {}
+    }
+  },
+  "errors_close_files_reason_required": "اذكر سبب إغلاق التوزيع مع بقاء ملفات ناقصة (مثل فقدان هاتف) ثم أعد الإغلاق.",
+  "errors_collection_id_reused": "سبق استخدام معرّف الاستلام هذا لمستفيد آخر. أعد تحميل الصفحة وحاول مرة أخرى.",
+  "errors_collection_not_found": "هذا الاستلام غير موجود في هذه الدولة. أعد تحميل قائمة المراجعة؛ فقد يعود إلى دولة أخرى.",
+  "errors_collection_window_closed": "أُغلق الاستلام لهذا التوزيع في {until}. اطلب من مدير الدولة إعادة فتحه إن كان الاستلام لا يزال مطلوبًا.",
+  "@errors_collection_window_closed": {
+    "placeholders": {
+      "until": {}
+    }
+  },
+  "errors_collector_not_in_household": "يجب أن يكون المستلم فردًا من أسرة هذا المستفيد. اختر فردًا من الأسرة الحاضر أو سجّل بياناته أولًا.",
+  "errors_countries_duplicate": "اختيرت الدولة نفسها أكثر من مرة. اختر كل دولة مرة واحدة فقط.",
+  "errors_country_locked": "الدولة {countryName} مقفلة، فلا يمكن فتح أي شيء فيها أو تعديله الآن. وحده مدير النظام يستطيع فتحها. إلى ذلك الحين اعمل في دولة أخرى، أو اطلب من مدير النظام فتحها.",
+  "@errors_country_locked": {
+    "placeholders": {
+      "countryName": {}
+    }
+  },
+  "errors_country_mismatch": "البلد في العنوان يختلف عن البلد في ترويسة x-country-id. أرسل المعرّف نفسه في الاثنين.",
+  "errors_country_not_allowed": "ليس لديك صلاحية الوصول إلى هذا البلد. اطلب من مدير البلد أو مسؤول النظام فيه منحك دورًا هناك.",
+  "errors_country_required": "يحتاج هذا الطلب إلى تحديد البلد. اختر البلد الذي تعمل فيه ثم حاول مرة أخرى.",
+  "errors_decision_needs_reopen": "التوزيع {distributionRef} مغلق، فلا يمكن لهذا القرار نقل مساعدته أو عكسها ولم يُسجَّل شيء. اطلب من صاحب صلاحية {needsPermission} إعادة فتح التوزيع ثم قرّر من جديد. يمكن البتّ في إبقاء المساعدة كما سُجّلت دون إعادة الفتح.",
+  "@errors_decision_needs_reopen": {
+    "placeholders": {
+      "distributionRef": {},
+      "needsPermission": {}
+    }
+  },
+  "errors_deny_reason_required": "اختر سبب رفض هذا الشخص.",
+  "errors_device_not_registered": "هذا الهاتف غير مسجّل للعمل الميداني. سجّل الدخول على الهاتف وهو متصل بالإنترنت ليُسجَّل ثم حاول مجدداً.",
+  "errors_device_other_user": "هذا الهاتف مسجّل بالفعل باسم {ownerName}، فلا يمكن استخدامه من حساب آخر. يستطيع مدير الدولة أو مسؤول النظام سحبه من أجهزة {ownerName}، وبعد ذلك أعد تثبيت التطبيق عليه ليُسجَّل هاتفاً جديداً، أو استخدم هاتفاً آخر.",
+  "@errors_device_other_user": {
+    "placeholders": {
+      "ownerName": {}
+    }
+  },
+  "errors_device_revoked": "أزال أحد المسؤولين هذا الهاتف من العمل الميداني، فلا يمكنه تنزيل شيء أو تحميله. ما سُجّل عليه يمكن إرساله. لا يستطيع مدير الدولة ولا مسؤول النظام إعادة هذا الهاتف، فللاستمرار في العمل استخدم هاتفاً آخر أو أعد تثبيت التطبيق ليُسجَّل هاتفاً جديداً.",
+  "errors_device_scope": "لا يمكن لهذا الحساب إدارة أجهزة هذا المستخدم. اطلب ذلك من {needsRole} في إحدى دولهم أو من مسؤول النظام.",
+  "@errors_device_scope": {
+    "placeholders": {
+      "needsRole": {}
+    }
+  },
+  "errors_device_wipe": "أمر أحد المسؤولين بمسح هذا الهاتف. ستُحذف بياناته المحفوظة عند اتصاله بالإنترنت. اطلب من مدير الدولة أو مسؤول النظام مراجعة الأمر إن كان خطأ.",
+  "errors_distribution_cancelled": "أُلغي هذا التوزيع فلا يمكن تعديله. أنشئ توزيعًا جديدًا بدلًا منه.",
+  "errors_distribution_closed": "هذا التوزيع مغلق فلا يمكن تعديله. اطلب من صاحب صلاحية {needsPermission} إعادة فتحه.",
+  "@errors_distribution_closed": {
+    "placeholders": {
+      "needsPermission": {}
+    }
+  },
+  "errors_distribution_not_downloadable": "حالة هذا التوزيع {status}، فلا يمكن تنزيله للعمل دون اتصال. اختر توزيعاً قيد الانتظار أو مجدولاً.",
+  "@errors_distribution_not_downloadable": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "errors_distribution_not_found": "هذا التوزيع غير موجود في هذه الدولة. أعد تحميل القائمة؛ فقد يتبع دولة أخرى.",
+  "errors_document_not_found": "هذا الملف غير موجود أو ليس ضمن دولك. ارفعه مرة أخرى ثم أرفقه.",
+  "errors_document_not_signed_sheet": "هذا الملف ليس كشفًا موقّعًا. ارفعه مرة أخرى كشفًا موقّعًا.",
+  "errors_document_not_uploaded": "لم يكتمل رفع هذا الملف. أكمل الرفع ثم أرفقه.",
+  "errors_duplicate_already_reversed": "سبق عكس مساعدة هذا الاستلام الثاني، فلا يمكن نقلها إلى الصدقة أو عكسها مرة أخرى ولم يُسجَّل شيء. اختر الإبقاء كما سُجّل لإغلاق البند.",
+  "errors_export_expired": "حُذف هذا التصدير بعد {days} أيام. أنشئ التصدير من جديد.",
+  "@errors_export_expired": {
+    "placeholders": {
+      "days": {}
+    }
+  },
+  "errors_export_limit": "لديك بالفعل {max} تصديرات قيد التنفيذ. انتظر انتهاء أحدها ثم أعد المحاولة.",
+  "@errors_export_limit": {
+    "placeholders": {
+      "max": {}
+    }
+  },
+  "errors_export_not_found": "لم يُعثر على هذا التصدير. قد يكون لمستخدم آخر أو قد أُزيل. افتح «تصديراتك» لرؤية ما يمكنك استخدامه.",
+  "errors_export_not_ready": "هذا التصدير ليس جاهزًا للتنزيل بعد (الحالة: {status}). انتظر حتى يصبح جاهزًا ثم أعد المحاولة.",
+  "@errors_export_not_ready": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "errors_family_token_not_found": "لا توجد بطاقة عائلة سارية لهذه الأسرة لإلغائها. إن فُقدت البطاقة فأصدر بطاقة جديدة.",
+  "errors_file_already_uploaded": "وصل ملف {kind} إلى الخادم بالفعل، فلا حاجة إلى إرسال شيء آخر له.",
+  "@errors_file_already_uploaded": {
+    "placeholders": {
+      "kind": {}
+    }
+  },
+  "errors_file_mismatch": "ملف {kind} المرفوع لا يطابق ما صرّح به الهاتف فلم يُقبل. أعد إرسال الملف من الهاتف.",
+  "@errors_file_mismatch": {
+    "placeholders": {
+      "kind": {}
+    }
+  },
+  "errors_file_not_expected": "لم يُصرَّح بهذا الملف في التسليم الذي يخصه فلم يُقبل. أرسل التسليم أولاً ثم ملفاته.",
+  "errors_files_pending": "لم يصل إلى الخادم بعد عدد {count} من ملفات التواقيع أو بصمات الإبهام، فلم يُغلق التوزيع. اطلب من الموظفين توصيل هواتفهم بالإنترنت وإرسالها. يمكن لمدير الدولة إغلاقه رغم ذلك مع ذكر السبب.",
+  "@errors_files_pending": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "errors_held_duplicate_blocked": "لا يمكن تسجيل استلام ثانٍ في توزيع يُصرف من الزكاة المحتجزة. اطلب من المالية تسجيل الصرف في صفحة دفتر الحسابات.",
+  "errors_held_trust_online_only": "المساعدة من أموال الأمانة المحجوزة لا تُسجَّل إلا والهاتف متصل بالإنترنت، فلم يُحفظ هذا التسليم. اتصل بالإنترنت وسجّله من جديد.",
+  "errors_household_in_distribution": "الأسرة {householdRef} موجودة في هذا التوزيع بالفعل. ابحث عنها في القائمة.",
+  "@errors_household_in_distribution": {
+    "placeholders": {
+      "householdRef": {}
+    }
+  },
+  "errors_household_inactive": "الأسرة {householdRef} غير نشطة فلا يمكن إصدار بطاقة لها. فعّل السجل أولًا.",
+  "@errors_household_inactive": {
+    "placeholders": {
+      "householdRef": {}
+    }
+  },
+  "errors_household_not_found": "أسرة في الطلب ليست في هذه الدولة. تحقق من رموز المراجع، أو اسأل مدير الدولة إن كان يجب إدراج الأسرة.",
+  "errors_identity_not_checked": "تأكد من أن الشخص يطابق السجل (الصورة أو الهوية) قبل تسجيل الاستلام.",
+  "errors_insufficient_balance": "الزكاة المحتجزة لـ {names} أقل من قيمة الصنف. خفّض القيمة أو استبعدهم أو اطلب من المالية مراجعة الرصيد المحتجز.",
+  "@errors_insufficient_balance": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "errors_invalid_cursor": "تعذّرت قراءة قائمة التغييرات لأن علامة موضعها ليست من إصدار هذا الخادم. أعد تحميل التوزيع وسيبدأ التطبيق التغييرات من جديد.",
+  "errors_location_inactive": "تم تعطيل الموقع {locationName}، فلا يمكن استخدامه لتوزيع جديد. اختر موقعًا آخر أو اطلب من مدير الدولة إعادة تفعيله.",
+  "@errors_location_inactive": {
+    "placeholders": {
+      "locationName": {}
+    }
+  },
+  "errors_location_not_found": "هذا الموقع غير موجود في هذه الدولة. أعد تحميل القائمة؛ فقد يتبع دولة أخرى، أو اطلب من مدير الدولة التحقق منه.",
+  "errors_map_url_invalid": "يجب أن يكون رابط الخريطة رابط https من خرائط غوغل ({allowedHosts}). افتح المكان في خرائط غوغل، اختر مشاركة، انسخ الرابط والصقه هنا.",
+  "@errors_map_url_invalid": {
+    "placeholders": {
+      "allowedHosts": {}
+    }
+  },
+  "errors_no_head_of_household": "لا يوجد رب أسرة على قيد الحياة مسجّل للأسرة {householdRef}، فلا يمكن تحديد الصندوق. يجب أن يسجّل أحد موظفي الحالات من هو رب الأسرة أولًا.",
+  "@errors_no_head_of_household": {
+    "placeholders": {
+      "householdRef": {}
+    }
+  },
+  "errors_no_wakalah_for_distribution": "لا توجد وكالة سارية في تاريخ التوزيع لهؤلاء، فلا يمكن صرف الزكاة المحتجزة: {names}. سجّل وكالة أولًا أو استبعدهم.",
+  "@errors_no_wakalah_for_distribution": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "errors_not_a_duplicate": "هذا الاستلام ليس استلامًا ثانيًا فلا يوجد له قرار تكرار.",
+  "errors_not_assigned": "وحدهم الموظفون المكلّفون بالتوزيع {distributionRef} أو مدير الدولة يستطيعون تسجيل الاستلام. اطلب من مدير الدولة إضافتك.",
+  "@errors_not_assigned": {
+    "placeholders": {
+      "distributionRef": {}
+    }
+  },
+  "errors_not_closed": "هذا التوزيع غير مغلق فلا يوجد ما يُعاد فتحه.",
+  "errors_not_eligible_for_fund": "غير مستحقين لهذا الصندوق: {names}. قاعدة الصندوق هي الزكاة فقط. اختر توزيعًا بالزكاة والصدقة أو استبعدهم.",
+  "@errors_not_eligible_for_fund": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "errors_not_marked": "هذا الشخص مسجّل بالحالة {status}، ولا يمكن هنا التراجع إلا عن علامة الرفض أو عدم الحضور. يُصحَّح الاستلام المسجّل بطلب عكس.",
+  "@errors_not_marked": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "errors_not_scheduled": "هذا التوزيع لا يزال قيد الانتظار فلا يمكن تسجيل الاستلام بعد. اطلب ممن يديره جدولته أولًا.",
+  "errors_not_started": "يبدأ هذا التوزيع في {date}. يمكن تسجيل الاستلام ابتداءً من هذا التاريخ.",
+  "@errors_not_started": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "errors_offline_mode_not_here": "هذا الطلب يسجّل تسليماً متصلاً بالإنترنت فلا يمكن أن يحمل وضع عدم الاتصال. التسليمات التي تتم دون اتصال يرسلها تطبيق الميدان في دفعته الخاصة.",
+  "errors_override_needs_lead": "الاستلام الثاني يحتاج إلى مدير الدولة. اطلب من صاحب صلاحية {needsPermission} تجاوزه.",
+  "@errors_override_needs_lead": {
+    "placeholders": {
+      "needsPermission": {}
+    }
+  },
+  "errors_own_entry": "أنت من أجرى هذا التجاوز، فيجب أن يقرره شخص آخر. اطلب من {needsRole} آخر.",
+  "@errors_own_entry": {
+    "placeholders": {
+      "needsRole": {}
+    }
+  },
+  "errors_package_expired": "مضى على القائمة غير المتصلة في هذا الهاتف أكثر من 24 ساعة. اتصل بالإنترنت ونزّلها من جديد قبل تسليم المساعدات.",
+  "errors_package_not_found": "هذا التنزيل غير متاح لهذا الهاتف؛ فقد يخص هاتفاً أو مستخدماً آخر، أو جزءاً غير موجود. نزّل التوزيع من جديد.",
+  "errors_package_rate_limited": "نزّل هذا الهاتف هذا التوزيع {max} مرات في الساعة الأخيرة، وهذا أقصى حد مسموح. انتظر ساعة، أو تابع العمل بالقائمة الموجودة على الهاتف.",
+  "@errors_package_rate_limited": {
+    "placeholders": {
+      "max": {}
+    }
+  },
+  "errors_partner_document_not_owned": "هذا الملف لا يخص هذا الشريك (قد يكون ملف أسرة أو توزيع). ارفعه مرة أخرى من صفحة الشريك ثم أرفقه.",
+  "errors_partner_document_type": "هذا الملف ليس من أنواع وثائق الشركاء. اختر أحد أنواع وثائق الشركاء وأعد الرفع.",
+  "errors_partner_incomplete": "لا يمكن حفظ هذا الشريك كشريك نشط بعد. أكمل: {fields}.",
+  "@errors_partner_incomplete": {
+    "placeholders": {
+      "fields": {}
+    }
+  },
+  "errors_partner_not_found": "هذا الشريك غير موجود. أعد تحميل قائمة الشركاء؛ واطلب من مدير الدولة أو مسؤول النظام التحقق إن كان يجب أن يظهر.",
+  "errors_partner_not_linked": "{partnerName} لا يموّل البرنامج {programName}. اطلب من مدير النظام ربط الشريك بالبرنامج أو اختر شريكًا آخر.",
+  "@errors_partner_not_linked": {
+    "placeholders": {
+      "partnerName": {},
+      "programName": {}
+    }
+  },
+  "errors_pdf_failed": "تعذّر إنشاء ملف PDF ولم يُنتج أي ملف. أعد المحاولة، وإن استمر الفشل فأبلغ مدير النظام.",
+  "errors_pdf_unavailable": "تصدير PDF غير جاهز بعد لأن خدمة التقارير لم تبدأ. أعد المحاولة بعد دقائق، وإن استمر ذلك فأبلغ مدير النظام.",
+  "errors_pending_rate_events": "{count} من عمليات الاستلام تنتظر سعر الصرف فلا يمكن إغلاق التوزيع. اطلب من المالية إدخال السعر ثم أغلق مجددًا.",
+  "@errors_pending_rate_events": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "errors_period_invalid": "لا يمكن استخدام هذه الفترة. يجب أن يبدأ النطاق المخصص في تاريخ لا يتجاوز تاريخ نهايته، وأن ينتهي اليوم أو قبله، وألا يتجاوز {maxDays} يومًا. غيّر التواريخ ثم أعد المحاولة.",
+  "@errors_period_invalid": {
+    "placeholders": {
+      "maxDays": {}
+    }
+  },
+  "errors_permission_denied": "ليست لديك صلاحية {missingPermission} في هذا البلد. اطلب من مدير البلد أو مسؤول النظام منحك إياها.",
+  "@errors_permission_denied": {
+    "placeholders": {
+      "missingPermission": {}
+    }
+  },
+  "errors_permission_needed": "تحتاج إلى صلاحية {needsPermission} في {countryName} لعرض هذا. اطلب من مدير الدولة أو مدير النظام منحها لك، أو أزل هذه الدولة من اختيارك.",
+  "@errors_permission_needed": {
+    "placeholders": {
+      "needsPermission": {},
+      "countryName": {}
+    }
+  },
+  "errors_permission_revoked": "لم تعد لديك صلاحية التصدير في {countryName}. اطلب من مدير الدولة أو مدير النظام منحها لك من جديد.",
+  "@errors_permission_revoked": {
+    "placeholders": {
+      "countryName": {}
+    }
+  },
+  "errors_person_deceased": "{names} مسجّل كمتوفى فلا يمكن إدراجه. اطلب من الموظف المختص تصحيح السجل إن كان ذلك خطأ.",
+  "@errors_person_deceased": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "errors_person_not_found": "شخص في الطلب ليس في هذه الدولة. هذا التوزيع يضم أشخاصًا، فأرسل معرّفات الأشخاص؛ وتحقق منها مع مدير الدولة.",
+  "errors_program_country": "البرنامج {programName} لا يعمل في {countryName}. اختر برنامجًا آخر أو اطلب من مدير النظام ربطه بهذه الدولة.",
+  "@errors_program_country": {
+    "placeholders": {
+      "programName": {},
+      "countryName": {}
+    }
+  },
+  "errors_program_not_found": "هذا البرنامج غير موجود. أعد تحميل قائمة البرامج؛ واطلب من مسؤول النظام التحقق إن كان يجب أن يظهر.",
+  "errors_queue_owner_only": "هذه التسليمات المحفوظة تخص {ownerName}، فلا يرسلها إلا هو أو {needsRole} في هذه الدولة. اطلب من {ownerName} تسجيل الدخول وإرسالها، أو اطلب من {needsRole} ذلك.",
+  "@errors_queue_owner_only": {
+    "placeholders": {
+      "ownerName": {},
+      "needsRole": {}
+    }
+  },
+  "errors_receipt_required": "تسليم النقد يحتاج إلى إيصال: توقيع أو بصمة إبهام أو الورقة. اختر كيف أكدت العائلة الاستلام ثم احفظ من جديد.",
+  "errors_recipient_not_found": "هذا المستفيد ليس ضمن هذا التوزيع. أعد تحميل القائمة؛ فقد تمت إزالته.",
+  "errors_recipient_not_waiting": "هذا الشخص مسجّل بالفعل بالحالة {status}. تراجع عن ذلك أولًا إن كان خطأً.",
+  "@errors_recipient_not_waiting": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "errors_reopen_date_invalid": "لا يمكن أن يكون تاريخ آخر استلام الجديد قبل {minDate} (اليوم أو تاريخ التوزيع). اختر {minDate} أو بعده.",
+  "@errors_reopen_date_invalid": {
+    "placeholders": {
+      "minDate": {}
+    }
+  },
+  "errors_reopen_needs_lead": "إعادة الفتح تحتاج إلى صلاحية {needsPermission}. اطلب من مدير الدولة.",
+  "@errors_reopen_needs_lead": {
+    "placeholders": {
+      "needsPermission": {}
+    }
+  },
+  "errors_reopen_needs_new_date": "انتهت فترة الاستلام لهذا التوزيع في {until}، فإعادة فتحه ستظل ترفض كل استلام. اختر تاريخًا جديدًا لآخر استلام ثم أعد الفتح.",
+  "@errors_reopen_needs_new_date": {
+    "placeholders": {
+      "until": {}
+    }
+  },
+  "errors_reversal_open": "لهذه المساعدة طلب عكس مفتوح بالفعل، لذلك لا يمكن للقرار عكسها مرة أخرى. اطلب من مدير الدولة الموافقة على ذلك الطلب أو رفضه أولاً، أو اختر الإبقاء كما سُجّل.",
+  "errors_scan_rate_limited": "عمليات مسح كثيرة: الحد {limit} في الدقيقة. انتظر قليلًا ثم امسح مجددًا.",
+  "@errors_scan_rate_limited": {
+    "placeholders": {
+      "limit": {}
+    }
+  },
+  "errors_sections_required": "اختر قسمًا واحدًا على الأقل ليُضمَّن في التقرير.",
+  "errors_sheet_not_found": "لم يُعثر على هذا الكشف الموقّع. أعد تحميل الصفحة.",
+  "errors_sheet_removed": "أُزيل هذا الملف من الكشوف الموقّعة ولا يمكن إرفاقه مجددًا. ارفعه مرة أخرى ثم أرفقه.",
+  "errors_snapshot_stale": "تغيّرت أرقام لوحة المتابعة منذ فتحت الصفحة. أعد تحميل اللوحة ثم صدّر من جديد.",
+  "errors_staff_not_assigned": "أنت غير مكلّف بالتوزيع {distributionRef}. اطلب من مدير الدولة إضافتك إلى فريقه.",
+  "@errors_staff_not_assigned": {
+    "placeholders": {
+      "distributionRef": {}
+    }
+  },
+  "errors_station_not_found": "هذه المحطة ليست ضمن هذا التوزيع. أعد تحميل التوزيع؛ فقد يكون تغيّر.",
+  "errors_station_reason_required": "هذا الشخص مسجّل في محطة غير {stationName}. اذكر سبب استلامه هنا.",
+  "@errors_station_reason_required": {
+    "placeholders": {
+      "stationName": {}
+    }
+  },
+  "errors_sync_item_invalid": "تعذّرت على الخادم قراءة هذا العنصر المحفوظ ({problem}) فلم يُحفظ. حدّث التطبيق ثم أرسل من جديد، وإن تكرر ذلك فاطلب من مدير الدولة إبلاغ الدعم.",
+  "@errors_sync_item_invalid": {
+    "placeholders": {
+      "problem": {}
+    }
+  },
+  "errors_time_zone_invalid": "المنطقة الزمنية للتقرير غير معروفة. أعد تحميل الصفحة، أو أبلغ مدير النظام إذا تكرر ذلك.",
+  "errors_token_reissue_closed": "التوزيع {distributionRef} مغلق فلا يمكن إصدار رموز جديدة. اطلب من مدير الدولة إعادة فتحه أولًا.",
+  "@errors_token_reissue_closed": {
+    "placeholders": {
+      "distributionRef": {}
+    }
+  },
+  "field_country_hint": "يمكنك تنفيذ التوزيعات في أكثر من دولة. يمكنك التبديل لاحقاً بزر الدولة في شاشة التوزيعات دون تسجيل الخروج. التسليمات المحفوظة على هذا الهاتف تبقى مع دولتها.",
+  "field_country_option": "الدولة {code}",
+  "@field_country_option": {
+    "placeholders": {
+      "code": {}
+    }
+  },
+  "field_country_switch": "تبديل الدولة",
+  "field_country_title": "اختر الدولة",
+  "field_deny_not_enrolled": "غير مسجّلة في هذا البرنامج",
+  "field_deny_not_zakat_eligible": "غير مستحقة للزكاة (تمويل زكاة)",
+  "field_deny_other": "أخرى",
+  "field_deny_outside_area": "خارج منطقة التوزيع",
+  "field_deny_photo_mismatch": "صورة الهوية لا تطابق الشخص",
+  "field_deny_similar_aid_this_month": "سبق أن استلمت مساعدة مماثلة هذا الشهر",
+  "field_deviceBlocked_failed": "تعذّر حذف البيانات المحفوظة على هذا الهاتف بالكامل. أغلق التطبيق وافتحه من جديد للمحاولة مرة أخرى. وإن تكرر ذلك فأبلغ مدير الدولة أو مسؤول النظام.",
+  "field_deviceBlocked_lost": "تعذّر إرسال {n} من عمليات التسليم المحفوظة قبل مسح الهاتف، فحُذفت ولا يملكها الخادم. أبلغ مدير الدولة أو مسؤول النظام لتُسجَّل من جديد.",
+  "@field_deviceBlocked_lost": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_deviceBlocked_lostOne": "تعذّر إرسال تسليم واحد محفوظ قبل مسح الهاتف، فحُذف ولا يملكه الخادم. أبلغ مدير الدولة أو مسؤول النظام ليُسجَّل من جديد.",
+  "field_deviceBlocked_notConfirmed": "لم يُبلَّغ الخادم بعد بأن الهاتف قد مُسح. سيحدث ذلك تلقائيًا عند تسجيل دخولك التالي والهاتف متصل بالإنترنت.",
+  "field_deviceBlocked_startAgain": "البدء من جديد",
+  "field_deviceBlocked_title": "لا يمكن استخدام هذا الهاتف",
+  "field_deviceBlocked_wiped": "حُذفت البيانات المحفوظة على هذا الهاتف.",
+  "field_deviceBlocked_wiping": "جارٍ إرسال ما هو محفوظ على هذا الهاتف ثم مسحه…",
+  "field_dist_action_again": "تنزيل من جديد",
+  "field_dist_action_download": "تنزيل",
+  "field_dist_action_resume": "متابعة التنزيل",
+  "field_dist_action_scan": "فتح الماسح",
+  "field_dist_mode_offline": "دون اتصال: تُعرض البيانات المحفوظة على هذا الهاتف",
+  "field_dist_mode_online": "متصل بالإنترنت",
+  "field_dist_noCountry": "ليس لهذا الحساب توزيعات في أي دولة. اطلب من مدير الدولة أو مسؤول النظام تكليفك.",
+  "field_dist_none": "لا توجد توزيعات لك اليوم أو في الأيام القادمة.",
+  "field_dist_refresh": "تحديث",
+  "field_dist_staleBanner": "مضى على قائمة منزَّلة أكثر من {hours} ساعة. اتصل بالإنترنت ونزّلها من جديد قبل تسليم المساعدات.",
+  "@field_dist_staleBanner": {
+    "placeholders": {
+      "hours": {}
+    }
+  },
+  "field_dist_state_downloading": "جارٍ التنزيل {done} من {total}",
+  "@field_dist_state_downloading": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "field_dist_state_notDownloaded": "غير منزَّل",
+  "field_dist_state_outOfDate": "يحتاج إلى تحديث",
+  "field_dist_state_ready": "جاهز",
+  "field_dist_status_cancelled": "ملغى",
+  "field_dist_status_closed": "مغلق",
+  "field_dist_status_pending": "قيد الانتظار",
+  "field_dist_status_scheduled": "مجدول",
+  "field_dist_title": "التوزيعات",
+  "field_dist_today": "اليوم",
+  "field_dist_upcoming": "القادمة",
+  "field_download_corrupt": "ظل جزء من التنزيل يصل تالفاً. تحقق من الاتصال ثم نزّل من جديد؛ الأجزاء التي وصلت سابقاً محفوظة.",
+  "field_download_failed": "فشل التنزيل. حاول مرة أخرى، وإن تكرر ذلك فأبلغ مدير الدولة أو مسؤول النظام.",
+  "field_download_notVerified": "تعذّر التحقق من التنزيل فتم تجاهله. حاول مرة أخرى، وإن تكرر ذلك فأبلغ مدير الدولة أو مسؤول النظام.",
+  "field_download_unreachable": "تعذّر الوصول إلى الخادم فتوقف التنزيل. اتصل بالإنترنت وحاول مرة أخرى؛ ما وصل منه محفوظ.",
+  "field_family_aidDenied": "رفض المساعدة",
+  "field_family_cancelDeny": "إلغاء",
+  "field_family_checkNote": "تأكّد من أن الصورة تطابق الشخص الذي أمامك قبل تسجيل المساعدة.",
+  "field_family_choose": "اختر…",
+  "field_family_confirm": "تأكيد التسليم وتسجيله",
+  "field_family_confirmDenial": "تأكيد الرفض",
+  "field_family_denyReason": "السبب",
+  "field_family_identity": "تحققت من هذا الشخص بمقارنته بهويته أو بالسجل",
+  "field_family_identityNeeded": "ضع علامة في المربع بعد التحقق من هذا الشخص بمقارنته بهويته أو بالسجل، ثم أكّد.",
+  "field_family_markFailed": "لم يُحفظ التعليم. حاول مرة أخرى.",
+  "field_family_markOffline": "تعذّر حفظ هذه العلامة لأن الهاتف لا يصل إلى الخادم، والعلامات لا تُسجَّل إلا عبر الإنترنت. اتصل بالإنترنت وسجّل العلامة من جديد.",
+  "field_family_markOnlineOnly": "التعليم يحتاج إلى اتصال بالإنترنت. لم يُسلَّم شيء، لذلك يمكنك تعليم هذه الأسرة لاحقًا.",
+  "field_family_markedAbsent": "غير حاضر",
+  "field_family_markedAbsentText": "سُجّل في {time}. يمكنهم الاستلام حتى {date}.",
+  "@field_family_markedAbsentText": {
+    "placeholders": {
+      "time": {},
+      "date": {}
+    }
+  },
+  "field_family_markedDenied": "تم رفض المساعدة",
+  "field_family_markedDeniedText": "السبب: {reason} · سُجّل في {time}.",
+  "@field_family_markedDeniedText": {
+    "placeholders": {
+      "reason": {},
+      "time": {}
+    }
+  },
+  "field_family_member": "{name} · {role}",
+  "@field_family_member": {
+    "placeholders": {
+      "name": {},
+      "role": {}
+    }
+  },
+  "field_family_members": "أفراد الأسرة ({count})",
+  "@field_family_members": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "field_family_noCollector": "لا يوجد في سجل هذه الأسرة رب أسرة على قيد الحياة، لذلك لا يمكن تسجيل التسليم. على موظف الحالات أن يسجّل رب الأسرة أولًا.",
+  "field_family_noPhoto": "لا توجد صورة في التنزيل؛ تحقّق من السجل",
+  "field_family_notPresent": "غير حاضر",
+  "field_family_notWaiting_removed": "أُزيلت هذه الأسرة من هذا التوزيع، لذلك لا يمكن تسليمها شيئًا. اسأل مدير الدولة إن كان ذلك خطأ.",
+  "field_family_openedByScan": "فُتح بمسح رمز QR · {time}",
+  "@field_family_openedByScan": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "field_family_openedBySearch": "فُتح من البحث اليدوي دون مسح بطاقة · {time}",
+  "@field_family_openedBySearch": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "field_family_photoClose": "إغلاق",
+  "field_family_photoMustOpen": "افتح الصورة وتأكّد من أنها تطابق الشخص الذي أمامك قبل التأكيد.",
+  "field_family_photoOpen": "فتح الصورة",
+  "field_family_role_child": "ابن/ابنة",
+  "field_family_role_head": "رب الأسرة",
+  "field_family_role_other_adult": "بالغ آخر",
+  "field_family_role_other_child": "طفل آخر",
+  "field_family_role_parent": "أحد الوالدين",
+  "field_family_role_sibling": "أخ/أخت",
+  "field_family_role_spouse": "الزوج/الزوجة",
+  "field_family_sadaqah": "تُدفع كصدقة",
+  "field_family_scanNext": "مسح الأسرة التالية",
+  "field_family_stationReason": "لماذا يستلم هذا الشخص من هذه النقطة؟",
+  "field_family_stationReasonNeeded": "اكتب سبب استلام هذا الشخص من هذه النقطة قبل التأكيد.",
+  "field_family_today": "توزيع اليوم",
+  "field_family_zakat": "الزكاة",
+  "field_family_zakatEligible": "مستحقة",
+  "field_family_zakatNotEligible": "غير مستحقة",
+  "field_home_signedInAs": "تم تسجيل الدخول باسم {name}",
+  "@field_home_signedInAs": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_lock_failed": "تعذّر فتح القفل. استخدم قفل شاشة الهاتف (رمز PIN أو النمط أو البصمة أو الوجه) ثم حاول مرة أخرى.",
+  "field_lock_prompt": "افتح القفل لمتابعة توزيع المساعدات.",
+  "field_lock_title": "التطبيق مقفل",
+  "field_lock_unavailable": "لا يوجد قفل للشاشة على هذا الهاتف. أعدّ رمز PIN أو نمطاً أو بصمة من إعدادات الهاتف ثم افتح التطبيق مرة أخرى.",
+  "field_lock_unlock": "فتح القفل",
+  "field_lookup_label": "الاسم أو الرقم المرجعي للأسرة أو النقطة",
+  "field_lookup_noList": "ليست على هذا الهاتف قائمة منزَّلة لهذا التوزيع، لذلك لا يوجد ما يمكن البحث فيه. اتصل بالإنترنت ونزّل القائمة أولًا.",
+  "field_lookup_none": "لا توجد أسرة في قائمة هذا الهاتف تطابق «{query}». تحقق من الكتابة، أو جرّب الرقم المرجعي للأسرة.",
+  "@field_lookup_none": {
+    "placeholders": {
+      "query": {}
+    }
+  },
+  "field_lookup_prompt": "اكتب حرفين على الأقل من اسم، أو الرقم المرجعي للأسرة، أو اسم النقطة. يبحث هذا في القائمة المحفوظة على هذا الهاتف، لذلك يعمل دون اتصال.",
+  "field_lookup_rowSub": "{ref} · أسرة من {count}",
+  "@field_lookup_rowSub": {
+    "placeholders": {
+      "ref": {},
+      "count": {}
+    }
+  },
+  "field_lookup_station": "النقطة: {station}",
+  "@field_lookup_station": {
+    "placeholders": {
+      "station": {}
+    }
+  },
+  "field_lookup_status_absent": "غير حاضرة",
+  "field_lookup_status_collected": "استلمت",
+  "field_lookup_status_denied": "مرفوضة",
+  "field_lookup_status_waiting": "في الانتظار",
+  "field_lookup_title": "البحث اليدوي",
+  "field_mode_offline": "دون اتصال: يتم فحص البطاقات على القائمة المحفوظة في هذا الهاتف",
+  "field_mode_online": "متصل بالإنترنت",
+  "field_queue_batchRefused": "لم يقبل الخادم قائمة الإرسال. {reason}",
+  "@field_queue_batchRefused": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "field_queue_empty": "لا شيء بانتظار الإرسال. كل ما حُفظ على هذا الهاتف قد أُرسل.",
+  "field_queue_fileLost": "الملف لم يعد موجودًا على هذا الهاتف، لذا لا يمكن إرساله. اطلب المساعدة من مدير الدولة.",
+  "field_queue_filesRefused": "ملفات إيصال تعذّر رفعها: {n}. {reason}",
+  "@field_queue_filesRefused": {
+    "placeholders": {
+      "n": {},
+      "reason": {}
+    }
+  },
+  "field_queue_filesWaiting": "ملفات الإيصال بانتظار الرفع: {n}.",
+  "@field_queue_filesWaiting": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_queue_intro": "تُرسَل عمليات التسليم وعمليات المسح المرفوضة المحفوظة على هذا الهاتف إلى الخادم كلما كان الهاتف متصلًا.",
+  "field_queue_itemUnreadable": "تعذّرت قراءة هذا العنصر المحفوظ، فلا يمكن إرساله أبدًا. أبلغ مدير الدولة أو مسؤول النظام.",
+  "field_queue_kindCollection": "تسليم",
+  "field_queue_kindDenial": "مسح مرفوض",
+  "field_queue_lostHelp": "حذف هذا الهاتف بيانات التوزيع قبل إرسال هذا العنصر، لأن التوزيع مضى عليه أكثر من 14 يومًا أو أُغلقت دولته. لم يستلمه الخادم قط. أبلغ مدير الدولة ليُسجَّل التسليم من جديد.",
+  "field_queue_lostTitle": "حُذفت قبل إرسالها",
+  "field_queue_offlineNote": "تعذّر على الهاتف الوصول إلى الخادم. سيعيد المحاولة تلقائيًا، أو اضغط أرسل الآن.",
+  "field_queue_ownerWaiting": "هناك {n} عمليات تسليم لدى {name} بانتظار الإرسال. على {name} أو على مدير الدولة في {country} تسجيل الدخول لإرسالها.",
+  "@field_queue_ownerWaiting": {
+    "placeholders": {
+      "n": {},
+      "name": {},
+      "country": {}
+    }
+  },
+  "field_queue_ownerWaitingOne": "هناك تسليم واحد لدى {name} بانتظار الإرسال. على {name} أو على مدير الدولة في {country} تسجيل الدخول لإرساله.",
+  "@field_queue_ownerWaitingOne": {
+    "placeholders": {
+      "name": {},
+      "country": {}
+    }
+  },
+  "field_queue_reasonUnknown": "رفض الخادم هذا العنصر لسبب لا تستطيع هذه النسخة من التطبيق شرحه (الرمز: {code}). حدّث التطبيق ثم اطلب من مدير الدولة مراجعته وأخبره بالرمز.",
+  "@field_queue_reasonUnknown": {
+    "placeholders": {
+      "code": {}
+    }
+  },
+  "field_queue_rejectedHelp": "عند معالجة السبب، أرسلها مرة أخرى. يبقى التسليم محفوظًا على هذا الهاتف حتى ذلك الحين.",
+  "field_queue_rejectedTitle": "لم تُقبل",
+  "field_queue_resend": "أرسل مرة أخرى",
+  "field_queue_sendNow": "أرسل الآن",
+  "field_queue_sending": "جارٍ الإرسال…",
+  "field_queue_sentTitle": "أُرسلت",
+  "field_queue_statusClock": "أُرسلت: ساعة الهاتف تختلف عن ساعة الخادم",
+  "field_queue_statusDuplicate": "استُلمت مرتين: أُرسلت للمراجعة",
+  "field_queue_statusLost": "حُذفت قبل إرسالها",
+  "field_queue_statusRejected": "لم تُقبل",
+  "field_queue_statusReview": "أُرسلت: تحتاج إلى مراجعة",
+  "field_queue_statusSent": "أُرسلت",
+  "field_queue_statusWaiting": "بانتظار الإرسال",
+  "field_queue_thisCountry": "هذه الدولة",
+  "field_queue_title": "قائمة الإرسال",
+  "field_queue_unknownFamily": "الأسرة غير موجودة على هذا الهاتف",
+  "field_queue_unknownOwner": "مستخدم آخر",
+  "field_queue_waitingTitle": "بانتظار الإرسال",
+  "field_receipt_cancel": "إلغاء",
+  "field_receipt_cashNeedsReceipt": "تسليم النقد يحتاج إلى إيصال. التقط توقيعًا أو صورة بصمة، أو ضع علامة على الورقة، ثم احفظ.",
+  "field_receipt_clear": "مسح",
+  "field_receipt_declaration": "أؤكد أنني استلمت اليوم هذه المساعدة من مؤسسة Third Pillar: {amount}.",
+  "@field_receipt_declaration": {
+    "placeholders": {
+      "amount": {}
+    }
+  },
+  "field_receipt_doneLine": "{name} · {amount} · {how} · {time} · {staff}",
+  "@field_receipt_doneLine": {
+    "placeholders": {
+      "name": {},
+      "amount": {},
+      "how": {},
+      "time": {},
+      "staff": {}
+    }
+  },
+  "field_receipt_doneOffline": "حُفظ على هذا الهاتف. يُرسَل التسليم وملفات إيصاله عندما يتصل الهاتف بالإنترنت.",
+  "field_receipt_doneOnline": "حُفظ في سجل مساعدات الأسرة. تُرفع ملفات الإيصال عندما يتصل الهاتف بالإنترنت.",
+  "field_receipt_doneTitle": "تم تسجيل التسليم",
+  "field_receipt_eyebrow": "تأكيد الاستلام",
+  "field_receipt_how_none": "بلا إيصال",
+  "field_receipt_how_paper": "وُقّع على الورقة",
+  "field_receipt_how_signature": "وُقّع على الشاشة",
+  "field_receipt_how_thumbprint": "صورة بصمة الإبهام",
+  "field_receipt_inkCaptured": "تم التقاط التوقيع",
+  "field_receipt_inkWaiting": "بانتظار التوقيع",
+  "field_receipt_nothingLogged": "لم يُسلَّم شيء ولم يُسجَّل شيء.",
+  "field_receipt_optionalNote": "الإيصال اختياري لهذه المساعدة. إن وقّعت الأسرة فأضف التوقيع هنا.",
+  "field_receipt_padLabel": "منطقة التوقيع",
+  "field_receipt_paperCheck": "وقّع المستلم على ورقة التوقيع المطبوعة. يجب إرفاق الورقة الممسوحة ضوئيًا قبل إغلاق هذا التوزيع.",
+  "field_receipt_photoAttached": "تم إرفاق الصورة",
+  "field_receipt_photoFailed": "تعذّر التقاط الصورة أو تجهيزها. حاول مرة أخرى، أو استخدم التوقيع أو الورقة بدلًا منها.",
+  "field_receipt_photoLabel": "صورة لبصمة الإبهام بالحبر، أو للمستلم وهو يحمل هويته",
+  "field_receipt_photoTooLarge": "ما زالت الصورة أكبر من 2 ميغابايت بعد تصغيرها. التقطها مجددًا من مسافة أقرب إلى البصمة أو الهوية.",
+  "field_receipt_photoWaiting": "يفتح الكاميرا على الهاتف",
+  "field_receipt_retakePhoto": "التقاط صورة أخرى",
+  "field_receipt_save": "حفظ التأكيد",
+  "field_receipt_saveFailed": "تعذّر حفظ التسليم على هذا الهاتف. أفرِغ بعض مساحة التخزين وحاول مرة أخرى. إذا استمر الفشل فاطلب المساعدة من مدير الدولة.",
+  "field_receipt_saving": "جارٍ الحفظ…",
+  "field_receipt_signHere": "يوقّع المستلم هنا بإصبعه أو بقلم اللمس أو بالفأرة",
+  "field_receipt_tabPaper": "على الورق",
+  "field_receipt_tabSignature": "التوقيع",
+  "field_receipt_tabThumbprint": "بصمة الإبهام",
+  "field_receipt_takePhoto": "التقاط صورة",
+  "field_role_approveOverrides": "الموافقة على الاستثناءات (مدير الدولة أو مدير النظام)",
+  "field_role_countryManager": "مدير الدولة",
+  "field_scan_backToScanner": "العودة إلى الماسح",
+  "field_scan_cameraDenied": "تعذّر فتح الكاميرا. اسمح للتطبيق باستخدام الكاميرا من إعدادات الهاتف، أو اكتب الرمز الموجود على البطاقة في الحقل أدناه.",
+  "field_scan_cancel": "إلغاء – شخص آخر",
+  "field_scan_checkPhoto": "تأكّد من أن الصورة في السجل تطابق الشخص الذي أمامك",
+  "field_scan_checks_idActive": "الهوية الرقمية فعّالة",
+  "field_scan_checks_notCollected": "لم تستلم الأسرة من هذا التوزيع",
+  "field_scan_checks_onList": "ضمن قائمة هذا التوزيع",
+  "field_scan_checks_otherStation": "مسجّلة في {station} وليس في هذه النقطة",
+  "@field_scan_checks_otherStation": {
+    "placeholders": {
+      "station": {}
+    }
+  },
+  "field_scan_checks_sadaqah": "تُدفع كصدقة (غير مستحقة للزكاة، أو توزيع صدقة)",
+  "field_scan_checks_zakat": "مستحقة للزكاة (توزيع ممول من الزكاة)",
+  "field_scan_eyebrow": "المسح لصالح",
+  "field_scan_give": "المطلوب تسليمه: {items}",
+  "@field_scan_give": {
+    "placeholders": {
+      "items": {}
+    }
+  },
+  "field_scan_heldTrustOnline": "لا يوجد اتصال. يُدفع هذا التوزيع من الزكاة المحتجزة ويحتاج إلى اتصال بالإنترنت. حاول مرة أخرى.",
+  "field_scan_householdOf": "{ref} · أسرة من {count}",
+  "@field_scan_householdOf": {
+    "placeholders": {
+      "ref": {},
+      "count": {}
+    }
+  },
+  "field_scan_kind_blankets": "بطانيات",
+  "field_scan_kind_cash": "نقد",
+  "field_scan_kind_clothing_voucher": "قسيمة ملابس",
+  "field_scan_kind_food_parcel": "طرد غذائي",
+  "field_scan_kind_hygiene_kit": "حقيبة نظافة",
+  "field_scan_kind_other_aid": "مساعدة أخرى",
+  "field_scan_lookUp": "بحث",
+  "field_scan_looking": "جارٍ البحث…",
+  "field_scan_manualLink": "لا يوجد هاتف أو الهوية مفقودة؟ ابحث يدويًا",
+  "field_scan_next": "مسح التالي",
+  "field_scan_noCamera": "لا يستطيع هذا الهاتف قراءة رموز QR بالكاميرا. اكتب الرمز الموجود على البطاقة أو الصقه في الحقل أدناه.",
+  "field_scan_noList": "هذا الهاتف غير متصل بالإنترنت وليس عليه قائمة منزَّلة لهذا التوزيع، لذلك لا يمكن فحص البطاقة. اتصل بالإنترنت وأعد المسح، أو نزّل القائمة وأنت متصل.",
+  "field_scan_note_beneficiary": "المستفيد من هذه المساعدة هو {name}",
+  "@field_scan_note_beneficiary": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_scan_note_guardian": "الزكاة: سلّمها إلى {name} (الوصي)",
+  "@field_scan_note_guardian": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_scan_note_head_of_household": "الزكاة: سلّمها إلى {name} (رب الأسرة)",
+  "@field_scan_note_head_of_household": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_scan_openFamily": "التحقق من الشخص",
+  "field_scan_pickStation": "لهذا التوزيع عدة نقاط. اختر نقطتك من القائمة أعلاه قبل المسح، ليُحكم على المسح بحسب النقطة الصحيحة.",
+  "field_scan_pointCamera": "وجّه الكاميرا إلى رمز QR على البطاقة",
+  "field_scan_progress": "تم استلام {count} من {total}",
+  "@field_scan_progress": {
+    "placeholders": {
+      "count": {},
+      "total": {}
+    }
+  },
+  "field_scan_queuedNote": "تم الفحص على هذا الهاتف. المسح محفوظ ويُرسَل عندما يتصل الهاتف بالإنترنت.",
+  "field_scan_result_already_collected_atOnly": "استلمت أسرة {name} ({ref}) من هذا التوزيع في {at}. لم يُسجَّل شيء.",
+  "@field_scan_result_already_collected_atOnly": {
+    "placeholders": {
+      "name": {},
+      "ref": {},
+      "at": {}
+    }
+  },
+  "field_scan_result_already_collected_full": "استلمت أسرة {name} ({ref}) من هذا التوزيع في {at} عند {station} (قام بالمسح {staff}). لم يُسجَّل شيء.",
+  "@field_scan_result_already_collected_full": {
+    "placeholders": {
+      "name": {},
+      "ref": {},
+      "at": {},
+      "station": {},
+      "staff": {}
+    }
+  },
+  "field_scan_result_already_collected_needsLead": "الاستلام الثاني يحتاج إلى موافقة مدير الدولة من تطبيق الويب.",
+  "field_scan_result_already_collected_none": "سبق أن استلمت أسرة {name} ({ref}) من هذا التوزيع. لم يُسجَّل شيء.",
+  "@field_scan_result_already_collected_none": {
+    "placeholders": {
+      "name": {},
+      "ref": {}
+    }
+  },
+  "field_scan_result_already_collected_title": "سبق أن استلمت",
+  "field_scan_result_not_eligible_for_fund_text": "أسرة {name} ({ref}) مدرجة في القائمة، لكن هذا التوزيع يدفع من الزكاة فقط وهي غير مستحقة للزكاة. لم يُسجَّل شيء. اطلب من مدير الدولة مراجعة سجل الاستحقاق إن لزم.",
+  "@field_scan_result_not_eligible_for_fund_text": {
+    "placeholders": {
+      "name": {},
+      "ref": {}
+    }
+  },
+  "field_scan_result_not_eligible_for_fund_title": "غير مستحقة لهذا الصندوق",
+  "field_scan_result_not_on_list_text": "هذا الشخص غير مدرج في قائمة هذا التوزيع، لذلك لم يُسلَّم شيء. لإضافته إلى التوزيع اطلب من مدير الدولة ذلك من تطبيق الويب.",
+  "field_scan_result_not_on_list_title": "خارج القائمة",
+  "field_scan_result_not_valid_for_distribution_text": "صدرت هذه البطاقة لتوزيع آخر، أو أن هذا التوزيع مغلق. لم يُسجَّل شيء. اطلب من العائلة زيارة المكتب.",
+  "field_scan_result_not_valid_for_distribution_title": "غير صالحة لهذا التوزيع",
+  "field_scan_result_on_list_other_station_text": "اسم {name} مسجّل في {station} وليس في هذه النقطة. يحتاج التسليم هنا إلى ذكر السبب.",
+  "@field_scan_result_on_list_other_station_text": {
+    "placeholders": {
+      "name": {},
+      "station": {}
+    }
+  },
+  "field_scan_result_on_list_other_station_title": "في نقطة أخرى",
+  "field_scan_result_on_list_title": "ضمن القائمة",
+  "field_scan_result_revoked_text": "هذه البطاقة ملغاة أو أُبلغ عن فقدانها. لم يُسجَّل شيء. اطلب من العائلة زيارة المكتب للحصول على بطاقة جديدة.",
+  "field_scan_result_revoked_title": "هوية ملغاة أو مفقودة",
+  "field_scan_result_unknown_token_text": "تأكّد من ظهور رمز QR كاملًا وأعد المسح. إذا استمر الفشل فاطلب من العائلة زيارة المكتب.",
+  "field_scan_result_unknown_token_title": "الرمز غير معروف",
+  "field_scan_tokenHint": "يُستخدم الرمز مرة واحدة للبحث عن البطاقة ولا يُحفظ على هذا الهاتف.",
+  "field_scan_tokenLabel": "رمز البطاقة",
+  "field_scan_yourStation": "نقطتك",
+  "field_signOut_action": "تسجيل الخروج",
+  "field_signOut_cancel": "إلغاء",
+  "field_signOut_confirmBody": "أُرسل كل ما هو محفوظ على هذا الهاتف. يؤدي تسجيل الخروج إلى حذف القوائم المنزَّلة والبيانات المحفوظة من هذا الهاتف. ستحتاج إلى اتصال بالإنترنت لتسجيل الدخول مجددًا.",
+  "field_signOut_confirmTitle": "تسجيل الخروج؟",
+  "field_signOut_discard": "احذفها وسجّل الخروج",
+  "field_signOut_discardBody": "لم يُرسَل: {waiting} بانتظار الإرسال، و{refused} لم يقبلها الخادم، و{files} من ملفات الإيصال. تسجيل الخروج الآن يحذفها نهائيًا ولن تكون لدى الخادم. للاحتفاظ بها ابقَ مسجّلًا، واتصل بالإنترنت، ثم اضغط أرسل الآن في قائمة الإرسال. وإن واصل الخادم رفضها فاطلب المساعدة من مدير الدولة.",
+  "@field_signOut_discardBody": {
+    "placeholders": {
+      "waiting": {},
+      "refused": {},
+      "files": {}
+    }
+  },
+  "field_signOut_discardTitle": "تعذّر إرسال بعض العناصر",
+  "field_signOut_failed": "تعذّر إكمال تسجيل الخروج. أغلق التطبيق وافتحه من جديد. وإن تكرر ذلك فأبلغ مدير الدولة أو مسؤول النظام.",
+  "field_signOut_keep": "البقاء مسجّلًا",
+  "field_signOut_sendAndSignOut": "أرسل ثم سجّل الخروج",
+  "field_signOut_sending": "جارٍ الإرسال…",
+  "field_signOut_waitingBody": "لم يُرسَل بعد: {n}. أرسلها الآن، وسيسجّل الهاتف خروجك بعد إرسالها جميعًا.",
+  "@field_signOut_waitingBody": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_signOut_waitingTitle": "عناصر محفوظة بانتظار الإرسال",
+  "field_signin_button": "تسجيل الدخول",
+  "field_signin_eyebrow": "للموظفين فقط",
+  "field_signin_failed": "تعذّر تسجيل الدخول. تأكد أن الهاتف متصل بالإنترنت ثم حاول مرة أخرى.",
+  "field_signin_notAllowed": "لا يملك هذا الحساب صلاحية الدخول. اطلب من مدير الدولة أو مسؤول النظام.",
+  "field_signin_notConfigured": "تسجيل الدخول غير مُعدّ في هذه النسخة من التطبيق. اطلب النسخة الحالية ممن زوّدك بالتطبيق.",
+  "field_signin_signingIn": "جارٍ تسجيل الدخول...",
+  "field_signin_title": "تسجيل الدخول إلى تطبيق العمل الميداني",
+  "field_startFailed": "تعذّر على التطبيق فتح بياناته المحفوظة على هذا الهاتف، فتوقف لحمايتها. لا تمسح بيانات التطبيق. أبلغ مدير الدولة أو مسؤول النظام.",
+  "field_updateRequired_sending": "جارٍ إرسال ما هو محفوظ على هذا الهاتف قبل التحديث…",
+  "field_updateRequired_title": "التحديث مطلوب"
+}

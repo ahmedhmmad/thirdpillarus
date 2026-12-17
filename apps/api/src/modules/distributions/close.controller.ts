@@ -26,8 +26,9 @@ export class CloseController {
   @Permission('distributions', 'country')
   @HttpCode(200)
   @ApiBody({ schema: toSchema(CloseSchema) })
-  close(@Param('id', uuidParam) id: string, @Body(new ZodPipe(CloseSchema)) body: CloseInput, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<DistributionView> {
-    return this.allocation.close(req.ctx, c.toLowerCase(), id, body);
+  async close(@Param('id', uuidParam) id: string, @Body(new ZodPipe(CloseSchema)) body: CloseInput, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<DistributionView> {
+    const country = c.toLowerCase();
+    return this.allocation.close(req.ctx, country, id, body, await this.perms.can(req.ctx.userId, country, 'approve_overrides'));
   }
 
   @Post('distributions/:id/reopen')

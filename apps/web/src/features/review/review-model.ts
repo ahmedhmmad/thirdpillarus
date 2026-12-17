@@ -195,6 +195,13 @@ export interface CollectionDetailData {
   id: string;
   receivedAt: string;
   late: boolean;
+  /** How it was recorded and how the family acknowledged it (null: nothing was asked, or an older record). */
+  mode?: 'online' | 'offline';
+  receipt?: 'signature' | 'thumbprint' | 'paper' | null;
+  /** The phone's clock was far from the server's, so the order follows the server's time. */
+  clockGap?: boolean;
+  /** Five-minute links, present only once the file arrived and only for records holders. */
+  files?: { signature?: string; thumbprint?: string };
   duplicate: boolean;
   reversed: boolean;
   overrideReason: string | null;

@@ -9,6 +9,7 @@
   "scripts": {
     "lint": "eslint . --ext .ts,.tsx,.cjs && stylelint \"apps/web/**/*.css\" --allow-empty-input",
     "arb": "tsx scripts/export-arb.ts",
+    "field:arb": "tsx scripts/export-arb.ts",
     "check:i18n": "tsx scripts/check-i18n-keys.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"

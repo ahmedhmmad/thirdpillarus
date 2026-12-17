@@ -25,12 +25,21 @@ function Handover({ title, c, tz, lang, current }: { title: string; c: Collectio
         {c.late && <> <Badge tone="warn" compact>{t('review.distributions.pair.late')}</Badge></>}
         {c.reversed && <> <Badge tone="muted" compact>{t('review.distributions.pair.reversed')}</Badge></>}
       </p>
+      {c.clockGap && <p className="rv-help rv-clock" role="note"><Badge tone="warn" compact>{t('review.distributions.pair.clockGapBadge')}</Badge> {t('review.distributions.pair.clockGap')}</p>}
       <dl>
         <div><dt>{t('review.distributions.pair.station')}</dt><dd dir="auto">{c.station.name}</dd></div>
         <div><dt>{t('review.distributions.pair.staff')}</dt><dd dir="auto">{c.staff.name ?? ''}</dd></div>
         <div><dt>{t('review.distributions.pair.collectedBy')}</dt><dd dir="auto">{nameOf(c.collectedBy, lang)}</dd></div>
+        {c.mode && <div><dt>{t('review.distributions.pair.mode')}</dt><dd>{t(`review.distributions.pair.modeValue.${c.mode}`)}</dd></div>}
+        {c.receipt && <div><dt>{t('review.distributions.pair.receipt')}</dt><dd>{t(`review.distributions.pair.receiptValue.${c.receipt}`)}</dd></div>}
         {c.overrideReason && <div><dt>{t('review.distributions.pair.reasonGiven')}</dt><dd dir="auto">{c.overrideReason}</dd></div>}
       </dl>
+      {(c.files?.signature || c.files?.thumbprint) && (
+        <div className="rv-receipt-files">
+          {c.files.signature && <img className="rv-receipt-img" src={c.files.signature} alt={t('review.distributions.pair.signatureAlt')} />}
+          {c.files.thumbprint && <img className="rv-receipt-img" src={c.files.thumbprint} alt={t('review.distributions.pair.thumbprintAlt')} />}
+        </div>
+      )}
       <ul className="rv-handover-items">
         {c.items.map((i) => (
           <li key={i.eventId} className={i.status === 'reversed' ? 'is-reversed' : undefined}>

@@ -5,7 +5,9 @@ import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { FILE_STORE, type FileStore } from '../families/file-store';
 import { mapReversalError, ReversalService } from '../money/reversal.service';
+import { collectionFileLinks, type CollectionFileLinks } from './collection-files';
 import { DistributionError } from './distributions.errors';
 
 export type ReviewKind = 'duplicate' | 'override' | 'missing_sheet';
@@ -33,6 +35,12 @@ export interface CollectionDetail {
   receivedAt: string;
   deviceTime: string;
   late: boolean;
+  /** Made on the server's side of a screen (`online`) or on a phone without a connection and sent later (`offline`). */
+  mode: 'online' | 'offline';
+  /** How the family acknowledged a cash handover made on a phone. */
+  receipt: 'signature' | 'thumbprint' | 'paper' | null;
+  /** The phone's clock was far from the server's when it was sent (over 72 hours behind or 10 minutes ahead): the times above are the phone's. */
+  clockGap: boolean;
   duplicate: boolean;
   reversed: boolean;
   overrideReason: string | null;
@@ -40,6 +48,8 @@ export interface CollectionDetail {
   staff: { id: string; name: string | null };
   collectedBy: { personId: string; nameAr: string | null; nameEn: string | null };
   items: CollectionItemView[];
+  /** Five-minute links to the signature and the thumbprint photo, only for a viewer who holds `records`, and only once uploaded. */
+  files: CollectionFileLinks;
 }
 export interface DecisionView {
   id: string;
@@ -98,7 +108,10 @@ const wording = (input: DuplicateDecisionInput): string => {
  */
 @Injectable()
 export class ReviewService {
-  constructor(@Inject(ReversalService) private readonly reversals: ReversalService) {}
+  constructor(
+    @Inject(ReversalService) private readonly reversals: ReversalService,
+    @Inject(FILE_STORE) private readonly fileStore: FileStore,
+  ) {}
 
   async listItems(ctx: RequestCtx, countryId: string, q: PageQuery & { kind?: ReviewKind; cursor?: string }): Promise<Page<DistributionReviewItem>> {
     const after = decodeKeyCursor(q.cursor, 1);
@@ -141,7 +154,8 @@ export class ReviewService {
   }
 
   /** The duplicate beside the handover it duplicates: times, stations, staff, amounts and funds. */
-  async pair(ctx: RequestCtx, countryId: string, collectionId: string): Promise<DuplicatePair> {
+  /** `withFiles` is whether the viewer holds `records` in the country: without it the pair carries no file links. */
+  async pair(ctx: RequestCtx, countryId: string, collectionId: string, withFiles = false): Promise<DuplicatePair> {
     return withTx(ctx, async (tx) => {
       const c = (await sql<{ id: string; distribution_id: string; recipient_id: string; household_id: string; duplicate: boolean; dref: string; dtitle: string; dstatus: string }>`
         select c.id, c.distribution_id, c.recipient_id, c.household_id, c.duplicate, d.ref_code as dref, d.title as dtitle, d.status as dstatus
@@ -153,6 +167,7 @@ export class ReviewService {
       const firstId = (await sql<{ id: string }>`
         select id from collection_events where recipient_id = ${c.recipient_id}::uuid and id <> ${collectionId}::uuid
         order by duplicate, reversed, received_at, id limit 1`.execute(tx)).rows[0]?.id;
+      const links = withFiles ? await collectionFileLinks(tx, this.fileStore, firstId ? [firstId, collectionId] : [collectionId]) : new Map<string, CollectionFileLinks>();
       const h = (await sql<{ ref_code: string | null; head_ar: string | null; head_en: string | null }>`
         select h.ref_code,
                (select p.name_ar from persons p where p.household_id = h.id and p.role_in_household = 'head' order by p.created_at limit 1) as head_ar,
@@ -161,8 +176,8 @@ export class ReviewService {
       return {
         distribution: { id: c.distribution_id, ref: c.dref, title: c.dtitle, status: c.dstatus },
         household: { id: c.household_id, ref: h.ref_code, headNameAr: h.head_ar, headNameEn: h.head_en },
-        first: firstId ? await this.detail(tx, firstId) : null,
-        second: await this.detail(tx, collectionId),
+        first: firstId ? await this.detail(tx, firstId, links) : null,
+        second: await this.detail(tx, collectionId, links),
         decision: await this.decisionOf(tx, collectionId),
       };
     });
@@ -291,9 +306,9 @@ export class ReviewService {
     return r ? toDecision(r) : null;
   }
 
-  private async detail(tx: Kysely<DB>, id: string): Promise<CollectionDetail> {
-    const c = (await sql<{ id: string; received_at: Date; device_time: Date; late: boolean; duplicate: boolean; reversed: boolean; override_reason: string | null; station_id: string; station: string; staff_id: string; staff: string | null; by_id: string; by_ar: string | null; by_en: string | null }>`
-      select c.id, c.received_at, c.device_time, c.late, c.duplicate, c.reversed, c.override_reason, s.id as station_id, s.name as station,
+  private async detail(tx: Kysely<DB>, id: string, links: Map<string, CollectionFileLinks>): Promise<CollectionDetail> {
+    const c = (await sql<{ id: string; received_at: Date; device_time: Date; late: boolean; mode: 'online' | 'offline'; receipt: CollectionDetail['receipt']; clock_gap: boolean; duplicate: boolean; reversed: boolean; override_reason: string | null; station_id: string; station: string; staff_id: string; staff: string | null; by_id: string; by_ar: string | null; by_en: string | null }>`
+      select c.id, c.received_at, c.device_time, c.late, c.mode, c.receipt, c.clock_gap, c.duplicate, c.reversed, c.override_reason, s.id as station_id, s.name as station,
              u.id as staff_id, u.name_en as staff, p.id as by_id, p.name_ar as by_ar, p.name_en as by_en
       from collection_events c join distribution_stations s on s.id = c.station_id join users u on u.id = c.staff_user_id join persons p on p.id = c.collected_by_person_id
       where c.id = ${id}::uuid`.execute(tx)).rows[0]!;
@@ -301,9 +316,10 @@ export class ReviewService {
       select id, type, method, amount_minor::text as amount_minor, trim(currency) as currency, fund, status, item, quantity, flag_duplicate, person_id, created_by
       from assistance_events where collection_id = ${id}::uuid and reverses_event_id is null order by distribution_item_id`.execute(tx)).rows;
     return {
-      id: c.id, receivedAt: c.received_at.toISOString(), deviceTime: c.device_time.toISOString(), late: c.late, duplicate: c.duplicate, reversed: c.reversed,
+      id: c.id, receivedAt: c.received_at.toISOString(), deviceTime: c.device_time.toISOString(), late: c.late, mode: c.mode, receipt: c.receipt, clockGap: c.clock_gap, duplicate: c.duplicate, reversed: c.reversed,
       overrideReason: c.override_reason, station: { id: c.station_id, name: c.station }, staff: { id: c.staff_id, name: c.staff },
       collectedBy: { personId: c.by_id, nameAr: c.by_ar, nameEn: c.by_en },
+      files: links.get(id) ?? {},
       items: ev.map((e) => ({
         eventId: e.id, type: e.type, method: e.method, amount: Money.fromMinor(BigInt(e.amount_minor), e.currency as never).toString(), currency: e.currency, fund: e.fund,
         status: e.status, item: e.item, quantity: e.quantity,

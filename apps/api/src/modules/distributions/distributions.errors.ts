@@ -39,6 +39,7 @@ export const DISTRIBUTION_ERRORS = {
   recipient_not_waiting: { status: 409, params: ['status'] },
   not_scheduled: { status: 409, params: [] },
   collector_not_in_household: { status: 422, params: [] },
+  offline_mode_not_here: { status: 422, params: [] },
   not_marked: { status: 409, params: ['status'] },
   no_head_of_household: { status: 422, params: ['householdRef'] },
   // Scan (Task 7)
@@ -54,6 +55,8 @@ export const DISTRIBUTION_ERRORS = {
   already_closed: { status: 409, params: [] },
   not_closed: { status: 409, params: [] },
   reopen_needs_lead: { status: 403, params: ['needsPermission'] },
+  close_files_needs_lead: { status: 403, params: ['needsPermission'] },
+  close_files_reason_required: { status: 422, params: [] },
   reopen_needs_new_date: { status: 409, params: ['until'] },
   reopen_date_invalid: { status: 422, params: ['minDate'] },
   // Collected-twice review (Task 10)

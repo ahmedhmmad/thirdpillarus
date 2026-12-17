@@ -2,11 +2,12 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
   type ImportCommitJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
 import { jsonAlert, type AlertHook, type EmailSender } from './email-ports';
 import { exportAuditDay, type ObjectStore } from './jobs/audit-export';
+import { runFieldPackagePurge } from './jobs/field-package-purge';
 import { commitImport, markImportFailed } from './jobs/import-commit';
 import { runPendingRateSweep } from './jobs/pending-rate-sweep';
 import { runReportPdf, type PdfFileStore, type ReportPdfJob } from './jobs/report-pdf';
@@ -60,6 +61,7 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   // one PDF at a time is the worker's concern (localConcurrency); the queue itself retries a thrown attempt twice, 30 s apart (call 16).
   await boss.createQueue(REPORT_PDF_QUEUE, { ...REPORT_PDF_QUEUE_OPTIONS });
   await boss.createQueue(REPORT_SWEEP_QUEUE, { retryLimit: 1, retryDelay: 30, expireInSeconds: 240, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(FIELD_PACKAGE_PURGE_QUEUE, { retryLimit: 1, retryDelay: 60, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FAILED_WATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   const c = new pg.Client({ connectionString });
   await c.connect();
@@ -199,6 +201,10 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.schedule(REPORT_SWEEP_QUEUE, '*/5 * * * *', {}, { tz: 'UTC' });
   await boss.work(REPORT_SWEEP_QUEUE, async () => {
     await runReportSweep({ db: deps.db, boss, now, log });
+  });
+  await boss.schedule(FIELD_PACKAGE_PURGE_QUEUE, '10 * * * *', null, { tz: 'UTC' });
+  await boss.work(FIELD_PACKAGE_PURGE_QUEUE, async () => {
+    await runFieldPackagePurge(deps.db, log);
   });
   await boss.schedule(FAILED_WATCH_QUEUE, '*/5 * * * *', null, { tz: 'UTC' });
   await boss.work(FAILED_WATCH_QUEUE, async () => {

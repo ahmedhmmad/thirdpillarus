@@ -109,6 +109,54 @@ Edge note: when the CloudFront distribution changes, the OriginSecretSync resour
 
 Rollback: there is one path. If the new tag is not healthy, deploy.sh restores the tag that was running before the release and the job fails. A failed migration never touches running containers. A migration that already ran stays applied, which is why it must be backward-compatible.
 
+### Field app (Phase 3c) operator notes
+
+Parameter names follow the existing convention (`/bms/...`, one environment per account).
+
+1. **Create the signing key (operator, once per environment).** On a trusted machine run
+   `npx tsx scripts/field-signing-key.ts ./field-key.txt`. It writes the private key (Ed25519 seed, base64) only to that
+   file (mode 0600, never overwritten) and prints the public key, the key id and the `put-parameter` command. Never paste the
+   private key into chat, tickets or logs.
+2. **Store it.** `aws ssm put-parameter --name /bms/field-signing-key --type SecureString --value file://./field-key.txt`
+   (add `--overwrite` only when rotating), then delete `field-key.txt`. CDK never creates or holds this value. Keep the
+   printed public key for the app build. The API derives the key id from the private key (override with
+   `FIELD_SIGNING_PUBLIC_KEY_ID` only if needed).
+3. **Preview, then deploy.** `npx cdk diff bms-<env>-identity` shows the new `FieldClient` user pool client, the
+   `FieldClientId` output and the `/bms/field-app-min-version` parameter (`0.0.0`). Review the diff, then the operator runs
+   `npx cdk deploy bms-<env>-identity` with approval. The pipeline does not deploy infrastructure.
+4. **Roll out the API.** The next API deploy renders `FIELD_SIGNING_KEY` and `FIELD_APP_MIN_VERSION` into the API env file.
+   In production the API refuses to start without `FIELD_SIGNING_KEY` (a missing key shows in the container log at boot).
+   `FIELD_ONLINE_TIMEOUT_MS` is not an SSM parameter and `infra/scripts/render-env.sh` does not render it, so the default of 3000 ms applies; a manual edit of the API env file is reset at the next deploy until render-env supports it. To force an upgrade, raise
+   `/bms/field-app-min-version` and redeploy the API (or re-run render-env); older apps are then refused with a clear message.
+5. **Build the APK** from `apps/field` with this environment's values: the `FieldClientId` output (identity stack), the Cognito
+   domain (`VITE_COGNITO_DOMAIN` output, no `https://`), the API base URL and the public key from step 1, for example
+   `flutter build apk --dart-define=COGNITO_CLIENT_ID=<FieldClientId> --dart-define=COGNITO_DOMAIN=<domain> --dart-define=API_BASE_URL=<url> --dart-define=FIELD_SIGNING_PUBLIC_KEY=<public key>`
+   (settings are read in `apps/field/lib/env.dart`). The sign-in redirect is `us.thirdpillar.field://auth`.
+6. **The FieldClient app client.** The `FieldClient` user pool client (step 3) is a public client with no secret: Authorization Code with
+   PKCE, scopes openid, email and profile, and the single callback and sign-out URL `us.thirdpillar.field://auth`. It uses the
+   same identity providers as the web client, so staff sign in with the same accounts. A different callback scheme in the app
+   build would fail at Cognito with `redirect_mismatch`. Staff must be users of the environment (created or invited in the
+   web app); a user with no role in the country signs in but is refused by the API with the reason.
+7. **Checklist before the first 3c deploy to an environment** (nothing here is done by the pipeline):
+   (a) `/bms/field-signing-key` exists (step 2: the API will not boot without it); (b) the identity stack was reviewed with
+   `cdk diff` and deployed (step 3); (c) `/bms/field-app-min-version` is `0.0.0` until a build is out, then the build's version;
+   (d) `FIELD_ONLINE_TIMEOUT_MS` stays at its default of 3000 ms: render-env does not render it, so a manual edit of the API env file
+   is not persistent (reset at the next deploy) until render-env supports it (a follow-up, see the rulings); phones read the value
+   from `GET /api/field/config`;
+   (e) the APK is built with this environment's `FIELD_SIGNING_PUBLIC_KEY` (step 5): an app with another key refuses every package
+   with "the package signature did not verify". The parameter names carry no environment segment (`/bms/...`) because each
+   environment has its own account.
+8. **Smoke test.** `scripts/staging-smoke-3c.ts` (staging only: it refuses unless `APP_ENV=staging` and the host is
+   `app.thirdpillar.us`) creates a location and a scheduled distribution tagged `smoke-3c` with one test family on its list,
+   signs in as the field client with an ID token, registers a test device, downloads one package, checks the Ed25519
+   signature and every chunk hash, sends one sync batch with one test handover and sends it again (it must answer
+   `replay`). It needs `SMOKE_API_URL`, `SMOKE_COUNTRY_ID`, `SMOKE_PROGRAM_ID`, `SMOKE_HOUSEHOLD_ID` (a test family you create by
+   hand, named `smoke-3c`), `SMOKE_SESSION` and `SMOKE_CSRF` (a Country Manager's browser cookies), `SMOKE_ID_TOKEN` (that
+   person's ID token from the FieldClient hosted UI) and `SMOKE_FIELD_PUBLIC_KEY` (step 1). It removes nothing: cancel the
+   distribution, deactivate the location and revoke the test device from the user's Devices tab afterwards. It has not been run
+   (3c is not deployed). The Android emulator run (`flutter test integration_test`) has not been run either; see
+   `docs/plans/2026-12-15-phase-3c-rulings.md`, "Needs the user's decision".
+
 ## Staging deploy context (current)
 
 Since 2026-12-13 staging runs on its domain: viewers use `https://app.thirdpillar.us` and CloudFront reaches the host

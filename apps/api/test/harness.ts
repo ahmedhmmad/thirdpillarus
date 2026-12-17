@@ -19,6 +19,7 @@ export { FakeIdentityProvider };
 const SECRET = 'origin-secret';
 const POOL = 'eu-west-1_TESTPOOL1';
 const CLIENT = 'test-client-id';
+export const FIELD_CLIENT = 'test-field-client-id';
 const ISS = `https://cognito-idp.eu-west-1.amazonaws.com/${POOL}`;
 
 export class RecordingMailer implements InviteMailer {
@@ -65,7 +66,7 @@ export async function startHarness() {
         secrets,
         idNumbers: new FakeIdNumbers(),
         fileStore: files,
-        auth: { userPoolId: POOL, clientId: CLIENT, region: 'eu-west-1', jwks: { keys: [jwk] } as never },
+        auth: { userPoolId: POOL, clientId: CLIENT, fieldClientId: FIELD_CLIENT, region: 'eu-west-1', jwks: { keys: [jwk] } as never },
         identityProvider: idp,
         inviteMailer: mailer,
       }),
@@ -76,11 +77,11 @@ export async function startHarness() {
 
   const http = () => request(app.getHttpServer());
   const withOrigin = (r: request.Test) => r.set('x-origin-secret', SECRET);
-  const sign = (claims: Record<string, unknown>) =>
+  const sign = (claims: Record<string, unknown>, aud: string = CLIENT) =>
     new SignJWT({ token_use: 'id', ...claims })
       .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
       .setIssuer(ISS)
-      .setAudience(CLIENT)
+      .setAudience(aud)
       .setIssuedAt()
       .setExpirationTime('1h')
       .sign(privateKey);
@@ -106,12 +107,20 @@ export async function startHarness() {
     return { session: val('bms_session'), csrf: val('bms_csrf') };
   };
 
+  /** The field app's sign-in: a bearer token, no cookie. */
+  const loginField = async (u: { email: string; sub: string }, deviceId: string): Promise<string> => {
+    const res = await withOrigin(http().post('/api/auth/exchange'))
+      .send({ idToken: await sign({ sub: u.sub, email: u.email, email_verified: true }, FIELD_CLIENT), client: 'field', deviceId });
+    expect(res.status).toBe(201);
+    return res.body.token as string;
+  };
+
   const get = (path: string, c: Session) => withOrigin(http().get(path)).set('Cookie', `bms_session=${c.session}`);
   const send = (method: 'post' | 'put' | 'patch' | 'delete', path: string, c: Session, body?: object) =>
     withOrigin(http()[method](path)).set('Cookie', `bms_session=${c.session}; bms_csrf=${c.csrf}`).set('x-csrf-token', c.csrf).send(body);
 
   return {
-    db, app, admin, idp, mailer, files, country, newUser, login, get, http, withOrigin,
+    db, app, admin, idp, mailer, files, country, newUser, login, loginField, sign, get, http, withOrigin,
     post: (p: string, c: Session, b?: object) => send('post', p, c, b),
     put: (p: string, c: Session, b?: object) => send('put', p, c, b),
     patch: (p: string, c: Session, b?: object) => send('patch', p, c, b),

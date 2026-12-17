@@ -10,7 +10,9 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 import { checkEvent } from '../money/assistance.checks';
 import { AssistanceService, type AssistanceEventView, type DistributionItemView } from '../money/assistance.service';
 import { mapLedgerError } from '../money/money.errors';
+import { COLLECTION_FILE_TYPES, collectionFileKey } from './collection-files';
 import { DistributionError, type DistributionErrorCode } from './distributions.errors';
+import { assertOfflineAllowed, assertReceipt, OFFLINE_CONFLICT_REASON, ReviewTrail, type OfflineOptions } from './offline-policy';
 import { CLOSED_MESSAGE, lockOpenDistribution } from './distributions.service';
 import { RecipientsService, type RecipientRow } from './recipients.service';
 
@@ -21,7 +23,7 @@ export interface CollectionView {
   householdId: string;
   stationId: string;
   method: 'scan' | 'manual';
-  mode: 'online';
+  mode: 'online' | 'offline';
   staffUserId: string;
   deviceTime: string;
   receivedAt: string;
@@ -32,6 +34,10 @@ export interface CollectionView {
   otherStationReason: string | null;
   collectedByPersonId: string;
   reversed: boolean;
+  /** How the family acknowledged, for a cash handover made on a phone. */
+  receipt: 'signature' | 'thumbprint' | 'paper' | null;
+  /** The phone's clock was far from the server's (more than 72 hours behind or 10 minutes ahead). */
+  clockGap: boolean;
 }
 
 /** What the controller knows about the caller: whether they hold `approve_overrides` in the country (a Country Manager). */
@@ -44,19 +50,20 @@ interface Dist {
 interface Rec { id: string; household_id: string; person_id: string | null; station_id: string; status: string; station_name: string; ref: string | null }
 interface Known { distributionId: string; householdId: string | null; stationId: string | null }
 interface CollRow {
-  id: string; distribution_id: string; recipient_id: string; household_id: string; station_id: string; method: 'scan' | 'manual'; mode: 'online';
+  id: string; distribution_id: string; recipient_id: string; household_id: string; station_id: string; method: 'scan' | 'manual'; mode: 'online' | 'offline';
   staff_user_id: string; device_time: Date; received_at: Date; late: boolean; duplicate: boolean; override_reason: string | null;
-  other_station_reason: string | null; collected_by_person_id: string; reversed: boolean;
+  other_station_reason: string | null; collected_by_person_id: string; reversed: boolean; receipt: CollectionView['receipt']; clock_gap: boolean;
 }
 type Recorded = { collection: CollectionView; events: AssistanceEventView[]; replay: boolean };
+type RecordedInTx = Recorded & { needsReview: boolean };
 
 const COLL_COLS = sql`id, distribution_id, recipient_id, household_id, station_id, method, mode, staff_user_id, device_time, received_at, late, duplicate,
-  override_reason, other_station_reason, collected_by_person_id, reversed`;
+  override_reason, other_station_reason, collected_by_person_id, reversed, receipt, clock_gap`;
 const toView = (c: CollRow): CollectionView => ({
   id: c.id, distributionId: c.distribution_id, recipientId: c.recipient_id, householdId: c.household_id, stationId: c.station_id, method: c.method,
   mode: c.mode, staffUserId: c.staff_user_id, deviceTime: c.device_time.toISOString(), receivedAt: c.received_at.toISOString(), late: c.late,
   duplicate: c.duplicate, overrideReason: c.override_reason, otherStationReason: c.other_station_reason, collectedByPersonId: c.collected_by_person_id,
-  reversed: c.reversed,
+  reversed: c.reversed, receipt: c.receipt, clockGap: c.clock_gap,
 });
 
 /** Refusals that are also written to scan_log (when the recipient is known), in a statement that commits even though the request fails. */
@@ -65,6 +72,13 @@ const LOGGED: ReadonlySet<DistributionErrorCode> = new Set([
   'station_reason_required', 'recipient_not_waiting', 'identity_not_checked', 'held_duplicate_blocked', 'staff_not_assigned', 'collector_not_in_household',
   'not_a_duplicate', 'not_scheduled', 'no_head_of_household',
 ]);
+
+/** The online routes record online handovers only; offline ones arrive through the field sync (Phase 3c). */
+function assertOnlineMode(input: { mode: string }): void {
+  if (input.mode !== 'online') {
+    throw new DistributionError('offline_mode_not_here', 'This request records an online handover, so it cannot carry mode offline. Handovers made offline are sent from the field app in its own batch; nothing was saved.');
+  }
+}
 
 const distributionNotFound = () => new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
 const recipientNotFound = () => new NotFoundException({ error: 'recipient_not_found', message: 'This recipient is not on this distribution. Reload the list; they may have been removed.' });
@@ -82,13 +96,21 @@ export class CollectionsService {
    * Records a collection (scan or manual) in one transaction. The caller never decides the fund or the eligibility: both
    * are re-read here on the distribution date. A blocked attempt is written to scan_log on its own before the refusal.
    */
-  record(ctx: RequestCtx, countryId: string, distributionId: string, input: CollectionInput, caller: Caller): Promise<Recorded> {
-    return this.guarded(ctx, countryId, distributionId, (tx, known) =>
-      this.recordInTx(tx, ctx, countryId, distributionId, input, caller, { duplicate: false }, known));
+  record(ctx: RequestCtx, countryId: string, distributionId: string, input: CollectionInput, caller: Caller): Promise<Recorded>;
+  /** With `offline` (the field sync): the handover is also reported with whether it waits for review. */
+  record(ctx: RequestCtx, countryId: string, distributionId: string, input: CollectionInput, caller: Caller, offline: OfflineOptions): Promise<RecordedInTx>;
+  async record(ctx: RequestCtx, countryId: string, distributionId: string, input: CollectionInput, caller: Caller, offline?: OfflineOptions): Promise<Recorded | RecordedInTx> {
+    if (!offline) assertOnlineMode(input);
+    const r = await this.guarded(ctx, countryId, distributionId, (tx, known) =>
+      this.recordInTx(tx, ctx, countryId, distributionId, input, caller, { duplicate: false, ...(offline ? { offline } : {}) }, known));
+    if (offline) return r;
+    const { needsReview: _needsReview, ...online } = r; // eslint-disable-line @typescript-eslint/no-unused-vars
+    return online;
   }
 
   /** A second collection by a recipient who has already collected: recorded, flagged, and sent to Needs review. Country lead only. */
   async overrideDuplicate(ctx: RequestCtx, countryId: string, distributionId: string, input: OverrideDuplicateInput, caller: Caller): Promise<CollectionView> {
+    assertOnlineMode(input);
     const { reason, ...rest } = input;
     const r = await this.guarded(ctx, countryId, distributionId, (tx, known) =>
       this.recordInTx(tx, ctx, countryId, distributionId, rest, caller, { duplicate: true, reason }, known));
@@ -155,8 +177,11 @@ export class CollectionsService {
 
   private async recordInTx(
     tx: Kysely<DB>, ctx: RequestCtx, countryId: string, distributionId: string, input: CollectionInput, caller: Caller,
-    opts: { duplicate: boolean; reason?: string }, known: Known,
-  ): Promise<Recorded> {
+    opts: { duplicate: boolean; reason?: string; offline?: OfflineOptions }, known: Known,
+  ): Promise<RecordedInTx> {
+    const off = opts.offline;
+    // Why this handover waits in Needs review (offline only: see offline-policy.ts).
+    const review = new ReviewTrail(off);
     const d = await this.loadDist(tx, countryId, distributionId);
     const r = await this.lockRecipient(tx, countryId, distributionId, input.recipientId);
     known.householdId = r.household_id;
@@ -166,11 +191,14 @@ export class CollectionsService {
     const prior = (await sql<CollRow>`select ${COLL_COLS} from collection_events where id = ${input.id}::uuid`.execute(tx)).rows[0];
     if (prior) {
       if (prior.recipient_id !== r.id) throw this.reused();
-      return { collection: toView(prior), events: await this.eventsOf(tx, prior.id), replay: true };
+      const events = await this.eventsOf(tx, prior.id);
+      return { collection: toView(prior), events, replay: true, needsReview: events.some((e) => e.flags.includes('needs_review')) };
     }
     if (d.status === 'cancelled') throw new DistributionError('distribution_cancelled', 'This distribution was cancelled, so nothing can be collected. Create a new distribution instead.');
     if (d.status === 'closed') throw new DistributionError('distribution_closed', CLOSED_MESSAGE, { needsPermission: 'approve_overrides' });
 
+    assertOfflineAllowed(off, d.funding_source);
+    await assertReceipt(tx, off, distributionId, input.receipt);
     if (input.identityChecked !== true) {
       throw new DistributionError('identity_not_checked', 'Confirm that the person at the table matches the record (photo or ID) before recording the collection; nothing was saved.');
     }
@@ -186,10 +214,16 @@ export class CollectionsService {
     if (d.status === 'pending') {
       throw new DistributionError('not_scheduled', 'This distribution is still pending, so collections cannot be recorded yet. Ask whoever manages it to schedule it first.');
     }
+    // Offline, a conflict with an accepted collection is saved as a duplicate and reaches the collected-twice review.
+    const conflict = off !== undefined && !opts.duplicate && r.status === 'collected';
+    const duplicate = opts.duplicate || conflict;
+    const duplicateReason = opts.reason ?? OFFLINE_CONFLICT_REASON;
     if (opts.duplicate) {
       if (r.status !== 'collected') {
         throw new DistributionError('not_a_duplicate', 'This family has not collected yet, so there is no second collection to record. Record a normal collection instead.');
       }
+    } else if (conflict) {
+      // saved below as a duplicate
     } else if (r.status === 'collected') {
       const first = (await sql<{ at: Date; station: string; staff: string }>`
         select ce.received_at as at, s.name as station, u.name_en as staff
@@ -199,17 +233,24 @@ export class CollectionsService {
         `This family already collected${first ? ` at ${first.at.toISOString()} at ${first.station}, recorded by ${first.staff}` : ''}. Only a Country Manager can override a second collection; ask them if it is needed.`,
         { at: first?.at.toISOString() ?? '', stationName: first?.station ?? r.station_name, staffName: first?.staff ?? '' });
     } else if (r.status !== 'waiting') {
-      throw this.notWaiting(r);
+      if (r.status !== 'denied' && r.status !== 'absent') throw this.notWaiting(r);
+      // marked at the table by someone else; offline the aid was handed over anyway
+      review.instead('recipient_marked', () => this.notWaiting(r));
     }
 
     if (d.today < d.date) {
-      throw new DistributionError('not_started', `This distribution starts on ${d.date}. Collections can be recorded from that date.`, { date: d.date });
+      review.instead('not_started', () => new DistributionError('not_started', `This distribution starts on ${d.date}. Collections can be recorded from that date.`, { date: d.date }));
     }
     const until = d.late_until ?? d.date;
     if (d.today > until) {
-      throw new DistributionError('collection_window_closed', `Collections for this distribution closed on ${until}. Ask a Country Manager to reopen it if a collection is still needed.`, { until });
+      review.instead('collection_window_closed', () => new DistributionError('collection_window_closed', `Collections for this distribution closed on ${until}. Ask a Country Manager to reopen it if a collection is still needed.`, { until }));
     }
-    const late = d.today > d.date;
+    // A handover made on a phone is late by the day it was made (its clock), unless that clock is far off; then by the day it arrived.
+    const gap = (await sql<{ gap: boolean; day: string }>`
+      select (${input.deviceTime}::timestamptz < now() - interval '72 hours' or ${input.deviceTime}::timestamptz > now() + interval '10 minutes') as gap,
+             to_char((${input.deviceTime}::timestamptz at time zone c.time_zone)::date, 'YYYY-MM-DD') as day
+      from countries c where c.id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+    const late = off && !gap.gap ? gap.day > d.date : d.today > d.date;
 
     // Station: the recipient's own unless another is named, which needs its reason.
     let stationId = r.station_id;
@@ -249,6 +290,7 @@ export class CollectionsService {
     const who = (await sql<{ name: string }>`select coalesce(name_ar, name_en, '') as name from persons where id = ${beneficiary}::uuid`.execute(tx)).rows[0]?.name || (r.ref ?? 'this family');
 
     let eligible = false;
+    let serverEligibilityId: string | null = null;
     let zakat: string = 'not_eligible';
     for (const it of items) {
       const m = AID_KIND_MAP[it.kind];
@@ -257,15 +299,22 @@ export class CollectionsService {
         fund: 'zakat', fundingSource: heldTrust ? 'held_trust' : 'pool', eventDate: d.date,
       }, d.date);
       eligible = c.eligibilityId !== null;
+      serverEligibilityId = c.eligibilityId;
       zakat = c.zakat;
       // pool: eligibility does not depend on the item; held trust: every item needs its wakalah
       if (!heldTrust || c.zakat !== 'ok') break;
     }
-    const fund = decideFund(d.fund_rule as 'zakat_and_sadaqah' | 'zakat_only' | 'sadaqah_only', eligible);
+    let fund = decideFund(d.fund_rule as 'zakat_and_sadaqah' | 'zakat_only' | 'sadaqah_only', eligible);
+    review.eligibility(input.eligibilityId, serverEligibilityId);
+    // Zakat only and the server finds the person ineligible: offline the aid is already given, so it is saved as zakat without an
+    // eligibility and reviewed (the only refusal the leniency of the asset layer covers).
+    let unverifiedZakat = false;
     if (fund === null) {
-      throw new DistributionError('not_eligible_for_fund',
+      review.instead('not_eligible_for_fund', () => new DistributionError('not_eligible_for_fund',
         `${who} is not eligible for zakat on the distribution date (${d.date}), and this distribution is Zakat only, so nothing was recorded. Ask someone with the Zakat assessment permission to review ${who}, or use a distribution that also gives sadaqah.`,
-        { names: who });
+        { names: who }));
+      fund = 'zakat';
+      unverifiedZakat = true;
     }
     if (heldTrust) {
       if (zakat === 'no_wakalah' || zakat === 'wakalah_scope') {
@@ -286,9 +335,12 @@ export class CollectionsService {
     try {
       coll = (await sql<CollRow>`
         insert into collection_events (id, country_id, distribution_id, recipient_id, household_id, station_id, method, mode, device_time, late, duplicate,
-                                       override_reason, other_station_reason, collected_by_person_id)
-        values (${input.id}::uuid, ${countryId}::uuid, ${distributionId}::uuid, ${r.id}::uuid, ${r.household_id}::uuid, ${stationId}::uuid, ${input.method}, 'online',
-                ${input.deviceTime}::timestamptz, ${late}, ${opts.duplicate}, ${opts.reason ?? null}, ${input.otherStationReason ?? null}, ${input.collectedByPersonId}::uuid)
+                                       override_reason, other_station_reason, collected_by_person_id, device_id, staff_user_id, receipt, token_hash,
+                                       phone_eligibility_id, clock_gap, batch_id)
+        values (${input.id}::uuid, ${countryId}::uuid, ${distributionId}::uuid, ${r.id}::uuid, ${r.household_id}::uuid, ${stationId}::uuid, ${input.method}, ${input.mode},
+                ${input.deviceTime}::timestamptz, ${late}, ${duplicate}, ${duplicate ? duplicateReason : null}, ${input.otherStationReason ?? null}, ${input.collectedByPersonId}::uuid,
+                ${off?.deviceId ?? input.deviceId ?? null}::uuid, ${off ? sql`${off.staffUserId}::uuid` : sql`default`}, ${input.receipt ?? null}, ${input.tokenHash ?? null},
+                ${input.eligibilityId ?? null}::uuid, ${gap.gap}, ${off?.batchId ?? null}::uuid)
         returning ${COLL_COLS}`.execute(tx)).rows[0]!;
     } catch (e) {
       const c = (e as { constraint?: string }).constraint;
@@ -298,13 +350,19 @@ export class CollectionsService {
       }
       throw e;
     }
+    // The files this handover declared: each is expected from the phone (POST /api/field/files/presign and /complete) before the distribution closes.
+    for (const f of new Map((input.files ?? []).map((x) => [x.kind, x])).values()) {
+      await sql`insert into collection_files (collection_id, country_id, distribution_id, kind, sha256, size, content_type, s3_key)
+        values (${input.id}::uuid, ${countryId}::uuid, ${distributionId}::uuid, ${f.kind}, ${f.sha256}, ${f.size}::int, ${COLLECTION_FILE_TYPES[f.kind]}, ${collectionFileKey(countryId, distributionId, input.id, f.kind)})`.execute(tx);
+    }
     const events: AssistanceEventView[] = [];
     try {
       for (const item of itemViews) {
         events.push(await this.assistance.recordFromDistribution(tx, ctx, {
           countryId, collectionId: input.id, distributionId, personId: beneficiary, collectedByPersonId: input.collectedByPersonId, programId: d.program_id,
           item, eventDate: d.date, fund, fundingSource: heldTrust ? 'held_trust' : 'pool',
-          ...(opts.duplicate ? { duplicate: true, duplicateReason: opts.reason! } : {}),
+          ...(duplicate ? { duplicate: true, duplicateReason } : {}),
+          ...(review.needed ? { needsReview: true } : {}), ...(unverifiedZakat ? { unverifiedZakat: true } : {}),
         }));
       }
     } catch (e) {
@@ -314,11 +372,11 @@ export class CollectionsService {
       }
       throw mapped;
     }
-    if (!opts.duplicate) {
+    if (!duplicate) {
       await sql`update distribution_recipients set status = 'collected' where id = ${r.id}::uuid`.execute(tx);
       await sql`update distributions set recipients_collected = recipients_collected + 1 where id = ${distributionId}::uuid`.execute(tx);
     }
-    return { collection: toView(coll), events, replay: false };
+    return { collection: toView(coll), events, replay: false, needsReview: review.needed };
   }
 
   // ---- helpers

@@ -83,3 +83,43 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @bms/web e2e
+
+  field:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.x
+          cache: true
+      - run: npx tsx scripts/export-arb.ts
+      # The committed ARB files must be what the export writes today.
+      - run: git diff --exit-code -- apps/field/lib/l10n
+      - run: flutter pub get
+        working-directory: apps/field
+      # drift output is not committed: generated here, before format, analyze and test.
+      - run: dart run build_runner build
+        working-directory: apps/field
+      - run: dart format --set-exit-if-changed .
+        working-directory: apps/field
+      - run: flutter analyze
+        working-directory: apps/field
+      # Host tests use real SQLCipher here (pubspec build hook on Linux); the encryption tests skip where it is missing.
+      - run: flutter test
+        working-directory: apps/field
+      # Goldens are drawn per platform (see apps/field/test/flutter_test_config.dart). When the Linux
+      # images are missing or stale, draw them here and upload them, to be committed under test/goldens/linux.
+      - if: failure()
+        run: flutter test --update-goldens || true
+        working-directory: apps/field
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: field-linux-goldens
+          path: apps/field/test/goldens/linux/
+          if-no-files-found: ignore

@@ -1,0 +1,846 @@
+{
+  "@@locale": "en",
+  "app_loading": "Loading...",
+  "app_name": "Third Pillar BMS",
+  "common_active": "Active",
+  "common_cancel": "Cancel",
+  "common_country": "Country",
+  "common_error": "Something went wrong. Please try again.",
+  "common_forbidden": "You do not have permission to view this.",
+  "common_forbiddenAction": "You do not have permission to do this. Ask a Country Manager or System Admin for access.",
+  "common_inactive": "Inactive",
+  "common_invalidRequest": "The server did not accept these details, so nothing was changed. Check the fields and try again.",
+  "common_loadMore": "Load more",
+  "common_loading": "Loading...",
+  "common_locked": "Locked",
+  "common_networkError": "Could not reach the server. Check the connection and try again; nothing was changed.",
+  "common_no": "No",
+  "common_none": "Nothing here yet.",
+  "common_reason": "Reason",
+  "common_reasonRequired": "A reason is required",
+  "common_role": "Role",
+  "common_save": "Save",
+  "common_serverProblem": "The change could not be saved because of a problem on our side. Try again; if it keeps happening, tell your administrator.",
+  "common_signedOut": "You were signed out, so nothing was changed. Sign in again, then repeat the step.",
+  "common_yes": "Yes",
+  "errors_already_closed": "This distribution is already closed.",
+  "errors_already_collected": "Already collected at {at} at {stationName}, recorded by {staffName}. Only a Country Manager can override a second collection.",
+  "@errors_already_collected": {
+    "placeholders": {
+      "at": {},
+      "stationName": {},
+      "staffName": {}
+    }
+  },
+  "errors_already_decided": "This item was already decided at {previousAt}. Reload the page.",
+  "@errors_already_decided": {
+    "placeholders": {
+      "previousAt": {}
+    }
+  },
+  "errors_already_decided_now": "This item was just decided by someone else. Reload the page.",
+  "errors_app_update_required": "This version of the app is too old to work with the system. Update the app to version {minVersion} or later, then try again. Anything already saved on the phone is kept.",
+  "@errors_app_update_required": {
+    "placeholders": {
+      "minVersion": {}
+    }
+  },
+  "errors_client_mismatch": "This sign-in belongs to the {expected} app, not the app you are using, so it was refused. Sign in again from this app.",
+  "@errors_client_mismatch": {
+    "placeholders": {
+      "expected": {}
+    }
+  },
+  "errors_close_files_needs_lead": "Closing with files still missing needs the {needsPermission} permission. Ask a Country Manager, or wait until the phones have sent their files.",
+  "@errors_close_files_needs_lead": {
+    "placeholders": {
+      "needsPermission": {}
+    }
+  },
+  "errors_close_files_reason_required": "Say why the distribution is being closed with files still missing (for example, a phone was lost), then close again.",
+  "errors_collection_id_reused": "This collection id was already used for a different recipient. Reload the page and try again.",
+  "errors_collection_not_found": "This collection does not exist in this country. Reload the review list; it may belong to another country.",
+  "errors_collection_window_closed": "Collections for this distribution closed on {until}. Ask a Country Manager to reopen it if a collection is still needed.",
+  "@errors_collection_window_closed": {
+    "placeholders": {
+      "until": {}
+    }
+  },
+  "errors_collector_not_in_household": "The person collecting must be a member of this recipient's household. Pick the household member who is here, or record who they are first.",
+  "errors_countries_duplicate": "The same country was chosen more than once. Choose each country only once.",
+  "errors_country_locked": "{countryName} is locked, so nothing in it can be opened or changed right now. Only a System Admin can unlock it. Until then, work in another country, or ask a System Admin to unlock it.",
+  "@errors_country_locked": {
+    "placeholders": {
+      "countryName": {}
+    }
+  },
+  "errors_country_mismatch": "The country in the address and the x-country-id header differ. Send the same country id in both.",
+  "errors_country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there.",
+  "errors_country_required": "This request needs a country. Choose the country you are working in, then try again.",
+  "errors_decision_needs_reopen": "Distribution {distributionRef} is closed, so this decision cannot move or reverse its aid, and nothing was recorded. Ask someone with the {needsPermission} permission to reopen the distribution, then decide again. Keeping the aid as recorded can be decided without reopening.",
+  "@errors_decision_needs_reopen": {
+    "placeholders": {
+      "distributionRef": {},
+      "needsPermission": {}
+    }
+  },
+  "errors_deny_reason_required": "Choose the reason this person was denied.",
+  "errors_device_not_registered": "This phone is not registered for field work. Sign in on the phone while it is online, so it can be registered, then try again.",
+  "errors_device_other_user": "This phone is already registered to {ownerName}, so it cannot be used by another account. A Country Manager or System Admin can revoke it from {ownerName}'s devices; after that, reinstall the app on it so it registers as a new phone, or use another phone.",
+  "@errors_device_other_user": {
+    "placeholders": {
+      "ownerName": {}
+    }
+  },
+  "errors_device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
+  "errors_device_scope": "This account may not manage the devices of that user. Ask a {needsRole} of one of their countries, or a System Admin, to do it.",
+  "@errors_device_scope": {
+    "placeholders": {
+      "needsRole": {}
+    }
+  },
+  "errors_device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.",
+  "errors_distribution_cancelled": "This distribution was cancelled, so it cannot be changed. Create a new distribution instead.",
+  "errors_distribution_closed": "This distribution is closed, so it cannot be changed. Ask someone with the {needsPermission} permission to reopen it.",
+  "@errors_distribution_closed": {
+    "placeholders": {
+      "needsPermission": {}
+    }
+  },
+  "errors_distribution_not_downloadable": "This distribution is {status}, so it cannot be downloaded for offline use. Choose a distribution that is pending or scheduled.",
+  "@errors_distribution_not_downloadable": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "errors_distribution_not_found": "This distribution does not exist in this country. Reload the list; it may belong to another country.",
+  "errors_document_not_found": "This file does not exist or is not in your countries. Upload it again, then attach it.",
+  "errors_document_not_signed_sheet": "This file is not a signed sheet. Upload it again as a signed sheet.",
+  "errors_document_not_uploaded": "This file has not finished uploading. Finish the upload, then attach it.",
+  "errors_duplicate_already_reversed": "The aid of this second collection was already reversed, so it cannot be moved to sadaqah or reversed again, and nothing was recorded. Choose Keep as recorded to close the item.",
+  "errors_export_expired": "This export was deleted after {days} days. Create the export again.",
+  "@errors_export_expired": {
+    "placeholders": {
+      "days": {}
+    }
+  },
+  "errors_export_limit": "You already have {max} exports in progress. Wait for one to finish, then try again.",
+  "@errors_export_limit": {
+    "placeholders": {
+      "max": {}
+    }
+  },
+  "errors_export_not_found": "This export was not found. It may belong to another user or may have been removed. Open Your exports to see the ones you can use.",
+  "errors_export_not_ready": "This export is not ready to download yet (status: {status}). Wait until it is ready, then try again.",
+  "@errors_export_not_ready": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "errors_family_token_not_found": "This household has no active family card to revoke. If the card was lost, issue a new one instead.",
+  "errors_file_already_uploaded": "The {kind} file already reached the server, so nothing more needs to be sent for it.",
+  "@errors_file_already_uploaded": {
+    "placeholders": {
+      "kind": {}
+    }
+  },
+  "errors_file_mismatch": "The uploaded {kind} file does not match what the phone declared, so it was not accepted. Send the file again from the phone.",
+  "@errors_file_mismatch": {
+    "placeholders": {
+      "kind": {}
+    }
+  },
+  "errors_file_not_expected": "This file was not declared by the handover it is for, so it was not accepted. Send the handover first, then its files.",
+  "errors_files_pending": "{count} signature or thumbprint files have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.",
+  "@errors_files_pending": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "errors_held_duplicate_blocked": "A second collection cannot be recorded on a distribution paid from held zakat. Ask Finance to record the spend on the ledger page.",
+  "errors_held_trust_online_only": "Aid from held trust funds can only be recorded while the phone is online, so this handover was not saved. Connect to the internet and record it again.",
+  "errors_household_in_distribution": "The household {householdRef} is already in this distribution. Find them in the list instead.",
+  "@errors_household_in_distribution": {
+    "placeholders": {
+      "householdRef": {}
+    }
+  },
+  "errors_household_inactive": "The household {householdRef} is not active, so it cannot have a card. Activate the record first.",
+  "@errors_household_inactive": {
+    "placeholders": {
+      "householdRef": {}
+    }
+  },
+  "errors_household_not_found": "A household in the request is not in this country. Check the reference codes, or ask a Country Manager if the family should be listed.",
+  "errors_identity_not_checked": "Confirm that the person matches the record (photo or ID) before recording the collection.",
+  "errors_insufficient_balance": "The zakat held for {names} is less than the item amount. Lower the amount, leave them out, or ask Finance to check the held balance.",
+  "@errors_insufficient_balance": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "errors_invalid_cursor": "The list of changes could not be read because its position marker is not one this server made. Reload the distribution; the app will start the changes again.",
+  "errors_location_inactive": "The location {locationName} was deactivated, so it cannot be used for a new distribution. Choose another location, or ask a Country Manager to reactivate it.",
+  "@errors_location_inactive": {
+    "placeholders": {
+      "locationName": {}
+    }
+  },
+  "errors_location_not_found": "This location does not exist in this country. Reload the list; it may belong to another country, or ask a Country Manager to check it.",
+  "errors_map_url_invalid": "The map link must be an https link from Google Maps ({allowedHosts}). Open the place in Google Maps, use Share, copy the link, and paste it here.",
+  "@errors_map_url_invalid": {
+    "placeholders": {
+      "allowedHosts": {}
+    }
+  },
+  "errors_no_head_of_household": "The household {householdRef} has no living head of household on record, so the fund cannot be decided. A case worker needs to record who the head is first.",
+  "@errors_no_head_of_household": {
+    "placeholders": {
+      "householdRef": {}
+    }
+  },
+  "errors_no_wakalah_for_distribution": "These people have no wakalah in force on the distribution date, so held zakat cannot be paid: {names}. Record a wakalah first, or leave them out.",
+  "@errors_no_wakalah_for_distribution": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "errors_not_a_duplicate": "This collection is not a second collection, so it has no duplicate decision.",
+  "errors_not_assigned": "Only staff assigned to the distribution {distributionRef}, or a Country Manager, can record collections for it. Ask a Country Manager to add you.",
+  "@errors_not_assigned": {
+    "placeholders": {
+      "distributionRef": {}
+    }
+  },
+  "errors_not_closed": "This distribution is not closed, so there is nothing to reopen.",
+  "errors_not_eligible_for_fund": "Not eligible for this fund: {names}. The fund rule is Zakat only. Choose a distribution with Zakat & Sadaqah, or leave them out.",
+  "@errors_not_eligible_for_fund": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "errors_not_marked": "This person is marked {status}, and only a denied or not-present mark can be undone here. A collection that was recorded is corrected by a reversal request.",
+  "@errors_not_marked": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "errors_not_scheduled": "This distribution is still pending, so collections cannot be recorded yet. Ask whoever manages it to schedule it first.",
+  "errors_not_started": "This distribution starts on {date}. Collections can be recorded from that date.",
+  "@errors_not_started": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "errors_offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch.",
+  "errors_override_needs_lead": "A second collection needs a Country Manager. Ask someone with the {needsPermission} permission to override it.",
+  "@errors_override_needs_lead": {
+    "placeholders": {
+      "needsPermission": {}
+    }
+  },
+  "errors_own_entry": "You made this override, so someone else must decide it. Ask another {needsRole}.",
+  "@errors_own_entry": {
+    "placeholders": {
+      "needsRole": {}
+    }
+  },
+  "errors_package_expired": "The offline list on this phone is more than 24 hours old. Connect to the internet and download it again before handing out aid.",
+  "errors_package_not_found": "This download is not available to this phone. It may belong to another phone or user, or be a part that does not exist. Download the distribution again.",
+  "errors_package_rate_limited": "This phone has already downloaded this distribution {max} times in the last hour, which is the most allowed. Wait an hour, or keep working from the list already on the phone.",
+  "@errors_package_rate_limited": {
+    "placeholders": {
+      "max": {}
+    }
+  },
+  "errors_partner_document_not_owned": "This file does not belong to this partner (it may be a household or distribution file). Upload it again from the partner page, then attach it.",
+  "errors_partner_document_type": "This file is not a partner document type. Choose one of the partner document types and upload again.",
+  "errors_partner_incomplete": "This partner cannot be saved as active yet. Fill in: {fields}.",
+  "@errors_partner_incomplete": {
+    "placeholders": {
+      "fields": {}
+    }
+  },
+  "errors_partner_not_found": "This partner does not exist. Reload the partner list; ask a Country Manager or System Admin if it should be there.",
+  "errors_partner_not_linked": "{partnerName} does not fund the program {programName}. Ask a System Admin to link the partner to the program, or choose another partner.",
+  "@errors_partner_not_linked": {
+    "placeholders": {
+      "partnerName": {},
+      "programName": {}
+    }
+  },
+  "errors_pdf_failed": "The PDF could not be created, so nothing was produced. Try again; if it keeps failing, tell the system administrator.",
+  "errors_pdf_unavailable": "PDF exports are not ready yet because the report service has not started. Try again in a few minutes; if it persists, tell the system administrator.",
+  "errors_pending_rate_events": "{count} collections are waiting for an exchange rate, so the distribution cannot close. Ask Finance to enter the rate, then close again.",
+  "@errors_pending_rate_events": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "errors_period_invalid": "This period cannot be used. A custom range must start on or before its end date, end today or earlier, and cover at most {maxDays} days. Change the dates and try again.",
+  "@errors_period_invalid": {
+    "placeholders": {
+      "maxDays": {}
+    }
+  },
+  "errors_permission_denied": "You do not have the {missingPermission} permission in this country. Ask a Country Manager or System Admin to grant it.",
+  "@errors_permission_denied": {
+    "placeholders": {
+      "missingPermission": {}
+    }
+  },
+  "errors_permission_needed": "You need the {needsPermission} permission in {countryName} to see this. Ask a Country Manager or System Admin of that country to grant it, or remove that country from your selection.",
+  "@errors_permission_needed": {
+    "placeholders": {
+      "needsPermission": {},
+      "countryName": {}
+    }
+  },
+  "errors_permission_revoked": "You no longer have permission to export for {countryName}. Ask a Country Manager or System Admin of that country to grant it again.",
+  "@errors_permission_revoked": {
+    "placeholders": {
+      "countryName": {}
+    }
+  },
+  "errors_person_deceased": "{names} is recorded as deceased, so cannot be listed. Ask a case worker to correct the record if that is wrong.",
+  "@errors_person_deceased": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "errors_person_not_found": "A person in the request is not in this country. This distribution lists people, so send person ids; check them with a Country Manager.",
+  "errors_program_country": "The program {programName} does not run in {countryName}. Choose another program, or ask a System Admin to attach it to this country.",
+  "@errors_program_country": {
+    "placeholders": {
+      "programName": {},
+      "countryName": {}
+    }
+  },
+  "errors_program_not_found": "This program does not exist. Reload the program list; ask a System Admin if it should be there.",
+  "errors_queue_owner_only": "These saved handovers belong to {ownerName}, so only they, or a {needsRole} of this country, can send them. Ask {ownerName} to sign in and send, or ask a {needsRole}.",
+  "@errors_queue_owner_only": {
+    "placeholders": {
+      "ownerName": {},
+      "needsRole": {}
+    }
+  },
+  "errors_receipt_required": "Cash handovers need a receipt: a signature, a thumbprint, or the paper sheet. Choose how the family confirmed receipt, then save again.",
+  "errors_recipient_not_found": "This recipient is not on this distribution. Reload the list; they may have been removed.",
+  "errors_recipient_not_waiting": "This person is already marked {status}. Undo that first if it was a mistake.",
+  "@errors_recipient_not_waiting": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "errors_reopen_date_invalid": "The new last collection date cannot be before {minDate} (today or the distribution date). Choose {minDate} or later.",
+  "@errors_reopen_date_invalid": {
+    "placeholders": {
+      "minDate": {}
+    }
+  },
+  "errors_reopen_needs_lead": "Reopening needs the {needsPermission} permission. Ask a Country Manager.",
+  "@errors_reopen_needs_lead": {
+    "placeholders": {
+      "needsPermission": {}
+    }
+  },
+  "errors_reopen_needs_new_date": "Collections for this distribution ended on {until}, so reopening it would still refuse every collection. Choose a new last collection date, then reopen.",
+  "@errors_reopen_needs_new_date": {
+    "placeholders": {
+      "until": {}
+    }
+  },
+  "errors_reversal_open": "This aid already has an open reversal request, so the decision cannot reverse it again. Ask a Country Manager to approve or reject that request first, or choose Keep as recorded.",
+  "errors_scan_rate_limited": "Too many scans: the limit is {limit} a minute. Wait a moment and scan again.",
+  "@errors_scan_rate_limited": {
+    "placeholders": {
+      "limit": {}
+    }
+  },
+  "errors_sections_required": "Choose at least one section to include in the report.",
+  "errors_sheet_not_found": "This signed sheet was not found. Reload the page.",
+  "errors_sheet_removed": "This file was removed from the signed sheets and cannot be attached again. Upload it again, then attach it.",
+  "errors_snapshot_stale": "The dashboard figures changed since you opened the page. Reload the dashboard, then export again.",
+  "errors_staff_not_assigned": "You are not assigned to the distribution {distributionRef}. Ask a Country Manager to add you to its staff.",
+  "@errors_staff_not_assigned": {
+    "placeholders": {
+      "distributionRef": {}
+    }
+  },
+  "errors_station_not_found": "This station is not on this distribution. Reload the distribution; it may have been changed.",
+  "errors_station_reason_required": "This person is listed at a different station than {stationName}. Give the reason they are collecting here.",
+  "@errors_station_reason_required": {
+    "placeholders": {
+      "stationName": {}
+    }
+  },
+  "errors_sync_item_invalid": "The server could not read this saved item ({problem}), so it was not saved. Update the app and send again; if it keeps happening, ask a Country Manager to report it.",
+  "@errors_sync_item_invalid": {
+    "placeholders": {
+      "problem": {}
+    }
+  },
+  "errors_time_zone_invalid": "The time zone for the report is not recognised. Reload the page, or ask the system administrator if it keeps happening.",
+  "errors_token_reissue_closed": "The distribution {distributionRef} is closed, so no new tokens can be issued. Ask a Country Manager to reopen it first.",
+  "@errors_token_reissue_closed": {
+    "placeholders": {
+      "distributionRef": {}
+    }
+  },
+  "field_country_hint": "You may run distributions in more than one country. You can switch later with the country button on the distributions screen without signing out. Handovers already saved on this phone keep their own country.",
+  "field_country_option": "Country {code}",
+  "@field_country_option": {
+    "placeholders": {
+      "code": {}
+    }
+  },
+  "field_country_switch": "Switch country",
+  "field_country_title": "Choose your country",
+  "field_deny_not_enrolled": "Not enrolled in this program",
+  "field_deny_not_zakat_eligible": "Not zakat-eligible (zakat-funded)",
+  "field_deny_other": "Other",
+  "field_deny_outside_area": "Outside the distribution area",
+  "field_deny_photo_mismatch": "ID photo does not match the person",
+  "field_deny_similar_aid_this_month": "Already received similar aid this month",
+  "field_deviceBlocked_failed": "The saved data on this phone could not be deleted completely. Close the app and open it again to try once more. If it keeps happening, tell a Country Manager or System Admin.",
+  "field_deviceBlocked_lost": "{n} saved handovers could not be sent before the phone was cleared, so they were deleted and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
+  "@field_deviceBlocked_lost": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_deviceBlocked_lostOne": "1 saved handover could not be sent before the phone was cleared, so it was deleted and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
+  "field_deviceBlocked_notConfirmed": "The server has not been told yet that this phone was cleared. That happens by itself the next time you sign in while the phone is online.",
+  "field_deviceBlocked_startAgain": "Start again",
+  "field_deviceBlocked_title": "This phone cannot be used",
+  "field_deviceBlocked_wiped": "The saved data on this phone has been deleted.",
+  "field_deviceBlocked_wiping": "Sending what is saved on this phone, then clearing it…",
+  "field_dist_action_again": "Download again",
+  "field_dist_action_download": "Download",
+  "field_dist_action_resume": "Resume",
+  "field_dist_action_scan": "Open scanner",
+  "field_dist_mode_offline": "Offline: showing what is on this phone",
+  "field_dist_mode_online": "Online",
+  "field_dist_noCountry": "This account has no distributions in any country. Ask a Country Manager or System Admin to assign you.",
+  "field_dist_none": "No distributions for you today or coming up.",
+  "field_dist_refresh": "Refresh",
+  "field_dist_staleBanner": "A downloaded list is more than {hours} hours old. Connect to the internet and download it again before handing out aid.",
+  "@field_dist_staleBanner": {
+    "placeholders": {
+      "hours": {}
+    }
+  },
+  "field_dist_state_downloading": "Downloading {done} of {total}",
+  "@field_dist_state_downloading": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "field_dist_state_notDownloaded": "Not downloaded",
+  "field_dist_state_outOfDate": "Out of date",
+  "field_dist_state_ready": "Ready",
+  "field_dist_status_cancelled": "Cancelled",
+  "field_dist_status_closed": "Closed",
+  "field_dist_status_pending": "Pending",
+  "field_dist_status_scheduled": "Scheduled",
+  "field_dist_title": "Distributions",
+  "field_dist_today": "Today",
+  "field_dist_upcoming": "Upcoming",
+  "field_download_corrupt": "A part of the download kept arriving damaged. Check the connection and download again; the parts already received are kept.",
+  "field_download_failed": "The download failed. Try again; if it keeps happening, tell your Country Manager or System Admin.",
+  "field_download_notVerified": "The download could not be verified, so it was discarded. Try again. If it keeps happening, tell your Country Manager or System Admin.",
+  "field_download_unreachable": "The server could not be reached, so the download stopped. Connect to the internet and try again; what was received is kept.",
+  "field_family_aidDenied": "Aid denied",
+  "field_family_cancelDeny": "Cancel",
+  "field_family_checkNote": "Check the photo matches the person in front of you before marking aid.",
+  "field_family_choose": "Choose…",
+  "field_family_confirm": "Confirm handed over & log",
+  "field_family_confirmDenial": "Confirm denial",
+  "field_family_denyReason": "Reason",
+  "field_family_identity": "I checked this person against their ID or the record",
+  "field_family_identityNeeded": "Tick the box once you have checked this person against their ID or the record, then confirm.",
+  "field_family_markFailed": "The mark was not saved. Try again.",
+  "field_family_markOffline": "This mark could not be saved because the phone cannot reach the server, and marks are only recorded online. Connect to the internet and mark again.",
+  "field_family_markOnlineOnly": "Marking needs a connection. Nothing is handed over, so you can mark this family later.",
+  "field_family_markedAbsent": "Not present",
+  "field_family_markedAbsentText": "Marked at {time}. They can still collect until {date}.",
+  "@field_family_markedAbsentText": {
+    "placeholders": {
+      "time": {},
+      "date": {}
+    }
+  },
+  "field_family_markedDenied": "Aid denied",
+  "field_family_markedDeniedText": "Reason: {reason} · marked at {time}.",
+  "@field_family_markedDeniedText": {
+    "placeholders": {
+      "reason": {},
+      "time": {}
+    }
+  },
+  "field_family_member": "{name} · {role}",
+  "@field_family_member": {
+    "placeholders": {
+      "name": {},
+      "role": {}
+    }
+  },
+  "field_family_members": "Family members ({count})",
+  "@field_family_members": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "field_family_noCollector": "This family has no living head of the family on record, so the handover cannot be logged. A case worker needs to record who the head is first.",
+  "field_family_noPhoto": "No photo in the download; check the record",
+  "field_family_notPresent": "Not present",
+  "field_family_notWaiting_removed": "This family was removed from this distribution, so nothing can be handed over. Ask a Country Manager if this is a mistake.",
+  "field_family_openedByScan": "Opened by scanning the QR code · {time}",
+  "@field_family_openedByScan": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "field_family_openedBySearch": "Opened from the manual search, no card scanned · {time}",
+  "@field_family_openedBySearch": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "field_family_photoClose": "Close",
+  "field_family_photoMustOpen": "Open the photo and check it matches the person in front of you before confirming.",
+  "field_family_photoOpen": "Open the photo",
+  "field_family_role_child": "Child",
+  "field_family_role_head": "Head of the family",
+  "field_family_role_other_adult": "Other adult",
+  "field_family_role_other_child": "Other child",
+  "field_family_role_parent": "Parent",
+  "field_family_role_sibling": "Sibling",
+  "field_family_role_spouse": "Spouse",
+  "field_family_sadaqah": "Paid as sadaqah",
+  "field_family_scanNext": "Scan next family",
+  "field_family_stationReason": "Why is this person collecting at this station?",
+  "field_family_stationReasonNeeded": "Write why this person is collecting at this station before confirming.",
+  "field_family_today": "Today’s distribution",
+  "field_family_zakat": "Zakat",
+  "field_family_zakatEligible": "Eligible",
+  "field_family_zakatNotEligible": "Not eligible",
+  "field_home_signedInAs": "Signed in as {name}",
+  "@field_home_signedInAs": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_lock_failed": "Could not unlock. Use the phone screen lock (PIN, pattern, fingerprint or face) and try again.",
+  "field_lock_prompt": "Unlock to continue handing out aid.",
+  "field_lock_title": "Locked",
+  "field_lock_unavailable": "This phone has no screen lock set up. Set a PIN, pattern or fingerprint in the phone settings, then open the app again.",
+  "field_lock_unlock": "Unlock",
+  "field_lookup_label": "Name, household reference or station",
+  "field_lookup_noList": "This phone has no downloaded list for this distribution, so there is nothing to search. Connect to the internet and download the list first.",
+  "field_lookup_none": "No family on this phone’s list matches “{query}”. Check the spelling, or try the household reference.",
+  "@field_lookup_none": {
+    "placeholders": {
+      "query": {}
+    }
+  },
+  "field_lookup_prompt": "Type at least two letters of a name, a household reference or a station name. This searches the list on this phone, so it works offline.",
+  "field_lookup_rowSub": "{ref} · household of {count}",
+  "@field_lookup_rowSub": {
+    "placeholders": {
+      "ref": {},
+      "count": {}
+    }
+  },
+  "field_lookup_station": "Station: {station}",
+  "@field_lookup_station": {
+    "placeholders": {
+      "station": {}
+    }
+  },
+  "field_lookup_status_absent": "Not present",
+  "field_lookup_status_collected": "Collected",
+  "field_lookup_status_denied": "Denied",
+  "field_lookup_status_waiting": "Waiting",
+  "field_lookup_title": "Search manually",
+  "field_mode_offline": "Offline: scans are checked against the list on this phone",
+  "field_mode_online": "Online",
+  "field_queue_batchRefused": "The server did not take the queue. {reason}",
+  "@field_queue_batchRefused": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "field_queue_empty": "Nothing is waiting. Everything saved on this phone has been sent.",
+  "field_queue_fileLost": "The file is no longer on this phone, so it cannot be sent. Ask a Country Manager.",
+  "field_queue_filesRefused": "Receipt files that could not be uploaded: {n}. {reason}",
+  "@field_queue_filesRefused": {
+    "placeholders": {
+      "n": {},
+      "reason": {}
+    }
+  },
+  "field_queue_filesWaiting": "Receipt files waiting to be uploaded: {n}.",
+  "@field_queue_filesWaiting": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_queue_intro": "Handovers and denied scans saved on this phone are sent to the server whenever the phone is online.",
+  "field_queue_itemUnreadable": "This saved item cannot be read, so it can never be sent. Tell a Country Manager or System Admin.",
+  "field_queue_kindCollection": "Handover",
+  "field_queue_kindDenial": "Denied scan",
+  "field_queue_lostHelp": "This phone deleted the distribution’s data before this could be sent, because the distribution is more than 14 days old or its country was locked. The server never received it. Tell a Country Manager so the handover can be recorded again.",
+  "field_queue_lostTitle": "Deleted before they were sent",
+  "field_queue_offlineNote": "The phone could not reach the server. It tries again by itself, or press Send now.",
+  "field_queue_ownerWaiting": "{n} handovers by {name} are waiting. {name} or a Country Manager of {country} must sign in to send them.",
+  "@field_queue_ownerWaiting": {
+    "placeholders": {
+      "n": {},
+      "name": {},
+      "country": {}
+    }
+  },
+  "field_queue_ownerWaitingOne": "1 handover by {name} is waiting. {name} or a Country Manager of {country} must sign in to send it.",
+  "@field_queue_ownerWaitingOne": {
+    "placeholders": {
+      "name": {},
+      "country": {}
+    }
+  },
+  "field_queue_reasonUnknown": "The server refused this item for a reason this version of the app cannot explain (code: {code}). Update the app, then ask a Country Manager to look at it and tell them the code.",
+  "@field_queue_reasonUnknown": {
+    "placeholders": {
+      "code": {}
+    }
+  },
+  "field_queue_rejectedHelp": "When this is resolved, send it again. The handover stays saved on this phone until then.",
+  "field_queue_rejectedTitle": "Not accepted",
+  "field_queue_resend": "Send again",
+  "field_queue_sendNow": "Send now",
+  "field_queue_sending": "Sending…",
+  "field_queue_sentTitle": "Sent",
+  "field_queue_statusClock": "Sent: the phone's clock differs from the server's",
+  "field_queue_statusDuplicate": "Collected twice: sent for review",
+  "field_queue_statusLost": "Deleted before it was sent",
+  "field_queue_statusRejected": "Not accepted",
+  "field_queue_statusReview": "Sent: it needs a review",
+  "field_queue_statusSent": "Sent",
+  "field_queue_statusWaiting": "Waiting to be sent",
+  "field_queue_thisCountry": "this country",
+  "field_queue_title": "Queue",
+  "field_queue_unknownFamily": "Family not on this phone",
+  "field_queue_unknownOwner": "another user",
+  "field_queue_waitingTitle": "Waiting to be sent",
+  "field_receipt_cancel": "Cancel",
+  "field_receipt_cashNeedsReceipt": "Cash needs a receipt. Take a signature or a thumbprint photo, or tick the paper sheet, then save.",
+  "field_receipt_clear": "Clear",
+  "field_receipt_declaration": "I confirm I received this aid from Third Pillar today: {amount}.",
+  "@field_receipt_declaration": {
+    "placeholders": {
+      "amount": {}
+    }
+  },
+  "field_receipt_doneLine": "{name} · {amount} · {how} · {time} · {staff}",
+  "@field_receipt_doneLine": {
+    "placeholders": {
+      "name": {},
+      "amount": {},
+      "how": {},
+      "time": {},
+      "staff": {}
+    }
+  },
+  "field_receipt_doneOffline": "Saved on this phone. The handover and its receipt files are sent when the phone is online.",
+  "field_receipt_doneOnline": "Saved to the family’s assistance history. The receipt files are uploaded when the phone is online.",
+  "field_receipt_doneTitle": "Handover recorded",
+  "field_receipt_eyebrow": "Confirm receipt",
+  "field_receipt_how_none": "No receipt",
+  "field_receipt_how_paper": "Signed on paper sheet",
+  "field_receipt_how_signature": "Signed on screen",
+  "field_receipt_how_thumbprint": "Thumbprint photo",
+  "field_receipt_inkCaptured": "Signature captured",
+  "field_receipt_inkWaiting": "Waiting for signature",
+  "field_receipt_nothingLogged": "Nothing was handed over or logged.",
+  "field_receipt_optionalNote": "A receipt is optional for this aid. If the family signs, add it here.",
+  "field_receipt_padLabel": "Signature area",
+  "field_receipt_paperCheck": "The recipient signed the printed sign sheet. The scanned sheet must be attached before this distribution can be closed.",
+  "field_receipt_photoAttached": "Photo attached",
+  "field_receipt_photoFailed": "The photo could not be taken or prepared. Try again, or use the signature or the paper sheet instead.",
+  "field_receipt_photoLabel": "Photo of inked thumbprint, or of the recipient holding their ID",
+  "field_receipt_photoTooLarge": "The photo is still larger than 2 MB after shrinking it. Take it again, closer to the thumbprint or ID.",
+  "field_receipt_photoWaiting": "Opens the camera on a phone",
+  "field_receipt_retakePhoto": "Take another photo",
+  "field_receipt_save": "Save confirmation",
+  "field_receipt_saveFailed": "The handover could not be saved on this phone. Free some storage space and try again. If it keeps failing, ask a Country Manager.",
+  "field_receipt_saving": "Saving…",
+  "field_receipt_signHere": "Recipient signs here with a finger, stylus or mouse",
+  "field_receipt_tabPaper": "On paper",
+  "field_receipt_tabSignature": "Signature",
+  "field_receipt_tabThumbprint": "Thumbprint",
+  "field_receipt_takePhoto": "Take photo",
+  "field_role_approveOverrides": "Approve overrides (Country Manager or System Admin)",
+  "field_role_countryManager": "Country Manager",
+  "field_scan_backToScanner": "Back to scanner",
+  "field_scan_cameraDenied": "The camera could not be opened. Allow camera access for this app in the phone settings, or type the code from the card below.",
+  "field_scan_cancel": "Cancel – wrong person",
+  "field_scan_checkPhoto": "Check this photo from the record matches the person in front of you",
+  "field_scan_checks_idActive": "Digital ID is active",
+  "field_scan_checks_notCollected": "Has not collected from this distribution",
+  "field_scan_checks_onList": "On this distribution’s list",
+  "field_scan_checks_otherStation": "Listed at {station}, not at this station",
+  "@field_scan_checks_otherStation": {
+    "placeholders": {
+      "station": {}
+    }
+  },
+  "field_scan_checks_sadaqah": "Paid as sadaqah (not zakat-eligible, or a sadaqah distribution)",
+  "field_scan_checks_zakat": "Zakat eligible (zakat-funded distribution)",
+  "field_scan_eyebrow": "Scanning for",
+  "field_scan_give": "Give: {items}",
+  "@field_scan_give": {
+    "placeholders": {
+      "items": {}
+    }
+  },
+  "field_scan_heldTrustOnline": "No connection. This distribution pays from held zakat and needs a connection. Try again.",
+  "field_scan_householdOf": "{ref} · household of {count}",
+  "@field_scan_householdOf": {
+    "placeholders": {
+      "ref": {},
+      "count": {}
+    }
+  },
+  "field_scan_kind_blankets": "Blankets",
+  "field_scan_kind_cash": "Cash",
+  "field_scan_kind_clothing_voucher": "Clothing voucher",
+  "field_scan_kind_food_parcel": "Food parcel",
+  "field_scan_kind_hygiene_kit": "Hygiene kit",
+  "field_scan_kind_other_aid": "Other aid",
+  "field_scan_lookUp": "Look up",
+  "field_scan_looking": "Looking up…",
+  "field_scan_manualLink": "No phone or lost ID? Search manually",
+  "field_scan_next": "Scan next",
+  "field_scan_noCamera": "This phone cannot read QR codes with the camera. Type or paste the code from the card below.",
+  "field_scan_noList": "This phone is offline and has no downloaded list for this distribution, so the card cannot be checked. Connect to the internet and scan again, or download the list while online.",
+  "field_scan_note_beneficiary": "{name} is the beneficiary of this aid",
+  "@field_scan_note_beneficiary": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_scan_note_guardian": "Zakat: hand it to {name} (the guardian)",
+  "@field_scan_note_guardian": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_scan_note_head_of_household": "Zakat: hand it to {name} (head of the family)",
+  "@field_scan_note_head_of_household": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_scan_openFamily": "Check the person",
+  "field_scan_pickStation": "This distribution has several stations. Choose your station above before scanning, so the scan is judged against the right one.",
+  "field_scan_pointCamera": "Point the camera at the QR code on the card",
+  "field_scan_progress": "{count} of {total} collected",
+  "@field_scan_progress": {
+    "placeholders": {
+      "count": {},
+      "total": {}
+    }
+  },
+  "field_scan_queuedNote": "Checked on this phone. The scan is saved and is sent when the phone is online.",
+  "field_scan_result_already_collected_atOnly": "{name} ({ref}) collected from this distribution at {at}. Nothing was logged.",
+  "@field_scan_result_already_collected_atOnly": {
+    "placeholders": {
+      "name": {},
+      "ref": {},
+      "at": {}
+    }
+  },
+  "field_scan_result_already_collected_full": "{name} ({ref}) collected from this distribution at {at} at {station} (scanned by {staff}). Nothing was logged.",
+  "@field_scan_result_already_collected_full": {
+    "placeholders": {
+      "name": {},
+      "ref": {},
+      "at": {},
+      "station": {},
+      "staff": {}
+    }
+  },
+  "field_scan_result_already_collected_needsLead": "A second collection needs a Country Manager to approve it in the web app.",
+  "field_scan_result_already_collected_none": "{name} ({ref}) has already collected from this distribution. Nothing was logged.",
+  "@field_scan_result_already_collected_none": {
+    "placeholders": {
+      "name": {},
+      "ref": {}
+    }
+  },
+  "field_scan_result_already_collected_title": "Already collected",
+  "field_scan_result_not_eligible_for_fund_text": "{name} ({ref}) is on the list, but this distribution pays zakat only and they are not zakat-eligible. Nothing was logged. Ask a Country Manager if their eligibility record needs review.",
+  "@field_scan_result_not_eligible_for_fund_text": {
+    "placeholders": {
+      "name": {},
+      "ref": {}
+    }
+  },
+  "field_scan_result_not_eligible_for_fund_title": "Not eligible for this fund",
+  "field_scan_result_not_on_list_text": "This person is not on this distribution’s list, so nothing was handed over. To add them to the distribution, ask a Country Manager to do it in the web app.",
+  "field_scan_result_not_on_list_title": "Not on the list",
+  "field_scan_result_not_valid_for_distribution_text": "This card was issued for a different distribution, or this one is closed. Nothing was logged. Ask the family to visit the office.",
+  "field_scan_result_not_valid_for_distribution_title": "Not valid for this distribution",
+  "field_scan_result_on_list_other_station_text": "{name} is listed at {station}, not at this station. A handover here needs a reason.",
+  "@field_scan_result_on_list_other_station_text": {
+    "placeholders": {
+      "name": {},
+      "station": {}
+    }
+  },
+  "field_scan_result_on_list_other_station_title": "At another station",
+  "field_scan_result_on_list_title": "On the list",
+  "field_scan_result_revoked_text": "This card was revoked or reported lost. Nothing was logged. Ask the family to visit the office for a new card.",
+  "field_scan_result_revoked_title": "Revoked or lost ID",
+  "field_scan_result_unknown_token_text": "Check that the whole QR code is in view and scan again. If it keeps failing, ask the family to visit the office.",
+  "field_scan_result_unknown_token_title": "Code not recognised",
+  "field_scan_tokenHint": "The code is used once to look the card up and is not saved on this phone.",
+  "field_scan_tokenLabel": "Card code",
+  "field_scan_yourStation": "Your station",
+  "field_signOut_action": "Sign out",
+  "field_signOut_cancel": "Cancel",
+  "field_signOut_confirmBody": "Everything saved on this phone has been sent. Signing out deletes the downloaded lists and saved data from this phone. You will need a connection to sign in again.",
+  "field_signOut_confirmTitle": "Sign out?",
+  "field_signOut_discard": "Delete them and sign out",
+  "field_signOut_discardBody": "Not sent: {waiting} waiting, {refused} not accepted by the server, {files} receipt files. Signing out now deletes them for good and the server will not have them. To keep them, stay signed in, connect to the internet and press Send now in the queue. If the server keeps refusing them, ask a Country Manager.",
+  "@field_signOut_discardBody": {
+    "placeholders": {
+      "waiting": {},
+      "refused": {},
+      "files": {}
+    }
+  },
+  "field_signOut_discardTitle": "Some items could not be sent",
+  "field_signOut_failed": "Signing out could not be finished. Close the app and open it again. If it keeps happening, tell a Country Manager or System Admin.",
+  "field_signOut_keep": "Stay signed in",
+  "field_signOut_sendAndSignOut": "Send and sign out",
+  "field_signOut_sending": "Sending…",
+  "field_signOut_waitingBody": "Not sent yet: {n}. Send them now; the phone signs out once they are all sent.",
+  "@field_signOut_waitingBody": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_signOut_waitingTitle": "Saved items are waiting to be sent",
+  "field_signin_button": "Sign in",
+  "field_signin_eyebrow": "Staff only",
+  "field_signin_failed": "Sign-in failed. Check that the phone is online and try again.",
+  "field_signin_notAllowed": "This account has no access. Ask a Country Manager or System Admin.",
+  "field_signin_notConfigured": "Sign-in is not set up in this build of the app. Ask the person who gave you the app for the current version.",
+  "field_signin_signingIn": "Signing in...",
+  "field_signin_title": "Sign in to the field app",
+  "field_startFailed": "The app could not open its saved data on this phone, so it stopped to protect it. Do not clear the app's storage. Tell your Country Manager or System Admin.",
+  "field_updateRequired_sending": "Sending what is saved on this phone before you update…",
+  "field_updateRequired_title": "Update required"
+}

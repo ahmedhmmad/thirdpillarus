@@ -9,12 +9,16 @@ import { ABSOLUTE_LIFETIME_MS, AUTH_OPTIONS, CLOCK, IDLE_TIMEOUT_MS, RECHECK_MS,
 export type ExchangeResult =
   | { kind: 'ok'; userId: string }
   | { kind: 'invalid_token' }
+  /** The token belongs to the other app's Cognito client than the `client` field says. */
+  | { kind: 'wrong_client'; expected: 'web' | 'field' }
   | { kind: 'forbidden' };
 
 export interface AuthedSession {
   sessionId: string;
   userId: string;
   countryIds: string[];
+  /** The session was opened by a phone that is now revoked or ordered wiped: it may reach only the field routes. */
+  deviceBlocked: boolean;
 }
 
 export const sha256Hex = (v: string): string => createHash('sha256').update(v).digest('hex');
@@ -36,6 +40,7 @@ interface Verdict {
 @Injectable()
 export class SessionService {
   private readonly verifier;
+  private readonly fieldClientId: string | undefined;
   // Per-process: sessionId -> last deactivation/lock verdict, refreshed at most every RECHECK_MS.
   private readonly checked = new Map<string, { at: number; countryIds: string[] }>();
 
@@ -44,7 +49,12 @@ export class SessionService {
     @Inject(AUTH_OPTIONS) opts: AuthOptions,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {
-    this.verifier = CognitoJwtVerifier.create({ userPoolId: opts.userPoolId, clientId: opts.clientId, tokenUse: 'id' });
+    this.fieldClientId = opts.fieldClientId;
+    this.verifier = CognitoJwtVerifier.create({
+      userPoolId: opts.userPoolId,
+      clientId: opts.fieldClientId ? [opts.clientId, opts.fieldClientId] : opts.clientId,
+      tokenUse: 'id',
+    });
     if (opts.jwks) this.verifier.cacheJwks(opts.jwks);
   }
 
@@ -66,20 +76,24 @@ export class SessionService {
   }
 
   /** Verify the Cognito ID token, find the invited/bound user, and open a session. */
-  async exchange(idToken: string): Promise<(ExchangeResult & { token?: string })> {
-    let claims: { sub: string; email?: unknown; email_verified?: unknown };
+  async exchange(idToken: string, deviceId?: string, client: 'web' | 'field' = 'web'): Promise<(ExchangeResult & { token?: string })> {
+    let claims: { sub: string; aud?: unknown; email?: unknown; email_verified?: unknown };
     try {
       claims = (await this.verifier.verify(idToken)) as typeof claims;
     } catch {
       return { kind: 'invalid_token' };
     }
+    // Each app signs in with its own Cognito client: a token from the other one is refused, not silently accepted.
+    const aud = typeof claims.aud === 'string' ? claims.aud : undefined;
+    const tokenClient: 'web' | 'field' = this.fieldClientId !== undefined && aud === this.fieldClientId ? 'field' : 'web';
+    if (tokenClient !== client) return { kind: 'wrong_client', expected: tokenClient };
     const userId = await this.resolveUser(claims);
     if (!userId) return { kind: 'forbidden' };
     if (!(await this.verdict(userId)).ok) return { kind: 'forbidden' };
     const token = randomBytes(32).toString('base64url');
     const now = this.clock.now();
-    await sql`insert into sessions (token_hash, user_id, created_at, last_seen_at)
-              values (${sha256Hex(token)}, ${userId}, ${now}, ${now})`.execute(this.db);
+    await sql`insert into sessions (token_hash, user_id, created_at, last_seen_at, device_id)
+              values (${sha256Hex(token)}, ${userId}, ${now}, ${now}, ${deviceId ?? null})`.execute(this.db);
     return { kind: 'ok', userId, token };
   }
 
@@ -110,8 +124,8 @@ export class SessionService {
   /** Validate a session token: idle timeout (sliding), absolute 12 h lifetime from creation, periodic deactivation/lock re-check. */
   async authenticate(token: string): Promise<AuthedSession | null> {
     const hash = sha256Hex(token);
-    const found = await sql<{ id: string; user_id: string; created_at: Date; last_seen_at: Date; deactivated_at: Date | null }>`
-      select s.id, s.user_id, s.created_at, s.last_seen_at, u.deactivated_at
+    const found = await sql<{ id: string; user_id: string; created_at: Date; last_seen_at: Date; deactivated_at: Date | null; device_id: string | null }>`
+      select s.id, s.user_id, s.created_at, s.last_seen_at, s.device_id, u.deactivated_at
       from sessions s join users u on u.id = s.user_id
       where s.token_hash = ${hash} and s.ended_at is null`.execute(this.db);
     const row = found.rows[0];
@@ -137,7 +151,8 @@ export class SessionService {
     const touched = await sql`update sessions set last_seen_at = ${now}
                               where id = ${row.id} and ended_at is null`.execute(this.db);
     if (!touched.numAffectedRows) return null;
-    return { sessionId: row.id, userId: row.user_id, countryIds: cached.countryIds };
+    const deviceBlocked = row.device_id ? (await sql<{ b: boolean }>`select app.device_blocked(${row.device_id}::uuid) as b`.execute(this.db)).rows[0]!.b : false;
+    return { sessionId: row.id, userId: row.user_id, countryIds: cached.countryIds, deviceBlocked };
   }
 
   async end(token: string): Promise<void> {

@@ -10,6 +10,7 @@ import { ReferenceModule } from './modules/reference/reference.module';
 import { ZakatModule } from './modules/zakat/zakat.module';
 import { FamiliesModule } from './modules/families/families.module';
 import { DistributionsModule } from './modules/distributions/distributions.module';
+import { FieldModule } from './modules/field/field.module';
 import { MoneyModule } from './modules/money/money.module';
 import { ReportingModule } from './modules/reporting/reporting.module';
 import { PlatformModule, type PlatformOptions } from './platform/platform.module';
@@ -43,6 +44,7 @@ export class AppModule {
         MoneyModule,
         DistributionsModule,
         ReportingModule,
+        FieldModule,
       ],
     };
   }

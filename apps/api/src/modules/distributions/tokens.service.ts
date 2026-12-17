@@ -112,8 +112,9 @@ export class TokensService {
         await this.insert(tx, countryId, householdId, 'distribution', distributionId, token);
         items.push({ recipientId, householdId, token });
       }
-      // 3c sets this once a device has downloaded the distribution
-      return { items, warnOfflinePhones: false };
+      // a phone that finished downloading the distribution holds the old token hashes: it must go online (or download again) to see these
+      const downloaded = (await sql<{ ok: boolean }>`select app.distribution_has_offline_package(${distributionId}::uuid) as ok`.execute(tx)).rows[0]!.ok;
+      return { items, warnOfflinePhones: downloaded };
     });
   }
 }

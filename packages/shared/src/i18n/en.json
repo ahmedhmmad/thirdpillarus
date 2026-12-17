@@ -138,6 +138,33 @@
     "resetMfa": "Reset two-step sign-in",
     "resetMfaConfirm": "Reset two-step sign-in for {email}? Their authenticator app will stop working for this account and they will sign in with their password only, until they turn two-step sign-in on again.",
     "resetMfaYes": "Yes, reset",
+    "manageTab": "Manage",
+    "devicesTab": "Devices",
+    "devices": {
+      "title": "Phones used for field work",
+      "intro": "Revoking a phone stops it downloading or loading anything; what it already recorded can still be sent. Ordering a wipe deletes its saved data the next time it is online. Each action needs a reason.",
+      "none": "This person has not signed in on a phone yet.",
+      "loadFailed": "The phones of this user could not be loaded. Try again; if it keeps failing, tell the system administrator.",
+      "model": "Phone",
+      "platform": "System",
+      "appVersion": "App version",
+      "lastSeen": "Last seen",
+      "status": "Status",
+      "android": "Android",
+      "ios": "iOS",
+      "state": { "active": "Active", "revoked": "Revoked", "wipeOrdered": "Wipe ordered", "wiped": "Wiped" },
+      "revoke": "Revoke",
+      "wipe": "Order wipe",
+      "revokeAria": "Revoke {model}",
+      "wipeAria": "Order a wipe of {model}",
+      "reasonLabel": "Reason (recorded in the audit log)",
+      "reasonRequired": "Say why, so the action can be recorded. Then confirm.",
+      "revokeConfirm": "Revoke this phone",
+      "wipeConfirm": "Order the wipe",
+      "revokeQuestion": "Revoke {model}? It will stop working for field work.",
+      "wipeQuestion": "Order {model} to delete its saved data the next time it is online?",
+      "done": "Done."
+    },
     "resetMfaDone": "Two-step sign-in was reset. They now sign in with their password only and can turn it on again under Two-step sign-in.",
     "err": {
       "userNotFound": "This user was not found or is deactivated. Refresh the list and try again.",
@@ -1047,6 +1074,15 @@
         "collectedBy": "Collected by",
         "late": "Late",
         "reversed": "Reversed",
+        "mode": "Recorded",
+        "modeValue": { "online": "Online", "offline": "Offline" },
+        "receipt": "Receipt",
+        "receiptValue": { "signature": "Signature", "thumbprint": "Thumbprint", "paper": "Paper" },
+        "signatureAlt": "Signature given for this handover",
+        "thumbprintAlt": "Thumbprint photo given for this handover",
+        "clockGapBadge": "Phone clock was off",
+        "clockGap": "The time on the phone differed a lot from the server's. The order follows the server's time.",
+        "noFile": "The file has not reached the server yet.",
         "reasonGiven": "Override reason",
         "loading": "Loading the two handovers...",
         "loadFailed": "The two handovers could not be loaded."
@@ -1765,6 +1801,8 @@
     "reopen_needs_new_date": "Collections for this distribution ended on {until}, so reopening it would still refuse every collection. Choose a new last collection date, then reopen.",
     "reopen_date_invalid": "The new last collection date cannot be before {minDate} (today or the distribution date). Choose {minDate} or later.",
     "reopen_needs_lead": "Reopening needs the {needsPermission} permission. Ask a Country Manager.",
+    "close_files_needs_lead": "Closing with files still missing needs the {needsPermission} permission. Ask a Country Manager, or wait until the phones have sent their files.",
+    "close_files_reason_required": "Say why the distribution is being closed with files still missing (for example, a phone was lost), then close again.",
     "own_entry": "You made this override, so someone else must decide it. Ask another {needsRole}.",
     "already_decided": "This item was already decided at {previousAt}. Reload the page.",
     "already_decided_now": "This item was just decided by someone else. Reload the page.",
@@ -1786,7 +1824,28 @@
     "export_expired": "This export was deleted after {days} days. Create the export again.",
     "export_limit": "You already have {max} exports in progress. Wait for one to finish, then try again.",
     "pdf_failed": "The PDF could not be created, so nothing was produced. Try again; if it keeps failing, tell the system administrator.",
-    "pdf_unavailable": "PDF exports are not ready yet because the report service has not started. Try again in a few minutes; if it persists, tell the system administrator."
+    "pdf_unavailable": "PDF exports are not ready yet because the report service has not started. Try again in a few minutes; if it persists, tell the system administrator.",
+    "app_update_required": "This version of the app is too old to work with the system. Update the app to version {minVersion} or later, then try again. Anything already saved on the phone is kept.",
+    "client_mismatch": "This sign-in belongs to the {expected} app, not the app you are using, so it was refused. Sign in again from this app.",
+    "device_not_registered": "This phone is not registered for field work. Sign in on the phone while it is online, so it can be registered, then try again.",
+    "device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
+    "device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.",
+    "device_other_user": "This phone is already registered to {ownerName}, so it cannot be used by another account. A Country Manager or System Admin can revoke it from {ownerName}'s devices; after that, reinstall the app on it so it registers as a new phone, or use another phone.",
+    "device_scope": "This account may not manage the devices of that user. Ask a {needsRole} of one of their countries, or a System Admin, to do it.",
+    "held_trust_online_only": "Aid from held trust funds can only be recorded while the phone is online, so this handover was not saved. Connect to the internet and record it again.",
+    "package_rate_limited": "This phone has already downloaded this distribution {max} times in the last hour, which is the most allowed. Wait an hour, or keep working from the list already on the phone.",
+    "invalid_cursor": "The list of changes could not be read because its position marker is not one this server made. Reload the distribution; the app will start the changes again.",
+    "package_expired": "The offline list on this phone is more than 24 hours old. Connect to the internet and download it again before handing out aid.",
+    "package_not_found": "This download is not available to this phone. It may belong to another phone or user, or be a part that does not exist. Download the distribution again.",
+    "files_pending": "{count} signature or thumbprint files have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.",
+    "file_not_expected": "This file was not declared by the handover it is for, so it was not accepted. Send the handover first, then its files.",
+    "file_already_uploaded": "The {kind} file already reached the server, so nothing more needs to be sent for it.",
+    "file_mismatch": "The uploaded {kind} file does not match what the phone declared, so it was not accepted. Send the file again from the phone.",
+    "queue_owner_only": "These saved handovers belong to {ownerName}, so only they, or a {needsRole} of this country, can send them. Ask {ownerName} to sign in and send, or ask a {needsRole}.",
+    "distribution_not_downloadable": "This distribution is {status}, so it cannot be downloaded for offline use. Choose a distribution that is pending or scheduled.",
+    "receipt_required": "Cash handovers need a receipt: a signature, a thumbprint, or the paper sheet. Choose how the family confirmed receipt, then save again.",
+    "sync_item_invalid": "The server could not read this saved item ({problem}), so it was not saved. Update the app and send again; if it keeps happening, ask a Country Manager to report it.",
+    "offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch."
   },
   "distributions": {
     "overrideReasons": {
@@ -2201,7 +2260,16 @@
         "reopenReason": "Reason for reopening (at least 10 characters)",
         "reopenDate": "New last collection date (if needed)",
         "reopenConfirm": "Reopen distribution",
-        "alert": "Alert: this distribution was closed without a signed distribution list. Attach the signed sheet as soon as possible. It stays flagged until it is attached."
+        "alert": "Alert: this distribution was closed without a signed distribution list. Attach the signed sheet as soon as possible. It stays flagged until it is attached.",
+        "closeAnyway": "Close anyway",
+        "closeAnywayHelp": "If a phone was lost or cannot send, close the distribution anyway and say why. The reason is recorded, and a file that arrives later is still kept.",
+        "closeAnywayReason": "Why close with files missing",
+        "closeAnywayConfirm": "Close anyway",
+        "filesPendingNow": "{count, plural, one {1 file is still waiting to arrive from a phone.} other {# files are still waiting to arrive from phones.}}",
+        "missingTitle": "Files missing when the distribution was closed",
+        "missingHelp": "This is the list at the moment of closing. A file can still arrive later from a phone; the count above is what is missing now.",
+        "missingItem": "Handover {id}: {kind}",
+        "missingKind": { "signature": "signature image", "signature_strokes": "signature strokes", "thumbprint": "thumbprint photo" }
       },
       "reversal": {
         "items": "{done} of {total} items requested"
@@ -2823,5 +2891,331 @@
     "netUsd": "Net (USD)",
     "period_range": "{from} – {to}",
     "scopeEach": "Period of each country (see the table above)"
+  },
+  "field": {
+    "lock": {
+      "title": "Locked",
+      "prompt": "Unlock to continue handing out aid.",
+      "unlock": "Unlock",
+      "failed": "Could not unlock. Use the phone screen lock (PIN, pattern, fingerprint or face) and try again.",
+      "unavailable": "This phone has no screen lock set up. Set a PIN, pattern or fingerprint in the phone settings, then open the app again."
+    },
+    "signin": {
+      "eyebrow": "Staff only",
+      "title": "Sign in to the field app",
+      "button": "Sign in",
+      "signingIn": "Signing in...",
+      "failed": "Sign-in failed. Check that the phone is online and try again.",
+      "notAllowed": "This account has no access. Ask a Country Manager or System Admin.",
+      "notConfigured": "Sign-in is not set up in this build of the app. Ask the person who gave you the app for the current version."
+    },
+    "updateRequired": {
+      "title": "Update required",
+      "sending": "Sending what is saved on this phone before you update…"
+    },
+    "deviceBlocked": {
+      "startAgain": "Start again",
+      "title": "This phone cannot be used",
+      "wiping": "Sending what is saved on this phone, then clearing it…",
+      "wiped": "The saved data on this phone has been deleted.",
+      "lostOne": "1 saved handover could not be sent before the phone was cleared, so it was deleted and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
+      "lost": "{n} saved handovers could not be sent before the phone was cleared, so they were deleted and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
+      "notConfirmed": "The server has not been told yet that this phone was cleared. That happens by itself the next time you sign in while the phone is online.",
+      "failed": "The saved data on this phone could not be deleted completely. Close the app and open it again to try once more. If it keeps happening, tell a Country Manager or System Admin."
+    },
+    "signOut": {
+      "action": "Sign out",
+      "confirmTitle": "Sign out?",
+      "confirmBody": "Everything saved on this phone has been sent. Signing out deletes the downloaded lists and saved data from this phone. You will need a connection to sign in again.",
+      "waitingTitle": "Saved items are waiting to be sent",
+      "waitingBody": "Not sent yet: {n}. Send them now; the phone signs out once they are all sent.",
+      "sendAndSignOut": "Send and sign out",
+      "cancel": "Cancel",
+      "sending": "Sending…",
+      "discardTitle": "Some items could not be sent",
+      "discardBody": "Not sent: {waiting} waiting, {refused} not accepted by the server, {files} receipt files. Signing out now deletes them for good and the server will not have them. To keep them, stay signed in, connect to the internet and press Send now in the queue. If the server keeps refusing them, ask a Country Manager.",
+      "keep": "Stay signed in",
+      "discard": "Delete them and sign out",
+      "failed": "Signing out could not be finished. Close the app and open it again. If it keeps happening, tell a Country Manager or System Admin."
+    },
+    "home": {
+      "signedInAs": "Signed in as {name}"
+    },
+    "role": {
+      "countryManager": "Country Manager",
+      "approveOverrides": "Approve overrides (Country Manager or System Admin)"
+    },
+    "startFailed": "The app could not open its saved data on this phone, so it stopped to protect it. Do not clear the app's storage. Tell your Country Manager or System Admin.",
+    "download": {
+      "notVerified": "The download could not be verified, so it was discarded. Try again. If it keeps happening, tell your Country Manager or System Admin.",
+      "corrupt": "A part of the download kept arriving damaged. Check the connection and download again; the parts already received are kept.",
+      "unreachable": "The server could not be reached, so the download stopped. Connect to the internet and try again; what was received is kept.",
+      "failed": "The download failed. Try again; if it keeps happening, tell your Country Manager or System Admin."
+    },
+    "dist": {
+      "title": "Distributions",
+      "refresh": "Refresh",
+      "today": "Today",
+      "upcoming": "Upcoming",
+      "none": "No distributions for you today or coming up.",
+      "noCountry": "This account has no distributions in any country. Ask a Country Manager or System Admin to assign you.",
+      "mode": {
+        "online": "Online",
+        "offline": "Offline: showing what is on this phone"
+      },
+      "state": {
+        "notDownloaded": "Not downloaded",
+        "downloading": "Downloading {done} of {total}",
+        "ready": "Ready",
+        "outOfDate": "Out of date"
+      },
+      "action": {
+        "download": "Download",
+        "resume": "Resume",
+        "again": "Download again",
+        "scan": "Open scanner"
+      },
+      "status": {
+        "pending": "Pending",
+        "scheduled": "Scheduled",
+        "closed": "Closed",
+        "cancelled": "Cancelled"
+      },
+      "staleBanner": "A downloaded list is more than {hours} hours old. Connect to the internet and download it again before handing out aid."
+    },
+    "mode": {
+      "online": "Online",
+      "offline": "Offline: scans are checked against the list on this phone"
+    },
+    "country": {
+      "title": "Choose your country",
+      "hint": "You may run distributions in more than one country. You can switch later with the country button on the distributions screen without signing out. Handovers already saved on this phone keep their own country.",
+      "option": "Country {code}",
+      "switch": "Switch country"
+    },
+    "scan": {
+      "eyebrow": "Scanning for",
+      "heldTrustOnline": "No connection. This distribution pays from held zakat and needs a connection. Try again.",
+      "progress": "{count} of {total} collected",
+      "pointCamera": "Point the camera at the QR code on the card",
+      "noCamera": "This phone cannot read QR codes with the camera. Type or paste the code from the card below.",
+      "cameraDenied": "The camera could not be opened. Allow camera access for this app in the phone settings, or type the code from the card below.",
+      "tokenLabel": "Card code",
+      "tokenHint": "The code is used once to look the card up and is not saved on this phone.",
+      "lookUp": "Look up",
+      "looking": "Looking up…",
+      "manualLink": "No phone or lost ID? Search manually",
+      "yourStation": "Your station",
+      "pickStation": "This distribution has several stations. Choose your station above before scanning, so the scan is judged against the right one.",
+      "noList": "This phone is offline and has no downloaded list for this distribution, so the card cannot be checked. Connect to the internet and scan again, or download the list while online.",
+      "queuedNote": "Checked on this phone. The scan is saved and is sent when the phone is online.",
+      "next": "Scan next",
+      "backToScanner": "Back to scanner",
+      "cancel": "Cancel – wrong person",
+      "openFamily": "Check the person",
+      "checkPhoto": "Check this photo from the record matches the person in front of you",
+      "householdOf": "{ref} · household of {count}",
+      "give": "Give: {items}",
+      "checks": {
+        "onList": "On this distribution’s list",
+        "idActive": "Digital ID is active",
+        "notCollected": "Has not collected from this distribution",
+        "zakat": "Zakat eligible (zakat-funded distribution)",
+        "sadaqah": "Paid as sadaqah (not zakat-eligible, or a sadaqah distribution)",
+        "otherStation": "Listed at {station}, not at this station"
+      },
+      "note": {
+        "head_of_household": "Zakat: hand it to {name} (head of the family)",
+        "guardian": "Zakat: hand it to {name} (the guardian)",
+        "beneficiary": "{name} is the beneficiary of this aid"
+      },
+      "kind": {
+        "cash": "Cash",
+        "food_parcel": "Food parcel",
+        "clothing_voucher": "Clothing voucher",
+        "hygiene_kit": "Hygiene kit",
+        "blankets": "Blankets",
+        "other_aid": "Other aid"
+      },
+      "result": {
+        "on_list": {
+          "title": "On the list"
+        },
+        "on_list_other_station": {
+          "title": "At another station",
+          "text": "{name} is listed at {station}, not at this station. A handover here needs a reason."
+        },
+        "not_on_list": {
+          "title": "Not on the list",
+          "text": "This person is not on this distribution’s list, so nothing was handed over. To add them to the distribution, ask a Country Manager to do it in the web app."
+        },
+        "already_collected": {
+          "title": "Already collected",
+          "full": "{name} ({ref}) collected from this distribution at {at} at {station} (scanned by {staff}). Nothing was logged.",
+          "atOnly": "{name} ({ref}) collected from this distribution at {at}. Nothing was logged.",
+          "none": "{name} ({ref}) has already collected from this distribution. Nothing was logged.",
+          "needsLead": "A second collection needs a Country Manager to approve it in the web app."
+        },
+        "revoked": {
+          "title": "Revoked or lost ID",
+          "text": "This card was revoked or reported lost. Nothing was logged. Ask the family to visit the office for a new card."
+        },
+        "not_valid_for_distribution": {
+          "title": "Not valid for this distribution",
+          "text": "This card was issued for a different distribution, or this one is closed. Nothing was logged. Ask the family to visit the office."
+        },
+        "not_eligible_for_fund": {
+          "title": "Not eligible for this fund",
+          "text": "{name} ({ref}) is on the list, but this distribution pays zakat only and they are not zakat-eligible. Nothing was logged. Ask a Country Manager if their eligibility record needs review."
+        },
+        "unknown_token": {
+          "title": "Code not recognised",
+          "text": "Check that the whole QR code is in view and scan again. If it keeps failing, ask the family to visit the office."
+        }
+      }
+    },
+    "family": {
+      "openedByScan": "Opened by scanning the QR code · {time}",
+      "openedBySearch": "Opened from the manual search, no card scanned · {time}",
+      "checkNote": "Check the photo matches the person in front of you before marking aid.",
+      "photoOpen": "Open the photo",
+      "photoClose": "Close",
+      "photoMustOpen": "Open the photo and check it matches the person in front of you before confirming.",
+      "noPhoto": "No photo in the download; check the record",
+      "identity": "I checked this person against their ID or the record",
+      "identityNeeded": "Tick the box once you have checked this person against their ID or the record, then confirm.",
+      "zakat": "Zakat",
+      "zakatEligible": "Eligible",
+      "zakatNotEligible": "Not eligible",
+      "sadaqah": "Paid as sadaqah",
+      "today": "Today’s distribution",
+      "confirm": "Confirm handed over & log",
+      "stationReason": "Why is this person collecting at this station?",
+      "stationReasonNeeded": "Write why this person is collecting at this station before confirming.",
+      "aidDenied": "Aid denied",
+      "notPresent": "Not present",
+      "denyReason": "Reason",
+      "choose": "Choose…",
+      "confirmDenial": "Confirm denial",
+      "cancelDeny": "Cancel",
+      "markOffline": "This mark could not be saved because the phone cannot reach the server, and marks are only recorded online. Connect to the internet and mark again.",
+      "markedAbsent": "Not present",
+      "markedAbsentText": "Marked at {time}. They can still collect until {date}.",
+      "markedDenied": "Aid denied",
+      "markedDeniedText": "Reason: {reason} · marked at {time}.",
+      "markOnlineOnly": "Marking needs a connection. Nothing is handed over, so you can mark this family later.",
+      "markFailed": "The mark was not saved. Try again.",
+      "scanNext": "Scan next family",
+      "members": "Family members ({count})",
+      "member": "{name} · {role}",
+      "noCollector": "This family has no living head of the family on record, so the handover cannot be logged. A case worker needs to record who the head is first.",
+      "notWaiting": {
+        "removed": "This family was removed from this distribution, so nothing can be handed over. Ask a Country Manager if this is a mistake."
+      },
+      "role": {
+        "head": "Head of the family",
+        "spouse": "Spouse",
+        "child": "Child",
+        "other_child": "Other child",
+        "parent": "Parent",
+        "sibling": "Sibling",
+        "other_adult": "Other adult"
+      }
+    },
+    "lookup": {
+      "title": "Search manually",
+      "label": "Name, household reference or station",
+      "prompt": "Type at least two letters of a name, a household reference or a station name. This searches the list on this phone, so it works offline.",
+      "none": "No family on this phone’s list matches “{query}”. Check the spelling, or try the household reference.",
+      "noList": "This phone has no downloaded list for this distribution, so there is nothing to search. Connect to the internet and download the list first.",
+      "rowSub": "{ref} · household of {count}",
+      "station": "Station: {station}",
+      "status": {
+        "waiting": "Waiting",
+        "collected": "Collected",
+        "denied": "Denied",
+        "absent": "Not present"
+      }
+    },
+    "deny": {
+      "outside_area": "Outside the distribution area",
+      "not_enrolled": "Not enrolled in this program",
+      "not_zakat_eligible": "Not zakat-eligible (zakat-funded)",
+      "photo_mismatch": "ID photo does not match the person",
+      "similar_aid_this_month": "Already received similar aid this month",
+      "other": "Other"
+    },
+    "queue": {
+      "title": "Queue",
+      "intro": "Handovers and denied scans saved on this phone are sent to the server whenever the phone is online.",
+      "waitingTitle": "Waiting to be sent",
+      "sentTitle": "Sent",
+      "rejectedTitle": "Not accepted",
+      "empty": "Nothing is waiting. Everything saved on this phone has been sent.",
+      "sendNow": "Send now",
+      "sending": "Sending…",
+      "resend": "Send again",
+      "ownerWaiting": "{n} handovers by {name} are waiting. {name} or a Country Manager of {country} must sign in to send them.",
+      "ownerWaitingOne": "1 handover by {name} is waiting. {name} or a Country Manager of {country} must sign in to send it.",
+      "thisCountry": "this country",
+      "unknownOwner": "another user",
+      "kindCollection": "Handover",
+      "kindDenial": "Denied scan",
+      "unknownFamily": "Family not on this phone",
+      "statusWaiting": "Waiting to be sent",
+      "statusSent": "Sent",
+      "statusDuplicate": "Collected twice: sent for review",
+      "statusReview": "Sent: it needs a review",
+      "statusClock": "Sent: the phone's clock differs from the server's",
+      "statusRejected": "Not accepted",
+      "statusLost": "Deleted before it was sent",
+      "lostTitle": "Deleted before they were sent",
+      "lostHelp": "This phone deleted the distribution’s data before this could be sent, because the distribution is more than 14 days old or its country was locked. The server never received it. Tell a Country Manager so the handover can be recorded again.",
+      "itemUnreadable": "This saved item cannot be read, so it can never be sent. Tell a Country Manager or System Admin.",
+      "rejectedHelp": "When this is resolved, send it again. The handover stays saved on this phone until then.",
+      "reasonUnknown": "The server refused this item for a reason this version of the app cannot explain (code: {code}). Update the app, then ask a Country Manager to look at it and tell them the code.",
+      "offlineNote": "The phone could not reach the server. It tries again by itself, or press Send now.",
+      "batchRefused": "The server did not take the queue. {reason}",
+      "filesWaiting": "Receipt files waiting to be uploaded: {n}.",
+      "filesRefused": "Receipt files that could not be uploaded: {n}. {reason}",
+      "fileLost": "The file is no longer on this phone, so it cannot be sent. Ask a Country Manager."
+    },
+    "receipt": {
+      "eyebrow": "Confirm receipt",
+      "declaration": "I confirm I received this aid from Third Pillar today: {amount}.",
+      "tabSignature": "Signature",
+      "tabThumbprint": "Thumbprint",
+      "tabPaper": "On paper",
+      "signHere": "Recipient signs here with a finger, stylus or mouse",
+      "padLabel": "Signature area",
+      "inkWaiting": "Waiting for signature",
+      "inkCaptured": "Signature captured",
+      "clear": "Clear",
+      "photoLabel": "Photo of inked thumbprint, or of the recipient holding their ID",
+      "takePhoto": "Take photo",
+      "retakePhoto": "Take another photo",
+      "photoWaiting": "Opens the camera on a phone",
+      "photoAttached": "Photo attached",
+      "photoFailed": "The photo could not be taken or prepared. Try again, or use the signature or the paper sheet instead.",
+      "photoTooLarge": "The photo is still larger than 2 MB after shrinking it. Take it again, closer to the thumbprint or ID.",
+      "paperCheck": "The recipient signed the printed sign sheet. The scanned sheet must be attached before this distribution can be closed.",
+      "cashNeedsReceipt": "Cash needs a receipt. Take a signature or a thumbprint photo, or tick the paper sheet, then save.",
+      "optionalNote": "A receipt is optional for this aid. If the family signs, add it here.",
+      "save": "Save confirmation",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "saveFailed": "The handover could not be saved on this phone. Free some storage space and try again. If it keeps failing, ask a Country Manager.",
+      "nothingLogged": "Nothing was handed over or logged.",
+      "doneTitle": "Handover recorded",
+      "doneLine": "{name} · {amount} · {how} · {time} · {staff}",
+      "how": {
+        "signature": "Signed on screen",
+        "thumbprint": "Thumbprint photo",
+        "paper": "Signed on paper sheet",
+        "none": "No receipt"
+      },
+      "doneOnline": "Saved to the family’s assistance history. The receipt files are uploaded when the phone is online.",
+      "doneOffline": "Saved on this phone. The handover and its receipt files are sent when the phone is online."
+    }
   }
 }

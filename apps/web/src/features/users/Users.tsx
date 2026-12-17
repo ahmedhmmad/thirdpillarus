@@ -10,6 +10,9 @@ import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { TextInput } from '../../ui/inputs';
+import { useMe } from '../auth/me';
+import { DevicesTab } from './DevicesTab';
+import { canSeeDevices } from './devices-model';
 import { userErrorKey } from './errors';
 import { isPolicyPassword, newTemporaryPassword } from './password';
 import './users.css';
@@ -343,6 +346,24 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
   );
 }
 
+/** The expanded row: role and access actions, and (for those who may) the user's phones. */
+function UserPanel({ user, countries }: { user: UserRow; countries: CountryRow[] }) {
+  const { t } = useTranslation();
+  const devices = canSeeDevices(useMe().data);
+  const [tab, setTab] = useState<'manage' | 'devices'>('manage');
+  return (
+    <>
+      {devices && (
+        <div role="tablist" className="tabs-pills" aria-label={user.email}>
+          <button type="button" role="tab" aria-selected={tab === 'manage'} onClick={() => setTab('manage')}>{t('users.manageTab')}</button>
+          <button type="button" role="tab" aria-selected={tab === 'devices'} onClick={() => setTab('devices')}>{t('users.devicesTab')}</button>
+        </div>
+      )}
+      {devices && tab === 'devices' ? <DevicesTab userId={user.id} /> : <Manage user={user} countries={countries} />}
+    </>
+  );
+}
+
 export function Users() {
   const { t, i18n } = useTranslation();
   const users = useList<UserRow>('users', '/api/users');
@@ -377,7 +398,7 @@ export function Users() {
                       <td><Badge tone={u.deactivatedAt ? 'neutral' : 'success'}>{u.deactivatedAt ? t('users.deactivated') : t('common.active')}</Badge></td>
                       <td className="us-manage-cell"><button type="button" className="compact" onClick={() => setOpen(open === u.id ? null : u.id)}>{open === u.id ? t('users.close') : t('users.manage')}</button></td>
                     </tr>
-                    {open === u.id && <tr><td colSpan={4}><Manage user={u} countries={cs} /></td></tr>}
+                    {open === u.id && <tr><td colSpan={4}><UserPanel user={u} countries={cs} /></td></tr>}
                   </Fragment>
                 ))}
               </tbody>

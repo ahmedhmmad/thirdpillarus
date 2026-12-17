@@ -12,3 +12,7 @@ tsconfig.tsbuildinfo
 
 # DNS zone export (operator reference, not for the repo)
 Third Pillar – Beneficiary Management System-project/thirdpillar.us.txt
+
+# Field app: gen-l10n output (CI and `flutter pub get` regenerate it from the committed ARB files); drift output too (build_runner in CI)
+apps/field/lib/l10n/app_localizations*.dart
+apps/field/lib/**/*.g.dart

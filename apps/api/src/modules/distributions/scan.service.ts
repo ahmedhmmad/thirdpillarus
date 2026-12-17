@@ -47,6 +47,26 @@ class Window {
   }
 }
 
+/**
+ * Who may receive the aid, as the scan and the offline package show it. `note` is a code the web and the app render
+ * ('beneficiary', 'guardian', 'head_of_household'), not a sentence.
+ */
+export function mayReceiveOf(a: {
+  fund: 'zakat' | 'sadaqah' | null; fundRule: FundRule; unit: RecipientUnit; personRecipient: boolean;
+  forPerson: { id: string; name: string } | undefined; head: { id: string; name: string } | undefined;
+}): { name: string; note: string }[] {
+  const out: { name: string; note: string }[] = [];
+  if (a.fund === 'zakat' || (a.fundRule !== 'sadaqah_only' && a.unit === 'person' && a.personRecipient)) {
+    if (a.unit === 'person' && a.forPerson && a.head && a.forPerson.id !== a.head.id) {
+      if (a.fund === 'zakat') out.push({ name: a.forPerson.name, note: 'beneficiary' });
+      out.push({ name: a.head.name, note: 'guardian' });
+    } else if (a.head) {
+      out.push({ name: a.head.name, note: 'head_of_household' });
+    }
+  }
+  return out;
+}
+
 interface DistRow { id: string; status: DistributionStatus; unit: RecipientUnit; fund_rule: FundRule; currency: CurrencyCode }
 interface RecRow { id: string; person_id: string | null; station_id: string; station_name: string; status: RecipientStatus }
 
@@ -178,15 +198,7 @@ export class ScanService {
     const items = (await sql<{ kind: AidKind; amount_minor: string; item: string | null; quantity: number | null }>`
       select kind, amount_minor::text, item, quantity from distribution_items where distribution_id = ${d.id}::uuid order by kind`.execute(tx)).rows;
 
-    const mayReceive: { name: string; note: string }[] = [];
-    if (fund === 'zakat' || (d.fund_rule !== 'sadaqah_only' && d.unit === 'person' && rec?.person_id)) {
-      if (d.unit === 'person' && forPerson && head && forPerson.id !== head.id) {
-        if (fund === 'zakat') mayReceive.push({ name: forPerson.name, note: 'beneficiary' });
-        mayReceive.push({ name: head.name, note: 'guardian' });
-      } else if (head) {
-        mayReceive.push({ name: head.name, note: 'head_of_household' });
-      }
-    }
+    const mayReceive = mayReceiveOf({ fund, fundRule: d.fund_rule, unit: d.unit, personRecipient: Boolean(rec?.person_id), forPerson, head });
     return {
       id: rec?.id ?? householdId,
       householdRef: h?.ref ?? null,

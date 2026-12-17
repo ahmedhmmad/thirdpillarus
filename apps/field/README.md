@@ -1,0 +1,65 @@
+# Third Pillar field app (Android)
+
+Flutter app for distribution staff: sign in, download a distribution, scan family cards and tokens,
+confirm handovers online or fully offline. Android only for now (`minSdk 26`); the generated `ios/` folder
+is not built or tested yet.
+
+Flutter 3.47 (stable). Application id `us.thirdpillar.field`. Always set `PUB_CACHE` and `GRADLE_USER_HOME`
+to a drive with space before running flutter (the maintainers use `D:/flutter-cache/pub` and
+`D:/flutter-cache/gradle`).
+
+## Languages
+
+English and Arabic (RTL). The ARB files in `lib/l10n/` are written from `packages/shared/src/i18n` by
+`pnpm field:arb` (run it from the repository root after changing a shared string, and commit the result).
+`flutter pub get` then generates `lib/l10n/app_localizations*.dart` (not committed). Numbers always use Latin digits.
+
+## Settings
+
+Passed with `--dart-define` (see `lib/env.dart`): `API_BASE_URL`, `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`,
+`FIELD_SIGNING_PUBLIC_KEY`. `COGNITO_DOMAIN` is the bare host of the hosted UI (staging: `auth.thirdpillar.us`, the custom
+domain), without `https://`. The sign-in redirect is `us.thirdpillar.field://auth` (the `FieldClient` app client).
+`Env.appVersion` (sent as `X-App-Version`) must equal `version:` in `pubspec.yaml`; a test checks it.
+
+## Create an Android emulator (once, not committed)
+
+With the Android SDK command-line tools on your path:
+
+```
+sdkmanager "system-images;android-35;google_apis;x86_64"
+avdmanager create avd -n bms_pixel -k "system-images;android-35;google_apis;x86_64" -d pixel_6
+emulator -avd bms_pixel
+```
+
+## Run against staging
+
+```
+cd apps/field
+flutter pub get
+flutter run -d emulator-5554 \
+  --dart-define=API_BASE_URL=<staging API URL> \
+  --dart-define=COGNITO_DOMAIN=auth.thirdpillar.us \
+  --dart-define=COGNITO_CLIENT_ID=<staging FieldClient id> \
+  --dart-define=FIELD_SIGNING_PUBLIC_KEY=<staging public key>
+```
+
+## Build an APK
+
+```
+flutter build apk --release \
+  --dart-define=API_BASE_URL=... --dart-define=COGNITO_DOMAIN=... \
+  --dart-define=COGNITO_CLIENT_ID=... --dart-define=FIELD_SIGNING_PUBLIC_KEY=...
+```
+
+The APK is at `build/app/outputs/flutter-apk/app-release.apk`. Release signing is not set up yet (debug keys).
+
+## Tests
+
+```
+flutter analyze
+flutter test
+```
+
+Golden tests (`test/goldens/`) are made on Windows and checked on Linux CI; `test/flutter_test_config.dart`
+loads the real fonts and accepts up to 0.5% differing pixels (`goldenTolerance`). Update them with
+`flutter test --update-goldens` and look at the PNGs before committing.

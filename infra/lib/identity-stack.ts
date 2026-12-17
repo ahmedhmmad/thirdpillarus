@@ -5,8 +5,9 @@ import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as ses from 'aws-cdk-lib/aws-ses';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
-import { resolveEmailFrom, type BmsConfig } from './config';
+import { SSM_PREFIX, resolveEmailFrom, type BmsConfig } from './config';
 
 export interface IdentityStackProps extends StackProps {
   config: BmsConfig;
@@ -19,6 +20,8 @@ export interface IdentityStackProps extends StackProps {
 export class IdentityStack extends Stack {
   readonly userPool: cognito.UserPool;
   readonly client: cognito.UserPoolClient;
+  /** The Flutter field app's client (Authorization Code + PKCE through the system browser, custom-scheme redirect). */
+  readonly fieldClient: cognito.UserPoolClient;
 
   constructor(scope: Construct, id: string, props: IdentityStackProps) {
     super(scope, id, props);
@@ -109,6 +112,30 @@ export class IdentityStack extends Stack {
     });
     for (const d of idpDeps) this.client.node.addDependency(d);
 
+    // Field app: public client, no secret, same identity providers. The redirect is the app's custom scheme (never a web URL).
+    this.fieldClient = this.userPool.addClient('FieldClient', {
+      generateSecret: false,
+      supportedIdentityProviders: providers,
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
+        callbackUrls: ['us.thirdpillar.field://auth'],
+        logoutUrls: ['us.thirdpillar.field://auth'],
+      },
+      preventUserExistenceErrors: true,
+      accessTokenValidity: Duration.minutes(60),
+      idTokenValidity: Duration.minutes(60),
+      refreshTokenValidity: Duration.days(30),
+    });
+    for (const d of idpDeps) this.fieldClient.node.addDependency(d);
+
+    // Minimum field app version the API accepts. Rendered into the API env by infra/scripts/render-env.sh; the operator may
+    // raise it in SSM (CloudFormation only rewrites it when this template value changes). The signing key
+    // (/bms/field-signing-key, SecureString) is created by the operator with scripts/field-signing-key.ts, never by CDK.
+    // The field app client's id, rendered into the API env (COGNITO_FIELD_CLIENT_ID) so the API accepts the app's ID tokens, whose audience differs from the web client's.
+    new ssm.StringParameter(this, 'FieldClientIdParam', { parameterName: `${SSM_PREFIX}/cognito/field-client-id`, stringValue: this.fieldClient.userPoolClientId });
+    new ssm.StringParameter(this, 'FieldAppMinVersionParam', { parameterName: `${SSM_PREFIX}/field-app-min-version`, stringValue: '0.0.0' });
+
     const prefix = config.cognitoDomainPrefix ?? `bms-${config.envName}-${this.account}`;
     // Same construct id and prefix as before, so the domain is updated in place (not replaced) to managed login v2.
     // Managed login needs the Essentials or Plus feature plan; staging's pool is on Essentials.
@@ -161,5 +188,7 @@ export class IdentityStack extends Stack {
     new CfnOutput(this, 'VITE_COGNITO_CLIENT_ID', { value: this.client.userPoolClientId });
     new CfnOutput(this, 'VITE_COGNITO_DOMAIN', { value: signInHost });
     new CfnOutput(this, 'VITE_COGNITO_REGION', { value: this.region });
+    // Field app build (flutter build apk --dart-define=COGNITO_CLIENT_ID=...).
+    new CfnOutput(this, 'FieldClientId', { value: this.fieldClient.userPoolClientId });
   }
 }
