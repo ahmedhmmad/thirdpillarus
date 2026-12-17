@@ -99,6 +99,17 @@ describe('messaging settings API', () => {
     expect((await h.post('/api/messaging/settings/test-connection', admin).expect(503)).body.error).toBe('twilio_unreachable');
   });
 
+  it('test-connection fails when the key cannot read WhatsApp senders, which the sync would need', async () => {
+    await save('wa').expect(200);
+    h.twilio.refuse('whatsapp_senders', 403);
+    const res = await h.post('/api/messaging/settings/test-connection', admin).expect(200);
+    expect(res.body.ok).toBe(false);
+    expect(res.body.apiKey.filter((r: { ok: boolean }) => !r.ok)).toEqual([
+      { endpoint: 'whatsapp_senders', ok: false, status: 403, hint: 'This API key cannot read WhatsApp senders. Give it Messaging read access in Twilio.' },
+    ]);
+    expect((await save('wa2', 1).expect(422)).body).toMatchObject({ error: 'credentials_invalid', params: { endpoints: 'whatsapp_senders' } });
+  });
+
   it('test-connection and sync before any credentials say what is missing', async () => {
     expect((await h.post('/api/messaging/settings/test-connection', admin).expect(422)).body.error).toBe('credentials_incomplete');
     expect((await h.post('/api/messaging/settings/sync', admin).expect(422)).body.error).toBe('credentials_incomplete');

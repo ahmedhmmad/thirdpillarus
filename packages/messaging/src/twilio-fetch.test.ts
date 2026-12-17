@@ -22,15 +22,23 @@ describe('FetchTwilio credential checks', () => {
   it('checkApiKey reports which endpoint refused (403 on Content)', async () => {
     const { tw } = stub([['content.twilio.com', 403]]);
     const report = await tw.checkApiKey(creds);
-    expect(report.map((r) => r.endpoint)).toEqual(['account', 'messages', 'content', 'incoming_phone_numbers', 'messaging_services']);
+    expect(report.map((r) => r.endpoint)).toEqual(['account', 'messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders']);
     expect(report.filter((r) => !r.ok)).toEqual([{ endpoint: 'content', ok: false, status: 403 }]);
     expect(ENDPOINT_HINTS.content).toBe('This API key cannot read message templates. Give it Content read access in Twilio.');
+  });
+
+  it('checkApiKey probes the WhatsApp senders endpoint the sync uses, with its own entry and hint', async () => {
+    const { tw, calls } = stub([['v2/Channels/Senders', 403]]);
+    const report = await tw.checkApiKey(creds);
+    expect(report.filter((r) => !r.ok)).toEqual([{ endpoint: 'whatsapp_senders', ok: false, status: 403 }]);
+    expect(calls.some((c) => c.url.includes('v2/Channels/Senders?Channel=whatsapp&PageSize=1'))).toBe(true);
+    expect(ENDPOINT_HINTS.whatsapp_senders).toBe('This API key cannot read WhatsApp senders. Give it Messaging read access in Twilio.');
   });
 
   it('checkApiKey asks for one page of each endpoint with Basic auth by the API key', async () => {
     const { tw, calls } = stub();
     await tw.checkApiKey(creds);
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(6);
     for (const c of calls) {
       if (!c.url.endsWith('.json')) expect(c.url).toContain('PageSize=1'); // every list asks for one page; the account fetch is a single resource
       expect((c.init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from(`${creds.apiKeySid}:${creds.apiKeySecret}`).toString('base64')}`);

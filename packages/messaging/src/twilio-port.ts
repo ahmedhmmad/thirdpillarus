@@ -1,5 +1,5 @@
 /** The Twilio calls Phase 4b makes: credential checks, sender and template sync, sending, and message lookup. */
-export type TwilioEndpoint = 'account' | 'messages' | 'content' | 'incoming_phone_numbers' | 'messaging_services';
+export type TwilioEndpoint = 'account' | 'messages' | 'content' | 'incoming_phone_numbers' | 'messaging_services' | 'whatsapp_senders';
 
 /** One entry per call made with an API key. `ok` means Twilio answered 2xx. */
 export type PermissionReport = Array<{ endpoint: TwilioEndpoint; ok: boolean; status: number }>;
@@ -49,4 +49,5 @@ export const ENDPOINT_HINTS: Record<TwilioEndpoint, string> = {
   content: 'This API key cannot read message templates. Give it Content read access in Twilio.',
   incoming_phone_numbers: 'This API key cannot read phone numbers. Give it Phone Numbers read access in Twilio.',
   messaging_services: 'This API key cannot read messaging services. Give it Messaging Services read access in Twilio.',
+  whatsapp_senders: 'This API key cannot read WhatsApp senders. Give it Messaging read access in Twilio.',
 };

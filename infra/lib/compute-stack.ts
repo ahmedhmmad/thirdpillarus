@@ -152,7 +152,7 @@ export class ComputeStack extends Stack {
       resources: ['*'],
       conditions: { StringNotLike: { 'kms:EncryptionContext:PARAMETER_ARN': messagingParams } },
     }));
-    // Not secret: render-env.sh reads it into the API's MESSAGING_KEY_ALIAS (the settings screens write secrets under this key).
+    // Not secret: render-env.sh reads it into MESSAGING_KEY_ALIAS of the API and the worker (the settings screens write secrets under this key).
     new ssm.StringParameter(this, 'MessagingKeyAliasParam', { parameterName: `${SSM_PREFIX}/messaging-key-alias`, stringValue: `alias/bms-${props.config.envName}-messaging` });
     role.addToPolicy(new iam.PolicyStatement({ actions: ['ssm:PutParameter'], resources: messagingParams }));
     role.addToPolicy(new iam.PolicyStatement({

@@ -97,6 +97,8 @@ export class FetchTwilio implements TwilioPort {
       ['content', `${CONTENT}/Content?PageSize=1`],
       ['incoming_phone_numbers', `${API}/Accounts/${acct}/IncomingPhoneNumbers.json?PageSize=1`],
       ['messaging_services', `${MESSAGING}/v1/Services?PageSize=1`],
+      // The sync lists WhatsApp senders here, so a key that cannot would pass every other check and still fail the sync.
+      ['whatsapp_senders', `${MESSAGING}/v2/Channels/Senders?Channel=whatsapp&PageSize=1`],
     ];
     return Promise.all(calls.map(async ([endpoint, url]) => {
       const status = await this.status(url, c.apiKeySid, c.apiKeySecret);
