@@ -3,6 +3,7 @@ import { ApiBody, ApiCreatedResponse, ApiTags } from '@nestjs/swagger';
 import { ExchangeSchema, type ExchangeInput } from '@bms/shared';
 import { toSchema } from '../distributions/distributions.openapi';
 import { Authenticated, Public } from '../../platform/permission';
+import { FieldError } from '../field/field.errors';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { buildCookie, cookieDomainFromEnv, CSRF_COOKIE, SESSION_COOKIE } from './auth.config';
 import type { AuthedRequest } from './session.guard';
@@ -28,8 +29,11 @@ export class AuthController {
     @Body(new ZodPipe(ExchangeSchema)) body: ExchangeInput,
     @Res({ passthrough: true }) res: Res,
   ): Promise<{ userId: string; token?: string }> {
-    const r = await this.sessions.exchange(body.idToken, body.client === 'field' ? body.deviceId : undefined);
+    const r = await this.sessions.exchange(body.idToken, body.client === 'field' ? body.deviceId : undefined, body.client);
     if (r.kind === 'invalid_token') throw new UnauthorizedException();
+    if (r.kind === 'wrong_client') {
+      throw new FieldError('client_mismatch', `This sign-in token was issued for the ${r.expected} app, not the ${body.client} app.`, { expected: r.expected });
+    }
     if (r.kind !== 'ok' || !r.token) throw new ForbiddenException();
     // The field app keeps the token itself and sends it as a bearer; it gets no cookie.
     if (body.client === 'field') return { userId: r.userId, token: r.token };

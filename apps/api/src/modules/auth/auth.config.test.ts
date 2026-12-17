@@ -1,5 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import { buildCookie, cookieDomainFromEnv } from './auth.config';
+import { describe, expect, it, vi } from 'vitest';
+import { authOptionsFromEnv, buildCookie, cookieDomainFromEnv } from './auth.config';
+
+describe('cognito settings', () => {
+  const base = { COGNITO_USER_POOL_ID: 'eu-west-1_x', COGNITO_CLIENT_ID: 'web', AWS_REGION: 'eu-west-1' };
+  it('reads the field client id, which is optional (a warning, not a failure, without it)', () => {
+    expect(authOptionsFromEnv({ ...base, COGNITO_FIELD_CLIENT_ID: 'fld' })).toMatchObject({ clientId: 'web', fieldClientId: 'fld' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(authOptionsFromEnv(base).fieldClientId).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('COGNITO_FIELD_CLIENT_ID'));
+    warn.mockRestore();
+  });
+});
 
 describe('cookie settings', () => {
   it('is host-only by default and always Secure', () => {

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startHarness } from '../../../test/harness';
+import { FIELD_CLIENT, startHarness } from '../../../test/harness';
 
 const DEVICE = '00000000-0000-4000-8000-0000000000aa';
 
@@ -12,8 +12,23 @@ describe('bearer sessions', () => {
   });
   afterAll(() => h?.stop());
 
-  const exchange = async (u: { email: string; sub: string }, extra: object) =>
-    h.withOrigin(h.http().post('/api/auth/exchange')).send({ idToken: await h.sign({ sub: u.sub, email: u.email, email_verified: true }), ...extra });
+  const exchange = async (u: { email: string; sub: string }, extra: { client?: string }, aud?: string) =>
+    h.withOrigin(h.http().post('/api/auth/exchange')).send({
+      idToken: await h.sign({ sub: u.sub, email: u.email, email_verified: true }, aud ?? (extra.client === 'field' ? FIELD_CLIENT : undefined)), ...extra,
+    });
+
+  it('accepts the web client and the field client, each only for its own app, and says why otherwise', async () => {
+    const u = await h.newUser([[h.country('GZ'), 'case_worker']]);
+    expect((await exchange(u, {})).status).toBe(201);
+    expect((await exchange(u, { client: 'field', deviceId: DEVICE })).status).toBe(201);
+    const fieldWithWeb = await exchange(u, { client: 'field', deviceId: DEVICE }, 'test-client-id');
+    expect(fieldWithWeb.status).toBe(422);
+    expect(fieldWithWeb.body).toMatchObject({ error: 'client_mismatch', params: { expected: 'web' } });
+    const webWithField = await exchange(u, {}, FIELD_CLIENT);
+    expect(webWithField.status).toBe(422);
+    expect(webWithField.body).toMatchObject({ error: 'client_mismatch', params: { expected: 'field' } });
+    expect((await exchange(u, {}, 'someone-else')).status).toBe(401);
+  });
 
   it('returns a token and no cookie for client field, and refuses it without a device id', async () => {
     const u = await h.newUser([[h.country('GZ'), 'case_worker']]);

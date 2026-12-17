@@ -9,6 +9,8 @@ import { ABSOLUTE_LIFETIME_MS, AUTH_OPTIONS, CLOCK, IDLE_TIMEOUT_MS, RECHECK_MS,
 export type ExchangeResult =
   | { kind: 'ok'; userId: string }
   | { kind: 'invalid_token' }
+  /** The token belongs to the other app's Cognito client than the `client` field says. */
+  | { kind: 'wrong_client'; expected: 'web' | 'field' }
   | { kind: 'forbidden' };
 
 export interface AuthedSession {
@@ -38,6 +40,7 @@ interface Verdict {
 @Injectable()
 export class SessionService {
   private readonly verifier;
+  private readonly fieldClientId: string | undefined;
   // Per-process: sessionId -> last deactivation/lock verdict, refreshed at most every RECHECK_MS.
   private readonly checked = new Map<string, { at: number; countryIds: string[] }>();
 
@@ -46,7 +49,12 @@ export class SessionService {
     @Inject(AUTH_OPTIONS) opts: AuthOptions,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {
-    this.verifier = CognitoJwtVerifier.create({ userPoolId: opts.userPoolId, clientId: opts.clientId, tokenUse: 'id' });
+    this.fieldClientId = opts.fieldClientId;
+    this.verifier = CognitoJwtVerifier.create({
+      userPoolId: opts.userPoolId,
+      clientId: opts.fieldClientId ? [opts.clientId, opts.fieldClientId] : opts.clientId,
+      tokenUse: 'id',
+    });
     if (opts.jwks) this.verifier.cacheJwks(opts.jwks);
   }
 
@@ -68,13 +76,17 @@ export class SessionService {
   }
 
   /** Verify the Cognito ID token, find the invited/bound user, and open a session. */
-  async exchange(idToken: string, deviceId?: string): Promise<(ExchangeResult & { token?: string })> {
-    let claims: { sub: string; email?: unknown; email_verified?: unknown };
+  async exchange(idToken: string, deviceId?: string, client: 'web' | 'field' = 'web'): Promise<(ExchangeResult & { token?: string })> {
+    let claims: { sub: string; aud?: unknown; email?: unknown; email_verified?: unknown };
     try {
       claims = (await this.verifier.verify(idToken)) as typeof claims;
     } catch {
       return { kind: 'invalid_token' };
     }
+    // Each app signs in with its own Cognito client: a token from the other one is refused, not silently accepted.
+    const aud = typeof claims.aud === 'string' ? claims.aud : undefined;
+    const tokenClient: 'web' | 'field' = this.fieldClientId !== undefined && aud === this.fieldClientId ? 'field' : 'web';
+    if (tokenClient !== client) return { kind: 'wrong_client', expected: tokenClient };
     const userId = await this.resolveUser(claims);
     if (!userId) return { kind: 'forbidden' };
     if (!(await this.verdict(userId)).ok) return { kind: 'forbidden' };

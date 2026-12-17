@@ -19,6 +19,7 @@ export { FakeIdentityProvider };
 const SECRET = 'origin-secret';
 const POOL = 'eu-west-1_TESTPOOL1';
 const CLIENT = 'test-client-id';
+export const FIELD_CLIENT = 'test-field-client-id';
 const ISS = `https://cognito-idp.eu-west-1.amazonaws.com/${POOL}`;
 
 export class RecordingMailer implements InviteMailer {
@@ -65,7 +66,7 @@ export async function startHarness() {
         secrets,
         idNumbers: new FakeIdNumbers(),
         fileStore: files,
-        auth: { userPoolId: POOL, clientId: CLIENT, region: 'eu-west-1', jwks: { keys: [jwk] } as never },
+        auth: { userPoolId: POOL, clientId: CLIENT, fieldClientId: FIELD_CLIENT, region: 'eu-west-1', jwks: { keys: [jwk] } as never },
         identityProvider: idp,
         inviteMailer: mailer,
       }),
@@ -76,11 +77,11 @@ export async function startHarness() {
 
   const http = () => request(app.getHttpServer());
   const withOrigin = (r: request.Test) => r.set('x-origin-secret', SECRET);
-  const sign = (claims: Record<string, unknown>) =>
+  const sign = (claims: Record<string, unknown>, aud: string = CLIENT) =>
     new SignJWT({ token_use: 'id', ...claims })
       .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
       .setIssuer(ISS)
-      .setAudience(CLIENT)
+      .setAudience(aud)
       .setIssuedAt()
       .setExpirationTime('1h')
       .sign(privateKey);
@@ -109,7 +110,7 @@ export async function startHarness() {
   /** The field app's sign-in: a bearer token, no cookie. */
   const loginField = async (u: { email: string; sub: string }, deviceId: string): Promise<string> => {
     const res = await withOrigin(http().post('/api/auth/exchange'))
-      .send({ idToken: await sign({ sub: u.sub, email: u.email, email_verified: true }), client: 'field', deviceId });
+      .send({ idToken: await sign({ sub: u.sub, email: u.email, email_verified: true }, FIELD_CLIENT), client: 'field', deviceId });
     expect(res.status).toBe(201);
     return res.body.token as string;
   };
