@@ -9,6 +9,8 @@ export const PERMISSIONS = [
   'assistance_log',
   // Added in Phase 3b: partner organizations (System Admin, Country Manager; not locked).
   'partners',
+  // Added in Phase 4b: invitations; Twilio messaging settings and the legacy consent migration (System Admin only, locked).
+  'invitations', 'messaging_settings', 'consent_migration',
 ] as const;
 export type PermissionName = (typeof PERMISSIONS)[number];
 
@@ -22,15 +24,15 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionName[]> = {
   system_admin: [
     'dashboard', 'beneficiaries', 'records', 'records_edit', 'locations', 'messages', 'export', 'audit', 'form_editor',
     'country_settings', 'programs', 'tags', 'document_types', 'zakat_settings', 'users',
-    'approve_applications', 'approve_overrides', 'partners',
+    'approve_applications', 'approve_overrides', 'partners', 'invitations', 'messaging_settings', 'consent_migration',
   ],
   country_manager: [
     'dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'distributions', 'locations', 'messages', 'export',
-    'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides', 'assistance_log', 'partners',
+    'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides', 'assistance_log', 'partners', 'invitations',
   ],
   finance: ['dashboard', 'rates', 'ledger_record_spend', 'ledger_payout_revoke'],
-  case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'zakat_assessment', 'distributions', 'assistance_log'],
-  intake_only: ['intake'],
+  case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'zakat_assessment', 'distributions', 'assistance_log', 'invitations'],
+  intake_only: ['intake', 'invitations'],
   view_only: ['dashboard', 'beneficiaries', 'records'],
   sharia_reviewer: ['zakat_settings', 'zakat_review'],
 };
@@ -51,4 +53,6 @@ export const LOCKED: Partial<Record<PermissionName, Role[]>> = {
   ledger_payout_revoke: ['finance'],
   approve_applications: ['country_manager', 'system_admin'],
   approve_overrides: ['country_manager', 'system_admin'],
+  messaging_settings: ['system_admin'],
+  consent_migration: ['system_admin'],
 };

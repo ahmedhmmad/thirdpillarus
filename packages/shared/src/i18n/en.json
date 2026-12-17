@@ -2485,7 +2485,10 @@
     "users": "Users (System Admin)",
     "zakat_review": "Zakat review (Sharia reviewer or Country Manager)",
     "assistance_log": "Log assistance (Case Worker or Country Manager)",
-    "partners": "Partners (System Admin or Country Manager)"
+    "partners": "Partners (System Admin or Country Manager)",
+    "invitations": "Invitations",
+    "messaging_settings": "Messaging settings",
+    "consent_migration": "Consent migration"
   },
   "scan": {
     "eyebrow": "Scanning for",

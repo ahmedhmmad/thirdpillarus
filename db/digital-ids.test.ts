@@ -66,7 +66,7 @@ describe('digital ids schema (0039)', () => {
     await expect(a(`insert into digital_ids (country_id, household_id, kind, token_hash, issued_by) values ($1,$2,'family', '\\x${'ab'.repeat(32)}', $3)`, [gz, await household(), U])).rejects.toMatchObject({ code: '23505' });
     await expect(a(`insert into digital_ids (country_id, household_id, kind, token_hash, issued_by) values ($1,$2,'family', '\\x00', $3)`, [gz, await household(), U])).rejects.toMatchObject({ code: '23514' });
     const cols = await a(`select column_name, data_type from information_schema.columns where table_name = 'digital_ids' and data_type in ('text', 'character varying')`);
-    expect(cols.map((c) => c.column_name).sort()).toEqual(['kind', 'revoke_reason']);
+    expect(cols.map((c) => c.column_name).sort()).toEqual(['holder_role', 'kind', 'revoke_reason']); // holder_role: head | spouse | representative
   });
 
   it('revocation needs who and why together, and a revoked row cannot change again', async () => {
