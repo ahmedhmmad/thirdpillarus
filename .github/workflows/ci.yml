@@ -112,3 +112,14 @@ jobs:
       # Host tests use real SQLCipher here (pubspec build hook on Linux); the encryption tests skip where it is missing.
       - run: flutter test
         working-directory: apps/field
+      # Goldens are drawn per platform (see apps/field/test/flutter_test_config.dart). When the Linux
+      # images are missing or stale, draw them here and upload them, to be committed under test/goldens/linux.
+      - if: failure()
+        run: flutter test --update-goldens || true
+        working-directory: apps/field
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: field-linux-goldens
+          path: apps/field/test/goldens/linux/
+          if-no-files-found: ignore

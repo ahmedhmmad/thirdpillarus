@@ -43,10 +43,41 @@ Future<void> loadAppFonts() async {
 }
 
 /// A [LocalFileComparator] that passes when at most [tolerance] of the pixels differ.
+///
+/// Linux draws text differently enough from Windows (0.7% to 5% of the pixels) that one image cannot
+/// serve both. On Linux (CI) a golden `goldens/x.png` is read from, and written to, `goldens/linux/x.png`
+/// when that file exists or goldens are being updated; elsewhere `goldens/x.png` is used. When a screen
+/// changes, update the Windows images locally with `flutter test --update-goldens`, then take the Linux
+/// images from the `field-linux-goldens` artifact of the failing CI run (see .github/workflows/ci.yml).
 class TolerantGoldenComparator extends LocalFileComparator {
   TolerantGoldenComparator(super.testFile, {this.tolerance = goldenTolerance});
 
   final double tolerance;
+
+  /// The Linux copy of [golden], or null when not on Linux or [golden] is not under a goldens folder.
+  Uri? _linuxGolden(Uri golden) {
+    if (!Platform.isLinux) return null;
+    final path = basedir.resolveUri(golden).path;
+    final at = path.lastIndexOf('/goldens/');
+    if (at < 0) return null;
+    return Uri.file(
+      '${path.substring(0, at)}/goldens/linux/${path.substring(at + '/goldens/'.length)}',
+    );
+  }
+
+  @override
+  Future<List<int>> getGoldenBytes(Uri golden) {
+    final linux = _linuxGolden(golden);
+    if (linux != null && File.fromUri(linux).existsSync()) {
+      return super.getGoldenBytes(linux);
+    }
+    return super.getGoldenBytes(golden);
+  }
+
+  @override
+  Future<void> update(Uri golden, Uint8List imageBytes) {
+    return super.update(_linuxGolden(golden) ?? golden, imageBytes);
+  }
 
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
