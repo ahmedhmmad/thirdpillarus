@@ -96,6 +96,7 @@ class QueueSender {
   int _failures = 0;
   Future<FlushResult>? _current;
   bool _dirty = false;
+  bool _forced = false;
   bool _disposed = false;
 
   /// The batch that got no answer: its id and the rows in it, sent again first and under the same id.
@@ -117,7 +118,12 @@ class QueueSender {
   }
 
   /// Sends what waits, now. A flush asked for while one runs makes that one go round again once it is done.
-  Future<FlushResult> flush() {
+  ///
+  /// [force] sends even when the phone believes it is offline: that belief is only the last answer the app saw and can be
+  /// stale. A retry the backoff timer fires is forced for that reason (the send itself finds out), and so is the last send
+  /// before a wipe (what cannot be sent then is lost).
+  Future<FlushResult> flush({bool force = false}) {
+    if (force) _forced = true;
     final running = _current;
     if (running != null) {
       _dirty = true;
@@ -130,7 +136,9 @@ class QueueSender {
     FlushResult result;
     do {
       _dirty = false;
-      result = await _once();
+      final force = _forced;
+      _forced = false;
+      result = await _once(force: force);
     } while (_dirty && !result.networkError && result.error == null);
     return result;
   }
@@ -159,9 +167,9 @@ class QueueSender {
     return n;
   }
 
-  Future<FlushResult> _once() async {
+  Future<FlushResult> _once({bool force = false}) async {
     await rejectUnreadable();
-    if (!_isOnline()) return const FlushResult();
+    if (!force && !_isOnline()) return const FlushResult();
     final session = await db.currentSession();
     if (session == null) return const FlushResult();
     final user = Session.fromRow(session);
@@ -216,6 +224,7 @@ class QueueSender {
             'deviceId': deviceId,
             'items': [for (final e in batch.items) e.toSyncItem()],
           },
+          timeout: ApiClient.backgroundTimeout,
         ) as Map<String, dynamic>;
         onReachable?.call(true);
         final counts = await _apply(batch.items, body);
@@ -228,7 +237,9 @@ class QueueSender {
         break;
       } on ApiError catch (e) {
         onReachable?.call(true);
-        if (e.status >= 500) {
+        // A server that is down or busy (5xx), a request that timed out in front of it (408) or a rate limit (429) is not a refusal
+        // of the batch: it is sent again, under the same id, with the backoff.
+        if (e.status >= 500 || e.status == 408 || e.status == 429) {
           _retry = (id: batch.id, rows: [for (final i in batch.items) i.id]);
           network = true;
         } else {
@@ -380,7 +391,7 @@ class QueueSender {
     retryAt = _clock().add(delay);
     _timer = _schedule(delay, () {
       _timer = null;
-      if (!_disposed) unawaited(flush());
+      if (!_disposed) unawaited(flush(force: true));
     });
   }
 

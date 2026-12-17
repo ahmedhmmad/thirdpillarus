@@ -188,7 +188,28 @@ void main() {
       throwsA(isA<ChunkCorrupt>().having((e) => e.index, 'index', 5)),
     );
     expect(await count('recipients'), 0);
-    expect((await db.select(db.distributions).getSingle()).activatedAt, isNull);
+    // nothing is activated, and the unreadable package is gone (see the next test)
+    expect(await count('distributions'), 0);
+  });
+
+  test('a malformed chunk drops the whole package, so the next download starts clean and can succeed', () async {
+    final good = server.bodies[5];
+    server.bodies[5] = utf8
+        .encode('{"index": 5, "recipients": "none"}')
+        .buffer
+        .asUint8List();
+    await expectLater(run(), throwsA(isA<ChunkCorrupt>()));
+    expect(await count('distributions'), 0);
+    expect(await count('chunks'), 0);
+    // the server repaired it: a fresh package is asked for (not the cut one resumed) and activates
+    server.bodies[5] = good;
+    await run();
+    expect(server.packagePosts, 2);
+    expect(await count('recipients'), 20);
+    expect(
+      (await db.select(db.distributions).getSingle()).activatedAt,
+      isNotNull,
+    );
   });
 
   test('downloading again replaces the earlier package and never touches the queue of handovers', () async {
@@ -249,6 +270,44 @@ void main() {
 
       await downloader.completePending('c1');
       expect(server.completes, 1, reason: 'nothing left to tell');
+    });
+
+    test('completePending stops at the first package that gets no answer, instead of trying every one', () async {
+      server.completeOffline = true;
+      await run();
+      final first = await row();
+      await db
+          .into(db.distributions)
+          .insert(
+            DistributionsCompanion.insert(
+              packageId: 'other-package',
+              headerJson: first.headerJson,
+              manifestJson: first.manifestJson.replaceFirst(
+                first.packageId,
+                'other-package',
+              ),
+              activatedAt: Value(first.activatedAt),
+            ),
+          );
+      server.completeAttempts = 0;
+      await downloader.completePending('c1');
+      expect(server.completeAttempts, 1);
+    });
+
+    test('complete waits only the short online timeout: a slow server leaves it for the next try, and does not hold the pull', () async {
+      final api = server.api()..timeout = const Duration(milliseconds: 30);
+      final slow = Downloader(
+        api: api,
+        db: db,
+        publicKey: server.publicKey,
+        clock: () => DateTime.utc(2026, 12, 20, 9),
+      );
+      server.completeOffline = true;
+      await run();
+      server.completeOffline = false;
+      server.completeDelay = const Duration(milliseconds: 300);
+      await slow.completePending('c1');
+      expect((await row()).completedAt, isNull);
     });
 
     test('a refusal after activation is not a failure of the download: no error, Ready, retried later', () async {

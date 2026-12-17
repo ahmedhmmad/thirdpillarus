@@ -28,6 +28,7 @@ void main() {
 
   setUp(() async {
     h = ScanHarness();
+    h.api.onReachable = null; // the harness queue would flush a second time
     await signInAs(h.db);
     presigns = [];
     puts = [];

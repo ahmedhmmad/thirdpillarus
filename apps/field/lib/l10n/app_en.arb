@@ -45,6 +45,12 @@
       "minVersion": {}
     }
   },
+  "errors_client_mismatch": "This sign-in belongs to the {expected} app, not the app you are using, so it was refused. Sign in again from this app.",
+  "@errors_client_mismatch": {
+    "placeholders": {
+      "expected": {}
+    }
+  },
   "errors_close_files_needs_lead": "Closing with files still missing needs the {needsPermission} permission. Ask a Country Manager, or wait until the phones have sent their files.",
   "@errors_close_files_needs_lead": {
     "placeholders": {
@@ -80,13 +86,13 @@
   },
   "errors_deny_reason_required": "Choose the reason this person was denied.",
   "errors_device_not_registered": "This phone is not registered for field work. Sign in on the phone while it is online, so it can be registered, then try again.",
-  "errors_device_other_user": "This phone is already registered to {ownerName}. They must be signed out and the phone removed from their devices first. Ask a Country Manager or System Admin to do that.",
+  "errors_device_other_user": "This phone is already registered to {ownerName}, so it cannot be used by another account. A Country Manager or System Admin can revoke it from {ownerName}'s devices; after that, reinstall the app on it so it registers as a new phone, or use another phone.",
   "@errors_device_other_user": {
     "placeholders": {
       "ownerName": {}
     }
   },
-  "errors_device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. Ask a Country Manager or System Admin to restore access or give you another phone.",
+  "errors_device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
   "errors_device_scope": "This account may not manage the devices of that user. Ask a {needsRole} of one of their countries, or a System Admin, to do it.",
   "@errors_device_scope": {
     "placeholders": {
@@ -173,6 +179,7 @@
       "names": {}
     }
   },
+  "errors_invalid_cursor": "The list of changes could not be read because its position marker is not one this server made. Reload the distribution; the app will start the changes again.",
   "errors_location_inactive": "The location {locationName} was deactivated, so it cannot be used for a new distribution. Choose another location, or ask a Country Manager to reactivate it.",
   "@errors_location_inactive": {
     "placeholders": {
@@ -186,7 +193,6 @@
       "allowedHosts": {}
     }
   },
-  "errors_mark_online_only": "Denied and not-present marks can only be set while the phone is online. Connect to the internet and mark again.",
   "errors_no_head_of_household": "The household {householdRef} has no living head of household on record, so the fund cannot be decided. A case worker needs to record who the head is first.",
   "@errors_no_head_of_household": {
     "placeholders": {
@@ -241,7 +247,12 @@
   },
   "errors_package_expired": "The offline list on this phone is more than 24 hours old. Connect to the internet and download it again before handing out aid.",
   "errors_package_not_found": "This download is not available to this phone. It may belong to another phone or user, or be a part that does not exist. Download the distribution again.",
-  "errors_package_not_ready": "The offline list for this distribution is not ready yet. Wait a minute and download it again.",
+  "errors_package_rate_limited": "This phone has already downloaded this distribution {max} times in the last hour, which is the most allowed. Wait an hour, or keep working from the list already on the phone.",
+  "@errors_package_rate_limited": {
+    "placeholders": {
+      "max": {}
+    }
+  },
   "errors_partner_document_not_owned": "This file does not belong to this partner (it may be a household or distribution file). Upload it again from the partner page, then attach it.",
   "errors_partner_document_type": "This file is not a partner document type. Choose one of the partner document types and upload again.",
   "errors_partner_incomplete": "This partner cannot be saved as active yet. Fill in: {fields}.",
@@ -376,6 +387,15 @@
       "distributionRef": {}
     }
   },
+  "field_country_hint": "You may run distributions in more than one country. You can switch later with the country button on the distributions screen without signing out. Handovers already saved on this phone keep their own country.",
+  "field_country_option": "Country {code}",
+  "@field_country_option": {
+    "placeholders": {
+      "code": {}
+    }
+  },
+  "field_country_switch": "Switch country",
+  "field_country_title": "Choose your country",
   "field_deny_not_enrolled": "Not enrolled in this program",
   "field_deny_not_zakat_eligible": "Not zakat-eligible (zakat-funded)",
   "field_deny_other": "Other",
@@ -391,6 +411,7 @@
   },
   "field_deviceBlocked_lostOne": "1 saved handover could not be sent before the phone was cleared, so it was deleted and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
   "field_deviceBlocked_notConfirmed": "The server has not been told yet that this phone was cleared. That happens by itself the next time you sign in while the phone is online.",
+  "field_deviceBlocked_startAgain": "Start again",
   "field_deviceBlocked_title": "This phone cannot be used",
   "field_deviceBlocked_wiped": "The saved data on this phone has been deleted.",
   "field_deviceBlocked_wiping": "Sending what is saved on this phone, then clearing it…",
@@ -440,6 +461,7 @@
   "field_family_identity": "I checked this person against their ID or the record",
   "field_family_identityNeeded": "Tick the box once you have checked this person against their ID or the record, then confirm.",
   "field_family_markFailed": "The mark was not saved. Try again.",
+  "field_family_markOffline": "This mark could not be saved because the phone cannot reach the server, and marks are only recorded online. Connect to the internet and mark again.",
   "field_family_markOnlineOnly": "Marking needs a connection. Nothing is handed over, so you can mark this family later.",
   "field_family_markedAbsent": "Not present",
   "field_family_markedAbsentText": "Marked at {time}. They can still collect until {date}.",
@@ -587,7 +609,7 @@
       "country": {}
     }
   },
-  "field_queue_reasonUnknown": "The server did not accept it (code {code}). Ask a Country Manager.",
+  "field_queue_reasonUnknown": "The server refused this item for a reason this version of the app cannot explain (code: {code}). Update the app, then ask a Country Manager to look at it and tell them the code.",
   "@field_queue_reasonUnknown": {
     "placeholders": {
       "code": {}
@@ -721,6 +743,7 @@
     }
   },
   "field_scan_openFamily": "Check the person",
+  "field_scan_pickStation": "This distribution has several stations. Choose your station above before scanning, so the scan is judged against the right one.",
   "field_scan_pointCamera": "Point the camera at the QR code on the card",
   "field_scan_progress": "{count} of {total} collected",
   "@field_scan_progress": {

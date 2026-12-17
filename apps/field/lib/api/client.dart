@@ -68,6 +68,14 @@ class ApiClient {
   DateTime? get serverDate => _serverDate;
   DateTime? _serverDate;
 
+  /// How long a call nobody is waiting at the screen for may take: the sync of the queue, the receipt files, the changes feed, the
+  /// distribution list and completing a package. A phone on a poor line needs far longer than the 3 s of a scan or a confirm.
+  static const backgroundTimeout = Duration(seconds: 30);
+
+  /// Told after every HTTP exchange whether the server could be reached: false when there was no answer, true for any answer that
+  /// is not a 5xx (a proxy's or the server's own failure says nothing about the phone's connection being good).
+  void Function(bool reachable)? onReachable;
+
   /// How long an online call may take. 3000 ms until `GET /api/field/config` says otherwise (plan call 14).
   Duration timeout;
 
@@ -195,12 +203,16 @@ class ApiClient {
         return http.Response.fromStream(await _http.send(request));
       })().timeout(timeout ?? this.timeout);
     } on TimeoutException {
+      onReachable?.call(false);
       throw const ApiUnreachable('timeout');
     } on SocketException catch (e) {
+      onReachable?.call(false);
       throw ApiUnreachable(e.message);
     } on http.ClientException catch (e) {
+      onReachable?.call(false);
       throw ApiUnreachable(e.message);
     }
+    onReachable?.call(response.statusCode < 500);
     _noteServerDate(response, request.url.path);
     return response;
   }

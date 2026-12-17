@@ -1,6 +1,7 @@
 import 'package:bms_field/handover/handover_request.dart';
 import 'package:bms_field/scan/distribution_info.dart';
 import 'package:bms_field/scan/recipient_view.dart';
+import 'package:bms_field/scan/scan_service.dart';
 import 'package:bms_field/screens/family_screen.dart';
 import 'package:bms_field/screens/scan_screen.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -119,6 +120,31 @@ void main() {
       expect(find.text('On the list'), findsOneWidget);
     },
   );
+
+  for (final status in [500, 401, 426]) {
+    test(
+      'held trust: a $status is no answer either, and keeps the held-trust sentence, never the local list',
+      () async {
+        await setUpHarness(funding: 'held_trust');
+        h.handler = (r) async => http.Response(
+          '{"error":"x","message":""}',
+          status,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+        final dist = (await DistributionInfo.load(h.db, dId))!;
+        final svc = ScanService(
+          db: h.db,
+          api: h.api,
+          ownerUserId: 'u1',
+          clock: () => h.now!,
+        );
+        await expectLater(
+          svc.scan(dist: dist, countryId: 'c1', raw: 'tok'),
+          throwsA(isA<HeldTrustOffline>()),
+        );
+      },
+    );
+  }
 
   Future<FamilyScreen> family(
     String method, {

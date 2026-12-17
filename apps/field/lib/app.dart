@@ -16,6 +16,7 @@ import 'handover/confirm.dart';
 import 'handover/handover_request.dart';
 import 'handover/photo.dart';
 import 'l10n/app_localizations.dart';
+import 'screens/country_picker.dart';
 import 'screens/device_blocked_screen.dart';
 import 'scan/camera.dart';
 import 'screens/home_screen.dart';
@@ -74,6 +75,8 @@ class AppServices {
     this.puller.afterPull ??= enforceRetention;
     this.puller.beforeLockdownWipe ??= flushQueue;
     this.puller.onReachable = connection.report;
+    // Every HTTP answer (or none) tells whether the server is reachable, so the offline flag is never stale for long.
+    api.onReachable = connection.report;
     // Call: the queue is also sent when the phone regains a connection.
     connection.addListener(_connectionChanged);
   }
@@ -90,6 +93,16 @@ class AppServices {
   /// Deletes distributions and the whole phone (plan call 17).
   final Wiper wiper;
 
+  /// Goes up when the signed-in person's session row changed under them (the country was switched): the root reads it again.
+  final sessionChanged = ValueNotifier<int>(0);
+
+  /// Works in [country] from now on without signing out: the session keeps the user and the token, the list reloads, and the
+  /// puller follows. The queue is untouched: each saved item carries its own country.
+  Future<void> switchCountry(CountryOption country) async {
+    await db.setSessionCountry(country.id, country.code);
+    sessionChanged.value++;
+  }
+
   /// Goes up when the person signed out (the wipe is done): the screen at the root goes back to sign-in.
   final signedOut = ValueNotifier<int>(0);
 
@@ -102,7 +115,8 @@ class AppServices {
   /// tells the server. [WipeReport.lost] counts what could not be sent and went with it.
   Future<WipeReport> wipeDevice(WipeReason reason) async {
     stopSync();
-    await flushQueue();
+    // Forced: the offline flag may be stale, and what is not sent now is lost with the wipe.
+    await flushQueue(force: true);
     queue.cancelRetry();
     return wiper.all(reason: reason);
   }
@@ -184,10 +198,15 @@ class AppServices {
   ///
   /// [retryBlocked]: files the server refused for who is sending (a 403) are asked again. Done at sign-in and when a
   /// person presses Send now, since either can change the answer.
-  Future<void> flushQueue({bool retryBlocked = false}) async {
+  ///
+  /// [force]: send even if the phone thinks it is offline (see [QueueSender.flush]).
+  Future<void> flushQueue({
+    bool retryBlocked = false,
+    bool force = false,
+  }) async {
     try {
       if (retryBlocked) await uploader.unblock();
-      await queue.flush();
+      await queue.flush(force: force);
       // What the flush settled may have made a closed distribution safe to delete.
       await wiper.settledClosed();
     } on Object {
@@ -322,18 +341,19 @@ class BmsFieldApp extends StatelessWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) {
         final code = Localizations.localeOf(context).languageCode;
+        // The gate wraps the Navigator itself, so every pushed screen (Family, Scan, Receipt) is covered too: locked, the whole
+        // Navigator is dropped, and no screen of the app, however deep, is built or visible. Unlocking builds it new.
+        final app = services == null
+            ? child!
+            : AppLockGate(lock: services.lock, child: child!);
         return Theme(
           data: AppTheme.light(languageCode: code),
-          child: child!,
+          child: app,
         );
       },
-      // Locked, the gate builds nothing of the app: no sign-in, no session, no data.
       home: services == null
           ? const _Loading()
-          : AppLockGate(
-              lock: services.lock,
-              child: SessionRoot(services: services),
-            ),
+          : SessionRoot(services: services),
     );
   }
 }
@@ -377,6 +397,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _s.signals.addListener(_signalled);
     _s.signedOut.addListener(_signedOut);
+    _s.sessionChanged.addListener(_sessionChanged);
     _load();
   }
 
@@ -385,6 +406,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _s.signals.removeListener(_signalled);
     _s.signedOut.removeListener(_signedOut);
+    _s.sessionChanged.removeListener(_sessionChanged);
     _s.stopSync();
     super.dispose();
   }
@@ -430,7 +452,15 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     }
   }
 
+  /// Whatever the root now shows (sign-in, Update required, Device blocked) must not sit under a screen that was pushed on
+  /// top of the home (Family, Scan, Receipt): those are closed whenever the root state changes.
+  void _popToRoot() {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   Future<void> _signalled() async {
+    if (_s.signals.status != ApiStatus.ok) _popToRoot();
     if (_s.signals.status == ApiStatus.unauthorized) {
       // Back to sign-in. Only the session goes; the queue of handovers stays on the phone.
       _s.stopSync();
@@ -469,6 +499,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
 
   /// The wipe after a sign-out is done: back to the sign-in screen with nothing of the last user.
   Future<void> _signedOut() async {
+    _popToRoot();
     final row = await _s.db.currentSession();
     final end = await latestDistributionEnd(_s.db);
     if (!mounted) return;
@@ -479,8 +510,19 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     if (row != null && row.countryId != null) _s.startSync(row.countryId!);
   }
 
+  /// The country was switched: the session is read again and the puller moves to the new country.
+  Future<void> _sessionChanged() async {
+    final row = await _s.db.currentSession();
+    if (!mounted) return;
+    setState(() => _session = row == null ? null : Session.fromRow(row));
+    final country = row?.countryId;
+    if (country != null) _s.startSync(country);
+  }
+
   Future<void> _signIn() async {
-    final result = await _s.signIn.run();
+    final result = await _s.signIn.run(
+      chooseCountry: (options) => pickCountry(context, options),
+    );
     _s.config = result.config;
     _s.signals.clear();
     // The phone is online (the sign-in just reached the server): what was saved offline can go now.

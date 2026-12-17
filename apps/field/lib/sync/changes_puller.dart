@@ -18,6 +18,7 @@ class Changes {
     required this.cursor,
     this.revokedHashes = const [],
     this.removedRecipientIds = const [],
+    this.reversedRecipientIds = const [],
     this.collected = const [],
     this.status,
     this.lateUntil,
@@ -35,6 +36,10 @@ class Changes {
       ],
       removedRecipientIds: [
         for (final i in (j['removedRecipientIds'] as List? ?? const []))
+          i as String,
+      ],
+      reversedRecipientIds: [
+        for (final i in (j['reversedRecipientIds'] as List? ?? const []))
           i as String,
       ],
       collected: [
@@ -58,6 +63,9 @@ class Changes {
   final String cursor;
   final List<String> revokedHashes;
   final List<String> removedRecipientIds;
+
+  /// Recipients whose collection was reversed on the server: they are waiting again (older servers never send this).
+  final List<String> reversedRecipientIds;
   final List<CollectedChange> collected;
   final String? status;
   final String? lateUntil;
@@ -164,8 +172,15 @@ class ChangesPuller {
         } on ApiUnreachable {
           onReachable?.call(false);
           return false;
-        } on ApiError {
+        } on ApiError catch (e) {
           onReachable?.call(true);
+          // A cursor the server does not know (it was made by another server version): forget it, so the next pull starts from
+          // the package again instead of asking with the same cursor forever. What the feed repeats is applied idempotently.
+          if (e.code == 'invalid_cursor') {
+            await (db.update(db.distributions)
+                  ..where((t) => t.packageId.equals(row.packageId)))
+                .write(const DistributionsCompanion(cursor: Value(null)));
+          }
           // The refusal (a revoked phone, an update) is on the signals the screen at the root watches; the others
           // wait for the next tick.
           continue;
@@ -200,6 +215,7 @@ class ChangesPuller {
     final body = await api.get(
       '/api/field/distributions/${manifest.distributionId}/changes$since',
       headers: {'x-country-id': countryId},
+      timeout: ApiClient.backgroundTimeout,
     ) as Map<String, dynamic>;
     await apply(row.packageId, Changes.fromJson(body));
   }
@@ -293,6 +309,23 @@ class ChangesPuller {
             changed = true;
           }
         }
+        // Reversals first: a corrected collection may follow in the same answer. Idempotent (only a collected family goes back to
+        // waiting), and never over a handover this phone still holds unsent for the same family.
+        if (changes.reversedRecipientIds.isNotEmpty) {
+          final unsent = await _unsentRecipients();
+          for (final id in changes.reversedRecipientIds) {
+            if (unsent.contains(id)) continue;
+            if (await _setRecipient(packageId, id, (data) {
+              if (data['status'] != 'collected') return;
+              data['status'] = 'waiting';
+              data.remove('collectedAt');
+              data.remove('collectedStation');
+              data.remove('collectedBy');
+            })) {
+              changed = true;
+            }
+          }
+        }
         for (final c in changes.collected) {
           if (await _setRecipient(packageId, c.id, (data) {
             // A removed recipient stays removed; a collection that arrives twice leaves the same marks.
@@ -335,6 +368,24 @@ class ChangesPuller {
   ) => db.selectOnly(db.recipients)
     ..addColumns([db.recipients.id])
     ..where(db.recipients.packageId.equals(packageId));
+
+  /// The recipients of handovers still waiting in the queue on this phone.
+  Future<Set<String>> _unsentRecipients() async {
+    final ids = <String>{};
+    final waiting = await (db.select(
+      db.queueItems,
+    )..where((t) => t.status.equalsValue(QueueStatus.waiting))).get();
+    for (final r in waiting) {
+      try {
+        final payload = jsonDecode(r.payloadJson) as Map<String, dynamic>;
+        final id = (payload['collection'] as Map?)?['recipientId'];
+        if (id is String) ids.add(id);
+      } on Object {
+        continue;
+      }
+    }
+    return ids;
+  }
 
   Future<bool> _setRecipient(
     String packageId,

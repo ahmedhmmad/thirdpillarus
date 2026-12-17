@@ -119,6 +119,16 @@ class _DeviceBlockedScreenState extends State<DeviceBlockedScreen> {
                       ),
                     ),
                   ],
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    key: const Key('blocked-start-again'),
+                    onPressed: () {
+                      // Nothing of the phone is left: back to sign-in, as after signing out.
+                      widget.services.signals.clear();
+                      widget.services.signedOut.value++;
+                    },
+                    child: Text(t.field_deviceBlocked_startAgain),
+                  ),
                   if (!report.confirmed) ...[
                     const SizedBox(height: 12),
                     Text(

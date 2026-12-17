@@ -4,6 +4,7 @@ import '../api/client.dart';
 import '../api/field_config.dart';
 import '../data/db.dart';
 import '../env.dart';
+import '../sync/downloader.dart' show deleteAllDistributionData;
 import 'device.dart';
 import 'session.dart';
 
@@ -91,19 +92,21 @@ class SignIn {
   /// A slow connection must not fail the sign-in as an online scan would.
   static const _patience = Duration(seconds: 30);
 
-  /// The first country in which this user holds the `distributions` permission, or null.
-  static String? _distributionCountry(Map<String, dynamic> me) {
+  /// Every country in which this user holds the `distributions` permission.
+  static List<CountryOption> _distributionCountries(Map<String, dynamic> me) {
     final countries = me['countries'];
-    if (countries is! List) return null;
-    for (final c in countries) {
-      if (c is Map &&
-          c['countryId'] is String &&
-          c['permissions'] is List &&
-          (c['permissions'] as List).contains('distributions')) {
-        return c['countryId'] as String;
-      }
-    }
-    return null;
+    if (countries is! List) return const [];
+    return [
+      for (final c in countries)
+        if (c is Map &&
+            c['countryId'] is String &&
+            c['permissions'] is List &&
+            (c['permissions'] as List).contains('distributions'))
+          CountryOption(
+            id: c['countryId'] as String,
+            code: c['code'] is String ? c['code'] as String : '',
+          ),
+    ];
   }
 
   /// The short code the server gives [countryId] ("GZ").
@@ -133,7 +136,11 @@ class SignIn {
     ];
   }
 
-  Future<SignInResult> run() async {
+  /// [chooseCountry] is asked when more than one country qualifies; it returns the one to work in (null: the person gave up, which
+  /// is a [SignInCancelled]). Without it the first country is taken.
+  Future<SignInResult> run({
+    Future<CountryOption?> Function(List<CountryOption> options)? chooseCountry,
+  }) async {
     final idToken = await oauth.idToken();
 
     final exchanged = await api.post(
@@ -168,10 +175,21 @@ class SignIn {
     final name = (me['locale'] == 'ar' && nameAr != null && nameAr.isNotEmpty)
         ? nameAr
         : me['name_en'] as String;
-    final countryId = _distributionCountry(me);
+    final options = _distributionCountries(me);
+    var countryId = options.isEmpty ? null : options.first.id;
+    if (options.length > 1 && chooseCountry != null) {
+      final chosen = await chooseCountry(options);
+      if (chosen == null) throw const SignInCancelled();
+      countryId = chosen.id;
+    }
     final countryCode = _codeOf(me, countryId);
     final leadCountryIds = _leadCountries(me);
     final now = _clock();
+    final userId = exchanged['userId'] as String;
+    // Another person's downloaded lists never stay on the phone for the next one: they are deleted before anything is shown.
+    // (The queue stays: it has owner rules of its own, and what is unsent still belongs to whoever saved it.)
+    if (await db.lastUserId() != userId) await deleteAllDistributionData(db);
+    await db.setLastUserId(userId);
     await db.saveSession(
       userId: exchanged['userId'] as String,
       name: name,
@@ -180,6 +198,7 @@ class SignIn {
       countryId: countryId,
       countryCode: countryCode,
       leadCountryIds: leadCountryIds,
+      countriesJson: CountryOption.listToJson(options),
     );
     api.timeout = config.onlineTimeout;
     return SignInResult(
@@ -191,6 +210,7 @@ class SignIn {
         countryId: countryId,
         countryCode: countryCode,
         leadCountryIds: leadCountryIds,
+        countries: options.length > 1 ? options : const [],
       ),
       config: config,
     );

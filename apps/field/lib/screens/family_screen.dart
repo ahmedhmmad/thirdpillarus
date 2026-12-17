@@ -227,6 +227,12 @@ class _FamilyScreenState extends State<FamilyScreen> {
       });
     } on ApiUnreachable {
       _s.connection.report(false);
+      // Denied and not-present marks need the server: say so, and that nothing was saved.
+      if (mounted) {
+        setState(() => _markFailed = true);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(t.field_family_markOffline)));
+      }
     } on ApiError catch (e) {
       if (mounted) {
         setState(() => _markFailed = true);

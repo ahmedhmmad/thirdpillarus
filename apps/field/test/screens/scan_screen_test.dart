@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:bms_field/api/errors.dart';
+
 import 'package:bms_field/scan/scan_service.dart';
 import 'package:bms_field/scan/token.dart';
 import 'package:bms_field/scan/distribution_info.dart';
@@ -96,7 +98,13 @@ void main() {
   });
   tearDown(() => h.close());
 
-  Future<void> show(WidgetTester tester, {String lang = 'en'}) async {
+  /// Shows the scan screen. With several stations nothing is chosen for the person, so the helper picks [station] first
+  /// (null leaves the picker alone, for the tests of the picker itself).
+  Future<void> show(
+    WidgetTester tester, {
+    String lang = 'en',
+    String? station = 'Hall A',
+  }) async {
     tester.view.physicalSize = const Size(360, 960);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -111,6 +119,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    if (station != null &&
+        find.byKey(const Key('station-picker')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('station-picker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(station).last);
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> typeToken(WidgetTester tester, String token) async {
@@ -298,9 +313,29 @@ void main() {
   });
 
   testWidgets(
+    'with several stations nothing is chosen for the person: a scan asks for a station first, then goes',
+    (tester) async {
+      await show(tester, station: null);
+      await typeToken(tester, tFatima);
+      expect(
+        find.textContaining('Choose your station above before scanning'),
+        findsOneWidget,
+      );
+      expect(find.text('On the list'), findsNothing);
+      expect(await h.db.queueFor('u1'), isEmpty);
+      await tester.tap(find.byKey(const Key('station-picker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hall A').last);
+      await tester.pumpAndSettle();
+      await typeToken(tester, tFatima);
+      expect(find.text('On the list'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'at another station the card says so and asks for a reason later',
     (tester) async {
-      await show(tester);
+      await show(tester, station: null);
       await tester.tap(find.byKey(const Key('station-picker')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hall B').last);
@@ -471,6 +506,63 @@ void main() {
     expect(
       find.textContaining('Too many scans: the limit is 30 a minute'),
       findsOneWidget,
+    );
+  });
+
+  for (final status in [500, 502, 401, 426]) {
+    test(
+      'a $status from the server is no answer: the phone\'s own list decides, and the card still opens',
+      () async {
+        h.offline = false;
+        h.handler = (r) async => http.Response(
+          jsonEncode({
+            'error': status == 426 ? 'app_update_required' : 'x',
+            'message': '',
+            'params': {'minVersion': '9.9.9'},
+          }),
+          status,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+        final dist = (await DistributionInfo.load(h.db, dId))!;
+        final svc = ScanService(
+          db: h.db,
+          api: h.api,
+          ownerUserId: 'u1',
+          clock: () => h.now!,
+        );
+        final out = await svc.scan(
+          dist: dist,
+          countryId: 'c1',
+          raw: tFatima,
+          stationId: sA,
+        );
+        expect(out.result, 'on_list');
+        expect(out.source, ScanSource.local);
+      },
+    );
+  }
+
+  test('a refusal that is a real answer (a rate limit) is still thrown, not replaced by the local list', () async {
+    h.offline = false;
+    h.handler = (r) async => http.Response(
+      jsonEncode({
+        'error': 'scan_rate_limited',
+        'message': '',
+        'params': {'limit': 30},
+      }),
+      429,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+    final dist = (await DistributionInfo.load(h.db, dId))!;
+    final svc = ScanService(
+      db: h.db,
+      api: h.api,
+      ownerUserId: 'u1',
+      clock: () => h.now!,
+    );
+    await expectLater(
+      svc.scan(dist: dist, countryId: 'c1', raw: tFatima, stationId: sA),
+      throwsA(isA<ApiError>()),
     );
   });
 

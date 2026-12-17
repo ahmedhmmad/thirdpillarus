@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:bms_field/api/client.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/sync/file_uploader.dart';
 import 'package:bms_field/sync/queue_sender.dart';
@@ -26,6 +27,9 @@ void main() {
 
   setUp(() async {
     h = ScanHarness();
+    // The harness's own AppServices has a queue sender too, and listens to the API client: with it connected, the first answer
+    // would start a second sender on the same rows. These tests drive one sender by hand.
+    h.api.onReachable = null;
     online = true;
     timers = [];
     syncs = [];
@@ -347,6 +351,101 @@ void main() {
       expect(timers.single.$1, const Duration(seconds: 5));
     },
   );
+
+  group('the retry timer, the long timeout and a batch refused as a whole', () {
+    test('a retry the timer fires sends even while the phone believes it is offline, and goes on backing off if it still fails', () async {
+      await queueHandover(h.db, n: 1);
+      h.offline = true;
+      await sender.flush();
+      expect(timers.map((t) => t.$1), [const Duration(seconds: 5)]);
+      // The flag is stale-false (nothing has told the app the line is back): the timer's flush ignores it...
+      online = false;
+      timers.last.$2();
+      await pumpEventQueue();
+      // ...found the server still unreachable, and scheduled the next pause instead of stopping
+      expect(timers.map((t) => t.$1), [
+        const Duration(seconds: 5),
+        const Duration(seconds: 15),
+      ]);
+      // and now the line is back: the next firing sends
+      h.offline = false;
+      timers.last.$2();
+      await pumpEventQueue();
+      expect(syncs, hasLength(1));
+      expect((await h.db.queueFor('u1')).single.status, QueueStatus.sent);
+    });
+
+    test('a person pressing Send now is not forced: with the offline flag set, nothing is asked; forced, it is', () async {
+      await queueHandover(h.db, n: 1);
+      online = false;
+      await sender.flush();
+      expect(syncs, isEmpty);
+      await sender.flush(force: true);
+      expect(syncs, hasLength(1));
+    });
+
+    test('the sync waits as long as a background call may (30 s), not the 3 s of an online scan', () async {
+      expect(
+        ApiClient.backgroundTimeout,
+        greaterThanOrEqualTo(const Duration(seconds: 30)),
+      );
+      h.api.timeout = const Duration(milliseconds: 20);
+      h.handler = (r) async {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        return syncResponse(r, null);
+      };
+      await queueHandover(h.db, n: 1);
+      final result = await sender.flush();
+      expect(result.networkError, isFalse);
+      expect((await h.db.queueFor('u1')).single.status, QueueStatus.sent);
+    });
+
+    for (final status in [408, 429, 500, 502, 503]) {
+      test(
+        'a whole batch answered $status is kept and retried with the backoff, under the same batch id',
+        () async {
+          var calls = 0;
+          final ids = <Object?>[];
+          h.handler = (r) async {
+            calls++;
+            ids.add(body(r)['batchId']);
+            if (calls == 1) {
+              return http.Response('{"error":"busy"}', status, headers: json);
+            }
+            return syncResponse(r, null);
+          };
+          await queueHandover(h.db, n: 1);
+          final first = await sender.flush();
+          expect(first.networkError, isTrue);
+          expect(first.error, isNull);
+          expect(timers.single.$1, const Duration(seconds: 5));
+          expect(
+            (await h.db.queueFor('u1')).single.status,
+            QueueStatus.waiting,
+          );
+          timers.last.$2();
+          await pumpEventQueue();
+          expect((await h.db.queueFor('u1')).single.status, QueueStatus.sent);
+          expect(ids.toSet(), hasLength(1));
+        },
+      );
+    }
+
+    test(
+      'any other refusal of the whole batch (400) is not retried by itself',
+      () async {
+        h.handler = (r) async => http.Response(
+          '{"error":"device_not_registered"}',
+          403,
+          headers: json,
+        );
+        await queueHandover(h.db, n: 1);
+        final r = await sender.flush();
+        expect(r.error?.code, 'device_not_registered');
+        expect(timers, isEmpty);
+      },
+    );
+  });
 }
 
 class FakeUploads implements UploadRun {

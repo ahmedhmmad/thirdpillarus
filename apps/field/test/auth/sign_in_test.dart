@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:bms_field/api/client.dart';
 import 'package:bms_field/api/errors.dart';
 import 'package:bms_field/auth/device.dart';
+import 'package:bms_field/auth/session.dart';
 import 'package:bms_field/auth/sign_in.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -179,6 +180,160 @@ void main() {
     await build(_OAuth('t')).run();
     expect(calls[0].url.path, '/api/auth/exchange');
     expect(calls[0].headers.containsKey('Authorization'), isFalse);
+  });
+
+  group("another person's downloaded lists", () {
+    Future<void> downloaded() async {
+      await db
+          .into(db.distributions)
+          .insert(
+            DistributionsCompanion.insert(
+              packageId: 'pkg-1',
+              headerJson: '{"date":"2026-12-20"}',
+              manifestJson: jsonEncode({
+                'packageId': 'pkg-1',
+                'distributionId': 'dist-1',
+                'generatedAt': '2026-12-20T08:00:00.000Z',
+                'chunkCount': 0,
+                'chunkSha256': [],
+                'publicKeyId': 'k',
+                'signature': '',
+              }),
+            ),
+          );
+      await db
+          .into(db.recipients)
+          .insert(
+            RecipientsCompanion.insert(
+              id: 'r1',
+              packageId: 'pkg-1',
+              stationId: 's1',
+              dataJson: '{}',
+            ),
+          );
+    }
+
+    test('are deleted before anything is shown when a different person signs in; their unsent queue stays', () async {
+      await build(_OAuth('t')).run(); // user-1
+      await downloaded();
+      await db.enqueue(payloadJson: '{}', ownerUserId: 'user-1');
+      routes['POST /api/auth/exchange'] = (_) =>
+          json(201, {'userId': 'user-2', 'token': 'tok-2'});
+      await build(_OAuth('t')).run();
+      expect(await db.select(db.distributions).get(), isEmpty);
+      expect(await db.select(db.recipients).get(), isEmpty);
+      expect(await db.queueFor('user-1'), hasLength(1));
+      expect(await db.lastUserId(), 'user-2');
+    });
+
+    test(
+      'stay when the same person signs in again (a 401, a new day)',
+      () async {
+        await build(_OAuth('t')).run();
+        await downloaded();
+        await build(_OAuth('t')).run();
+        expect(await db.select(db.distributions).get(), hasLength(1));
+        expect(await db.select(db.recipients).get(), hasLength(1));
+      },
+    );
+
+    test('data of unknown origin (nobody was recorded as signed in) is not handed to the first person either', () async {
+      await downloaded();
+      await build(_OAuth('t')).run();
+      expect(await db.select(db.distributions).get(), isEmpty);
+    });
+  });
+
+  group('more than one country with distributions', () {
+    final two = <String, Object?>{
+      ...me,
+      'countries': [
+        {
+          'countryId': 'c-eg',
+          'code': 'EG',
+          'roles': ['case_worker'],
+          'permissions': ['distributions'],
+        },
+        {
+          'countryId': 'c-gz',
+          'code': 'GZ',
+          'roles': ['case_worker'],
+          'permissions': ['distributions'],
+        },
+        {
+          'countryId': 'c-wb',
+          'code': 'WB',
+          'roles': ['view_only'],
+          'permissions': <String>[],
+        },
+      ],
+    };
+
+    test('the person is asked which; only countries with the distributions permission are offered; the choice is stored with the list', () async {
+      routes['GET /api/me'] = (_) => json(200, two);
+      List<CountryOption>? offered;
+      final result = await build(_OAuth('t')).run(
+        chooseCountry: (options) async {
+          offered = options;
+          return options.last;
+        },
+      );
+      expect(offered!.map((o) => o.code), ['EG', 'GZ']);
+      expect(result.session.countryId, 'c-gz');
+      expect(result.session.countryCode, 'GZ');
+      final s = Session.fromRow((await db.currentSession())!);
+      expect(s.countryId, 'c-gz');
+      expect(s.countries.map((o) => o.code), ['EG', 'GZ']);
+    });
+
+    test(
+      'giving up the choice cancels the sign-in and stores no session',
+      () async {
+        routes['GET /api/me'] = (_) => json(200, two);
+        await expectLater(
+          build(_OAuth('t')).run(chooseCountry: (_) async => null),
+          throwsA(isA<SignInCancelled>()),
+        );
+        expect(await db.currentSession(), isNull);
+      },
+    );
+
+    test(
+      'with a single country nothing is asked, and no list is kept',
+      () async {
+        routes['GET /api/me'] = (_) => json(200, {
+          ...me,
+          'countries': [(two['countries']! as List)[1]],
+        });
+        var asked = false;
+        final result = await build(_OAuth('t')).run(
+          chooseCountry: (_) async {
+            asked = true;
+            return null;
+          },
+        );
+        expect(asked, isFalse);
+        expect(result.session.countryId, 'c-gz');
+        expect(result.session.countries, isEmpty);
+      },
+    );
+
+    test(
+      'switching the country keeps the user, the token and the queue',
+      () async {
+        routes['GET /api/me'] = (_) => json(200, two);
+        await build(_OAuth('t')).run(chooseCountry: (o) async => o.first);
+        await db.enqueue(payloadJson: '{}', ownerUserId: 'user-1');
+        await db.setSessionCountry('c-gz', 'GZ');
+        final s = Session.fromRow((await db.currentSession())!);
+        expect(
+          [s.userId, s.token, s.countryId, s.countryCode],
+          ['user-1', 'session-token', 'c-gz', 'GZ'],
+        );
+        expect(s.countries, hasLength(2));
+        expect(await db.queueFor('user-1'), hasLength(1));
+      },
+    );
   });
 
   test('signing in again keeps the queue waiting on the phone', () async {

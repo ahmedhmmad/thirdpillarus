@@ -86,6 +86,9 @@ class FakeServer {
 
   /// What the changes feed answers for a cursor (null on the first pull); the cursors asked with are kept.
   Map<String, Object?> Function(String? since)? changes;
+
+  /// The changes feed refuses with this error code and status.
+  (String, int)? changesError;
   final sinceSeen = <String?>[];
 
   /// The `Date` header the changes feed answers with (the server's clock), when set.
@@ -95,6 +98,10 @@ class FakeServer {
   /// The complete call fails like this: no signal, or an error code with its status.
   bool completeOffline = false;
   (String, int)? completeError;
+
+  /// Every complete request that arrived, answered or not; and how long the server takes to answer one.
+  int completeAttempts = 0;
+  Duration? completeDelay;
 
   PackageManifest manifest() {
     final unsigned = PackageManifest(
@@ -132,6 +139,13 @@ class FakeServer {
         path == '/api/field/distributions/$distribution/changes') {
       if (offline) throw const SocketException('no signal');
       sinceSeen.add(r.url.queryParameters['since']);
+      final err = changesError;
+      if (err != null) {
+        return http.Response(
+          jsonEncode({'error': err.$1, 'message': ''}),
+          err.$2,
+        );
+      }
       return http.Response(
         jsonEncode(changes!(r.url.queryParameters['since'])),
         200,
@@ -166,6 +180,9 @@ class FakeServer {
       );
     }
     if (r.method == 'POST' && path.endsWith('/complete')) {
+      completeAttempts++;
+      final delay = completeDelay;
+      if (delay != null) await Future<void>.delayed(delay);
       if (completeOffline) throw const SocketException('no signal');
       final err = completeError;
       if (err != null) {

@@ -187,6 +187,23 @@ class Sessions extends Table {
   /// queue knows whose saved handovers this user may send (call 10).
   TextColumn get leadCountryIds => text().withDefault(const Constant(''))();
 
+  /// Every country where this user may run distributions, as JSON `[{"id":..,"code":..}]`, kept only when there is more than one
+  /// (the person chooses between them, and may switch without signing out). Empty otherwise.
+  TextColumn get countriesJson => text().withDefault(const Constant(''))();
+
   @override
   Set<Column> get primaryKey => {userId};
+}
+
+/// Small facts the phone remembers by name (see [AppDatabase.lastUserId]).
+@DataClassName('MetaRow')
+class Meta extends Table {
+  @override
+  String get tableName => 'meta';
+
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
 }

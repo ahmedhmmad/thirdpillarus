@@ -22,13 +22,14 @@ part 'db.g.dart';
     QueueItems,
     Files,
     Sessions,
+    Meta,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -62,6 +63,12 @@ class AppDatabase extends _$AppDatabase {
       if (from < 6) {
         // Version 6: a receipt file knows its distribution, so a wipe of the distribution removes its files too.
         await m.addColumn(files, files.distributionId);
+      }
+      if (from < 7) {
+        // Version 7: the phone remembers who was signed in last (so another person never sees the first one's downloaded
+        // lists), and the session keeps the countries a person may choose between.
+        await m.createTable(meta);
+        await m.addColumn(sessions, sessions.countriesJson);
       }
     },
   );
@@ -110,6 +117,7 @@ class AppDatabase extends _$AppDatabase {
     String? countryId,
     String? countryCode,
     List<String> leadCountryIds = const [],
+    String countriesJson = '',
   }) => transaction(() async {
     await delete(sessions).go();
     await into(sessions).insert(
@@ -121,11 +129,35 @@ class AppDatabase extends _$AppDatabase {
         countryId: Value(countryId),
         countryCode: Value(countryCode),
         leadCountryIds: Value(leadCountryIds.join(',')),
+        countriesJson: Value(countriesJson),
       ),
     );
   });
 
   Future<void> clearSession() => delete(sessions).go();
+
+  /// Switches the country whose distributions are listed, for the person already signed in.
+  Future<void> setSessionCountry(String countryId, String? countryCode) =>
+      update(sessions).write(
+        SessionsCompanion(
+          countryId: Value(countryId),
+          countryCode: Value(countryCode),
+        ),
+      );
+
+  // Meta
+
+  static const _lastUserKey = 'last_user_id';
+
+  /// Who was signed in last on this phone, or null when nobody was (or the phone was wiped).
+  Future<String?> lastUserId() async => (await (select(
+    meta,
+  )..where((t) => t.key.equals(_lastUserKey))).getSingleOrNull())?.value;
+
+  Future<void> setLastUserId(String userId) => into(meta)
+      .insertOnConflictUpdate(
+        MetaCompanion.insert(key: _lastUserKey, value: userId),
+      );
 }
 
 /// Opens the encrypted database in app storage (or [file]) with the key from [keyStore].

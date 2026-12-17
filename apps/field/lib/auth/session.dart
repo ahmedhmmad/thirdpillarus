@@ -8,6 +8,35 @@ const offlineSessionLimit = Duration(hours: 72);
 /// The server's absolute session lifetime (as on the web), which a bearer token follows.
 const serverSessionLifetime = Duration(hours: 12);
 
+/// A country where the signed-in person may run distributions.
+class CountryOption {
+  const CountryOption({required this.id, required this.code});
+
+  final String id;
+  final String code;
+
+  Map<String, String> toJson() => {'id': id, 'code': code};
+
+  static List<CountryOption> listFromJson(String text) {
+    if (text.isEmpty) return const [];
+    try {
+      return [
+        for (final c in jsonDecode(text) as List)
+          CountryOption(
+            id: (c as Map)['id'] as String,
+            code: c['code'] as String,
+          ),
+      ];
+    } on Object {
+      return const [];
+    }
+  }
+
+  static String listToJson(List<CountryOption> options) => options.length < 2
+      ? ''
+      : jsonEncode([for (final o in options) o.toJson()]);
+}
+
 /// The signed-in field user and when the server was last reached.
 class Session {
   const Session({
@@ -18,6 +47,7 @@ class Session {
     this.countryId,
     this.countryCode,
     this.leadCountryIds = const [],
+    this.countries = const [],
   });
 
   factory Session.fromRow(SessionRow r) => Session(
@@ -30,6 +60,7 @@ class Session {
     leadCountryIds: r.leadCountryIds.isEmpty
         ? const []
         : r.leadCountryIds.split(','),
+    countries: CountryOption.listFromJson(r.countriesJson),
   );
 
   final String userId;
@@ -45,6 +76,9 @@ class Session {
 
   /// The countries in which this user is a Country Manager: whose saved handovers they may send for their owners.
   final List<String> leadCountryIds;
+
+  /// The countries this person may choose between (empty or one: no choice to make).
+  final List<CountryOption> countries;
 
   /// Call 13: the app opens offline (with the phone's own unlock) until [distributionEnd] (the end of the last
   /// downloaded distribution's day plus its late window) and at most 72 hours after the last online contact. With no

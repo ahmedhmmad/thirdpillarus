@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../api/client.dart';
 import '../api/errors.dart';
 import '../app.dart';
 import '../auth/session.dart';
@@ -10,6 +11,7 @@ import '../l10n/app_localizations.dart';
 import '../sync/distribution_list.dart';
 import '../sync/downloader.dart';
 import '../theme.dart';
+import 'country_picker.dart';
 import 'queue_screen.dart';
 import 'scan_screen.dart';
 import 'sign_out_flow.dart';
@@ -68,6 +70,26 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
   }
 
   @override
+  void didUpdateWidget(DistributionsScreen old) {
+    super.didUpdateWidget(old);
+    // The country was switched: list that country's distributions.
+    if (old.session.countryId != widget.session.countryId) {
+      setState(() => _loaded = false);
+      _load();
+    }
+  }
+
+  Future<void> _switchCountry() async {
+    final picked = await pickCountry(
+      context,
+      widget.session.countries,
+      current: widget.session.countryId,
+    );
+    if (picked == null || picked.id == widget.session.countryId) return;
+    await _s.switchCountry(picked);
+  }
+
+  @override
   void dispose() {
     _s.puller.revision.removeListener(_load);
     _s.queue.revision.removeListener(_countQueue);
@@ -90,6 +112,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
         final body = await _s.api.get(
           '/api/field/distributions',
           headers: {'x-country-id': country},
+          timeout: ApiClient.backgroundTimeout,
         ) as Map<String, dynamic>;
         remote = [
           for (final h in body['items'] as List) h as Map<String, dynamic>,
@@ -188,6 +211,14 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
           ),
         ),
         actions: [
+          if (widget.session.countries.length > 1)
+            TextButton.icon(
+              key: const Key('switch-country'),
+              onPressed: _switchCountry,
+              style: TextButton.styleFrom(foregroundColor: AppColors.cream),
+              icon: const Icon(Icons.public, size: 18),
+              label: Text(widget.session.countryCode ?? t.field_country_switch),
+            ),
           TextButton(
             onPressed: _load,
             style: TextButton.styleFrom(foregroundColor: AppColors.cream),

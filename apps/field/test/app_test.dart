@@ -10,6 +10,7 @@ import 'package:bms_field/data/db.dart';
 import 'package:bms_field/data/key_store.dart';
 import 'package:bms_field/env.dart';
 import 'package:bms_field/security/app_lock.dart';
+import 'package:bms_field/security/wiper.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -122,6 +123,125 @@ void main() {
       expect(find.text('Sign in'), findsNothing);
       expect(find.text('Sami'), findsNothing);
       expect(find.byType(SessionRoot), findsNothing);
+    },
+  );
+
+  /// Pushes a screen on top of the signed-in home, as Family, Scan and Receipt are.
+  Future<void> pushSecret(WidgetTester tester) async {
+    final context = tester.element(find.text('Signed in as Sami'));
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('SECRET FAMILY SCREEN')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('SECRET FAMILY SCREEN'), findsOneWidget);
+  }
+
+  testWidgets(
+    'locking while a pushed screen is open hides it too: nothing of the app is visible behind the lock, and unlocking starts from the home',
+    (tester) async {
+      await signedIn();
+      await start(tester);
+      await pushSecret(tester);
+
+      lock.lock();
+      await tester.pumpAndSettle();
+      expect(find.text('Locked'), findsOneWidget);
+      expect(find.text('SECRET FAMILY SCREEN'), findsNothing);
+      expect(find.text('Signed in as Sami'), findsNothing);
+      expect(find.byType(SessionRoot), findsNothing);
+
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      expect(find.text('SECRET FAMILY SCREEN'), findsNothing);
+      expect(find.text('Signed in as Sami'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a 401 while a pushed screen is open closes it: sign-in shows, not the screen on top',
+    (tester) async {
+      await signedIn();
+      await start(tester);
+      await pushSecret(tester);
+      respond = (_) => http.Response(
+        jsonEncode({'error': 'unauthenticated', 'params': {}}),
+        401,
+      );
+      await expectLater(services.api.get('/api/me'), throwsA(anything));
+      await tester.pumpAndSettle();
+      expect(find.text('SECRET FAMILY SCREEN'), findsNothing);
+      expect(find.text('Sign in to the field app'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'signing out while a pushed screen is open lands on sign-in, not under the pushed screen',
+    (tester) async {
+      await signedIn();
+      await start(tester);
+      await pushSecret(tester);
+      await tester.runAsync(() => services.signOut());
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 40)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('SECRET FAMILY SCREEN'), findsNothing);
+      expect(find.text('Sign in to the field app'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a 426 while a pushed screen is open closes it: Update required shows',
+    (tester) async {
+      await signedIn();
+      await start(tester);
+      await pushSecret(tester);
+      respond = (_) => http.Response(
+        jsonEncode({
+          'error': 'app_update_required',
+          'params': {'minVersion': '2.0.0'},
+        }),
+        426,
+      );
+      await expectLater(services.api.get('/api/me'), throwsA(anything));
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 40)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('SECRET FAMILY SCREEN'), findsNothing);
+      expect(find.textContaining('2.0.0'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'a stale offline flag does not stop the last send before a wipe: the saved handovers go first',
+    (tester) async {
+      await signedIn();
+      await queueHandover(db, n: 1, owner: 'u1');
+      var syncs = 0;
+      respond = (r) {
+        if (r.url.path == '/api/field/sync') {
+          syncs++;
+          return syncResponse(r, null);
+        }
+        return http.Response('{"ok":true}', 200);
+      };
+      services.connection.report(false); // the last answer the app saw was a failure; the line has been back since
+      final report = await tester.runAsync(
+        () => services.wipeDevice(WipeReason.deviceRevoked),
+      );
+      expect(syncs, 1);
+      expect(report!.lost, 0);
+      expect(await db.select(db.queueItems).get(), isEmpty);
     },
   );
 
@@ -439,6 +559,24 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('could not be sent before'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'after the wipe, Start again goes back to sign-in with nothing of the last person',
+      (tester) async {
+        await hitBlocked(tester, 'device_revoked');
+        expect(find.byKey(const Key('blocked-start-again')), findsOneWidget);
+        error = null;
+        await tester.tap(find.byKey(const Key('blocked-start-again')));
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 40)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('Sign in to the field app'), findsOneWidget);
+        expect(find.byKey(const Key('blocked-wiped')), findsNothing);
       },
     );
 

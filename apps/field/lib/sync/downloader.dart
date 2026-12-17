@@ -118,13 +118,15 @@ class Downloader {
     String serverPackageId,
     Map<String, String> headers,
   ) async {
+    _unreachable = false;
     try {
+      // The ordinary short online timeout: it is only a yes, and it is tried again, so it must not hold the pull for a minute.
       await api.post(
         '/api/field/packages/$serverPackageId/complete',
         headers: headers,
-        timeout: chunkTimeout,
       );
     } on ApiUnreachable {
+      _unreachable = true;
       return false;
     } on ApiError catch (e) {
       if (e.code != 'package_expired' && e.code != 'package_not_found') {
@@ -139,6 +141,9 @@ class Downloader {
     return true;
   }
 
+  /// The last [_tryComplete] got no answer at all (so the rest of a round would get none either).
+  bool _unreachable = false;
+
   /// Retries `complete` for every activated package the server has not acknowledged yet. Safe to call at any time; one
   /// that cannot be reached stops the round.
   Future<void> completePending(String countryId) async {
@@ -151,6 +156,7 @@ class Downloader {
       await _tryComplete(row.packageId, m.packageId, {
         'x-country-id': countryId,
       });
+      if (_unreachable) break;
     }
   }
 
@@ -278,7 +284,10 @@ class Downloader {
               ..where((t) => t.packageId.equals(packageId))
               ..orderBy([(t) => OrderingTerm.asc(t.index)]))
             .get();
-    if (chunkRows.length != m.chunkCount) throw const ChunkCorrupt(0);
+    if (chunkRows.length != m.chunkCount) {
+      await _discard(packageId);
+      throw const ChunkCorrupt(0);
+    }
 
     final recipients = <Map<String, dynamic>>[];
     for (final c in chunkRows) {
@@ -292,6 +301,9 @@ class Downloader {
           recipients.add(recipient);
         }
       } on Object {
+        // A chunk that hashes right but cannot be read will never get better: drop the package so the next download starts
+        // clean, instead of resuming into the same chunks forever.
+        await _discard(packageId);
         throw ChunkCorrupt(c.index);
       }
     }
@@ -362,6 +374,27 @@ class Downloader {
     String distributionId, {
     String? except,
   }) => deleteDistributionData(db, distributionId, except: except);
+}
+
+/// Deletes every downloaded distribution (all packages, recipients, token hashes, people, chunks). The queue and the files are
+/// never touched.
+Future<void> deleteAllDistributionData(AppDatabase db) async {
+  final ids = <String>{};
+  for (final row in await db.select(db.distributions).get()) {
+    final manifest = PackageManifest.tryParse(jsonDecode(row.manifestJson));
+    if (manifest != null) ids.add(manifest.distributionId);
+  }
+  for (final id in ids) {
+    await deleteDistributionData(db, id);
+  }
+  // rows whose manifest could not be read go too
+  await db.transaction(() async {
+    await db.delete(db.tokenHashes).go();
+    await db.delete(db.people).go();
+    await db.delete(db.recipients).go();
+    await db.delete(db.chunks).go();
+    await db.delete(db.distributions).go();
+  });
 }
 
 /// Deletes the packages of [distributionId] (all, or all but [except]): recipients, their token hashes and people,

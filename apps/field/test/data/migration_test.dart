@@ -156,6 +156,9 @@ void main() {
             'CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, status TEXT NOT NULL, owner_user_id TEXT NOT NULL DEFAULT \'\', attempts INTEGER NOT NULL DEFAULT 0, country_id TEXT NOT NULL DEFAULT \'\', last_error TEXT NULL)',
           );
           raw.execute(
+            "CREATE TABLE session (user_id TEXT NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL, last_online_contact INTEGER NULL, country_id TEXT NULL, country_code TEXT NULL, lead_country_ids TEXT NOT NULL DEFAULT '', PRIMARY KEY (user_id))",
+          );
+          raw.execute(
             "INSERT INTO files (collection_id, kind, path, sha256, size, status, owner_user_id) VALUES ('c1', 'signature', 'receipts/c1/signature.png', '${'a' * 64}', 10, 'uploaded', 'u1')",
           );
           raw.execute('PRAGMA user_version = 5');
@@ -168,5 +171,33 @@ void main() {
     expect(f.collectionId, 'c1');
     expect(f.status, FileStatus.uploaded);
     expect(f.distributionId, '');
+  });
+
+  test('version 6 data survives (version 7): the session keeps its row and gets a country list, and a meta table exists', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) {
+          raw.execute(
+            "CREATE TABLE session (user_id TEXT NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL, last_online_contact INTEGER NULL, country_id TEXT NULL, country_code TEXT NULL, lead_country_ids TEXT NOT NULL DEFAULT '', PRIMARY KEY (user_id))",
+          );
+          raw.execute(
+            "INSERT INTO session (user_id, name, token, country_id) VALUES ('u1', 'Sami', 'tok', 'c1')",
+          );
+          raw.execute('PRAGMA user_version = 6');
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    final s = (await db.currentSession())!;
+    expect(s.name, 'Sami');
+    expect(s.countryId, 'c1');
+    expect(s.countriesJson, '');
+    expect(await db.lastUserId(), isNull);
+    await db.setLastUserId('u1');
+    await db.setLastUserId('u2');
+    expect(await db.lastUserId(), 'u2');
+    await db.setSessionCountry('c2', 'EG');
+    expect((await db.currentSession())!.countryCode, 'EG');
   });
 }

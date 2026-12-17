@@ -220,6 +220,24 @@ void main() {
     );
   });
 
+  testWidgets(
+    'a mark that gets no answer says so and that nothing was saved, instead of doing nothing',
+    (tester) async {
+      await show(tester, 'r1');
+      h.offline = true; // the line drops between opening the family and pressing the button
+      await tester.ensureVisible(find.byKey(const Key('mark-absent')));
+      await tester.tap(find.byKey(const Key('mark-absent')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'phone cannot reach the server, and marks are only recorded online',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('marked')), findsNothing);
+    },
+  );
+
   testWidgets('online, Aid denied needs a reason from the deny list', (
     tester,
   ) async {

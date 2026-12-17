@@ -180,6 +180,7 @@ class FileUploader implements UploadRun {
             'contentType': ReceiptFile.contentTypeOf(row.kind),
           },
           headers: headers,
+          timeout: ApiClient.backgroundTimeout,
         ) as Map<String, dynamic>;
         onReachable?.call(true);
         // The server holds the handover: an unconfirmed row is settled.
@@ -196,6 +197,7 @@ class FileUploader implements UploadRun {
           '/api/field/files/complete',
           body: {'collectionId': row.collectionId, 'kind': row.kind},
           headers: headers,
+          timeout: ApiClient.backgroundTimeout,
         );
         await _done(row, file);
         return _Step.uploaded;

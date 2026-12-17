@@ -54,7 +54,7 @@ void main() {
       ),
       'en',
     );
-    expect(text, startsWith('This phone is already registered to Layla.'));
+    expect(text, startsWith('This phone is already registered to Layla'));
   });
 
   testWidgets('a role param reads as a role name, not as its code', (

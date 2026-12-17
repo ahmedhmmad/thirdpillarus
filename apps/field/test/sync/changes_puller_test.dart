@@ -63,6 +63,7 @@ void main() {
     String cursor = 'cur-1',
     List<String> revoked = const [],
     List<String> removed = const [],
+    List<String> reversed = const [],
     List<Map<String, Object?>> collected = const [],
     Map<String, Object?>? distribution,
     String? wipe,
@@ -71,6 +72,7 @@ void main() {
     'cursor': cursor,
     'revokedHashes': revoked,
     'removedRecipientIds': removed,
+    'reversedRecipientIds': reversed,
     'collectedRecipientIds': collected,
     'distribution': ?distribution,
     'wipe': ?wipe,
@@ -160,6 +162,84 @@ void main() {
       expect((await recipientData('r1'))['status'], 'removed');
     },
   );
+
+  test('a cursor the server refuses (invalid_cursor) is forgotten, so the next pull starts again instead of repeating the refusal', () async {
+    final id = (await package()).packageId;
+    await (db.update(db.distributions)..where((t) => t.packageId.equals(id)))
+        .write(const DistributionsCompanion(cursor: Value('garbage')));
+    server.changesError = ('invalid_cursor', 400);
+    await puller.pullAll('c1');
+    expect((await package()).cursor, isNull);
+  });
+
+  test('a reversed collection puts the family back to waiting, idempotently, and a corrected one in the same answer wins', () async {
+    final id = (await package()).packageId;
+    Map<String, Object?> collect(String at) => {
+      'id': 'r3',
+      'at': at,
+      'stationName': 'North',
+      'staffName': 'Sami',
+    };
+    await puller.apply(
+      id,
+      Changes.fromJson(feed(collected: [collect('2026-12-20T09:30:00.000Z')])),
+    );
+    expect((await recipientData('r3'))['status'], 'collected');
+    final reversal = Changes.fromJson(feed(reversed: ['r3'], cursor: 'cur-2'));
+    await puller.apply(id, reversal);
+    var data = await recipientData('r3');
+    expect(data['status'], 'waiting');
+    expect(data.containsKey('collectedAt'), isFalse);
+    expect(data.containsKey('collectedBy'), isFalse);
+    final once = await snapshot();
+    await puller.apply(id, reversal); // the overlap window lists it again
+    expect(await snapshot(), once);
+    // reversed and collected again (corrected): the reversal is applied first, so the family ends collected
+    await puller.apply(
+      id,
+      Changes.fromJson(
+        feed(
+          reversed: ['r3'],
+          collected: [collect('2026-12-20T10:00:00.000Z')],
+          cursor: 'cur-3',
+        ),
+      ),
+    );
+    data = await recipientData('r3');
+    expect(data['status'], 'collected');
+    expect(data['collectedAt'], '2026-12-20T10:00:00.000Z');
+  });
+
+  test('a reversal does not undo a handover this phone still holds unsent for the same family', () async {
+    final id = (await package()).packageId;
+    await puller.apply(
+      id,
+      Changes.fromJson(
+        feed(
+          collected: [
+            {
+              'id': 'r3',
+              'at': '2026-12-20T09:30:00.000Z',
+              'stationName': 'N',
+              'staffName': 'S',
+            },
+          ],
+        ),
+      ),
+    );
+    await db.enqueue(
+      ownerUserId: 'u1',
+      payloadJson: jsonEncode({
+        'type': 'collection',
+        'collection': {'recipientId': 'r3'},
+      }),
+    );
+    await puller.apply(
+      id,
+      Changes.fromJson(feed(reversed: ['r3'], cursor: 'cur-2')),
+    );
+    expect((await recipientData('r3'))['status'], 'collected');
+  });
 
   test('an unknown recipient or hash in the feed is ignored', () async {
     final id = (await package()).packageId;

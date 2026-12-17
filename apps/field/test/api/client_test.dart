@@ -298,4 +298,57 @@ void main() {
       expect(s.status, ApiStatus.ok);
     });
   });
+
+  group('every HTTP exchange reports whether the server could be reached', () {
+    for (final (status, reachable) in [
+      (200, true),
+      (400, true),
+      (403, true),
+      (409, true),
+      (429, true),
+      (499, true),
+      (500, false),
+      (503, false),
+    ]) {
+      test('a $status answer reports reachable=$reachable', () async {
+        final seen = <bool>[];
+        final c = clientFor(
+          MockClient((r) async => json(status, {'error': 'x'})),
+        )..onReachable = seen.add;
+        try {
+          await c.get('/api/me');
+        } on ApiError {
+          // refusals are fine here
+        }
+        expect(seen, [reachable]);
+      });
+    }
+
+    test('no answer (a lost connection, a timeout) reports unreachable, and the next answer reports reachable again', () async {
+      final seen = <bool>[];
+      var fail = true;
+      final c = clientFor(
+        MockClient((r) async {
+          if (fail) throw const SocketException('no signal');
+          return json(200, {});
+        }),
+      )..onReachable = seen.add;
+      await expectLater(c.get('/api/me'), throwsA(isA<ApiUnreachable>()));
+      fail = false;
+      await c.get('/api/me');
+      expect(seen, [false, true]);
+
+      final slow =
+          clientFor(
+              MockClient((r) async {
+                await Future<void>.delayed(const Duration(milliseconds: 100));
+                return json(200, {});
+              }),
+            )
+            ..timeout = const Duration(milliseconds: 10)
+            ..onReachable = seen.add;
+      await expectLater(slow.get('/api/me'), throwsA(isA<ApiUnreachable>()));
+      expect(seen.last, isFalse);
+    });
+  });
 }

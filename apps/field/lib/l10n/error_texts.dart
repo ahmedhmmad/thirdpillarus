@@ -17,6 +17,7 @@ String? errorTextFor(
     'already_decided' => t.errors_already_decided(p('previousAt')),
     'already_decided_now' => t.errors_already_decided_now,
     'app_update_required' => t.errors_app_update_required(p('minVersion')),
+    'client_mismatch' => t.errors_client_mismatch(p('expected')),
     'close_files_needs_lead' => t.errors_close_files_needs_lead(
       p('needsPermission'),
     ),
@@ -68,10 +69,10 @@ String? errorTextFor(
     'household_not_found' => t.errors_household_not_found,
     'identity_not_checked' => t.errors_identity_not_checked,
     'insufficient_balance' => t.errors_insufficient_balance(p('names')),
+    'invalid_cursor' => t.errors_invalid_cursor,
     'location_inactive' => t.errors_location_inactive(p('locationName')),
     'location_not_found' => t.errors_location_not_found,
     'map_url_invalid' => t.errors_map_url_invalid(p('allowedHosts')),
-    'mark_online_only' => t.errors_mark_online_only,
     'no_head_of_household' => t.errors_no_head_of_household(p('householdRef')),
     'no_wakalah_for_distribution' => t.errors_no_wakalah_for_distribution(
       p('names'),
@@ -88,7 +89,7 @@ String? errorTextFor(
     'own_entry' => t.errors_own_entry(p('needsRole')),
     'package_expired' => t.errors_package_expired,
     'package_not_found' => t.errors_package_not_found,
-    'package_not_ready' => t.errors_package_not_ready,
+    'package_rate_limited' => t.errors_package_rate_limited(p('max')),
     'partner_document_not_owned' => t.errors_partner_document_not_owned,
     'partner_document_type' => t.errors_partner_document_type,
     'partner_incomplete' => t.errors_partner_incomplete(p('fields')),

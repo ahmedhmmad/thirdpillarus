@@ -69,9 +69,8 @@ class _ScanScreenState extends State<ScanScreen> {
     if (!mounted) return;
     setState(() {
       _dist = dist;
-      _stationId = dist != null && dist.stations.length > 1
-          ? dist.stations.first.id
-          : null;
+      // With several stations nothing is chosen for the person: a scan is judged against the station they pick (see [_submit]).
+      _stationId = null;
       _loaded = true;
     });
     await _reloadCounts();
@@ -114,6 +113,11 @@ class _ScanScreenState extends State<ScanScreen> {
     if (dist == null) {
       // The package is gone from the phone: nothing to check a card against.
       setState(() => _error = t.field_scan_noList);
+      return;
+    }
+    if (dist.stations.length > 1 && _stationId == null) {
+      // Not scanned, and not remembered as sent, so the same card scans again once a station is chosen.
+      setState(() => _error = t.field_scan_pickStation);
       return;
     }
     _lastSent = value;
@@ -327,6 +331,7 @@ class _ScanScreenState extends State<ScanScreen> {
         DropdownButtonFormField<String>(
           key: const Key('station-picker'),
           initialValue: _stationId,
+          hint: Text(t.field_scan_yourStation),
           isExpanded: true,
           icon: const DownChevron(),
           decoration: InputDecoration(
@@ -337,7 +342,10 @@ class _ScanScreenState extends State<ScanScreen> {
             for (final s in dist.stations)
               DropdownMenuItem(value: s.id, child: Text(s.name)),
           ],
-          onChanged: (v) => setState(() => _stationId = v),
+          onChanged: (v) => setState(() {
+            _stationId = v;
+            _error = null;
+          }),
         ),
         const SizedBox(height: 12),
       ],
