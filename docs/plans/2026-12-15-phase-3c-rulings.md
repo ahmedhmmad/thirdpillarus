@@ -79,6 +79,10 @@ Decisions taken while building the field app (plan `2026-12-15-bms-phase-3c-fiel
 - A held-trust confirm with no answer keeps its receipt files (raised from Minor to Important). Cost: small extra work.
 - A Date header from any response could trigger an early 14-day wipe, so the server date is taken only from genuine API answers (raised to Important); the sign-out unsent check is re-read right before the wipe (raised to Important). Cost: bodyless 2xx answers no longer update the server date.
 - A failed key rotation still tells the server and signals the screen; the pending key is written first, so a kill mid-rekey is recovered at open. Cost: unverified on a device.
+- Final review (2026-12-17): two deploy blockers fixed before any deploy. The API now accepts the field app's client id (`COGNITO_FIELD_CLIENT_ID` from SSM `/bms/cognito/field-client-id`), and CloudFront's `/api/*` uses the managed all-viewer-headers (except Host) origin request policy so `Authorization`, `X-Device-Id` and `X-App-Version` reach the API. Cost if wrong: phones cannot sign in; caught by the staging smoke.
+- The country picker promised for staff with `distributions` in several countries was built (it shows country codes; `/api/me` has no names). Parked: after a switch, the other country's downloaded packages stop pulling changes until switched back, because a package does not store its country; the 24-hour out-of-date banner shows. Cost: revocations and wipe orders for that country reach the phone late. Follow-up: store the country on each package.
+- Package snapshots: chunks (names and thumbnails) are purged after 24 hours, manifests (no names) after 30 days, hourly; at most 6 packages per phone per distribution per hour. Cost: a phone that needs a 7th download in an hour waits.
+- Parked: a forced queue flush that arrives during a running flush can leave the next ordinary flush forced (one extra send attempt while offline). Commit `fix(api): accept field app ID tokens` builds only with the commit after it.
 
 ## Mockup gaps (app theme only)
 
