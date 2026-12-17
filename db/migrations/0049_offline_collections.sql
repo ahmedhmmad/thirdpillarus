@@ -6,7 +6,8 @@
 -- 2. sync_batches: one row per batch id, written once on first receipt (who sent it, from which phone, how many items). A batch sent
 --    again runs every item again: each item is idempotent by its own UUID, so accepted items answer as replays and rejected ones are retried.
 -- 3. app.field_sync_device: what the sync needs about the phone a batch comes from (owner, revoked) and its owner (deactivated),
---    readable by whoever sends the queue (the owner, or a Country Manager who is not allowed to read the owner's rows directly).
+--    readable by whoever sends the queue: the owner, or someone who may administer the owner's devices (app.can_manage_device_user).
+--    For anyone else it returns nothing, so a phone's id never gives away who owns it.
 
 alter table collection_events drop constraint collection_events_mode_check;
 alter table collection_events add constraint collection_events_mode_check check (mode in ('online', 'offline'));
@@ -44,6 +45,7 @@ as $$
   select d.user_id, coalesce(u.name_en, u.email), d.revoked_at is not null or d.wiped_at is not null, u.deactivated_at is not null
   from public.devices d join public.users u on u.id = d.user_id
   where d.id = p_device and app.setting_uuid('app.user_id') is not null
+    and (d.user_id = app.setting_uuid('app.user_id') or app.can_manage_device_user(d.user_id))
 $$;
 revoke all on function app.field_sync_device(uuid) from public;
 grant execute on function app.field_sync_device(uuid) to app_api;

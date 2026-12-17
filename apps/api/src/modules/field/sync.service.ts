@@ -38,7 +38,7 @@ export const SyncEnvelopeSchema = z.object({
 export type SyncEnvelope = z.output<typeof SyncEnvelopeSchema>;
 
 interface DeviceFacts { ownerId: string; ownerName: string; revoked: boolean; ownerDeactivated: boolean }
-interface DistFacts { countryId: string; locked: boolean; pulledAt: Date | null; mayRecord: boolean; lead: boolean }
+interface DistFacts { countryId: string; locked: boolean; pulledAt: Date | null; mayRecord: boolean; lead: boolean; ownerMayRecord: boolean }
 type ItemResult = SyncResult['items'][number];
 
 @Injectable()
@@ -78,17 +78,19 @@ export class SyncService {
     const parsed = ItemSchema.safeParse(raw);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      return { id, status: 'rejected', error: 'sync_item_invalid', params: { problem: `${issue?.path.join('.') ?? ''}: ${issue?.message ?? 'invalid'}`.slice(0, 200) } };
+      // a short code (the zod issue code), never the raw message: it is shown to staff and must not carry values from the item
+      return { id, status: 'rejected', error: 'sync_item_invalid', params: { problem: `${issue?.path.join('.') ?? ''}: ${issue?.code ?? 'invalid'}`.slice(0, 80) } };
     }
     const item = parsed.data;
     try {
-      const d = await this.facts(ctx, dists, batch.deviceId, item.distributionId);
+      const d = await this.facts(ctx, dists, batch.deviceId, device.ownerId, item.distributionId);
       if (!d) {
         return { id, status: 'rejected', error: 'distribution_not_found', params: {} };
       }
       if (!d.mayRecord) return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions' } };
-      // The staff member's own queue, or a Country Manager of the country (for a staff member who cannot sign in again).
-      if (ctx.userId !== device.ownerId && !d.lead) {
+      // The staff member's own queue, or a Country Manager of the country (for a staff member who cannot sign in again), and then only
+      // when the owner themselves holds the distributions permission in this country: nobody is credited with a country they do not work in.
+      if (ctx.userId !== device.ownerId && !(d.lead && d.ownerMayRecord)) {
         throw new FieldError('queue_owner_only', `These saved handovers belong to ${device.ownerName}, so only they, or a ${MANAGER} of this country, can send them. Ask ${device.ownerName} to sign in and send, or ask a ${MANAGER}.`, { ownerName: device.ownerName, needsRole: MANAGER });
       }
       if (item.type === 'scan_denial') return await this.denial(ctx, device, d, item.distributionId, item.denial);
@@ -118,7 +120,7 @@ export class SyncService {
   }
 
   /** What the sender may do in the distribution's country, and what the phone last knew. Null when the distribution is not in the sender's countries. */
-  private async facts(ctx: RequestCtx, cache: Map<string, DistFacts | null>, deviceId: string, distributionId: string): Promise<DistFacts | null> {
+  private async facts(ctx: RequestCtx, cache: Map<string, DistFacts | null>, deviceId: string, ownerId: string, distributionId: string): Promise<DistFacts | null> {
     if (cache.has(distributionId)) return cache.get(distributionId)!;
     const row = await withTx(ctx, async (tx) => (await sql<{ country_id: string; locked: boolean; pulled: Date | null }>`
       select d.country_id, c.locked_at is not null as locked,
@@ -130,6 +132,7 @@ export class SyncService {
         countryId: row.country_id, locked: row.locked, pulledAt: row.pulled,
         mayRecord: await this.perms.can(ctx.userId, row.country_id, 'distributions'),
         lead: await this.perms.can(ctx.userId, row.country_id, 'approve_overrides'),
+        ownerMayRecord: await this.perms.can(ownerId, row.country_id, 'distributions'),
       }
       : null;
     cache.set(distributionId, facts);
@@ -160,6 +163,9 @@ export class SyncService {
   /** A denial at the table, written to scan_log under the phone's own id: sent again it changes nothing. */
   private denial(ctx: RequestCtx, device: DeviceFacts, d: DistFacts, distributionId: string, n: { id: string; tokenHash?: string | undefined; householdId?: string | undefined; stationId: string; result: string; reason?: string | undefined }): Promise<ItemResult> {
     return withTx(ctx, async (tx): Promise<ItemResult> => {
+      // the station must be one of this distribution's: a denial cannot be logged against another distribution's station
+      const station = await sql`select 1 from distribution_stations where id = ${n.stationId}::uuid and distribution_id = ${distributionId}::uuid`.execute(tx);
+      if (station.rows.length === 0) return { id: n.id, status: 'rejected', error: 'sync_item_invalid', params: { problem: 'stationId: not_in_distribution' } };
       const hash = n.tokenHash ?? null;
       const ins = await sql<{ id: string }>`
         insert into scan_log (id, country_id, distribution_id, household_id, result, token_hash, station_id, staff_user_id, reason)

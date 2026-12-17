@@ -51,6 +51,8 @@ describe('offline collections (0049)', () => {
     owner = await user('owner');
     sender = await user('sender');
     stranger = await user('stranger');
+    // the owner works in Gaza, the sender manages Gaza: the sender may then read who owns the owner's phone
+    await a(`insert into user_country_roles (user_id, country_id, role) values ($1,$2,'case_worker'), ($3,$2,'country_manager')`, [owner, gz, sender]);
     device = '00000000-0000-4000-8000-0000000000c1';
     await a(`insert into devices (id, user_id, platform, model, os_version, app_version) values ($1,$2,'android','m','14','1.0.0')`, [device, owner]);
   }, 120_000);
@@ -101,10 +103,28 @@ describe('offline collections (0049)', () => {
     const q = (d: string) => sql<Row>`select * from app.field_sync_device(${d}::uuid)`.execute(as(sender)).then((r) => r.rows);
     expect(await q(device)).toEqual([{ owner_id: owner, owner_name: 'owner', revoked: false, owner_deactivated: false }]);
     const gone = await user('gone', true);
+    await a(`insert into user_country_roles (user_id, country_id, role) values ($1,$2,'case_worker')`, [gone, gz]);
     const d2 = '00000000-0000-4000-8000-0000000000c2';
     await a(`insert into devices (id, user_id, platform, model, os_version, app_version, revoked_at, revoked_by, revoke_reason) values ($1,$2,'android','m','14','1.0.0', now(), $3, 'lost')`, [d2, gone, owner]);
     expect(await q(d2)).toEqual([{ owner_id: gone, owner_name: 'gone', revoked: true, owner_deactivated: true }]);
     expect(await q('00000000-0000-4000-8000-0000000000ff')).toEqual([]);
+  });
+
+  it('tells nothing about a phone to someone who is neither its owner nor allowed to manage its owner: no name, no row', async () => {
+    const q = (as_: string, d: string) => sql<Row>`select * from app.field_sync_device(${d}::uuid)`.execute(as(as_)).then((r) => r.rows);
+    // a stranger with no role at all, and a colleague with the same role as the owner (a case worker manages nobody)
+    expect(await q(stranger, device)).toEqual([]);
+    const colleague = await user('colleague');
+    await a(`insert into user_country_roles (user_id, country_id, role) values ($1,$2,'case_worker')`, [colleague, gz]);
+    expect(await q(colleague, device)).toEqual([]);
+    // a Country Manager of another country (no country shared with the owner)
+    const eg = (await a(`select id from countries where code = 'EG'`))[0]!.id;
+    const foreign = await user('foreign');
+    await a(`insert into user_country_roles (user_id, country_id, role) values ($1,$2,'country_manager')`, [foreign, eg]);
+    expect(await q(foreign, device)).toEqual([]);
+    // the owner reads their own phone, and nobody reads without a session
+    expect(await q(owner, device)).toHaveLength(1);
+    expect((await sql<Row>`select * from app.field_sync_device(${device}::uuid)`.execute(db.asRole('app_api', [gz])).then((r) => r.rows))).toEqual([]);
   });
 
   describe('the author of an event', () => {

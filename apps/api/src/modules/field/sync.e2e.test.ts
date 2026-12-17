@@ -322,16 +322,15 @@ describe('field sync', () => {
   });
 
   describe('who may send', () => {
-    it('someone who is neither the staff member nor a Country Manager gets queue_owner_only with the owner\'s name', async () => {
+    it('someone who is neither the staff member nor allowed to manage them learns nothing about the phone, not even its owner\'s name', async () => {
       const owner = await phone([[gz, 'case_worker']]);
       const other = await phone([[gz, 'case_worker']]);
       const d = await setup();
       const item = await handover(owner, d, 0);
       const r = await send(other, [item], randomUUID(), owner.device);
-      expect(r.status).toBe(201);
-      expect(r.body.items).toHaveLength(1);
-      expect(r.body.items[0]).toMatchObject({ id: item.collection.id, status: 'rejected', error: 'queue_owner_only', params: { needsRole: 'Country Manager' } });
-      expect(r.body.items[0].params.ownerName).toMatch(/^User \d+$/);
+      expect(r.status).toBe(403);
+      expect(r.body.error).toBe('device_not_registered');
+      expect(JSON.stringify(r.body)).not.toMatch(/User \d+/);
       expect(await rows(item.collection.id)).toHaveLength(0);
       // a Country Manager of the country may, and the events keep the original staff member
       const manager = await phone([[gz, 'country_manager']]);
@@ -341,6 +340,18 @@ describe('field sync', () => {
       // the events keep the original staff member; who sent the queue is on the batch
       expect((await events(item.collection.id))[0]).toMatchObject({ created_by: owner.u.id });
       expect((await h.admin(`select user_id from sync_batches where id = $1`, [(await h.admin<{ batch_id: string }>(`select batch_id from collection_events where id = $1`, [item.collection.id]))[0]!.batch_id]))[0]).toMatchObject({ user_id: manager.u.id });
+    });
+
+    it('a Country Manager may send the queue of an owner who holds no distributions permission in the country, but is told why not', async () => {
+      const owner = await phone([[gz, 'view_only']]);
+      const manager = await phone([[gz, 'country_manager']]);
+      const d = await setup();
+      const item = await handover(owner, d, 0);
+      const r = await send(manager, [item], randomUUID(), owner.device);
+      expect(r.status).toBe(201);
+      expect(r.body.items[0]).toMatchObject({ id: item.collection.id, status: 'rejected', error: 'queue_owner_only', params: { needsRole: 'Country Manager' } });
+      expect(r.body.items[0].params.ownerName).toMatch(/^User \d+$/);
+      expect(await rows(item.collection.id)).toHaveLength(0);
     });
 
     it('a Country Manager of another country may not', async () => {
@@ -354,7 +365,8 @@ describe('field sync', () => {
       const set = (r: ReturnType<typeof h.withOrigin>) => r.set('Authorization', `Bearer ${token}`).set('X-Device-Id', fdev).set('X-App-Version', VERSION);
       await set(h.withOrigin(h.http().post('/api/field/devices'))).send({ deviceId: fdev, platform: 'android', model: 'Pixel', osVersion: '14', appVersion: VERSION });
       const r = await set(h.withOrigin(h.http().post('/api/field/sync'))).send({ batchId: randomUUID(), deviceId: owner.device, items: [item] });
-      expect(r.body.items[0]).toMatchObject({ status: 'rejected', error: 'queue_owner_only' });
+      expect(r.status).toBe(403);
+      expect(r.body.error).toBe('device_not_registered');
     });
 
     it('an unknown phone is refused for the whole batch', async () => {
@@ -417,7 +429,8 @@ describe('field sync', () => {
       const d = await setup();
       const id = randomUUID();
       const r = await send(other, [{ type: 'scan_denial', distributionId: d.id, denial: { id, stationId: d.recs[0]!.station_id, result: 'unknown_token', deviceTime: new Date().toISOString() } }], randomUUID(), owner.device);
-      expect(r.body.items[0]).toMatchObject({ id, status: 'rejected', error: 'queue_owner_only' });
+      expect(r.status).toBe(403);
+      expect(r.body.error).toBe('device_not_registered');
       expect(await h.admin(`select 1 from scan_log where id = $1`, [id])).toHaveLength(0);
     });
   });
