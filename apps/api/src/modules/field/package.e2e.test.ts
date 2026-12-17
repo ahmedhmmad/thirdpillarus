@@ -347,6 +347,19 @@ describe('field offline package', () => {
     expect((await worker.post(`/api/field/packages/${m.packageId}/complete`)).status).toBe(409);
   });
 
+  it('limits one phone to 6 packages of a distribution per hour, with a clear refusal', async () => {
+    const worker = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    for (let i = 0; i < 6; i++) expect((await download(worker, d.id)).status).toBe(201);
+    const res = await download(worker, d.id);
+    expect(res.status).toBe(429);
+    expect(res.body).toMatchObject({ error: 'package_rate_limited', params: { max: 6 } });
+    // another distribution is not affected; an hour later the phone may download again
+    expect((await download(worker, (await setup(1)).id)).status).toBe(201);
+    await h.admin(`update field_packages set generated_at = now() - interval '2 hours' where device_id = $1 and distribution_id = $2`, [worker.device, d.id]);
+    expect((await download(worker, d.id)).status).toBe(201);
+  });
+
   it('warns about offline phones once a package is complete, not before', async () => {
     const worker = await phone([[gz, 'case_worker']]);
     const web = await h.login(await h.newUser([[gz, 'case_worker']]));

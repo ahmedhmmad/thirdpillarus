@@ -117,4 +117,26 @@ describe('field packages (0045)', () => {
   it('does not copy chunk bodies into the audit log', async () => {
     expect((await a(`select count(*)::int as n from audit_log where table_name = 'field_package_chunks'`))[0]!.n).toBe(0);
   });
+
+  it('purges chunks after 24 hours and manifests after 30 days, only for the worker', async () => {
+    const mk = async (ageHours: number) => {
+      const id = await makePackage(worker);
+      await sql`insert into field_package_chunks (package_id, index, body) values (${id}::uuid, 0, '{"index":0,"recipients":[]}'::jsonb)`.execute(as(worker));
+      await a(`update field_packages set generated_at = now() - make_interval(hours => $2) where id = $1`, [id, ageHours]);
+      return id;
+    };
+    const fresh = await mk(2);
+    const day = await mk(30);
+    const old = await mk(24 * 31);
+    const wdb = db.asRole('app_worker');
+    const r = (await sql<{ chunks_deleted: number; packages_deleted: number }>`select * from app.field_package_purge()`.execute(wdb)).rows[0]!;
+    expect(r.chunks_deleted).toBeGreaterThanOrEqual(2);
+    expect(r.packages_deleted).toBeGreaterThanOrEqual(1);
+    const chunks = async (id: string) => (await a(`select count(*)::int as n from field_package_chunks where package_id = $1`, [id]))[0]!.n as number;
+    const pkgs = async (id: string) => (await a(`select count(*)::int as n from field_packages where id = $1`, [id]))[0]!.n as number;
+    expect([await chunks(fresh), await pkgs(fresh)]).toEqual([1, 1]);
+    expect([await chunks(day), await pkgs(day)]).toEqual([0, 1]);
+    expect([await chunks(old), await pkgs(old)]).toEqual([0, 0]);
+    await expect(sql`select * from app.field_package_purge()`.execute(as(worker))).rejects.toMatchObject({ code: '42501' });
+  });
 });

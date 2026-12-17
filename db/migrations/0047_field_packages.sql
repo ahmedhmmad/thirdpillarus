@@ -59,6 +59,9 @@ create policy via_package_read on field_package_chunks for select to app_api
 create policy via_package_insert on field_package_chunks for insert to app_api
   with check (package_id in (select p.id from field_packages p where p.user_id = app.setting_uuid('app.user_id')));
 create policy owner_read on field_package_chunks for select to app_owner using (true);
+-- the purge definer (owned by app_owner) deletes old snapshots
+create policy owner_purge on field_package_chunks for delete to app_owner using (true);
+create policy owner_purge on field_packages for delete to app_owner using (true);
 
 revoke all on field_packages, field_package_chunks from app_api, app_worker, app_hooks, app_migrator, app_public;
 grant select, insert on field_packages, field_package_chunks to app_api;
@@ -92,6 +95,29 @@ as $$
 $$;
 revoke all on function app.distribution_has_offline_package(uuid) from public;
 grant execute on function app.distribution_has_offline_package(uuid) to app_api;
+
+-- Snapshots are not kept: a chunk holds other families' names and faces, and a phone may use it for 24 hours only (the chunk and complete
+-- routes refuse older ones). The chunks go after 24 hours; the manifest row (small, no names) stays 30 days, because the token rule above
+-- and a phone's last pull read it, then it goes too. Returns how many chunks and packages were deleted. The worker runs it every hour.
+create function app.field_package_purge() returns table (chunks_deleted integer, packages_deleted integer)
+language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  v_chunks integer;
+  v_packages integer;
+begin
+  delete from public.field_package_chunks c
+   using public.field_packages p
+   where p.id = c.package_id and p.generated_at < now() - interval '24 hours';
+  get diagnostics v_chunks = row_count;
+  delete from public.field_packages p
+   where p.generated_at < now() - interval '30 days';
+  get diagnostics v_packages = row_count;
+  return query select v_chunks, v_packages;
+end $$;
+revoke all on function app.field_package_purge() from public;
+grant execute on function app.field_package_purge() to app_worker;
 
 -- Only the package rows are audited: a chunk body holds names, and copying it into the audit log would spread them.
 select app.attach_audit('field_packages');

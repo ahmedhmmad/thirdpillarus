@@ -20,6 +20,8 @@ import type { FieldSettings } from '../../config';
 export const CHUNK_SIZE = 50;
 /** A package older than this is refused at the chunk and complete routes (FieldConfig.packageMaxAgeHours). */
 export const PACKAGE_MAX_AGE_HOURS = 24;
+/** A phone may make this many packages of one distribution per hour (a retry after a failed download is normal, a loop is not). */
+export const PACKAGE_CREATES_PER_HOUR = 6;
 /** The distributions a phone may download: dated from this many days ago to this many days ahead (country time zone). */
 const WINDOW_DAYS_BACK = 2;
 const WINDOW_DAYS_AHEAD = 14;
@@ -88,7 +90,15 @@ export class PackageService {
    * signed manifest. Chunks are stored once, so a download that resumes gets the same bytes.
    */
   async create(ctx: RequestCtx, countryId: string, distributionId: string, deviceId: string, lead: boolean): Promise<PackageManifest> {
-    const snap = await withTx(ctx, (tx) => this.snapshot(tx, ctx, countryId, distributionId, lead));
+    const snap = await withTx(ctx, async (tx) => {
+      const made = (await sql<{ n: number }>`select count(*)::int as n from field_packages
+        where distribution_id = ${distributionId}::uuid and device_id = ${deviceId}::uuid and user_id = ${ctx.userId}::uuid
+          and generated_at > now() - interval '1 hour'`.execute(tx)).rows[0]!.n;
+      if (made >= PACKAGE_CREATES_PER_HOUR) {
+        throw new FieldError('package_rate_limited', `This phone already downloaded this distribution ${made} times in the last hour, which is the most allowed. Wait an hour, or use the list already on the phone.`, { max: PACKAGE_CREATES_PER_HOUR });
+      }
+      return this.snapshot(tx, ctx, countryId, distributionId, lead);
+    });
     // photos are read and cut outside the transaction: S3 is slow and the connection is needed elsewhere
     const thumbs = await this.thumbnails.forDocuments(snap.photos);
     const recipients = snap.recs.map((r) => this.recipient(snap, r, thumbs));
