@@ -30,6 +30,7 @@ forEachLook('id-card', async ({ page, lang, vp }) => {
     [`GET /api/households/${HID}`]: household,
     [`POST /api/households/${HID}/family-token`]: { ...cards[0]!, cards },
     [`GET /api/documents/${DOC}/url`]: { url: PORTRAIT },
+    'GET /api/document-types': { items: [{ id: 'dt', nameEn: 'Portrait', nameAr: 'صورة', area: 'general', active: true, defaultFor: ['portrait_photo'] }], nextCursor: null },
   });
   await page.goto(`/households/${HID}/id-card?country=${EG}`);
   await page.getByRole('button', { name: T.idCard.issue }).click();
@@ -53,6 +54,7 @@ for (const lang of ['en', 'ar'] as const) {
         [`GET /api/households/${HID}`]: household,
         [`POST /api/households/${HID}/family-token`]: { ...cards[0]!, cards },
         [`GET /api/documents/${DOC}/url`]: { url: PORTRAIT },
+    'GET /api/document-types': { items: [{ id: 'dt', nameEn: 'Portrait', nameAr: 'صورة', area: 'general', active: true, defaultFor: ['portrait_photo'] }], nextCursor: null },
       });
       await page.goto(`/households/${HID}/id-card?country=${EG}`);
       await page.getByRole('button', { name: (lang === 'ar' ? ar : en).idCard.issue }).click();
@@ -61,7 +63,7 @@ for (const lang of ['en', 'ar'] as const) {
       if (process.platform !== 'linux') return;
       await settle(page);
       await expect(page.getByTestId('card-front').nth(1)).toHaveScreenshot(`id-card-spouse-front-300dpi-${lang}.png`);
-      await expect(page.getByTestId('card-back')).toHaveScreenshot(`id-card-back-300dpi-${lang}.png`);
+      await expect(page.getByTestId('card-back').first()).toHaveScreenshot(`id-card-back-300dpi-${lang}.png`);
     });
   });
 }

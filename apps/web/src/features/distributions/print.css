@@ -112,7 +112,7 @@
   .ps-head, .ps-facts { break-inside: avoid; }
   .idc-sheet { page: cards; }
   .idc { font-size: calc(85.6mm / 498); }
-  .idc-wrap { gap: 4mm; align-items: flex-start; }
+  .idc-wrap { gap: 4mm; align-items: flex-start; break-inside: avoid; }
   .idc-label { display: none; }
   .idc-front, .idc-back { outline: 0.2mm dashed var(--c-control-line); outline-offset: -0.1mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .idc-front { background: var(--c-navy); }

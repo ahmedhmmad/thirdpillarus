@@ -1,5 +1,5 @@
 import { WithLanguages } from '../../i18n/WithLanguages';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -7,7 +7,7 @@ import { uuidSchema, type HolderRole } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
 import { isCountryLocked } from '../../api/locked';
-import { useCountries } from '../../api/hooks';
+import { useCountries, type Page } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
 import { WorkspaceGate } from '../../app/WorkspaceGate';
 import { screenCountry } from '../../app/workspace-model';
@@ -38,7 +38,7 @@ export function CardFront({ card }: { card: CardFaceData }) {
   return (
     <div className="idc idc-front" data-testid="card-front">
       <div className="idc-top">
-        <img className="idc-logo" src="/brand/logo-352.webp" alt="Third Pillar" />
+        <img className="idc-logo" src="/brand/card-logo-navy.png" alt="Third Pillar" />
         <div className="idc-top-end">
           <span className="idc-title">
             <span className="idc-title-en">{en('idCard.face.title')}</span>
@@ -93,9 +93,10 @@ export function CardBack({ helpline }: { helpline?: string | null }) {
   );
 }
 
-/** The photo document of a person ("Photo for ID Card", uploaded, an image), the newest first. */
-export function portraitOf(docs: DocumentRow[], personId: string): DocumentRow | undefined {
-  return docs.filter((d) => d.personId === personId && d.documentType.nameEn === 'Photo for ID Card' && d.status === 'uploaded' && (d.contentType ?? '').startsWith('image/'))
+/** The photo document of a person (the document type that the `portrait_photo` upload field defaults to; uploaded, an image), the newest first. */
+export function portraitOf(docs: DocumentRow[], personId: string, typeId: string | undefined): DocumentRow | undefined {
+  if (!typeId) return undefined;
+  return docs.filter((d) => d.personId === personId && d.documentType.id === typeId && d.status === 'uploaded' && (d.contentType ?? '').startsWith('image/'))
     .sort((a, b) => (b.uploadedAt ?? '').localeCompare(a.uploadedAt ?? ''))[0];
 }
 
@@ -148,14 +149,18 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
   const hh = useQuery({ queryKey: ['household', id, countryId, 'card'], enabled: valid, retry: false, queryFn: () => api<Household>(`/api/households/${encodeURIComponent(id)}`, { headers }) });
   const [confirming, setConfirming] = useState(false);
   // The only place the plaintext lives: this component's state (the QR image is what is kept, and only until the page closes).
+  const qc = useQueryClient();
   const [issued, setIssued] = useState<Issued[] | null>(null);
   const issue = useMutation({
     mutationFn: async (docs: DocumentRow[]): Promise<Issued[]> => {
       await preloadQr();
       // One card per holder: the head's and, where the country allows spouse cards, each spouse's.
       const r = await api<{ cards: IssuedCard[] }>(`/api/households/${encodeURIComponent(id)}/family-token`, { method: 'POST', headers });
+      // The photo type is the one the portrait upload field defaults to, not a name that an admin may rename. Unknown: no photo.
+      const types = await qc.fetchQuery({ queryKey: ['document-types'], queryFn: () => api<Page<{ id: string; defaultFor: string[]; active: boolean }>>('/api/document-types'), staleTime: 30 * 60_000 }).catch(() => null);
+      const photoTypeId = types?.items.find((d) => d.active && d.defaultFor.includes('portrait_photo'))?.id;
       return Promise.all(r.cards.map(async (c) => {
-        const photoDoc = c.holder ? portraitOf(docs, c.holder.personId) : undefined;
+        const photoDoc = c.holder ? portraitOf(docs, c.holder.personId, photoTypeId) : undefined;
         const [qr, photo] = await Promise.all([qrDataUrl(c.token), photoDoc ? loadPortrait(photoDoc.id, headers) : Promise.resolve(null)]);
         return { qr, photo, personId: c.holder?.personId ?? null, role: c.holder?.role ?? 'head' };
       }));
@@ -216,10 +221,10 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
       {cards.length > 0 && (
         <div className="idc-sheet">
           <p className="pr-note-small noprint">{t('idCard.printHint')}</p>
-          {cards.map((c, i) => (
+          {cards.map((c) => (
             <div className="idc-wrap" key={c.key}>
               <div className="idc-side"><span className="idc-label">{t('idCard.front')}{cards.length > 1 ? <> · <bdi>{c.card.nameEn || c.card.nameAr}</bdi></> : null}</span><CardFront card={c.card} /></div>
-              {i === 0 && <div className="idc-side"><span className="idc-label">{t('idCard.backLabel')}</span><CardBack helpline={helpline} /></div>}
+              <div className="idc-side"><span className="idc-label">{t('idCard.backLabel')}{cards.length > 1 ? <> · <bdi>{c.card.nameEn || c.card.nameAr}</bdi></> : null}</span><CardBack helpline={helpline} /></div>
             </div>
           ))}
         </div>

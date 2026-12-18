@@ -25,7 +25,7 @@ vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async (t: string) => `dat
 vi.mock('../../app/workspace', () => ({ useWorkspace: () => ({ value: CID }) }));
 
 const member = (id: string, role: string, nameEn: string, nameAr: string) => ({ id, roleInHousehold: role, nameEn, nameAr });
-const photoDoc = (personId: string) => ({ id: DOC, personId, documentType: { id: 'dt', nameAr: 'صورة للبطاقة الشخصية', nameEn: 'Photo for ID Card', area: 'general' }, status: 'uploaded', missingReason: null, contentType: 'image/jpeg', size: 10, uploadedAt: '2026-02-01T00:00:00Z' });
+const photoDoc = (personId: string) => ({ id: DOC, personId, documentType: { id: 'dt', nameAr: 'صورة', nameEn: 'Portrait', area: 'general' }, status: 'uploaded', missingReason: null, contentType: 'image/jpeg', size: 10, uploadedAt: '2026-02-01T00:00:00Z' });
 const holder = (personId: string, role: 'head' | 'spouse', name: string) => ({ personId, role, name });
 
 function stub(o: { documents?: unknown[]; cards?: unknown[]; settings?: Record<string, unknown> } = {}) {
@@ -43,6 +43,7 @@ function stub(o: { documents?: unknown[]; cards?: unknown[]; settings?: Record<s
         const cards = o.cards ?? [{ tokenId: 't1', token: T_HEAD, ref: 'TP-EG-00142', issuedAt: '2026-12-15T00:00:00Z', holder: holder(HEAD, 'head', 'منى خليل') }];
         return json({ ...(cards[0] as object), cards }, 201);
       }
+      case 'GET /api/document-types': return json({ items: [{ id: 'dt', nameEn: 'Portrait', nameAr: 'صورة', area: 'general', active: true, defaultFor: ['portrait_photo'] }], nextCursor: null });
       case `GET /api/documents/${DOC}/url`: return json({ url: PHOTO });
     }
     return json({}, 404);
@@ -79,7 +80,7 @@ describe('printed card', () => {
     mount();
     await issue();
     expect(screen.getAllByTestId('card-front')[0]!.className).toContain('idc');
-    expect(screen.getByTestId('card-back').className).toContain('idc');
+    expect(screen.getAllByTestId('card-back')[0]!.className).toContain('idc');
   });
 
   it('spouse card shows "Spouse card" / "بطاقة الزوج/الزوجة"', async () => {
@@ -118,10 +119,12 @@ describe('printed card', () => {
   });
 
   it('the back carries the instructions and the country helpline', async () => {
-    stub({ settings: { helpline: '+20 2 555 0100' } });
+    stub({ settings: { helpline: '+20 2 555 0100' }, cards: SPOUSE_CARDS });
     mount();
     await issue();
-    const back = screen.getByTestId('card-back');
+    const backs = screen.getAllByTestId('card-back');
+    expect(backs).toHaveLength(2);
+    const back = backs[1]!;
     expect(within(back).getByText(en.idCard.backFace.instructions)).toBeTruthy();
     expect(within(back).getByText(ar.idCard.backFace.instructions)).toBeTruthy();
     expect(within(back).getByText('+20 2 555 0100')).toBeTruthy();
