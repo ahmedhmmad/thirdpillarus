@@ -3,7 +3,7 @@ import type { PermissionReport, SenderRecord, TemplateRecord, TwilioCreds, Twili
 
 const ENDPOINTS: TwilioEndpoint[] = ['account', 'messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders'];
 
-type FakeMessage = { sid: string; status: string; price: string | null; priceUnit: string | null; errorCode: number | null; dateCreated: Date; to: string; from: string };
+type FakeMessage = { sid: string; status: string; price: string | null; priceUnit: string | null; errorCode: number | null; dateCreated: Date; to: string; from: string; contentSid?: string };
 
 /**
  * Scriptable Twilio for tests: everything is accepted until told otherwise. Per endpoint, or for one secret value
@@ -87,7 +87,7 @@ export class FakeTwilio implements TwilioPort {
   send(_c: TwilioCreds, m: { from: string; to: string; contentSid: string; variables: Record<string, string>; statusCallback: string; channel: 'whatsapp' | 'sms' }): Promise<{ sid: string; status: string }> {
     const sid = `SM${String(this.sent.length + 1).padStart(32, '0')}`;
     this.sent.push({ sid, ...m });
-    this.messages.set(sid, { sid, status: 'queued', price: null, priceUnit: null, errorCode: null, dateCreated: new Date(), to: m.to, from: m.from });
+    this.messages.set(sid, { sid, status: 'queued', price: null, priceUnit: null, errorCode: null, dateCreated: new Date(), to: m.to, from: m.from, contentSid: m.contentSid });
     return Promise.resolve({ sid, status: 'queued' });
   }
 
@@ -96,9 +96,9 @@ export class FakeTwilio implements TwilioPort {
     return m ? Promise.resolve({ sid, status: m.status, price: m.price, priceUnit: m.priceUnit, errorCode: m.errorCode }) : Promise.reject(new Error(`no message ${sid}`));
   }
 
-  listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string }>> {
+  listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string }>> {
     return Promise.resolve([...this.messages.values()]
       .filter((m) => m.to === q.to && m.from === q.from && m.dateCreated >= q.after && m.dateCreated <= q.before)
-      .map((m) => ({ sid: m.sid, status: m.status, dateCreated: m.dateCreated })));
+      .map((m) => ({ sid: m.sid, status: m.status, dateCreated: m.dateCreated, ...(m.contentSid ? { contentSid: m.contentSid } : {}) })));
   }
 }

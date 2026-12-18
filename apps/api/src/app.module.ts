@@ -48,7 +48,7 @@ export class AppModule {
         DistributionsModule,
         ReportingModule,
         FieldModule,
-        MessagingModule.register(opts.messaging),
+        MessagingModule.register({ appBaseUrl: opts.appBaseUrl, ...opts.messaging }),
       ],
     };
   }

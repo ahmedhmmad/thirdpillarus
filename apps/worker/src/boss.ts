@@ -2,16 +2,18 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
   type ImportCommitJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { ActiveConfig, TwilioPort } from '@bms/messaging';
 import { jsonAlert, type AlertHook, type EmailSender } from './email-ports';
 import { exportAuditDay, type ObjectStore } from './jobs/audit-export';
+import { fallbackCheck } from './jobs/fallback-check';
 import { runFieldPackagePurge } from './jobs/field-package-purge';
 import { commitImport, markImportFailed } from './jobs/import-commit';
 import { runMessagingSync } from './jobs/messaging-sync';
 import { runPendingRateSweep } from './jobs/pending-rate-sweep';
+import { reconcileMessages } from './jobs/reconcile-messages';
 import { runReportPdf, type PdfFileStore, type ReportPdfJob } from './jobs/report-pdf';
 import { runReportRefresh } from './jobs/report-refresh';
 import { runReportSweep } from './jobs/report-sweep';
@@ -69,6 +71,9 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   // One family message per job. pg-boss retries only a job that throws, and the handler throws only for a refusal Twilio says created nothing (429, 503): retry 3 times, 60 s apart, doubling.
   await boss.createQueue(SEND_HOUSEHOLD_QUEUE, { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(MESSAGING_DISPATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  // Looking for what Twilio holds (every 10 min) and the SMS fallback (every 15 min): a run that fails is simply run again at the next tick.
+  await boss.createQueue(MESSAGING_RECONCILE_QUEUE, { retryLimit: 0, expireInSeconds: 540, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(MESSAGING_FALLBACK_QUEUE, { retryLimit: 0, expireInSeconds: 840, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FAILED_WATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   const c = new pg.Client({ connectionString });
   await c.connect();
@@ -241,6 +246,20 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
         await sweepStuckProcessing(deps.db, log);
         await dispatchDue(deps.db, async (outboxId) => {
           await boss.send(SEND_HOUSEHOLD_QUEUE, { outboxId }, { singletonKey: outboxId, singletonSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+        });
+      });
+      // The same port the messages went out through, so the SIDs it knows are the ones looked up.
+      await boss.schedule(MESSAGING_RECONCILE_QUEUE, '*/10 * * * *', null, { tz: 'UTC' });
+      await boss.work(MESSAGING_RECONCILE_QUEUE, async () => {
+        await reconcileMessages({ db: deps.db, config: messaging.config, twilio, log, now });
+      });
+      await boss.schedule(MESSAGING_FALLBACK_QUEUE, '*/15 * * * *', null, { tz: 'UTC' });
+      await boss.work(MESSAGING_FALLBACK_QUEUE, async () => {
+        await fallbackCheck({
+          db: deps.db, config: messaging.config, twilio, log,
+          enqueue: async (outboxId) => {
+            await boss.send(SEND_HOUSEHOLD_QUEUE, { outboxId }, { singletonKey: outboxId, singletonSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+          },
         });
       });
     }

@@ -65,3 +65,5 @@ export const REPORT_PDF_QUEUE_OPTIONS = { retryLimit: 2, retryDelay: 30, expireI
 /** Phase 4b: sends one family WhatsApp/SMS from the outbox (payload: the outbox id) and, once a minute, hands the rows that are due to it and settles stuck ones. */
 export const SEND_HOUSEHOLD_QUEUE = 'send-household-message';
 export const MESSAGING_DISPATCH_QUEUE = 'messaging.dispatch';
+export const MESSAGING_RECONCILE_QUEUE = 'messaging.reconcile';
+export const MESSAGING_FALLBACK_QUEUE = 'messaging.fallback';

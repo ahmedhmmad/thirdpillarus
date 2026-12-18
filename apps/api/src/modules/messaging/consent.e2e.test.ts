@@ -163,6 +163,31 @@ describe('messaging consent', () => {
     expect(ex[0]!.detail).toMatchObject({ channel: 'whatsapp' });
   });
 
+  it('one number shared by persons in two countries: STOP withdraws both with each one\'s own country; START opens one follow-up per country', async () => {
+    const a = await person(gz);
+    const b = await person(eg); // outside the session's countries (gz only): the webhook has no session at all
+    const p = await phone();
+    await link(a, p.id, gz);
+    await link(b, p.id, eg);
+    await grant(a, p.id, ['application_updates'], ['whatsapp']);
+    await h.admin(`insert into messaging_consents (country_id, person_id, phone_number_id, status, purposes, channels, source) values ($1,$2,$3,'granted','{application_updates}','{whatsapp}','staff_recorded')`, [eg, b, p.id]);
+    const r = await run((tx) => svc.applyStop(tx, { e164: p.e164, channel: 'whatsapp' }));
+    expect(r.personIds.sort()).toEqual([a, b].sort());
+    expect(r.stopEventIds).toHaveLength(2);
+    const stops = await h.admin<{ person_id: string; country_id: string }>(`select person_id, country_id from messaging_consents where source = 'stop_reply' and phone_number_id = $1`, [p.id]);
+    expect(stops.find((e) => e.person_id === a)?.country_id).toBe(gz);
+    expect(stops.find((e) => e.person_id === b)?.country_id).toBe(eg);
+    expect(await state(a, p.id, 'whatsapp', 'application_updates')).toBe(false);
+    expect((await h.admin<{ status: string }>(`select status from current_messaging_consent where person_id = $1 and channel = 'whatsapp'`, [b]))[0]!.status).toBe('withdrawn');
+    expect((await run((tx) => svc.applyStop(tx, { e164: p.e164, channel: 'whatsapp' }))).stopEventIds).toHaveLength(0); // repeated: no-op
+    const start = await run((tx) => svc.applyStart(tx, { e164: p.e164, channel: 'whatsapp' }));
+    expect(start).toHaveProperty('exceptionId');
+    const ex = await h.admin<{ country_id: string; detail: { personIds: string[] } }>(`select country_id, detail from consent_exceptions where phone_number_id = $1 order by country_id`, [p.id]);
+    expect(ex.map((e) => e.country_id).sort()).toEqual([gz, eg].sort());
+    expect(ex.find((e) => e.country_id === eg)!.detail.personIds).toEqual([b]);
+    expect(await state(a, p.id, 'whatsapp', 'application_updates')).toBe(false);
+  });
+
   it('unticked optional box writes no event (not a withdrawal)', async () => {
     const e164 = '0599 700 001';
     const id = (await inGz(h.post('/api/intake/drafts', intake, {})).expect(201)).body.id as string;

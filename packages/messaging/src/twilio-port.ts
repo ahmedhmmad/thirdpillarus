@@ -39,7 +39,8 @@ export interface TwilioPort {
   listTemplates(c: TwilioCreds): Promise<TemplateRecord[]>;
   send(c: TwilioCreds, m: { from: string; to: string; contentSid: string; variables: Record<string, string>; statusCallback: string; channel: 'whatsapp' | 'sms' }): Promise<{ sid: string; status: string }>;
   fetchMessage(c: TwilioCreds, sid: string): Promise<{ sid: string; status: string; price: string | null; priceUnit: string | null; errorCode: number | null }>;
-  listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string }>>;
+  /** `to` and `from` are addresses as the message was sent (no `whatsapp:` prefix); `channel` tells the client to add it. */
+  listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string }>>;
 }
 
 /** What an admin does when Twilio refuses one endpoint for the API key (English; the page shows the endpoint code in the user's language). */

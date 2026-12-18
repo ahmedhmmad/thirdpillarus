@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import { CONSENT_PURPOSES, type Channel, type ConsentPurpose, type ConsentSource, type ConsentStatus, type RecordMessagingConsentInput } from '@bms/shared';
+import { type Channel, type ConsentPurpose, type ConsentSource, type ConsentStatus, type RecordMessagingConsentInput } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { MessagingError } from './messaging.errors';
@@ -40,16 +40,6 @@ export interface CurrentConsent {
 export const contactKey = (c: ContactRef): string => ('phoneNumberId' in c ? `p:${c.phoneNumberId}` : `e:${c.email.toLowerCase()}`);
 
 const PHONE_CHANNELS: readonly Channel[] = ['whatsapp', 'sms'];
-
-/** A person on a phone number, found through their contacts or the consent events already written for the number. */
-interface PersonOnNumber { personId: string; countryId: string }
-
-interface TupleEvent { id: bigint; recordedAt: Date; status: ConsentStatus; source: ConsentSource; purposes: ConsentPurpose[] }
-
-const after = (a: { id: bigint; recordedAt: Date }, b: { id: bigint; recordedAt: Date }) => {
-  const d = a.recordedAt.getTime() - b.recordedAt.getTime();
-  return d !== 0 ? d > 0 : a.id > b.id;
-};
 
 /**
  * The messaging consent log (design 5.5). Events are only ever appended; what is in force is the `current_messaging_consent` view
@@ -97,28 +87,14 @@ export class ConsentService {
   }
 
   // ---- STOP and START (design 12.6)
+  // A webhook has no staff session, and row-level security is country-scoped: a number shared by persons of two countries would be partly
+  // invisible. The rules therefore run in the database (migration 0059, definer functions app.messaging_stop / app.messaging_start), which see
+  // every person on the number and write each event with that person's own country.
 
-  /** STOP on a channel withdraws every purpose of that channel not already withdrawn, for everyone on the number. The link a later START uses is the STOP event itself. */
+  /** STOP on a channel withdraws every purpose of that channel not already withdrawn, for everyone on the number. The link a later START uses is the STOP event itself. A repeated STOP writes nothing. */
   async applyStop(tx: Kysely<DB>, a: { e164: string; channel: 'whatsapp' | 'sms' }): Promise<{ stopEventIds: string[]; personIds: string[] }> {
-    const phoneId = await this.phoneId(tx, a.e164);
-    if (!phoneId) return { stopEventIds: [], personIds: [] };
-    const people = await this.peopleOnNumber(tx, phoneId);
-    const stopEventIds: string[] = [];
-    for (const p of people) {
-      // Tuples already withdrawn get no event: a repeated STOP is a no-op, so the first STOP stays the one a START reverses.
-      const events = await this.tupleEvents(tx, p.personId, phoneId, a.channel);
-      const purposes = CONSENT_PURPOSES.filter((purpose) => {
-        const newest = events.filter((e) => e.purposes.includes(purpose)).reduce<TupleEvent | undefined>((m, e) => (!m || after(e, m) ? e : m), undefined);
-        return newest?.status !== 'withdrawn';
-      });
-      if (purposes.length === 0) continue;
-      stopEventIds.push(
-        await this.insert(tx, p.countryId, {
-          personId: p.personId, contact: { phoneNumberId: phoneId }, status: 'withdrawn', purposes, channels: [a.channel], source: 'stop_reply',
-        }),
-      );
-    }
-    return { stopEventIds, personIds: people.map((p) => p.personId) };
+    const r = await sql<{ out_person: string; out_event: string | null }>`select out_person, out_event::text from app.messaging_stop(${a.e164}, ${a.channel})`.execute(tx);
+    return { stopEventIds: r.rows.flatMap((x) => (x.out_event ? [x.out_event] : [])), personIds: r.rows.map((x) => x.out_person) };
   }
 
   /**
@@ -126,56 +102,9 @@ export class ConsentService {
    * With two or more people on the number nothing is restored; a `start_shared_number` exception asks staff whom it applies to.
    */
   async applyStart(tx: Kysely<DB>, a: { e164: string; channel: 'whatsapp' | 'sms' }): Promise<{ restored: number } | { exceptionId: string }> {
-    const phoneId = await this.phoneId(tx, a.e164);
-    if (!phoneId) return { restored: 0 };
-    const people = await this.peopleOnNumber(tx, phoneId);
-    if (people.length === 0) return { restored: 0 };
-    if (people.length > 1) {
-      const ex = await sql<{ id: string }>`
-        insert into consent_exceptions (country_id, kind, phone_number_id, detail)
-        values (${people[0]!.countryId}::uuid, 'start_shared_number', ${phoneId}::uuid, ${JSON.stringify({ channel: a.channel, personIds: people.map((p) => p.personId) })}::jsonb)
-        returning id`.execute(tx);
-      return { exceptionId: ex.rows[0]!.id };
-    }
-    const person = people[0]!;
-    const events = await this.tupleEvents(tx, person.personId, phoneId, a.channel);
-    const stop = events.filter((e) => e.source === 'stop_reply' && e.status === 'withdrawn').reduce<TupleEvent | undefined>((m, e) => (!m || after(e, m) ? e : m), undefined);
-    if (!stop) return { restored: 0 };
-    const restorable = CONSENT_PURPOSES.filter((purpose) => {
-      const forPurpose = events.filter((e) => e.purposes.includes(purpose));
-      const newest = forPurpose.reduce<TupleEvent | undefined>((m, e) => (!m || after(e, m) ? e : m), undefined);
-      if (newest?.id !== stop.id) return false; // changed after the STOP (a staff withdrawal or a new grant)
-      const before = forPurpose.filter((e) => after(stop, e)).reduce<TupleEvent | undefined>((m, e) => (!m || after(e, m) ? e : m), undefined);
-      return before?.status === 'granted'; // never granted, or already withdrawn before the STOP, stays as it is
-    });
-    if (restorable.length === 0) return { restored: 0 };
-    await this.insert(tx, person.countryId, {
-      personId: person.personId, contact: { phoneNumberId: phoneId }, status: 'granted', purposes: restorable, channels: [a.channel], source: 'start_reply', stopEventId: String(stop.id),
-    });
-    return { restored: restorable.length };
-  }
-
-  /** Every event of the person on the number that names this channel, with its purposes. */
-  private async tupleEvents(tx: Kysely<DB>, personId: string, phoneId: string, channel: Channel): Promise<TupleEvent[]> {
-    const r = await sql<{ id: string; recorded_at: Date; status: ConsentStatus; source: ConsentSource; purposes: ConsentPurpose[] }>`
-      select id::text, recorded_at, status, source, purposes from messaging_consents
-      where person_id = ${personId}::uuid and phone_number_id = ${phoneId}::uuid and ${channel} = any (channels)`.execute(tx);
-    return r.rows.map((x) => ({ id: BigInt(x.id), recordedAt: x.recorded_at, status: x.status, source: x.source, purposes: x.purposes }));
-  }
-
-  private async phoneId(tx: Kysely<DB>, e164: string): Promise<string | null> {
-    const r = await sql<{ id: string }>`select id from phone_numbers where e164 = ${e164}`.execute(tx);
-    return r.rows[0]?.id ?? null;
-  }
-
-  private async peopleOnNumber(tx: Kysely<DB>, phoneId: string): Promise<PersonOnNumber[]> {
-    const r = await sql<{ person_id: string; country_id: string }>`
-      select distinct person_id, country_id from (
-        select person_id, country_id from person_contacts where phone_number_id = ${phoneId}::uuid
-        union all
-        select person_id, country_id from messaging_consents where phone_number_id = ${phoneId}::uuid and person_id is not null
-      ) x order by person_id`.execute(tx);
-    return r.rows.map((x) => ({ personId: x.person_id, countryId: x.country_id }));
+    const r = (await sql<{ out_restored: number; out_exception: string | null }>`select out_restored, out_exception from app.messaging_start(${a.e164}, ${a.channel})`.execute(tx)).rows[0];
+    if (r?.out_exception) return { exceptionId: r.out_exception };
+    return { restored: r?.out_restored ?? 0 };
   }
 
   // ---- invitations (design 12.7)

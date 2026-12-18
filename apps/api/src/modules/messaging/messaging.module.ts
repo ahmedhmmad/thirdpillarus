@@ -5,7 +5,11 @@ import { ConsentController } from './consent.controller';
 import { ConsentService } from './consent.service';
 import { BudgetService } from './budget.service';
 import { ConfigService, SECRET_STORE, TWILIO_PORT } from './config.service';
+import { HooksController } from './hooks.controller';
+import { HooksService, MESSAGING_BASE_URL } from './hooks.service';
 import { MappingsService } from './mappings.service';
+import { MessageActionsController } from './message-actions.controller';
+import { MessageActionsService } from './message-actions.service';
 import { OutboxService } from './outbox.service';
 import { SettingsController } from './settings.controller';
 import { SyncService } from './sync.service';
@@ -15,6 +19,8 @@ export interface MessagingOptions {
   secretStore?: SecretStore;
   /** Defaults to the fetch client against Twilio; the fake only under NODE_ENV=test. */
   twilio?: TwilioPort;
+  /** The public address Twilio calls; its signature covers `<this>/hooks/twilio/...`. Defaults to APP_BASE_URL. */
+  appBaseUrl?: string;
 }
 
 /** Refuses every call, so a host without MESSAGING_KEY_ALIAS still boots and saving settings says the store is unavailable. */
@@ -34,16 +40,19 @@ export class MessagingModule {
   static register(opts: MessagingOptions = {}): DynamicModule {
     return {
       module: MessagingModule,
-      controllers: [SettingsController, ConsentController],
+      controllers: [SettingsController, ConsentController, HooksController, MessageActionsController],
       providers: [
         { provide: SECRET_STORE, useFactory: () => opts.secretStore ?? secretStoreFromEnv() },
         { provide: TWILIO_PORT, useFactory: () => opts.twilio ?? (process.env.NODE_ENV === 'test' ? new FakeTwilio() : new FetchTwilio()) },
+        { provide: MESSAGING_BASE_URL, useFactory: () => opts.appBaseUrl ?? process.env.APP_BASE_URL ?? 'http://localhost:5173' },
         ConfigService,
         SyncService,
         MappingsService,
         ConsentService,
         BudgetService,
         OutboxService,
+        HooksService,
+        MessageActionsService,
       ],
       exports: [ConfigService, SyncService, MappingsService, ConsentService, BudgetService, OutboxService, SECRET_STORE, TWILIO_PORT],
     };

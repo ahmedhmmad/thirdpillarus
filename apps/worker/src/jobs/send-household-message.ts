@@ -196,7 +196,7 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
 }
 
 /** A household row needs every consent purpose of its message type for the person, number and channel; an invitation row needs its stored invitation consent. */
-async function consentHolds(db: AnyDb, row: Row): Promise<boolean> {
+export async function consentHolds(db: AnyDb, row: Pick<Row, 'invitation_id' | 'channel' | 'person_id' | 'phone_number_id' | 'purpose'>): Promise<boolean> {
   if (row.invitation_id) {
     const r = (await sql<{ ok: boolean; open: boolean }>`
       select ('invitation' = any(c.purposes) and ${row.channel} = any(c.channels)) as ok,

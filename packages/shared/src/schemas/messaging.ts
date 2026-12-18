@@ -73,3 +73,11 @@ export const MessagingTestMessageSchema = z.object({
   confirm: z.boolean().optional(),
 });
 export type MessagingTestMessageInput = z.infer<typeof MessagingTestMessageSchema>;
+
+/** Staff send a message again. `actionId` is made by the page for this click: the same click sent twice makes one message (key `manual:<id>:<actionId>`). */
+export const MessageResendSchema = z.object({ actionId: z.string().uuid() });
+export type MessageResendInput = z.infer<typeof MessageResendSchema>;
+
+/** Staff send the same message on the other phone channel (key `channel:<id>:<channel>`). */
+export const MessageOtherChannelSchema = z.object({ channel: z.enum(['whatsapp', 'sms']) });
+export type MessageOtherChannelInput = z.infer<typeof MessageOtherChannelSchema>;
