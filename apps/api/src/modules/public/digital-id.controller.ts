@@ -75,17 +75,18 @@ export class DigitalIdController {
     @Inject(FILE_STORE) private readonly files: FileStore,
   ) {}
 
-  @Post()
-  @Public()
-  @HttpCode(200)
-  async open(@Req() req: PublicRequest, @Res({ passthrough: true }) res: Reply, @Body(new ZodPipe(BodySchema)) body: z.output<typeof BodySchema>): Promise<Omit<PublicCard, 'photoKey'> & { hasPhoto?: true; qrToken: string }> {
+  /**
+   * The one security sequence of every public route: no token in the URL, the address limit, one lookup by hash, the invalid-attempt
+   * limit for a token that opens nothing, and the per-token limit for one that does. Returns the card and the token's hash.
+   */
+  private async authorize(req: PublicRequest, res: Reply, token: string): Promise<{ card: PublicCard; hash: string }> {
     noStore(res);
     if (tokenInUrl(req)) refuse(res, 400, 'token_in_url', 'token_in_url');
     const ip = clientIp(req);
     const ipWait = await this.limits.hit('ip', ip);
     if (ipWait > 0) refuse(res, 429, 'too_many_requests', 'ip_rate', ipWait);
 
-    const hash = createHash('sha256').update(body.token, 'utf8').digest('hex');
+    const hash = createHash('sha256').update(token, 'utf8').digest('hex');
     const card = await this.db.card(hash); // unknown, revoked, wrong kind: one lookup, the same null
     if (!card) {
       console.log(JSON.stringify({ metric: 'InvalidTokenBurst' }));
@@ -95,7 +96,14 @@ export class DigitalIdController {
     }
     const tokenWait = await this.limits.hit('token', hash);
     if (tokenWait > 0) refuse(res, 429, 'too_many_requests', 'token_rate', tokenWait);
+    return { card, hash };
+  }
 
+  @Post()
+  @Public()
+  @HttpCode(200)
+  async open(@Req() req: PublicRequest, @Res({ passthrough: true }) res: Reply, @Body(new ZodPipe(BodySchema)) body: z.output<typeof BodySchema>): Promise<Omit<PublicCard, 'photoKey'> & { hasPhoto?: true; qrToken: string }> {
+    const { card } = await this.authorize(req, res, body.token);
     // The photo never leaves through a link: the page asks for the bytes at /photo (the CSP allows no other image origin).
     const { photoKey, ...rest } = card;
     return { ...rest, ...(photoKey ? { hasPhoto: true } : {}), qrToken: body.token };
@@ -106,21 +114,7 @@ export class DigitalIdController {
   @Public()
   @HttpCode(200)
   async photo(@Req() req: PublicRequest, @Res({ passthrough: true }) res: Reply, @Body(new ZodPipe(BodySchema)) body: z.output<typeof BodySchema>): Promise<StreamableFile> {
-    noStore(res);
-    if (tokenInUrl(req)) refuse(res, 400, 'token_in_url', 'token_in_url');
-    const ip = clientIp(req);
-    const ipWait = await this.limits.hit('ip', ip);
-    if (ipWait > 0) refuse(res, 429, 'too_many_requests', 'ip_rate', ipWait);
-    const hash = createHash('sha256').update(body.token, 'utf8').digest('hex');
-    const card = await this.db.card(hash);
-    if (!card) {
-      console.log(JSON.stringify({ metric: 'InvalidTokenBurst' }));
-      const wait = await this.limits.hit('invalid', ip);
-      if (wait > 0) refuse(res, 429, 'too_many_attempts', 'invalid_attempts', wait);
-      refuse(res, 404, 'link_not_valid', null);
-    }
-    const tokenWait = await this.limits.hit('token', hash);
-    if (tokenWait > 0) refuse(res, 429, 'too_many_requests', 'token_rate', tokenWait);
+    const { card } = await this.authorize(req, res, body.token);
     const bytes = card.photoKey ? await this.files.get(card.photoKey).catch(() => null) : null;
     const type = bytes ? imageType(bytes) : null;
     if (!bytes || !type) refuse(res, 404, 'link_not_valid', null);

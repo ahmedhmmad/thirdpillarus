@@ -7,7 +7,7 @@ type State =
   | { kind: 'loading' }
   | { kind: 'ok'; card: PublicCard }
   | { kind: 'invalid' }
-  | { kind: 'limited' }
+  | { kind: 'limited'; hour: boolean; seconds?: number }
   | { kind: 'error' };
 
 /** The token is the URL fragment (`/id#tp1...`): it is never sent as part of a URL, only in the body of the request. */
@@ -42,14 +42,19 @@ export async function fetchCard(token: string, signal?: AbortSignal): Promise<St
     });
     if (res.status === 200) return { kind: 'ok', card: (await res.json()) as PublicCard };
     if (res.status === 404) return { kind: 'invalid' };
-    if (res.status === 429) return { kind: 'limited' };
+    if (res.status === 429) {
+      const body = (await res.json().catch(() => ({}))) as { code?: string; retryAfterSeconds?: number };
+      return { kind: 'limited', hour: body.code === 'too_many_attempts', ...(typeof body.retryAfterSeconds === 'number' ? { seconds: body.retryAfterSeconds } : {}) };
+    }
     return { kind: 'error' };
   } catch {
     return { kind: 'error' };
   }
 }
 
-function Notice({ lang, kind, onRetry, onSwitchLang }: { lang: Lang; kind: 'invalid' | 'limited' | 'error'; onRetry: () => void; onSwitchLang: () => void }) {
+function Notice({ lang, state, onRetry, onSwitchLang }: { lang: Lang; state: Exclude<State, { kind: 'loading' | 'ok' }>; onRetry: () => void; onSwitchLang: () => void }) {
+  const kind = state.kind;
+  const body = kind === 'limited' ? (state.hour ? 'limitedHourBody' : 'limitedBody') : kind === 'invalid' ? 'invalidBody' : 'errorBody';
   return (
     <div className="pid pid-notice" role="status" data-testid={`notice-${kind}`}>
       <header className="pid-head">
@@ -57,8 +62,8 @@ function Notice({ lang, kind, onRetry, onSwitchLang }: { lang: Lang; kind: 'inva
         <button type="button" className="pid-lang" onClick={onSwitchLang} aria-label={text(lang, 'switchLabel')} lang={lang === 'en' ? 'ar' : 'en'}>{text(lang, 'switchTo')}</button>
       </header>
       <h1 className="pid-notice-title">{text(lang, kind === 'invalid' ? 'invalidTitle' : kind === 'limited' ? 'limitedTitle' : 'errorTitle')}</h1>
-      <p>{text(lang, kind === 'invalid' ? 'invalidBody' : kind === 'limited' ? 'limitedBody' : 'errorBody')}</p>
-      {kind !== 'invalid' ? <button type="button" className="pid-save" onClick={onRetry}>{text(lang, 'retry')}</button> : null}
+      <p>{text(lang, body)}</p>
+      {kind === 'error' || (kind === 'limited' && !state.hour) ? <button type="button" className="pid-save" onClick={onRetry}>{text(lang, 'retry')}</button> : null}
     </div>
   );
 }
@@ -103,5 +108,5 @@ export function DigitalIdPage({ initialLang }: { initialLang?: Lang }) {
   const switchLang = useCallback(() => setLang((l) => (l === 'en' ? 'ar' : 'en')), []);
   if (state.kind === 'loading') return <div className="pid pid-loading" role="status">{text(lang, 'loading')}</div>;
   if (state.kind === 'ok') return <DigitalFamilyIdCard card={state.card} lang={lang} onSwitchLang={switchLang} {...(photo ? { photoSrc: photo } : {})} />;
-  return <Notice lang={lang} kind={state.kind} onRetry={() => setAttempt((n) => n + 1)} onSwitchLang={switchLang} />;
+  return <Notice lang={lang} state={state} onRetry={() => setAttempt((n) => n + 1)} onSwitchLang={switchLang} />;
 }

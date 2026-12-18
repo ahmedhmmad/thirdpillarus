@@ -123,9 +123,19 @@ describe('DigitalIdPage', () => {
   });
   it('says so on a refusal for too many attempts, and on a network failure offers a retry', async () => {
     window.location.hash = `#${TOKEN}`;
-    answer(429, {});
+    answer(429, { code: 'too_many_requests', retryAfterSeconds: 30 });
+    render(<DigitalIdPage initialLang="en" />);
+    await screen.findByTestId('notice-limited');
+    expect(screen.getByText('Please wait a minute, then open the link again.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    cleanup();
+    vi.restoreAllMocks();
+    // an hour-long block says so, in the page's language, and offers no retry
+    answer(429, { code: 'too_many_attempts', retryAfterSeconds: 3500 });
     render(<DigitalIdPage initialLang="ar" />);
     await screen.findByTestId('notice-limited');
+    expect(screen.getByText('محاولات كثيرة جدًا. حاول مرة أخرى بعد ساعة.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'حاول مرة أخرى' })).toBeNull();
     cleanup();
     vi.restoreAllMocks();
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(new Response(JSON.stringify(card), { status: 200 }));

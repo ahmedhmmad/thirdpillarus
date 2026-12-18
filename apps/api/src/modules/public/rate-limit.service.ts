@@ -21,7 +21,6 @@ export class RateLimitService {
   /** Counts one hit; returns 0 while within the limit, else the seconds until the window ends. */
   hit(kind: LimitKind, subject: string): Promise<number> {
     const cfg = kind === 'ip' ? PUBLIC_LIMITS.ipPerMinute : kind === 'token' ? PUBLIC_LIMITS.tokenPerMinute : PUBLIC_LIMITS.invalidPerHour;
-    const prefix = kind === 'ip' ? 'ip' : kind === 'token' ? 'token' : 'invalid';
-    return this.db.rateHit(sha256Hex(`${prefix}:${subject}`), cfg.window, cfg.limit);
+    return this.db.rateHit(sha256Hex(`${kind}:${subject}`), cfg.window, cfg.limit);
   }
 }
