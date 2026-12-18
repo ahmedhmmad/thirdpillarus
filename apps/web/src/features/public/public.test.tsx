@@ -86,7 +86,7 @@ describe('DigitalFamilyIdCard', () => {
   it('shows a photo only when the answer carries one', () => {
     const { rerender, container } = render(<DigitalFamilyIdCard card={card} lang="en" onSwitchLang={() => undefined} />);
     expect(container.querySelector('.pid-photo img')).toBeNull();
-    rerender(<DigitalFamilyIdCard card={{ ...card, photoUrl: 'https://files.example/p.png' }} lang="en" onSwitchLang={() => undefined} />);
+    rerender(<DigitalFamilyIdCard card={card} photoSrc="blob:http://localhost/p" lang="en" onSwitchLang={() => undefined} />);
     expect(container.querySelector('.pid-photo img')?.getAttribute('referrerpolicy')).toBe('no-referrer');
   });
   it('the language button switches', () => {
@@ -132,5 +132,19 @@ describe('DigitalIdPage', () => {
     render(<DigitalIdPage initialLang="en" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.getByTestId('digital-id')).toBeTruthy());
+  });
+});
+
+describe('DigitalIdPage photo', () => {
+  it('asks for the photo through the API and shows it from a blob: URL', async () => {
+    window.location.hash = `#${TOKEN}`;
+    URL.createObjectURL = vi.fn(() => 'blob:http://localhost/p');
+    URL.revokeObjectURL = vi.fn();
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation((url) => Promise.resolve(String(url).endsWith('/photo')
+      ? new Response(new Blob(['x'], { type: 'image/png' }), { status: 200 })
+      : new Response(JSON.stringify({ ...card, hasPhoto: true }), { status: 200 })));
+    const { container } = render(<DigitalIdPage initialLang="en" />);
+    await waitFor(() => expect(container.querySelector('.pid-photo img')?.getAttribute('src')).toBe('blob:http://localhost/p'));
+    expect(new Set(f.mock.calls.map((c) => String(c[0])))).toEqual(new Set(['/api/public/digital-id', '/api/public/digital-id/photo']));
   });
 });

@@ -910,6 +910,9 @@ describe('Phase 4b infrastructure', () => {
     expect(b['/index.html']).toBeUndefined();
     expect(b['/id'].fns.join('\n')).not.toMatch(/index\.html/);
     expect(csp(id)).not.toContain('cloudflare');
+    // the portrait is shown from a blob: URL; no other image origin, and blob: is not allowed on the other public page
+    expect(csp(id)).toMatch(/img-src 'self' data: blob:(;|$)/);
+    expect(csp(apply)).not.toContain('blob:');
     expect(csp(id)).toMatch(/default-src 'self'/);
     expect(csp(id)).toMatch(/frame-ancestors 'none'/);
     for (const p of [apply, id]) {

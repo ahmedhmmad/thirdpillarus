@@ -60,7 +60,8 @@ const SELF_CSP = [
 ];
 const TURNSTILE = 'https://challenges.cloudflare.com';
 /** Enforced CSP of /id: no third party at all. */
-const ID_CSP = [...SELF_CSP, "script-src 'self'", "connect-src 'self'"].join('; ');
+// blob: only for the holder's portrait, which the page fetches from the API and shows from memory.
+const ID_CSP = [...SELF_CSP.map((d) => (d.startsWith('img-src') ? "img-src 'self' data: blob:" : d)), "script-src 'self'", "connect-src 'self'"].join('; ');
 /** Enforced CSP of /apply/*: Cloudflare Turnstile may load its script and frame, nothing else. */
 const APPLY_CSP = [...SELF_CSP, `script-src 'self' ${TURNSTILE}`, `frame-src ${TURNSTILE}`, "connect-src 'self'"].join('; ');
 /** Staff app: report-only for now (nothing is blocked, violations are visible in the browser console). */

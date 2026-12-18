@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, HttpException, Inject, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpException, Inject, Post, Req, Res, StreamableFile } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -30,10 +30,17 @@ const MESSAGES = {
 
 type Refusal = keyof typeof MESSAGES;
 
-/** One line per refusal for the alarm filters (docs/runbooks/waf.md), and the line the brief names. No address, token or personal data. */
+/** One line per refusal, with the metric name the alarm filters on (docs/runbooks/waf.md, monitoring-stack.ts). No address, token or personal data. */
 function logRefusal(reason: string): void {
   console.log(JSON.stringify({ metric: 'PublicRefusals', reason }));
-  console.log(JSON.stringify({ metric: 'public_refusal', reason }));
+}
+
+/** The image type by its first bytes (the store keeps no trusted type for us). */
+function imageType(b: Buffer): string | null {
+  if (b.length > 8 && b[0] === 0x89 && b.subarray(1, 4).toString() === 'PNG') return 'image/png';
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg';
+  if (b.length > 12 && b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
+  return null;
 }
 
 /** Header values for a public answer: nothing cached, nothing indexed, no referrer. */
@@ -71,7 +78,7 @@ export class DigitalIdController {
   @Post()
   @Public()
   @HttpCode(200)
-  async open(@Req() req: PublicRequest, @Res({ passthrough: true }) res: Reply, @Body(new ZodPipe(BodySchema)) body: z.output<typeof BodySchema>): Promise<Omit<PublicCard, 'photoKey'> & { photoUrl?: string; qrToken: string }> {
+  async open(@Req() req: PublicRequest, @Res({ passthrough: true }) res: Reply, @Body(new ZodPipe(BodySchema)) body: z.output<typeof BodySchema>): Promise<Omit<PublicCard, 'photoKey'> & { hasPhoto?: true; qrToken: string }> {
     noStore(res);
     if (tokenInUrl(req)) refuse(res, 400, 'token_in_url', 'token_in_url');
     const ip = clientIp(req);
@@ -82,7 +89,6 @@ export class DigitalIdController {
     const card = await this.db.card(hash); // unknown, revoked, wrong kind: one lookup, the same null
     if (!card) {
       console.log(JSON.stringify({ metric: 'InvalidTokenBurst' }));
-      console.log(JSON.stringify({ metric: 'invalid_token' }));
       const wait = await this.limits.hit('invalid', ip);
       if (wait > 0) refuse(res, 429, 'too_many_attempts', 'invalid_attempts', wait);
       refuse(res, 404, 'link_not_valid', null);
@@ -90,12 +96,35 @@ export class DigitalIdController {
     const tokenWait = await this.limits.hit('token', hash);
     if (tokenWait > 0) refuse(res, 429, 'too_many_requests', 'token_rate', tokenWait);
 
+    // The photo never leaves through a link: the page asks for the bytes at /photo (the CSP allows no other image origin).
     const { photoKey, ...rest } = card;
-    let photoUrl: string | undefined;
-    if (photoKey) {
-      // A short-lived link to the one file; a store that cannot sign leaves the card without a photo, not without a card.
-      photoUrl = await this.files.presignGet(photoKey, 'photo').catch(() => undefined);
+    return { ...rest, ...(photoKey ? { hasPhoto: true } : {}), qrToken: body.token };
+  }
+
+  /** The holder's portrait, only when the country shows photos and the token is live; otherwise the same 404 as an invalid link. */
+  @Post('photo')
+  @Public()
+  @HttpCode(200)
+  async photo(@Req() req: PublicRequest, @Res({ passthrough: true }) res: Reply, @Body(new ZodPipe(BodySchema)) body: z.output<typeof BodySchema>): Promise<StreamableFile> {
+    noStore(res);
+    if (tokenInUrl(req)) refuse(res, 400, 'token_in_url', 'token_in_url');
+    const ip = clientIp(req);
+    const ipWait = await this.limits.hit('ip', ip);
+    if (ipWait > 0) refuse(res, 429, 'too_many_requests', 'ip_rate', ipWait);
+    const hash = createHash('sha256').update(body.token, 'utf8').digest('hex');
+    const card = await this.db.card(hash);
+    if (!card) {
+      console.log(JSON.stringify({ metric: 'InvalidTokenBurst' }));
+      const wait = await this.limits.hit('invalid', ip);
+      if (wait > 0) refuse(res, 429, 'too_many_attempts', 'invalid_attempts', wait);
+      refuse(res, 404, 'link_not_valid', null);
     }
-    return { ...rest, ...(photoUrl ? { photoUrl } : {}), qrToken: body.token };
+    const tokenWait = await this.limits.hit('token', hash);
+    if (tokenWait > 0) refuse(res, 429, 'too_many_requests', 'token_rate', tokenWait);
+    const bytes = card.photoKey ? await this.files.get(card.photoKey).catch(() => null) : null;
+    const type = bytes ? imageType(bytes) : null;
+    if (!bytes || !type) refuse(res, 404, 'link_not_valid', null);
+    res.setHeader('Content-Type', type);
+    return new StreamableFile(bytes);
   }
 }

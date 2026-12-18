@@ -96,7 +96,7 @@ const pick = (lang: Lang, ar: string | undefined, en: string | undefined): strin
  * which come from the card's country). The country decides which parts exist (the server leaves out what it hides), so a missing
  * part is simply not drawn.
  */
-export function DigitalFamilyIdCard({ card, lang, onSwitchLang }: { card: PublicCard; lang: Lang; onSwitchLang: () => void }) {
+export function DigitalFamilyIdCard({ card, lang, onSwitchLang, photoSrc }: { card: PublicCard; lang: Lang; onSwitchLang: () => void; photoSrc?: string }) {
   const look = countryLook(card.household.country);
   const { holder } = card;
   const nameEn = holder.nameEn ?? '';
@@ -134,7 +134,7 @@ export function DigitalFamilyIdCard({ card, lang, onSwitchLang }: { card: Public
         </div>
         <div className="pid-person">
           <span className="pid-photo">
-            {card.photoUrl ? <img src={card.photoUrl} alt={text(lang, 'photoAlt')} referrerPolicy="no-referrer" /> : <Silhouette />}
+            {photoSrc ? <img src={photoSrc} alt={text(lang, 'photoAlt')} referrerPolicy="no-referrer" /> : <Silhouette />}
           </span>
           <div className="pid-names">
             {nameEn ? <span className="pid-name-en" lang="en" dir="ltr">{nameEn}</span> : null}

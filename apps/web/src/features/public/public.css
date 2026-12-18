@@ -1,3 +1,5 @@
+@import '../../styles/fonts.css';
+@import '../../styles/tokens.css';
 /*
  * The public digital family ID (DigitalID.dc.html, DigitalIDEgypt.dc.html). Its own small stylesheet: the staff styles are not loaded
  * on this page. Tokens only; logical properties; the card keeps the mockup's sizes at 390 px and shrinks to 320 px without scrolling.

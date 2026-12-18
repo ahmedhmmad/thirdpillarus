@@ -21,6 +21,19 @@ export function detectLang(languages: readonly string[]): Lang {
   return first.startsWith('en') ? 'en' : 'ar';
 }
 
+/** The portrait as a blob: URL (the page's CSP allows no other image origin), or null when there is none. */
+export async function fetchPhoto(token: string, signal?: AbortSignal): Promise<string | null> {
+  try {
+    const res = await fetch('/api/public/digital-id/photo', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }),
+      cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', ...(signal ? { signal } : {}),
+    });
+    return res.status === 200 ? URL.createObjectURL(await res.blob()) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchCard(token: string, signal?: AbortSignal): Promise<State> {
   try {
     const res = await fetch('/api/public/digital-id', {
@@ -55,6 +68,7 @@ export function DigitalIdPage({ initialLang }: { initialLang?: Lang }) {
   const [lang, setLang] = useState<Lang>(initialLang ?? detectLang(typeof navigator === 'undefined' ? [] : navigator.languages ?? [navigator.language]));
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [photo, setPhoto] = useState<string | undefined>();
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -66,8 +80,17 @@ export function DigitalIdPage({ initialLang }: { initialLang?: Lang }) {
     if (!token) { setState({ kind: 'invalid' }); return; }
     const ctl = new AbortController();
     setState({ kind: 'loading' });
-    void fetchCard(token, ctl.signal).then((s) => { if (!ctl.signal.aborted) setState(s); });
-    return () => ctl.abort();
+    let made: string | null = null;
+    setPhoto(undefined);
+    void fetchCard(token, ctl.signal).then(async (s) => {
+      if (ctl.signal.aborted) return;
+      setState(s);
+      if (s.kind === 'ok' && s.card.hasPhoto) {
+        made = await fetchPhoto(token, ctl.signal);
+        if (made && !ctl.signal.aborted) setPhoto(made);
+      }
+    });
+    return () => { ctl.abort(); if (made) URL.revokeObjectURL(made); };
   }, [attempt]);
 
   // a link opened in a tab that already shows another card
@@ -79,6 +102,6 @@ export function DigitalIdPage({ initialLang }: { initialLang?: Lang }) {
 
   const switchLang = useCallback(() => setLang((l) => (l === 'en' ? 'ar' : 'en')), []);
   if (state.kind === 'loading') return <div className="pid pid-loading" role="status">{text(lang, 'loading')}</div>;
-  if (state.kind === 'ok') return <DigitalFamilyIdCard card={state.card} lang={lang} onSwitchLang={switchLang} />;
+  if (state.kind === 'ok') return <DigitalFamilyIdCard card={state.card} lang={lang} onSwitchLang={switchLang} {...(photo ? { photoSrc: photo } : {})} />;
   return <Notice lang={lang} kind={state.kind} onRetry={() => setAttempt((n) => n + 1)} onSwitchLang={switchLang} />;
 }

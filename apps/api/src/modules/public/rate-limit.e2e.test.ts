@@ -25,7 +25,7 @@ describe('public rate limits', () => {
     const res = await open(f.token, '192.0.2.11').expect(429); // another address: the limit follows the token
     expect(res.body).toMatchObject({ code: 'too_many_requests', message: { en: expect.stringContaining('Too many'), ar: expect.any(String) } });
     expect(Number(res.headers['retry-after'])).toBeGreaterThanOrEqual(1);
-    expect(spy.mock.calls.map((c) => String(c[0]))).toContain(JSON.stringify({ metric: 'public_refusal', reason: 'token_rate' }));
+    expect(spy.mock.calls.map((c) => String(c[0]))).toContain(JSON.stringify({ metric: 'PublicRefusals', reason: 'token_rate' }));
     await open(other.token, '192.0.2.10').expect(200);
     // the window restarts: a minute later the card opens again
     await h.admin(`update rate_counters set window_start = now() - interval '2 minutes' where window_start > now() - interval '1 minute'`);
@@ -43,7 +43,7 @@ describe('public rate limits', () => {
     const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const res = await open(families[0]!.token, ip).expect(429);
     expect(res.body.code).toBe('too_many_requests');
-    expect(spy.mock.calls.map((c) => String(c[0]))).toContain(JSON.stringify({ metric: 'public_refusal', reason: 'ip_rate' }));
+    expect(spy.mock.calls.map((c) => String(c[0]))).toContain(JSON.stringify({ metric: 'PublicRefusals', reason: 'ip_rate' }));
     // a different address is counted on its own
     await open(families[0]!.token, '192.0.2.21').expect(200);
   }, 120_000);

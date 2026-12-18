@@ -13,7 +13,8 @@ export interface PublicCard {
   members?: Array<{ nameAr?: string; nameEn?: string }>;
   programs?: Array<{ nameAr: string; nameEn: string }>;
   beneficiarySince?: string;
-  photoUrl?: string;
+  /** True when the country shows photos and the holder has one: the page fetches it from /api/public/digital-id/photo. */
+  hasPhoto?: boolean;
   nextDistributions: PublicDistribution[];
   /** What the QR holds: the card's own token (staff scan it). */
   qrToken: string;

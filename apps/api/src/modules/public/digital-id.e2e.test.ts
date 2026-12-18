@@ -48,7 +48,7 @@ describe('public digital ID', () => {
       const res = await h.withOrigin(h.http().post(url)).set('x-bms-client-ip', freshIp()).send({ token: f.token }).expect(400);
       expect(res.body).toMatchObject({ code: 'token_in_url', message: { en: expect.any(String), ar: expect.any(String) } });
     }
-    expect(spy.mock.calls.map((c) => String(c[0]))).toContain(JSON.stringify({ metric: 'public_refusal', reason: 'token_in_url' }));
+    expect(spy.mock.calls.map((c) => String(c[0]))).toContain(JSON.stringify({ metric: 'PublicRefusals', reason: 'token_in_url' }));
     // a GET of the page's own path is not an API route at all
     await h.withOrigin(h.http().get(`/api/public/digital-id?token=${f.token}`)).expect(404);
   });
@@ -104,30 +104,40 @@ describe('public digital ID', () => {
     expect(res.body).toMatchObject({ code: 'too_many_attempts', message: { en: 'Too many attempts. Try again in an hour.', ar: expect.stringContaining('ساعة') } });
     expect(Number(res.headers['retry-after'])).toBeGreaterThan(3000);
     const lines = spy.mock.calls.map((c) => String(c[0]));
-    expect(lines.filter((l) => l === JSON.stringify({ metric: 'invalid_token' }))).toHaveLength(31);
-    expect(lines).toContain(JSON.stringify({ metric: 'public_refusal', reason: 'invalid_attempts' }));
+    expect(lines.filter((l) => l === JSON.stringify({ metric: 'InvalidTokenBurst' }))).toHaveLength(31);
+    expect(lines).toContain(JSON.stringify({ metric: 'PublicRefusals', reason: 'invalid_attempts' }));
     // another address is not affected, and a family on the blocked address still opens its own valid card
     await open(newToken(), '203.0.113.78').expect(404);
     const f = await family(h, gz);
     await open(f.token, ip).expect(200);
   });
 
-  it('shows the photo only when the country setting is on', async () => {
+  it('serves the photo through the API only when the country setting is on; otherwise the same 404 as an invalid link', async () => {
     const f = await family(h, gz);
     const [type] = await h.admin<{ id: string }>(`select document_type_id as id from upload_field_defaults where field = 'portrait_photo'`);
     await h.admin(
       `insert into documents (country_id, household_id, person_id, document_type_id, area, s3_key, sha256, size_bytes, content_type, status, uploaded_at)
        values ($1,$2,$3,$4,'general','docs/portrait-x.png',$5,10,'image/png','uploaded',now())`, [gz, f.hh, f.head, type!.id, '0'.repeat(64)]);
+    const png = Buffer.concat([Buffer.from([0x89]), Buffer.from('PNG\r\n\x1a\n'), Buffer.alloc(40, 7)]);
+    h.files.put('docs/portrait-x.png', png, 'image/png');
+    const photo = (token: string) => h.withOrigin(h.http().post('/api/public/digital-id/photo')).set('x-bms-client-ip', freshIp()).send({ token });
     try {
       await setDisplay({ photo: false });
       const off = (await open(f.token).expect(200)).body;
-      expect(off.photoUrl).toBeUndefined();
+      expect(off.hasPhoto).toBeUndefined();
       expect(JSON.stringify(off)).not.toContain('portrait-x');
+      const none = await photo(f.token).expect(404);
+      const invalid = await photo(newToken()).expect(404);
+      expect(none.body).toEqual(invalid.body);
       await setDisplay({ photo: true });
       const on = (await open(f.token).expect(200)).body;
-      expect(on.photoUrl).toMatch(/^memory:\/\/get\//);
-      expect(on.photoKey).toBeUndefined();
-      expect(h.files.gets.some((g) => g.key === 'docs/portrait-x.png')).toBe(true);
+      expect(on.hasPhoto).toBe(true);
+      expect(JSON.stringify(on)).not.toMatch(/portrait-x|memory:/);
+      const img = await photo(f.token).buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d: Buffer) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); }).expect(200);
+      expect(img.headers['content-type']).toBe('image/png');
+      expect(img.headers['cache-control']).toBe('no-store');
+      expect(Buffer.compare(img.body as Buffer, png)).toBe(0);
+      await photo(newToken()).expect(404); // an invalid token still gets nothing
     } finally {
       await setDisplay({ photo: false });
     }
