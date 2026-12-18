@@ -2968,10 +2968,18 @@
     "shownOnce": "The card code is shown once and is not saved. If you reload this page you will need to issue the card again.",
     "front": "Front",
     "backLabel": "Back",
-    "backBlank": "Back of the card (blank)",
+    "backAria": "Back of the card",
+    "backFace": {
+      "instructions": "Bring this card to every Third Pillar distribution. Staff scan the QR code on the front.",
+      "lost": "Lost or stolen? Tell us at once and we will cancel this card and issue a new one.",
+      "helpline": "Helpline",
+      "helplineNone": "Ask the Third Pillar team at your distribution point."
+    },
     "printHint": "Print at 100% scale (not \"fit to page\") so the card is 85.6 x 54 mm. Print the back too for a two-sided card.",
     "face": {
       "title": "Family ID Card for Third Pillar",
+      "spouse": "Spouse card",
+      "photoAlt": "Photo of the card holder",
       "familyId": "Family ID",
       "head": "Head of household",
       "since": "Beneficiary since {date}",

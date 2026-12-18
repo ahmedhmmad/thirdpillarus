@@ -11,3 +11,6 @@
 /* Oswald is used only for secondary labels; swap keeps it off the critical path. */
 @font-face { font-family: 'Oswald'; font-weight: 500; font-display: swap; src: url('/fonts/oswald-latin-500-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Oswald'; font-weight: 600; font-display: swap; src: url('/fonts/oswald-latin-600-normal.woff2') format('woff2'); }
+/* Beneficiary-facing surfaces (the printed card): Noto Naskh Arabic. Staff screens keep IBM Plex Sans Arabic. Licence: public/fonts/noto-naskh-arabic-OFL.txt */
+@font-face { font-family: 'Noto Naskh Arabic'; font-weight: 400; font-display: swap; src: url('/fonts/noto-naskh-arabic-arabic-400-normal.woff2') format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: 'Noto Naskh Arabic'; font-weight: 700; font-display: swap; src: url('/fonts/noto-naskh-arabic-arabic-700-normal.woff2') format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF; }

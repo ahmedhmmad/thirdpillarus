@@ -12,7 +12,8 @@ const household = {
 const staff = { ...manager, countries: [{ ...manager.countries[0]!, permissions: ['dashboard', 'beneficiaries', 'records', 'records_edit', 'distributions'] }] };
 const issueRoutes = {
   [`GET /api/households/${HID}`]: household,
-  [`POST /api/households/${HID}/family-token`]: { tokenId: 't1', token: TOKEN, ref: 'TP-GZ-00418', issuedAt: '2026-12-15T00:00:00Z' },
+  [`POST /api/households/${HID}/family-token`]: { tokenId: 't1', token: TOKEN, ref: 'TP-GZ-00418', issuedAt: '2026-12-15T00:00:00Z', holder: { personId: 'p1', name: 'فاطمة أبو حسن', role: 'head' },
+    cards: [{ tokenId: 't1', token: TOKEN, ref: 'TP-GZ-00418', issuedAt: '2026-12-15T00:00:00Z', holder: { personId: 'p1', name: 'فاطمة أبو حسن', role: 'head' } }] },
 };
 
 test('the sign sheet for 500 rows: header repeats, rows do not split, 12+ pages, Arabic names keep their order', async ({ page }) => {

@@ -55,32 +55,44 @@
 .idc-wrap { display: flex; flex-wrap: wrap; gap: var(--sp-32) var(--sp-48); }
 .idc-side { display: flex; flex-direction: column; gap: var(--sp-10); }
 .idc-label { font-size: var(--fs-control); font-weight: 700; color: var(--c-slate); }
-.idc { direction: ltr; font-size: min(1px, calc((100vw - 64px) / 498)); inline-size: 498em; block-size: 314em; box-sizing: border-box; flex: none; }
+.idc { --card-arabic: 'Noto Naskh Arabic', Tahoma, Arial, serif; direction: ltr; font-size: min(1px, calc((100vw - 64px) / 498)); inline-size: 498em; block-size: 314em; box-sizing: border-box; flex: none; }
 .idc-front {
   border-radius: 18em; background: var(--c-navy); color: var(--c-cream); padding: 18em 20em; display: flex; flex-direction: column; justify-content: space-between;
-  font-family: var(--font-latin-body);
+  font-family: 'Source Sans 3', system-ui, sans-serif;
 }
-.idc-back { border-radius: 18em; background: var(--c-surface); border: 1px solid var(--c-divider); }
+.idc-back {
+  border-radius: 18em; background: var(--c-surface); border: 1px solid var(--c-divider); color: var(--c-navy); padding: 18em 20em;
+  display: flex; flex-direction: column; justify-content: space-between; font-family: 'Source Sans 3', system-ui, sans-serif;
+}
+.idc-back-text { display: flex; flex-direction: column; gap: 0.4em; font-size: 12em; line-height: 1.3; }
+.idc-back-ar { font-family: var(--card-arabic); font-size: 1.1em; line-height: 1.4; text-align: start; }
+.idc-back-foot { display: flex; flex-direction: column; gap: 4em; border-block-start: 1px solid var(--c-divider); padding-block-start: 10em; }
+.idc-back-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 12em; }
+.idc-helpline { font-weight: 700; font-size: 15em; }
+.idc-back-label { font-size: 12em; font-weight: 700; letter-spacing: 0.04em; }
+.idc-back-label-ar { font-family: var(--card-arabic); font-size: 13em; font-weight: 700; }
 .idc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12em; }
-.idc-logo { block-size: 54em; inline-size: auto; display: block; border-radius: 8em; }
+.idc-logo { block-size: 54em; inline-size: auto; display: block; }
 .idc-top-end { display: flex; flex-direction: column; align-items: flex-end; gap: 2em; }
 .idc-title { display: flex; flex-direction: column; align-items: flex-end; gap: 1em; margin-block-end: 10em; }
 .idc-title-en { font-size: 11em; font-weight: 700; letter-spacing: 0.04em; color: var(--c-gold); }
-.idc-title-ar { font-family: var(--font-arabic); font-size: 12em; line-height: 1.2; color: var(--c-gold); }
+.idc-title-ar { font-family: var(--card-arabic); font-size: 12em; line-height: 1.2; color: var(--c-gold); }
 .idc-idlabel { font-family: var(--font-label); font-size: 11em; letter-spacing: 0.14em; text-transform: uppercase; color: var(--c-gold); }
-.idc-idlabel-ar { font-family: var(--font-arabic); font-size: 13em; line-height: 1.2; color: var(--c-gold); }
+.idc-idlabel-ar { font-family: var(--card-arabic); font-size: 13em; line-height: 1.2; color: var(--c-gold); }
 .idc-ref { font-family: ui-monospace, Menlo, monospace; font-size: 16em; font-weight: 700; }
 .idc-body { display: flex; gap: 14em; align-items: flex-end; }
-.idc-photo { inline-size: 92em; block-size: 112em; border-radius: 10em; background: var(--c-gold); color: var(--c-navy); flex: none; display: flex; align-items: center; justify-content: center; }
+.idc-photo { overflow: hidden; inline-size: 92em; block-size: 112em; border-radius: 10em; background: var(--c-gold); color: var(--c-navy); flex: none; display: flex; align-items: center; justify-content: center; }
+.idc-photo img { inline-size: 100%; block-size: 100%; object-fit: cover; object-position: center top; display: block; }
 .idc-initial { font-family: var(--font-latin-head); font-weight: 800; font-size: 40em; line-height: 1; }
 .idc-person { display: flex; flex-direction: column; gap: 4em; flex: 1; min-inline-size: 0; }
-.idc-name-en { font-family: var(--font-latin-head); font-weight: 800; font-size: 22em; line-height: 1.1; overflow-wrap: anywhere; }
-.idc-name-ar { font-family: var(--font-arabic); font-size: 17em; color: var(--c-on-navy-meta); text-align: start; overflow-wrap: anywhere; }
+.idc-name-en { font-family: 'League Spartan', var(--card-arabic), 'Helvetica Neue', Arial, sans-serif; font-weight: 800; font-size: 22em; line-height: 1.1; overflow-wrap: anywhere; }
+.idc-name-ar { font-family: var(--card-arabic); font-size: 17em; color: var(--c-on-navy-meta); text-align: end; overflow-wrap: anywhere; }
+.idc-meta-ar { font-family: var(--card-arabic); text-align: end; }
 .idc-meta { font-size: 13em; color: var(--c-on-navy-meta); overflow-wrap: anywhere; }
 .idc-qr { flex: none; background: var(--c-surface); border-radius: 10em; padding: 6em; display: flex; flex-direction: column; align-items: center; gap: 2em; }
 .idc-qr img { inline-size: 112em; block-size: 112em; display: block; }
 .idc-qr-en { font-size: 9em; font-weight: 700; color: var(--c-navy); letter-spacing: 0.06em; }
-.idc-qr-ar { font-family: var(--font-arabic); font-size: 10em; font-weight: 600; line-height: 1.2; color: var(--c-navy); }
+.idc-qr-ar { font-family: var(--card-arabic); font-size: 10em; font-weight: 600; line-height: 1.2; color: var(--c-navy); }
 
 .idc-batch { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(498px, 100%), 1fr)); gap: var(--sp-24); }
 .idc-cell { display: flex; flex-direction: column; gap: var(--sp-6); align-items: flex-start; }
