@@ -32,9 +32,14 @@ export const STUCK_MINUTES = 10;
 /** The first run plus three retries (the queue's retryLimit 3). */
 export const MAX_ATTEMPTS = 4;
 const RETRY_BASE_SECONDS = 60;
+/** A row held by a pause looks again after this, so held rows leave the front of the dispatch queue. */
+const PAUSE_RECHECK_MS = 5 * 60_000;
+/** Staff's deliberate resends and the channel fallback are not duplicates of an earlier send. */
+const DUPLICATE_EXEMPT = /^(manual|channel|fallback):/;
 
 interface Row {
   id: string;
+  idempotency_key: string;
   channel: 'whatsapp' | 'sms';
   recipient_kind: 'household' | 'staff';
   purpose: MessagePurpose;
@@ -65,7 +70,7 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   const claim = await sql<Row>`
     update outbox_messages set status = 'processing', claimed_at = now(), attempts = attempts + 1, hold_reason = null, updated_at = now()
     where id = ${outboxId}::uuid and status = 'queued' and channel in ('whatsapp', 'sms') and (not_before is null or not_before <= now())
-    returning id, channel, recipient_kind, purpose, country_id, language, phone_number_id, household_id, person_id, invitation_id, vars, attempts, claimed_at`.execute(db);
+    returning id, idempotency_key, channel, recipient_kind, purpose, country_id, language, phone_number_id, household_id, person_id, invitation_id, vars, attempts, claimed_at`.execute(db);
   const row = claim.rows[0];
   if (!row) return 'skipped';
   const test = row.recipient_kind === 'staff';
@@ -96,7 +101,7 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   const reach = parsed.success ? parsed.data : CountryReachSettingsSchema.parse({});
 
   // 1. kill switches (global, country) and a Twilio set to send with
-  if (cfg.globalPaused || reach.messagingPaused || !cfg.accountSid || !cfg.apiKeySid || !cfg.apiKeySecret) return hold('paused');
+  if (cfg.globalPaused || reach.messagingPaused || !cfg.accountSid || !cfg.apiKeySid || !cfg.apiKeySecret) return hold('paused', new Date(now().getTime() + PAUSE_RECHECK_MS));
 
   // 2. the type (the test message is the admin's own choice) and the template and sender for this country
   if (!test) {
@@ -105,6 +110,17 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   }
   const choice = await chooseTemplate(db, { countryId: row.country_id, purpose: row.purpose, language: row.language, channel: row.channel });
   if (!choice.ok) return suppress(choice.reason);
+
+  // 2b. duplicate guard: the same contact point already got this template on this channel in the last 24 h
+  if (!test && !DUPLICATE_EXEMPT.test(row.idempotency_key)) {
+    const dup = await sql`
+      select 1 from outbox_messages o
+      join messaging_mappings m on m.country_id = o.country_id and m.purpose = o.purpose and m.language = o.language
+      where o.id <> ${row.id}::uuid and o.phone_number_id = ${row.phone_number_id}::uuid and o.channel = ${row.channel}
+        and o.status in ('accepted', 'sent', 'delivered', 'read') and o.sent_at > now() - interval '24 hours'
+        and m.content_sid = ${choice.contentSid} limit 1`.execute(db);
+    if (dup.rows.length) return suppress('duplicate_recent');
+  }
 
   // 3. quiet hours (a test message goes now)
   if (!test) {
@@ -222,7 +238,7 @@ export async function dispatchDue(db: AnyDb, enqueue: (outboxId: string) => Prom
     where o.status = 'queued' and o.channel in ('whatsapp', 'sms') and (o.not_before is null or o.not_before <= now())
       and not g.global_paused and g.account_sid is not null and g.api_key_sid is not null and g.api_key_secret_version is not null
       and coalesce((c.settings->>'messagingPaused')::boolean, true) = false
-    order by o.created_at, o.id limit ${limit}`.execute(db);
+    order by coalesce(o.not_before, o.created_at), o.id limit ${limit}`.execute(db);
   for (const r of due.rows) await enqueue(r.id);
   return due.rows.length;
 }

@@ -2196,6 +2196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/messaging/settings/test-message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SettingsController_testMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/messaging/settings/paused": {
         parameters: {
             query?: never;
@@ -2206,6 +2222,22 @@ export interface paths {
         get?: never;
         put: operations["SettingsController_paused"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/persons/{id}/messaging-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ConsentController_get"];
+        put?: never;
+        post: operations["ConsentController_record"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8566,6 +8598,35 @@ export interface operations {
             };
         };
     };
+    SettingsController_testMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    number: string;
+                    countryId: string;
+                    /** @enum {string} */
+                    purpose: "invitation" | "application_received" | "approval_digital_id";
+                    /** @enum {string} */
+                    channel: "whatsapp" | "sms";
+                    confirm?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     SettingsController_paused: {
         parameters: {
             query?: never;
@@ -8582,6 +8643,53 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ConsentController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ConsentController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    contact: unknown;
+                    /** @enum {string} */
+                    status: "granted" | "withdrawn";
+                    purposes: ("invitation" | "application_updates" | "digital_id" | "assistance_notifications" | "distribution_reminders")[];
+                    channels: ("whatsapp" | "sms" | "email")[];
+                    wordingVersion?: string;
+                    consentedOn?: string;
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

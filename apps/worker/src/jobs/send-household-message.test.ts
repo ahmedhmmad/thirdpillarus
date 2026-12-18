@@ -195,8 +195,7 @@ describe('send-household-message job', () => {
     it('a message that does not fit the budget is suppressed budget_exhausted, one that fits reserves its estimate', async () => {
       await admin(`insert into messaging_prices (country_id, channel, est_micros) values ($1,'whatsapp',40)`, [gz]);
       await admin(`update countries set settings = settings || '{"monthlyBudgetUsd": 0.000100}'::jsonb where id = $1`, [gz]); // 100 micro-dollars
-      const f = await family();
-      const [a, b, c] = [await queued(f), await queued(f), await queued(f)];
+      const [a, b, c] = [await queued(await family()), await queued(await family()), await queued(await family())]; // three families: the duplicate guard is per number
       expect(await send(a)).toBe('accepted');
       expect(await send(b)).toBe('accepted');
       expect(await budgetRow()).toMatchObject({ reserved: '80' });
@@ -265,8 +264,8 @@ describe('send-household-message job', () => {
 
   describe('other row shapes', () => {
     it('an invitation row sends on the consent stored on the invitation, and is suppressed once the invitation is cancelled', async () => {
-      const phone = (await admin<{ id: string }>(`insert into phone_numbers (e164) values ('+970591111111') returning id`))[0]!.id;
-      const inv = async () => {
+      const inv = async (e164 = '+970591111111') => {
+        const phone = (await admin<{ id: string }>(`insert into phone_numbers (e164) values ($1) returning id`, [e164]))[0]!.id;
         const id = (await admin<{ id: string }>(`insert into invitations (country_id, name, phone_number_id, language, token_hash, expires_at) values ($1,'Fam',$2,'ar',$3,now() + interval '30 days') returning id`, [gz, phone, randomBytes(32)]))[0]!.id;
         await admin(`insert into invitation_consents (invitation_id, purposes, channels, source, wording_version) values ($1,'{invitation}','{whatsapp}','invitation_only','v1')`, [id]);
         return (await admin<{ id: string }>(
@@ -277,7 +276,7 @@ describe('send-household-message job', () => {
       expect(await send(ok)).toBe('accepted');
       expect(twilio.sent[0]).toMatchObject({ to: '+970591111111', variables: { firstName: '', refCode: '', link: 'https://bms.example.org/apply/t' } });
 
-      const closed = await inv();
+      const closed = await inv('+970591111112');
       await admin(`update invitations set status = 'cancelled', cancel_reason = 'mistake' where id = (select invitation_id from outbox_messages where id = $1)`, [closed]);
       expect(await send(closed)).toBe('suppressed');
       expect((await state(closed)).suppress_reason).toBe('invitation_closed');
@@ -297,7 +296,41 @@ describe('send-household-message job', () => {
     });
   });
 
+  describe('duplicate guard', () => {
+    it('a second identical send within 24 h is suppressed; after 24 h it is sent; a manual resend is sent', async () => {
+      const f = await family();
+      const a = await queued(f);
+      expect(await send(a)).toBe('accepted');
+      const b = await queued(f);
+      expect(await send(b)).toBe('suppressed');
+      expect((await state(b)).suppress_reason).toBe('duplicate_recent');
+      await admin(`update outbox_messages set sent_at = now() - interval '25 hours' where id = $1`, [a]);
+      expect(await send(await queued(f))).toBe('accepted');
+      const m = await queued(f);
+      await admin(`update outbox_messages set idempotency_key = 'manual:' || id where id = $1`, [m]);
+      expect(await send(m)).toBe('accepted');
+      expect(twilio.sent).toHaveLength(3);
+    });
+  });
+
   describe('dispatch', () => {
+    it('a pause hold waits 5 minutes, and 250 held rows do not block a newly due row', async () => {
+      const f = await family();
+      await admin(`update countries set settings = settings || '{"messagingPaused": true}'::jsonb where id = $1`, [gz]);
+      const first = await queued(f);
+      nowAt = new Date();
+      expect(await send(first)).toBe('held');
+      const wait = new Date((await state(first)).not_before).getTime() - Date.now();
+      expect(wait).toBeGreaterThan(4 * 60_000);
+      await admin(`update countries set settings = settings || '{"messagingPaused": false}'::jsonb where id = $1`, [gz]);
+      await admin(`insert into outbox_messages (idempotency_key, channel, recipient_kind, template, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id, not_before, hold_reason)
+        select 'held:' || g, 'whatsapp', 'household', 'application_received', 'queued', 'application_received', $1, 'ar', 'phone', $2, $3, $4, now() + interval '5 minutes', 'paused' from generate_series(1, 250) g`, [gz, f.phone, f.hh, f.person]);
+      const fresh = await queued(f);
+      const handed: string[] = [];
+      await dispatchDue(db, async (x) => void handed.push(x));
+      expect(handed).toEqual([fresh]);
+    });
+
     it('hands over only rows that are due and not paused', async () => {
       const f = await family();
       const due = await queued(f);

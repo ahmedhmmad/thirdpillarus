@@ -13,7 +13,7 @@ import { MessagingError } from './messaging.errors';
 /** Why a family message was not sent. `global_paused` and `country_paused` are kept for the Messages log: a pause HOLDS the row (`hold_reason = 'paused'`), it never suppresses one. */
 export type SuppressReason =
   | 'no_consent' | 'no_contact' | 'type_disabled' | 'country_paused' | 'global_paused' | 'no_mapping' | 'template_not_approved' | 'budget_exhausted'
-  | 'invitation_closed';
+  | 'invitation_closed' | 'duplicate_recent';
 
 export interface QueueResult { outboxId: string; status: 'queued' | 'suppressed'; reason?: SuppressReason }
 
