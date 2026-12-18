@@ -18,8 +18,9 @@ export interface CountryMappingsView {
 /** One thing an admin must look at: a mapping whose template is not approved, or whose country's sender is not available. */
 export interface MappingFlag {
   countryId: string;
-  purpose: string;
-  language: string;
+  /** Null for a sender flag: a sender belongs to the country, not to one purpose. */
+  purpose: string | null;
+  language: string | null;
   kind: 'template' | 'whatsapp_sender' | 'sms_sender';
   ref: string;
   state: string;
@@ -100,13 +101,14 @@ export class MappingsService {
     });
     const flags: MappingFlag[] = [];
     for (const c of views) {
+      // A mapped sender that is not available is flagged once per country, even when the country has no purpose mappings yet.
+      for (const [kind, sid] of [['whatsapp_sender', c.whatsappSenderSid], ['sms_sender', c.smsSenderSid]] as const) {
+        const st = sid ? sState.get(sid) ?? 'missing' : 'available';
+        if (sid && st !== 'available') flags.push({ countryId: c.countryId, purpose: null, language: null, kind, ref: sid, state: st });
+      }
       for (const m of c.mappings) {
         const t = tState.get(m.contentSid) ?? 'missing';
         if (t !== 'approved') flags.push({ countryId: c.countryId, purpose: m.purpose, language: m.language, kind: 'template', ref: m.contentSid, state: t });
-        for (const [kind, sid] of [['whatsapp_sender', c.whatsappSenderSid], ['sms_sender', c.smsSenderSid]] as const) {
-          const st = sid ? sState.get(sid) ?? 'missing' : 'available';
-          if (sid && st !== 'available') flags.push({ countryId: c.countryId, purpose: m.purpose, language: m.language, kind, ref: sid, state: st });
-        }
       }
     }
     return {

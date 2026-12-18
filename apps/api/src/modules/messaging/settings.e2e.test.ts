@@ -167,7 +167,18 @@ describe('messaging settings API', () => {
     h.twilio.senders = [SMS];
     await h.post('/api/messaging/settings/sync', admin).expect(200);
     const flags = (await h.get('/api/messaging/settings', admin).expect(200)).body.flags as Array<{ kind: string; language: string }>;
-    expect(flags.map((f) => `${f.kind}/${f.language}`).sort()).toEqual(['template/ar', 'whatsapp_sender/ar', 'whatsapp_sender/en']);
+    expect(flags.map((f) => `${f.kind}/${f.language}`).sort()).toEqual(['template/ar', 'whatsapp_sender/null']);
+  });
+
+  it('GET flags a mapped sender that is not available even when the country has no purpose mappings', async () => {
+    h.twilio.senders = [WA, SMS];
+    await save('nomap').expect(200);
+    await putMappings({ countryId: gz, whatsappSenderSid: WA.sid, smsSenderSid: SMS.sid, mappings: [] }).expect(200);
+    h.twilio.senders = [SMS];
+    await h.post('/api/messaging/settings/sync', admin).expect(200);
+    expect((await h.get('/api/messaging/settings', admin).expect(200)).body.flags).toEqual([
+      { countryId: gz, purpose: null, language: null, kind: 'whatsapp_sender', ref: WA.sid, state: 'missing' },
+    ]);
   });
 
   it('mappings: an unapproved template or an unavailable sender is refused naming it; one already in place is not re-checked', async () => {
