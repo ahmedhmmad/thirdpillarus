@@ -19,6 +19,11 @@ void main() {
     expect(AppColors.navy, webToken('c-navy'));
   });
 
+  test('the field accent gold matches the supplied field design tokens', () {
+    expect(AppColors.gold, const Color(0xFFC98A2E));
+    expect(webToken('c-gold'), const Color(0xFFC98A2E));
+  });
+
   test('every colour constant equals its web token', () {
     final pairs = <String, Color>{
       'c-navy': AppColors.navy,

@@ -65,10 +65,10 @@
 .idc-logo { block-size: 54em; inline-size: auto; display: block; border-radius: 8em; }
 .idc-top-end { display: flex; flex-direction: column; align-items: flex-end; gap: 2em; }
 .idc-title { display: flex; flex-direction: column; align-items: flex-end; gap: 1em; margin-block-end: 10em; }
-.idc-title-en { font-size: 11em; font-weight: 700; letter-spacing: 0.04em; color: var(--c-gold); }
-.idc-title-ar { font-family: var(--font-arabic); font-size: 12em; line-height: 1.2; color: var(--c-gold); }
-.idc-idlabel { font-family: var(--font-label); font-size: 11em; letter-spacing: 0.14em; text-transform: uppercase; color: var(--c-gold); }
-.idc-idlabel-ar { font-family: var(--font-arabic); font-size: 13em; line-height: 1.2; color: var(--c-gold); }
+.idc-title-en { font-size: 11em; font-weight: 700; letter-spacing: 0.04em; color: var(--c-brass); }
+.idc-title-ar { font-family: var(--font-arabic); font-size: 12em; line-height: 1.2; color: var(--c-brass); }
+.idc-idlabel { font-family: var(--font-label); font-size: 11em; letter-spacing: 0.14em; text-transform: uppercase; color: var(--c-brass); }
+.idc-idlabel-ar { font-family: var(--font-arabic); font-size: 13em; line-height: 1.2; color: var(--c-brass); }
 .idc-ref { font-family: ui-monospace, Menlo, monospace; font-size: 16em; font-weight: 700; }
 .idc-body { display: flex; gap: 14em; align-items: flex-end; }
 .idc-photo { inline-size: 92em; block-size: 112em; border-radius: 10em; background: var(--c-gold); color: var(--c-navy); flex: none; display: flex; align-items: center; justify-content: center; }

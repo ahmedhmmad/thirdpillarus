@@ -48,7 +48,7 @@ describe('contrast pairs', () => {
     near(find('--tone-warn-fg', '--tone-warn-bg'), 7.33);
     near(find('--tone-danger-fg', '--tone-danger-bg'), 8.2);
     near(find('--c-on-navy-meta', '--c-navy'), 12.3);
-    near(find('--c-gold', '--c-navy'), 11.62);
+    near(find('--c-gold', '--c-navy'), 5.69);
     near(find('--c-red', '--c-surface'), 10.05);
     near(ratio(['--c-control-line', '--c-surface']), 3.4);
     near(ratio(['--c-control-line', '--c-page']), 3.07);

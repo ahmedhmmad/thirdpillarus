@@ -165,7 +165,7 @@ class _QueueScreenState extends State<QueueScreen> {
             onPressed: _sending ? null : _sendNow,
             style: TextButton.styleFrom(
               foregroundColor: AppColors.cream,
-              disabledForegroundColor: AppColors.gold,
+              disabledForegroundColor: AppColors.brass,
             ),
             child: Text(
               _sending ? t.field_queue_sending : t.field_queue_sendNow,

@@ -7,7 +7,7 @@ class AppColors {
   // Brand
   static const navy = Color(0xFF02155A); // --c-navy
   static const cream = Color(0xFFFDF5E8); // --c-cream
-  static const gold = Color(0xFFEFD3B0); // --c-gold
+  static const gold = Color(0xFFC98A2E); // --c-gold
   static const brass = Color(0xFF8A5A1F); // --c-brass
 
   // Text
