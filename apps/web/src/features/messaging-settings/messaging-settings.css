@@ -1,0 +1,46 @@
+/* Twilio settings (follows CountrySettings.dc.html: cards, pill tabs, switch, buttons). Tokens only; logical properties so Arabic mirrors. */
+
+.ms-page { max-inline-size: 1100px; }
+.ms-help { margin: 0; font-size: var(--fs-meta); color: var(--c-slate); overflow-wrap: anywhere; }
+.ms-stack { display: flex; flex-direction: column; gap: var(--sp-18); min-inline-size: 0; }
+.ms-panel { min-inline-size: 0; }
+.ms-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-10); }
+.ms-head h2 { margin: 0; }
+.ms-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin: 0; }
+.ms-fields { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
+
+.ms-pause-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-12); }
+.ms-confirm { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-12) var(--sp-14); border: 1px solid var(--tone-warn-line); border-radius: var(--r-lg); background: var(--tone-warn-bg); color: var(--tone-warn-fg); }
+.ms-confirm p { margin: 0; font-weight: 700; }
+
+/* The switch: on (aria-checked) means paused. The thumb slides toward the inline end, so it mirrors in Arabic. */
+.ms-switch { position: relative; inline-size: 48px; min-inline-size: 48px; block-size: 28px; min-block-size: 28px; padding: 0; border: 1px solid var(--c-control-line); border-radius: var(--r-pill); background: var(--c-line); }
+.ms-switch::after { content: ''; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 20px; block-size: 20px; border-radius: var(--r-pill); background: var(--c-surface); border: 1px solid var(--c-control-line); transition: inset-inline-start 0.15s; }
+.ms-switch[aria-checked='true'] { background: var(--c-navy); border-color: var(--c-navy); }
+.ms-switch[aria-checked='true']::after { inset-inline-start: 23px; }
+
+.ms-secret { display: flex; flex-direction: column; gap: var(--sp-4); min-inline-size: 0; }
+.ms-mask { font-size: var(--fs-meta); color: var(--c-slate); }
+
+.ms-checks, .ms-history, .ms-flags ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-8); }
+.ms-check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.ms-hint { flex-basis: 100%; font-size: var(--fs-meta); color: var(--c-slate); }
+.ms-history li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); font-size: var(--fs-control); }
+
+.ms-flags { display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-12) var(--sp-14); border: 1px solid var(--tone-warn-line); border-radius: var(--r-lg); background: var(--tone-warn-bg); color: var(--tone-warn-fg); }
+.ms-flags h3 { margin: 0; }
+.ms-flag { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8); font-size: var(--fs-control); overflow-wrap: anywhere; }
+.ms-flagged select { border-color: var(--tone-warn-strong); }
+.ms-sid { margin-block-start: var(--sp-4); font-size: var(--fs-meta); color: var(--c-slate); overflow-wrap: anywhere; }
+.ms-table select { inline-size: 100%; min-inline-size: 200px; }
+
+.ms-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--sp-12) var(--sp-14); margin: 0; }
+.ms-pairs > div { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
+.ms-pairs dt { font-size: var(--fs-meta); font-weight: 600; color: var(--c-slate); }
+.ms-pairs dd { margin: 0; font-size: var(--fs-body); font-weight: 700; color: var(--c-ink); overflow-wrap: anywhere; }
+
+.ms-backdrop { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: var(--sp-16); background: var(--overlay); }
+.ms-dialog { inline-size: min(520px, 100%); max-block-size: 100%; overflow-y: auto; box-shadow: var(--shadow-pop); }
+.ms-dialog h2:focus { outline: none; }
+.ms-confirm-text { margin: 0; font-size: var(--fs-body); font-weight: 700; overflow-wrap: anywhere; }
+.ms-table tbody th { padding: var(--sp-12) var(--sp-8); border-block-end: 1px solid var(--c-line-soft); vertical-align: middle; text-align: start; font-size: var(--fs-control); color: var(--c-ink); }

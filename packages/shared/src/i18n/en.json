@@ -30,7 +30,8 @@
     "ledger": "Wakalah & held zakat",
     "reviewMoney": "Money",
     "partners": "Partners",
-    "reviewDistributions": "Distributions"
+    "reviewDistributions": "Distributions",
+    "messaging": "Messaging"
   },
   "shell": {
     "logoHome": "Third Pillar home",
@@ -2478,6 +2479,169 @@
       "typesMissing": "The partner document types are not set up, so a file cannot be attached. Ask a System Admin to check Document types.",
       "docOpen": "This file could not be opened. It may belong to another country’s records; ask a Country Manager or System Admin of that country to open it.",
       "mediaBad": "The media folder must be an https Google Drive link, or be left empty. Fix the link and save again."
+    }
+  },
+  "messaging": {
+    "title": "Twilio messaging",
+    "help": "The Twilio account that sends messages to families, which sender each country uses, and which template each message type uses. Only a System Admin can open this page.",
+    "anotherAdmin": "Another admin",
+    "loadFailed": "The messaging settings could not be loaded. Reload the page; if it keeps happening, tell your administrator.",
+    "reload": "Reload settings",
+    "pause": {
+      "title": "Sending",
+      "switchLabel": "Global pause",
+      "paused": "Paused",
+      "on": "Sending",
+      "pausedHelp": "Nothing is sent to anyone in any country. Messages wait in the queue until you resume.",
+      "onHelp": "Messages are being sent to families.",
+      "pauseAction": "Pause sending",
+      "resumeAction": "Resume sending",
+      "resumeConfirm": "Resume sending in every country? Queued messages will start going out, and Twilio will charge for each one.",
+      "resumeYes": "Yes, resume sending"
+    },
+    "tabs": {
+      "label": "Messaging settings",
+      "credentials": "Credentials",
+      "mappings": "Senders and templates",
+      "sync": "Sync status"
+    },
+    "credentials": {
+      "title": "Twilio credentials",
+      "help": "Secrets are write-only: after saving they are never shown again, only the last 4 characters. Leave a secret empty to keep the saved one.",
+      "accountSid": "Account SID",
+      "apiKeySid": "API key SID",
+      "apiKeySecret": "API key secret",
+      "authToken": "Auth Token",
+      "turnstileSiteKey": "Turnstile site key",
+      "turnstileSecret": "Turnstile secret",
+      "notSet": "Not set yet",
+      "saved": "Saved, ends in",
+      "savedShort": "Saved",
+      "sidInvalid": "Must start with {prefix} followed by 32 letters or digits (0-9, a-f).",
+      "save": "Save credentials",
+      "saving": "Saving...",
+      "savedNotice": "Credentials saved and checked with Twilio. The senders and templates were synced.",
+      "testConnection": "Test connection",
+      "testing": "Testing...",
+      "historyTitle": "Earlier sets",
+      "historyEmpty": "No earlier sets.",
+      "historyItem": "Version {version} by {name}",
+      "historyUnknown": "unknown",
+      "rollback": "Roll back to this set",
+      "rollingBack": "Rolling back...",
+      "rolledBack": "Rolled back. Twilio accepted the earlier set and it is active again."
+    },
+    "test": {
+      "ok": "Twilio accepted the connection.",
+      "failed": "Twilio refused part of the connection. Fix what is listed, then test again.",
+      "apiKeyTitle": "What the API key may do",
+      "allowed": "Allowed",
+      "refused": "Refused (status {status})",
+      "authToken": "Auth Token",
+      "signature": "Webhook signature check",
+      "passed": "Passed",
+      "notPassed": "Failed",
+      "endpoints": {
+        "account": "Read the account",
+        "messages": "Read and send messages",
+        "content": "Read message templates",
+        "incoming_phone_numbers": "Read phone numbers",
+        "messaging_services": "Read messaging services",
+        "whatsapp_senders": "Read WhatsApp senders"
+      },
+      "hints": {
+        "account": "Check the Account SID and the API key SID.",
+        "messages": "Give the API key Messaging access in Twilio.",
+        "content": "Give the API key Content read access in Twilio.",
+        "incoming_phone_numbers": "Give the API key Phone Numbers read access in Twilio.",
+        "messaging_services": "Give the API key Messaging Services read access in Twilio.",
+        "whatsapp_senders": "Give the API key Messaging read access in Twilio."
+      }
+    },
+    "sync": {
+      "title": "Sync with Twilio",
+      "help": "Senders and templates are read from Twilio. A sync never changes which sender or template a country uses.",
+      "lastSynced": "Last synced",
+      "lastValidated": "Credentials last checked",
+      "never": "Never",
+      "lastError": "Last sync error",
+      "run": "Sync now",
+      "running": "Syncing...",
+      "done": "Synced {senders} senders and {templates} templates.",
+      "sendersTitle": "Senders",
+      "templatesTitle": "Templates",
+      "colSid": "SID",
+      "colKind": "Kind",
+      "colAddress": "Number or name",
+      "colState": "State",
+      "colName": "Name",
+      "colLanguage": "Language",
+      "noSenders": "No senders synced yet.",
+      "noTemplates": "No templates synced yet."
+    },
+    "kinds": {
+      "whatsapp": "WhatsApp",
+      "sms_number": "SMS number",
+      "sms_alpha": "SMS sender name",
+      "messaging_service": "Messaging service"
+    },
+    "states": {
+      "available": "Available",
+      "approved": "Approved",
+      "pending": "Pending approval",
+      "rejected": "Rejected",
+      "paused": "Paused",
+      "disabled": "Disabled",
+      "missing": "No longer in Twilio"
+    },
+    "languages": {
+      "ar": "Arabic",
+      "en": "English"
+    },
+    "purposes": {
+      "invitation": "Invitation",
+      "application_received": "Application received",
+      "approval_digital_id": "Approval and digital ID"
+    },
+    "channels": {
+      "whatsapp": "WhatsApp",
+      "sms": "SMS"
+    },
+    "mappings": {
+      "title": "Senders and templates",
+      "help": "Pick one country at a time. A mapping whose template is not approved, or whose sender is not available, stays selected and is flagged: messages for it will not be sent until you fix it.",
+      "country": "Country",
+      "whatsappSender": "WhatsApp sender",
+      "smsSender": "SMS sender",
+      "none": "None",
+      "purpose": "Message type",
+      "template": "Template",
+      "notMapped": "Not mapped",
+      "flagsTitle": "Needs attention",
+      "flagTemplate": "The template {ref} is {state}. Messages that use it are held until it is approved or you choose another.",
+      "flagWhatsapp": "The WhatsApp sender {ref} is {state}. WhatsApp messages for this country are held until you choose another.",
+      "flagSms": "The SMS sender {ref} is {state}. SMS messages for this country are held until you choose another.",
+      "save": "Save mappings",
+      "saving": "Saving...",
+      "savedNotice": "Mappings saved.",
+      "noCountries": "You are not working in any country yet."
+    },
+    "testMessage": {
+      "open": "Send a test message",
+      "title": "Send a test message",
+      "number": "Phone number",
+      "numberHint": "With the country code, for example +20 100 000 0000.",
+      "country": "Country",
+      "purpose": "Message type",
+      "channel": "Channel",
+      "review": "Review",
+      "confirmTitle": "Confirm the test message",
+      "confirmText": "Send a {purpose} test message by {channel} to {number} for {country}? Twilio will charge for this message.",
+      "send": "Send and pay Twilio",
+      "back": "Back",
+      "sending": "Sending...",
+      "sent": "The test message was handed to Twilio.",
+      "close": "Close"
     }
   },
   "permissionLabels": {

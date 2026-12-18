@@ -330,7 +330,7 @@ export class ConfigService {
       left join users u on u.id = h.activated_by
       where c.id = 1`.execute(tx)).rows[0]!;
     return new MessagingError('config_changed', 'Another admin changed the messaging settings after this page was opened.', {
-      at: r.at.toISOString(), byName: r.by_name ?? 'another admin',
+      at: r.at.toISOString(), byName: r.by_name, // null when unknown: the web says "Another admin" in the user's language
     });
   }
 
