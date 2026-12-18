@@ -196,7 +196,7 @@ begin
   v_new := case p_status
     when 'queued' then 'accepted' when 'scheduled' then 'accepted' when 'accepted' then 'accepted' when 'sending' then 'accepted'
     when 'sent' then 'sent' when 'delivered' then 'delivered' when 'read' then 'read'
-    when 'failed' then 'failed' when 'undelivered' then 'undelivered' else null end;
+    when 'failed' then 'failed' when 'canceled' then 'failed' when 'undelivered' then 'undelivered' else null end;
   if v_new is null or p_sid is null or p_sid = '' then return 'ignored_status'; end if;
 
   if p_outbox is not null then

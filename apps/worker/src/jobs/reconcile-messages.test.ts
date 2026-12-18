@@ -109,6 +109,21 @@ describe('reconcile-messages job', () => {
     expect((await admin<{ status: string }>(`select status from outbox_callbacks where sid = $1 order by status`, [sid])).map((r) => r.status)).toEqual(['delivered', 'sent']);
   });
 
+  it('Twilio canceled is final like failed; a row whose sender or template is gone is skipped with a logged reason', async () => {
+    const f = await family();
+    const sid = 'SM' + '0a'.repeat(16);
+    const id = await message(f, { status: 'sent', sid, sentAgo: 40 });
+    remote(sid, f, { status: 'canceled' });
+    await reconcile();
+    expect(await row(id)).toMatchObject({ status: 'failed' });
+    await admin(`update twilio_templates set whatsapp_state = 'pending' where content_sid = 'HXok'`);
+    const lost = await message(f, { status: 'awaiting_investigation', claimedAgo: 45 });
+    await reconcile();
+    await admin(`update twilio_templates set whatsapp_state = 'approved' where content_sid = 'HXok'`);
+    expect(await row(lost)).toMatchObject({ status: 'awaiting_investigation' });
+    expect(logs).toContainEqual({ metric: 'messaging_reconcile_skipped', reason: 'template_not_approved' });
+  });
+
   it('awaiting_investigation with no SID: exactly one Twilio message with our Content SID -> the row takes its SID and status', async () => {
     const f = await family();
     const id = await message(f, { status: 'awaiting_investigation', claimedAgo: 12, est: 5000 });

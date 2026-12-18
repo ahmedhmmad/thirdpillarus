@@ -146,6 +146,20 @@ describe('fallback-check job', () => {
     for (const id of ids) expect(await fallbacks(id)).toHaveLength(0);
   });
 
+  it('a row reconcile closed as never_sent (or that had an unknown outcome) gets no fallback; a genuine Twilio failure still does', async () => {
+    const f = await family();
+    const never = await whatsapp(f, 'failed', { sid: null });
+    await admin(`update outbox_messages set last_error = 'never_sent' where id = $1`, [never]);
+    const unknown = await whatsapp(f, 'failed', { sentHoursAgo: 1 });
+    await admin(`update outbox_messages set last_error = 'unknown_outcome' where id = $1`, [unknown]);
+    const real = await whatsapp(f, 'undelivered', { sentHoursAgo: 1 });
+    await admin(`update outbox_messages set last_error = 'twilio_error_30003' where id = $1`, [real]);
+    expect(await run()).toMatchObject({ created: 1 });
+    expect(await fallbacks(never)).toHaveLength(0);
+    expect(await fallbacks(unknown)).toHaveLength(0);
+    expect(await fallbacks(real)).toHaveLength(1);
+  });
+
   it('staff who already sent it again or on another channel are not second-guessed', async () => {
     const f = await family();
     const a = await whatsapp(f, 'failed', { sentHoursAgo: 1 });

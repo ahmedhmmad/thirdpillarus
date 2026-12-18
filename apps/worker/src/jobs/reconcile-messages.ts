@@ -80,7 +80,10 @@ export async function reconcileMessages(deps: ReconcileDeps): Promise<ReconcileR
     await guard('lookup', async () => {
       const d = (await sql<{ address: string | null }>`select address from app.outbox_delivery(${r.id}::uuid)`.execute(deps.db)).rows[0];
       const choice = await chooseTemplate(deps.db, { countryId: r.country_id, purpose: r.purpose, language: r.language, channel: r.channel });
-      if (!d?.address || !choice.ok) return; // the sender or template changed since: staff decide
+      if (!d?.address || !choice.ok) {
+        deps.log({ metric: 'messaging_reconcile_skipped', reason: !d?.address ? 'no_address' : choice.reason }); // the sender or template changed since: staff decide
+        return;
+      }
       const after = new Date(r.at.getTime() - CLAIM_WINDOW_MINUTES * 60_000);
       const before = new Date(r.at.getTime() + CLAIM_WINDOW_MINUTES * 60_000);
       const listed = await deps.twilio.listMessages(creds, { to: d.address, from: choice.from, after, before, channel: r.channel });
