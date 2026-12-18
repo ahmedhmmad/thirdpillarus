@@ -21,7 +21,8 @@ android {
         minSdk = 26
         // flutter_appauth (Task 11) catches the sign-in redirect us.thirdpillar.field://auth.
         manifestPlaceholders["appAuthRedirectScheme"] = "us.thirdpillar.field"
-        targetSdk = flutter.targetSdkVersion
+        // Google Play new-app submissions require API 36 from 2026-08-31.
+        targetSdk = 36
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
@@ -30,11 +31,33 @@ android {
         versionName = flutter.versionName
     }
 
+    val releaseKeyPropertiesFile = rootProject.file("key.properties")
+    val releaseKeyProperties = java.util.Properties().apply {
+        if (releaseKeyPropertiesFile.exists()) {
+            releaseKeyPropertiesFile.inputStream().use { load(it) }
+        }
+    }
+
+    val hasReleaseSigning = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .all { !releaseKeyProperties.getProperty(it).isNullOrBlank() }
+
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseKeyProperties.getProperty("storeFile"))
+                storePassword = releaseKeyProperties.getProperty("storePassword")
+                keyAlias = releaseKeyProperties.getProperty("keyAlias")
+                keyPassword = releaseKeyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            check(hasReleaseSigning) {
+                "Release builds require android/key.properties with storeFile, storePassword, keyAlias, and keyPassword."
+            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
