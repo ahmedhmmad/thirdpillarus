@@ -8,12 +8,14 @@ import {
   splitFamilyUnits,
   unitFamilyType,
   type IntakeInput,
+  type IntakeMessagingConsent,
   type PlannedUnit,
   type UnitMember,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { WakalahService } from '../zakat/wakalah.service';
+import { ConsentService } from '../messaging/consent.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { openReviewItem } from './review-items';
@@ -21,6 +23,8 @@ import { holdsMedical } from './documents.service';
 
 const ID_TYPE = 'national_id';
 const MAX_MATCHES = 20;
+/** What the intake messaging boxes grant: every operational purpose except `invitation` (an invitation is sent before registration, under its own consent). */
+const INTAKE_CONSENT_PURPOSES = ['application_updates', 'digital_id', 'assistance_notifications', 'distribution_reminders'] as const;
 
 /** An ID number sealed at draft-save time; the plain value is never stored. Kept in payload._ids by member key. */
 interface SealedId {
@@ -62,6 +66,7 @@ export class IntakeService {
     @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
     @Inject(ZakatService) private readonly zakat: ZakatService,
     @Inject(WakalahService) private readonly wakalah: WakalahService,
+    @Inject(ConsentService) private readonly consent: ConsentService,
   ) {}
 
   async createDraft(ctx: RequestCtx, countryId: string, payload: Record<string, unknown> = {}): Promise<{ id: string }> {
@@ -331,7 +336,10 @@ export class IntakeService {
           insert into persons (id, country_id, household_id, role_in_household, name_ar, name_en, dob, gender, marital_status, id_number_enc, id_last4, id_hmac, details)
           values (${personId}::uuid, ${countryId}::uuid, ${householdId}::uuid, ${roleInUnit(unit, m)}, ${m.nameAr ?? null}, ${m.nameEn ?? null}, ${m.dob}::date, ${m.gender},
                   ${m.maritalStatus ?? null}, ${s ? Buffer.from(s.enc, 'base64') : null}, ${s?.last4 ?? null}, ${s ? Buffer.from(s.hmac, 'base64') : null}, ${JSON.stringify(details)}::jsonb)`.execute(tx);
-        if (m.phone) await this.addContact(tx, countryId, personId, m.phone, details.consent);
+        if (m.phone) {
+          const phoneId = await this.addContact(tx, countryId, personId, m.phone, details.consent);
+          await this.recordMessagingConsent(tx, userId, personId, phoneId, consent?.messaging);
+        }
       }
     }
 
@@ -349,11 +357,26 @@ export class IntakeService {
     return { input, units, personIds };
   }
 
-  private async addContact(tx: Kysely<DB>, countryId: string, personId: string, e164: string, consent: object): Promise<void> {
+  private async addContact(tx: Kysely<DB>, countryId: string, personId: string, e164: string, consent: object): Promise<string> {
     await sql`insert into phone_numbers (e164) values (${e164}) on conflict (e164) do nothing`.execute(tx);
-    await sql`
+    const r = await sql<{ phone_number_id: string }>`
       insert into person_contacts (country_id, person_id, phone_number_id, contact_role, consent)
-      select ${countryId}::uuid, ${personId}::uuid, id, 'own', ${JSON.stringify(consent)}::jsonb from phone_numbers where e164 = ${e164}`.execute(tx);
+      select ${countryId}::uuid, ${personId}::uuid, id, 'own', ${JSON.stringify(consent)}::jsonb from phone_numbers where e164 = ${e164}
+      returning phone_number_id`.execute(tx);
+    return r.rows[0]!.phone_number_id;
+  }
+
+  /**
+   * The ticked WhatsApp and SMS boxes become one `staff_intake` grant on the person's own phone. An unticked box writes nothing (it is not a
+   * withdrawal). The email box has no contact point to attach to at intake (members have a phone only), so it records nothing here.
+   */
+  private async recordMessagingConsent(tx: Kysely<DB>, userId: string, personId: string, phoneId: string, m: IntakeMessagingConsent | undefined): Promise<void> {
+    const channels = (['whatsapp', 'sms'] as const).filter((c) => m?.[c]);
+    if (channels.length === 0) return;
+    await this.consent.record(tx, {
+      personId, contact: { phoneNumberId: phoneId }, status: 'granted', purposes: [...INTAKE_CONSENT_PURPOSES], channels, source: 'staff_intake',
+      wordingVersion: m?.wordingVersion ?? null, recordedBy: userId, consentedOn: new Date().toISOString().slice(0, 10),
+    });
   }
 
   /** Parent and guardian relations of each child in the unit; a parent who is not in the form is a row with status only. */

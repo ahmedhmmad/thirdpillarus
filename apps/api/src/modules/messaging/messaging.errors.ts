@@ -23,6 +23,10 @@ export const MESSAGING_ERRORS = {
   mapping_template_unusable: { status: 422, params: ['purpose', 'language', 'state'] },
   mapping_sender_unusable: { status: 422, params: ['sender', 'state'] },
   mapping_country_unknown: { status: 404, params: [] },
+  reason_required: { status: 422, params: [] },
+  consent_person_not_found: { status: 404, params: [] },
+  consent_contact_not_on_person: { status: 422, params: [] },
+  consent_channel_mismatch: { status: 422, params: ['channels'] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type MessagingErrorCode = keyof typeof MESSAGING_ERRORS;

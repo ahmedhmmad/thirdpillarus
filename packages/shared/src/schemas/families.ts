@@ -26,6 +26,19 @@ export type ConsentMethod = (typeof CONSENT_METHODS)[number];
 
 export const TriSchema = z.enum(TRI);
 
+/**
+ * The optional messaging boxes of one person at staff intake (design 5.5): all unticked unless the family agreed. An unticked box
+ * records nothing (it is not a withdrawal). `email` only counts when the person has an email contact point.
+ */
+export const IntakeMessagingConsentSchema = z.object({
+  whatsapp: z.boolean().default(false),
+  sms: z.boolean().default(false),
+  email: z.boolean().default(false),
+  /** Which wording the family was shown; needed when any box is ticked. */
+  wordingVersion: z.string().trim().min(1).max(50).optional(),
+}).refine((m) => !(m.whatsapp || m.sms || m.email) || !!m.wordingVersion, { message: 'wordingVersion is required when a messaging box is ticked', path: ['wordingVersion'] });
+export type IntakeMessagingConsent = z.output<typeof IntakeMessagingConsentSchema>;
+
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD')
@@ -219,6 +232,8 @@ export function makeIntakeInputSchema(countryPhoneCode?: string) {
           agreed: z.boolean(),
           /** The wakalah this person gave (a minor's is signed by the unit head). Omitted = none recorded. */
           wakalah: WakalahTermsSchema.optional(),
+          /** Messaging consent boxes (Phase 4b). Omitted = all unticked. */
+          messaging: IntakeMessagingConsentSchema.default({ whatsapp: false, sms: false, email: false }),
         }),
       ),
     }),

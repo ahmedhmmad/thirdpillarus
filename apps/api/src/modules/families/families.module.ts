@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConsentService } from '../messaging/consent.service';
 import { ZakatModule } from '../zakat/zakat.module';
 import { DocumentsController } from './documents.controller';
 import { DocumentsService } from './documents.service';
@@ -14,7 +15,7 @@ import { ReviewService } from './review.service';
 @Module({
   imports: [ZakatModule],
   controllers: [IntakeController, HouseholdsController, DocumentsController, ReviewController, ImportController],
-  providers: [IntakeService, HouseholdsService, DocumentsService, ReviewService, ImportService],
+  providers: [ConsentService, IntakeService, HouseholdsService, DocumentsService, ReviewService, ImportService],
   exports: [IntakeService, HouseholdsService, DocumentsService, ReviewService],
 })
 export class FamiliesModule {}

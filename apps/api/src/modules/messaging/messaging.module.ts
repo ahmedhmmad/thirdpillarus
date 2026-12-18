@@ -1,6 +1,8 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { SSMClient } from '@aws-sdk/client-ssm';
 import { FakeSecretStore, FakeTwilio, FetchTwilio, SsmSecretStore, type SecretStore, type TwilioPort } from '@bms/messaging';
+import { ConsentController } from './consent.controller';
+import { ConsentService } from './consent.service';
 import { ConfigService, SECRET_STORE, TWILIO_PORT } from './config.service';
 import { MappingsService } from './mappings.service';
 import { SettingsController } from './settings.controller';
@@ -30,15 +32,16 @@ export class MessagingModule {
   static register(opts: MessagingOptions = {}): DynamicModule {
     return {
       module: MessagingModule,
-      controllers: [SettingsController],
+      controllers: [SettingsController, ConsentController],
       providers: [
         { provide: SECRET_STORE, useFactory: () => opts.secretStore ?? secretStoreFromEnv() },
         { provide: TWILIO_PORT, useFactory: () => opts.twilio ?? (process.env.NODE_ENV === 'test' ? new FakeTwilio() : new FetchTwilio()) },
         ConfigService,
         SyncService,
         MappingsService,
+        ConsentService,
       ],
-      exports: [ConfigService, SyncService, MappingsService, SECRET_STORE, TWILIO_PORT],
+      exports: [ConfigService, SyncService, MappingsService, ConsentService, SECRET_STORE, TWILIO_PORT],
     };
   }
 }
