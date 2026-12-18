@@ -214,7 +214,7 @@ class ChangesPuller {
         : '?since=${Uri.encodeQueryComponent(row.cursor!)}';
     final body = await api.get(
       '/api/field/distributions/${manifest.distributionId}/changes$since',
-      headers: {'x-country-id': countryId},
+      headers: {'x-country-id': row.countryId ?? countryId},
       timeout: ApiClient.backgroundTimeout,
     ) as Map<String, dynamic>;
     await apply(row.packageId, Changes.fromJson(body));

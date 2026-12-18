@@ -98,7 +98,7 @@ class _ScanScreenState extends State<ScanScreen> {
     api: _s.api,
     ownerUserId: widget.session.userId,
     ownerName: widget.session.name,
-    countryId: widget.session.countryId,
+    countryId: _dist?.countryId ?? widget.session.countryId,
     countryCode: widget.session.countryCode,
     clock: _s.clock,
     onReachable: _s.connection.report,
@@ -106,7 +106,7 @@ class _ScanScreenState extends State<ScanScreen> {
 
   Future<void> _submit(String raw) async {
     final dist = _dist;
-    final country = widget.session.countryId;
+    final country = _dist?.countryId ?? widget.session.countryId;
     final value = raw.trim();
     if (country == null || value.isEmpty || _busy) return;
     final t = AppLocalizations.of(context);

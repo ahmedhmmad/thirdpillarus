@@ -111,6 +111,7 @@ void main() {
   testWidgets(
     'Confirm stays disabled until the photo is opened, and says why',
     (tester) async {
+      await h.db.customStatement("UPDATE distributions SET country_id = 'c2'");
       await show(tester, 'r1');
       expect(confirm(tester).onPressed, isNull);
       expect(
@@ -133,6 +134,7 @@ void main() {
       expect(r.recipient.id, 'r1');
       expect(r.collectedByPersonId, 'p1');
       expect(r.distributionId, dId);
+      expect(r.countryId, 'c2');
       expect(r.tokenHash, 'a' * 64);
       expect(r.online, isTrue);
       expect(r.otherStationReason, isNull);
@@ -203,6 +205,7 @@ void main() {
   testWidgets('online, Not present is marked through the marks endpoint', (
     tester,
   ) async {
+    await h.db.customStatement("UPDATE distributions SET country_id = 'c2'");
     h.handler = (r) async => http.Response('{}', 201);
     await show(tester, 'r1');
     await tester.ensureVisible(find.byKey(const Key('mark-absent')));
@@ -212,7 +215,7 @@ void main() {
       (r) => r.url.path == '/api/distributions/$dId/marks',
     );
     expect(jsonDecode(post.body), {'recipientId': 'r1', 'status': 'absent'});
-    expect(post.headers['x-country-id'], 'c1');
+    expect(post.headers['x-country-id'], 'c2');
     expect(find.byKey(const Key('marked')), findsOneWidget);
     expect(
       find.textContaining('They can still collect until 2026-12-20'),

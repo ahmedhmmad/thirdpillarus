@@ -11,6 +11,7 @@ class StationInfo {
 /// The parts of a distribution's header (`FieldDistributionHeaderSchema`) the scan, family and lookup screens read.
 class DistributionInfo {
   const DistributionInfo({
+    this.countryId,
     required this.id,
     required this.title,
     required this.refCode,
@@ -25,29 +26,33 @@ class DistributionInfo {
     this.lateUntil,
   });
 
-  factory DistributionInfo.fromHeader(Map<String, dynamic> h) =>
-      DistributionInfo(
-        id: h['id'] as String,
-        title: h['title'] as String? ?? '',
-        refCode: h['refCode'] as String? ?? '',
-        status: h['status'] as String? ?? 'closed',
-        unit: h['unit'] as String? ?? 'household',
-        fundRule: h['fundRule'] as String? ?? 'zakat_and_sadaqah',
-        currency: h['currency'] as String? ?? '',
-        fundingSource: h['fundingSource'] as String? ?? 'pool',
-        date: h['date'] as String? ?? '',
-        lateUntil: h['lateUntil'] as String?,
-        locationName: (h['location'] as Map?)?['name'] as String? ?? '',
-        stations: [
-          for (final s in (h['stations'] as List? ?? const []))
-            StationInfo(
-              id: (s as Map)['id'] as String,
-              name: s['name'] as String? ?? '',
-            ),
-        ],
-      );
+  factory DistributionInfo.fromHeader(
+    Map<String, dynamic> h, {
+    String? countryId,
+  }) => DistributionInfo(
+    countryId: countryId,
+    id: h['id'] as String,
+    title: h['title'] as String? ?? '',
+    refCode: h['refCode'] as String? ?? '',
+    status: h['status'] as String? ?? 'closed',
+    unit: h['unit'] as String? ?? 'household',
+    fundRule: h['fundRule'] as String? ?? 'zakat_and_sadaqah',
+    currency: h['currency'] as String? ?? '',
+    fundingSource: h['fundingSource'] as String? ?? 'pool',
+    date: h['date'] as String? ?? '',
+    lateUntil: h['lateUntil'] as String?,
+    locationName: (h['location'] as Map?)?['name'] as String? ?? '',
+    stations: [
+      for (final s in (h['stations'] as List? ?? const []))
+        StationInfo(
+          id: (s as Map)['id'] as String,
+          name: s['name'] as String? ?? '',
+        ),
+    ],
+  );
 
   final String id;
+  final String? countryId;
   final String title;
   final String refCode;
   final String status;
@@ -97,6 +102,8 @@ class DistributionInfo {
         continue;
       }
     }
-    return bestHeader == null ? null : DistributionInfo.fromHeader(bestHeader);
+    return bestHeader == null
+        ? null
+        : DistributionInfo.fromHeader(bestHeader, countryId: best?.countryId);
   }
 }

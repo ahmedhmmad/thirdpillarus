@@ -427,6 +427,7 @@ void main() {
   testWidgets(
     'online: the token goes in the body of the scan call, the answer is shown and the banner says Online',
     (tester) async {
+      await h.db.customStatement("UPDATE distributions SET country_id = 'c2'");
       h.offline = false;
       h.scanAnswers({
         'result': 'already_collected',
@@ -457,7 +458,7 @@ void main() {
         'token': 'plain-secret-token',
         'stationId': sA,
       });
-      expect(scan.single.headers['x-country-id'], 'c1');
+      expect(scan.single.headers['x-country-id'], 'c2');
       expect(find.text('Already collected'), findsWidgets);
       expect(find.text('Online'), findsOneWidget);
       // The server logs what it classified: nothing is queued, and the token is nowhere else.
