@@ -14,11 +14,17 @@ class KeyStoreCorrupt implements Exception {
       'A new key would make the saved handovers unreadable. Do not clear the app data; tell a Country Manager or System Admin.';
 }
 
-/// Holds the database key: 32 random bytes made once and kept only in the Android Keystore-backed secure storage.
+/// Holds the database key: 32 random bytes made once and kept only in platform secure storage (Android Keystore or iOS Keychain).
 /// It is never written to a file, a log or the database folder.
 class KeyStore {
   KeyStore({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            iOptions: IOSOptions(
+              accessibility: KeychainAccessibility.first_unlock_this_device,
+            ),
+          );
 
   static const _name = 'bms_field_database_key';
   static final _hex64 = RegExp(r'^[0-9a-fA-F]{64}$');

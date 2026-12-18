@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "تستخدم الكاميرا لقراءة رمز QR على بطاقة الأسرة والتقاط صور الأسرة ومستنداتها عند الطلب.";
+"NSPhotoLibraryUsageDescription" = "اختر صورة للأسرة أو مستندًا لإرفاقه بسجلها.";
+"NSFaceIDUsageDescription" = "افتح تطبيق الميدان باستخدام بصمة الوجه.";

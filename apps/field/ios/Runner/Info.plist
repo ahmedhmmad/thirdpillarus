@@ -4,6 +4,21 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>The camera reads the QR code on a family's card.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Select a family photo or document to attach to its record.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlock the field app with Face ID.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>us.thirdpillar.field</string>
+			</array>
+		</dict>
+	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

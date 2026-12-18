@@ -3,9 +3,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Info implements DeviceInfoSource {
+  const _Info({this.platform = 'android'});
+  final String platform;
+
   @override
   Future<DeviceDetails> read() async =>
-      const DeviceDetails(model: 'Pixel 7', osVersion: '14');
+      DeviceDetails(platform: platform, model: 'Pixel 7', osVersion: '14');
 }
 
 void main() {
@@ -42,5 +45,11 @@ void main() {
     expect(body['platform'], 'android');
     expect(body['model'], 'Pixel 7');
     expect(body['appVersion'], '1.2.3');
+  });
+
+  test('an iOS device registers its native platform', () async {
+    final body = await DeviceIdentity(info: const _Info(platform: 'ios'))
+        .registration('1.2.3');
+    expect(body['platform'], 'ios');
   });
 }
