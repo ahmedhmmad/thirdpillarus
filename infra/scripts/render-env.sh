@@ -63,6 +63,11 @@ FILES_BUCKET="$(get /bms/files-bucket)"
 FIELD_CLIENT_ID="$(opt /bms/cognito/field-client-id)"
 FIELD_SIGNING_KEY="$(opt /bms/field-signing-key)"
 FIELD_APP_MIN_VERSION="$(opt /bms/field-app-min-version)"
+FIELD_ONLINE_TIMEOUT_MS="$(opt /bms/field-online-timeout-ms)"
+if [[ -n "$FIELD_ONLINE_TIMEOUT_MS" && ! "$FIELD_ONLINE_TIMEOUT_MS" =~ ^0*[1-9][0-9]*$ ]]; then
+  echo "/bms/field-online-timeout-ms must be a positive whole number of milliseconds" >&2
+  exit 2
+fi
 for v in DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION; do single_line "$v" "${!v}"; done
 if [ "$ORIGIN_PROTOCOL" = https ]; then
   TLS_CERT="$(get /bms/origin-tls/cert)"
@@ -77,6 +82,7 @@ fi
   echo "FILES_BUCKET=$FILES_BUCKET"
   [ -z "$FIELD_SIGNING_KEY" ] || echo "FIELD_SIGNING_KEY=$FIELD_SIGNING_KEY"
   [ -z "$FIELD_APP_MIN_VERSION" ] || echo "FIELD_APP_MIN_VERSION=$FIELD_APP_MIN_VERSION"
+  [ -z "$FIELD_ONLINE_TIMEOUT_MS" ] || echo "FIELD_ONLINE_TIMEOUT_MS=$FIELD_ONLINE_TIMEOUT_MS"
   echo "COGNITO_USER_POOL_ID=$POOL_ID"
   echo "COGNITO_CLIENT_ID=$CLIENT_ID"
   [ -z "$FIELD_CLIENT_ID" ] || echo "COGNITO_FIELD_CLIENT_ID=$FIELD_CLIENT_ID"
