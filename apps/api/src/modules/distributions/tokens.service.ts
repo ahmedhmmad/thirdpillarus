@@ -75,13 +75,14 @@ export class TokensService {
   }
 
   /**
-   * The holder of a new card. With no person named: the living head (null when the household has none, as old family cards
+   * The holder of a new card. With no person named: the head chosen as migration 0054 chose it for old cards (lowest id as text,
+   * so a reissue retires the backfilled card) (null when the household has none, as old family cards
    * allowed). A named person must be a living head or spouse of the household; a spouse card needs the country setting.
    */
   private async holderOf(tx: Kysely<DB>, countryId: string, householdId: string, ref: string, personId: string | undefined): Promise<CardHolder | null> {
     if (personId === undefined) {
       const p = (await sql<{ id: string; name: string }>`select id, coalesce(name_ar, name_en, '') as name from persons
-        where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid and role_in_household = 'head' and not deceased order by created_at, id limit 1`.execute(tx)).rows[0];
+        where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid and role_in_household = 'head' order by id::text limit 1`.execute(tx)).rows[0];
       return p ? { personId: p.id, name: p.name, role: 'head' } : null;
     }
     const p = (await sql<{ id: string; name: string; role: string; deceased: boolean }>`select id, coalesce(name_ar, name_en, '') as name, role_in_household as role, deceased from persons

@@ -7767,6 +7767,22 @@
       "post": {
         "operationId": "TokensController_issueFamily",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "holderPersonId": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": ""
@@ -7786,6 +7802,9 @@
                 "type": "object",
                 "properties": {
                   "reason": {
+                    "type": "string"
+                  },
+                  "holderPersonId": {
                     "type": "string"
                   }
                 },
@@ -8361,6 +8380,30 @@
                         "photoDocumentId": {
                           "type": "string"
                         },
+                        "holder": {
+                          "type": "object",
+                          "required": [
+                            "personId",
+                            "name",
+                            "role"
+                          ],
+                          "properties": {
+                            "personId": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": [
+                                "head",
+                                "spouse",
+                                "representative"
+                              ]
+                            }
+                          }
+                        },
                         "collector": {
                           "type": "object",
                           "required": [
@@ -8393,6 +8436,9 @@
                           "type": "string"
                         },
                         "staffName": {
+                          "type": "string"
+                        },
+                        "collectedByName": {
                           "type": "string"
                         }
                       }
@@ -10933,6 +10979,30 @@
                                 },
                                 "distributionId": {
                                   "type": "string"
+                                },
+                                "holder": {
+                                  "type": "object",
+                                  "properties": {
+                                    "personId": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "role": {
+                                      "type": "string",
+                                      "enum": [
+                                        "head",
+                                        "spouse",
+                                        "representative"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "personId",
+                                    "name",
+                                    "role"
+                                  ]
                                 }
                               },
                               "required": [

@@ -179,6 +179,18 @@ describe('card holders and digital IDs', () => {
     expect(res.body.recipient.collector).toEqual({ id: f.head, name: 'Amal' });
   });
 
+  it('with two head candidates the default holder is the one 0054 backfilled, so a reissue retires the legacy card', async () => {
+    await setSpouseCards(false);
+    const f = await household();
+    const [second] = await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en) values ($1,$2,'head','Other') returning id`, [gz, f.hh]);
+    const lowest = [f.head, second!.id].sort()[0]!;
+    await h.admin(`insert into digital_ids (country_id, household_id, kind, token_hash, issued_by, holder_person_id, holder_role)
+      values ($1,$2,'family', sha256('legacy-two-heads'::bytea), $3, $4, 'head')`, [gz, f.hh, managerId, lowest]);
+    const r = await issue(f.hh);
+    expect(r.holder!.personId).toBe(lowest);
+    expect(await live(f.hh)).toHaveLength(1);
+  });
+
   describe('offline', () => {
     it('two holders, two phones offline: the second becomes a collected-twice exception, not a second collection', async () => {
       await setSpouseCards(true);

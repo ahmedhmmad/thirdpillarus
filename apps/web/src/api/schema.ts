@@ -6532,7 +6532,13 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    holderPersonId?: string;
+                };
+            };
+        };
         responses: {
             201: {
                 headers: {
@@ -6553,6 +6559,7 @@ export interface operations {
             content: {
                 "application/json": {
                     reason: string;
+                    holderPersonId?: string;
                 };
             };
         };
@@ -6809,6 +6816,12 @@ export interface operations {
                                 quantity?: number;
                             }[];
                             photoDocumentId?: string;
+                            holder?: {
+                                personId: string;
+                                name: string;
+                                /** @enum {string} */
+                                role: "head" | "spouse" | "representative";
+                            };
                             collector?: {
                                 id: string;
                                 name: string;
@@ -6818,6 +6831,7 @@ export interface operations {
                             at: string;
                             stationName: string;
                             staffName: string;
+                            collectedByName?: string;
                         };
                     };
                 };
@@ -8165,6 +8179,12 @@ export interface operations {
                                 kind: "family" | "distribution" | "digital";
                                 revoked: boolean;
                                 distributionId?: string;
+                                holder?: {
+                                    personId: string;
+                                    name: string;
+                                    /** @enum {string} */
+                                    role: "head" | "spouse" | "representative";
+                                };
                             }[];
                             people: {
                                 id: string;
