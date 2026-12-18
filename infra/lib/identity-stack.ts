@@ -147,20 +147,21 @@ export class IdentityStack extends Stack {
     // Brand the sign-in page: colours from assets/managed-login/settings.json, logo from logo.webp (read at synth time).
     // Fonts cannot be set in managed login (accepted).
     const assetsDir = join(__dirname, '..', 'assets', 'managed-login');
-    const branding = new cognito.CfnManagedLoginBranding(this, 'LoginBranding', {
-      userPoolId: this.userPool.userPoolId,
-      clientId: this.client.userPoolClientId,
-      useCognitoProvidedValues: false,
-      settings: JSON.parse(readFileSync(join(assetsDir, 'settings.json'), 'utf8')),
-      assets: [{
-        category: 'FORM_LOGO',
-        colorMode: 'LIGHT',
-        extension: 'WEBP',
-        bytes: readFileSync(join(assetsDir, 'logo.webp')).toString('base64'),
-      }],
-    });
-    branding.node.addDependency(domain);
-    branding.node.addDependency(this.client);
+    const brandingSettings = JSON.parse(readFileSync(join(assetsDir, 'settings.json'), 'utf8'));
+    const brandingLogo = readFileSync(join(assetsDir, 'logo.webp')).toString('base64');
+    // Branding is per app client: a client without it gets "Login pages unavailable". The web client keeps the
+    // original construct id (no replacement on deploy); the field app's client gets its own, with the same look.
+    for (const [id, client] of [['LoginBranding', this.client], ['FieldLoginBranding', this.fieldClient]] as const) {
+      const branding = new cognito.CfnManagedLoginBranding(this, id, {
+        userPoolId: this.userPool.userPoolId,
+        clientId: client.userPoolClientId,
+        useCognitoProvidedValues: false,
+        settings: brandingSettings,
+        assets: [{ category: 'FORM_LOGO', colorMode: 'LIGHT', extension: 'WEBP', bytes: brandingLogo }],
+      });
+      branding.node.addDependency(domain);
+      branding.node.addDependency(client);
+    }
 
     // Optional custom sign-in address (auth.<domain>), added next to the prefix domain, which stays: a pool may have
     // one of each, so the old address keeps working until the web build moves to the new one. Branding is per app

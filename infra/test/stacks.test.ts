@@ -348,10 +348,25 @@ describe('identity', () => {
     expect(Object.keys(t.identity.toJSON().Outputs)).toContain('VITECOGNITODOMAIN');
   });
 
+  it('brands the managed login for the field app client too (the phone sign-in page needs its own branding)', () => {
+    t.identity.resourceCountIs('AWS::Cognito::ManagedLoginBranding', 2);
+    const brandings = t.identity.findResources('AWS::Cognito::ManagedLoginBranding') as Record<string, any>;
+    const clients = Object.keys(t.identity.findResources('AWS::Cognito::UserPoolClient'));
+    const fieldClient = clients.find((c) => c.startsWith('PoolFieldClient'))!;
+    const webClient = clients.find((c) => !c.startsWith('PoolFieldClient'))!;
+    const byClient = Object.fromEntries(Object.entries(brandings).map(([id, b]) => [b.Properties.ClientId.Ref, { id, b }]));
+    expect(Object.keys(byClient).sort()).toEqual([fieldClient, webClient].sort());
+    // The web client's branding keeps its logical id, so a deploy updates nothing on it.
+    expect(byClient[webClient].id).toMatch(/^LoginBranding/);
+    expect(byClient[fieldClient].b.Properties.Settings).toEqual(byClient[webClient].b.Properties.Settings);
+    expect(byClient[fieldClient].b.Properties.Assets).toEqual(byClient[webClient].b.Properties.Assets);
+    expect(JSON.stringify(byClient[fieldClient].b.DependsOn)).toContain('HostedUi');
+  });
+
   it('brands the managed login for the app client with a light-mode logo and our colours', () => {
-    t.identity.resourceCountIs('AWS::Cognito::ManagedLoginBranding', 1);
-    const [b] = Object.values(t.identity.findResources('AWS::Cognito::ManagedLoginBranding')) as any[];
-    const clientId = Object.keys(t.identity.findResources('AWS::Cognito::UserPoolClient'))[0];
+    const all = Object.values(t.identity.findResources('AWS::Cognito::ManagedLoginBranding')) as any[];
+    const clientId = Object.keys(t.identity.findResources('AWS::Cognito::UserPoolClient')).find((c) => !c.startsWith('PoolFieldClient'))!;
+    const b = all.find((x) => x.Properties.ClientId.Ref === clientId);
     expect(b.Properties.UseCognitoProvidedValues).toBe(false);
     expect(b.Properties.ClientId).toEqual({ Ref: clientId });
     expect(b.Properties.Assets).toHaveLength(1);
