@@ -6,6 +6,19 @@ Copy everything below the line into the other agent. It assumes the agent works 
 
 You are finishing the **Third Pillar BMS field app** (`apps/field`, Flutter package `bms_field`, app id `us.thirdpillar.field`). Staff use it at aid distributions to sign in, download a distribution, scan family cards (QR), confirm the handover with a signature or photo, and work fully offline, syncing later. The core (Phase 3c) is built and merged. You will finish the follow-ups, build the extended features (Phase 3d), apply the new design from Figma, make iOS work, and prepare Android and iOS release builds ready for the stores.
 
+## Where you are (state on 2026-12-18)
+- **Folder:** work in `F:\tp3c-fu`, a git worktree already on branch `feat/3c-followups`. Do not use `F:\ThirdpillarUS` (the owner's main folder) or `F:\tp4b` (the other agent's Phase 4b worktree).
+  - In a cloud copy, clone `https://github.com/ahmedhmmad/thirdpillarus` and check out `feat/3c-followups`.
+- **GitHub state:**
+  - `main` = `93f1821`: Phases 1–3c merged; the 3c field app is in `apps/field`.
+  - `feat/3c-followups` (pushed) = `main` plus `AGENTS.md`, the follow-ups brief and these two prompts. Start from here.
+  - Phase 4b is on `feat/phase-4b-reach`, local and not pushed yet. Don't wait for it.
+- **Staging:** 3c is deployed. The field config endpoint is `https://app.thirdpillar.us/api/field/config` (it needs sign-in), and `/bms/field-app-min-version` = `0.0.0`. You have no AWS access and need none; ask the owner for any staging check.
+- **Tests on this machine:**
+  - DB/API tests need Podman. If containers can't be reached on localhost, set `TESTCONTAINERS_HOST_OVERRIDE` to the Podman machine's WSL IP.
+  - Use `npx -y pnpm@9` for the JS side.
+- **Before each PR:** pull `main` (`git fetch && git rebase origin/main`), push your branch, then open the PR. Never merge it.
+
 ## Read first, in this order
 1. `AGENTS.md`: the working rules. They bind you, especially no merging, no editing applied migrations, and shared contract files need a PR note.
 2. `docs/plans/2026-12-17-phase-3c-followups-brief.md`: four small tasks. **Do these first.**
