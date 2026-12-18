@@ -54,7 +54,7 @@ function TestReport({ r }: { r: ConnectionTest }) {
  * Credentials: identifiers are editable, secrets are write-only (empty inputs, a mask of the last 4 characters beside them).
  * Every save carries the config version the page was opened at; a 409 says who changed it, and nothing typed is lost.
  */
-export function Credentials({ data, reload }: { data: Settings; reload: () => Promise<Settings | undefined> }) {
+export function Credentials({ data, version, setVersion, reload }: { data: Settings; version: number; setVersion: (v: number) => void; reload: () => Promise<Settings | undefined> }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
   const apply = useApplyView();
@@ -62,7 +62,6 @@ export function Credentials({ data, reload }: { data: Settings; reload: () => Pr
   const [f, setF] = useState<Draft>(() => draftOf(data));
   const [notice, setNotice] = useState<string | null>(null);
   const set = (p: Partial<Draft>) => { setF((x) => ({ ...x, ...p })); setNotice(null); };
-  const clear = () => { save.reset(); rollback.reset(); test.reset(); };
 
   const accountOk = SID('AC').test(f.accountSid.trim());
   const keyOk = SID('SK').test(f.apiKeySid.trim());
@@ -75,10 +74,11 @@ export function Credentials({ data, reload }: { data: Settings; reload: () => Pr
         accountSid: f.accountSid.trim(), apiKeySid: f.apiKeySid.trim(),
         ...(f.apiKeySecret ? { apiKeySecret: f.apiKeySecret } : {}), ...(f.authToken ? { authToken: f.authToken } : {}),
         ...(f.turnstileSiteKey.trim() ? { turnstileSiteKey: f.turnstileSiteKey.trim() } : {}), ...(f.turnstileSecret ? { turnstileSecret: f.turnstileSecret } : {}),
-        expectedConfigVersion: data.configVersion,
+        expectedConfigVersion: version,
       },
     }),
     onSuccess: async (view) => {
+      setVersion(view.configVersion);
       await apply(view);
       setF(draftOf({ ...data, ...view }));
       setNotice(t('messaging.credentials.savedNotice'));
@@ -86,12 +86,21 @@ export function Credentials({ data, reload }: { data: Settings; reload: () => Pr
   });
   const test = useMutation({ mutationFn: () => api<ConnectionTest>(`${BASE}/test-connection`, { method: 'POST' }) });
   const rollback = useMutation({
-    mutationFn: (historyId: string) => api<ConfigView>(`${BASE}/rollback`, { method: 'POST', json: { historyId, expectedConfigVersion: data.configVersion } }),
-    onSuccess: async (view) => { await apply(view); setF(draftOf({ ...data, ...view })); setNotice(t('messaging.credentials.rolledBack')); },
+    mutationFn: (historyId: string) => api<ConfigView>(`${BASE}/rollback`, { method: 'POST', json: { historyId, expectedConfigVersion: version } }),
+    onSuccess: async (view) => { setVersion(view.configVersion); await apply(view); setF(draftOf({ ...data, ...view })); setNotice(t('messaging.credentials.rolledBack')); },
   });
   const failure = save.isError ? save.error : rollback.isError ? rollback.error : null;
   const changed = failure !== null && refusal(failure).code === 'config_changed';
-  const reloadNow = async () => { const fresh = await reload(); clear(); if (fresh) setF(draftOf(fresh)); };
+  const clear = () => { save.reset(); rollback.reset(); test.reset(); };
+  /** The one way to take the other admin's version: what was typed in the identifier fields stays, typed secrets are cleared. */
+  const reloadNow = async () => {
+    const fresh = await reload();
+    if (!fresh) return;
+    clear();
+    setVersion(fresh.configVersion);
+    setF((x) => ({ ...x, apiKeySecret: '', authToken: '', turnstileSecret: '' }));
+    setNotice(t('messaging.credentials.reloaded'));
+  };
 
   const id = (k: string) => `ms-cred-${k}`;
   const text = (k: keyof Draft, label: string, err?: string) => (

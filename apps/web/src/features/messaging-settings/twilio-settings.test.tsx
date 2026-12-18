@@ -164,6 +164,73 @@ describe('Twilio settings page', () => {
   });
 });
 
+/** Another admin saves: the server is at version 4 and this page learns of it by a refetch (a focus refetch, or any invalidate). */
+async function otherAdminSaves() {
+  settings = { ...settings, configVersion: 4, apiKeySecretMask: '0000' };
+  const calls = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.length;
+  const before = calls();
+  window.dispatchEvent(new Event('visibilitychange'));
+  window.dispatchEvent(new Event('focus'));
+  await waitFor(() => expect(calls()).toBeGreaterThan(before));
+  await screen.findByText('…0000');
+}
+const staleGuard = (m: string, p: string, body: unknown) =>
+  (m === 'PUT' || m === 'POST') && (p.endsWith('/credentials') || p.endsWith('/rollback')) && (body as { expectedConfigVersion: number }).expectedConfigVersion !== settings.configVersion
+    ? new Response(JSON.stringify({ error: 'config_changed', params: { at: '2026-12-17T10:00:00.000Z', byName: 'Sara' } }), { status: 409 })
+    : undefined;
+
+describe('the version a save carries is the one the page was opened at', () => {
+  it('a refetch that brings the other admin\'s version does not let a stale draft save: 409, then Reload keeps typed identifiers and clears secrets', async () => {
+    setup();
+    await screen.findByText('…1234');
+    const sid = `AC${'c'.repeat(32)}`;
+    fireEvent.change(screen.getByLabelText(T.credentials.accountSid), { target: { value: sid } });
+    fireEvent.change(screen.getByLabelText(T.credentials.apiKeySecret), { target: { value: 'typed-secret-1' } });
+    await otherAdminSaves();
+    reply = (m, p) => {
+      const body = (globalThis.fetch as unknown as { mock: { calls: Array<[string, RequestInit]> } }).mock.calls.at(-1)?.[1]?.body;
+      const stale = staleGuard(m, p, body ? JSON.parse(String(body)) : {});
+      if (stale) return stale;
+      if (m === 'PUT' && p.endsWith('/credentials')) { settings = { ...settings, configVersion: 5 }; return new Response(JSON.stringify(settings), { status: 200 }); }
+      return undefined;
+    };
+    // The draft survived the refetch untouched.
+    expect((screen.getByLabelText(T.credentials.accountSid) as HTMLInputElement).value).toBe(sid);
+    fireEvent.click(screen.getByRole('button', { name: T.credentials.save }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Sara changed the messaging settings');
+    expect(sent.at(-1)).toMatchObject({ body: { expectedConfigVersion: 3 } });
+    fireEvent.click(screen.getByRole('button', { name: T.reload }));
+    expect(await screen.findByText(T.credentials.reloaded)).toBeTruthy();
+    expect((screen.getByLabelText(T.credentials.accountSid) as HTMLInputElement).value).toBe(sid);
+    expect((screen.getByLabelText(T.credentials.apiKeySecret) as HTMLInputElement).value).toBe('');
+    fireEvent.change(screen.getByLabelText(T.credentials.apiKeySecret), { target: { value: 'typed-secret-2' } });
+    fireEvent.click(screen.getByRole('button', { name: T.credentials.save }));
+    await screen.findByText(T.credentials.savedNotice);
+    expect(sent.at(-1)).toMatchObject({ body: { expectedConfigVersion: 4, accountSid: sid, apiKeySecret: 'typed-secret-2' } });
+  });
+
+  it('rollback after the other admin saved is a 409 with the opened version; after Reload it carries the new one', async () => {
+    setup();
+    await screen.findByText('…1234');
+    await otherAdminSaves();
+    reply = (m, p) => {
+      const body = (globalThis.fetch as unknown as { mock: { calls: Array<[string, RequestInit]> } }).mock.calls.at(-1)?.[1]?.body;
+      const stale = staleGuard(m, p, body ? JSON.parse(String(body)) : {});
+      if (stale) return stale;
+      if (p.endsWith('/rollback')) return new Response(JSON.stringify({ ...settings, configVersion: 5 }), { status: 200 });
+      return undefined;
+    };
+    fireEvent.click(screen.getByRole('button', { name: T.credentials.rollback }));
+    await screen.findByRole('alert');
+    expect(sent.at(-1)).toMatchObject({ path: '/api/messaging/settings/rollback', body: { historyId: '7', expectedConfigVersion: 3 } });
+    fireEvent.click(screen.getByRole('button', { name: T.reload }));
+    await screen.findByText(T.credentials.reloaded);
+    fireEvent.click(screen.getByRole('button', { name: T.credentials.rollback }));
+    await screen.findByText(T.credentials.rolledBack);
+    expect(sent.at(-1)).toMatchObject({ body: { historyId: '7', expectedConfigVersion: 4 } });
+  });
+});
+
 describe('Twilio settings navigation', () => {
   const me = (permissions: string[]): Me => ({ ...caseWorkerMe, locale: 'en', countries: [{ countryId: GZ, code: 'GZ', roles: ['x'], permissions }] }) as Me;
   it('non-admin cannot see the nav item; the System Admin can', () => {
