@@ -48,3 +48,13 @@ export function quietUntil(now: Date, timeZone: string, start: string, end: stri
   const day = new Date(Date.UTC(p.y, p.mo - 1, p.d + addDays));
   return new Date(zonedInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), e, timeZone));
 }
+
+/** The next instant, strictly after `now`, at which the zone's wall clock reads `hm` (HH:MM): "next morning 09:00". */
+export function nextLocalTime(now: Date, timeZone: string, hm: string): Date {
+  const minutes = minutesOf(hm);
+  const p = parts(now.getTime(), timeZone);
+  const today = zonedInstant(p.y, p.mo, p.d, minutes, timeZone);
+  if (today > now.getTime()) return new Date(today);
+  const next = new Date(Date.UTC(p.y, p.mo - 1, p.d + 1));
+  return new Date(zonedInstant(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), minutes, timeZone));
+}

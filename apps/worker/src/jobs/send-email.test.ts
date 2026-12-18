@@ -110,9 +110,10 @@ describe('email.send job', () => {
     expect(sender.sent[0]!.html).toContain('أمل');
   });
 
-  it('app_worker cannot insert or delete outbox rows', async () => {
+  // Since Phase 4b (0052) the worker may insert fallback rows, so an insert is no longer refused by privilege: the table checks still bind it.
+  it('app_worker cannot delete outbox rows, and an insert it makes must still fit the row shape', async () => {
     await expect(sql`delete from outbox_messages`.execute(db)).rejects.toThrow(/permission denied/i);
-    await expect(sql`insert into outbox_messages (idempotency_key, channel, recipient_kind, template) values ('w', 'email', 'household', 'x')`.execute(db)).rejects.toThrow(/permission denied/i);
+    await expect(sql`insert into outbox_messages (idempotency_key, channel, recipient_kind, template) values ('w', 'email', 'household', 'x')`.execute(db)).rejects.toThrow(/household_has_target|check constraint/i);
   });
 });
 

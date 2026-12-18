@@ -63,3 +63,13 @@ export const MessagingMappingsSchema = z.object({
   mappings: z.array(z.object({ purpose: MessagePurposeSchema, language: z.enum(['ar', 'en']), contentSid: z.string().trim().min(1).max(64) })).max(64),
 }).refine((v) => new Set(v.mappings.map((m) => `${m.purpose}/${m.language}`)).size === v.mappings.length, { message: 'Each purpose and language can be mapped once', path: ['mappings'] });
 export type MessagingMappingsInput = z.infer<typeof MessagingMappingsSchema>;
+
+/** A test message to one number the admin types, through the outbox. `confirm` is checked by the service (`confirm_required`), not here, so the refusal carries its own text. */
+export const MessagingTestMessageSchema = z.object({
+  number: z.string().trim().regex(/^\+[1-9]\d{6,14}$/, 'Must be an E.164 number such as +970590000000'),
+  countryId: z.string().uuid(),
+  purpose: z.enum(PHASE_4B_PURPOSES),
+  channel: z.enum(['whatsapp', 'sms']),
+  confirm: z.boolean().optional(),
+});
+export type MessagingTestMessageInput = z.infer<typeof MessagingTestMessageSchema>;

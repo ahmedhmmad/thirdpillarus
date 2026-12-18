@@ -61,3 +61,7 @@ export const REPORT_REFRESH_QUEUE_OPTIONS = {
 
 /** Options of the `reporting.pdf` queue (call 16), in one place: the worker and the API both create it, idempotently. */
 export const REPORT_PDF_QUEUE_OPTIONS = { retryLimit: 2, retryDelay: 30, expireInSeconds: 180, deleteAfterSeconds: JOB_RETENTION_SECONDS } as const;
+
+/** Phase 4b: sends one family WhatsApp/SMS from the outbox (payload: the outbox id) and, once a minute, hands the rows that are due to it and settles stuck ones. */
+export const SEND_HOUSEHOLD_QUEUE = 'send-household-message';
+export const MESSAGING_DISPATCH_QUEUE = 'messaging.dispatch';

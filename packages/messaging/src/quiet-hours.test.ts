@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quietUntil } from './quiet-hours';
+import { nextLocalTime, quietUntil } from './quiet-hours';
 
 const local = (d: Date, tz: string): string =>
   new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(d);
@@ -44,5 +44,16 @@ describe('quietUntil', () => {
 
   it('refuses a malformed time', () => {
     expect(() => quietUntil(new Date(), 'UTC', '25:00', '07:00')).toThrow(/HH:MM/);
+  });
+});
+
+describe('nextLocalTime', () => {
+  it('before the time: the same local day', () => {
+    // 07:00Z = 09:00 local in Gaza (UTC+2); the next 09:00 local after 06:00 local is 07:00Z the same day.
+    expect(nextLocalTime(new Date('2026-12-18T04:00:00Z'), 'Asia/Gaza', '09:00').toISOString()).toBe('2026-12-18T07:00:00.000Z');
+  });
+  it('at or after the time: the next local day', () => {
+    expect(nextLocalTime(new Date('2026-12-18T07:00:00Z'), 'Asia/Gaza', '09:00').toISOString()).toBe('2026-12-19T07:00:00.000Z');
+    expect(nextLocalTime(new Date('2026-12-18T20:00:00Z'), 'Asia/Gaza', '09:00').toISOString()).toBe('2026-12-19T07:00:00.000Z');
   });
 });

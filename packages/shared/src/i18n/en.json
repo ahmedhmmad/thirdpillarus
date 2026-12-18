@@ -1772,6 +1772,8 @@
     "consent_person_not_found": "This person was not found in the country you are working in. Check the country, then try again.",
     "consent_contact_not_on_person": "That phone number or email is not one of this person's contact points. Add it to the person first; a new contact point starts with no consent.",
     "consent_channel_mismatch": "The channels {channels} do not fit this contact point: a phone number carries WhatsApp and SMS, an email carries email only.",
+    "confirm_required": "A test message costs money and goes to a real phone. Confirm it on the screen first, then send again.",
+    "test_message_unusable": "A test message cannot be sent for this country and message type ({reason}). Open the mappings above, give the type an approved template, then try again.",
     "country_required": "This request needs a country. Choose the country you are working in, then try again.",
     "country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there.",
     "country_mismatch": "The country in the address and the x-country-id header differ. Send the same country id in both.",

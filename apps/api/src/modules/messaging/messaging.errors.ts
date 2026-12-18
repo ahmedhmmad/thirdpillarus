@@ -27,6 +27,8 @@ export const MESSAGING_ERRORS = {
   consent_person_not_found: { status: 404, params: [] },
   consent_contact_not_on_person: { status: 422, params: [] },
   consent_channel_mismatch: { status: 422, params: ['channels'] },
+  confirm_required: { status: 422, params: [] },
+  test_message_unusable: { status: 422, params: ['reason'] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type MessagingErrorCode = keyof typeof MESSAGING_ERRORS;

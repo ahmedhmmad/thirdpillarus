@@ -1,0 +1,321 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import pg from 'pg';
+import { startTestDb, type TestDb } from '@bms/test-db';
+import { FakeTwilio, TwilioHttpError, type ActiveConfig } from '@bms/messaging';
+import { buildVariables } from '../messaging/render';
+import { dispatchDue, MAX_ATTEMPTS, sendHouseholdMessage, sweepStuckProcessing, TransientSendError, type SendHouseholdDeps } from './send-household-message';
+
+const cfg = (over: Partial<ActiveConfig> = {}): ActiveConfig => ({
+  configVersion: 1, accountSid: 'AC' + 'a'.repeat(32), apiKeySid: 'SK' + 'b'.repeat(32), apiKeySecret: 'secret', authToken: 'token',
+  turnstileSiteKey: null, turnstileSecret: null, globalPaused: false, ...over,
+});
+
+describe('send-household-message job', () => {
+  let tdb: TestDb;
+  let db: ReturnType<TestDb['asRole']>;
+  let gz: string;
+  let seq = 0;
+  const admin = async <T extends pg.QueryResultRow>(text: string, params: unknown[] = []) => {
+    const c = new pg.Client({ connectionString: tdb.url });
+    await c.connect();
+    try {
+      return (await c.query<T>(text, params)).rows;
+    } finally {
+      await c.end();
+    }
+  };
+  let twilio: FakeTwilio;
+  let logs: Array<Record<string, unknown>>;
+  let config: ActiveConfig;
+  let nowAt: Date;
+  const deps = (over: Partial<SendHouseholdDeps> = {}): SendHouseholdDeps => ({
+    db, config: { current: async () => config }, twilio, baseUrl: 'https://bms.example.org', log: (l) => void logs.push(l), now: () => nowAt, ...over,
+  });
+  const send = (id: string, over: Partial<SendHouseholdDeps> = {}) => sendHouseholdMessage(deps(over), id);
+  const state = async (id: string) => (await admin<Record<string, any>>(`select * from outbox_messages where id = $1`, [id]))[0]!; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const budgetRow = async () => (await admin<{ reserved: string; spent: string }>(`select reserved_micros::text reserved, spent_micros::text spent from messaging_budget_months where country_id = $1`, [gz]))[0];
+
+  /** A household with one person, one number and (unless `consent` is false) consent for application_updates on WhatsApp and SMS. */
+  const family = async (o: { consent?: boolean; lang?: 'ar' | 'en' } = {}) => {
+    const hh = (await admin<{ id: string }>(`insert into households (country_id, status, family_type, intake_source, preferred_language, ref_code) values ($1,'active','single_mother','staff',$2,$3) returning id`, [gz, o.lang ?? 'ar', `GZ-${++seq}`]))[0]!.id;
+    const person = (await admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, name_ar, dob, gender) values ($1,$2,'head','Amal Saleh','أمل صالح','1985-01-01','female') returning id`, [gz, hh]))[0]!.id;
+    const e164 = `+97059${String(seq).padStart(7, '0')}`;
+    const phone = (await admin<{ id: string }>(`insert into phone_numbers (e164) values ($1) returning id`, [e164]))[0]!.id;
+    await admin(`insert into person_contacts (country_id, person_id, phone_number_id, contact_role) values ($1,$2,$3,'own')`, [gz, person, phone]);
+    if (o.consent !== false) {
+      await admin(`insert into messaging_consents (country_id, person_id, phone_number_id, status, purposes, channels, source) values ($1,$2,$3,'granted','{application_updates}','{whatsapp,sms}','staff_recorded')`, [gz, person, phone]);
+    }
+    return { hh, person, phone, e164 };
+  };
+  const queued = async (f: Awaited<ReturnType<typeof family>>, o: { channel?: string; notBefore?: string | null; vars?: object; purpose?: string } = {}) =>
+    (await admin<{ id: string }>(
+      `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id, not_before)
+       values ($1,$2,'household','application_received',$3::jsonb,'queued',$4,$5,'ar','phone',$6,$7,$8,$9) returning id`,
+      [`k:${randomUUID()}`, o.channel ?? 'whatsapp', JSON.stringify(o.vars ?? { link: 'https://bms.example.org/id/abc' }), o.purpose ?? 'application_received', gz, f.phone, f.hh, f.person, o.notBefore ?? null]))[0]!.id;
+
+  beforeAll(async () => {
+    tdb = await startTestDb();
+    await tdb.migrate();
+    db = tdb.asRole('app_worker');
+    gz = (await admin<{ id: string }>(`select id from countries where code = 'GZ'`))[0]!.id;
+    await admin(`insert into twilio_senders (sid, kind, address) values ('XEwa','whatsapp','+970590000001'), ('PNsms','sms_number','+970590000002')`);
+    await admin(`insert into twilio_templates (content_sid, name, language, variables, whatsapp_state) values ('HXok','recv','ar','{}','approved')`);
+    await admin(`insert into messaging_country_senders (country_id, whatsapp_sender_sid, sms_sender_sid) values ($1,'XEwa','PNsms')`, [gz]);
+    await admin(`insert into messaging_mappings (country_id, purpose, language, content_sid) values ($1,'application_received','ar','HXok'), ($1,'invitation','ar','HXok')`, [gz]);
+  });
+  afterAll(async () => {
+    await db?.destroy();
+    await tdb?.stop();
+  });
+  beforeEach(async () => {
+    twilio = new FakeTwilio();
+    logs = [];
+    config = cfg();
+    nowAt = new Date('2026-12-17T10:00:00Z'); // 12:00 in Gaza
+    await admin(`update messaging_config set global_paused = false, account_sid = 'AC${'a'.repeat(32)}', api_key_sid = 'SK${'b'.repeat(32)}', api_key_secret_version = 1, global_budget_micros = null where id = 1`);
+    await admin(`update countries set settings = settings - 'quietStart' - 'quietEnd' - 'hourlyCap' - 'monthlyBudgetUsd' || '{"messagingPaused": false}'::jsonb where id = $1`, [gz]);
+    await admin(`delete from messaging_budget_months`);
+    await admin(`delete from messaging_prices`);
+    await admin(`delete from messaging_type_settings`);
+    await admin(`update twilio_templates set whatsapp_state = 'approved' where content_sid = 'HXok'`);
+    // earlier tests' rows must not count against this one's hourly cap or be dispatched
+    await admin(`update outbox_messages set claimed_at = null where claimed_at is not null`);
+    await admin(`update outbox_messages set provider_id = null where provider_id is not null`); // each fake Twilio numbers its SIDs from 1
+    await admin(`update outbox_messages set status = 'failed' where status = 'queued' and recipient_kind = 'household'`);
+  });
+
+  it('the fake Twilio receives exactly firstName, refCode, link, orgShortName, and the log carries no number or variable', async () => {
+    const f = await family();
+    const id = await queued(f);
+    expect(await send(id)).toBe('accepted');
+    expect(twilio.sent).toHaveLength(1);
+    const m = twilio.sent[0]!;
+    expect(m).toMatchObject({ from: '+970590000001', to: f.e164, contentSid: 'HXok', channel: 'whatsapp', statusCallback: `https://bms.example.org/hooks/twilio/status?o=${id}` });
+    expect(Object.keys(m.variables).sort()).toEqual(['firstName', 'link', 'orgShortName', 'refCode']);
+    expect(m.variables).toEqual({ firstName: 'أمل', refCode: expect.stringMatching(/^GZ-\d+$/), link: 'https://bms.example.org/id/abc', orgShortName: 'الركيزة الثالثة' });
+    expect(await state(id)).toMatchObject({ status: 'accepted', provider_id: m.sid, attempts: 1 });
+    const text = JSON.stringify(logs);
+    expect(logs.filter((l) => l.metric === 'messaging_send')).toEqual([{ metric: 'messaging_send', status: 'accepted', channel: 'whatsapp', purpose: 'application_received' }]);
+    for (const secret of [f.e164.slice(3), 'أمل', 'GZ-', 'bms.example.org']) expect(text).not.toContain(secret);
+  });
+
+  it('a second job for the same row sends nothing (the claim is once)', async () => {
+    const id = await queued(await family());
+    const results = await Promise.all([send(id), send(id), send(id)]);
+    expect(results.filter((r) => r === 'accepted')).toHaveLength(1);
+    expect(twilio.sent).toHaveLength(1);
+    expect(await send(id)).toBe('skipped');
+  });
+
+  describe('pause', () => {
+    it('global pause holds the row queued with hold_reason paused; unpausing and the dispatcher release it', async () => {
+      const id = await queued(await family());
+      config = cfg({ globalPaused: true });
+      await admin(`update messaging_config set global_paused = true where id = 1`);
+      expect(await send(id)).toBe('held');
+      expect(await state(id)).toMatchObject({ status: 'queued', hold_reason: 'paused', attempts: 0, claimed_at: null });
+      expect(twilio.sent).toHaveLength(0);
+      const handed: string[] = [];
+      expect(await dispatchDue(db, async (x) => void handed.push(x))).toBe(0); // still paused: not handed over
+
+      config = cfg();
+      await admin(`update messaging_config set global_paused = false where id = 1`);
+      expect(await dispatchDue(db, async (x) => void handed.push(x))).toBe(1);
+      expect(handed).toEqual([id]);
+      expect(await send(id)).toBe('accepted');
+      expect(await state(id)).toMatchObject({ status: 'accepted', hold_reason: null });
+    });
+
+    it('a country pause holds it too, and so does a missing Twilio set', async () => {
+      const id = await queued(await family());
+      await admin(`update countries set settings = settings || '{"messagingPaused": true}'::jsonb where id = $1`, [gz]);
+      expect(await send(id)).toBe('held');
+      await admin(`update countries set settings = settings || '{"messagingPaused": false}'::jsonb where id = $1`, [gz]);
+      config = cfg({ apiKeySecret: null });
+      expect(await send(id)).toBe('held');
+      expect(twilio.sent).toHaveLength(0);
+    });
+  });
+
+  describe('rechecks before sending', () => {
+    it('a row queued before a withdrawal is suppressed at send time and Twilio is not called', async () => {
+      const f = await family();
+      const id = await queued(f);
+      await admin(`insert into messaging_consents (country_id, person_id, phone_number_id, status, purposes, channels, source, evidence)
+        values ($1,$2,$3,'withdrawn','{application_updates}','{whatsapp,sms}','stop_reply', null)`, [gz, f.person, f.phone]);
+      expect(await send(id)).toBe('suppressed');
+      expect(await state(id)).toMatchObject({ status: 'suppressed', suppress_reason: 'no_consent' });
+      expect(twilio.sent).toHaveLength(0);
+      expect(await budgetRow()).toMatchObject({ reserved: '0' }); // the reservation was given back
+    });
+
+    it('a disabled type is suppressed; a template that lost approval is suppressed with a Needs review item', async () => {
+      const f = await family();
+      const a = await queued(f);
+      await admin(`insert into messaging_type_settings (country_id, purpose, enabled) values ($1,'application_received',false)`, [gz]);
+      expect(await send(a)).toBe('suppressed');
+      expect((await state(a)).suppress_reason).toBe('type_disabled');
+      await admin(`delete from messaging_type_settings`);
+      await admin(`update twilio_templates set whatsapp_state = 'rejected' where content_sid = 'HXok'`);
+      const b = await queued(f);
+      expect(await send(b)).toBe('suppressed');
+      expect((await state(b)).suppress_reason).toBe('template_not_approved');
+      expect(await admin(`select kind, status from review_items where household_id = $1`, [f.hh])).toEqual([{ kind: 'message_problem', status: 'open' }]);
+      expect(twilio.sent).toHaveLength(0);
+    });
+
+    it('quiet hours hold the row until 07:00 local and it is not counted as an attempt', async () => {
+      const id = await queued(await family());
+      nowAt = new Date('2026-12-17T20:30:00Z'); // 22:30 in Gaza
+      expect(await send(id)).toBe('held');
+      const s = await state(id);
+      expect(s).toMatchObject({ status: 'queued', hold_reason: 'quiet_hours', attempts: 0 });
+      expect(new Date(s.not_before).toISOString()).toBe('2026-12-18T05:00:00.000Z');
+      expect(twilio.sent).toHaveLength(0);
+    });
+
+    it('the hourly cap holds the overflow until the next hour', async () => {
+      await admin(`update countries set settings = settings || '{"hourlyCap": 2}'::jsonb where id = $1`, [gz]);
+      const ids = [await queued(await family()), await queued(await family()), await queued(await family())];
+      const out = [];
+      for (const id of ids) out.push(await send(id));
+      expect(out).toEqual(['accepted', 'accepted', 'held']);
+      const third = await state(ids[2]!);
+      expect(third).toMatchObject({ status: 'queued', hold_reason: 'hourly_cap', claimed_at: null });
+      const next = new Date(third.not_before).getTime();
+      expect(next).toBeGreaterThan(Date.now());
+      expect(new Date(next).getUTCMinutes()).toBe(0);
+      expect(next - Date.now()).toBeLessThanOrEqual(3_605_000);
+      expect(twilio.sent).toHaveLength(2);
+      // not due yet: a second job for it does nothing
+      expect(await send(ids[2]!)).toBe('skipped');
+    });
+
+    it('a message that does not fit the budget is suppressed budget_exhausted, one that fits reserves its estimate', async () => {
+      await admin(`insert into messaging_prices (country_id, channel, est_micros) values ($1,'whatsapp',40)`, [gz]);
+      await admin(`update countries set settings = settings || '{"monthlyBudgetUsd": 0.000100}'::jsonb where id = $1`, [gz]); // 100 micro-dollars
+      const f = await family();
+      const [a, b, c] = [await queued(f), await queued(f), await queued(f)];
+      expect(await send(a)).toBe('accepted');
+      expect(await send(b)).toBe('accepted');
+      expect(await budgetRow()).toMatchObject({ reserved: '80' });
+      expect(await send(c)).toBe('suppressed');
+      expect(await state(c)).toMatchObject({ status: 'suppressed', suppress_reason: 'budget_exhausted', est_cost_micros: null });
+      expect(await state(a)).toMatchObject({ est_cost_micros: '40' });
+      expect(twilio.sent).toHaveLength(2);
+    });
+  });
+
+  describe('unknown outcomes are never resent', () => {
+    it('worker crash after Twilio accepted but before the SID was saved -> after 10 min the row is awaiting_investigation and is not sent again', async () => {
+      const f = await family();
+      const id = await queued(f);
+      // The crash: the call went out and the row was claimed, but the process died before the SID was written.
+      await twilio.send({ accountSid: 'AC', apiKeySid: 'SK', apiKeySecret: 's' }, { from: '+970590000001', to: f.e164, contentSid: 'HXok', variables: {}, statusCallback: 'x', channel: 'whatsapp' });
+      await admin(`update outbox_messages set status = 'processing', claimed_at = now() - interval '9 minutes', attempts = 1 where id = $1`, [id]);
+      expect(await sweepStuckProcessing(db, (l) => void logs.push(l))).toBe(0); // not yet 10 minutes
+      expect((await state(id)).status).toBe('processing');
+      await admin(`update outbox_messages set claimed_at = now() - interval '11 minutes' where id = $1`, [id]);
+      expect(await sweepStuckProcessing(db, (l) => void logs.push(l))).toBe(1);
+      expect(await state(id)).toMatchObject({ status: 'awaiting_investigation', provider_id: null });
+      expect(await send(id)).toBe('skipped');
+      expect(await dispatchDue(db, async () => { throw new Error('must not be handed over'); })).toBe(0);
+      expect(twilio.sent).toHaveLength(1); // only the one before the crash
+    });
+
+    it('a timeout from Twilio -> awaiting_investigation with the reservation kept; the retry does nothing', async () => {
+      await admin(`insert into messaging_prices (country_id, channel, est_micros) values ($1,'whatsapp',25)`, [gz]);
+      const id = await queued(await family());
+      twilio.send = () => Promise.reject(new Error('socket hang up'));
+      expect(await send(id)).toBe('awaiting_investigation');
+      expect(await state(id)).toMatchObject({ status: 'awaiting_investigation', last_error: 'unknown_outcome' });
+      expect(await budgetRow()).toMatchObject({ reserved: '25' });
+      twilio = new FakeTwilio();
+      expect(await send(id)).toBe('skipped');
+      expect(twilio.sent).toHaveLength(0);
+    });
+  });
+
+  describe('refusals from Twilio', () => {
+    it('429 or 503 is transient: the reservation is returned, the job fails for pg-boss to retry, and after the last attempt the row fails', async () => {
+      await admin(`insert into messaging_prices (country_id, channel, est_micros) values ($1,'whatsapp',25)`, [gz]);
+      const id = await queued(await family());
+      twilio.send = () => Promise.reject(new TwilioHttpError(429, 'https://api.twilio.com/x'));
+      await expect(send(id)).rejects.toBeInstanceOf(TransientSendError);
+      expect(await state(id)).toMatchObject({ status: 'queued', hold_reason: 'retry', attempts: 1, claimed_at: null });
+      expect(await budgetRow()).toMatchObject({ reserved: '0' });
+      for (let attempt = 2; attempt < MAX_ATTEMPTS; attempt++) {
+        await admin(`update outbox_messages set not_before = now() where id = $1`, [id]);
+        await expect(send(id)).rejects.toBeInstanceOf(TransientSendError);
+      }
+      await admin(`update outbox_messages set not_before = now() where id = $1`, [id]);
+      expect(await send(id)).toBe('failed');
+      expect(await state(id)).toMatchObject({ status: 'failed', last_error: 'twilio_429_retries_exhausted', attempts: MAX_ATTEMPTS });
+      expect(await budgetRow()).toMatchObject({ reserved: '0' });
+    });
+
+    it('a 4xx is final: failed, reservation returned, never retried', async () => {
+      const id = await queued(await family());
+      twilio.send = () => Promise.reject(new TwilioHttpError(400, 'https://api.twilio.com/x'));
+      expect(await send(id)).toBe('failed');
+      expect(await state(id)).toMatchObject({ status: 'failed', last_error: 'twilio_400' });
+    });
+  });
+
+  describe('other row shapes', () => {
+    it('an invitation row sends on the consent stored on the invitation, and is suppressed once the invitation is cancelled', async () => {
+      const phone = (await admin<{ id: string }>(`insert into phone_numbers (e164) values ('+970591111111') returning id`))[0]!.id;
+      const inv = async () => {
+        const id = (await admin<{ id: string }>(`insert into invitations (country_id, name, phone_number_id, language, token_hash, expires_at) values ($1,'Fam',$2,'ar',$3,now() + interval '30 days') returning id`, [gz, phone, randomBytes(32)]))[0]!.id;
+        await admin(`insert into invitation_consents (invitation_id, purposes, channels, source, wording_version) values ($1,'{invitation}','{whatsapp}','invitation_only','v1')`, [id]);
+        return (await admin<{ id: string }>(
+          `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, invitation_id)
+           values ($1,'whatsapp','household','invitation','{"link":"https://bms.example.org/apply/t"}','queued','invitation',$2,'ar','phone',$3,$4) returning id`, [`k:${randomUUID()}`, gz, phone, id]))[0]!.id;
+      };
+      const ok = await inv();
+      expect(await send(ok)).toBe('accepted');
+      expect(twilio.sent[0]).toMatchObject({ to: '+970591111111', variables: { firstName: '', refCode: '', link: 'https://bms.example.org/apply/t' } });
+
+      const closed = await inv();
+      await admin(`update invitations set status = 'cancelled', cancel_reason = 'mistake' where id = (select invitation_id from outbox_messages where id = $1)`, [closed]);
+      expect(await send(closed)).toBe('suppressed');
+      expect((await state(closed)).suppress_reason).toBe('invitation_closed');
+      expect(twilio.sent).toHaveLength(1);
+    });
+
+    it('a test message (staff row) sends sample values with no consent, and goes now even in quiet hours', async () => {
+      const staff = (await admin<{ id: string }>(`insert into users (email, name_en) values ('t@example.org','T') returning id`))[0]!.id;
+      const phone = (await admin<{ id: string }>(`insert into phone_numbers (e164) values ('+970592222222') returning id`))[0]!.id;
+      const id = (await admin<{ id: string }>(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, recipient_user_id, template, status, purpose, country_id, language, contact_kind, phone_number_id)
+         values ($1,'whatsapp','staff',$2,'test_message','queued','application_received',$3,'ar','phone',$4) returning id`, [`test:${randomUUID()}`, staff, gz, phone]))[0]!.id;
+      nowAt = new Date('2026-12-17T20:30:00Z');
+      expect(await send(id)).toBe('accepted');
+      expect(twilio.sent[0]).toMatchObject({ to: '+970592222222', variables: { firstName: 'Test', refCode: 'TEST-0001', orgShortName: 'الركيزة الثالثة' } });
+      expect(Object.keys(twilio.sent[0]!.variables).sort()).toEqual(['firstName', 'link', 'orgShortName', 'refCode']);
+    });
+  });
+
+  describe('dispatch', () => {
+    it('hands over only rows that are due and not paused', async () => {
+      const f = await family();
+      const due = await queued(f);
+      await queued(f, { notBefore: '2999-01-01T00:00:00Z' });
+      const handed: string[] = [];
+      expect(await dispatchDue(db, async (x) => void handed.push(x))).toBe(1);
+      expect(handed).toEqual([due]);
+    });
+  });
+});
+
+describe('render variables', () => {
+  it('variables outside the allowlist are refused at render time', () => {
+    expect(buildVariables({ link: 'https://x', reason: 'zakat' }, { firstName: 'A', refCode: 'R' }, 'en')).toEqual({ ok: false, variable: 'reason' });
+    expect(buildVariables({ amount: 5 }, { firstName: 'A', refCode: 'R' }, 'en')).toEqual({ ok: false, variable: 'amount' });
+  });
+  it('sends exactly the four allowed names, empty when unknown', () => {
+    const r = buildVariables({}, { firstName: null, refCode: null }, 'en');
+    expect(r).toEqual({ ok: true, variables: { firstName: '', refCode: '', link: '', orgShortName: 'Third Pillar' } });
+  });
+});

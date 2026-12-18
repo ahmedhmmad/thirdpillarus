@@ -1,0 +1,256 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { sql, type Kysely } from 'kysely';
+import { CountryReachSettingsSchema, PURPOSE_CONSENT, type Channel, type MessagePurpose, type MessageTiming, type MessagingTestMessageInput } from '@bms/shared';
+import { nextLocalTime, quietUntil } from '@bms/messaging';
+import { DB_TOKEN, type DB } from '../../platform/db';
+import { withTx, type RequestCtx } from '../../platform/tx';
+import { NotifyService } from '../notify/notify.service';
+import { ConsentService } from './consent.service';
+import { requireMessagingSettings } from './messaging-access';
+import { MessagingError } from './messaging.errors';
+
+/** Why a family message was not sent. `global_paused` and `country_paused` are kept for the Messages log: a pause HOLDS the row (`hold_reason = 'paused'`), it never suppresses one. */
+export type SuppressReason =
+  | 'no_consent' | 'no_contact' | 'type_disabled' | 'country_paused' | 'global_paused' | 'no_mapping' | 'template_not_approved' | 'budget_exhausted'
+  | 'invitation_closed';
+
+export interface QueueResult { outboxId: string; status: 'queued' | 'suppressed'; reason?: SuppressReason }
+
+export interface HouseholdMessage {
+  purpose: MessagePurpose;
+  householdId: string;
+  personId: string;
+  /** One channel only; left out, WhatsApp is tried first, then SMS. */
+  channel?: Channel;
+  language?: 'ar' | 'en';
+  idempotencyKey: string;
+  /** The record that caused the message (an application id, a digital ID id): for the log and the key, never sent. */
+  trigger: string;
+  /** The one variable the caller owns: a link the family opens. Everything else the worker looks up when it sends. */
+  link?: string;
+}
+
+export interface InvitationMessage {
+  invitationId: string;
+  idempotencyKey: string;
+  language?: 'ar' | 'en';
+  link?: string;
+}
+
+type PhoneChannel = 'whatsapp' | 'sms';
+const PHONE_CHANNELS: readonly PhoneChannel[] = ['whatsapp', 'sms'];
+const NEXT_MORNING = '09:00';
+
+interface Schedule { notBefore: Date | null; hold: 'paused' | null }
+
+interface Row {
+  channel: Channel;
+  purpose: MessagePurpose;
+  countryId: string;
+  language: 'ar' | 'en';
+  phoneNumberId: string | null;
+  householdId: string | null;
+  personId: string | null;
+  invitationId: string | null;
+  template: string;
+  vars: Record<string, string>;
+  notBefore: Date | null;
+  hold: 'paused' | null;
+  suppress: SuppressReason | null;
+}
+
+/**
+ * The outbox for family messages (design 5.3). Queueing runs in the caller's transaction: it records the message (or why there will be
+ * none), and an immediately sendable one also queues its pg-boss job in the same transaction. Nothing here calls Twilio. Consent is
+ * checked here and again by the worker right before it sends. Staff work is never blocked: a held or suppressed message is a row, not an error.
+ */
+@Injectable()
+export class OutboxService {
+  /** Replaced by tests that need a fixed clock. */
+  now: () => Date = () => new Date();
+
+  constructor(
+    @Inject(DB_TOKEN) private readonly db: Kysely<DB>,
+    @Inject(ConsentService) private readonly consent: ConsentService,
+    @Inject(NotifyService) private readonly notify: NotifyService,
+  ) {}
+
+  /** One row per message: the idempotency key is unique, and queueing the same key again returns the first row unchanged. */
+  async queueHouseholdMessage(tx: Kysely<DB>, m: HouseholdMessage): Promise<QueueResult> {
+    const existing = await this.byKey(tx, m.idempotencyKey);
+    if (existing) return existing;
+
+    const p = (await sql<{ country_id: string; preferred_language: 'ar' | 'en' }>`
+      select p.country_id, h.preferred_language from persons p
+      join households h on h.id = p.household_id and h.country_id = p.country_id
+      where p.id = ${m.personId}::uuid and p.household_id = ${m.householdId}::uuid`.execute(tx)).rows[0];
+    if (!p) throw new MessagingError('consent_person_not_found', 'Person not found in the selected country');
+    const language = m.language ?? p.preferred_language;
+    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: m.link ? { link: m.link } : {} };
+
+    const phoneChannels = (m.channel ? [m.channel] : [...PHONE_CHANNELS]).filter((c): c is PhoneChannel => c === 'whatsapp' || c === 'sms');
+    const contacts = (await sql<{ id: string }>`
+      select pc.phone_number_id as id from person_contacts pc
+      where pc.person_id = ${m.personId}::uuid and pc.phone_number_id is not null
+      order by case pc.contact_role when 'own' then 0 when 'relative' then 1 else 2 end, pc.created_at, pc.id`.execute(tx)).rows.map((r) => r.id);
+    const first = { channel: (phoneChannels[0] ?? m.channel ?? 'whatsapp') as Channel, notBefore: null, hold: null } as const;
+    if (contacts.length === 0 || phoneChannels.length === 0) {
+      return this.insert(tx, m.idempotencyKey, { ...base, ...first, phoneNumberId: null, suppress: 'no_contact' });
+    }
+
+    let chosen: { channel: PhoneChannel; phoneNumberId: string } | null = null;
+    for (const channel of phoneChannels) {
+      for (const phoneNumberId of contacts) {
+        let all = true;
+        for (const purpose of PURPOSE_CONSENT[m.purpose]) {
+          if (!(await this.consent.canSend(tx, { personId: m.personId, contactKey: `p:${phoneNumberId}`, channel, purpose }))) { all = false; break; }
+        }
+        if (all) { chosen = { channel, phoneNumberId }; break; }
+      }
+      if (chosen) break;
+    }
+    if (!chosen) return this.insert(tx, m.idempotencyKey, { ...base, ...first, phoneNumberId: contacts[0]!, suppress: 'no_consent' });
+
+    const plan = await this.plan(tx, p.country_id, m.purpose, language, chosen.channel);
+    if (plan.suppress) {
+      const r = await this.insert(tx, m.idempotencyKey, { ...base, channel: chosen.channel, phoneNumberId: chosen.phoneNumberId, notBefore: null, hold: null, suppress: plan.suppress });
+      if (plan.suppress === 'template_not_approved') await this.openReviewItem(tx, p.country_id, m.householdId, m.personId);
+      return r;
+    }
+    return this.insert(tx, m.idempotencyKey, { ...base, channel: chosen.channel, phoneNumberId: chosen.phoneNumberId, notBefore: plan.schedule.notBefore, hold: plan.schedule.hold, suppress: null });
+  }
+
+  /**
+   * An invitation goes to someone who is not a person yet: the consent is the one stored on the invitation (design 12.7),
+   * for purpose `invitation`. The row names the invitation and no household or person. An invitation with only an email has
+   * no WhatsApp/SMS contact point here (family email is not built yet), so it is suppressed `no_contact`.
+   */
+  async queueInvitationMessage(tx: Kysely<DB>, m: InvitationMessage): Promise<QueueResult> {
+    const existing = await this.byKey(tx, m.idempotencyKey);
+    if (existing) return existing;
+
+    const inv = (await sql<{ country_id: string; phone_number_id: string | null; language: 'ar' | 'en'; status: string; expires_at: Date }>`
+      select country_id, phone_number_id, language, status, expires_at from invitations where id = ${m.invitationId}::uuid`.execute(tx)).rows[0];
+    if (!inv) throw new MessagingError('consent_person_not_found', 'Invitation not found in the selected country');
+    const language = m.language ?? inv.language;
+    const base = { purpose: 'invitation' as const, countryId: inv.country_id, language, householdId: null, personId: null, invitationId: m.invitationId, template: 'invitation', vars: m.link ? { link: m.link } : {} };
+    const none = { channel: 'whatsapp' as Channel, notBefore: null, hold: null, phoneNumberId: inv.phone_number_id };
+
+    if (['cancelled', 'expired'].includes(inv.status) || inv.expires_at.getTime() <= this.now().getTime()) return this.insert(tx, m.idempotencyKey, { ...base, ...none, suppress: 'invitation_closed' });
+    if (!inv.phone_number_id) return this.insert(tx, m.idempotencyKey, { ...base, ...none, suppress: 'no_contact' });
+
+    const granted = (await sql<{ purposes: string[]; channels: string[] }>`select purposes, channels from invitation_consents where invitation_id = ${m.invitationId}::uuid`.execute(tx)).rows[0];
+    const channel = granted?.purposes.includes('invitation') ? PHONE_CHANNELS.find((c) => granted.channels.includes(c)) : undefined;
+    if (!channel) return this.insert(tx, m.idempotencyKey, { ...base, ...none, suppress: 'no_consent' });
+
+    const plan = await this.plan(tx, inv.country_id, 'invitation', language, channel);
+    if (plan.suppress) return this.insert(tx, m.idempotencyKey, { ...base, ...none, channel, suppress: plan.suppress });
+    return this.insert(tx, m.idempotencyKey, { ...base, channel, phoneNumberId: inv.phone_number_id, notBefore: plan.schedule.notBefore, hold: plan.schedule.hold, suppress: null });
+  }
+
+  /**
+   * "Send a test message" (System Admin, `messaging_settings`): one message through the outbox, to the number the admin types, for
+   * the country's own template and sender. No household, no consent check (the admin's explicit `confirm` is the authorization),
+   * no quiet hours; the global and country pauses, the hourly cap and the budget apply like any message. The row is a `staff`
+   * row with `template = 'test_message'` whose recipient is the admin. Without `confirm: true` nothing is written.
+   */
+  async sendTestMessage(actor: RequestCtx, input: MessagingTestMessageInput): Promise<{ outboxId: string; held: boolean }> {
+    await requireMessagingSettings(this.db, actor);
+    if (input.confirm !== true) throw new MessagingError('confirm_required', 'A test message needs confirm: true.');
+    if (!actor.countryIds.includes(input.countryId)) throw new MessagingError('mapping_country_unknown', 'That country is not among the countries you are working in.');
+    return withTx(actor, async (tx) => {
+      let language: 'ar' | 'en' | null = null;
+      let refused: SuppressReason = 'no_mapping';
+      for (const l of ['ar', 'en'] as const) {
+        const s = await this.mappingProblem(tx, input.countryId, input.purpose, l, input.channel);
+        if (!s) { language = l; break; }
+        if (s === 'template_not_approved') refused = s;
+      }
+      if (!language) throw new MessagingError('test_message_unusable', `No usable template for ${input.purpose}: ${refused}.`, { reason: refused });
+
+      await sql`insert into phone_numbers (e164) values (${input.number}) on conflict (e164) do nothing`.execute(tx);
+      const phoneId = (await sql<{ id: string }>`select id from phone_numbers where e164 = ${input.number}`.execute(tx)).rows[0]!.id;
+      const { hold } = await this.schedule(tx, input.countryId, 'immediate', false);
+      const ins = await sql<{ id: string }>`
+        insert into outbox_messages (idempotency_key, channel, recipient_kind, recipient_user_id, template, vars, status, purpose, country_id, language,
+                                     contact_kind, phone_number_id, hold_reason)
+        values (${`test:${randomUUID()}`}, ${input.channel}, 'staff', ${actor.userId}::uuid, 'test_message', '{}'::jsonb, 'queued', ${input.purpose},
+                ${input.countryId}::uuid, ${language}, 'phone', ${phoneId}::uuid, ${hold})
+        returning id`.execute(tx);
+      const outboxId = ins.rows[0]!.id;
+      await sql`select app.audit_business('messaging_test_message', null, ${JSON.stringify({ countryId: input.countryId, purpose: input.purpose, channel: input.channel, outboxId })}::jsonb)`.execute(tx);
+      if (!hold) await this.notify.queueHouseholdSend(tx, outboxId);
+      return { outboxId, held: hold !== null };
+    });
+  }
+
+  // ---- shared steps
+
+  private async byKey(tx: Kysely<DB>, key: string): Promise<QueueResult | null> {
+    const r = (await sql<{ id: string; status: string; suppress_reason: SuppressReason | null }>`
+      select id, status, suppress_reason from outbox_messages where idempotency_key = ${key}`.execute(tx)).rows[0];
+    return r ? this.result(r.id, r.status, r.suppress_reason) : null;
+  }
+
+  private result(id: string, status: string, reason: SuppressReason | null): QueueResult {
+    // A row the worker already moved on (processing, sent, ...) still answers for the same event: it is not "queued" any more, but nothing new was made.
+    return status === 'suppressed' ? { outboxId: id, status: 'suppressed', reason: reason ?? undefined } : { outboxId: id, status: 'queued' };
+  }
+
+  private async insert(tx: Kysely<DB>, key: string, r: Row): Promise<QueueResult> {
+    const phone = r.phoneNumberId !== null;
+    const ins = await sql<{ id: string }>`
+      insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind,
+                                   phone_number_id, household_id, person_id, invitation_id, not_before, hold_reason, suppress_reason)
+      values (${key}, ${r.channel}, 'household', ${r.template}, ${JSON.stringify(r.vars)}::jsonb, ${r.suppress ? 'suppressed' : 'queued'}, ${r.purpose},
+              ${r.countryId}::uuid, ${r.language}, ${phone ? 'phone' : null}, ${r.phoneNumberId}::uuid, ${r.householdId}::uuid, ${r.personId}::uuid,
+              ${r.invitationId}::uuid, ${r.notBefore}::timestamptz, ${r.hold}, ${r.suppress})
+      on conflict (idempotency_key) do nothing
+      returning id`.execute(tx);
+    const created = ins.rows[0];
+    if (!created) return (await this.byKey(tx, key))!; // a concurrent queue with the same key won
+    if (!r.suppress && !r.hold && r.notBefore === null) await this.notify.queueHouseholdSend(tx, created.id);
+    return r.suppress ? { outboxId: created.id, status: 'suppressed', reason: r.suppress } : { outboxId: created.id, status: 'queued' };
+  }
+
+  /** Every check that can say "never" for this country, purpose, language and channel; when none does, the schedule (timing, quiet hours, pause). */
+  private async plan(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose, language: 'ar' | 'en', channel: PhoneChannel):
+    Promise<{ suppress: SuppressReason; schedule?: undefined } | { suppress?: undefined; schedule: Schedule }> {
+    const type = (await sql<{ enabled: boolean; timing: MessageTiming }>`select enabled, timing from messaging_type_settings where country_id = ${countryId}::uuid and purpose = ${purpose}`.execute(tx)).rows[0];
+    if (type && !type.enabled) return { suppress: 'type_disabled' };
+    const problem = await this.mappingProblem(tx, countryId, purpose, language, channel);
+    if (problem) return { suppress: problem };
+    return { schedule: await this.schedule(tx, countryId, type?.timing ?? 'immediate', true) };
+  }
+
+  private async mappingProblem(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose, language: 'ar' | 'en', channel: PhoneChannel): Promise<'no_mapping' | 'template_not_approved' | null> {
+    const m = (await sql<{ whatsapp_state: string }>`
+      select t.whatsapp_state from messaging_mappings m join twilio_templates t on t.content_sid = m.content_sid
+      where m.country_id = ${countryId}::uuid and m.purpose = ${purpose} and m.language = ${language}`.execute(tx)).rows[0];
+    if (!m) return 'no_mapping';
+    // WhatsApp needs Meta's approval; an SMS only needs the template to still exist in Twilio.
+    const usable = channel === 'whatsapp' ? m.whatsapp_state === 'approved' : m.whatsapp_state !== 'missing';
+    return usable ? null : 'template_not_approved';
+  }
+
+  /** When the message may go: the type's timing, then past quiet hours (country time zone); held while either pause is on. */
+  private async schedule(tx: Kysely<DB>, countryId: string, timing: MessageTiming, quiet: boolean): Promise<Schedule> {
+    const c = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+    const g = (await sql<{ global_paused: boolean }>`select global_paused from messaging_config where id = 1`.execute(tx)).rows[0];
+    const s = CountryReachSettingsSchema.safeParse(c.settings);
+    const reach = s.success ? s.data : CountryReachSettingsSchema.parse({});
+    const now = this.now();
+    let at = now;
+    if (timing === 'one_hour') at = new Date(now.getTime() + 3_600_000);
+    else if (timing === 'next_morning') at = nextLocalTime(now, c.time_zone, NEXT_MORNING);
+    if (quiet) at = quietUntil(at, c.time_zone, reach.quietStart, reach.quietEnd) ?? at;
+    return { notBefore: at.getTime() === now.getTime() ? null : at, hold: g?.global_paused !== false || reach.messagingPaused ? 'paused' : null };
+  }
+
+  /** The "Needs review" item for a household whose message cannot go out; one open item per household. */
+  private async openReviewItem(tx: Kysely<DB>, countryId: string, householdId: string, personId: string): Promise<void> {
+    await sql`insert into review_items (country_id, kind, household_id, person_id)
+      values (${countryId}::uuid, 'message_problem', ${householdId}::uuid, ${personId}::uuid) on conflict do nothing`.execute(tx);
+  }
+}

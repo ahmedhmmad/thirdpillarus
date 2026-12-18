@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Put, Req } from '@nestjs/common';
 import { ApiBody } from '@nestjs/swagger';
 import {
-  MessagingCredentialsSchema, MessagingMappingsSchema, MessagingPausedSchema, MessagingRollbackSchema,
-  type MessagingCredentialsInput, type MessagingMappingsInput, type MessagingRollbackInput,
+  MessagingCredentialsSchema, MessagingMappingsSchema, MessagingPausedSchema, MessagingRollbackSchema, MessagingTestMessageSchema,
+  type MessagingCredentialsInput, type MessagingMappingsInput, type MessagingRollbackInput, type MessagingTestMessageInput,
 } from '@bms/shared';
 import type { SyncResult } from '@bms/messaging';
 import { Permission } from '../../platform/permission';
@@ -11,6 +11,7 @@ import { ZodPipe } from '../../platform/zod.pipe';
 import { toSchema } from '../distributions/distributions.openapi';
 import { ConfigService, type ConnectionTest, type ConfigView } from './config.service';
 import { MappingsService, type MappingsOverview } from './mappings.service';
+import { OutboxService } from './outbox.service';
 import { SyncService } from './sync.service';
 
 type Req = { ctx: RequestCtx };
@@ -18,7 +19,7 @@ type Req = { ctx: RequestCtx };
 /**
  * The messaging settings page's API. Global scope, System Admin only (`messaging_settings`); the services check the permission
  * again because the database lets any API session write these tables. Secrets are write-only: no response carries one.
- * The test-message route is not here: a test message goes through the outbox (Task 7).
+ * The test message goes through the outbox (OutboxService.sendTestMessage).
  */
 @Controller('api/messaging/settings')
 export class SettingsController {
@@ -26,6 +27,7 @@ export class SettingsController {
     @Inject(ConfigService) private readonly config: ConfigService,
     @Inject(SyncService) private readonly sync: SyncService,
     @Inject(MappingsService) private readonly mappings: MappingsService,
+    @Inject(OutboxService) private readonly outbox: OutboxService,
   ) {}
 
   /** The configuration (masks only), the synced senders and templates, each country's mappings, and `flags` for every mapping that needs attention. */
@@ -71,6 +73,15 @@ export class SettingsController {
   @ApiBody({ schema: toSchema(MessagingRollbackSchema) })
   rollback(@Body(new ZodPipe(MessagingRollbackSchema)) body: MessagingRollbackInput, @Req() req: Req): Promise<ConfigView> {
     return this.config.rollback(req.ctx, body.historyId, body.expectedConfigVersion);
+  }
+
+  /** One message through the outbox to a number the admin types. Without `confirm: true` it is refused (`confirm_required`) and nothing is written. */
+  @Post('test-message')
+  @HttpCode(200)
+  @Permission('messaging_settings', 'global')
+  @ApiBody({ schema: toSchema(MessagingTestMessageSchema) })
+  testMessage(@Body(new ZodPipe(MessagingTestMessageSchema)) body: MessagingTestMessageInput, @Req() req: Req): Promise<{ outboxId: string; held: boolean }> {
+    return this.outbox.sendTestMessage(req.ctx, body);
   }
 
   @Put('paused')

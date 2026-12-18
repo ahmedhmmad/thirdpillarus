@@ -1,0 +1,228 @@
+import { sql, type Kysely } from 'kysely';
+import { CountryReachSettingsSchema, PURPOSE_CONSENT, type MessagePurpose } from '@bms/shared';
+import { TwilioHttpError, hasConsent, quietUntil, reserve, settle, type ActiveConfig, type TwilioPort } from '@bms/messaging';
+import { buildVariables, chooseTemplate, ORG_SHORT_NAME, TEST_VARIABLES } from '../messaging/render';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyDb = Kysely<any>;
+
+export interface SendHouseholdDeps {
+  db: AnyDb;
+  config: { current(): Promise<ActiveConfig> };
+  /** The port messages go through: the fake unless TWILIO_MODE=live (chosen in main.ts). */
+  twilio: TwilioPort;
+  /** The public URL of the app; Twilio's status callback is `<baseUrl>/hooks/twilio/status?o=<outbox id>`. */
+  baseUrl: string;
+  log: (line: Record<string, unknown>) => void;
+  now?: () => Date;
+}
+
+export type SendHouseholdOutcome = 'accepted' | 'skipped' | 'held' | 'suppressed' | 'failed' | 'awaiting_investigation';
+
+/** A refusal Twilio itself gave before creating the message (429, 503): safe to try again, so the job fails and pg-boss retries it. */
+export class TransientSendError extends Error {
+  constructor(readonly status: number) {
+    super(`Twilio answered ${status}; the message was not created`);
+    this.name = 'TransientSendError';
+  }
+}
+
+/** A row stuck in `processing` this long with no SID is never sent again: staff check it (Task 8 resolves it). */
+export const STUCK_MINUTES = 10;
+/** The first run plus three retries (the queue's retryLimit 3). */
+export const MAX_ATTEMPTS = 4;
+const RETRY_BASE_SECONDS = 60;
+
+interface Row {
+  id: string;
+  channel: 'whatsapp' | 'sms';
+  recipient_kind: 'household' | 'staff';
+  purpose: MessagePurpose;
+  country_id: string;
+  language: 'ar' | 'en';
+  phone_number_id: string;
+  household_id: string | null;
+  person_id: string | null;
+  invitation_id: string | null;
+  vars: Record<string, unknown>;
+  attempts: number;
+  claimed_at: Date;
+}
+
+/**
+ * Job `send-household-message`. Never sends the same row twice:
+ *  1. `queued -> processing` is an atomic claim, committed BEFORE anything else; a failed claim stops (another worker has it, or it is not due);
+ *  2. the row is rechecked right before sending: pause, type, template and sender, quiet hours, hourly cap, consent, then a budget reservation;
+ *     a row that fails a recheck goes back to `queued` with `not_before` and `hold_reason`, or to `suppressed` when it can never go;
+ *  3. Twilio is called once; the SID is stored at once (`accepted`);
+ *  4. a row whose outcome is unknown (a timeout, a crash after the call, no SID) is never resent: `awaiting_investigation`.
+ * Logs carry the status and reason only: never a number, a name or a variable.
+ */
+export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: string): Promise<SendHouseholdOutcome> {
+  const { db } = deps;
+  const now = deps.now ?? (() => new Date());
+
+  const claim = await sql<Row>`
+    update outbox_messages set status = 'processing', claimed_at = now(), attempts = attempts + 1, hold_reason = null, updated_at = now()
+    where id = ${outboxId}::uuid and status = 'queued' and channel in ('whatsapp', 'sms') and (not_before is null or not_before <= now())
+    returning id, channel, recipient_kind, purpose, country_id, language, phone_number_id, household_id, person_id, invitation_id, vars, attempts, claimed_at`.execute(db);
+  const row = claim.rows[0];
+  if (!row) return 'skipped';
+  const test = row.recipient_kind === 'staff';
+  const log = (status: string, extra: Record<string, unknown> = {}): void => deps.log({ metric: 'messaging_send', status, channel: row.channel, purpose: row.purpose, ...extra });
+
+  /** Back to the queue: the attempt does not count (it did not reach Twilio), and `claimed_at` clears so it is not counted against the hourly cap. */
+  const hold = async (reason: string, notBefore?: Date | null): Promise<SendHouseholdOutcome> => {
+    await sql`update outbox_messages set status = 'queued', claimed_at = null, attempts = greatest(attempts - 1, 0), hold_reason = ${reason},
+      not_before = coalesce(${notBefore ?? null}::timestamptz, not_before), updated_at = now() where id = ${row.id}::uuid and status = 'processing'`.execute(db);
+    log('held', { reason });
+    return 'held';
+  };
+  const suppress = async (reason: string): Promise<SendHouseholdOutcome> => {
+    await sql`update outbox_messages set status = 'suppressed', suppress_reason = ${reason}, claimed_at = null, updated_at = now() where id = ${row.id}::uuid and status = 'processing'`.execute(db);
+    if (reason === 'template_not_approved' && row.household_id) await sql`select app.open_message_review_item(${row.id}::uuid)`.execute(db);
+    log('suppressed', { reason });
+    return 'suppressed';
+  };
+  const fail = async (detail: string): Promise<SendHouseholdOutcome> => {
+    await sql`update outbox_messages set status = 'failed', last_error = ${detail}, updated_at = now() where id = ${row.id}::uuid and status = 'processing'`.execute(db);
+    log('failed', { reason: detail });
+    return 'failed';
+  };
+
+  const cfg = await deps.config.current();
+  const country = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${row.country_id}::uuid`.execute(db)).rows[0]!;
+  const parsed = CountryReachSettingsSchema.safeParse(country.settings);
+  const reach = parsed.success ? parsed.data : CountryReachSettingsSchema.parse({});
+
+  // 1. kill switches (global, country) and a Twilio set to send with
+  if (cfg.globalPaused || reach.messagingPaused || !cfg.accountSid || !cfg.apiKeySid || !cfg.apiKeySecret) return hold('paused');
+
+  // 2. the type (the test message is the admin's own choice) and the template and sender for this country
+  if (!test) {
+    const type = (await sql<{ enabled: boolean }>`select enabled from messaging_type_settings where country_id = ${row.country_id}::uuid and purpose = ${row.purpose}`.execute(db)).rows[0];
+    if (type && !type.enabled) return suppress('type_disabled');
+  }
+  const choice = await chooseTemplate(db, { countryId: row.country_id, purpose: row.purpose, language: row.language, channel: row.channel });
+  if (!choice.ok) return suppress(choice.reason);
+
+  // 3. quiet hours (a test message goes now)
+  if (!test) {
+    const until = quietUntil(now(), country.time_zone, reach.quietStart, reach.quietEnd);
+    if (until) return hold('quiet_hours', until);
+  }
+
+  // 4. the hourly cap: the rows claimed this hour, counted in claim order, so concurrent workers cannot overshoot it
+  const cap = (await sql<{ n: number; next_hour: Date }>`
+    select count(*)::int as n, date_trunc('hour', now()) + interval '1 hour' as next_hour
+    from outbox_messages o, outbox_messages me
+    where me.id = ${row.id}::uuid and o.country_id = me.country_id and o.channel in ('whatsapp', 'sms')
+      and o.claimed_at >= date_trunc('hour', now()) and (o.claimed_at, o.id) <= (me.claimed_at, me.id)`.execute(db)).rows[0]!;
+  if (cap.n > reach.hourlyCap) return hold('hourly_cap', cap.next_hour);
+
+  // 5. what is sent and to whom
+  const d = (await sql<{ address: string | null; first_name: string | null; ref_code: string | null }>`select * from app.outbox_delivery(${row.id}::uuid)`.execute(db)).rows[0];
+  if (!d?.address) return suppress('no_contact');
+  const built = test ? { ok: true as const, variables: { ...TEST_VARIABLES, orgShortName: ORG_SHORT_NAME[row.language] } }
+    : buildVariables(row.vars, { firstName: d.first_name, refCode: d.ref_code }, row.language);
+  if (!built.ok) return fail(`variable_not_allowed:${built.variable}`);
+
+  // 6. the budget: the estimated price is reserved on the country's and the global month, or the message is suppressed
+  const price = (await sql<{ est_micros: string }>`select est_micros::text from messaging_prices where country_id = ${row.country_id}::uuid and channel = ${row.channel}`.execute(db)).rows[0];
+  const est = price ? Number(price.est_micros) : 0;
+  const reserved = await db.transaction().execute(async (tx) => {
+    await sql`update outbox_messages set est_cost_micros = ${est}, updated_at = now() where id = ${row.id}::uuid`.execute(tx);
+    const ok = await reserve(tx, row.country_id, est, { at: row.claimed_at, log: deps.log });
+    if (!ok) await sql`update outbox_messages set est_cost_micros = null where id = ${row.id}::uuid`.execute(tx);
+    return ok;
+  });
+  if (!reserved) return suppress('budget_exhausted');
+
+  // 7. consent, right before the call (it may have been withdrawn while the message was queued)
+  if (!test && !(await consentHolds(db, row))) {
+    await settle(db, row.id, null, { at: row.claimed_at });
+    return suppress(row.invitation_id ? await invitationReason(db, row.invitation_id) : 'no_consent');
+  }
+
+  // 8. the call
+  const creds = { accountSid: cfg.accountSid, apiKeySid: cfg.apiKeySid, apiKeySecret: cfg.apiKeySecret };
+  try {
+    const sent = await deps.twilio.send(creds, {
+      from: choice.from, to: d.address, contentSid: choice.contentSid, variables: built.variables,
+      statusCallback: `${deps.baseUrl.replace(/\/$/, '')}/hooks/twilio/status?o=${row.id}`, channel: row.channel,
+    });
+    // Stored at once. If this write is lost (a crash here), the row stays `processing` with no SID and the stuck sweep takes it.
+    await sql`update outbox_messages set status = 'accepted', provider_id = ${sent.sid}, sent_at = now(), updated_at = now() where id = ${row.id}::uuid and status = 'processing'`.execute(db);
+    log('accepted');
+    return 'accepted';
+  } catch (e) {
+    if (e instanceof TwilioHttpError && (e.status === 429 || e.status === 503)) {
+      // Twilio said it did not create the message: give the reservation back and let the retry try again.
+      await settle(db, row.id, null, { at: row.claimed_at });
+      if (row.attempts >= MAX_ATTEMPTS) return fail(`twilio_${e.status}_retries_exhausted`);
+      const delay = RETRY_BASE_SECONDS * 2 ** (row.attempts - 1);
+      // the next attempt reserves afresh: the settled reservation is cleared with the row
+      await sql`update outbox_messages set status = 'queued', claimed_at = null, hold_reason = 'retry', not_before = now() + make_interval(secs => ${delay}),
+        est_cost_micros = null, cost_micros = null, reconciled_at = null, updated_at = now() where id = ${row.id}::uuid and status = 'processing'`.execute(db);
+      log('retry', { reason: `twilio_${e.status}` });
+      throw new TransientSendError(e.status);
+    }
+    if (e instanceof TwilioHttpError && e.status >= 400 && e.status < 500) {
+      // Twilio refused it (bad number, sender not allowed, ...): nothing was sent and a retry would be refused the same way.
+      await settle(db, row.id, null, { at: row.claimed_at });
+      return fail(`twilio_${e.status}`);
+    }
+    // A timeout, a dropped connection or a 5xx other than 503: Twilio may have created the message. Never resend; the reservation stays until staff resolve it.
+    await sql`update outbox_messages set status = 'awaiting_investigation', last_error = 'unknown_outcome', updated_at = now() where id = ${row.id}::uuid and status = 'processing'`.execute(db);
+    log('awaiting_investigation', { reason: 'unknown_outcome' });
+    return 'awaiting_investigation';
+  }
+}
+
+/** A household row needs every consent purpose of its message type for the person, number and channel; an invitation row needs its stored invitation consent. */
+async function consentHolds(db: AnyDb, row: Row): Promise<boolean> {
+  if (row.invitation_id) {
+    const r = (await sql<{ ok: boolean; open: boolean }>`
+      select ('invitation' = any(c.purposes) and ${row.channel} = any(c.channels)) as ok,
+             (i.status not in ('cancelled', 'expired') and i.expires_at > now()) as open
+      from invitations i join invitation_consents c on c.invitation_id = i.id where i.id = ${row.invitation_id}::uuid`.execute(db)).rows[0];
+    return r?.ok === true && r.open;
+  }
+  return hasConsent(db, { personId: row.person_id!, contactKey: `p:${row.phone_number_id}`, channel: row.channel, purposes: PURPOSE_CONSENT[row.purpose] });
+}
+
+async function invitationReason(db: AnyDb, invitationId: string): Promise<'invitation_closed' | 'no_consent'> {
+  const r = (await sql<{ open: boolean }>`select (status not in ('cancelled', 'expired') and expires_at > now()) as open from invitations where id = ${invitationId}::uuid`.execute(db)).rows[0];
+  return r?.open === false ? 'invitation_closed' : 'no_consent';
+}
+
+/**
+ * Rows `processing` for more than 10 minutes with no SID: the call may have gone out (a crash between Twilio and the SID write). They
+ * become `awaiting_investigation` and are never sent again by this job. Returns how many.
+ */
+export async function sweepStuckProcessing(db: AnyDb, log: (line: Record<string, unknown>) => void): Promise<number> {
+  const r = await sql<{ id: string }>`
+    update outbox_messages set status = 'awaiting_investigation', last_error = 'no_sid_after_10_minutes', updated_at = now()
+    where status = 'processing' and provider_id is null and channel in ('whatsapp', 'sms') and claimed_at < now() - make_interval(mins => ${STUCK_MINUTES})
+    returning id`.execute(db);
+  if (r.rows.length) log({ metric: 'messaging_send', status: 'awaiting_investigation', reason: 'stuck_processing', count: r.rows.length });
+  return r.rows.length;
+}
+
+/**
+ * Hands the queued rows that are due to the send queue: past `not_before`, and neither paused (globally or
+ * for the country) nor without a Twilio set (a row held for a retry is due again at its own `not_before`). This is how a held row (quiet hours, cap, pause) goes out when its time comes; a row
+ * queued with nothing holding it was already given its job by the API. A second job for the same row does nothing (the claim).
+ */
+export async function dispatchDue(db: AnyDb, enqueue: (outboxId: string) => Promise<void>, limit = 200): Promise<number> {
+  const due = await sql<{ id: string }>`
+    select o.id from outbox_messages o
+    join countries c on c.id = o.country_id
+    cross join messaging_config g
+    where o.status = 'queued' and o.channel in ('whatsapp', 'sms') and (o.not_before is null or o.not_before <= now())
+      and not g.global_paused and g.account_sid is not null and g.api_key_sid is not null and g.api_key_secret_version is not null
+      and coalesce((c.settings->>'messagingPaused')::boolean, true) = false
+    order by o.created_at, o.id limit ${limit}`.execute(db);
+  for (const r of due.rows) await enqueue(r.id);
+  return due.rows.length;
+}

@@ -1,6 +1,6 @@
 import { CompiledQuery, Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
-import { ConfigCache, FetchTwilio, ssmSecretStore } from '@bms/messaging';
+import { ConfigCache, FakeTwilio, FetchTwilio, ssmSecretStore } from '@bms/messaging';
 import { checkWatchHeartbeat, createBoss, registerJobs, startBoss, WORKER_POOL_SIZE } from './boss';
 import { startMessagingConfig } from './messaging-boot';
 import { jsonAlert } from './email-ports';
@@ -11,6 +11,16 @@ function need(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`${name} is required`);
   return v;
+}
+
+/**
+ * What family messages are sent through. Real Twilio is called only when TWILIO_MODE=live is set on purpose: anything else (unset,
+ * staging, development) uses the fake, which accepts every message and sends nothing. Messaging also ships paused.
+ */
+function messageSender(log: (line: Record<string, unknown>) => void): FetchTwilio | FakeTwilio {
+  const live = process.env.TWILIO_MODE === 'live';
+  log({ event: 'messaging.sender', mode: live ? 'live' : 'fake' });
+  return live ? new FetchTwilio() : new FakeTwilio();
 }
 
 async function main(): Promise<void> {
@@ -37,7 +47,8 @@ async function main(): Promise<void> {
   // The Twilio set (read by version from SSM, reloaded on notification) for the daily sync. Without the key alias the sync is not run.
   const alias = process.env.MESSAGING_KEY_ALIAS;
   const configCache = alias ? new ConfigCache(db, ssmSecretStore(region, alias), url) : undefined;
-  const messagingOn = await startMessagingConfig(configCache, (l) => console.log(JSON.stringify(l)));
+  const log = (l: Record<string, unknown>): void => console.log(JSON.stringify(l));
+  const messagingOn = await startMessagingConfig(configCache, log);
   await checkWatchHeartbeat(db, jsonAlert);
   await registerJobs(boss, {
     db,
@@ -45,7 +56,7 @@ async function main(): Promise<void> {
     s3: new S3ObjectStore(need('AUDIT_BUCKET'), region),
     files: process.env.FILES_BUCKET ? new S3FileStore(process.env.FILES_BUCKET, region) : undefined,
     alert: jsonAlert,
-    messaging: configCache && messagingOn ? { config: configCache, twilio: new FetchTwilio() } : undefined,
+    messaging: configCache && messagingOn ? { config: configCache, twilio: new FetchTwilio(), sender: messageSender(log) } : undefined,
     baseUrl: process.env.APP_BASE_URL ?? 'http://localhost:5173', // unset only in test/development (guarded above)
   });
   const stop = async (): Promise<void> => {

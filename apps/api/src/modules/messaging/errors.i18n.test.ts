@@ -8,7 +8,7 @@ const get = (cat: unknown, code: string): string | undefined => ((cat as { error
 
 describe('messaging error codes', () => {
   const codes = Object.keys(MESSAGING_ERRORS);
-  it('lists the codes', () => expect(codes.length).toBe(20));
+  it('lists the codes', () => expect(codes.length).toBe(22));
   for (const code of codes) {
     it(`${code} has en and ar text with every param`, () => {
       for (const [lang, cat] of [['en', en], ['ar', ar]] as const) {

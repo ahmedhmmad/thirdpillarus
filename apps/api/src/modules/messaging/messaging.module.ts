@@ -3,8 +3,10 @@ import { SSMClient } from '@aws-sdk/client-ssm';
 import { FakeSecretStore, FakeTwilio, FetchTwilio, SsmSecretStore, type SecretStore, type TwilioPort } from '@bms/messaging';
 import { ConsentController } from './consent.controller';
 import { ConsentService } from './consent.service';
+import { BudgetService } from './budget.service';
 import { ConfigService, SECRET_STORE, TWILIO_PORT } from './config.service';
 import { MappingsService } from './mappings.service';
+import { OutboxService } from './outbox.service';
 import { SettingsController } from './settings.controller';
 import { SyncService } from './sync.service';
 
@@ -40,8 +42,10 @@ export class MessagingModule {
         SyncService,
         MappingsService,
         ConsentService,
+        BudgetService,
+        OutboxService,
       ],
-      exports: [ConfigService, SyncService, MappingsService, ConsentService, SECRET_STORE, TWILIO_PORT],
+      exports: [ConfigService, SyncService, MappingsService, ConsentService, BudgetService, OutboxService, SECRET_STORE, TWILIO_PORT],
     };
   }
 }
