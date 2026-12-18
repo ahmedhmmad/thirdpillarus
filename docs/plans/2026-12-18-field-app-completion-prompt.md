@@ -10,7 +10,7 @@ You are finishing the **Third Pillar BMS field app** (`apps/field`, Flutter pack
 - **Your folder is `F:\tp-field` only.** It is a full clone of the repo, on branch `feat/3c-followups`. Never read or write:
   - `F:\ThirdpillarUS` (the owner's folder; it holds untracked files git cannot restore);
   - `F:\tp4b` (Phase 4b, the other agent);
-  - `F:\tp3c-fu` (old worktree, no longer used).
+  - `F:\tp3c-fu` (removed; see below).
 
   Cloud alternative: clone `https://github.com/ahmedhmmad/thirdpillarus` and check out `feat/3c-followups`.
 - **Git:** push only branches you created (`feat/3c-followups` and the ones named below). Never push to `main` or `feat/phase-4b-reach`. Never force-push a branch you did not create. Never merge a PR.
@@ -21,6 +21,18 @@ You are finishing the **Third Pillar BMS field app** (`apps/field`, Flutter pack
 - **Flutter:** never change the Flutter SDK version or run `flutter upgrade`. Keep the caches on D:, as below.
 - **No AWS:** you have no AWS access and must not use any AWS profile or the AWS CLI. Ask the owner for any staging check.
 - **No secrets:** never read or copy any credentials file outside your folder (`.aws`, `.ssh`, `.config/gh`, keystores).
+
+## If you are resuming (folder moved on 2026-12-18)
+- `F:\tp3c-fu` no longer exists. Continue in **`F:\tp-field`**.
+- Your uncommitted 3c follow-up work from `F:\tp3c-fu` was moved here unchanged. It is 17 modified files:
+  - country id per package: `db.dart`, `tables.dart`, `downloader.dart`, `changes_puller.dart`, `distribution_info.dart`, `family_screen.dart`, `scan_screen.dart`;
+  - `QueueSender._forced`: `queue_sender.dart`;
+  - their tests, and `infra/test/render-env.test.ts`.
+- Before continuing:
+  1. `git status` and `git diff`: review your moved work.
+  2. Run the field tests: `export PUB_CACHE=D:/flutter-cache/pub GRADLE_USER_HOME=D:/flutter-cache/gradle; D:/flutter/bin/flutter test` in `apps/field`.
+  3. Commit the follow-ups in small commits, then continue with the brief.
+- A spare copy of that work is at `F:\tp3c-fu-wip-backup.patch`. If your files are missing, `git apply F:\tp3c-fu-wip-backup.patch` in `F:\tp-field` restores them. Do not delete that file; the owner will.
 
 ## Where you are (state on 2026-12-18)
 - **GitHub state:**
