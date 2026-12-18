@@ -98,16 +98,23 @@ export class ConsentService {
 
   // ---- STOP and START (design 12.6)
 
-  /** STOP on a channel withdraws every purpose of that channel for everyone on the number. The link a later START uses is the STOP event itself. */
+  /** STOP on a channel withdraws every purpose of that channel not already withdrawn, for everyone on the number. The link a later START uses is the STOP event itself. */
   async applyStop(tx: Kysely<DB>, a: { e164: string; channel: 'whatsapp' | 'sms' }): Promise<{ stopEventIds: string[]; personIds: string[] }> {
     const phoneId = await this.phoneId(tx, a.e164);
     if (!phoneId) return { stopEventIds: [], personIds: [] };
     const people = await this.peopleOnNumber(tx, phoneId);
     const stopEventIds: string[] = [];
     for (const p of people) {
+      // Tuples already withdrawn get no event: a repeated STOP is a no-op, so the first STOP stays the one a START reverses.
+      const events = await this.tupleEvents(tx, p.personId, phoneId, a.channel);
+      const purposes = CONSENT_PURPOSES.filter((purpose) => {
+        const newest = events.filter((e) => e.purposes.includes(purpose)).reduce<TupleEvent | undefined>((m, e) => (!m || after(e, m) ? e : m), undefined);
+        return newest?.status !== 'withdrawn';
+      });
+      if (purposes.length === 0) continue;
       stopEventIds.push(
         await this.insert(tx, p.countryId, {
-          personId: p.personId, contact: { phoneNumberId: phoneId }, status: 'withdrawn', purposes: [...CONSENT_PURPOSES], channels: [a.channel], source: 'stop_reply',
+          personId: p.personId, contact: { phoneNumberId: phoneId }, status: 'withdrawn', purposes, channels: [a.channel], source: 'stop_reply',
         }),
       );
     }

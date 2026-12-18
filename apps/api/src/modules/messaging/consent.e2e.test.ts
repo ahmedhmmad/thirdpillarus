@@ -129,6 +129,22 @@ describe('messaging consent', () => {
     expect(await run((tx) => svc.applyStart(tx, { e164: p.e164, channel: 'whatsapp' }))).toEqual({ restored: 0 });
   });
 
+  it('STOP, STOP, START restores what the first STOP withdrew; STOP, START, STOP, START works too', async () => {
+    const a = await person();
+    const p = await phone();
+    await link(a, p.id);
+    await grant(a, p.id, ['application_updates', 'digital_id'], ['whatsapp']);
+    const first = await run((tx) => svc.applyStop(tx, { e164: p.e164, channel: 'whatsapp' }));
+    const second = await run((tx) => svc.applyStop(tx, { e164: p.e164, channel: 'whatsapp' }));
+    expect(first.stopEventIds).toHaveLength(1);
+    expect(second.stopEventIds).toHaveLength(0);
+    expect(await run((tx) => svc.applyStart(tx, { e164: p.e164, channel: 'whatsapp' }))).toEqual({ restored: 2 });
+    await run((tx) => svc.applyStop(tx, { e164: p.e164, channel: 'whatsapp' }));
+    expect(await state(a, p.id, 'whatsapp', 'digital_id')).toBe(false);
+    expect(await run((tx) => svc.applyStart(tx, { e164: p.e164, channel: 'whatsapp' }))).toEqual({ restored: 2 });
+    expect(await state(a, p.id, 'whatsapp', 'application_updates')).toBe(true);
+  });
+
   it('START on a number shared by two people restores nothing and opens a start_shared_number exception', async () => {
     const a = await person();
     const b = await person();
