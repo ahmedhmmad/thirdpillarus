@@ -6,16 +6,30 @@ Copy everything below the line into the other agent. It assumes the agent works 
 
 You are finishing the **Third Pillar BMS field app** (`apps/field`, Flutter package `bms_field`, app id `us.thirdpillar.field`). Staff use it at aid distributions to sign in, download a distribution, scan family cards (QR), confirm the handover with a signature or photo, and work fully offline, syncing later. The core (Phase 3c) is built and merged. You will finish the follow-ups, build the extended features (Phase 3d), apply the new design from Figma, make iOS work, and prepare Android and iOS release builds ready for the stores.
 
+## Isolation rules (binding: another agent works on this same PC)
+- **Your folder is `F:\tp-field` only.** It is a full clone of the repo, on branch `feat/3c-followups`. Never read or write:
+  - `F:\ThirdpillarUS` (the owner's folder; it holds untracked files git cannot restore);
+  - `F:\tp4b` (Phase 4b, the other agent);
+  - `F:\tp3c-fu` (old worktree, no longer used).
+
+  Cloud alternative: clone `https://github.com/ahmedhmmad/thirdpillarus` and check out `feat/3c-followups`.
+- **Git:** push only branches you created (`feat/3c-followups` and the ones named below). Never push to `main` or `feat/phase-4b-reach`. Never force-push a branch you did not create. Never merge a PR.
+- **Podman is shared with the other agent's tests** (one 2 GiB VM):
+  - never restart, stop, reset or reconfigure the Podman machine;
+  - never remove containers or images you did not start;
+  - run DB/API tests only when the owner says the machine is free. If a DB test can't connect, stop and ask; don't fix Podman yourself.
+- **Flutter:** never change the Flutter SDK version or run `flutter upgrade`. Keep the caches on D:, as below.
+- **No AWS:** you have no AWS access and must not use any AWS profile or the AWS CLI. Ask the owner for any staging check.
+- **No secrets:** never read or copy any credentials file outside your folder (`.aws`, `.ssh`, `.config/gh`, keystores).
+
 ## Where you are (state on 2026-12-18)
-- **Folder:** work in `F:\tp3c-fu`, a git worktree already on branch `feat/3c-followups`. Do not use `F:\ThirdpillarUS` (the owner's main folder) or `F:\tp4b` (the other agent's Phase 4b worktree).
-  - In a cloud copy, clone `https://github.com/ahmedhmmad/thirdpillarus` and check out `feat/3c-followups`.
 - **GitHub state:**
   - `main` = `93f1821`: Phases 1–3c merged; the 3c field app is in `apps/field`.
   - `feat/3c-followups` (pushed) = `main` plus `AGENTS.md`, the follow-ups brief and these two prompts. Start from here.
-  - Phase 4b is on `feat/phase-4b-reach`, local and not pushed yet. Don't wait for it.
+  - Phase 4b is on `feat/phase-4b-reach` (pushed as a backup, still being built; not merged). Read only; never push to it.
 - **Staging:** 3c is deployed. The field config endpoint is `https://app.thirdpillar.us/api/field/config` (it needs sign-in), and `/bms/field-app-min-version` = `0.0.0`. You have no AWS access and need none; ask the owner for any staging check.
 - **Tests on this machine:**
-  - DB/API tests need Podman. If containers can't be reached on localhost, set `TESTCONTAINERS_HOST_OVERRIDE` to the Podman machine's WSL IP.
+  - DB/API tests need Podman (see the isolation rules). If localhost cannot reach containers, `TESTCONTAINERS_HOST_OVERRIDE` must be the Podman machine's WSL IP; ask the owner for it.
   - Use `npx -y pnpm@9` for the JS side.
 - **Before each PR:** pull `main` (`git fetch && git rebase origin/main`), push your branch, then open the PR. Never merge it.
 
