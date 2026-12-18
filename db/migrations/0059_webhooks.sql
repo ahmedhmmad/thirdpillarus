@@ -237,3 +237,23 @@ begin
 end $$;
 revoke all on function app.apply_message_status(uuid, text, text, text) from public;
 grant execute on function app.apply_message_status(uuid, text, text, text) to app_api, app_worker;
+
+-- ---- unknown outcome, for good
+-- A row that was ever `awaiting_investigation`, or was closed as never_sent / unknown_outcome / no_sid_after_10_minutes /
+-- ambiguous_candidates, may have reached the family: it is never chased with an automatic fallback. The flag is set by trigger on
+-- every path that gets there and never cleared (a later callback may overwrite last_error; the flag stays).
+alter table outbox_messages add column outcome_unknown boolean not null default false;
+create function app.outbox_outcome_unknown() returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $$
+begin
+  if new.status = 'awaiting_investigation'
+     or new.last_error in ('never_sent', 'unknown_outcome', 'no_sid_after_10_minutes', 'ambiguous_candidates')
+     or (tg_op = 'UPDATE' and old.outcome_unknown) then
+    new.outcome_unknown := true;
+  end if;
+  return new;
+end $$;
+create trigger outbox_outcome_unknown before insert or update on outbox_messages
+  for each row execute function app.outbox_outcome_unknown();

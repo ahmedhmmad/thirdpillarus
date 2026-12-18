@@ -160,6 +160,16 @@ describe('fallback-check job', () => {
     expect(await fallbacks(real)).toHaveLength(1);
   });
 
+  it('a row that was once awaiting_investigation never falls back, even after its SID arrives and a failure callback overwrites last_error', async () => {
+    const f = await family();
+    const id = await whatsapp(f, 'awaiting_investigation', { sid: null });
+    await admin(`update outbox_messages set provider_id = 'SMunk' || replace(gen_random_uuid()::text, '-', ''), status = 'sent' where id = $1`, [id]);
+    await admin(`select app.apply_message_status($1::uuid, provider_id, 'undelivered', '30003') from outbox_messages where id = $1`, [id]);
+    expect(await row(id)).toMatchObject({ status: 'undelivered', last_error: 'twilio_error_30003', outcome_unknown: true });
+    await run();
+    expect(await fallbacks(id)).toHaveLength(0);
+  });
+
   it('staff who already sent it again or on another channel are not second-guessed', async () => {
     const f = await family();
     const a = await whatsapp(f, 'failed', { sentHoursAgo: 1 });

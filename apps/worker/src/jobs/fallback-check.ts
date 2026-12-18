@@ -47,7 +47,7 @@ export async function fallbackCheck(deps: FallbackDeps): Promise<FallbackResult>
     from outbox_messages o join countries c on c.id = o.country_id
     where o.recipient_kind = 'household' and o.channel = 'whatsapp' and o.fallback_of is null and o.phone_number_id is not null
       and o.status in ('failed', 'undelivered', 'accepted', 'sent') and o.created_at > now() - make_interval(days => ${MAX_AGE_DAYS})
-      and (o.last_error is null or o.last_error <> all (array['never_sent', 'unknown_outcome', 'no_sid_after_10_minutes', 'ambiguous_candidates']))
+      and not o.outcome_unknown
       and not exists (select 1 from outbox_messages f where f.fallback_of = o.id)
       and not exists (select 1 from outbox_messages m where m.idempotency_key like 'manual:' || o.id || ':%' or m.idempotency_key like 'channel:' || o.id || ':%')
     order by o.created_at limit ${BATCH}`.execute(deps.db)).rows;
