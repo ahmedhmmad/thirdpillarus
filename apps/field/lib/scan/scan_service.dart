@@ -167,7 +167,12 @@ class ScanService {
     RecipientView? view;
     String? householdId;
     if (result.recipientId != null) {
-      view = await RecipientView.local(db, dist, result.recipientId!);
+      view = await RecipientView.local(
+        db,
+        dist,
+        result.recipientId!,
+        tokenHash: hash,
+      );
       householdId = view?.householdId;
     } else if (result.result == 'not_on_list') {
       view = await _knownElsewhere(dist, hash);

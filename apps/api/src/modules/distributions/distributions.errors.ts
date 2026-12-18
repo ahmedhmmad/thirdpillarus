@@ -25,6 +25,10 @@ export const DISTRIBUTION_ERRORS = {
   // Digital IDs (Task 5)
   household_inactive: { status: 422, params: ['householdRef'] },
   token_reissue_closed: { status: 409, params: ['distributionRef'] },
+  // Holders and digital IDs (Phase 4b)
+  holder_invalid: { status: 422, params: ['householdRef'] },
+  spouse_cards_off: { status: 422, params: [] },
+  token_revoked: { status: 409, params: [] },
   // Collections (Task 6)
   already_collected: { status: 409, params: ['at', 'stationName', 'staffName'] },
   not_started: { status: 409, params: ['date'] },

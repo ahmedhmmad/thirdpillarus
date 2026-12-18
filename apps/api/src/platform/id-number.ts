@@ -7,6 +7,8 @@ import { normalizeDigits } from '@bms/shared';
 export interface IdNumbers {
   /** `context` (e.g. `person:<uuid>:national_id`) is bound into the GCM tag: open() must pass the same one. */
   seal(plain: string, context: string): Promise<{ enc: Buffer; last4: string; hmac: Buffer }>;
+  /** Seals any short secret as it is (no canonical form, no last4): a token. Opened with open() and the same context. */
+  sealSecret(plain: string, context: string): Promise<Buffer>;
   open(enc: Buffer, context: string): Promise<string>;
   /** HMAC-SHA256 over the canonical value; deterministic, so equal IDs match without comparing plaintext. */
   hmac(plain: string): Buffer;
@@ -53,6 +55,10 @@ export class KmsIdNumbers implements IdNumbers {
 
   async seal(plain: string, context: string): Promise<{ enc: Buffer; last4: string; hmac: Buffer }> {
     const canon = canonicalIdNumber(plain);
+    return { enc: await this.sealSecret(canon, context), last4: canon.slice(-4), hmac: this.hmac(canon) };
+  }
+
+  async sealSecret(plain: string, context: string): Promise<Buffer> {
     const { key, edk } = await this.dataKey();
     const header = Buffer.alloc(3 + edk.length);
     header[0] = VERSION;
@@ -61,8 +67,8 @@ export class KmsIdNumbers implements IdNumbers {
     const iv = randomBytes(IV_LEN);
     const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: TAG_LEN });
     cipher.setAAD(Buffer.concat([header, Buffer.from(context, 'utf8')]));
-    const ct = Buffer.concat([cipher.update(canon, 'utf8'), cipher.final()]);
-    return { enc: Buffer.concat([header, iv, ct, cipher.getAuthTag()]), last4: canon.slice(-4), hmac: this.hmac(canon) };
+    const ct = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+    return Buffer.concat([header, iv, ct, cipher.getAuthTag()]);
   }
 
   async open(enc: Buffer, context: string): Promise<string> {

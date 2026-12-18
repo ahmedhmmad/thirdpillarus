@@ -208,15 +208,19 @@ export class PackageService {
       for (const w of rows) if (!wakalah.has(w.person_id)) wakalah.set(w.person_id, { id: w.id, scopes: w.scopes, validFrom: w.valid_from, validTo: w.valid_until ?? OPEN_ENDED });
     }
 
-    // token HASHES only (never a token): the family card and this distribution's tokens, revoked ones marked so the phone refuses them
+    // token HASHES only (never a token): the family and digital cards (each with its holder's name) and this distribution's tokens, revoked ones marked so the phone refuses them
     const tokens = new Map<string, FieldRecipient['tokenHashes']>();
-    const tokenRows = (await sql<{ household_id: string; hash: string; kind: 'family' | 'distribution'; revoked: boolean; distribution_id: string | null }>`
-      select household_id, encode(token_hash, 'hex') as hash, kind, revoked_at is not null as revoked, distribution_id
-      from digital_ids
-      where household_id = any (${households}::uuid[]) and country_id = ${countryId}::uuid and (kind = 'family' or distribution_id = ${distributionId}::uuid)
-      order by issued_at, id`.execute(tx)).rows;
+    const tokenRows = (await sql<{ household_id: string; hash: string; kind: 'family' | 'distribution' | 'digital'; revoked: boolean; distribution_id: string | null; holder_person_id: string | null; holder_role: 'head' | 'spouse' | 'representative' | null; holder_name: string | null }>`
+      select i.household_id, encode(i.token_hash, 'hex') as hash, i.kind, i.revoked_at is not null as revoked, i.distribution_id,
+             i.holder_person_id, i.holder_role, coalesce(p.name_ar, p.name_en, '') as holder_name
+      from digital_ids i left join persons p on p.id = i.holder_person_id and p.country_id = i.country_id
+      where i.household_id = any (${households}::uuid[]) and i.country_id = ${countryId}::uuid and (i.kind in ('family', 'digital') or i.distribution_id = ${distributionId}::uuid)
+      order by i.issued_at, i.id`.execute(tx)).rows;
     for (const t of tokenRows) {
-      tokens.set(t.household_id, [...(tokens.get(t.household_id) ?? []), { hash: t.hash, kind: t.kind, revoked: t.revoked, ...(t.distribution_id ? { distributionId: t.distribution_id } : {}) }]);
+      tokens.set(t.household_id, [...(tokens.get(t.household_id) ?? []), {
+        hash: t.hash, kind: t.kind, revoked: t.revoked, ...(t.distribution_id ? { distributionId: t.distribution_id } : {}),
+        ...(t.holder_person_id && t.holder_role ? { holder: { personId: t.holder_person_id, name: t.holder_name ?? '', role: t.holder_role } } : {}),
+      }]);
     }
 
     const items = (await sql<{ kind: FieldRecipient['amount']['items'][number]['kind']; amount_minor: string; item: string | null; quantity: number | null }>`

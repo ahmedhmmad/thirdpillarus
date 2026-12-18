@@ -65,7 +65,7 @@ export class ChangesService {
         select encode(i.token_hash, 'hex') as hash, ${sql.raw(TS('i.revoked_at'))} as t from digital_ids i
         where i.country_id = ${countryId}::uuid and i.revoked_at > ${from.r}::timestamptz - ${BELOW}
           and (i.distribution_id = ${distributionId}::uuid
-               or (i.kind = 'family' and i.household_id in (select r.household_id from distribution_recipients r where r.distribution_id = ${distributionId}::uuid)))
+               or (i.kind in ('family', 'digital') and i.household_id in (select r.household_id from distribution_recipients r where r.distribution_id = ${distributionId}::uuid)))
         order by i.revoked_at, i.id`.execute(tx)).rows;
       const removed = (await sql<{ id: string; t: string }>`
         select r.id, ${sql.raw(TS('r.removed_at'))} as t from distribution_recipients r

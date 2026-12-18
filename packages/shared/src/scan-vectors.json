@@ -471,5 +471,121 @@
     "expected": {
       "result": "unknown_token"
     }
+  },
+  {
+    "name": "digital token, listed, at its station -> on_list (same as a family card)",
+    "facts": {
+      "tokenHash": "dddddddd",
+      "tokenKind": "digital",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "on_list",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "digital token of a household already collected -> already_collected (the other holder collected)",
+    "facts": {
+      "tokenHash": "dddddddd",
+      "tokenKind": "digital",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "collected",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "already_collected",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "revoked digital token -> revoked",
+    "facts": {
+      "tokenHash": "dddddddd",
+      "tokenKind": "digital",
+      "tokenRevoked": true,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "revoked"
+    }
+  },
+  {
+    "name": "digital token at another station -> on_list_other_station",
+    "facts": {
+      "tokenHash": "dddddddd",
+      "tokenKind": "digital",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s2",
+      "recipient": {
+        "id": "r1",
+        "stationId": "s1",
+        "status": "waiting",
+        "fundRule": "zakat_and_sadaqah",
+        "eligibleForFund": true
+      }
+    },
+    "expected": {
+      "result": "on_list_other_station",
+      "recipientId": "r1"
+    }
+  },
+  {
+    "name": "digital token, household not listed -> not_on_list",
+    "facts": {
+      "tokenHash": "dddddddd",
+      "tokenKind": "digital",
+      "tokenRevoked": false,
+      "distribution": {
+        "id": "d1",
+        "status": "scheduled",
+        "unit": "household"
+      },
+      "scannedStationId": "s1"
+    },
+    "expected": {
+      "result": "not_on_list"
+    }
   }
 ]
