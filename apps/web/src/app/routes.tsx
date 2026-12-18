@@ -51,6 +51,8 @@ const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((
 const Dashboard = lazy(() => import('../features/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })));
 // The Twilio settings page (System Admin, Phase 4b) stays out of the starting bundle.
 const TwilioSettings = lazy(() => import('../features/messaging-settings/TwilioSettings').then((m) => ({ default: m.TwilioSettings })));
+// The Messages page (Phase 4b) stays out of the starting bundle.
+const MessagesPage = lazy(() => import('../features/messages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
 // Settings (Profile and Security) stays out of the starting bundle; Security pulls in the QR code library on its own.
 const Settings = lazy(() => import('../features/account/Settings').then((m) => ({ default: m.Settings })));
 
@@ -123,6 +125,7 @@ export const routes: RouteObject[] = [
           { path: '/programs', element: <RequirePermission permission="programs" title="programs.title"><Programs /></RequirePermission> },
           { path: '/rates', handle: ADMIN, element: <Rates /> },
           { path: '/audit', handle: ADMIN, element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
+          { path: '/messages', element: <RequirePermission permission="messages" title="messages.title" naming><Suspense fallback={<Loading />}><MessagesPage /></Suspense></RequirePermission> },
           { path: '/settings/messaging', handle: ADMIN, element: <RequirePermission permission="messaging_settings" title="messaging.title"><Suspense fallback={<Loading />}><TwilioSettings /></Suspense></RequirePermission> },
           { path: '/settings', element: <Suspense fallback={<Loading />}><Settings /></Suspense> },
           { path: '/account/two-step', element: <Navigate to="/settings?tab=security" replace /> },

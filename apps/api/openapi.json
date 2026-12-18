@@ -12046,6 +12046,152 @@
           }
         }
       }
+    },
+    "/api/messages": {
+      "get": {
+        "operationId": "MessagesController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD, UTC, inclusive",
+            "schema": {}
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD, UTC, inclusive",
+            "schema": {}
+          },
+          {
+            "name": "countryId",
+            "required": false,
+            "in": "query",
+            "description": "Must be the x-country-id country, when sent",
+            "schema": {}
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "whatsapp",
+                "sms",
+                "email"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "purpose",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "queued",
+                "processing",
+                "accepted",
+                "sent",
+                "delivered",
+                "read",
+                "failed",
+                "undelivered",
+                "suppressed",
+                "awaiting_investigation"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "tab",
+            "required": false,
+            "in": "query",
+            "description": "sent: accepted to read; queued: queued and processing; attention: failed, undelivered, suppressed, awaiting_investigation",
+            "schema": {
+              "enum": [
+                "sent",
+                "queued",
+                "attention"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messages/replies": {
+      "get": {
+        "operationId": "MessagesController_replies",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messages/{id}": {
+      "get": {
+        "operationId": "MessagesController_detail",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/templates": {
+      "get": {
+        "operationId": "MessagesController_templates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "info": {

@@ -31,7 +31,8 @@
     "reviewMoney": "Money",
     "partners": "Partners",
     "reviewDistributions": "Distributions",
-    "messaging": "Messaging"
+    "messaging": "Messaging",
+    "messages": "Messages"
   },
   "shell": {
     "logoHome": "Third Pillar home",
@@ -2652,6 +2653,152 @@
       "sending": "Sending...",
       "sent": "The test message was handed to Twilio.",
       "close": "Close"
+    }
+  },
+  "messages": {
+    "title": "Messages",
+    "eyebrow": "Automatic SMS & WhatsApp",
+    "intro": "Sent in each family’s preferred language. WhatsApp first; SMS if WhatsApp fails or they have no WhatsApp. Phone numbers are partly hidden and message texts are never shown here.",
+    "tabsLabel": "Message views",
+    "tabs": {
+      "sent": "Sent",
+      "queued": "Queued",
+      "attention": "Needs attention",
+      "replies": "Replies",
+      "templates": "Templates"
+    },
+    "awaiting": "We could not confirm whether this message was sent. Check before resending.",
+    "noNumber": "No phone number",
+    "invitation": "Invitation link",
+    "fallbackOf": "Sent after another channel did not work",
+    "loadMore": "Show more",
+    "loadFailed": "The messages could not be loaded. Reload the page; if it keeps happening, tell your administrator.",
+    "cols": {
+      "time": "Time",
+      "to": "To",
+      "message": "Message",
+      "channel": "Channel",
+      "status": "Status",
+      "cost": "Cost",
+      "actions": "Actions"
+    },
+    "filter": {
+      "label": "Filter messages",
+      "status": "Status",
+      "purpose": "Message",
+      "channel": "Channel",
+      "from": "From",
+      "to": "To",
+      "any": "All",
+      "clear": "Clear filters"
+    },
+    "empty": {
+      "sent": "No messages have been sent yet.",
+      "queued": "Nothing is waiting to be sent.",
+      "attention": "Nothing needs attention.",
+      "replies": "No family has replied yet.",
+      "filtered": "No messages match these filters."
+    },
+    "status": {
+      "queued": "Queued",
+      "processing": "Sending",
+      "accepted": "Handed to Twilio",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "failed": "Failed",
+      "undelivered": "Not delivered",
+      "suppressed": "Not sent",
+      "awaiting_investigation": "Needs checking"
+    },
+    "suppress": {
+      "no_consent": "The family has not agreed to this kind of message.",
+      "no_contact": "No phone number to send to.",
+      "type_disabled": "This kind of message is switched off.",
+      "country_paused": "Sending is paused for this country.",
+      "global_paused": "Sending is paused for everyone.",
+      "no_mapping": "No template is chosen for this message and language.",
+      "template_not_approved": "The template is not approved yet.",
+      "budget_exhausted": "The monthly budget is used up.",
+      "invitation_closed": "The invitation was already closed, so nothing was sent.",
+      "duplicate_recent": "The same message went to this family in the last 24 hours, so it was not sent again."
+    },
+    "hold": {
+      "paused": "Waiting: sending is paused."
+    },
+    "error": {
+      "never_sent": "It was never handed to Twilio.",
+      "unknown_outcome": "Twilio did not say whether it was sent.",
+      "no_sid_after_10_minutes": "Twilio gave no confirmation after 10 minutes.",
+      "ambiguous_candidates": "More than one message in Twilio could be this one."
+    },
+    "channel": {
+      "whatsapp": "WhatsApp",
+      "sms": "SMS",
+      "email": "Email"
+    },
+    "language": {
+      "ar": "Arabic",
+      "en": "English"
+    },
+    "purpose": {
+      "invitation": "Invitation to apply",
+      "application_received": "Application received",
+      "approval_digital_id": "Approval & digital ID",
+      "waiting_list": "Waiting list",
+      "not_approved": "Application not approved",
+      "additional_document": "Additional document needed",
+      "distribution_reminder": "Distribution reminder"
+    },
+    "detail": {
+      "title": "Message details",
+      "open": "Details",
+      "close": "Close",
+      "family": "Family",
+      "language": "Language",
+      "estimated": "(estimate)",
+      "lastError": "What went wrong"
+    },
+    "timeline": {
+      "title": "What happened",
+      "queued": "Queued to be sent",
+      "status": "Twilio reported: {status}",
+      "confirmed": "Checked with Twilio",
+      "suppressed": "Not sent",
+      "suppressedWhy": "Not sent. {reason}",
+      "fallback": "Another message was queued on {channel}",
+      "handed_over": "Handed to Twilio to send by {channel}"
+    },
+    "actions": {
+      "resend": "Send again",
+      "other_sms": "Send by SMS instead",
+      "other_whatsapp": "Send by WhatsApp instead",
+      "notFinal": "This message can be sent again once it is delivered, has failed or was stopped. Until then, sending it again could reach the family twice.",
+      "queued": "Queued. The new message appears in the list as soon as it is sent.",
+      "suppressed": "It was not queued. {reason}"
+    },
+    "replies": {
+      "help": "Replies from families (other than STOP and START). Nobody answers them automatically: call or message the family if they need a response.",
+      "from": "From",
+      "text": "Reply",
+      "unknown": "Not a number we have on file (System Admins only)"
+    },
+    "templates": {
+      "help": "These templates are kept in Twilio. Here you can see which language each one is in, whether WhatsApp has approved it, and what this country uses it for. To change one, edit it in Twilio, then sync it from Admin & settings → Messaging.",
+      "empty": "No templates have been synced from Twilio yet.",
+      "name": "Template",
+      "language": "Language",
+      "state": "Approval",
+      "usedFor": "Used for",
+      "edit": "Edit in Twilio",
+      "states": {
+        "approved": "Approved",
+        "pending": "Pending",
+        "rejected": "Rejected",
+        "paused": "Paused",
+        "disabled": "Disabled",
+        "missing": "Missing in Twilio"
+      }
     }
   },
   "permissionLabels": {

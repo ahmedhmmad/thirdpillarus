@@ -113,3 +113,8 @@ export function logAssistanceHome(me: Me | undefined): string | null {
 export function distributionsHome(me: Me | undefined): string | null {
   return hasPermission(me, 'distributions') ? '/distributions' : null;
 }
+
+/** Where "Messages" leads, or null when the item is hidden (it needs the `messages` permission in some country). */
+export function messagesHome(me: Me | undefined): string | null {
+  return hasPermission(me, 'messages') ? '/messages' : null;
+}
