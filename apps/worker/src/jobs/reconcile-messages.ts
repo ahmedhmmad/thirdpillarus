@@ -81,7 +81,7 @@ export async function reconcileMessages(deps: ReconcileDeps): Promise<ReconcileR
       const d = (await sql<{ address: string | null }>`select address from app.outbox_delivery(${r.id}::uuid)`.execute(deps.db)).rows[0];
       const choice = await chooseTemplate(deps.db, { countryId: r.country_id, purpose: r.purpose, language: r.language, channel: r.channel });
       if (!d?.address || !choice.ok) {
-        deps.log({ metric: 'messaging_reconcile_skipped', reason: !d?.address ? 'no_address' : choice.reason }); // the sender or template changed since: staff decide
+        deps.log({ metric: 'messaging_reconcile_skipped', reason: choice.ok || !d?.address ? 'no_address' : choice.reason }); // the sender or template changed since: staff decide
         return;
       }
       const after = new Date(r.at.getTime() - CLAIM_WINDOW_MINUTES * 60_000);
