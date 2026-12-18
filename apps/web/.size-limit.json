@@ -1,13 +1,13 @@
 [
   {
     "name": "entry js (brotli)",
-    "path": "dist/assets/index-*.js",
+    "path": ["dist/assets/index-*.js", "dist/assets/react-*.js"],
     "limit": "200 KB",
     "brotli": true
   },
   {
     "name": "entry js + css (brotli)",
-    "path": ["dist/assets/index-*.js", "dist/assets/index-*.css"],
+    "path": ["dist/assets/index-*.js", "dist/assets/react-*.js", "dist/assets/index-*.css"],
     "limit": "200 KB",
     "brotli": true
   }

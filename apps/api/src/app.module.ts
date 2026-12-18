@@ -13,7 +13,9 @@ import { DistributionsModule } from './modules/distributions/distributions.modul
 import { FieldModule } from './modules/field/field.module';
 import { MoneyModule } from './modules/money/money.module';
 import { ReportingModule } from './modules/reporting/reporting.module';
+import { PublicModule } from './modules/public/public.module';
 import { MessagingModule, type MessagingOptions } from './modules/messaging/messaging.module';
+import type { DbOptions } from './platform/db';
 import { PlatformModule, type PlatformOptions } from './platform/platform.module';
 
 export type AppOptions = PlatformOptions & {
@@ -26,6 +28,8 @@ export type AppOptions = PlatformOptions & {
   appBaseUrl?: string;
   /** Secret store and Twilio client; default to SSM and the fetch client (the fakes only under NODE_ENV=test). */
   messaging?: MessagingOptions;
+  /** The anonymous pool of the public pages (role app_public); defaults to the API's own connection. */
+  publicDb?: DbOptions;
 };
 
 @Module({})
@@ -49,6 +53,7 @@ export class AppModule {
         ReportingModule,
         FieldModule,
         MessagingModule.register({ appBaseUrl: opts.appBaseUrl, ...opts.messaging }),
+        PublicModule.register({ db: opts.publicDb ?? opts.db }),
       ],
     };
   }

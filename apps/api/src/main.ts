@@ -10,7 +10,8 @@ async function bootstrap(): Promise<void> {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is required');
   const app = await NestFactory.create(
-    AppModule.register({ db: { url, role: process.env.DB_ROLE ?? 'app_api', max: 8 }, secrets: new SsmSecretSource(), auth: authOptionsFromEnv() }),
+    AppModule.register({ db: { url, role: process.env.DB_ROLE ?? 'app_api', max: 8 }, secrets: new SsmSecretSource(), auth: authOptionsFromEnv(),
+      publicDb: { url: process.env.PUBLIC_DATABASE_URL ?? url, max: 4 } }),
   );
   await app.listen(Number(process.env.PORT ?? 3000));
 }
