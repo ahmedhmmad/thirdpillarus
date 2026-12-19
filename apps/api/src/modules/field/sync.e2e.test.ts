@@ -74,7 +74,7 @@ describe('field sync', () => {
   }, 120_000);
   afterAll(() => h?.stop());
 
-  it('audits the enrolled supervisor once and flags missing offline approvals for review', async () => {
+  it.each([false, true])('audits the enrolled supervisor once and flags missing approvals (relay=%s)', async (relay) => {
     const worker = await phone([[gz, 'case_worker']]);
     const lead = await phone([[gz, 'country_manager']]);
     const d = await setup({schedule:false});
@@ -87,7 +87,18 @@ describe('field sync', () => {
     expect((await worker.post(base+'/enroll',{supervisorId:lead.u.id,pin:issued.body.pin})).status).toBe(200);
     const other = {stationId:station,otherStationReason:'Assigned station closed'};
     const approved = await handover(worker,d,0,{...other,supervisorId:lead.u.id});
-    expect((await send(worker,[approved])).body.items[0].status).toBe('accepted');
+    if (relay) {
+      const path = `/api/field/distributions/${d.id}/package`;
+      expect((await lead.post(path,{hubFingerprint:randomUUID().replaceAll('-','').repeat(2)})).status).toBe(201);
+      const pack = await worker.post(path,{});
+      expect(pack.status).toBe(201);
+      const relayed = { ...approved, type:'hub_collection', relay:{
+        staffId:worker.u.id, packageId:pack.body.packageId, token:pack.body.hubToken,
+      }};
+      expect((await send(lead,[relayed])).body.items[0].status).toBe('accepted');
+    } else {
+      expect((await send(worker,[approved])).body.items[0].status).toBe('accepted');
+    }
     expect((await send(worker,[approved])).body.items[0].status).toBe('replay');
     const audits = await h.admin("select context->>'supervisorId' as supervisor from audit_log where action='field_pin_used' and context->>'collectionId'=$1",[approved.collection.id]);
     expect(audits).toEqual([{supervisor:lead.u.id}]);

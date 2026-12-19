@@ -152,9 +152,32 @@ class HubReceiver {
       );
       if (family == null ||
           family.collectorId == null ||
-          family.collectorId != collection['collectedByPersonId'] ||
-          family.stationId != collection['stationId']) {
+          family.collectorId != collection['collectedByPersonId']) {
         return refusal;
+      }
+      final station = collection['stationId'];
+      if (station is! String || !dist.stations.any((s) => s.id == station)) {
+        return refusal;
+      }
+      if (station != family.stationId) {
+        final reason = collection['otherStationReason'];
+        if (reason is! String || reason.trim().isEmpty) return refusal;
+        final manifest = jsonDecode(active.manifestJson) as Map;
+        final supervisor = collection['supervisorId'];
+        if (manifest['fieldPolicy']?['supervisorPinRequired'] != false ||
+            supervisor != null) {
+          final approvals = manifest['hubApprovals'];
+          if (supervisor is! String ||
+              approvals is! List ||
+              !approvals.any(
+                (a) =>
+                    a is Map &&
+                    a['deviceId'] == request.deviceId &&
+                    a['supervisorId'] == supervisor,
+              )) {
+            return refusal;
+          }
+        }
       }
       if (family.items.any((item) => item.kind == 'cash') &&
           !const {
@@ -188,7 +211,7 @@ class HubReceiver {
               'distributionId': distributionId,
               'countryId': countryId,
               'staffName': name,
-              'stationName': family.stationName,
+              'stationName': dist.stationName(station),
               'collection': collection,
               'relay': {
                 'staffId': request.staffId,

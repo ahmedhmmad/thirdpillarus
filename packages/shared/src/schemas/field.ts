@@ -56,7 +56,8 @@ export const SyncItemSchema = z.discriminatedUnion('type', [
     collection: CollectionInputSchema.and(z.object({ supervisorId: uuidSchema.optional() })) }),
   z.object({ type: z.literal('scan_denial'), distributionId: uuidSchema, denial: ScanDenialSchema }),
   z.object({
-    type: z.literal('hub_collection'), distributionId: uuidSchema, collection: CollectionInputSchema,
+    type: z.literal('hub_collection'), distributionId: uuidSchema,
+    collection: CollectionInputSchema.and(z.object({ supervisorId: uuidSchema.optional() })),
     relay: z.object({ staffId: uuidSchema, packageId: uuidSchema, token: z.string().min(1).max(512) }),
   }),
 ]);
@@ -129,6 +130,7 @@ export type PackageManifest = z.output<typeof PackageManifestSchema>;
 
 export const PackageChunkSchema = z.object({
   index: z.number().int().min(0), recipients: z.array(FieldRecipientSchema),
+  hubApprovals: z.array(z.object({ deviceId: uuidSchema, supervisorId: uuidSchema })).optional(),
   supervisors: z.array(z.object({ id: uuidSchema, name: z.string() })).optional(),
   hubStaff: z.array(z.object({ id: uuidSchema, name: z.string() })).optional(),
   hub: z.object({ fingerprint: z.string().regex(/^[a-f0-9]{64}$/), deviceId: uuidSchema }).optional(),

@@ -52,6 +52,9 @@ void main() {
     () async {
       final first =
           jsonDecode(utf8.decode(server.bodies.first)) as Map<String, dynamic>;
+      first['hubApprovals'] = [
+        {'deviceId': 'scanner', 'supervisorId': 'lead'},
+      ];
       first['hubStaff'] = [
         {'id': 'worker', 'name': 'Worker'},
       ];
@@ -73,6 +76,9 @@ void main() {
       expect(jsonDecode(row.manifestJson)['hubStaff'], {'worker': 'Worker'});
       expect(jsonDecode(row.manifestJson)['hub'], hub);
       expect(jsonDecode(row.manifestJson)['supervisors'], {'lead': 'Manager'});
+      expect(jsonDecode(row.manifestJson)['hubApprovals'], [
+        {'deviceId': 'scanner', 'supervisorId': 'lead'},
+      ]);
       expect(jsonDecode(row.manifestJson)['fieldPolicy'], first['fieldPolicy']);
       expect(await count('chunks'), 0);
     },

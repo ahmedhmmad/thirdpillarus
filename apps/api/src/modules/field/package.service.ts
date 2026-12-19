@@ -127,7 +127,15 @@ export class PackageService {
         join distribution_staff s on s.user_id = u.id and s.distribution_id = e.distribution_id
         where e.device_id = ${deviceId}::uuid and e.distribution_id = ${distributionId}::uuid
           and e.enrolled_at is not null order by u.id`.execute(tx)).rows;
-      return { ...snapshot, hubStaff, supervisors, hub, policy: fieldPolicy(country.code, country.settings) };
+      const hubApprovals = lead && hub?.deviceId === deviceId
+        ? (await sql<{ deviceId: string; supervisorId: string }>`
+          select e.device_id as "deviceId", e.supervisor_id as "supervisorId"
+          from field_pin_enrollments e
+          join users u on u.id = e.supervisor_id and u.deactivated_at is null
+          join distribution_staff s on s.user_id = u.id and s.distribution_id = e.distribution_id
+          where e.distribution_id = ${distributionId}::uuid and e.enrolled_at is not null
+          order by e.device_id, e.supervisor_id`.execute(tx)).rows : [];
+      return { ...snapshot, hubStaff, supervisors, hubApprovals, hub, policy: fieldPolicy(country.code, country.settings) };
     });
     // photos are read and cut outside the transaction: S3 is slow and the connection is needed elsewhere
     const thumbs = await this.thumbnails.forDocuments(snap.photos);
@@ -137,6 +145,7 @@ export class PackageService {
       chunks.push(JSON.stringify(PackageChunkSchema.parse({
         index: i, recipients: recipients.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE),
         ...(i === 0 && snap.supervisors.length ? { supervisors: snap.supervisors } : {}),
+        ...(i === 0 && snap.hubApprovals.length ? { hubApprovals: snap.hubApprovals } : {}),
         ...(i === 0 && snap.hubStaff.length ? { hubStaff: snap.hubStaff } : {}),
         ...(i === 0 && snap.hub ? { hub: snap.hub } : {}),
         ...(i === 0 ? { fieldPolicy: snap.policy } : {}),

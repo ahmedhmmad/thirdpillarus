@@ -135,7 +135,7 @@ export class SyncService {
         source = { ...d, pulledAt: author.pulled, lead: await this.perms.can(staffId, d.countryId, 'approve_overrides') };
       }
       review ||= await this.revokedAfterPull(ctx, source, item.distributionId, input);
-      const supervisorId = item.type === 'collection' ? item.collection.supervisorId : undefined;
+      const supervisorId = item.collection.supervisorId;
       const offline: OfflineOptions = { staffUserId, deviceId, batchId: batch.batchId, review,
         ...(supervisorId ? { supervisorId } : {}) };
       const r = await this.collections.record(ctx, d.countryId, item.distributionId, input, { lead: source.lead }, offline);

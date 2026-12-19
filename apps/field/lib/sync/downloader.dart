@@ -302,6 +302,7 @@ class Downloader {
     final recipients = <Map<String, dynamic>>[];
     final hubStaff = <String, String>{};
     final supervisors = <String, String>{};
+    final hubApprovals = <Map<String, String>>[];
     Map<String, String>? hub;
     Map<String, bool>? policy;
     for (final c in chunkRows) {
@@ -322,6 +323,15 @@ class Downloader {
             throw const FormatException();
           }
           hub = {'deviceId': value['deviceId'] as String, 'fingerprint': pin};
+        }
+        if (chunk.containsKey('hubApprovals')) {
+          if (c.index != 0) throw const FormatException();
+          for (final approval in chunk['hubApprovals'] as List) {
+            hubApprovals.add({
+              'deviceId': approval['deviceId'] as String,
+              'supervisorId': approval['supervisorId'] as String,
+            });
+          }
         }
         for (final key in ['hubStaff', 'supervisors']) {
           if (!chunk.containsKey(key)) continue;
@@ -412,6 +422,7 @@ class Downloader {
             jsonEncode({
               ...m.toJson(),
               if (supervisors.isNotEmpty) 'supervisors': supervisors,
+              if (hubApprovals.isNotEmpty) 'hubApprovals': hubApprovals,
               if (hubStaff.isNotEmpty) 'hubStaff': hubStaff,
               'hub': ?hub,
               'fieldPolicy': ?policy,

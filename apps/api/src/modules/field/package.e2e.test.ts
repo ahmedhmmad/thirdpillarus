@@ -153,6 +153,11 @@ describe('field offline package', () => {
     expect(JSON.parse(texts[0]!).supervisors).toEqual([{id:lead.u.id,name:expect.any(String)}]);
     const blocked = PackageManifestSchema.parse((await download(worker,d.id)).body);
     expect(JSON.parse((await fetchAll(worker,blocked)).texts[0]!).supervisors).toBeUndefined();
+    expect(JSON.parse(texts[0]!).hubApprovals).toBeUndefined();
+    const hub = await lead.post(`/api/field/distributions/${d.id}/package`, {hubFingerprint:'e'.repeat(64)});
+    expect(hub.status).toBe(201);
+    const chunk = (await fetchAll(lead, PackageManifestSchema.parse(hub.body))).texts[0]!;
+    expect(JSON.parse(chunk).hubApprovals).toEqual([{deviceId:second.device, supervisorId:lead.u.id}]);
   });
 
   it('ships country defaults and audited admin overrides inside the signed download', async () => {

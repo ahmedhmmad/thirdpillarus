@@ -74,8 +74,12 @@ void main() {
               'hubToken': leadToken,
               'hub': {'deviceId': 'hub', 'fingerprint': pin},
               'hubStaff': {'user': 'Worker', 'manager': 'Manager'},
+              'fieldPolicy': {'supervisorPinRequired': true},
+              'hubApprovals': [
+                {'deviceId': 'device', 'supervisorId': 'manager'},
+              ],
             }),
-            headerJson: '{"id":"dist","status":"scheduled","stations":[{"id":"gate","name":"Gate"}]}',
+            headerJson: '{"id":"dist","status":"scheduled","stations":[{"id":"gate","name":"Gate"},{"id":"second","name":"Second"}]}',
           ),
         );
     await db
@@ -215,6 +219,27 @@ void main() {
     );
     expect(duplicate['status'], 'already_collected');
     expect(duplicate['staff'], 'Worker');
+    final moved = {'stationId': 'second', 'otherStationReason': 'Gate closed'};
+    for (final invalid in [
+      moved,
+      {...moved, 'supervisorId': 'user'},
+      {...moved, 'supervisorId': 'manager', 'stationId': 'unknown'},
+      {...moved, 'supervisorId': 'manager', 'otherStationReason': ' '},
+    ]) {
+      expect(
+        (await send(pin, token, changes: invalid))['status'],
+        'unavailable',
+      );
+    }
+    expect(
+      (await send(
+        pin,
+        token,
+        id: '00000000-0000-4000-8000-000000000004',
+        changes: {...moved, 'supervisorId': 'manager'},
+      ))['status'],
+      'already_collected',
+    );
     final spouseScan = {
       'method': 'scan',
       'tokenHash': 'a' * 64,
