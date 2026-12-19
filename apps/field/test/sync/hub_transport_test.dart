@@ -85,7 +85,22 @@ void main() {
             id: 'recipient',
             packageId: 'local',
             stationId: 'gate',
-            dataJson: '{"id":"recipient","status":"waiting","stationId":"gate","people":[{"id":"head","role":"head","mayCollect":true}]}',
+            dataJson: jsonEncode({
+              'id': 'recipient',
+              'status': 'waiting',
+              'stationId': 'gate',
+              'people': [
+                {'id': 'head', 'role': 'head', 'mayCollect': true},
+                {'id': 'spouse', 'role': 'spouse', 'mayCollect': true},
+              ],
+              'tokenHashes': [
+                {
+                  'hash': 'a' * 64,
+                  'kind': 'digital',
+                  'holder': {'personId': 'spouse'},
+                },
+              ],
+            }),
           ),
         );
     await db
@@ -95,6 +110,25 @@ void main() {
             id: 'head',
             recipientId: 'recipient',
             name: 'Example',
+          ),
+        );
+    await db
+        .into(db.people)
+        .insert(
+          PeopleCompanion.insert(
+            id: 'spouse',
+            recipientId: 'recipient',
+            name: 'Example Two',
+          ),
+        );
+    await db
+        .into(db.tokenHashes)
+        .insert(
+          TokenHashesCompanion.insert(
+            hash: 'a' * 64,
+            recipientId: 'recipient',
+            kind: 'digital',
+            distributionId: 'dist',
           ),
         );
     final receiver = HubReceiver(
@@ -181,6 +215,28 @@ void main() {
     );
     expect(duplicate['status'], 'already_collected');
     expect(duplicate['staff'], 'Worker');
+    final spouseScan = {
+      'method': 'scan',
+      'tokenHash': 'a' * 64,
+      'collectedByPersonId': 'spouse',
+    };
+    expect(
+      (await send(
+        pin,
+        token,
+        id: '00000000-0000-4000-8000-000000000003',
+        changes: spouseScan,
+      ))['status'],
+      'already_collected',
+    );
+    expect(
+      (await send(
+        pin,
+        token,
+        changes: {...spouseScan, 'collectedByPersonId': 'head'},
+      ))['status'],
+      'unavailable',
+    );
     now = 1800;
     expect((await send(pin, token))['status'], 'unavailable');
     now = 1500;

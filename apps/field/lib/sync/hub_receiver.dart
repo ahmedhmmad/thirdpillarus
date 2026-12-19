@@ -137,7 +137,19 @@ class HubReceiver {
       final dist = DistributionInfo.fromHeader(
         jsonDecode(active.headerJson) as Map<String, dynamic>,
       );
-      final family = await RecipientView.local(db, dist, recipient);
+      final hash = collection['method'] == 'scan'
+          ? collection['tokenHash']
+          : null;
+      if (collection['method'] == 'scan' &&
+          (hash is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash))) {
+        return refusal;
+      }
+      final family = await RecipientView.local(
+        db,
+        dist,
+        recipient,
+        tokenHash: hash as String?,
+      );
       if (family == null ||
           family.collectorId == null ||
           family.collectorId != collection['collectedByPersonId'] ||
@@ -152,11 +164,7 @@ class HubReceiver {
           }.contains(collection['receipt'])) {
         return refusal;
       }
-      if (collection['method'] == 'scan') {
-        final hash = collection['tokenHash'];
-        if (hash is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
-          return refusal;
-        }
+      if (hash is String) {
         final scan = classifyScan(
           await ScanFacts.fromLocal(db, distributionId, hash, family.stationId),
         );
