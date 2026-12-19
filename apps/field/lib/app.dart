@@ -31,6 +31,10 @@ import 'sync/connection.dart';
 import 'sync/downloader.dart';
 import 'sync/file_uploader.dart';
 import 'sync/hub_session.dart';
+import 'sync/hub_client.dart';
+import 'sync/hub_identity.dart';
+import 'sync/hub_receiver.dart';
+import 'scan/distribution_info.dart';
 import 'sync/queue_sender.dart';
 import 'theme.dart';
 
@@ -89,6 +93,41 @@ class AppServices {
   final SignIn signIn;
   final DateTime Function() clock;
   final Downloader downloader;
+  final hubIdentities = HubIdentities();
+
+  Future<bool> startHub(
+    String distributionId,
+    Session session,
+    HubIdentity identity,
+  ) async {
+    final country = session.countryId;
+    if (country == null ||
+        sync.country != country ||
+        !Platform.isAndroid ||
+        !session.leadCountryIds.contains(country)) {
+      return false;
+    }
+    final active = await DistributionInfo.activePackage(db, distributionId);
+    if (active == null) return false;
+    final receiver = HubReceiver(
+      db,
+      countryId: country,
+      distributionId: distributionId,
+      managerId: session.userId,
+      deviceId: await api.deviceId(),
+      packageId: active.packageId,
+      publicKey: downloader.publicKey,
+      clock: clock,
+    );
+    return await receiver.listen(
+          sync,
+          address: InternetAddress.anyIPv4,
+          identity: identity,
+          port: hubPort,
+        ) !=
+        null;
+  }
+
   late final ChangesPuller puller;
 
   /// Deletes distributions and the whole phone (plan call 17).
@@ -240,6 +279,7 @@ class AppServices {
         clock: clock,
         onReachable: connection.report,
         onRecorded: () => unawaited(flushQueue()),
+        hub: HubClient(db, downloader.publicKey, clock).send,
         inFlight: inFlight,
       );
 

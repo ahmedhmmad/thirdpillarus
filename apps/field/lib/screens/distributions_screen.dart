@@ -137,7 +137,37 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     });
   }
 
-  Future<void> _download(DistributionEntry entry) async {
+  Future<void> _toggleHub(DistributionEntry entry) async {
+    if (_s.sync.distribution == entry.id) {
+      await _s.sync.stopHosting();
+      if (mounted) setState(() {});
+      return;
+    }
+    final t = AppLocalizations.of(context);
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t.field_hub_start),
+        content: SingleChildScrollView(child: Text(t.field_hub_instructions)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(t.common_cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(t.field_hub_start),
+          ),
+        ],
+      ),
+    );
+    if (mounted && accepted == true) await _download(entry, hosting: true);
+  }
+
+  Future<void> _download(
+    DistributionEntry entry, {
+    bool hosting = false,
+  }) async {
     final country = _country;
     if (country == null || _active.containsKey(entry.id)) return;
     setState(() {
@@ -145,16 +175,37 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
       _active[entry.id] = (entry.done, entry.total);
     });
     try {
+      final identity = hosting
+          ? await _s.hubIdentities.prepare(entry.id)
+          : null;
+      if (!mounted || country != _country) return;
+      if (identity != null &&
+          await _s.startHub(entry.id, widget.session, identity)) {
+        return;
+      }
+      if (!mounted || country != _country) return;
       await _s.downloader.download(
         entry.id,
+        hubFingerprint: identity?.fingerprint,
         countryId: country,
         header: entry.header,
         onProgress: (done, total) {
           if (mounted) setState(() => _active[entry.id] = (done, total));
         },
       );
+      if (identity != null &&
+          mounted &&
+          !await _s.startHub(entry.id, widget.session, identity)) {
+        throw const _HubFailed();
+      }
     } on Object catch (e) {
-      if (mounted) setState(() => _errors[entry.id] = e);
+      if (mounted) {
+        setState(
+          () => _errors[entry.id] = hosting && e is! ApiError
+              ? const _HubFailed()
+              : e,
+        );
+      }
     } finally {
       if (mounted) setState(() => _active.remove(entry.id));
     }
@@ -184,6 +235,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
   }
 
   String _downloadError(AppLocalizations t, Object e) {
+    if (e is _HubFailed) return t.field_hub_failed;
     if (e is ManifestNotVerified) return t.field_download_notVerified;
     if (e is ChunkCorrupt) return t.field_download_corrupt;
     if (e is ApiUnreachable) return t.field_download_unreachable;
@@ -326,7 +378,17 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
             error: _errors[e.id] == null
                 ? null
                 : _downloadError(t, _errors[e.id]!),
-            canDownload: _online,
+            canDownload: _online && _s.sync.distribution != e.id,
+            hosting: _s.sync.distribution == e.id,
+            onHub:
+                Theme.of(context).platform == TargetPlatform.android &&
+                    widget.session.leadCountryIds.contains(_country) &&
+                    e.header['fundingSource'] != 'held_trust' &&
+                    const {'pending', 'scheduled'}.contains(e.status) &&
+                    (_s.sync.distribution == null ||
+                        _s.sync.distribution == e.id)
+                ? () => _toggleHub(e)
+                : null,
             onDownload: () => _download(e),
             onScan: () => _openScan(e),
           ),
@@ -409,6 +471,10 @@ class _Banner extends StatelessWidget {
   );
 }
 
+class _HubFailed implements Exception {
+  const _HubFailed();
+}
+
 class _EntryCard extends StatelessWidget {
   const _EntryCard({
     required this.entry,
@@ -417,6 +483,8 @@ class _EntryCard extends StatelessWidget {
     required this.canDownload,
     required this.onDownload,
     required this.onScan,
+    required this.onHub,
+    required this.hosting,
   });
 
   final DistributionEntry entry;
@@ -427,6 +495,8 @@ class _EntryCard extends StatelessWidget {
   final bool canDownload;
   final VoidCallback onDownload;
   final VoidCallback onScan;
+  final VoidCallback? onHub;
+  final bool hosting;
 
   @override
   Widget build(BuildContext context) {
@@ -545,6 +615,18 @@ class _EntryCard extends StatelessWidget {
               ),
             ),
           ],
+          if (onHub != null)
+            TextButton.icon(
+              key: Key('hub-${entry.id}'),
+              onPressed: busy ? null : onHub,
+              style: TextButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              icon: Icon(
+                hosting ? Icons.wifi_tethering_off : Icons.wifi_tethering,
+              ),
+              label: Text(hosting ? t.field_hub_stop : t.field_hub_start),
+            ),
           if (state == DownloadState.ready) ...[
             const SizedBox(height: 12),
             OutlinedButton(

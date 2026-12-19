@@ -12,6 +12,8 @@ class HubSession {
   Timer? _timer;
   late Duration _normal;
   CloseHub? _close;
+  String? _distribution;
+  String? get distribution => _distribution;
   int _generation = 0;
   bool _binding = false;
 
@@ -31,7 +33,11 @@ class HubSession {
     pull(current);
   }
 
-  Future<bool> host(String country, Future<CloseHub?> Function() bind) async {
+  Future<bool> host(
+    String country,
+    Future<CloseHub?> Function() bind, {
+    String? distribution,
+  }) async {
     if (country != _country || _binding || _close != null) return false;
     final generation = _generation;
     _binding = true;
@@ -43,6 +49,7 @@ class HubSession {
         return false;
       }
       _close = close;
+      _distribution = distribution;
       _schedule();
       return true;
     } finally {
@@ -55,6 +62,7 @@ class HubSession {
     _binding = false;
     final close = _close;
     _close = null;
+    _distribution = null;
     if (close != null) {
       _schedule();
       await close();

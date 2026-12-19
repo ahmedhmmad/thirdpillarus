@@ -64,8 +64,15 @@ class Downloader {
     required String countryId,
     required Map<String, Object?> header,
     DownloadProgress? onProgress,
+    String? hubFingerprint,
   }) => _running[distributionId] ??=
-      _run(distributionId, countryId, header, onProgress).whenComplete(() {
+      _run(
+        distributionId,
+        countryId,
+        header,
+        onProgress,
+        hubFingerprint,
+      ).whenComplete(() {
         // A block, not an arrow: returning the removed future itself would make whenComplete wait on itself.
         _running.remove(distributionId);
       });
@@ -75,11 +82,12 @@ class Downloader {
     String countryId,
     Map<String, Object?> header,
     DownloadProgress? onProgress,
+    String? hubFingerprint,
   ) async {
     final headers = {'x-country-id': countryId};
     final (row, manifest) =
-        await _resume(distributionId) ??
-        await _fresh(distributionId, headers, header);
+        (hubFingerprint == null ? await _resume(distributionId) : null) ??
+        await _fresh(distributionId, headers, header, hubFingerprint);
 
     try {
       onProgress?.call(
@@ -187,9 +195,11 @@ class Downloader {
     String distributionId,
     Map<String, String> headers,
     Map<String, Object?> header,
+    String? hubFingerprint,
   ) async {
     final body = await api.post(
       '/api/field/distributions/$distributionId/package',
+      body: {'hubFingerprint': ?hubFingerprint},
       headers: headers,
       timeout: chunkTimeout,
     );
@@ -291,9 +301,18 @@ class Downloader {
 
     final recipients = <Map<String, dynamic>>[];
     final hubStaff = <String, String>{};
+    Map<String, String>? hub;
     for (final c in chunkRows) {
       try {
         final chunk = jsonDecode(utf8.decode(c.body)) as Map<String, dynamic>;
+        if (chunk.containsKey('hub')) {
+          final value = chunk['hub'] as Map;
+          final pin = value['fingerprint'] as String;
+          if (c.index != 0 || !RegExp(r'^[a-f0-9]{64}$').hasMatch(pin)) {
+            throw const FormatException();
+          }
+          hub = {'deviceId': value['deviceId'] as String, 'fingerprint': pin};
+        }
         if (chunk.containsKey('hubStaff')) {
           if (c.index != 0) throw const FormatException();
           for (final member in chunk['hubStaff'] as List) {
@@ -381,6 +400,7 @@ class Downloader {
             jsonEncode({
               ...m.toJson(),
               if (hubStaff.isNotEmpty) 'hubStaff': hubStaff,
+              'hub': ?hub,
             }),
           ),
         ),

@@ -26,10 +26,12 @@ void main() {
   late ScanHarness h;
   late Directory dir;
   late Confirm confirm;
+  Future<Map<String, dynamic>?> Function(Map<String, Object?>)? relay;
   var ids = 0;
 
   setUp(() async {
     ids = 0;
+    relay = null;
     h = ScanHarness();
     dir = Directory.systemTemp.createTempSync('bms_confirm_');
     confirm = Confirm(
@@ -40,6 +42,7 @@ void main() {
       newId: () =>
           '00000000-0000-4000-8000-${(++ids).toString().padLeft(12, '0')}',
       onReachable: h.services.connection.report,
+      hub: (request, body) async => relay?.call(body),
     );
     await h.seed(
       stations: [
@@ -111,6 +114,41 @@ void main() {
     )..where((t) => t.id.equals(id))).getSingle();
     return jsonDecode(row.dataJson) as Map<String, dynamic>;
   }
+
+  test(
+    'the scanner keeps the exact collection acknowledged by the hub',
+    () async {
+      h.offline = true;
+      Map<String, Object?>? forwarded;
+      relay = (body) async {
+        forwarded = body;
+        return {'id': body['id'], 'status': 'accepted'};
+      };
+      final out = await confirm.run(await request('r1'), null) as HandoverSaved;
+      expect(forwarded?['id'], out.collectionId);
+      final local = (await h.db.queueFor('u1')).single;
+      expect(jsonDecode(local.payloadJson)['collection'], forwarded);
+      expect(local.status, QueueStatus.waiting);
+    },
+  );
+
+  test(
+    'the hub duplicate reports who and when without another handover',
+    () async {
+      h.offline = true;
+      relay = (body) async => {
+        'id': body['id'],
+        'status': 'already_collected',
+        'staff': 'Worker',
+        'at': '2026-12-20T09:00:00Z',
+      };
+      final out = await confirm.run(await request('r1'), null);
+      expect(out, isA<AlreadyCollected>());
+      expect((out as AlreadyCollected).staffName, 'Worker');
+      expect(out.at, '2026-12-20T09:00:00Z');
+      expect(await h.db.queueFor('u1'), isEmpty);
+    },
+  );
 
   test('online success posts the collection, marks the family collected and queues only the files', () async {
     h.handler = (r) async => created();

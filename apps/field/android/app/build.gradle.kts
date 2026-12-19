@@ -48,3 +48,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Generate an independent self-signed EC certificate for each local distribution hub.
+    implementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
+}

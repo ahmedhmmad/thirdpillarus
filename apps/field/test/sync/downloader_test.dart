@@ -55,10 +55,16 @@ void main() {
       first['hubStaff'] = [
         {'id': 'worker', 'name': 'Worker'},
       ];
+      final hub = {
+        'deviceId': '00000000-0000-4000-8000-000000000002',
+        'fingerprint': 'a' * 64,
+      };
+      first['hub'] = hub;
       server.bodies[0] = utf8.encode(jsonEncode(first));
       await run();
       final row = await db.select(db.distributions).getSingle();
       expect(jsonDecode(row.manifestJson)['hubStaff'], {'worker': 'Worker'});
+      expect(jsonDecode(row.manifestJson)['hub'], hub);
       expect(await count('chunks'), 0);
     },
   );

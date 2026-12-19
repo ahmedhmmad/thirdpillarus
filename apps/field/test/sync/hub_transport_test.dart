@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:bms_field/sync/hub_transport.dart';
 import 'package:bms_field/sync/hub_receiver.dart';
 import 'package:bms_field/sync/hub_session.dart';
+import 'package:bms_field/sync/hub_identity.dart';
 import 'package:bms_field/sync/queue_entry.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:drift/drift.dart' show Value;
@@ -41,9 +42,11 @@ void main() {
       (await pem.readAsLines()).where((s) => !s.startsWith('-')).join(),
     );
     final pin = sha256.convert(der).toString();
-    final context = SecurityContext()
-      ..useCertificateChain(pem.path)
-      ..usePrivateKey('${dir.path}/test.key');
+    final identity = HubIdentity.fromPem(
+      await pem.readAsString(),
+      await File('${dir.path}/test.key').readAsString(),
+    );
+    expect(identity.fingerprint, pin);
     final key = ed.newKeyFromSeed(Uint8List(32));
     const body = 'field-hub-v1.country.dist.user.device.package.1000.2000';
     final token =
@@ -69,6 +72,7 @@ void main() {
             activatedAt: Value(DateTime.utc(2026)),
             manifestJson: jsonEncode({
               'hubToken': leadToken,
+              'hub': {'deviceId': 'hub', 'fingerprint': pin},
               'hubStaff': {'user': 'Worker', 'manager': 'Manager'},
             }),
             headerJson: '{"id":"dist","status":"scheduled","stations":[{"id":"gate","name":"Gate"}]}',
@@ -109,7 +113,7 @@ void main() {
     final port = await receiver.listen(
       sync,
       address: InternetAddress.loopbackIPv4,
-      context: context,
+      identity: identity,
     );
     expect(port, isNotNull);
     Future<Map<String, dynamic>> send(
@@ -198,7 +202,7 @@ void main() {
       await receiver.listen(
         sync,
         address: InternetAddress.loopbackIPv4,
-        context: context,
+        identity: identity,
       ),
       isNull,
     );

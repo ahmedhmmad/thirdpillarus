@@ -7,6 +7,7 @@ import '../scan/classify.dart';
 import '../scan/distribution_info.dart';
 import '../scan/recipient_view.dart';
 import 'hub_decisions.dart';
+import 'hub_identity.dart';
 import 'hub_session.dart';
 import 'hub_transport.dart';
 import 'hub_token.dart';
@@ -37,15 +38,19 @@ class HubReceiver {
   Future<int?> listen(
     HubSession sync, {
     required InternetAddress address,
-    required SecurityContext context,
+    required HubIdentity identity,
     int port = 0,
   }) async {
     int? bound;
     final started = await sync.host(countryId, () async {
-      if (await _authorize(managerId) == null) return null;
+      final authorization = await _authorize(managerId);
+      if (authorization == null ||
+          authorization.fingerprint != identity.fingerprint) {
+        return null;
+      }
       final server = await HubServer.bind(
         address: address,
-        context: context,
+        context: identity.context,
         countryId: countryId,
         distributionId: distributionId,
         publicKey: publicKey,
@@ -55,13 +60,12 @@ class HubReceiver {
       );
       bound = server.port;
       return server.close;
-    });
+    }, distribution: distributionId);
     return started ? bound : null;
   }
 
-  Future<({DistributionRow active, String name})?> _authorize(
-    String staffId,
-  ) async {
+  Future<({DistributionRow active, String name, String fingerprint})?>
+  _authorize(String staffId) async {
     final session = await db.currentSession();
     if (session == null ||
         session.userId != managerId ||
@@ -72,8 +76,16 @@ class HubReceiver {
     final active = await DistributionInfo.activePackage(db, distributionId);
     if (active == null || active.packageId != packageId) return null;
     final String name;
+    final String fingerprint;
     try {
       final manifest = jsonDecode(active.manifestJson);
+      final hub = manifest is Map ? manifest['hub'] : null;
+      if (hub is! Map ||
+          hub['deviceId'] != deviceId ||
+          hub['fingerprint'] is! String) {
+        return null;
+      }
+      fingerprint = hub['fingerprint'] as String;
       final roster = manifest is Map ? manifest['hubStaff'] : null;
       final assigned = roster is Map ? roster[staffId] : null;
       if (assigned is! String || assigned.trim().isEmpty) return null;
@@ -95,7 +107,7 @@ class HubReceiver {
     } on FormatException {
       return null;
     }
-    return (active: active, name: name);
+    return (active: active, name: name, fingerprint: fingerprint);
   }
 
   Future<Map<String, dynamic>> receive(HubRequest request) => db.transaction(
@@ -105,7 +117,8 @@ class HubReceiver {
       if (token[1] != countryId || token[2] != distributionId) return refusal;
       final authorization = await _authorize(request.staffId);
       if (authorization == null) return refusal;
-      final (:active, :name) = authorization;
+      final active = authorization.active;
+      final name = authorization.name;
       final collection = request.collection;
       final id = collection['id'];
       final recipient = collection['recipientId'];

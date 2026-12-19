@@ -91,6 +91,7 @@ class Confirm {
     String Function()? newId,
     this.onReachable,
     this.onRecorded,
+    this.hub,
     Set<String>? inFlight,
   }) : inFlight = inFlight ?? <String>{},
        _clock = clock ?? DateTime.now,
@@ -113,6 +114,11 @@ class Confirm {
 
   /// Told after every handover that was recorded, online or queued: the queue is sent at once if the phone can.
   final void Function()? onRecorded;
+  final Future<Map<String, dynamic>?> Function(
+    HandoverRequest,
+    Map<String, Object?>,
+  )?
+  hub;
 
   /// [collectionId] is passed again when the same handover is retried after [HeldTrustNeedsConnection].
   Future<ConfirmOutcome> run(
@@ -307,6 +313,23 @@ class Confirm {
       return error != null && !(error.status >= 500)
           ? HandoverRefused(error)
           : HeldTrustNeedsConnection(id);
+    }
+    final decision = await hub?.call(request, collection);
+    if (decision != null) {
+      if (decision['id'] == id && decision['status'] == 'already_collected') {
+        final at = decision['at'] as String?;
+        final staff = decision['staff'] as String?;
+        await _discard(id);
+        await _markCollected(request.recipient.id, at, null, staff);
+        return AlreadyCollected(at: at, staffName: staff);
+      }
+      if (decision['id'] != id ||
+          !const {'accepted', 'replay'}.contains(decision['status'])) {
+        // The original API call may still finish. Leave its receipt unconfirmed.
+        return const HandoverRefused(
+          ApiError(code: 'hub_unavailable', status: 409),
+        );
+      }
     }
     try {
       await db.transaction(() async {

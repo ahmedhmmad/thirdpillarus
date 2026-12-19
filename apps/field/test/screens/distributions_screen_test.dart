@@ -51,6 +51,7 @@ class _FakeDownloader extends Downloader {
     required String countryId,
     required Map<String, Object?> header,
     DownloadProgress? onProgress,
+    String? hubFingerprint,
   }) async {
     calls.add('$distributionId $countryId');
     await behaviour?.call(onProgress);
@@ -181,6 +182,7 @@ void main() {
     WidgetTester tester, {
     String lang = 'en',
     String? country = 'c1',
+    bool lead = false,
     Size size = const Size(360, 1100),
   }) async {
     tester.view.physicalSize = size;
@@ -200,6 +202,7 @@ void main() {
             token: 'tok',
             lastOnlineContact: now,
             countryId: country,
+            leadCountryIds: lead ? ['c1'] : const [],
           ),
           services: services,
         ),
@@ -300,6 +303,24 @@ void main() {
       expect(find.text('Download'), findsOneWidget);
       expect(find.text('Resume'), findsOneWidget);
       expect(find.text('Download again'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'only a country lead can start hub setup and cancellation does not register',
+    (tester) async {
+      await seed('en');
+      await show(tester);
+      final hub = find.byKey(const Key('hub-$idToday'));
+      expect(hub, findsNothing);
+      await show(tester, lead: true);
+      expect(hub, findsOneWidget);
+      await tester.tap(hub);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Wi-Fi hotspot'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Wi-Fi hotspot'), findsNothing);
     },
   );
 
