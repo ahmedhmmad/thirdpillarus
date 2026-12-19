@@ -7,6 +7,7 @@ import { startHarness } from '../../../test/harness';
 import { publicKeyIdFromSeed, TEST_FIELD_SIGNING_KEY } from '../../config';
 import { thumbnailKey, THUMBNAIL_MAX_BYTES } from './thumbnails';
 import { publicKeyFromSeed, verifyManifest } from './signing';
+import { verifyHubToken } from './hub-token';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 const VERSION = '1.0.0';
@@ -122,6 +123,21 @@ describe('field offline package', () => {
     locationId = (await h.admin<{ id: string }>(`insert into locations (country_id, name, address, map_url) values ($1,'Hall','Main St','https://maps.google.com/?q=1,2') returning id`, [gz]))[0]!.id;
   }, 120_000);
   afterAll(() => h?.stop());
+
+  it('only assigned staff receive a hub credential bound to the downloading phone and package', async () => {
+    const worker = await phone([[gz, 'case_worker']]);
+    const date = (await h.admin<{ d: string }>("select to_char(current_date + 2, 'YYYY-MM-DD') as d"))[0]!.d;
+    const d = await setup(1, { date });
+    const first = PackageManifestSchema.parse((await download(worker, d.id)).body);
+    expect(first.hubToken).toBeUndefined();
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2)', [d.id, worker.u.id]);
+    const second = PackageManifestSchema.parse((await download(worker, d.id)).body);
+    const key = publicKeyFromSeed(TEST_FIELD_SIGNING_KEY);
+    expect(verifyManifest(second, key)).toBe(true);
+    expect(verifyHubToken(second.hubToken!, {
+      countryId: gz, userId: worker.u.id, deviceId: worker.device, distributionId: d.id, packageId: second.packageId,
+    }, Date.parse(second.generatedAt), key)).toBe(true);
+  });
 
   it('splits 120 recipients into 3 chunks whose hashes match the manifest and whose signature verifies', async () => {
     const worker = await phone([[gz, 'case_worker']]);

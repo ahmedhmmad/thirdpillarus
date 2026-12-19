@@ -74,6 +74,25 @@ describe('field sync', () => {
   }, 120_000);
   afterAll(() => h?.stop());
 
+  it('verifies a relayed staff package and credits the original staff member exactly once', async () => {
+    const worker = await phone([[gz, 'case_worker']]);
+    const hub = await phone([[gz, 'country_manager']]);
+    const d = await setup();
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2),($1,$3)', [d.id, worker.u.id, hub.u.id]);
+    const pack = await worker.post(`/api/field/distributions/${d.id}/package`, {});
+    expect(pack.status).toBe(201);
+    const item = await handover(worker, d, 0);
+    const relay = { staffId: worker.u.id, packageId: pack.body.packageId, token: pack.body.hubToken };
+    const bad = await send(hub, [{ ...item, type: 'hub_collection', relay: { ...relay, packageId: randomUUID() } }]);
+    expect(bad.body.items[0].status).toBe('rejected');
+    expect(await rows(item.collection.id)).toHaveLength(0);
+    const ok = await send(hub, [{ ...item, type: 'hub_collection', relay }]);
+    expect(ok.body.items[0].status).toBe('accepted');
+    expect((await send(worker, [item])).body.items[0].status).toBe('replay');
+    expect(await rows(item.collection.id)).toMatchObject([{ staff_user_id: worker.u.id, device_id: worker.device }]);
+    expect(await events(item.collection.id)).toHaveLength(1);
+  });
+
   it('sending the same batch three times creates one collection and one set of events', async () => {
     const p = await phone([[gz, 'case_worker']]);
     const d = await setup({ items: [['cash', 10000], ['food_parcel', 3000]] });

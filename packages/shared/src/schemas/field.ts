@@ -52,6 +52,10 @@ const ScanDenialSchema = z.object({
 export const SyncItemSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('collection'), distributionId: uuidSchema, collection: CollectionInputSchema }),
   z.object({ type: z.literal('scan_denial'), distributionId: uuidSchema, denial: ScanDenialSchema }),
+  z.object({
+    type: z.literal('hub_collection'), distributionId: uuidSchema, collection: CollectionInputSchema,
+    relay: z.object({ staffId: uuidSchema, packageId: uuidSchema, token: z.string().min(1).max(512) }),
+  }),
 ]);
 export type SyncItem = z.output<typeof SyncItemSchema>;
 
@@ -109,6 +113,7 @@ export const FieldRecipientSchema = z.object({
 export type FieldRecipient = z.output<typeof FieldRecipientSchema>;
 
 export const PackageManifestSchema = z.object({
+  hubToken: z.string().min(1).max(512).optional(),
   packageId: uuidSchema,
   distributionId: uuidSchema,
   generatedAt: dateTime,
