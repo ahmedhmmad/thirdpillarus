@@ -9,6 +9,7 @@ environment:
 
 dependencies:
   crypto: ^3.0.8
+  cryptography: ^2.9.0
   device_info_plus: ^13.3.0
   drift: ^2.36.0
   ed25519_edwards: ^0.3.2

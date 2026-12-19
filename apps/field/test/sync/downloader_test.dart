@@ -60,6 +60,9 @@ void main() {
         'fingerprint': 'a' * 64,
       };
       first['hub'] = hub;
+      first['supervisors'] = [
+        {'id': 'lead', 'name': 'Manager'},
+      ];
       first['fieldPolicy'] = {
         'hubRequired': true,
         'supervisorPinRequired': false,
@@ -69,6 +72,7 @@ void main() {
       final row = await db.select(db.distributions).getSingle();
       expect(jsonDecode(row.manifestJson)['hubStaff'], {'worker': 'Worker'});
       expect(jsonDecode(row.manifestJson)['hub'], hub);
+      expect(jsonDecode(row.manifestJson)['supervisors'], {'lead': 'Manager'});
       expect(jsonDecode(row.manifestJson)['fieldPolicy'], first['fieldPolicy']);
       expect(await count('chunks'), 0);
     },

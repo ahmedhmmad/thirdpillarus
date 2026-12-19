@@ -9,6 +9,7 @@ import '../api/client.dart';
 import '../api/errors.dart';
 import '../data/db.dart';
 import '../scan/classify.dart';
+import '../scan/distribution_info.dart';
 import '../util/uuid.dart';
 import 'handover_request.dart';
 import 'photo.dart';
@@ -125,12 +126,13 @@ class Confirm {
     HandoverRequest request,
     Receipt? receipt, {
     String? collectionId,
+    Future<String?> Function()? approve,
   }) async {
     final id = collectionId ?? _newId();
     inFlight.add(id);
     final ConfirmOutcome outcome;
     try {
-      outcome = await _run(request, receipt, id);
+      outcome = await _run(request, receipt, id, approve);
     } finally {
       inFlight.remove(id);
     }
@@ -142,6 +144,7 @@ class Confirm {
     HandoverRequest request,
     Receipt? receipt,
     String id,
+    Future<String?> Function()? approve,
   ) async {
     final cash = request.recipient.items.any((i) => i.kind == 'cash');
     if (cash && receipt == null) return const ReceiptRequired();
@@ -249,10 +252,18 @@ class Confirm {
         await _discard(id); // refused: the server did not write it
         return HandoverRefused(e);
       }
-      return _offline(request, collection, stored, id, collectedAt, e);
+      return _offline(request, collection, stored, id, collectedAt, e, approve);
     } on ApiUnreachable {
       onReachable?.call(false);
-      return _offline(request, collection, stored, id, collectedAt, null);
+      return _offline(
+        request,
+        collection,
+        stored,
+        id,
+        collectedAt,
+        null,
+        approve,
+      );
     }
 
     // The server has the handover. Its file rows turn `ready`, and the family is marked collected here. If the two together
@@ -305,6 +316,7 @@ class Confirm {
     String id,
     DateTime collectedAt,
     ApiError? error,
+    Future<String?> Function()? approve,
   ) async {
     if (request.heldTrust) {
       // Not discarded: the server may have written this UUID after the phone stopped waiting, and its declared files
@@ -313,6 +325,32 @@ class Confirm {
       return error != null && !(error.status >= 500)
           ? HandoverRefused(error)
           : HeldTrustNeedsConnection(id);
+    }
+    if (request.stationId != null &&
+        request.stationId != request.recipient.stationId) {
+      final active = await DistributionInfo.activePackage(
+        db,
+        request.distributionId,
+      );
+      if (active == null) {
+        return const HandoverRefused(
+          ApiError(code: 'pin_missing', status: 403),
+        );
+      }
+      final metadata = jsonDecode(active.manifestJson) as Map;
+      if (metadata['fieldPolicy']?['supervisorPinRequired'] == true) {
+        try {
+          final supervisor = await approve?.call();
+          if (supervisor == null) {
+            return const HandoverRefused(
+              ApiError(code: 'pin_denied', status: 403),
+            );
+          }
+          collection['supervisorId'] = supervisor;
+        } on ApiError catch (e) {
+          return HandoverRefused(e);
+        }
+      }
     }
     final decision = await hub?.call(request, collection);
     if (decision != null) {

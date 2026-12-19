@@ -182,6 +182,10 @@ String? errorTextFor(
     'permission_revoked' => t.errors_permission_revoked(p('countryName')),
     'person_deceased' => t.errors_person_deceased(p('names')),
     'person_not_found' => t.errors_person_not_found,
+    'pin_denied' => t.errors_pin_denied,
+    'pin_issued' => t.errors_pin_issued,
+    'pin_locked' => t.errors_pin_locked,
+    'pin_missing' => t.errors_pin_missing,
     'production_not_authorized' => t.errors_production_not_authorized,
     'program_country' => t.errors_program_country(
       p('programName'),

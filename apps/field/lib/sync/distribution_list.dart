@@ -11,6 +11,7 @@ enum DownloadState { notDownloaded, downloading, ready, outOfDate }
 /// One row of the distributions list: the server's header and what this phone holds of it.
 class DistributionEntry {
   const DistributionEntry({
+    this.hasFieldPolicy = false,
     required this.header,
     required this.state,
     this.done = 0,
@@ -19,6 +20,7 @@ class DistributionEntry {
   });
 
   final Map<String, dynamic> header;
+  final bool hasFieldPolicy;
   final DownloadState state;
 
   /// Chunks on the phone and chunks in the package, while [state] is [DownloadState.downloading].
@@ -79,6 +81,7 @@ Future<Map<String, DistributionEntry>> localEntries(
       entry = DistributionEntry(
         header: header,
         state: old ? DownloadState.outOfDate : DownloadState.ready,
+        hasFieldPolicy: jsonDecode(row.manifestJson)['fieldPolicy'] is Map,
         generatedAt: generated,
       );
     }
@@ -109,6 +112,7 @@ List<DistributionEntry> listEntries({
         DistributionEntry(
           header: header,
           state: mine?.state ?? DownloadState.notDownloaded,
+          hasFieldPolicy: mine?.hasFieldPolicy ?? false,
           done: mine?.done ?? 0,
           total: mine?.total ?? 0,
           generatedAt: mine?.generatedAt,

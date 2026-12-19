@@ -15,6 +15,7 @@ import '../l10n/app_localizations_en.dart';
 import '../scan/distribution_info.dart';
 import '../scan/recipient_view.dart';
 import '../theme.dart';
+import 'supervisor_pin.dart';
 import '../widgets/marks.dart';
 import '../widgets/mode_banner.dart';
 import '../widgets/signature_pad.dart';
@@ -160,7 +161,19 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     });
     try {
       final receipt = await _receipt();
-      final out = await _s.confirm.run(_req, receipt, collectionId: _retryId);
+      final out = await _s.confirm.run(
+        _req,
+        receipt,
+        collectionId: _retryId,
+        approve: () async => mounted
+            ? approveSupervisor(
+                context,
+                _s,
+                _req.countryId,
+                _req.distributionId,
+              )
+            : null,
+      );
       if (!mounted) return;
       setState(() {
         switch (out) {

@@ -76,6 +76,7 @@ void main() {
   Future<HandoverRequest> request(
     String recipientId, {
     bool heldTrust = false,
+    bool otherStation = false,
   }) async {
     final dist = (await DistributionInfo.load(h.db, dId))!;
     final view = (await RecipientView.local(h.db, dist, recipientId))!;
@@ -89,7 +90,8 @@ void main() {
       deviceTime: h.now!,
       staffName: 'Amina R.',
       ownerUserId: 'u1',
-      stationId: sA,
+      stationId: otherStation ? 'other' : sA,
+      otherStationReason: otherStation ? 'Station closed' : null,
       stationName: 'Hall A',
       tokenHash: 'a' * 64,
       heldTrust: heldTrust,
@@ -120,6 +122,27 @@ void main() {
   );
 
   final png = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]);
+
+  test('offline station override needs the enrolled supervisor and queues only the id', () async {
+    h.offline = true;
+    await h.db.customStatement('update distributions set manifest_json = ?', [
+      jsonEncode({
+        'fieldPolicy': {'hubRequired': false, 'supervisorPinRequired': true},
+      }),
+    ]);
+    final r = await request('r1', otherStation: true);
+    expect(await confirm.run(r, null), isA<HandoverRefused>());
+    expect(await h.db.queueFor('u1'), isEmpty);
+    expect(
+      await confirm.run(r, null, approve: () async => 'manager'),
+      isA<HandoverSaved>(),
+    );
+    final row = (await h.db.queueFor('u1')).single;
+    expect(
+      jsonDecode(row.payloadJson)['collection']['supervisorId'],
+      'manager',
+    );
+  });
   final strokes = Uint8List.fromList(utf8.encode('{"strokes":[]}'));
   Receipt signature() => SignatureReceipt(png: png, strokesJson: strokes);
 

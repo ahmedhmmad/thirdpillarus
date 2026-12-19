@@ -15,6 +15,7 @@ import 'country_picker.dart';
 import 'queue_screen.dart';
 import 'scan_screen.dart';
 import 'sign_out_flow.dart';
+import 'supervisor_pin.dart';
 
 /// Today's and upcoming distributions with their download state (mockup gap: built from the rows of the web
 /// DistributionsList: a white card per distribution on the cream page, status pill, progress bar, navy button).
@@ -391,6 +392,9 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                 : null,
             onDownload: () => _download(e),
             onScan: () => _openScan(e),
+            onPin: e.hasFieldPolicy && _online
+                ? () => setupSupervisor(context, _s, widget.session, e.id)
+                : null,
           ),
         ),
     ];
@@ -484,6 +488,7 @@ class _EntryCard extends StatelessWidget {
     required this.onDownload,
     required this.onScan,
     required this.onHub,
+    required this.onPin,
     required this.hosting,
   });
 
@@ -496,6 +501,7 @@ class _EntryCard extends StatelessWidget {
   final VoidCallback onDownload;
   final VoidCallback onScan;
   final VoidCallback? onHub;
+  final VoidCallback? onPin;
   final bool hosting;
 
   @override
@@ -615,6 +621,15 @@ class _EntryCard extends StatelessWidget {
               ),
             ),
           ],
+          if (onPin != null)
+            TextButton.icon(
+              onPressed: busy ? null : onPin,
+              style: TextButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              icon: const Icon(Icons.pin_outlined),
+              label: Text(t.field_pin_setup),
+            ),
           if (onHub != null)
             TextButton.icon(
               key: Key('hub-${entry.id}'),

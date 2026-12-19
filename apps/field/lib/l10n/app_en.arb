@@ -454,6 +454,10 @@
     }
   },
   "errors_person_not_found": "A person in the request is not in this country. This distribution lists people, so send person ids; check them with a Country Manager.",
+  "errors_pin_denied": "Supervisor approval was not verified. Ask an assigned supervisor to check their PIN and this distribution.",
+  "errors_pin_issued": "This PIN has already been issued or enrolled. Ask the supervisor to use their existing PIN.",
+  "errors_pin_locked": "Five incorrect attempts locked this supervisor’s PIN on this phone. Ask another assigned supervisor or serve the family at its assigned station.",
+  "errors_pin_missing": "No supervisor PIN is enrolled on this phone. Connect to the internet and ask an assigned supervisor to set it up.",
   "errors_production_not_authorized": "The legacy consent migration is switched off in production. It runs only after the platform owner (whoever can write the AWS setting /bms/consent-migration-authorized) sets it to true, at a System Admin’s request and after the dry run was reviewed. Nothing was changed.",
   "errors_program_country": "The program {programName} does not run in {countryName}. Choose another program, or ask a System Admin to attach it to this country.",
   "@errors_program_country": {
@@ -753,6 +757,15 @@
   "field_lookup_title": "Search manually",
   "field_mode_offline": "Offline: scans are checked against the list on this phone",
   "field_mode_online": "Online",
+  "field_pin_choose": "Select the supervisor who will enter their PIN on this phone.",
+  "field_pin_enroll": "Enroll on this phone",
+  "field_pin_enter": "Enter your six-digit supervisor PIN",
+  "field_pin_failed": "PIN setup did not finish. Check the internet connection and contact the Country Manager.",
+  "field_pin_issue": "Issue my PIN",
+  "field_pin_keep": "Shown once. Memorize this PIN for this distribution. Do not share it with other staff.",
+  "field_pin_ready": "Supervisor PIN enrolled on this phone.",
+  "field_pin_setup": "Supervisor PIN",
+  "field_pin_verify": "Approve handover",
   "field_queue_batchRefused": "The server did not take the queue. {reason}",
   "@field_queue_batchRefused": {
     "placeholders": {
