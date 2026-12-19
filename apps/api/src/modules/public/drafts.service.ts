@@ -10,6 +10,7 @@ import { runInRequestTx, type RequestCtx } from '../../platform/tx';
 import { ID_TYPE, IntakeService, type SealedId, type SealedIds } from '../families/intake.service';
 import { ConsentService } from '../messaging/consent.service';
 import { PublicDb, type DraftWrite } from './public-db';
+import type { HumanCheck } from './turnstile';
 
 /** The non-login "Public application" system user (migration 0055): created_by of everything a submit writes. */
 export const PUBLIC_APPLICATION_USER_ID = '00000000-0000-0000-0000-00000000b4b0';
@@ -106,7 +107,7 @@ export class DraftsService {
    * too, as the system user: sealing, units, assessments, review items. Duplicates are not refused (the review queue sees them; the family sees
    * the same confirmation either way).
    */
-  async submit(draftId: string, country: { id: string; phoneCode: string; familyEmailAllowed: boolean }, submitKey: string): Promise<SubmitResult> {
+  async submit(draftId: string, country: { id: string; phoneCode: string; familyEmailAllowed: boolean }, submitKey: string, verifyHuman: () => Promise<HumanCheck>): Promise<SubmitResult> {
     const ctx: RequestCtx = { userId: PUBLIC_APPLICATION_USER_ID, countryIds: [country.id], requestId: randomUUID() };
     return runInRequestTx(this.apiDb, ctx, async (tx) => {
       await sql`select pg_advisory_xact_lock(hashtextextended(${draftId}, 0))`.execute(tx);
@@ -131,6 +132,13 @@ export class DraftsService {
       if (!parsed.success) {
         throw new UnprocessableEntityException({ code: 'application_invalid', fields: [...new Set(parsed.error.issues.map((i) => publicField(i.path)))] });
       }
+
+      // The human check comes last of the cheap checks and under the draft's lock: a request that would be refused anyway (an incomplete
+      // answer) or that is a repeat of one already sent never spends the single-use token, and a concurrent double tap waits here and then
+      // answers from the first request's result instead of presenting the same token twice.
+      const human = await verifyHuman();
+      if (human === 'failed') throw new DraftRefusal(403, 'human_check_failed');
+      if (human === 'unavailable') throw new DraftRefusal(503, 'human_check_unavailable');
 
       const { id } = await this.intake.createSealedDraft(tx, country.id, shaped, sealed);
       const { householdIds } = await this.intake.submit(ctx, country.id, id, true, { intakeSource: 'public_link', consentSource: 'public_form' });

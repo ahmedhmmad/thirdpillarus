@@ -31,7 +31,7 @@ export type AppOptions = PlatformOptions & {
   messaging?: MessagingOptions;
   /** The anonymous pool of the public pages (role app_public); defaults to the API's own connection. */
   publicDb?: DbOptions;
-  /** The human check of the public form; tests pass a fake, production reads TURNSTILE_MODE. */
+  /** The human check of the public form; tests pass a fake; by default it is live except in test and development (see turnstileMode). */
   turnstile?: TurnstilePort;
 };
 

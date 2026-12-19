@@ -191,10 +191,13 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
   };
 
   const handleSubmitError = (e: unknown): void => {
+    // a human-check token is single use and the server may have spent it: whatever went wrong, the next try needs a fresh one
+    turnstile.reset();
     if (!(e instanceof ApplyError)) return setNotice(t(lang, 'sendFailed'));
+    if (e.code === 'human_check_unavailable') return setNotice(t(lang, 'unavailable'));
     if (e.code === 'draft_expired') return setPhase({ kind: 'expired' });
     if (e.code === 'applications_closed') return setPhase({ kind: 'closed', message: (e.body.message as Bilingual | undefined) ?? null });
-    if (e.code === 'human_check_failed') { turnstile.reset(); return setNotice(t(lang, 'humanFailed')); }
+    if (e.code === 'human_check_failed') return setNotice(t(lang, 'humanFailed'));
     if (e.code === 'csrf_invalid' || e.code === 'bad_origin') return setNotice(t(lang, 'csrf'));
     if (e.status === 429) return setNotice(t(lang, 'tooMany'));
     if (e.code === 'application_incomplete' || e.code === 'application_invalid') {

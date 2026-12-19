@@ -9,7 +9,7 @@ import { ApplyController } from './apply.controller';
 import { DigitalIdController } from './digital-id.controller';
 import { DraftsService } from './drafts.service';
 import { PUBLIC_APP_ORIGIN } from './public.tokens';
-import { FakeTurnstile, LiveTurnstile, TURNSTILE_PORT, type TurnstilePort } from './turnstile';
+import { FakeTurnstile, LiveTurnstile, TURNSTILE_PORT, turnstileMode, type TurnstilePort } from './turnstile';
 import { PUBLIC_DB, PublicDb } from './public-db';
 import { PUBLIC_RATE_KEY, RateLimitService } from './rate-limit.service';
 import { publicRateKeyFromEnv } from '../../config';
@@ -21,20 +21,19 @@ export interface PublicOptions {
   rateKey?: string;
   /** The origin of the application page (APP_BASE_URL); defaults to the environment. */
   appOrigin?: string;
-  /** The human check; defaults to Cloudflare Turnstile only when TURNSTILE_MODE=live, else the fake that accepts the documented test token. */
+  /** The human check; defaults by NODE_ENV (live everywhere except test and development). */
   turnstile?: TurnstilePort;
   /** Where the Turnstile secret is read from in live mode (the same store the messaging settings write to); defaults to the environment's. */
   secretStore?: SecretStore;
 }
 
-/** Cloudflare is called only when TURNSTILE_MODE=live is set on purpose (the same rule as TWILIO_MODE): anything else uses the fake. */
+/** Fails closed: the fake only in test and development (see turnstileMode); everywhere else Cloudflare's siteverify with the secret from the messaging config. */
 function turnstileFromEnv(db: Kysely<DB>, store: SecretStore | undefined, listenUrl: string): TurnstilePort {
-  if (process.env.TURNSTILE_MODE === 'live') {
+  if (turnstileMode() === 'live') {
     const cache = new ConfigCache(db, store ?? secretStoreFromEnv(), listenUrl);
     cache.start().catch(() => console.warn(JSON.stringify({ level: 'warn', event: 'turnstile_config_start_failed' })));
     return new LiveTurnstile(cache);
   }
-  if (process.env.NODE_ENV === 'production') console.warn(JSON.stringify({ level: 'warn', event: 'turnstile_fake_in_production' }));
   return new FakeTurnstile();
 }
 

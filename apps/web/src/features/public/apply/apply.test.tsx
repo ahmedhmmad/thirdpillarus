@@ -273,6 +273,33 @@ describe('the application page', () => {
     expect(screen.getByText('Enter a real date of birth.')).toBeTruthy();
   });
 
+  it('resets the human check after every failed send (its token is single use) and says when applications cannot be sent', async () => {
+    const reset = vi.fn();
+    let onToken: (t: string) => void = () => undefined;
+    (window as unknown as { turnstile: unknown }).turnstile = {
+      render: (_el: unknown, o: { callback: (t: string) => void }) => { onToken = o.callback; return 'w1'; }, remove: vi.fn(), reset,
+    };
+    responder = happy(config({ turnstileSiteKey: 'site-key' }), { ...full, step: 3 });
+    await open();
+    await waitFor(() => expect(onToken).not.toBe(undefined));
+    const send = () => screen.getByRole('button', { name: 'Send application' }) as HTMLButtonElement;
+    expect(send().disabled).toBe(true); // no token yet
+    onToken('tok-1');
+    await waitFor(() => expect(send().disabled).toBe(false));
+    const base = responder;
+    responder = (c) => (c.url.endsWith('/submit') ? { status: 503, body: { code: 'human_check_unavailable' } } : base(c));
+    fireEvent.click(send());
+    expect(await screen.findByText('Applications cannot be sent right now. Please try again later.')).toBeTruthy();
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect((calls.find((c) => c.url.endsWith('/submit'))!.body as { turnstileToken: string }).turnstileToken).toBe('tok-1');
+    responder = (c) => (c.url.endsWith('/submit') ? { status: 422, body: { code: 'application_invalid', fields: ['phone'] } } : base(c));
+    onToken('tok-2');
+    await waitFor(() => expect(send().disabled).toBe(false));
+    fireEvent.click(send());
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(2));
+    delete (window as unknown as { turnstile?: unknown }).turnstile;
+  });
+
   it('writes nothing to the phone: no localStorage, sessionStorage, IndexedDB or document.cookie', async () => {
     const set = vi.spyOn(Storage.prototype, 'setItem');
     const cookie = vi.spyOn(document, 'cookie', 'set');

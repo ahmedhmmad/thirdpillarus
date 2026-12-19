@@ -25,6 +25,7 @@ const MESSAGES = {
     en: 'Your saved answers expired after 7 days. Please start again.',
     ar: 'انتهت صلاحية إجاباتك المحفوظة بعد 7 أيام. يرجى البدء من جديد.',
   },
+  human_check_unavailable: { en: 'Applications cannot be sent right now. Please try again later.', ar: 'لا يمكن إرسال الطلبات الآن. يرجى المحاولة لاحقًا.' },
   human_check_failed: { en: 'We could not confirm that you are a person. Please try again.', ar: 'تعذّر التأكد من أنك شخص حقيقي. يرجى المحاولة مرة أخرى.' },
   bad_origin: {
     en: 'This request did not come from the application page. Open the page again and retry.',
@@ -103,7 +104,7 @@ export class ApplyController {
   }
 
   private draftIdOf(req: ApplyRequest): string | null {
-    for (const v of cookieValues(req.headers.cookie, DRAFT_COOKIE)) if (uuid.safeParse(v).success) return v;
+    for (const v of cookieValues(req.headers.cookie, DRAFT_COOKIE)) if (uuid.safeParse(v).success) return v.toLowerCase(); // the same text the draft's lock is taken on
     return null;
   }
 
@@ -226,18 +227,19 @@ export class ApplyController {
     const wait = await this.limits.hit('submit', ip);
     if (wait > 0) refuse(res, 429, 'too_many_requests', 'submit_rate', {}, wait);
 
-    if (!(await this.turnstile.verify(body.turnstileToken, ip))) {
-      const slow = await this.limits.hit('human_fail', ip);
-      if (slow > 0) refuse(res, 429, 'too_many_attempts', 'human_check_burst', {}, slow);
-      refuse(res, 403, 'human_check_failed', 'human_check_failed');
-    }
-
     try {
-      const r = await this.drafts.submit(draftId, { id: cfg.countryId, phoneCode: cfg.phoneCode, familyEmailAllowed: cfg.familyEmailAllowed }, body.submitKey);
+      const r = await this.drafts.submit(draftId, { id: cfg.countryId, phoneCode: cfg.phoneCode, familyEmailAllowed: cfg.familyEmailAllowed }, body.submitKey, () => this.turnstile.verify(body.turnstileToken, ip));
       return this.done(res, r.householdIds);
     } catch (e) {
       if (e instanceof DraftRefusal) {
         if (e.code === 'draft_expired') res.setHeader('Set-Cookie', clearedDraftCookie());
+        if (e.code === 'human_check_unavailable') refuse(res, 503, 'human_check_unavailable', 'human_check_unavailable');
+        if (e.code === 'human_check_failed') {
+          // only a failed check counts toward the address's failure limit; every other refusal leaves it alone
+          const slow = await this.limits.hit('human_fail', ip);
+          if (slow > 0) refuse(res, 429, 'too_many_attempts', 'human_check_burst', {}, slow);
+          refuse(res, 403, 'human_check_failed', 'human_check_failed');
+        }
         refuse(res, e.getStatus(), e.code as Refusal, null, e.extra);
       }
       if (e instanceof HttpException && e.getStatus() === 422) {

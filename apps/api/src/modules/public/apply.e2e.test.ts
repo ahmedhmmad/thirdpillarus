@@ -74,13 +74,14 @@ describe('public application form', () => {
     await save(v);
     const before = await households();
     const key = randomUUID();
-    const [a, b] = await Promise.all([submit(v, { key }), submit(v, { key })]);
+    // a real token verifies once: both taps carry the same one, so the second must be answered from the first's result, not re-verified
+    const [a, b] = await Promise.all([submit(v, { key, token: `${TOKEN}#tap-${key}` }), submit(v, { key, token: `${TOKEN}#tap-${key}` })]);
     expect([a.status, b.status]).toEqual([200, 200]);
     expect(a.body.reference).toMatch(/^TP-[0-9A-F]{8}$/);
     expect(b.body).toEqual(a.body);
     expect(await households()).toBe(before + 1);
     // and a later retry of the same key still answers the same
-    expect((await submit(v, { key })).body).toEqual(a.body);
+    expect((await submit(v, { key, token: `${TOKEN}#tap-${key}` })).body).toEqual(a.body);
     expect(await households()).toBe(before + 1);
     // the draft no longer holds the answers
     const [d] = await h.admin<{ payload: unknown; household_ids: string[] }>(`select payload, household_ids from public_drafts where id = $1`, [v.draft]);
@@ -175,6 +176,36 @@ describe('public application form', () => {
     expect(await households()).toBe(before + 1);
   });
 
+  it('a single-use token is not spent by a submit that fails for another reason, and those failures do not count against the address', async () => {
+    const v = await visit();
+    await save(v, { lang: 'en', familyType: 'single_mother', members: [{ key: 'm1', name: 'Half', role: 'head' }] });
+    const token = `${TOKEN}#once-${randomUUID()}`;
+    const before = await households();
+    for (let i = 0; i < 32; i += 1) await submit(v, { token }).expect(422); // more than the 30 an hour that human-check failures may make
+    await save(v, answers());
+    await submit(v, { token }).expect(200); // the same token still works: it was never presented to Cloudflare
+    expect(await households()).toBe(before + 1);
+    // and it is spent now
+    const w = await visit(v.ip);
+    await save(w, answers());
+    const reuse = await submit(w, { token }).expect(403);
+    expect(reuse.body.code).toBe('human_check_failed');
+  });
+
+  it('an unavailable human check refuses with its own message, creates nothing and counts nothing', async () => {
+    const v = await visit();
+    await save(v);
+    const before = await households();
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    for (let i = 0; i < 32; i += 1) {
+      const res = await submit(v, { token: `${TOKEN}#unavailable` }).expect(503);
+      expect(res.body).toMatchObject({ code: 'human_check_unavailable', message: { en: 'Applications cannot be sent right now. Please try again later.', ar: expect.any(String) } });
+    }
+    expect(spy.mock.calls.map((c) => String(c[0]))).toContain(JSON.stringify({ metric: 'PublicRefusals', reason: 'human_check_unavailable' }));
+    expect(await households()).toBe(before);
+    await submit(v).expect(200); // and the address is not slowed
+  });
+
   it('missing or wrong Origin or CSRF gives 403 on submit and on draft saves; no household', async () => {
     const v = await visit();
     await save(v);
@@ -250,6 +281,7 @@ describe('public application form', () => {
     const cfg = await h.withOrigin(h.http().get('/api/public/apply/GZ/config')).set('x-bms-client-ip', ip).expect(200);
     const csrfCookie = ([] as string[]).concat(cfg.headers['set-cookie'] ?? []).find((c) => c.startsWith('bms_csrf='))!;
     expect(csrfCookie).toMatch(/Path=\/api\/public/);
+    expect(csrfCookie).toMatch(/HttpOnly/);
     expect(csrfCookie).toMatch(/Secure/);
     expect(csrfCookie).toMatch(/SameSite=Strict/);
     expect(csrfCookie).toContain(cfg.body.csrfToken);

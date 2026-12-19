@@ -74,6 +74,8 @@ begin
     insert into public.public_drafts (country_id, payload) values (p_country, p_payload) returning id into v_id;
     return jsonb_build_object('state', 'saved', 'id', v_id);
   end if;
+  -- the same lock the submit takes (API: pg_advisory_xact_lock(hashtextextended(<id>, 0))): a save never lands between a submit's read and its finish
+  perform pg_advisory_xact_lock(hashtextextended(p_id::text, 0));
   select x.submitted_at, x.last_saved_at into d from public.public_drafts x where x.id = p_id and x.country_id = p_country for update;
   if not found then
     return jsonb_build_object('state', 'gone');

@@ -49,3 +49,11 @@ After any stop: record what happened, review `awaiting_investigation` rows by ha
 ## Finish
 
 Remove the test persons and their consent data per the retention process, set the kill switch back on, record the result (date, recipients, outcome, any finding) and give it to the user. Production activation is a separate, explicit decision.
+
+## Turnstile keys (the public application form)
+
+The public form checks every submit with Cloudflare Turnstile and **fails closed**: outside `NODE_ENV=test|development` the live check always runs (`TURNSTILE_MODE` is ignored), and if no secret is active the form answers "Applications cannot be sent right now" and accepts nothing. The site key goes in Admin settings, Messaging (`messaging_config.turnstile_site_key`); the secret is saved there too (SSM `/bms/turnstile/secret`, by version).
+
+- **Staging:** use Cloudflare's published test pair, through the same live path. Site key `1x00000000000000000000AA` (always passes; the widget returns the dummy token `XXXX.DUMMY.TOKEN.XXXX`) with secret `1x0000000000000000000000000000000AA`. For a failure drill use site key `2x00000000000000000000AB` with secret `2x0000000000000000000000000000000AA` (always fails).
+- **Production:** create a real Turnstile widget for the app domain in the Cloudflare dashboard (managed mode) and save its real site key and secret. Never leave the test pair in production: it lets any bot pass.
+- Alarm: `PublicRefusals` with reason `human_check_unavailable` means no secret or Cloudflare unreachable; `human_check_failed` bursts mean bots.

@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
-/** The double-submit pair of the public form: a cookie the page never reads, and the same value in a header the page sends (from the config answer). */
+/** The double-submit pair of the public form: an HttpOnly cookie the page never reads, and the same value in a header the page sends (from the config answer). */
 export const PUBLIC_CSRF_COOKIE = 'bms_csrf';
 export const PUBLIC_CSRF_HEADER = 'x-bms-csrf';
 export const DRAFT_COOKIE = 'bms_draft';
@@ -42,6 +42,6 @@ export function originOk(origin: string | string[] | undefined, allowed: string)
   return typeof origin === 'string' && origin === allowed;
 }
 
-export const csrfCookie = (value: string): string => `${PUBLIC_CSRF_COOKIE}=${value}; Path=${PUBLIC_COOKIE_PATH}; Secure; SameSite=Strict; Max-Age=${DRAFT_DAYS * 86400}`;
+export const csrfCookie = (value: string): string => `${PUBLIC_CSRF_COOKIE}=${value}; Path=${PUBLIC_COOKIE_PATH}; HttpOnly; Secure; SameSite=Strict; Max-Age=${DRAFT_DAYS * 86400}`;
 export const draftCookie = (id: string): string => `${DRAFT_COOKIE}=${id}; Path=${PUBLIC_COOKIE_PATH}; HttpOnly; Secure; SameSite=Strict; Max-Age=${DRAFT_DAYS * 86400}`;
 export const clearedDraftCookie = (): string => `${DRAFT_COOKIE}=; Path=${PUBLIC_COOKIE_PATH}; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
