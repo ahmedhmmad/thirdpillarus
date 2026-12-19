@@ -16,13 +16,13 @@ The December 18 completion brief on `feat/3c-followups` permits Phase 3d work in
 - All 111 field API tests passed across 12 files with the WSL host override and serial test files, including the package and relay tests. The Flutter suite passed 474 tests with two skips. Physical multi-phone verification remains pending.
 - Supervisor PIN, offline assistance logging, held-trust offline journals, and in-app family photos/documents remain pending.
 - Two card holders are excluded until Phase 4b is merged, per the completion brief dependency.
-- Queue-only sign-in is excluded pending the owner decision recorded in `2026-12-15-phase-3c-rulings.md`.
+- The owner approved restricted queue-only sign-in on December 19. Implementation and access-control tests are pending.
 
 ## Required next steps
 
 1. Verify staff assignment, expiry, duplicate handling and recovery against the API and two phones.
 2. Continue the feature sequence in the Phase 3d plan.
-3. Obtain any open owner decisions, including the queue-only sign-in ruling and macOS CI cost approval.
+3. Obtain owner approval before incurring macOS CI costs.
 4. Implement and test Phase 3d in its own branch, then validate iOS builds and critical device journeys on macOS/iOS hardware.
 
 This status note does not authorize a merge, deployment, cloud access, or release.

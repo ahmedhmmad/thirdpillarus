@@ -4,7 +4,7 @@
 
 **Goal:** Extend the offline-first field app with hub-assisted duplicate prevention, local supervisor overrides, offline assistance and held-trust journals, encrypted family documents, and iOS support. Keep collection events auditable and idempotent across retries, app restarts, country changes, and network loss.
 
-**Scope:** The seven features listed in the 2026-12-18 field app completion brief. Queue-only sign-in is excluded pending owner approval. The two-card-holder flow depends on Phase 4b and must be rebased onto its merged contract before implementation. No additional paid services or AWS access.
+**Scope:** The seven features listed in the 2026-12-18 field app completion brief, including queue-only sign-in approved on December 19. The two-card-holder flow depends on Phase 4b and must be rebased onto its merged contract before implementation. No additional paid services or AWS access.
 
 **Rules:** TDD per repository policy. Each feature needs app and server tests. Shared schema, scan and migration changes need an explicit PR rationale. Existing migrations are immutable; use the next free number at or above `0090` after checking `origin/main`. Keep Arabic and English strings paired. Test data only. Do not deploy or access AWS.
 
@@ -24,12 +24,17 @@
 - Database suites run one at a time with `--maxWorkers=2`, only when the owner confirms Podman is free.
 - Device coverage: three-phone hub, network loss during sync, app kill during handover, SQLCipher rekey, camera scan, and privacy screen behavior. Record devices and results in `docs/plans/2026-12-18-field-device-test-results.md`.
 - Run Flutter golden tests for both languages and review changed images by eye. Run the full CI commands before each PR.
-- Keep the open Country Manager queue-only sign-in ruling documented until the owner decides.
+- Test queue-only authentication at the API and on the phone. Cover wrong user, different device, revoked device, deactivation, access to other routes, audit records and automatic session termination.
 - Submit one Phase 3d PR to `main`; do not merge it.
 
 ## Owner decisions and dependencies
 
-- Confirm queue-only sign-in before adding it; it is outside this plan's implementation.
+The owner confirmed these requirements on December 19, 2026.
+
+- One Android phone hosts the hotspot and local server. Scanners switch automatically. A supervisor must approve backup takeover. Require a hub by default in Gaza and the West Bank, with the setting off in Egypt.
+- Issue each supervisor or Country Manager a separate six-digit PIN per distribution. Use Argon2 with a device-keystore salt and lock after five incorrect attempts. Enable the requirement in Gaza and the West Bank. Leave it off in Egypt unless a System Admin enables it.
+- Audit queue-only sign-in. Allow only the recording user on the same unrevoked device to upload the pending queue. Accept deactivated users' uploads with `needs_review`. Expose no beneficiary data, downloads or other screens. End the session when the queue empties.
+- Use the local Figma folder for layouts, screens and navigation without importing its code. The staff web app and mockup govern colour, typography and logo. Written requirements govern offline behaviour, permissions, errors and Arabic RTL.
 - Phase 4b must merge before two-card-holder support is implemented.
 - Decide whether a macOS CI runner is acceptable before adding iOS CI.
 - Arabic app display name, iOS team ID, distribution channel, privacy-policy URL, and support contact are store-release inputs and are not guessed here.
