@@ -119,6 +119,22 @@ describe('admin: resend invite and reset password (Cognito sends the email)', ()
     expect(await h.admin(`select 1 from audit_log where action = 'password_reset' and context->>'userId' = $1`, [u.id])).toHaveLength(0);
   });
 
+  it('reset password: if the sign-out fails nothing is reset; if the reset fails after sign-out, 502; neither is audited', async () => {
+    for (const at of ['signout', 'reset'] as const) {
+      const u = await target(true);
+      h.idp.failResetAt = at;
+      try {
+        const res = await post(`/api/users/${u.id}/reset-password`, admin).expect(502);
+        expect(res.body.error).toBe('identity_provider_unavailable');
+      } finally {
+        h.idp.failResetAt = null;
+      }
+      expect(h.idp.passwordResets).not.toContain(u.email);
+      expect(h.idp.signedOut.includes(u.email)).toBe(at === 'reset');
+      expect(await h.admin(`select 1 from audit_log where action = 'password_reset' and context->>'userId' = $1`, [u.id])).toHaveLength(0);
+    }
+  });
+
   it('a replay with the same key does not reset again', async () => {
     const u = await target(true);
     const key = randomUUID();

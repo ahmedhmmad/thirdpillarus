@@ -112,11 +112,17 @@ describe('CognitoIdentityProvider account state, resend invite and password rese
     expect(sent[0]).toBeInstanceOf(AdminCreateUserCommand);
     expect((sent[0] as AdminCreateUserCommand).input).toEqual({ UserPoolId: 'eu-west-1_TESTPOOL1', Username: 'the-sub', MessageAction: 'RESEND' });
   });
-  it('resetPassword: AdminResetUserPassword, then AdminUserGlobalSignOut', async () => {
+  it('resetPassword: AdminUserGlobalSignOut first, then AdminResetUserPassword', async () => {
     const { p, sent } = stubbed(() => ({}));
     await p.resetPassword(byEmail);
-    expect(sent[0]).toBeInstanceOf(AdminResetUserPasswordCommand);
-    expect(sent[1]).toBeInstanceOf(AdminUserGlobalSignOutCommand);
-    expect((sent[1] as AdminUserGlobalSignOutCommand).input).toEqual({ UserPoolId: 'eu-west-1_TESTPOOL1', Username: 'a@example.org' });
+    expect(sent[0]).toBeInstanceOf(AdminUserGlobalSignOutCommand);
+    expect(sent[1]).toBeInstanceOf(AdminResetUserPasswordCommand);
+    expect((sent[0] as AdminUserGlobalSignOutCommand).input).toEqual({ UserPoolId: 'eu-west-1_TESTPOOL1', Username: 'a@example.org' });
+  });
+  it('resetPassword: when the sign-out fails the reset is never sent', async () => {
+    const { p, sent } = stubbed(() => { throw Object.assign(new Error('boom'), { name: 'InternalErrorException' }); });
+    await expect(p.resetPassword(bySub)).rejects.toThrow('boom');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toBeInstanceOf(AdminUserGlobalSignOutCommand);
   });
 });

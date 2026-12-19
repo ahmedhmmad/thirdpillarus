@@ -295,7 +295,12 @@ describe('identity', () => {
       },
     });
     const pool = Object.values(t.identity.findResources('AWS::Cognito::UserPool'))[0] as any;
-    expect(JSON.stringify(pool.Properties.AdminCreateUserConfig.InviteMessageTemplate.EmailMessage)).toContain('{username}');
+    const body = JSON.stringify(pool.Properties.AdminCreateUserConfig.InviteMessageTemplate.EmailMessage);
+    // {username} is the internal id with the email alias: only as a reference, never as the sign-in name
+    expect(body).toContain('Account reference: {username}');
+    expect(body).toContain('مرجع الحساب: {username}');
+    expect(body).not.toMatch(/your email \{username\}/);
+    expect(body).toContain('with your email address and the temporary password {####}');
   });
 
   it('an email change takes effect only after the new address is verified', () => {

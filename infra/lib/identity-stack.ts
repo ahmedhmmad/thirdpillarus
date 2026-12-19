@@ -54,7 +54,8 @@ export class IdentityStack extends Stack {
       // is {####}. Neutral, English and Arabic in one message, with the app address.
       userInvitation: {
         emailSubject: 'You have been invited to the BMS | تمت دعوتك إلى نظام إدارة المستفيدين',
-        emailBody: `Hello, you have been invited to the Beneficiary Management System.\nSign in at https://${appDomain} with your email {username} and the temporary password {####}. You will be asked to choose a new password.\n\nمرحباً، تمت دعوتك إلى نظام إدارة المستفيدين.\nسجّل الدخول عبر https://${appDomain} باستخدام بريدك {username} وكلمة المرور المؤقتة {####}، وسيُطلب منك اختيار كلمة مرور جديدة.`,
+        // With the email sign-in alias {username} is Cognito's internal id, not the email, so it is shown only as a reference.
+        emailBody: `Hello, you have been invited to the Beneficiary Management System.\nSign in at https://${appDomain} with your email address and the temporary password {####}. You will be asked to choose a new password.\nAccount reference: {username}\n\nمرحباً، تمت دعوتك إلى نظام إدارة المستفيدين.\nسجّل الدخول عبر https://${appDomain} باستخدام عنوان بريدك الإلكتروني وكلمة المرور المؤقتة {####}، وسيُطلب منك اختيار كلمة مرور جديدة.\nمرجع الحساب: {username}`,
       },
       deletionProtection: config.envName === 'prod',
       removalPolicy: RemovalPolicy.RETAIN,

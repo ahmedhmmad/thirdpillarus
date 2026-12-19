@@ -25,6 +25,8 @@ export class FakeIdentityProvider implements IdentityProvider {
   resends: string[] = [];
   passwordResets: string[] = [];
   signedOut: string[] = [];
+  /** Make resetPassword fail at its first step (global sign-out) or its second (the reset itself). */
+  failResetAt: 'signout' | 'reset' | null = null;
   private seq = 0;
   createUser(email: string, opts: { temporaryPassword?: string } = {}): Promise<{ sub?: string }> {
     if (this.fail) return Promise.reject(new Error('idp down'));
@@ -75,8 +77,10 @@ export class FakeIdentityProvider implements IdentityProvider {
     if (this.fail) return Promise.reject(new Error('idp down'));
     const email = this.find(ref);
     if (email === undefined) return Promise.reject(Object.assign(new Error('User does not exist.'), { name: 'UserNotFoundException' }));
-    this.passwordResets.push(email);
+    if (this.failResetAt === 'signout') return Promise.reject(new Error('idp down'));
     this.signedOut.push(email);
+    if (this.failResetAt === 'reset') return Promise.reject(new Error('idp down'));
+    this.passwordResets.push(email);
     return Promise.resolve();
   }
   resetMfa(ref: IdentityRef): Promise<void> {

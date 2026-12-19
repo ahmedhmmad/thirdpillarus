@@ -29,8 +29,8 @@ export interface IdentityProvider {
    */
   resendInvite(ref: IdentityRef): Promise<void>;
   /**
-   * AdminResetUserPassword (Cognito emails a code; the next sign-in asks for it and a new password) and
-   * AdminUserGlobalSignOut (their refresh tokens stop working).
+   * AdminUserGlobalSignOut first (their refresh tokens stop working; if it fails nothing is reset), then
+   * AdminResetUserPassword (Cognito emails a code; the next sign-in asks for it and a new password).
    */
   resetPassword(ref: IdentityRef): Promise<void>;
 }

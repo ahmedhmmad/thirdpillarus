@@ -89,8 +89,9 @@ export class CognitoIdentityProvider implements IdentityProvider {
   }
 
   async resetPassword(ref: IdentityRef): Promise<void> {
-    await this.client.send(new AdminResetUserPasswordCommand({ UserPoolId: this.userPoolId, Username: usernameOf(ref) }));
+    // Sign out first: if that fails nothing has been reset yet, and the person's old sessions can never outlive the reset.
     await this.client.send(new AdminUserGlobalSignOutCommand({ UserPoolId: this.userPoolId, Username: usernameOf(ref) }));
+    await this.client.send(new AdminResetUserPasswordCommand({ UserPoolId: this.userPoolId, Username: usernameOf(ref) }));
   }
 
   async resetMfa(ref: IdentityRef): Promise<void> {
