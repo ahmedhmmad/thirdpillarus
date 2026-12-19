@@ -121,6 +121,19 @@ The system **records aid and is the source of truth for a held-zakat trust ledge
 - **API spec:** the API publishes **OpenAPI**. The Dart client for the Flutter app is generated from it.
 - **Flutter app:** a separate project, which may live in the same repo. It uses `drift` with SQLCipher for local data and `mobile_scanner` for QR codes.
 
+### Messaging, public pages and tokens (architecture notes added by Phase 4b)
+Detail: `2026-12-17-phase-4b-design.md` (revision 3; §12 wins) and the delivery report `2026-12-17-phase-4b-delivery.md`.
+- **Messaging.**
+  - Every family message is one `outbox_messages` row. The API writes it in the same transaction as the event that causes it (an approval, an application, an invitation); the worker sends it. Nothing sends from a request.
+  - Consent is checked per person, contact point, channel and purpose when the row is queued and again at every send point. Quiet hours, caps and budget reservations come next. Channel order is WhatsApp, then SMS, then email, each only where configured and consented.
+  - An unknown outcome is `awaiting_investigation` and is never resent or sent on another channel automatically. The SMS fallback is one row with a fallback key.
+  - Twilio status and inbound webhooks (`/hooks/twilio/*`) are verified by signature and never change state on a bad one. STOP and START run through SECURITY DEFINER functions across countries. A START on a shared number opens a consent follow-up item and restores nothing.
+  - Credentials live in SSM under a dedicated KMS key and are activated by explicit version numbers held in `messaging_config`, with history and rollback. The global kill switch ships on.
+  - A link in an outbox row is stored as a reference to its token; the worker opens the encrypted copy at send time, so no plaintext link or token is kept in `outbox_messages`.
+- **Public pages.** `/apply` and `/id` are separate small bundles (their own entry points, no staff code, no third-party requests), served with `no-store`, `noindex` and a strict CSP. Their API routes (`/api/public/*`) run as a database role that can only call SECURITY DEFINER functions. The client IP reaches the API as `x-bms-client-ip` set by CloudFront. Rate counters store HMAC keys, never an IP or token. The application form uses drafts (server side, 7 days), a CSRF value and an Origin check, and Cloudflare Turnstile on submit, which fails closed outside test and development.
+- **Tokens.** One `digital_ids` table holds `family` (printed card), `digital` (the family's digital ID) and `distribution` tokens, each with a holder person (head or spouse). Printed and digital tokens are independent: reissuing one does not revoke the other. Scans on the web and in the field app share the same test vectors and show the holder; a revoked token answers "revoked" with no household details. Tokens are stored as hashes plus an encrypted copy that supports staff resend and copy, and each reveal is audited.
+- **Cost and operations.** Six new alarms and one KMS key per environment; AWS WAF is built as code and off by default.
+
 ### Running it
 - **Containers:** Docker Compose on EC2. Access is through SSM Session Manager only, and port 22 is closed. OS security patches are automatic (SSM Patch Manager). The Docker socket is never mounted into a container.
 - **Deploys:**

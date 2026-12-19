@@ -74,7 +74,8 @@ test('a user without medical sees no Medical tab; with medical the tab shows the
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Fatima');
   await expect(page.getByRole('tab', { name: 'Documents' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Medical' })).toHaveCount(0);
-  expect(screenCalls(seen).map((r) => r.path)).toEqual([`/api/households/${H1}`, `/api/persons/${P1}/money`]);
+  // the household, the head's money and (Phase 4b) the household's reach block: digital ID, consent and message history
+  expect(screenCalls(seen).map((r) => r.path)).toEqual([`/api/households/${H1}`, `/api/persons/${P1}/money`, `/api/households/${H1}/reach`]);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 
   const med = { id: 'm1', personId: P2, conditions: ['asthma'], diagnosis: 'Asthma', treatment: 'Inhaler', urgency: 'urgent', mobility: null, evacuated: false, monthlyCost: { minor: '15000', currency: 'EGP' } };
