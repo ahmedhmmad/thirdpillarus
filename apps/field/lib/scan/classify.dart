@@ -5,7 +5,8 @@ import 'package:drift/drift.dart';
 import '../data/db.dart';
 
 /// Port of `packages/shared/src/scan.ts`; it must pass `packages/shared/src/scan-vectors.json`.
-/// The string values are the TypeScript ones: token kind `family|distribution`, distribution status, unit
+/// The string values are the TypeScript ones: token kind `family|distribution|digital` (a digital ID classifies exactly
+/// like a family card), distribution status, unit
 /// `household|person`, recipient status `waiting|collected|denied|absent|removed`, fund rule
 /// `zakat_and_sadaqah|zakat_only|sadaqah_only`.
 class DistributionFacts {

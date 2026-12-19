@@ -111,7 +111,7 @@ describe('Wakalah & held zakat nav item', () => {
 describe('Money tab', () => {
   it('the Money tab is for the Country Manager and Finance; Finance enters through Needs review, not Beneficiaries', () => {
     expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.reviewMoney');
-    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney', 'nav.reviewDistributions']);
+    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney', 'nav.reviewDistributions', 'nav.consentFollowUp']);
     expect(viewTabs(financeMe as Me)).toEqual([{ to: '/review?view=money', labelKey: 'nav.reviewMoney' }]);
     expect(beneficiariesHome(financeMe as Me)).toBeNull();
     expect(moneyReviewHome(financeMe as Me)).toBe('/review?view=money');
@@ -137,9 +137,21 @@ describe('partners tab', () => {
   });
 });
 
+describe('the consent migration tabs', () => {
+  it('Consent migration is an Admin tab for consent_migration holders only', () => {
+    expect(keys(adminTabs(withPerms(['consent_migration'])))).toEqual(['nav.countries', 'nav.consentMigration']);
+    expect(keys(adminTabs(caseWorkerMe as Me))).not.toContain('nav.consentMigration');
+  });
+  it('Consent follow-up is a beneficiary tab for a System Admin or a Country Manager (approve_overrides), last', () => {
+    expect(keys(viewTabs(withPerms(['consent_migration'])))).toEqual(['nav.consentFollowUp']);
+    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_applications', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney', 'nav.reviewDistributions', 'nav.import', 'nav.consentFollowUp']);
+    expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.consentFollowUp');
+  });
+});
+
 describe('the Distributions tab of Needs review', () => {
   it('shows after Money for approve_overrides holders only, and is its own current tab', () => {
-    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney', 'nav.reviewDistributions']);
+    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney', 'nav.reviewDistributions', 'nav.consentFollowUp']);
     expect(keys(viewTabs(withPerms(['beneficiaries', 'assistance_log', 'distributions'])))).not.toContain('nav.reviewDistributions');
     expect(keys(viewTabs(financeMe as Me))).not.toContain('nav.reviewDistributions');
     expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.reviewDistributions');
@@ -147,5 +159,12 @@ describe('the Distributions tab of Needs review', () => {
     expect(isCurrentTab('/review?view=distributions', '/review', '?view=money')).toBe(false);
     expect(isCurrentTab('/review', '/review', '?view=distributions')).toBe(false);
     expect(tabHref('/review?view=distributions', '/review', '?kind=application&country=x')).toBe('/review?kind=application&view=distributions');
+  });
+});
+
+describe('the Needs review Messaging tab', () => {
+  it('is shown to Messages holders, after Distributions and before Import', () => {
+    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides', 'messages'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney', 'nav.reviewDistributions', 'nav.reviewMessaging', 'nav.consentFollowUp']);
+    expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.reviewMessaging');
   });
 });

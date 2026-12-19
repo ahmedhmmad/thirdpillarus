@@ -1,0 +1,211 @@
+import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
+import { apiErrorText } from '../../api/error-text';
+import { nameFor, useCountries } from '../../api/hooks';
+import { useWorkspace } from '../../app/workspace';
+import { WorkspaceGate } from '../../app/WorkspaceGate';
+import { screenCountry } from '../../app/workspace-model';
+import type { Lang } from '../../i18n/format';
+import { Badge } from '../../ui/Badge';
+import { EmptyState } from '../../ui/EmptyState';
+import { Notice } from '../../ui/Field';
+import { DateText, Ltr } from '../../ui/Ltr';
+import { PageHeader } from '../../ui/PageHeader';
+import { TableWrap } from '../../ui/TableWrap';
+import { useMe } from '../auth/me';
+import { MessageDetail, statusNote } from './MessageDetail';
+import { TemplatesPage } from './TemplatesPage';
+import { costText, NO_FILTERS, PURPOSES, statusTone, TAB_STATUSES, TABS, useMessages, useReplies, whenText, type Filters, type Tab } from './messages-api';
+import './messages.css';
+
+/** Messages (Communications.dc.html): what went to families by WhatsApp and SMS, what is waiting, what needs a person, and the templates. */
+export function MessagesPage() {
+  const { t } = useTranslation();
+  const me = useMe().data;
+  const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('messages'));
+  const at = screenCountry(useWorkspace().value, allowed);
+  if (at.kind !== 'ok') return <WorkspaceGate className="page msg-page" eyebrow={t('messages.eyebrow')} title={t('messages.title')} kind={at.kind} />;
+  return <Screen key={at.country.countryId} countryId={at.country.countryId} />;
+}
+
+function Screen({ countryId }: { countryId: string }) {
+  const { t, i18n } = useTranslation();
+  const lang: Lang = i18n.language === 'ar' ? 'ar' : 'en';
+  const country = useCountries().data?.items.find((c) => c.id === countryId);
+  // A link from Needs review or the dashboard can open a tab: /messages?tab=attention
+  const [sp] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => TABS.find((k) => k === sp.get('tab')) ?? 'sent');
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [open, setOpen] = useState<string | null>(null);
+
+  const go = (next: Tab) => { setTab(next); setFilters(NO_FILTERS); setOpen(null); };
+  // Arrow keys move between tabs, as the tablist pattern asks; the selected tab is the only one in the tab order.
+  const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const i = TABS.indexOf(tab);
+    const next = e.key === 'ArrowRight' ? i + (lang === 'ar' ? -1 : 1) : e.key === 'ArrowLeft' ? i + (lang === 'ar' ? 1 : -1) : null;
+    if (next === null) return;
+    e.preventDefault();
+    const to = TABS[(next + TABS.length) % TABS.length]!;
+    go(to);
+    document.getElementById(`msg-tab-${to}`)?.focus();
+  };
+
+  return (
+    <section className="page msg-page">
+      <PageHeader eyebrow={country ? `${t('messages.eyebrow')} · ${nameFor(country, i18n.language)}` : t('messages.eyebrow')} title={t('messages.title')} />
+      <p className="msg-help">{t('messages.intro')}</p>
+      <div role="tablist" aria-label={t('messages.tabsLabel')} className="tabs-pills">
+        {TABS.map((k) => (
+          <button key={k} type="button" role="tab" id={`msg-tab-${k}`} aria-selected={tab === k} aria-controls="msg-panel" tabIndex={tab === k ? 0 : -1} onClick={() => go(k)} onKeyDown={onKey}>
+            {t(`messages.tabs.${k}`)}
+          </button>
+        ))}
+      </div>
+      <div id="msg-panel" role="tabpanel" aria-labelledby={`msg-tab-${tab}`} className="msg-panel">
+        {tab === 'templates' ? <TemplatesPage countryId={countryId} />
+          : tab === 'replies' ? <Replies countryId={countryId} lang={lang} />
+          : (
+            <>
+              {open && <MessageDetail key={open} countryId={countryId} id={open} lang={lang} onClose={() => setOpen(null)} />}
+              <FilterBar tab={tab} filters={filters} onChange={setFilters} />
+              <MessageList countryId={countryId} tab={tab} filters={filters} lang={lang} onOpen={setOpen} />
+            </>
+          )}
+      </div>
+    </section>
+  );
+}
+
+function FilterBar({ tab, filters, onChange }: { tab: 'sent' | 'queued' | 'attention'; filters: Filters; onChange: (f: Filters) => void }) {
+  const { t } = useTranslation();
+  const set = (k: keyof Filters) => (e: { target: { value: string } }) => onChange({ ...filters, [k]: e.target.value });
+  const active = Object.values(filters).some(Boolean);
+  return (
+    <form className="msg-filters" role="search" aria-label={t('messages.filter.label')} onSubmit={(e) => e.preventDefault()}>
+      <div className="field">
+        <label htmlFor="msg-f-status">{t('messages.filter.status')}</label>
+        <select id="msg-f-status" value={filters.status} onChange={set('status')}>
+          <option value="">{t('messages.filter.any')}</option>
+          {TAB_STATUSES[tab].map((s) => <option key={s} value={s}>{t(`messages.status.${s}`)}</option>)}
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="msg-f-purpose">{t('messages.filter.purpose')}</label>
+        <select id="msg-f-purpose" value={filters.purpose} onChange={set('purpose')}>
+          <option value="">{t('messages.filter.any')}</option>
+          {PURPOSES.map((p) => <option key={p} value={p}>{t(`messages.purpose.${p}`)}</option>)}
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="msg-f-channel">{t('messages.filter.channel')}</label>
+        <select id="msg-f-channel" value={filters.channel} onChange={set('channel')}>
+          <option value="">{t('messages.filter.any')}</option>
+          <option value="whatsapp">{t('messages.channel.whatsapp')}</option>
+          <option value="sms">{t('messages.channel.sms')}</option>
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="msg-f-from">{t('messages.filter.from')}</label>
+        <input id="msg-f-from" type="date" value={filters.from} max={filters.to || undefined} onChange={set('from')} />
+      </div>
+      <div className="field">
+        <label htmlFor="msg-f-to">{t('messages.filter.to')}</label>
+        <input id="msg-f-to" type="date" value={filters.to} min={filters.from || undefined} onChange={set('to')} />
+      </div>
+      {active && <button type="button" className="neutral" onClick={() => onChange(NO_FILTERS)}>{t('messages.filter.clear')}</button>}
+    </form>
+  );
+}
+
+function MessageList({ countryId, tab, filters, lang, onOpen }: { countryId: string; tab: 'sent' | 'queued' | 'attention'; filters: Filters; lang: Lang; onOpen: (id: string) => void }) {
+  const { t } = useTranslation();
+  const q = useMessages(countryId, tab, filters);
+  const rows = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data]);
+  if (q.isPending) return <p aria-busy="true">{t('common.loading')}</p>;
+  if (q.isError) return <Notice kind="error">{apiErrorText(q.error, t)}</Notice>;
+  if (rows.length === 0) return <EmptyState>{Object.values(filters).some(Boolean) ? t('messages.empty.filtered') : t(`messages.empty.${tab}`)}</EmptyState>;
+  return (
+    <div className="card msg-card">
+      <TableWrap label={t(`messages.tabs.${tab}`)}>
+        <table className="table msg-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('messages.cols.time')}</th>
+              <th scope="col">{t('messages.cols.to')}</th>
+              <th scope="col">{t('messages.cols.message')}</th>
+              <th scope="col">{t('messages.cols.channel')}</th>
+              <th scope="col">{t('messages.cols.status')}</th>
+              <th scope="col" className="num">{t('messages.cols.cost')}</th>
+              <th scope="col"><span className="msg-sr">{t('messages.cols.actions')}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((m) => {
+              const note = statusNote(m, t);
+              const who = m.maskedPhone ?? t('messages.noNumber');
+              return (
+                <tr key={m.id} className="msg-row">
+                  <td className="msg-nowrap"><DateText>{whenText(m.sentAt ?? m.createdAt, lang)}</DateText></td>
+                  <td>
+                    <span className="msg-who">{m.maskedPhone ? <Ltr>{m.maskedPhone}</Ltr> : who}</span>
+                    <div className="msg-sub">{m.householdRef ? <Ltr>{m.householdRef}</Ltr> : t('messages.invitation')}{m.language ? ` · ${t(`messages.language.${m.language}`)}` : ''}</div>
+                  </td>
+                  <td>{m.purpose ? t(`messages.purpose.${m.purpose}`) : '—'}{m.fallbackOf && <div className="msg-sub">{t('messages.fallbackOf')}</div>}</td>
+                  <td>{t(`messages.channel.${m.channel}`)}</td>
+                  <td>
+                    <Badge tone={statusTone(m.status)} compact>{t(`messages.status.${m.status}`, { defaultValue: m.status })}</Badge>
+                    {note && <div className={m.status === 'awaiting_investigation' ? 'msg-note msg-note-warn' : 'msg-note'}>{note}</div>}
+                  </td>
+                  <td className="num"><Ltr>{costText(m.costMicros, lang)}</Ltr></td>
+                  <td><button type="button" className="neutral compact" onClick={() => onOpen(m.id)} aria-label={`${t('messages.detail.open')}: ${who}`}>{t('messages.detail.open')}</button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </TableWrap>
+      {q.hasNextPage && (
+        <div className="msg-more"><button type="button" className="neutral" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t('messages.loadMore')}</button></div>
+      )}
+    </div>
+  );
+}
+
+/** Replies that are not STOP or START. Numbers that belong to no family appear only for System Admins (the API decides). */
+function Replies({ countryId, lang }: { countryId: string; lang: Lang }) {
+  const { t } = useTranslation();
+  const q = useReplies(countryId, true);
+  const rows = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data]);
+  if (q.isPending) return <p aria-busy="true">{t('common.loading')}</p>;
+  if (q.isError) return <Notice kind="error">{apiErrorText(q.error, t)}</Notice>;
+  if (rows.length === 0) return <EmptyState>{t('messages.empty.replies')}</EmptyState>;
+  return (
+    <div className="msg-stack">
+      <p className="msg-help">{t('messages.replies.help')}</p>
+      <div className="card msg-card">
+        <TableWrap label={t('messages.tabs.replies')}>
+          <table className="table msg-table">
+            <thead>
+              <tr><th scope="col">{t('messages.cols.time')}</th><th scope="col">{t('messages.replies.from')}</th><th scope="col">{t('messages.cols.channel')}</th><th scope="col">{t('messages.replies.text')}</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="msg-nowrap"><DateText>{whenText(r.receivedAt, lang)}</DateText></td>
+                  <td>
+                    {r.maskedPhone ? <Ltr>{r.maskedPhone}</Ltr> : '—'}
+                    {r.unknownNumber && <div className="msg-sub">{t('messages.replies.unknown')}</div>}
+                  </td>
+                  <td>{t(`messages.channel.${r.channel}`)}</td>
+                  <td dir="auto" className="msg-reply">{r.body ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+        {q.hasNextPage && <div className="msg-more"><button type="button" className="neutral" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t('messages.loadMore')}</button></div>}
+      </div>
+    </div>
+  );
+}

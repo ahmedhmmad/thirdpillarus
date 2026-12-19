@@ -11,7 +11,8 @@ export const RECIPIENT_UNITS = ['household', 'person'] as const;
 export const RECIPIENT_STATUSES = ['waiting', 'collected', 'denied', 'absent', 'removed'] as const;
 export const RECIPIENT_VIA = ['listed', 'override'] as const;
 export const AID_KINDS = ['cash', 'food_parcel', 'clothing_voucher', 'hygiene_kit', 'blankets', 'other_aid'] as const;
-export const TOKEN_KINDS = ['family', 'distribution'] as const;
+export const TOKEN_KINDS = ['family', 'distribution', 'digital'] as const;
+export const HOLDER_ROLES = ['head', 'spouse', 'representative'] as const;
 export const SCAN_RESULTS = [
   'on_list', 'on_list_other_station', 'not_on_list', 'already_collected', 'revoked', 'not_valid_for_distribution',
   'not_eligible_for_fund', 'unknown_token',
@@ -36,6 +37,7 @@ export type RecipientStatus = (typeof RECIPIENT_STATUSES)[number];
 export type RecipientVia = (typeof RECIPIENT_VIA)[number];
 export type AidKind = (typeof AID_KINDS)[number];
 export type TokenKind = (typeof TOKEN_KINDS)[number];
+export type HolderRole = (typeof HOLDER_ROLES)[number];
 export type ScanResultCode = (typeof SCAN_RESULTS)[number];
 export type DuplicateOutcome = (typeof DUPLICATE_OUTCOMES)[number];
 export type DuplicateReason = (typeof DUPLICATE_REASONS)[number];

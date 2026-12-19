@@ -9,7 +9,7 @@ import { approveBody, denyBody, keyFor, reviewErrorKey, safeguardingBody, zakatB
 
 export interface QueueItem {
   id: string;
-  kind: 'application' | 'safeguarding_visit' | 'missing_documents' | 'zakat_review';
+  kind: 'application' | 'safeguarding_visit' | 'missing_documents' | 'zakat_review' | 'message_problem';
   status: 'open' | 'done';
   household: { id: string; refCode: string | null; status: string; familyType: string | null; head: { nameAr: string | null; nameEn: string | null } | null };
   person: { id: string; nameAr: string | null; nameEn: string | null } | null;
@@ -18,7 +18,7 @@ export interface QueueItem {
   createdAt: string;
   decidedAt: string | null;
   decidedBy: string | null;
-  decision: { decision?: string; outcome?: string } | null;
+  decision: { decision?: string; outcome?: string; handled?: boolean } | null;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);

@@ -13,6 +13,7 @@ import * as path from 'node:path';
 import { ec2PublicDnsName, type ComputeStack } from './compute-stack';
 import { ORIGIN_SECRET_PARAM, resolveOriginProtocol, type BmsConfig } from './config';
 import type { DataStack } from './data-stack';
+import { addOptionalWaf } from './waf';
 
 export interface EdgeStackProps extends StackProps {
   config: BmsConfig;
@@ -29,6 +30,42 @@ const SPA_FUNCTION = `function handler(event) {
   if (last.indexOf('.') === -1) r.uri = '/index.html';
   return r;
 }`;
+
+// Public pages are separate Vite entries (apply.html, id.html) in the same bucket: every path under them is that page's
+// client-side route. /id and /id/* are the digital ID page; nothing else starting with "id" is captured.
+const PUBLIC_PAGE_FUNCTION = `function handler(event) {
+  var r = event.request;
+  if (r.uri.indexOf('/apply/') === 0) r.uri = '/apply.html';
+  else if (r.uri === '/id' || r.uri.indexOf('/id/') === 0) r.uri = '/id.html';
+  return r;
+}`;
+
+// The API trusts this header for rate limits (every request has already passed the origin-secret guard). Plain assignment:
+// whatever the client sent is replaced by the address CloudFront saw. CloudFront Functions see header names in lower case.
+const CLIENT_IP_FUNCTION = `function handler(event) {
+  var r = event.request;
+  r.headers['x-bms-client-ip'] = { value: event.viewer.ip };
+  return r;
+}`;
+
+const SELF_CSP = [
+  "default-src 'self'",
+  "img-src 'self' data:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+];
+const TURNSTILE = 'https://challenges.cloudflare.com';
+/** Enforced CSP of /id: no third party at all. */
+// blob: only for the holder's portrait, which the page fetches from the API and shows from memory.
+const ID_CSP = [...SELF_CSP.map((d) => (d.startsWith('img-src') ? "img-src 'self' data: blob:" : d)), "script-src 'self'", "connect-src 'self'"].join('; ');
+/** Enforced CSP of /apply/*: Cloudflare Turnstile may load its script and frame, nothing else. */
+const APPLY_CSP = [...SELF_CSP, `script-src 'self' ${TURNSTILE}`, `frame-src ${TURNSTILE}`, "connect-src 'self'"].join('; ');
+/** Staff app: report-only for now (nothing is blocked, violations are visible in the browser console). */
+const STAFF_CSP_REPORT_ONLY = [...SELF_CSP, "script-src 'self'", "connect-src 'self'"].join('; ');
 
 export class EdgeStack extends Stack {
   readonly webBucket: s3.Bucket;
@@ -69,6 +106,10 @@ export class EdgeStack extends Stack {
     // (the origin keeps its own host, as before), so x-csrf-token, Idempotency-Key, x-country-id, Content-Type, Authorization,
     // X-Device-Id and X-App-Version all reach the API.
     const apiRequestPolicy = cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER;
+    const clientIpFn = new cloudfront.Function(this, 'ClientIp', {
+      code: cloudfront.FunctionCode.fromInline(CLIENT_IP_FUNCTION),
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
+    });
     const apiBehavior: cloudfront.BehaviorOptions = {
       origin: apiOrigin,
       allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
@@ -76,13 +117,39 @@ export class EdgeStack extends Stack {
       originRequestPolicy: apiRequestPolicy,
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
       compress: true,
+      // API and webhook paths both get the client address stamped (a client-sent value never reaches the origin).
+      functionAssociations: [{ function: clientIpFn, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
     };
 
     const immutable = new cloudfront.ResponseHeadersPolicy(this, 'ImmutableAssets', {
       customHeadersBehavior: { customHeaders: [{ header: 'Cache-Control', value: 'public, max-age=31536000, immutable', override: true }] },
     });
     const noCache = new cloudfront.ResponseHeadersPolicy(this, 'NoCacheHtml', {
-      customHeadersBehavior: { customHeaders: [{ header: 'Cache-Control', value: 'no-cache', override: true }] },
+      customHeadersBehavior: {
+        customHeaders: [
+          { header: 'Cache-Control', value: 'no-cache', override: true },
+          { header: 'Content-Security-Policy-Report-Only', value: STAFF_CSP_REPORT_ONLY, override: true },
+        ],
+      },
+    });
+    const publicPolicy = (id: string, csp: string) =>
+      new cloudfront.ResponseHeadersPolicy(this, id, {
+        securityHeadersBehavior: {
+          contentSecurityPolicy: { contentSecurityPolicy: csp, override: true },
+          referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.NO_REFERRER, override: true },
+        },
+        customHeadersBehavior: {
+          customHeaders: [
+            { header: 'Cache-Control', value: 'no-store', override: true },
+            { header: 'X-Robots-Tag', value: 'noindex', override: true },
+          ],
+        },
+      });
+    const applyHeaders = publicPolicy('ApplyPageHeaders', APPLY_CSP);
+    const idHeaders = publicPolicy('IdPageHeaders', ID_CSP);
+    const publicPageFn = new cloudfront.Function(this, 'PublicPageRewrite', {
+      code: cloudfront.FunctionCode.fromInline(PUBLIC_PAGE_FUNCTION),
+      runtime: cloudfront.FunctionRuntime.JS_2_0,
     });
     const spaFn = new cloudfront.Function(this, 'SpaRewrite', {
       code: cloudfront.FunctionCode.fromInline(SPA_FUNCTION),
@@ -94,6 +161,13 @@ export class EdgeStack extends Stack {
       allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
       compress: true,
     };
+
+    const publicPage = (headers: cloudfront.ResponseHeadersPolicy): cloudfront.BehaviorOptions => ({
+      ...staticBase,
+      cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+      responseHeadersPolicy: headers,
+      functionAssociations: [{ function: publicPageFn, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
+    });
 
     this.distribution = new cloudfront.Distribution(this, 'Cdn', {
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
@@ -112,11 +186,17 @@ export class EdgeStack extends Stack {
       },
       additionalBehaviors: {
         '/api/*': apiBehavior,
+        '/apply/*': publicPage(applyHeaders),
+        '/id': publicPage(idHeaders),
+        '/id/*': publicPage(idHeaders),
         '/hooks/*': apiBehavior,
         // Vite emits content-hashed files under /assets/.
         '/assets/*': { ...staticBase, cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED, responseHeadersPolicy: immutable },
       },
     });
+
+    // Optional web ACL (enableWaf, default off: creates nothing). Count mode first: docs/runbooks/waf.md.
+    addOptionalWaf(this, { enabled: config.enableWaf ?? false, mode: config.wafMode ?? 'count', name: `bms-${config.envName}`, distribution: this.distribution });
 
     // --- origin-secret rotation ---
     const fn = new lambda.Function(this, 'RotateOriginSecret', {

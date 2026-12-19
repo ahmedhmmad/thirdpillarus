@@ -19,7 +19,7 @@ vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async (t: string) => `dat
 vi.mock('./qr', async (importActual) => ({ ...(await importActual<typeof import('./qr')>()), preloadQr: vi.fn(async () => {}) }));
 vi.mock('../../app/workspace', () => ({ useWorkspace: () => ({ value: CID }) }));
 
-const household = { id: HID, refCode: 'TP-GZ-00418', status: 'active', approvedAt: '2026-02-14T00:00:00Z', members: [{ id: 'p1', roleInHousehold: 'head', nameEn: 'Fatima Abu Hasan', nameAr: 'فاطمة أبو حسن' }] };
+const household = { id: HID, documents: [], refCode: 'TP-GZ-00418', status: 'active', approvedAt: '2026-02-14T00:00:00Z', members: [{ id: 'p1', roleInHousehold: 'head', nameEn: 'Fatima Abu Hasan', nameAr: 'فاطمة أبو حسن' }] };
 const dist = { id: DID, refCode: 'DST-GZ-0031', title: 'Winter parcels', status: 'scheduled', date: '2026-12-12', locationName: 'Centre' };
 const recs = { items: [{ id: 'r1', householdId: HID, householdRef: 'TP-GZ-00418', name: 'Fatima Abu Hasan', status: 'waiting' }], nextCursor: null };
 
@@ -35,9 +35,9 @@ function stub(over: Record<string, () => Response> = {}) {
     const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
     switch (`${method} ${u.pathname}`) {
       case 'GET /api/me': return json(me);
-      case 'GET /api/countries': return json({ items: [{ id: CID, code: 'EG', nameEn: 'Egypt', nameAr: 'مصر' }], nextCursor: null });
+      case 'GET /api/countries': return json({ items: [{ id: CID, code: 'EG', nameEn: 'Egypt', nameAr: 'مصر', settings: {} }], nextCursor: null });
       case `GET /api/households/${HID}`: return json(household);
-      case `POST /api/households/${HID}/family-token`: return json({ tokenId: 't1', token: TOKEN, ref: 'TP-GZ-00418', issuedAt: '2026-12-15T00:00:00Z' }, 201);
+      case `POST /api/households/${HID}/family-token`: { const c = { tokenId: 't1', token: TOKEN, ref: 'TP-GZ-00418', issuedAt: '2026-12-15T00:00:00Z', holder: { personId: 'p1', name: 'فاطمة أبو حسن', role: 'head' } }; return json({ ...c, cards: [c] }, 201); }
       case `GET /api/distributions/${DID}`: return json(dist);
       case `GET /api/distributions/${DID}/recipients`: return json(recs);
       case `POST /api/distributions/${DID}/tokens`: return json({ items: [{ recipientId: 'r1', householdId: HID, token: TOKEN }], warnOfflinePhones: false }, 201);

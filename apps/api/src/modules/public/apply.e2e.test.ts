@@ -1,0 +1,470 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { startHarness } from '../../../test/harness';
+import type { H } from './public-fixtures';
+
+const ORIGIN = 'http://localhost:5173';
+const TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
+
+/** A phone's visit: its address, its CSRF pair and the draft cookie once one is set. */
+interface Visit { ip: string; csrf: string; draft?: string }
+
+/** The answers of a complete application: a mother with two children in Gaza. */
+const answers = (over: Record<string, unknown> = {}) => ({
+  lang: 'ar',
+  familyType: 'single_mother',
+  governorate: 'Gaza City',
+  area: 'Al-Rimal',
+  housing: 'renting',
+  otherParentStatus: 'deceased',
+  members: [
+    { key: 'm1', name: 'فاطمة أبو حسن', dob: '1990-03-04', gender: 'female', role: 'head' },
+    { key: 'm2', name: 'عمر أبو حسن', dob: '2015-05-06', gender: 'male', role: 'child', schooling: 'in_school' },
+    { key: 'm3', name: 'Salma Abu Hasan', dob: '2018-07-08', gender: 'female', role: 'child' },
+  ],
+  phone: '0599 123 456',
+  privacyAccepted: true,
+  ...over,
+});
+
+describe('public application form', () => {
+  let h: H;
+  let gz: string;
+  let ipSeq = 0;
+  const freshIp = () => `192.0.2.${(++ipSeq % 250) + 1}`;
+  const headers = (v: Visit, o: { origin?: string | null; csrf?: string | null; cookieCsrf?: string } = {}) => {
+    const origin = o.origin === undefined ? ORIGIN : o.origin;
+    const csrf = o.csrf === undefined ? v.csrf : o.csrf;
+    return { ip: v.ip, origin, csrf, cookie: [`bms_csrf=${o.cookieCsrf ?? v.csrf}`, ...(v.draft ? [`bms_draft=${v.draft}`] : [])].join('; ') };
+  };
+  const call = (method: 'get' | 'post', path: string, v: Visit, body?: object, o: Parameters<typeof headers>[1] = {}) => {
+    const x = headers(v, o);
+    let r = h.withOrigin(h.http()[method](path)).set('x-bms-client-ip', x.ip).set('Cookie', x.cookie);
+    if (x.origin) r = r.set('Origin', x.origin);
+    if (x.csrf) r = r.set('x-bms-csrf', x.csrf);
+    return body ? r.send(body) : r;
+  };
+  /** Opens the page: the config answer carries the CSRF value (and sets its cookie). */
+  const visit = async (ip = freshIp(), code = 'GZ'): Promise<Visit> => {
+    const res = await h.withOrigin(h.http().get(`/api/public/apply/${code}/config`)).set('x-bms-client-ip', ip).expect(200);
+    return { ip, csrf: res.body.csrfToken as string };
+  };
+  const save = async (v: Visit, body: object = answers(), expected = 200) => {
+    const res = await call('post', '/api/public/apply/GZ/draft', v, body).expect(expected);
+    const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('bms_draft='));
+    if (cookie) v.draft = cookie.split(';')[0]!.split('=')[1]!;
+    return res;
+  };
+  const submit = (v: Visit, o: { key?: string; token?: string } = {}, h2: Parameters<typeof headers>[1] = {}) =>
+    call('post', '/api/public/apply/GZ/submit', v, { submitKey: o.key ?? randomUUID(), turnstileToken: o.token ?? TOKEN }, h2);
+  const households = async () => (await h.admin<{ n: number }>(`select count(*)::int as n from households where intake_source = 'public_link'`))[0]!.n;
+
+  beforeAll(async () => {
+    h = await startHarness();
+    gz = h.country('GZ');
+  });
+  afterAll(() => h?.stop());
+  beforeEach(async () => {
+    await h.admin(`update countries set settings = settings || '{"applicationsOpen": true, "familyEmailAllowed": false}'::jsonb where id = $1`, [gz]);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('double-tap submit (two requests with one submitKey) makes one household and both get the same reference', async () => {
+    const v = await visit();
+    await save(v);
+    const before = await households();
+    const key = randomUUID();
+    // a real token verifies once: both taps carry the same one, so the second must be answered from the first's result, not re-verified
+    const [a, b] = await Promise.all([submit(v, { key, token: `${TOKEN}#tap-${key}` }), submit(v, { key, token: `${TOKEN}#tap-${key}` })]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(a.body.reference).toMatch(/^TP-[0-9A-F]{8}$/);
+    expect(b.body).toEqual(a.body);
+    expect(await households()).toBe(before + 1);
+    // and a later retry of the same key still answers the same
+    expect((await submit(v, { key, token: `${TOKEN}#tap-${key}` })).body).toEqual(a.body);
+    expect(await households()).toBe(before + 1);
+    // the draft no longer holds the answers
+    const [d] = await h.admin<{ payload: unknown; household_ids: string[] }>(`select payload, household_ids from public_drafts where id = $1`, [v.draft]);
+    expect(d!.payload).toEqual({});
+    expect(d!.household_ids).toHaveLength(1);
+  });
+
+  it('submits through the normal intake: pending_review, public_link, the system user, its application review item, people and zakat assessments', async () => {
+    const v = await visit();
+    await save(v, answers({ members: [{ key: 'm1', name: 'منى خليل', dob: '1988-01-02', gender: 'female', role: 'head', idNumber: '801234567' }, { key: 'm2', name: 'يوسف', dob: '2014-02-03', gender: 'male', role: 'child' }] }));
+    const res = await submit(v).expect(200);
+    const [hh] = await h.admin<{ id: string; status: string; intake_source: string; created_by: string; case_worker_id: string; preferred_language: string }>(
+      `select id, status, intake_source, created_by, case_worker_id, preferred_language from households where 'TP-' || upper(substr(replace(id::text, '-', ''), 1, 8)) = $1`, [res.body.reference]);
+    expect(hh).toMatchObject({ status: 'pending_review', intake_source: 'public_link', created_by: '00000000-0000-0000-0000-00000000b4b0', preferred_language: 'ar' });
+    const people = await h.admin<{ role_in_household: string; id_last4: string | null; sealed: boolean; name_ar: string | null }>(
+      `select role_in_household, id_last4, id_number_enc is not null as sealed, name_ar from persons where household_id = $1 order by role_in_household`, [hh!.id]);
+    expect(people).toEqual([
+      { role_in_household: 'child', id_last4: null, sealed: false, name_ar: 'يوسف' },
+      { role_in_household: 'head', id_last4: '4567', sealed: true, name_ar: 'منى خليل' },
+    ]);
+    const items = await h.admin<{ kind: string; status: string }>(`select kind, status from review_items where household_id = $1 and kind = 'application'`, [hh!.id]);
+    expect(items).toEqual([{ kind: 'application', status: 'open' }]);
+    const [n] = await h.admin<{ n: number }>(`select count(*)::int as n from zakat_assessments where person_id in (select id from persons where household_id = $1)`, [hh!.id]);
+    expect(n!.n).toBe(2);
+  });
+
+  it('the household lands in the review queue with Source "Public link" (the dashboard row reads public_link)', async () => {
+    const v = await visit();
+    await save(v, answers({ members: [{ key: 'm1', name: 'Queue Applicant', dob: '1990-01-01', gender: 'female', role: 'head' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }));
+    await submit(v).expect(200);
+    const manager = await h.login(await h.newUser([[gz, 'country_manager']]));
+    const res = await h.get(`/api/dashboard/recent?countryIds=${gz}`, manager).set('x-country-id', gz).expect(200);
+    const row = (res.body.pendingApplications as Array<{ name: string; source: string; people: number }>).find((r) => r.name === 'Queue Applicant');
+    expect(row).toMatchObject({ source: 'public_link', people: 2 });
+  });
+
+  it('submit after the draft expired gives 410 draft_expired with the bilingual message; no household', async () => {
+    const v = await visit();
+    await save(v);
+    await h.admin(`update public_drafts set last_saved_at = now() - interval '8 days' where id = $1`, [v.draft]);
+    const before = await households();
+    const res = await submit(v).expect(410);
+    expect(res.body).toMatchObject({ code: 'draft_expired', message: { en: 'Your saved answers expired after 7 days. Please start again.', ar: expect.stringContaining('7') } });
+    expect(await households()).toBe(before);
+    // resuming says the same, and the cookie is cleared
+    const resume = await call('get', '/api/public/apply/GZ/draft', v).expect(410);
+    expect(([] as string[]).concat(resume.headers['set-cookie'] ?? []).join(' ')).toMatch(/bms_draft=;.*Max-Age=0/);
+    // a save on an expired draft says so too (it does not silently start another)
+    await save(v, answers(), 410);
+  });
+
+  it('a submit with no draft cookie at all is the same 410 (the cookie ran out with the draft)', async () => {
+    const v = await visit();
+    const res = await submit(v).expect(410);
+    expect(res.body.code).toBe('draft_expired');
+  });
+
+  it('a draft deleted by the expiry job: the page gets draft_expired on submit and a fresh start on save', async () => {
+    const v = await visit();
+    await save(v);
+    await h.admin(`delete from public_drafts where id = $1`, [v.draft]);
+    await submit(v).expect(410);
+    const again = await save(v);
+    expect(v.draft).toBeDefined();
+    expect(again.body.saved).toBe(true);
+  });
+
+  it('Review Focus 1: 20 drafts from one shared IP all submit (each with its own cookie)', async () => {
+    const ip = '203.0.113.200';
+    const before = await households();
+    const visits = await Promise.all(Array.from({ length: 20 }, () => visit(ip)));
+    for (let i = 0; i < visits.length; i += 5) {
+      await Promise.all(visits.slice(i, i + 5).map((v, j) => save(v, answers({ members: [{ key: 'm1', name: `Shared ${i + j}`, dob: '1990-01-01', gender: 'female', role: 'head' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }))));
+    }
+    expect(new Set(visits.map((v) => v.draft)).size).toBe(20);
+    const statuses: number[] = [];
+    for (let i = 0; i < visits.length; i += 5) statuses.push(...(await Promise.all(visits.slice(i, i + 5).map(async (v) => (await submit(v)).status))));
+    expect(statuses).toEqual(Array(20).fill(200));
+    expect(await households()).toBe(before + 20);
+  }, 120_000);
+
+  it('Turnstile failure gives 403 human_check_failed and no household; the draft stays usable', async () => {
+    const v = await visit();
+    await save(v);
+    const before = await households();
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const res = await submit(v, { token: 'not-a-token' }).expect(403);
+    expect(res.body).toMatchObject({ code: 'human_check_failed', message: { en: expect.any(String), ar: expect.any(String) } });
+    expect(spy.mock.calls.map((c) => String(c[0]))).toContain(JSON.stringify({ metric: 'PublicRefusals', reason: 'human_check_failed' }));
+    expect(await households()).toBe(before);
+    await submit(v).expect(200);
+    expect(await households()).toBe(before + 1);
+  });
+
+  it('a single-use token is not spent by a submit that fails for another reason, and those failures do not count against the address', async () => {
+    const v = await visit();
+    await save(v, { lang: 'en', familyType: 'single_mother', members: [{ key: 'm1', name: 'Half', role: 'head' }] });
+    const token = `${TOKEN}#once-${randomUUID()}`;
+    const before = await households();
+    for (let i = 0; i < 32; i += 1) await submit(v, { token }).expect(422); // more than the 30 an hour that human-check failures may make
+    await save(v, answers());
+    await submit(v, { token }).expect(200); // the same token still works: it was never presented to Cloudflare
+    expect(await households()).toBe(before + 1);
+    // and it is spent now
+    const w = await visit(v.ip);
+    await save(w, answers());
+    const reuse = await submit(w, { token }).expect(403);
+    expect(reuse.body.code).toBe('human_check_failed');
+  });
+
+  it('an unavailable human check refuses with its own message, creates nothing and counts nothing', async () => {
+    const v = await visit();
+    await save(v);
+    const before = await households();
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    for (let i = 0; i < 32; i += 1) {
+      const res = await submit(v, { token: `${TOKEN}#unavailable` }).expect(503);
+      expect(res.body).toMatchObject({ code: 'human_check_unavailable', message: { en: 'Applications cannot be sent right now. Please try again later.', ar: expect.any(String) } });
+    }
+    expect(spy.mock.calls.map((c) => String(c[0]))).toContain(JSON.stringify({ metric: 'PublicRefusals', reason: 'human_check_unavailable' }));
+    expect(await households()).toBe(before);
+    await submit(v).expect(200); // and the address is not slowed
+  });
+
+  it('missing or wrong Origin or CSRF gives 403 on submit and on draft saves; no household', async () => {
+    const v = await visit();
+    await save(v);
+    const before = await households();
+    const cases: Array<[string, Parameters<typeof headers>[1], string]> = [
+      ['no Origin', { origin: null }, 'bad_origin'],
+      ['another Origin', { origin: 'https://evil.example' }, 'bad_origin'],
+      ['an Origin with a path-like suffix', { origin: `${ORIGIN}.evil.example` }, 'bad_origin'],
+      ['no CSRF header', { csrf: null }, 'csrf_invalid'],
+      ['a wrong CSRF header', { csrf: 'x'.repeat(43) }, 'csrf_invalid'],
+      ['a CSRF header that does not match the cookie', { cookieCsrf: 'y'.repeat(43) }, 'csrf_invalid'],
+      ['a short CSRF value on both sides', { csrf: 'abc', cookieCsrf: 'abc' }, 'csrf_invalid'],
+    ];
+    for (const [label, o, code] of cases) {
+      const s = await submit(v, {}, o);
+      expect([label, s.status, s.body.code]).toEqual([label, 403, code]);
+      const d = await call('post', '/api/public/apply/GZ/draft', v, answers(), o);
+      expect([label, d.status, d.body.code]).toEqual([label, 403, code]);
+    }
+    expect(await households()).toBe(before);
+    // a staff-style bms_csrf cookie on another path does not matter: any bms_csrf cookie equal to the header passes
+    const both = await h.withOrigin(h.http().post('/api/public/apply/GZ/draft')).set('x-bms-client-ip', v.ip).set('Origin', ORIGIN)
+      .set('Cookie', `bms_csrf=${'s'.repeat(43)}; bms_csrf=${v.csrf}; bms_draft=${v.draft}`).set('x-bms-csrf', v.csrf).send(answers());
+    expect(both.status).toBe(200);
+  });
+
+  it('applicationsOpen false: the config shows the paused message and draft saves and submits are refused 409 applications_closed', async () => {
+    const v = await visit();
+    await save(v);
+    await h.admin(`update countries set settings = settings || '{"applicationsOpen": false, "applicationsPausedMessage": {"ar": "متوقف حتى الشهر القادم", "en": "Paused until next month"}}'::jsonb where id = $1`, [gz]);
+    const cfg = await h.withOrigin(h.http().get('/api/public/apply/GZ/config')).set('x-bms-client-ip', freshIp()).expect(200);
+    expect(cfg.body).toMatchObject({ applicationsOpen: false, pausedMessage: { en: 'Paused until next month', ar: 'متوقف حتى الشهر القادم' } });
+    const before = await households();
+    const s = await submit(v).expect(409);
+    expect(s.body).toMatchObject({ code: 'applications_closed', message: { en: 'Paused until next month' } });
+    await call('post', '/api/public/apply/GZ/draft', v, answers()).expect(409);
+    expect(await households()).toBe(before);
+    // with no message written the standard text is used
+    await h.admin(`update countries set settings = settings || '{"applicationsPausedMessage": {"ar": "", "en": ""}}'::jsonb where id = $1`, [gz]);
+    const plain = await h.withOrigin(h.http().get('/api/public/apply/GZ/config')).set('x-bms-client-ip', freshIp()).expect(200);
+    expect(plain.body.pausedMessage.en).toMatch(/paused/i);
+  });
+
+  it('ID numbers in the draft are sealed at rest: the raw value is absent from public_drafts.payload', async () => {
+    const v = await visit();
+    const plain = '801234567';
+    await save(v, answers({ members: [{ key: 'm1', name: 'Sealed Head', dob: '1990-01-01', gender: 'female', role: 'head', idNumber: plain }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }));
+    const [row] = await h.admin<{ text: string; payload: { answers: { members: Array<Record<string, unknown>> }; _ids: Record<string, { enc: string; last4: string; hmac: string; personId: string }> } }>(
+      `select payload::text as text, payload from public_drafts where id = $1`, [v.draft]);
+    expect(row!.text).not.toContain(plain);
+    expect(row!.text).not.toContain('idNumber');
+    expect(row!.payload._ids.m1).toMatchObject({ last4: '4567', enc: expect.any(String), hmac: expect.any(String) });
+    expect(row!.payload.answers.members[0]).toMatchObject({ idLast4: '4567' });
+    // resuming shows the last four, never the number
+    const resume = await call('get', '/api/public/apply/GZ/draft', v).expect(200);
+    expect(JSON.stringify(resume.body)).not.toContain(plain);
+    expect(resume.body.draft.members[0]).toMatchObject({ name: 'Sealed Head', idLast4: '4567' });
+    // a later save that leaves the field out keeps the sealed number; an empty string clears it
+    const keep = answers({ members: [{ key: 'm1', name: 'Sealed Head', dob: '1990-01-01', gender: 'female', role: 'head' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] });
+    await save(v, keep);
+    const [kept] = await h.admin<{ payload: { _ids: Record<string, unknown> } }>(`select payload from public_drafts where id = $1`, [v.draft]);
+    expect(Object.keys(kept!.payload._ids)).toEqual(['m1']);
+    await save(v, answers({ members: [{ key: 'm1', name: 'Sealed Head', dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }));
+    const [cleared] = await h.admin<{ payload: { _ids: Record<string, unknown> } }>(`select payload from public_drafts where id = $1`, [v.draft]);
+    expect(cleared!.payload._ids).toEqual({});
+    // a number that cannot be one is refused with the member named
+    const bad = await save(v, answers({ members: [{ key: 'm1', name: 'X', dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '12' }] }), 422);
+    expect(bad.body).toMatchObject({ code: 'invalid_id_number', memberKey: 'm1' });
+  });
+
+  it('the draft cookie is HttpOnly, Secure, SameSite=Strict on /api/public; the CSRF cookie is Secure, Strict on /api/public; every answer is no-store', async () => {
+    const ip = freshIp();
+    const cfg = await h.withOrigin(h.http().get('/api/public/apply/GZ/config')).set('x-bms-client-ip', ip).expect(200);
+    const csrfCookie = ([] as string[]).concat(cfg.headers['set-cookie'] ?? []).find((c) => c.startsWith('bms_csrf='))!;
+    expect(csrfCookie).toMatch(/Path=\/api\/public/);
+    expect(csrfCookie).toMatch(/HttpOnly/);
+    expect(csrfCookie).toMatch(/Secure/);
+    expect(csrfCookie).toMatch(/SameSite=Strict/);
+    expect(csrfCookie).toContain(cfg.body.csrfToken);
+    expect(cfg.headers['cache-control']).toBe('no-store');
+    expect(cfg.headers['x-robots-tag']).toMatch(/noindex/);
+    const v: Visit = { ip, csrf: cfg.body.csrfToken };
+    const res = await save(v);
+    const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('bms_draft='))!;
+    expect(cookie).toMatch(/^bms_draft=[0-9a-f-]{36}; Path=\/api\/public; HttpOnly; Secure; SameSite=Strict; Max-Age=604800$/);
+    expect(res.headers['cache-control']).toBe('no-store');
+    // a second visit of the same browser keeps its CSRF value
+    const again = await h.withOrigin(h.http().get('/api/public/apply/GZ/config')).set('x-bms-client-ip', ip).set('Cookie', `bms_csrf=${v.csrf}`).expect(200);
+    expect(again.body.csrfToken).toBe(v.csrf);
+  });
+
+  it('config: country, languages, the human-check site key and the consent wording with its version', async () => {
+    await h.admin(`update messaging_config set turnstile_site_key = '0x4AAA-site-key' where id = 1`);
+    const res = await h.withOrigin(h.http().get('/api/public/apply/gz/config')).set('x-bms-client-ip', freshIp()).expect(200);
+    expect(res.body).toMatchObject({
+      country: { code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة', phoneCode: '+970' },
+      languages: ['ar', 'en'],
+      applicationsOpen: true,
+      turnstileSiteKey: '0x4AAA-site-key',
+      familyEmailAllowed: false,
+      consent: { version: '2026-12-v1', whatsapp: { en: expect.any(String), ar: expect.any(String) }, sms: expect.anything(), email: expect.anything(), privacy: expect.anything() },
+    });
+    await h.withOrigin(h.http().get('/api/public/apply/ZZ/config')).set('x-bms-client-ip', freshIp()).expect(404);
+    await h.withOrigin(h.http().get('/api/public/apply/not-a-code/config')).set('x-bms-client-ip', freshIp()).expect(404);
+  });
+
+  describe('consent', () => {
+    const events = async (reference: string) => h.admin<{ channels: string[]; purposes: string[]; source: string; wording_version: string; email: string | null; status: string }>(
+      `select c.channels, c.purposes, c.source, c.wording_version, c.email::text as email, c.status
+         from messaging_consents c join persons p on p.id = c.person_id
+        where 'TP-' || upper(substr(replace(p.household_id::text, '-', ''), 1, 8)) = $1 order by c.id`, [reference]);
+
+    it('unticked messaging boxes write no consent events', async () => {
+      const v = await visit();
+      await save(v, answers({ whatsapp: false, sms: false, emailOptIn: false }));
+      const res = await submit(v).expect(200);
+      expect(await events(res.body.reference)).toEqual([]);
+    });
+
+    it('ticked WhatsApp and SMS write one public_form event on the head’s phone naming the wording version; nothing else', async () => {
+      const v = await visit();
+      await save(v, answers({ whatsapp: true, sms: true }));
+      const res = await submit(v).expect(200);
+      const ev = await events(res.body.reference);
+      expect(ev).toHaveLength(1);
+      expect(ev[0]).toMatchObject({ source: 'public_form', status: 'granted', wording_version: '2026-12-v1', channels: expect.arrayContaining(['whatsapp', 'sms']) });
+      expect(ev[0]!.channels).toHaveLength(2);
+      expect(ev[0]!.purposes).not.toContain('invitation');
+    });
+
+    const received = (reference: string) => h.admin<{ status: string; idempotency_key: string; person_id: string }>(
+      `select o.status, o.idempotency_key, o.person_id from outbox_messages o join households hh on hh.id = o.household_id
+        where 'TP-' || upper(substr(replace(hh.id::text, '-', ''), 1, 8)) = $1 and o.purpose = 'application_received'`, [reference]);
+
+    it('"application received" is queued once for the head after submit when the WhatsApp or SMS box is ticked, and not otherwise', async () => {
+      const none = await visit();
+      await save(none, answers({ whatsapp: false, sms: false }));
+      expect(await received((await submit(none).expect(200)).body.reference)).toEqual([]);
+      const v = await visit();
+      await save(v, answers({ whatsapp: true }));
+      const res = await submit(v).expect(200);
+      const rows = await received(res.body.reference);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.idempotency_key).toMatch(/^application_received:/);
+    });
+
+    it('only WhatsApp ticked: only WhatsApp is granted', async () => {
+      const v = await visit();
+      await save(v, answers({ whatsapp: true }));
+      const res = await submit(v).expect(200);
+      expect((await events(res.body.reference)).map((e) => e.channels)).toEqual([['whatsapp']]);
+    });
+
+    it('the email box counts only where the country allows family email, and writes one event on that address', async () => {
+      const v = await visit();
+      await save(v, answers({ email: 'family@example.org', emailOptIn: true }));
+      const closed = await submit(v).expect(200);
+      expect(await events(closed.body.reference)).toEqual([]); // GZ does not allow it
+      await h.admin(`update countries set settings = settings || '{"familyEmailAllowed": true}'::jsonb where id = $1`, [gz]);
+      const w = await visit();
+      await save(w, answers({ email: 'family@example.org', emailOptIn: true }));
+      const ok = await submit(w).expect(200);
+      expect(await events(ok.body.reference)).toMatchObject([{ channels: ['email'], email: 'family@example.org', source: 'public_form' }]);
+      const w2 = await visit();
+      await save(w2, answers({ email: 'family@example.org', emailOptIn: false }));
+      expect(await events((await submit(w2).expect(200)).body.reference)).toEqual([]);
+    });
+  });
+
+  describe('what the family can get wrong', () => {
+    it('an incomplete application is 422 application_incomplete naming the fields; no household', async () => {
+      const v = await visit();
+      await save(v, { lang: 'en', familyType: 'single_mother', members: [{ key: 'm1', name: 'Half Done', role: 'head' }] });
+      const before = await households();
+      const res = await submit(v).expect(422);
+      expect(res.body).toMatchObject({ code: 'application_incomplete', message: { en: expect.any(String), ar: expect.any(String) } });
+      expect(res.body.fields).toEqual(expect.arrayContaining(['governorate', 'area', 'housing', 'otherParentStatus', 'members.0.dob', 'members.0.gender', 'phone', 'privacyAccepted']));
+      expect(await households()).toBe(before);
+    });
+
+    it('answers the staff rules refuse (a single mother who is a man) are 422 application_invalid naming the member field', async () => {
+      const v = await visit();
+      await save(v, answers({ members: [{ key: 'm1', name: 'Wrong Head', dob: '1990-01-01', gender: 'male', role: 'head' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }));
+      const res = await submit(v).expect(422);
+      expect(res.body).toMatchObject({ code: 'application_invalid' });
+      expect(res.body.fields).toContain('members');
+    });
+
+    it('a phone number that is not valid in the country is named as phone', async () => {
+      const v = await visit();
+      await save(v, answers({ phone: 'abc' }));
+      const res = await submit(v).expect(422);
+      expect(res.body.fields).toContain('phone');
+    });
+
+    it('the same family applying twice makes two households, and the second family sees the same confirmation (no duplicate leak)', async () => {
+      const members = [{ key: 'm1', name: 'Twice Applicant', dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '900111222' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }];
+      const a = await visit();
+      await save(a, answers({ members }));
+      const first = await submit(a).expect(200);
+      const b = await visit();
+      await save(b, answers({ members }));
+      const second = await submit(b).expect(200);
+      expect(Object.keys(second.body).sort()).toEqual(Object.keys(first.body).sort());
+      expect(second.body.reference).not.toBe(first.body.reference);
+    });
+
+    it('unknown draft fields, too many members and an oversize draft are refused; nothing unbounded is stored', async () => {
+      const v = await visit();
+      await save(v, { ...answers(), isAdmin: true }, 422);
+      await save(v, { ...answers(), members: Array.from({ length: 21 }, (_, i) => ({ key: `k${i}` })) }, 422);
+      await save(v, { ...answers(), details: 'x'.repeat(501) }, 422);
+    });
+
+    it('a submit key that is not a UUID is 422', async () => {
+      const v = await visit();
+      await save(v);
+      await call('post', '/api/public/apply/GZ/submit', v, { submitKey: 'again', turnstileToken: TOKEN }).expect(422);
+    });
+
+    it('a second submit with another key for an application that was already sent is 409', async () => {
+      const v = await visit();
+      await save(v);
+      await submit(v).expect(200);
+      // the response cleared the cookie, as a browser would: a client that kept it still cannot make a second household from it
+      const res = await submit(v).expect(409);
+      expect(res.body.code).toBe('already_submitted');
+    });
+  });
+
+  describe('limits (design 12.9)', () => {
+    it('a draft saved more than 60 times in a minute is slowed (per draft), with Retry-After and the bilingual message', async () => {
+      const v = await visit();
+      await save(v);
+      let last = 200;
+      let body: { code?: string; message?: { en?: string } } = {};
+      let retry = '';
+      for (let i = 0; i < 62 && last === 200; i += 1) {
+        const r = await call('post', '/api/public/apply/GZ/draft', v, answers());
+        last = r.status;
+        body = r.body;
+        retry = String(r.headers['retry-after'] ?? '');
+      }
+      expect(last).toBe(429);
+      expect(body).toMatchObject({ code: 'too_many_requests', message: { en: expect.stringContaining('Too many') } });
+      expect(Number(retry)).toBeGreaterThan(0);
+      // another phone on the same address is not affected
+      const other = await visit(v.ip);
+      await save(other);
+    }, 120_000);
+  });
+
+  it('no address, token, name or ID number reaches a log line', async () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const v = await visit('198.51.100.99');
+    await save(v, answers({ members: [{ key: 'm1', name: 'Logged Applicant', dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '700555444' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }));
+    await submit(v, { token: 'wrong' }, {}).expect(403);
+    await submit(v, {}, { origin: 'https://evil.example' }).expect(403);
+    const logged = spy.mock.calls.map((c) => String(c[0])).join('\n');
+    for (const secret of ['198.51.100.99', 'Logged Applicant', '700555444', v.csrf, v.draft!, 'wrong']) expect(logged).not.toContain(secret);
+  });
+});

@@ -1,6 +1,6 @@
 import { Body, Controller, Headers, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { ApiBody, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { AID_KINDS, SCAN_RESULTS, ScanDenialSchema, ScanRequestSchema, uuidSchema, type ScanDenialInput, type ScanRequestInput } from '@bms/shared';
+import { AID_KINDS, HOLDER_ROLES, SCAN_RESULTS, ScanDenialSchema, ScanRequestSchema, uuidSchema, type ScanDenialInput, type ScanRequestInput } from '@bms/shared';
 import { Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
@@ -22,10 +22,11 @@ const scanResponseSchema = {
         mayReceive: { type: 'array', items: { type: 'object', required: ['name', 'note'], properties: { name: str, note: str } } },
         items: { type: 'array', items: { type: 'object', required: ['kind', 'amount'], properties: { kind: { type: 'string', enum: [...AID_KINDS] }, amount: str, item: str, quantity: { type: 'number' } } } },
         photoDocumentId: str,
+        holder: { type: 'object', required: ['personId', 'name', 'role'], properties: { personId: str, name: str, role: { type: 'string', enum: [...HOLDER_ROLES] } } },
         collector: { type: 'object', required: ['id', 'name'], properties: { id: str, name: str } },
       },
     },
-    previous: { type: 'object', required: ['at', 'stationName', 'staffName'], properties: { at: str, stationName: str, staffName: str } },
+    previous: { type: 'object', required: ['at', 'stationName', 'staffName'], properties: { at: str, stationName: str, staffName: str, collectedByName: str } },
   },
 } as const;
 

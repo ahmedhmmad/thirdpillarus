@@ -25,6 +25,21 @@ describe('users, roles and overrides', () => {
     await h.get('/api/users', cm).expect(403);
   });
 
+  it('the staff user list never shows the "Public application" system user', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const [sys] = await h.admin<{ id: string }>(`select id from users where is_system`);
+    expect(sys).toBeDefined();
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const res = await h.get(`/api/users?limit=200${cursor ? `&cursor=${cursor}` : ''}`, a).expect(200);
+      ids.push(...res.body.items.map((u: { id: string }) => u.id));
+      cursor = res.body.nextCursor ?? undefined;
+    } while (cursor);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids).not.toContain(sys!.id);
+  });
+
   it('invite creates the identity, the user row and sends the invite', async () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const res = await h.post('/api/users', a, { email: 'Invitee@Example.org', nameEn: 'Invitee', locale: 'en' }).expect(201);
@@ -163,7 +178,7 @@ describe('users, roles and overrides', () => {
       }
       cursor = r.body.nextCursor;
     } while (cursor);
-    const [{ n }] = await h.admin<{ n: string }>(`select count(*)::text n from users`) as [{ n: string }];
+    const [{ n }] = await h.admin<{ n: string }>(`select count(*)::text n from users where not is_system`) as [{ n: string }];
     expect(seen.size).toBe(Number(n));
     await h.get('/api/users?cursor=%25%25bad', a).expect(422);
   });

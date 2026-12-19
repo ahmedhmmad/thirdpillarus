@@ -13,6 +13,11 @@ import { DistributionsModule } from './modules/distributions/distributions.modul
 import { FieldModule } from './modules/field/field.module';
 import { MoneyModule } from './modules/money/money.module';
 import { ReportingModule } from './modules/reporting/reporting.module';
+import { InvitationsModule } from './modules/invitations/invitations.module';
+import { PublicModule } from './modules/public/public.module';
+import { MessagingModule, type MessagingOptions } from './modules/messaging/messaging.module';
+import type { DbOptions } from './platform/db';
+import type { TurnstilePort } from './modules/public/turnstile';
 import { PlatformModule, type PlatformOptions } from './platform/platform.module';
 
 export type AppOptions = PlatformOptions & {
@@ -23,11 +28,18 @@ export type AppOptions = PlatformOptions & {
   inviteMailer?: InviteMailer;
   /** Public web URL for links in emails. */
   appBaseUrl?: string;
+  /** Secret store and Twilio client; default to SSM and the fetch client (the fakes only under NODE_ENV=test). */
+  messaging?: MessagingOptions;
+  /** The anonymous pool of the public pages (role app_public); defaults to the API's own connection. */
+  publicDb?: DbOptions;
+  /** The human check of the public form; tests pass a fake; by default it is live except in test and development (see turnstileMode). */
+  turnstile?: TurnstilePort;
 };
 
 @Module({})
 export class AppModule {
   static register(opts: AppOptions): DynamicModule {
+    const messaging = MessagingModule.register({ appBaseUrl: opts.appBaseUrl, ...opts.messaging });
     // PlatformModule first: its OriginGuard must run before the session/CSRF/permission guards.
     return {
       module: AppModule,
@@ -45,6 +57,9 @@ export class AppModule {
         DistributionsModule,
         ReportingModule,
         FieldModule,
+        messaging,
+        InvitationsModule.register({ messaging, appBaseUrl: opts.appBaseUrl ?? process.env.APP_BASE_URL ?? 'http://localhost:5173' }),
+        PublicModule.register({ db: opts.publicDb ?? opts.db, appOrigin: opts.appBaseUrl, ...(opts.messaging?.secretStore ? { secretStore: opts.messaging.secretStore } : {}), ...(opts.turnstile ? { turnstile: opts.turnstile } : {}) }),
       ],
     };
   }

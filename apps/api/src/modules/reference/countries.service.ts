@@ -1,9 +1,10 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
-import type { CountryLockInput, CountrySettingsPatch, Page, PageQuery } from '@bms/shared';
+import { CountryReachSettingsSchema, type CountryLockInput, type CountrySettingsNotice, type CountrySettingsPatch, type Page, type PageQuery } from '@bms/shared';
 import { decodeCursor, toPage } from '../../platform/pagination';
 import { countActiveAdmins, MIN_SYSTEM_ADMINS } from '../identity/admin-floor';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { MessagingError } from '../messaging/messaging.errors';
 
 export interface CountryRow {
   id: string; code: string; nameAr: string; nameEn: string; currency: string; phoneCode: string;
@@ -31,13 +32,42 @@ export class CountriesService {
     });
   }
 
-  updateSettings(ctx: RequestCtx, id: string, patch: CountrySettingsPatch): Promise<CountryRow> {
+  /**
+   * Merges the patch into the country's settings. The Messaging & public keys are checked here (each against its own schema, and the
+   * quiet hours as a pair: equal start and end would mean no quiet time and no sending time at once); other keys stay free-form.
+   * A saved patch can carry notices, things the Country Manager should know that do not stop the save.
+   */
+  updateSettings(ctx: RequestCtx, id: string, patch: CountrySettingsPatch): Promise<CountryRow & { notices: CountrySettingsNotice[] }> {
     return withTx(ctx, async (tx) => {
+      const cur = (await sql<{ settings: Record<string, unknown> }>`select settings from countries where id = ${id} for update`.execute(tx)).rows[0];
+      if (!cur) throw new NotFoundException('country not found');
+      const shape = CountryReachSettingsSchema.shape as Record<string, { safeParse(v: unknown): { success: boolean } }>;
+      for (const [key, value] of Object.entries(patch.settings)) {
+        if (shape[key] && !shape[key]!.safeParse(value).success) {
+          throw new MessagingError('country_setting_invalid', `The setting ${key} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.`, { setting: key });
+        }
+      }
+      const merged = { ...cur.settings, ...patch.settings };
+      const reach = CountryReachSettingsSchema.safeParse(merged);
+      const quietStart = reach.success ? reach.data.quietStart : CountryReachSettingsSchema.parse({}).quietStart;
+      const quietEnd = reach.success ? reach.data.quietEnd : CountryReachSettingsSchema.parse({}).quietEnd;
+      if ((patch.settings.quietStart !== undefined || patch.settings.quietEnd !== undefined) && quietStart === quietEnd) {
+        throw new MessagingError('quiet_hours_invalid', 'The quiet hours start and end at the same time, so there would be no time to send in. Choose different times: an end earlier than the start means the quiet time runs overnight. Only a System Admin can change country settings.');
+      }
       const r = await sql<Raw>`update countries set settings = settings || ${JSON.stringify(patch.settings)}::jsonb
         where id = ${id} returning ${COLS}`.execute(tx);
-      if (!r.rows[0]) throw new NotFoundException('country not found');
       await sql`select app.audit_business('country_settings', ${patch.reason}, ${JSON.stringify({ countryId: id, keys: Object.keys(patch.settings) })}::jsonb)`.execute(tx);
-      return toCountry(r.rows[0]);
+      const notices: CountrySettingsNotice[] = [];
+      const budget = patch.settings.monthlyBudgetUsd;
+      if (typeof budget === 'number') {
+        const used = (await sql<{ micros: string }>`
+          select coalesce(sum(spent_micros + reserved_micros), 0)::text as micros from messaging_budget_months
+          where country_id = ${id}::uuid and month = date_trunc('month', now() at time zone 'utc')::date`.execute(tx)).rows[0]!;
+        const usedUsd = Number(used.micros) / 1_000_000;
+        if (budget < usedUsd) notices.push({ code: 'budget_below_spent', params: { spentUsd: Math.round(usedUsd * 100) / 100, budgetUsd: budget } });
+      }
+      if (patch.settings.spouseCards === true && cur.settings.spouseCards !== true) notices.push({ code: 'spouse_cards_not_retroactive', params: {} });
+      return { ...toCountry(r.rows[0]!), notices };
     });
   }
 

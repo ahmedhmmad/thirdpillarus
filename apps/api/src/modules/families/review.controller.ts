@@ -43,7 +43,7 @@ export class ReviewController {
   @Get('review')
   @AnyPermission(['beneficiaries', 'zakat_review'], 'country')
   @ApiQuery({ name: 'view', required: false, enum: ['open', 'done'], description: 'open (default): oldest first; done: newest first' })
-  @ApiQuery({ name: 'kind', required: false, enum: ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review'] })
+  @ApiQuery({ name: 'kind', required: false, enum: ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review', 'message_problem'] })
   @ApiQuery({ name: 'mine', required: false, description: "'true': assigned to me or on a household I am case worker of" })
   @ApiQuery({ name: 'since', required: false, description: 'ISO timestamp' })
   @ApiQuery({ name: 'cursor', required: false })
@@ -65,6 +65,15 @@ export class ReviewController {
   @ApiBody({ schema: obj({ visitedOn: str, outcome: { type: 'string', enum: ['no_concerns', 'concerns'] }, comment: str }, ['visitedOn', 'outcome']) })
   safeguarding(@Param('id', uuidParam) id: string, @Body(new ZodPipe(SafeguardingSchema)) body: SafeguardingInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.review.safeguarding(req.ctx, countryId.toLowerCase(), id, body);
+  }
+
+  /** A message problem (a message that cannot go out) dealt with. Needs `messages`: the fix is made on the Messages page. */
+  @Post('review/:id/message-problem/handled')
+  @Permission('messages', 'country')
+  @Idempotent()
+  @ApiBody({ schema: obj({ note: str }) })
+  messageProblemHandled(@Param('id', uuidParam) id: string, @Body(new ZodPipe(z.object({ note: z.string().trim().max(500).optional() }))) body: { note?: string }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.messageProblemHandled(req.ctx, countryId.toLowerCase(), id, body.note);
   }
 
   @Post('review/:id/zakat')

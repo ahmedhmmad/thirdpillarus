@@ -167,11 +167,15 @@ class RecipientView {
 
   /// From the downloaded package; [facts] carries the status with a handover still queued on this phone counted.
   /// Null when the recipient is not in the package.
+  ///
+  /// [tokenHash] is the scanned card: when the package names its holder (a head or spouse card), that person is the
+  /// collector shown, as the server's scan answer does.
   static Future<RecipientView?> local(
     AppDatabase db,
     DistributionInfo dist,
-    String recipientId,
-  ) async {
+    String recipientId, {
+    String? tokenHash,
+  }) async {
     final row = await (db.select(
       db.recipients,
     )..where((t) => t.id.equals(recipientId))).getSingleOrNull();
@@ -179,7 +183,7 @@ class RecipientView {
     final facts = await ScanFacts.factsForRecipient(db, dist.id, recipientId);
     final data = jsonDecode(row.dataJson) as Map<String, dynamic>;
     final people = await loadPeople(db, recipientId);
-    return RecipientView._fromData(data, dist, facts, people);
+    return RecipientView._fromData(data, dist, facts, people, tokenHash);
   }
 
   factory RecipientView._fromData(
@@ -187,11 +191,18 @@ class RecipientView {
     DistributionInfo dist,
     RecipientFacts? facts,
     List<PersonInfo> people,
+    String? tokenHash,
   ) {
     PersonInfo? head;
     for (final p in people) {
       if (p.role == 'head' && p.mayCollect) head ??= p;
     }
+    final holderId = _holderOf(data, tokenHash);
+    PersonInfo? holder;
+    for (final p in people) {
+      if (p.id == holderId && p.mayCollect) holder = p;
+    }
+    final collector = holder ?? head;
     final rule =
         facts?.fundRule ?? data['fundRule'] as String? ?? dist.fundRule;
     final eligible = facts?.eligibleForFund ?? data['eligibleForFund'] == true;
@@ -217,12 +228,24 @@ class RecipientView {
             in ((data['amount'] as Map?)?['items'] as List? ?? const []))
           AidItem.fromPackage(i as Map<String, dynamic>, dist.currency),
       ],
-      collectorId: head?.id,
-      collectorName: head?.name,
+      collectorId: collector?.id,
+      collectorName: collector?.name,
       eligibilityId: data['eligibilityId'] as String?,
       status: facts?.status ?? data['status'] as String? ?? 'waiting',
       people: people,
     );
+  }
+
+  /// The holder person the package names for [tokenHash] (a family or digital card), if any.
+  static String? _holderOf(Map<String, dynamic> data, String? tokenHash) {
+    if (tokenHash == null) return null;
+    for (final t in (data['tokenHashes'] as List? ?? const [])) {
+      final m = t as Map<String, dynamic>;
+      if ((m['hash'] as String?)?.toLowerCase() == tokenHash.toLowerCase()) {
+        return (m['holder'] as Map?)?['personId'] as String?;
+      }
+    }
+    return null;
   }
 
   /// The people of [recipientId]'s household as downloaded, with their photos.

@@ -23,6 +23,36 @@ export interface MonitoringStackProps extends StackProps {
 export class MonitoringStack extends Stack {
   readonly topic: sns.Topic;
 
+  /**
+   * Phase 4b application alarms, from JSON log lines `{"metric":"<name>"}` written by the API and worker to the container
+   * log group (the line contract is in docs/runbooks/waf.md). Free metric filters plus six standard alarms. They work with
+   * the WAF off. Count alarms use one line per event; the two with a number also carry `"value"`.
+   */
+  private addApplicationAlarms(logGroup: logs.ILogGroup, alarm: (name: string, a: cw.AlarmProps) => cw.Alarm): void {
+    const metric = (name: string, value: string, statistic: string, period: Duration) =>
+      new logs.MetricFilter(this, `${name}Filter`, {
+        logGroup,
+        filterPattern: logs.FilterPattern.literal(`{ $.metric = "${name}" }`),
+        metricNamespace: 'BMS',
+        metricName: name,
+        metricValue: value,
+      }).metric({ statistic, period });
+    const gte = cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD;
+
+    // One line per 5xx response served (also the rate: alarm on the count in a window).
+    alarm('Api5xxRateAlarm', { metric: metric('Api5xxRate', '1', 'Sum', Duration.minutes(5)), threshold: 10, evaluationPeriods: 1, comparisonOperator: gte, alarmDescription: 'API returned 10 or more 5xx responses in 5 minutes' });
+    // One line per request with "value" = milliseconds; p95 over the window.
+    alarm('ApiLatencyP95Alarm', { metric: metric('ApiLatencyP95', '$.value', 'p95', Duration.minutes(5)), threshold: 2000, evaluationPeriods: 3, comparisonOperator: cw.ComparisonOperator.GREATER_THAN_THRESHOLD, alarmDescription: 'API p95 latency above 2 s for 15 minutes' });
+    // One line per refused public request (rate limit, Turnstile failure).
+    alarm('PublicRefusalsAlarm', { metric: metric('PublicRefusals', '1', 'Sum', Duration.minutes(5)), threshold: 50, evaluationPeriods: 1, comparisonOperator: gte, alarmDescription: '50 or more public-form refusals in 5 minutes' });
+    // One line per invalid or unknown token presented.
+    alarm('InvalidTokenBurstAlarm', { metric: metric('InvalidTokenBurst', '1', 'Sum', Duration.minutes(5)), threshold: 30, evaluationPeriods: 1, comparisonOperator: gte, alarmDescription: '30 or more invalid-token requests in 5 minutes' });
+    // One line per failed or undelivered message.
+    alarm('MessagingFailureRateAlarm', { metric: metric('MessagingFailureRate', '1', 'Sum', Duration.minutes(15)), threshold: 5, evaluationPeriods: 1, comparisonOperator: gte, alarmDescription: '5 or more failed messages in 15 minutes' });
+    // One line per send with "value" = cost in USD; daily sum.
+    alarm('MessagingSpendDailyAlarm', { metric: metric('MessagingSpendDaily', '$.value', 'Sum', Duration.days(1)), threshold: MESSAGING_DAILY_SPEND_ALERT_USD, evaluationPeriods: 1, comparisonOperator: gte, alarmDescription: `Messaging spend reached USD ${MESSAGING_DAILY_SPEND_ALERT_USD} today` });
+  }
+
   constructor(scope: Construct, id: string, props: MonitoringStackProps) {
     super(scope, id, props);
     const { config, compute } = props;
@@ -51,6 +81,8 @@ export class MonitoringStack extends Stack {
       comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
       alarmDescription: 'An application alert line was logged',
     });
+
+    this.addApplicationAlarms(compute.containerLogGroup, alarm);
 
     const instanceId = compute.instance.instanceId;
     alarm('HealthAlarm', {
@@ -149,6 +181,9 @@ export class MonitoringStack extends Stack {
     }
   }
 }
+
+/** Messaging spend (USD) per day that raises MessagingSpendDaily. Placeholder ceiling; per-country budgets live in the database. */
+export const MESSAGING_DAILY_SPEND_ALERT_USD = 25;
 
 /** Comma-separated alert addresses; each must look like an email address. */
 export function alertEmails(value: string): string[] {

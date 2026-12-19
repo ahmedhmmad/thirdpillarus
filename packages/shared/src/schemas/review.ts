@@ -4,7 +4,7 @@ import { reasonSchema, uuidSchema } from './common';
 import { ZAKAT_OUTCOMES } from './zakat';
 
 export const DENY_REASONS = ['criteria', 'duplicate', 'unverified', 'moved', 'other'] as const;
-export const REVIEW_KINDS = ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review'] as const;
+export const REVIEW_KINDS = ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review', 'message_problem'] as const;
 export type DenyReason = (typeof DENY_REASONS)[number];
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 

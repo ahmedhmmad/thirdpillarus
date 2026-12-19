@@ -3,6 +3,7 @@ import { uuidSchema } from './common';
 import {
   AidItemSchema, CollectionInputSchema, COLLECTION_FILE_KINDS, DISTRIBUTION_STATUSES, FUND_RULES, hex64Schema, RECIPIENT_STATUSES, RECIPIENT_UNITS, SCAN_RESULTS,
   TOKEN_KINDS,
+  HOLDER_ROLES,
 } from './distributions';
 import { IsoDateSchema } from './families';
 
@@ -102,7 +103,7 @@ export const FieldRecipientSchema = z.object({
   eligibilityId: uuidSchema.optional(),
   wakalah: z.object({ id: uuidSchema, scopes: z.array(z.string()), validFrom: IsoDateSchema, validTo: IsoDateSchema }).optional(),
   amount: z.object({ items: z.array(AidItemSchema) }),
-  tokenHashes: z.array(z.object({ hash: hex64Schema, kind: z.enum(TOKEN_KINDS), revoked: z.boolean(), distributionId: uuidSchema.optional() })),
+  tokenHashes: z.array(z.object({ hash: hex64Schema, kind: z.enum(TOKEN_KINDS), revoked: z.boolean(), distributionId: uuidSchema.optional(), holder: z.object({ personId: uuidSchema, name: z.string(), role: z.enum(HOLDER_ROLES) }).optional() })),
   people: z.array(z.object({ id: uuidSchema, name: z.string(), role: z.string(), mayCollect: z.boolean(), thumbnail: base64.optional() })),
   mayReceive: z.array(z.object({ name: z.string(), note: z.string() })),
 });

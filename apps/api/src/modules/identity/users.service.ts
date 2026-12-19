@@ -64,7 +64,7 @@ export class UsersService {
     return withTx(ctx, async (tx) => {
       const rows = (await sql<RawUser>`
         select id, email, name_en, name_ar, locale, deactivated_at, created_at from users
-        where (${after}::uuid is null or id > ${after}::uuid) order by id limit ${q.limit + 1}`.execute(tx)).rows;
+        where not is_system and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${q.limit + 1}`.execute(tx)).rows;
       const page = toPage(rows.map((r) => ({ ...toUser(r) })), q);
       if (page.items.length) {
         const roles = await sql<{ user_id: string; country_id: string; role: string }>`
@@ -376,6 +376,10 @@ export class UsersService {
     return withTx(ctx, async (tx) => {
       const ref = await identityRefOf(tx, userId);
       if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      const sys = await sql`select 1 from users where id = ${userId}::uuid and is_system`.execute(tx);
+      if (sys.rows.length) {
+        throw new NotFoundException({ error: 'user_not_found', message: 'This is the system user: it has no sign-in, so no invitation or password reset applies.' });
+      }
       const dis = await sql`select 1 from users where id = ${userId}::uuid and deactivated_at is not null`.execute(tx);
       if (dis.rows.length) {
         throw new ConflictException({

@@ -12,7 +12,8 @@ async function open(page: Page, me: unknown = twoCountryMe, route: unknown | ((r
   await page.goto(url);
   return seen;
 }
-const dashCalls = (seen: Recorded[]) => seen.filter((r) => r.path.startsWith('/api/dashboard'));
+// The figures and recent-rows calls. The messaging tiles (/api/dashboard/messaging, Phase 4b) are a separate, optional call counted on its own.
+const dashCalls = (seen: Recorded[]) => seen.filter((r) => r.path.startsWith('/api/dashboard') && !r.path.startsWith('/api/dashboard/messaging'));
 
 test('the header, four key figures and the applications card draw from the response', async ({ page }) => {
   await open(page);
@@ -166,7 +167,8 @@ test('one call for the figures and none for recent rows on first load (no permis
   await expect(page.locator('.dash-kpi')).toHaveCount(4);
   expect(dashCalls(seen)).toHaveLength(1);
   // The country names come from the shared countries list (the shell caches it): at most that one extra call.
-  expect(seen.filter((r) => r.path.startsWith('/api/') && r.path !== '/api/me' && !r.path.startsWith('/api/notifications')).length).toBeLessThanOrEqual(2);
+  expect(seen.filter((r) => r.path.startsWith('/api/') && r.path !== '/api/me' && !r.path.startsWith('/api/notifications') && !r.path.startsWith('/api/dashboard/messaging')).length).toBeLessThanOrEqual(2);
+  expect(seen.filter((r) => r.path.startsWith('/api/dashboard/messaging'))).toHaveLength(1); // the optional messaging tiles: asked for once
   expect(dashCalls(seen).filter((r) => r.path.startsWith('/api/dashboard/recent'))).toHaveLength(0);
 });
 
