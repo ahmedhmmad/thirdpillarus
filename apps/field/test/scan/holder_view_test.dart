@@ -20,13 +20,41 @@ void main() {
           id: 'r1',
           name: 'Amal',
           people: [
-            {'id': 'p-head', 'name': 'Amal', 'role': 'head', 'mayCollect': true},
-            {'id': 'p-spouse', 'name': 'Samir', 'role': 'spouse', 'mayCollect': true},
+            {
+              'id': 'p-head',
+              'name': 'Amal',
+              'role': 'head',
+              'mayCollect': true,
+            },
+            {
+              'id': 'p-spouse',
+              'name': 'Samir',
+              'role': 'spouse',
+              'mayCollect': true,
+            },
           ],
           tokens: [
-            tokenJson('tp1.head', holder: {'personId': 'p-head', 'name': 'Amal', 'role': 'head'}),
-            tokenJson('tp1.spouse', holder: {'personId': 'p-spouse', 'name': 'Samir', 'role': 'spouse'}),
-            tokenJson('tp1.digital', kind: 'digital', holder: {'personId': 'p-spouse', 'name': 'Samir', 'role': 'spouse'}),
+            tokenJson(
+              'tp1.head',
+              holder: {'personId': 'p-head', 'name': 'Amal', 'role': 'head'},
+            ),
+            tokenJson(
+              'tp1.spouse',
+              holder: {
+                'personId': 'p-spouse',
+                'name': 'Samir',
+                'role': 'spouse',
+              },
+            ),
+            tokenJson(
+              'tp1.digital',
+              kind: 'digital',
+              holder: {
+                'personId': 'p-spouse',
+                'name': 'Samir',
+                'role': 'spouse',
+              },
+            ),
             tokenJson('tp1.old'),
           ],
         ),
@@ -49,14 +77,20 @@ void main() {
         tokenHash: token == null ? null : hashToken(token),
       ))?.collectorName;
 
-  test('a spouse card, or the spouse digital ID, shows the spouse as collector', () async {
-    expect(await collectorOf('tp1.spouse'), 'Samir');
-    expect(await collectorOf('tp1.digital'), 'Samir');
-  });
+  test(
+    'a spouse card, or the spouse digital ID, shows the spouse as collector',
+    () async {
+      expect(await collectorOf('tp1.spouse'), 'Samir');
+      expect(await collectorOf('tp1.digital'), 'Samir');
+    },
+  );
 
-  test('the head card, an old card with no holder and no token show the head', () async {
-    expect(await collectorOf('tp1.head'), 'Amal');
-    expect(await collectorOf('tp1.old'), 'Amal');
-    expect(await collectorOf(null), 'Amal');
-  });
+  test(
+    'the head card, an old card with no holder and no token show the head',
+    () async {
+      expect(await collectorOf('tp1.head'), 'Amal');
+      expect(await collectorOf('tp1.old'), 'Amal');
+      expect(await collectorOf(null), 'Amal');
+    },
+  );
 }
