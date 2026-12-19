@@ -11,8 +11,9 @@ export const SECRET_STORE = Symbol('BMS_MESSAGING_SECRET_STORE');
 export const TWILIO_PORT = Symbol('BMS_TWILIO_PORT');
 
 export interface SaveCredentialsInput {
-  accountSid: string;
-  apiKeySid: string;
+  /** Left out with apiKeySid, apiKeySecret and authToken: a Turnstile-only save (the Twilio set is kept, not checked). */
+  accountSid?: string;
+  apiKeySid?: string;
   /** Secrets are write-only: left out (or empty) means "keep the active one". */
   apiKeySecret?: string;
   authToken?: string;
@@ -172,6 +173,15 @@ export class ConfigService {
     const cur = await withTx(actor, (tx) => this.readRow(tx));
     if (Number(cur.config_version) !== input.expectedConfigVersion) throw await withTx(actor, (tx) => this.conflict(tx));
 
+    const twilioTouched = news.apiKeySecret !== undefined || news.authToken !== undefined
+      || (input.accountSid ?? null) !== cur.account_sid || (input.apiKeySid ?? null) !== cur.api_key_sid;
+    if (!twilioTouched && (input.accountSid === undefined || input.apiKeySid === undefined)) return this.saveTurnstileOnly(actor, input, news.turnstileSecret, cur);
+    if (!input.accountSid || !input.apiKeySid) {
+      const gaps = [...(input.accountSid ? [] : ['accountSid']), ...(input.apiKeySid ? [] : ['apiKeySid'])];
+      throw new MessagingError('credentials_incomplete', `These are missing: ${gaps.join(', ')}.`, { fields: gaps.join(', ') });
+    }
+    const accountSid = input.accountSid, apiKeySid = input.apiKeySid;
+
     // The complete set to check: what is new, and for the rest what is active now.
     const keep = async (name: SecretName, version: number | null): Promise<string | undefined> =>
       version === null ? undefined : this.storeCall(() => this.store.get(name, version));
@@ -182,7 +192,7 @@ export class ConfigService {
     if (!apiKeySecret || !authToken) {
       throw new MessagingError('credentials_incomplete', `These are missing: ${missing.join(', ')}.`, { fields: missing.join(', ') });
     }
-    const candidate: Candidate = { accountSid: input.accountSid, apiKeySid: input.apiKeySid, apiKeySecret, authToken };
+    const candidate: Candidate = { accountSid, apiKeySid, apiKeySecret, authToken };
 
     // 1. Validate before writing anything: a refusal leaves the store and the active set untouched.
     await this.validate(candidate, 'save');
@@ -209,17 +219,45 @@ export class ConfigService {
 
     // 4. Activate atomically.
     const fields = [
-      ...(input.accountSid !== cur.account_sid ? ['accountSid'] : []),
-      ...(input.apiKeySid !== cur.api_key_sid ? ['apiKeySid'] : []),
+      ...(accountSid !== cur.account_sid ? ['accountSid'] : []),
+      ...(apiKeySid !== cur.api_key_sid ? ['apiKeySid'] : []),
       ...(input.turnstileSiteKey !== undefined && input.turnstileSiteKey !== cur.turnstile_site_key ? ['turnstileSiteKey'] : []),
       ...(['apiKeySecret', 'authToken', 'turnstileSecret'] as const).filter((k) => news[k] !== undefined),
     ];
     return this.activate(actor, {
       kind: 'messaging_credentials_saved',
       expected: input.expectedConfigVersion,
-      accountSid: input.accountSid,
-      apiKeySid: input.apiKeySid,
+      accountSid,
+      apiKeySid,
       turnstileSiteKey: input.turnstileSiteKey ?? cur.turnstile_site_key,
+      versions, masks, fields,
+    });
+  }
+
+  /**
+   * The public pages need Turnstile whether or not messaging is set up: with no Twilio field given, only the Turnstile
+   * keys change and the Twilio set (possibly none) is kept as it is, without asking Twilio.
+   */
+  private async saveTurnstileOnly(actor: RequestCtx, input: SaveCredentialsInput, secret: string | undefined, cur: Row): Promise<ConfigView> {
+    const siteKey = input.turnstileSiteKey || undefined;
+    const fields = [...(siteKey !== undefined && siteKey !== cur.turnstile_site_key ? ['turnstileSiteKey'] : []), ...(secret !== undefined ? ['turnstileSecret'] : [])];
+    if (fields.length === 0) {
+      const all = 'accountSid, apiKeySid, apiKeySecret, authToken';
+      throw new MessagingError('credentials_incomplete', `These are missing: ${all}.`, { fields: all });
+    }
+    const versions: Versions = { apiKeySecret: cur.api_key_secret_version, authToken: cur.auth_token_version, turnstileSecret: cur.turnstile_secret_version };
+    const masks: Masks = { apiKeySecret: cur.api_key_secret_mask, authToken: cur.auth_token_mask, turnstileSecret: cur.turnstile_secret_mask };
+    if (secret !== undefined) {
+      versions.turnstileSecret = await this.storeCall(() => this.store.put(SECRET_NAMES.turnstileSecret, secret));
+      const back = await this.storeCall(() => this.store.get(SECRET_NAMES.turnstileSecret, versions.turnstileSecret!));
+      if (back !== secret) throw new MessagingError('secrets_store_unavailable', 'The secret store did not return what was written.');
+      masks.turnstileSecret = maskOf(secret);
+    }
+    return this.activate(actor, {
+      kind: 'messaging_credentials_saved',
+      expected: input.expectedConfigVersion,
+      accountSid: cur.account_sid, apiKeySid: cur.api_key_sid,
+      turnstileSiteKey: siteKey ?? cur.turnstile_site_key,
       versions, masks, fields,
     });
   }

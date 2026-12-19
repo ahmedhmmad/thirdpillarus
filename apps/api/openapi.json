@@ -12072,12 +12072,8 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "accountSid": {
-                    "type": "string"
-                  },
-                  "apiKeySid": {
-                    "type": "string"
-                  },
+                  "accountSid": {},
+                  "apiKeySid": {},
                   "apiKeySecret": {
                     "type": "string"
                   },
@@ -12095,8 +12091,6 @@
                   }
                 },
                 "required": [
-                  "accountSid",
-                  "apiKeySid",
                   "expectedConfigVersion"
                 ]
               }

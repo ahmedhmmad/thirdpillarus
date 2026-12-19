@@ -9223,8 +9223,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    accountSid: string;
-                    apiKeySid: string;
+                    accountSid?: unknown;
+                    apiKeySid?: unknown;
                     apiKeySecret?: string;
                     authToken?: string;
                     turnstileSiteKey?: string;

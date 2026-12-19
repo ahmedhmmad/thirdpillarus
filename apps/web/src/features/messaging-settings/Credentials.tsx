@@ -65,13 +65,17 @@ export function Credentials({ data, version, setVersion, reload }: { data: Setti
 
   const accountOk = SID('AC').test(f.accountSid.trim());
   const keyOk = SID('SK').test(f.apiKeySid.trim());
+  /** No Twilio field touched and nothing saved for Twilio: the Turnstile keys can be saved on their own (the public pages need them). */
+  const turnstileOnly = !f.accountSid.trim() && !f.apiKeySid.trim() && !f.apiKeySecret && !f.authToken && !data.accountSid && !data.apiKeySid
+    && (f.turnstileSiteKey.trim() !== '' || f.turnstileSecret !== '');
+  const canSave = (accountOk && keyOk) || turnstileOnly;
   const sidError = (v: string, ok: boolean, prefix: string) => (v.trim() && !ok ? t('messaging.credentials.sidInvalid', { prefix }) : undefined);
 
   const save = useMutation({
     mutationFn: () => api<ConfigView>(`${BASE}/credentials`, {
       method: 'PUT',
       json: {
-        accountSid: f.accountSid.trim(), apiKeySid: f.apiKeySid.trim(),
+        ...(turnstileOnly ? {} : { accountSid: f.accountSid.trim(), apiKeySid: f.apiKeySid.trim() }),
         ...(f.apiKeySecret ? { apiKeySecret: f.apiKeySecret } : {}), ...(f.authToken ? { authToken: f.authToken } : {}),
         ...(f.turnstileSiteKey.trim() ? { turnstileSiteKey: f.turnstileSiteKey.trim() } : {}), ...(f.turnstileSecret ? { turnstileSecret: f.turnstileSecret } : {}),
         expectedConfigVersion: version,
@@ -115,7 +119,7 @@ export function Credentials({ data, version, setVersion, reload }: { data: Setti
 
   return (
     <div className="ms-stack">
-      <form className="card" noValidate aria-label={t('messaging.credentials.title')} onSubmit={(e) => { e.preventDefault(); if (accountOk && keyOk) { clear(); save.mutate(); } }}>
+      <form className="card" noValidate aria-label={t('messaging.credentials.title')} onSubmit={(e) => { e.preventDefault(); if (canSave) { clear(); save.mutate(); } }}>
         <h2>{t('messaging.credentials.title')}</h2>
         <p className="ms-help">{t('messaging.credentials.help')}</p>
         <div className="grid ms-fields">
@@ -130,7 +134,7 @@ export function Credentials({ data, version, setVersion, reload }: { data: Setti
         {changed && <div className="ms-actions"><button type="button" className="neutral" onClick={() => void reloadNow()}>{t('messaging.reload')}</button></div>}
         {notice && <Notice kind="ok">{notice}</Notice>}
         <div className="ms-actions">
-          <button type="submit" className="primary" disabled={!accountOk || !keyOk || save.isPending}>{save.isPending ? t('messaging.credentials.saving') : t('messaging.credentials.save')}</button>
+          <button type="submit" className="primary" disabled={!canSave || save.isPending}>{save.isPending ? t('messaging.credentials.saving') : t('messaging.credentials.save')}</button>
           <button type="button" disabled={test.isPending || !data.apiKeySid} onClick={() => { test.mutate(); }}>{test.isPending ? t('messaging.credentials.testing') : t('messaging.credentials.testConnection')}</button>
         </div>
         {test.isError && <Notice kind="error">{errText(test.error)}</Notice>}

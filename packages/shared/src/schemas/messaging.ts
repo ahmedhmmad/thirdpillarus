@@ -40,8 +40,9 @@ const configVersion = z.number().int().min(0);
 
 /** Secrets are write-only: left out or empty means "keep the active one". */
 export const MessagingCredentialsSchema = z.object({
-  accountSid: sid('AC'),
-  apiKeySid: sid('SK'),
+  /** Both left out (or empty): only the Turnstile keys are saved, the Twilio set stays as it is. */
+  accountSid: z.literal('').or(sid('AC')).optional().transform((v) => v || undefined),
+  apiKeySid: z.literal('').or(sid('SK')).optional().transform((v) => v || undefined),
   apiKeySecret: z.string().max(200).optional(),
   authToken: z.string().max(200).optional(),
   turnstileSiteKey: z.string().trim().max(200).optional(),
