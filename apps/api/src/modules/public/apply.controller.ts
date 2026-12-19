@@ -195,6 +195,7 @@ export class ApplyController {
     }
     if (result.state !== 'saved') refuse(res, 409, 'already_submitted', null);
     res.setHeader('Set-Cookie', draftCookie(result.id));
+    await this.db.invitationProgress(result.id, body.step ?? 0);
     return { saved: true, savedAt: new Date().toISOString() };
   }
 

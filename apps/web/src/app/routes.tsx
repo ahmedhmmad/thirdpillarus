@@ -52,6 +52,7 @@ const Dashboard = lazy(() => import('../features/dashboard/Dashboard').then((m) 
 // The Twilio settings page (System Admin, Phase 4b) stays out of the starting bundle.
 const TwilioSettings = lazy(() => import('../features/messaging-settings/TwilioSettings').then((m) => ({ default: m.TwilioSettings })));
 // The Messages page (Phase 4b) stays out of the starting bundle.
+const InvitationsPage = lazy(() => import('../features/invitations/InvitationsPage').then((m) => ({ default: m.InvitationsPage })));
 const MessagesPage = lazy(() => import('../features/messages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
 // Settings (Profile and Security) stays out of the starting bundle; Security pulls in the QR code library on its own.
 const Settings = lazy(() => import('../features/account/Settings').then((m) => ({ default: m.Settings })));
@@ -104,6 +105,7 @@ export const routes: RouteObject[] = [
           { path: '/beneficiaries', handle: BENEFICIARIES, element: <RequirePermission permission="beneficiaries" title="beneficiaries.title"><Suspense fallback={<Loading />}><Beneficiaries /></Suspense></RequirePermission> },
           { path: '/beneficiaries/:id', element: <RequirePermission permission="records" title="beneficiaries.household"><Suspense fallback={<Loading />}><Household /></Suspense></RequirePermission> },
           { path: '/review', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Review /></Suspense> },
+          { path: '/invitations', handle: BENEFICIARIES, element: <RequirePermission permission="invitations" title="invitations.title" naming><Suspense fallback={<Loading />}><InvitationsPage /></Suspense></RequirePermission> },
           { path: '/import', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Import /></Suspense> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
           { path: '/assistance/new', element: <RequirePermission permission="assistance_log" title="assistance.title"><Suspense fallback={<Loading />}><LogAssistance /></Suspense></RequirePermission> },

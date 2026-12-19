@@ -5,7 +5,7 @@ import { StepHousehold } from './StepHousehold';
 import { StepMembers } from './StepMembers';
 import { StepReview } from './StepReview';
 import { Submitted } from './Submitted';
-import { ApplyError, TEST_TOKEN, getConfig, getDraft, submitApplication } from './api';
+import { ApplyError, TEST_TOKEN, getConfig, getDraft, openInvitation, submitApplication } from './api';
 import { firstProblemStep, headGenderFor, last4, stepOfField, validateStep, withHead, type Errors } from './model';
 import { t, tt } from './strings';
 import { useTurnstile } from './turnstile';
@@ -18,6 +18,7 @@ type Phase =
   | { kind: 'invalid' }
   | { kind: 'closed'; message: Bilingual | null }
   | { kind: 'expired' }
+  | { kind: 'invitation'; why: 'replaced' | 'inviteExpired' | 'inviteSubmitted' }
   | { kind: 'ready' }
   | { kind: 'done'; reference: string };
 
@@ -26,6 +27,12 @@ export function countryFromPath(pathname: string, search = ''): string {
   const fromPath = pathname.split('/').filter(Boolean)[1];
   return fromPath ?? new URLSearchParams(search).get('country') ?? '';
 }
+
+/** `/apply/i` is an invitation link: the country comes from the invitation (the token is in the fragment), not from the path. Country codes have two letters, so `i` is never one. */
+export const isInvitationPath = (pathname: string, search = ''): boolean => countryFromPath(pathname, search).toLowerCase() === 'i';
+
+/** The token after `#`, or ''. */
+export const tokenFromHash = (hash: string): string => decodeURIComponent(hash.replace(/^#/, '')).trim();
 
 export function detectLang(languages: readonly string[]): Lang {
   return (languages[0] ?? '').toLowerCase().startsWith('en') ? 'en' : 'ar';
@@ -46,7 +53,10 @@ function normalize(d: Draft): Draft {
 }
 
 export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; countryCode?: string }) {
-  const cc = countryCode ?? countryFromPath(typeof location === 'undefined' ? '' : location.pathname, typeof location === 'undefined' ? '' : location.search);
+  const invite = isInvitationPath(typeof location === 'undefined' ? '' : location.pathname, typeof location === 'undefined' ? '' : location.search);
+  const [invited, setInvited] = useState<string | null>(null); // the country an invitation opened
+  const pathCc = countryCode ?? countryFromPath(typeof location === 'undefined' ? '' : location.pathname, typeof location === 'undefined' ? '' : location.search);
+  const cc = invite ? invited ?? '' : pathCc;
   const [lang, setLang] = useState<Lang>(initialLang ?? detectLang(typeof navigator === 'undefined' ? [] : navigator.languages ?? [navigator.language]));
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [config, setConfig] = useState<ApplyConfig | null>(null);
@@ -105,13 +115,27 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
   const open = useCallback(async (fresh = false): Promise<void> => {
     setPhase({ kind: 'loading' });
     try {
-      const cfg = await getConfig(cc);
+      let code = pathCc;
+      let inviteLang: Lang | null = null;
+      let earlierExpired = false;
+      if (invite) {
+        // the link's token comes from the fragment and goes in the body; the answer sets the draft cookie (a resumed draft, or a new one with the name and number filled in)
+        const token = tokenFromHash(location.hash);
+        if (!token) return setPhase({ kind: 'invalid' });
+        const r = await openInvitation(token);
+        code = r.countryCode;
+        inviteLang = r.language;
+        earlierExpired = r.earlierAnswersExpired;
+        setInvited(code);
+        setLang(r.language);
+      }
+      const cfg = await getConfig(code);
       csrf.current = cfg.csrfToken;
       setConfig(cfg);
       if (!cfg.applicationsOpen) return setPhase({ kind: 'closed', message: cfg.pausedMessage });
-      let start: Draft = { lang };
-      if (!fresh) {
-        const saved = await getDraft(cc);
+      let start: Draft = { lang: inviteLang ?? lang };
+      if (!fresh || invite) {
+        const saved = await getDraft(code);
         if (saved.draft) {
           start = { ...saved.draft, lang: saved.draft.lang ?? lang };
           setStep(Math.min(saved.draft.step ?? 0, 3));
@@ -119,13 +143,18 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
         }
       }
       setDraft(normalize(start));
+      if (earlierExpired) setNotice(t(inviteLang ?? lang, 'earlierExpired'));
       setPhase({ kind: 'ready' });
     } catch (e) {
-      if (e instanceof ApplyError && e.status === 404) setPhase({ kind: 'invalid' });
+      if (e instanceof ApplyError && e.code === 'invitation_replaced') setPhase({ kind: 'invitation', why: 'replaced' });
+      else if (e instanceof ApplyError && e.code === 'invitation_expired') setPhase({ kind: 'invitation', why: 'inviteExpired' });
+      else if (e instanceof ApplyError && e.code === 'invitation_submitted') setPhase({ kind: 'invitation', why: 'inviteSubmitted' });
+      else if (e instanceof ApplyError && e.code === 'applications_closed') setPhase({ kind: 'closed', message: (e.body.message as Bilingual | undefined) ?? null });
+      else if (e instanceof ApplyError && e.status === 404) setPhase({ kind: 'invalid' });
       else if (e instanceof ApplyError && e.code === 'draft_expired') setPhase({ kind: 'expired' });
       else setPhase({ kind: 'failed' });
     }
-  }, [cc]);
+  }, [pathCc, invite]);
   useEffect(() => { void open(); }, [open]);
 
   const update = useCallback((patch: Partial<Draft>): void => {
@@ -240,6 +269,7 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
     );
     if (phase.kind === 'invalid') return <ApplicationsClosed lang={lang} kind="invalid" />;
     if (phase.kind === 'closed') return <ApplicationsClosed lang={lang} kind="closed" message={phase.message} />;
+    if (phase.kind === 'invitation') return <ApplicationsClosed lang={lang} kind={phase.why} />;
     if (phase.kind === 'expired') return <ApplicationsClosed lang={lang} kind="expired" onRestart={restart} />;
     if (phase.kind === 'done') return <Submitted lang={lang} reference={phase.reference} />;
     return null;

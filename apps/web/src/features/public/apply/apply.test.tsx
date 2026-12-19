@@ -311,3 +311,66 @@ describe('the application page', () => {
     expect(localStorage.length + sessionStorage.length).toBe(0);
   });
 });
+
+describe('an invitation link (/apply/i#token)', () => {
+  const TOKEN = `tp1.${'A'.repeat(43)}`;
+  const at = (path: string) => window.history.pushState({}, '', path);
+  afterEach(() => at('/'));
+  const invited = (over: Record<string, unknown> = {}) => (c: Call) => {
+    if (c.url.endsWith('/invitation/open')) return { body: { countryCode: 'GZ', language: 'en', earlierAnswersExpired: false, resumed: false, ...over } };
+    return happy(config(), { lang: 'en', members: [{ key: 'invited', role: 'head', name: 'Mona Saleh' }], phone: '+970599111222' })(c);
+  };
+
+  it('reads the path and the fragment: `i` is an invitation, the token never goes in a URL', async () => {
+    const { isInvitationPath, tokenFromHash } = await import('./ApplyPage');
+    expect(isInvitationPath('/apply/i')).toBe(true);
+    expect(isInvitationPath('/apply/I/')).toBe(true);
+    expect(isInvitationPath('/apply.html', '?country=i')).toBe(true); // a server that does not rewrite /apply/*
+    expect(isInvitationPath('/apply/GZ')).toBe(false);
+    expect(tokenFromHash(`#${TOKEN}`)).toBe(TOKEN);
+    expect(tokenFromHash('')).toBe('');
+  });
+
+  it('posts the token in the body, continues in the invitation\'s country and language, and starts with the name and number filled in', async () => {
+    at(`/apply/i#${TOKEN}`);
+    responder = invited();
+    render(<ApplyPage />);
+    await waitFor(() => expect(document.querySelector('.apl-progress')).toBeTruthy());
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/public/apply/invitation/open', 'GET /api/public/apply/GZ/config', 'GET /api/public/apply/GZ/draft']);
+    expect(calls[0]!.body).toEqual({ token: TOKEN });
+    expect(calls.some((c) => c.url.includes(TOKEN))).toBe(false);
+    expect(document.documentElement.lang).toBe('en');
+    fireEvent.click(screen.getByRole('radio', { name: /A mother caring for children/ }));
+  });
+
+  it('says so when the earlier answers expired', async () => {
+    at(`/apply/i#${TOKEN}`);
+    responder = invited({ earlierAnswersExpired: true });
+    render(<ApplyPage />);
+    expect(await screen.findByText('Your earlier answers expired. Please fill in the application again.')).toBeTruthy();
+  });
+
+  for (const [code, status, title] of [['invitation_replaced', 410, 'This link was replaced'], ['invitation_expired', 410, 'This invitation expired'], ['invitation_submitted', 409, 'This application was already sent']] as const) {
+    it(`${code} -> a friendly notice and no form`, async () => {
+      at(`/apply/i#${TOKEN}`);
+      responder = (c) => (c.url.endsWith('/invitation/open') ? { status, body: { code } } : { status: 404, body: {} });
+      render(<ApplyPage initialLang="en" />);
+      expect(await screen.findByText(title)).toBeTruthy();
+      expect(document.querySelector('.apl-progress')).toBeNull();
+      expect(calls.map((c) => c.url)).toEqual(['/api/public/apply/invitation/open']);
+    });
+  }
+
+  it('an unknown link (404) and a missing token both read as not valid', async () => {
+    at(`/apply/i#${TOKEN}`);
+    responder = () => ({ status: 404, body: { code: 'link_not_valid' } });
+    render(<ApplyPage initialLang="en" />);
+    expect(await screen.findByText('This link is not valid')).toBeTruthy();
+    cleanup();
+    calls.length = 0;
+    at('/apply/i');
+    render(<ApplyPage initialLang="en" />);
+    expect(await screen.findByText('This link is not valid')).toBeTruthy();
+    expect(calls).toHaveLength(0);
+  });
+});

@@ -53,6 +53,8 @@ export const FIELD_PACKAGE_PURGE_QUEUE = 'field.package-purge';
 
 /** Phase 4b: deletes public application drafts 7 days after their last save (daily, no payload). */
 export const PUBLIC_DRAFT_EXPIRY_QUEUE = 'public.draft-expiry';
+/** Daily: invitations past their expiry date are marked expired. */
+export const INVITATION_EXPIRY_QUEUE = 'invitations.expiry';
 
 /** Phase 4b: reads Twilio senders and templates into the database once a day (no payload; the API also syncs on save and on demand). */
 export const MESSAGING_SYNC_QUEUE = 'messaging.sync';

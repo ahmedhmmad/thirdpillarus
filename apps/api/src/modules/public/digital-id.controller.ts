@@ -57,7 +57,7 @@ function refuse(res: Reply, status: number, code: Refusal, reason: string | null
 }
 
 /** A token in the query string would reach logs and caches: refused whatever it holds (design 5.6: tokens live in the fragment). */
-function tokenInUrl(req: PublicRequest): boolean {
+export function tokenInUrl(req: PublicRequest): boolean {
   const q = (req.url.split('?')[1] ?? '').split('#')[0] ?? '';
   return q.length > 0 && (/(^|&)[^=&]*token/i.test(q) || /tp1[.%]/i.test(q));
 }

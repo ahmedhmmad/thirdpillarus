@@ -26,7 +26,7 @@ export const SAVED = {
 export interface Seen { method: string; path: string; body: unknown; headers: Record<string, string> }
 
 /** Routes /api/public/apply/GZ/* for the page. `draft` is what GET draft returns (null = none). Returns what the page sent. */
-export async function mockApply(page: Page, o: { config?: Partial<typeof CONFIG>; draft?: Record<string, unknown> | null; draftStatus?: number; submit?: (n: number) => { status: number; body: unknown } } = {}): Promise<Seen[]> {
+export async function mockApply(page: Page, o: { config?: Partial<typeof CONFIG>; draft?: Record<string, unknown> | null; draftStatus?: number; submit?: (n: number) => { status: number; body: unknown }; invitation?: { status: number; body: unknown } } = {}): Promise<Seen[]> {
   const seen: Seen[] = [];
   let submits = 0;
   await page.route('**/api/public/apply/**', (route: Route) => {
@@ -34,6 +34,7 @@ export async function mockApply(page: Page, o: { config?: Partial<typeof CONFIG>
     const path = new URL(req.url()).pathname;
     seen.push({ method: req.method(), path, body: req.postDataJSON?.() ?? null, headers: req.headers() });
     const json = (status: number, body: unknown) => route.fulfill({ status, json: body });
+    if (path.endsWith('/invitation/open')) return json(o.invitation?.status ?? 200, o.invitation?.body ?? { countryCode: 'GZ', language: 'en', earlierAnswersExpired: false, resumed: false });
     if (path.endsWith('/config')) return json(200, { ...CONFIG, ...o.config });
     if (path.endsWith('/draft') && req.method() === 'GET') return o.draftStatus ? json(o.draftStatus, { code: 'draft_expired' }) : json(200, { draft: o.draft ?? null });
     if (path.endsWith('/draft')) return json(200, { saved: true, savedAt: new Date().toISOString() });

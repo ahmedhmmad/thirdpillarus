@@ -32,3 +32,7 @@ export const getDraft = (cc: string): Promise<{ draft: Draft | null; savedAt?: s
 export const saveDraft = (cc: string, csrf: string, draft: Draft): Promise<{ saved: true }> => call(`${base(cc)}/draft`, { method: 'POST', csrf, body: draft });
 export const submitApplication = (cc: string, csrf: string, submitKey: string, turnstileToken: string): Promise<{ reference: string; households: number }> =>
   call(`${base(cc)}/submit`, { method: 'POST', csrf, body: { submitKey, turnstileToken } });
+
+/** `/apply/i#<token>`: the token travels in the body (never the URL); the answer sets the draft cookie and names the country to continue in. */
+export const openInvitation = (token: string): Promise<{ countryCode: string; language: 'ar' | 'en'; earlierAnswersExpired: boolean; resumed: boolean }> =>
+  call('/api/public/apply/invitation/open', { method: 'POST', body: { token } });

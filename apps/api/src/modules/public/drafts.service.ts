@@ -8,6 +8,7 @@ import { DB_TOKEN, type DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { runInRequestTx, type RequestCtx } from '../../platform/tx';
 import { ID_TYPE, IntakeService, type SealedId, type SealedIds } from '../families/intake.service';
+import { completeInvitationForDraft } from '../invitations/invitation-submit';
 import { ConsentService } from '../messaging/consent.service';
 import { PublicDb, type DraftWrite } from './public-db';
 import type { HumanCheck } from './turnstile';
@@ -143,6 +144,7 @@ export class DraftsService {
       const { id } = await this.intake.createSealedDraft(tx, country.id, shaped, sealed);
       const { householdIds } = await this.intake.submit(ctx, country.id, id, true, { intakeSource: 'public_link', consentSource: 'public_form' });
       if (country.familyEmailAllowed) await this.recordEmailConsent(tx, householdIds, answers);
+      await completeInvitationForDraft(tx, this.consent, draftId, householdIds);
       await sql`select app.public_draft_finish(${draftId}::uuid, ${submitKey}, ${householdIds}::uuid[])`.execute(tx);
       return { householdIds, replay: false };
     });

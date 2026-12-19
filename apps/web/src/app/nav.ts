@@ -39,6 +39,7 @@ export function viewTabs(me: Me | undefined): Tab[] {
     tabs.push({ to: '/review', labelKey: 'nav.review' });
     tabs.push({ to: '/review?view=done', labelKey: 'nav.reviewDone' });
   }
+  if (hasPermission(me, 'invitations')) tabs.push({ to: '/invitations', labelKey: 'nav.invitations' });
   if (meCanSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.reviewMoney' });
   if (hasPermission(me, 'approve_overrides')) tabs.push({ to: '/review?view=distributions', labelKey: 'nav.reviewDistributions' });
   if (canImport(me)) tabs.push({ to: '/import', labelKey: 'nav.import' });
@@ -54,6 +55,7 @@ export function adminHome(me: Me | undefined): string {
 export function beneficiariesHome(me: Me | undefined): string | null {
   if (hasPermission(me, 'beneficiaries')) return '/beneficiaries';
   if (hasPermission(me, 'zakat_review')) return '/review';
+  if (hasPermission(me, 'invitations')) return '/invitations';
   return null;
 }
 

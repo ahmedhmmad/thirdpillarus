@@ -6,6 +6,7 @@ import { FamiliesModule } from '../families/families.module';
 import { createDb, DB_TOKEN, type DB, type DbOptions } from '../../platform/db';
 import type { Kysely } from 'kysely';
 import { ApplyController } from './apply.controller';
+import { InvitationOpenController } from './invitation-open.controller';
 import { DigitalIdController } from './digital-id.controller';
 import { DraftsService } from './drafts.service';
 import { PUBLIC_APP_ORIGIN } from './public.tokens';
@@ -46,7 +47,7 @@ export class PublicModule {
     return {
       module: PublicModule,
       imports: [FamiliesModule],
-      controllers: [DigitalIdController, ApplyController],
+      controllers: [DigitalIdController, ApplyController, InvitationOpenController],
       providers: [
         { provide: PUBLIC_DB, useFactory: () => createDb({ ...opts.db, role: 'app_public', max: opts.db.max ?? 4 }) },
         { provide: PUBLIC_RATE_KEY, useFactory: () => opts.rateKey ?? publicRateKeyFromEnv() },

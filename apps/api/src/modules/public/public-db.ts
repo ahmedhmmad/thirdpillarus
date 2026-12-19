@@ -34,6 +34,14 @@ export type DraftRead =
   | { state: 'expired' | 'gone' }
   | { state: 'submitted'; submitKey: string | null; householdIds: string[] };
 
+/** app.public_invitation_open: what a link is, without ever saying more than the family may know. */
+export type InvitationOpen =
+  | { state: 'unknown' }
+  | { state: 'replaced' }
+  | { state: 'expired' }
+  | { state: 'submitted' }
+  | { state: 'ok'; countryId: string; countryCode: string; name: string; phone: string | null; email: string | null; language: 'ar' | 'en'; draftId: string | null; lastStep: number | null };
+
 /** app.public_draft_save: what became of the write. */
 export type DraftWrite = { state: 'saved'; id: string } | { state: 'expired' | 'gone' | 'submitted' };
 
@@ -66,6 +74,23 @@ export class PublicDb implements OnModuleDestroy {
   async draftSave(id: string | null, countryId: string, payload: Record<string, unknown>): Promise<DraftWrite> {
     const r = await sql<{ r: DraftWrite }>`select app.public_draft_save(${id}::uuid, ${countryId}::uuid, ${JSON.stringify(payload)}::jsonb) as r`.execute(this.db);
     return r.rows[0]!.r;
+  }
+
+  /** The link behind a token hash (hex). `ok` records the visit. */
+  async invitationOpen(tokenHashHex: string): Promise<InvitationOpen> {
+    const r = await sql<{ r: InvitationOpen }>`select app.public_invitation_open(decode(${tokenHashHex}, 'hex')) as r`.execute(this.db);
+    return r.rows[0]!.r;
+  }
+
+  /** Points the link at a new draft if it still points at `old`; returns the draft it points at afterwards. */
+  async invitationAttachDraft(tokenHashHex: string, draftId: string, old: string | null): Promise<string | null> {
+    const r = await sql<{ r: string | null }>`select app.public_invitation_attach_draft(decode(${tokenHashHex}, 'hex'), ${draftId}::uuid, ${old}::uuid) as r`.execute(this.db);
+    return r.rows[0]?.r ?? null;
+  }
+
+  /** A saved draft moves its invitation (if any) to started. */
+  async invitationProgress(draftId: string, step: number): Promise<void> {
+    await sql`select app.public_invitation_progress(${draftId}::uuid, ${step}::integer)`.execute(this.db);
   }
 
   /** Counts one hit on a hashed key; 0 while within the limit, else the seconds to wait. */
