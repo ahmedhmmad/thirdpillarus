@@ -32,7 +32,11 @@ class HubClient {
       if (active == null) return null;
       final manifest = jsonDecode(active.manifestJson) as Map;
       final hub = manifest['hub'];
-      if (hub == null) return null;
+      if (hub == null) {
+        return manifest['fieldPolicy']?['hubRequired'] == true
+            ? unavailable
+            : null;
+      }
       final device = collection['deviceId'] as String;
       if (hub['deviceId'] == device) return null;
       final token = manifest['hubToken'];

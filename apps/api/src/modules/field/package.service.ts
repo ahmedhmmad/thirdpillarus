@@ -1,7 +1,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  decideFund, Money, PackageChunkSchema,
+  decideFund, fieldPolicy, Money, PackageChunkSchema,
   type CurrencyCode, type DistributionStatus, type FieldDistributionHeader, type FieldRecipient, type FundRule, type PackageManifest,
   type RecipientStatus, type RecipientUnit,
 } from '@bms/shared';
@@ -119,7 +119,9 @@ export class PackageService {
         join distribution_staff s on s.distribution_id = h.distribution_id and s.user_id = h.user_id
         where h.distribution_id = ${distributionId}::uuid and h.country_id = ${countryId}::uuid`.execute(tx)).rows[0];
       if (hubFingerprint && !hub) throw new FieldError('hub_registration_denied', 'Use a new certificate for this distribution.');
-      return { ...snapshot, hubStaff, hub };
+      const country = (await sql<{ code: string; settings: Record<string, unknown> }>`
+        select code, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+      return { ...snapshot, hubStaff, hub, policy: fieldPolicy(country.code, country.settings) };
     });
     // photos are read and cut outside the transaction: S3 is slow and the connection is needed elsewhere
     const thumbs = await this.thumbnails.forDocuments(snap.photos);
@@ -130,6 +132,7 @@ export class PackageService {
         index: i, recipients: recipients.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE),
         ...(i === 0 && snap.hubStaff.length ? { hubStaff: snap.hubStaff } : {}),
         ...(i === 0 && snap.hub ? { hub: snap.hub } : {}),
+        ...(i === 0 ? { fieldPolicy: snap.policy } : {}),
       })));
     }
     return withTx(ctx, async (tx) => {

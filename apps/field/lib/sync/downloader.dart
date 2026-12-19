@@ -302,9 +302,18 @@ class Downloader {
     final recipients = <Map<String, dynamic>>[];
     final hubStaff = <String, String>{};
     Map<String, String>? hub;
+    Map<String, bool>? policy;
     for (final c in chunkRows) {
       try {
         final chunk = jsonDecode(utf8.decode(c.body)) as Map<String, dynamic>;
+        if (chunk.containsKey('fieldPolicy')) {
+          if (c.index != 0) throw const FormatException();
+          final value = chunk['fieldPolicy'] as Map;
+          policy = {
+            'hubRequired': value['hubRequired'] as bool,
+            'supervisorPinRequired': value['supervisorPinRequired'] as bool,
+          };
+        }
         if (chunk.containsKey('hub')) {
           final value = chunk['hub'] as Map;
           final pin = value['fingerprint'] as String;
@@ -401,6 +410,7 @@ class Downloader {
               ...m.toJson(),
               if (hubStaff.isNotEmpty) 'hubStaff': hubStaff,
               'hub': ?hub,
+              'fieldPolicy': ?policy,
             }),
           ),
         ),

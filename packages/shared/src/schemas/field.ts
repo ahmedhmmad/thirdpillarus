@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuidSchema } from './common';
+import { FieldPolicySchema } from './countries';
 import {
   AidItemSchema, CollectionInputSchema, COLLECTION_FILE_KINDS, DISTRIBUTION_STATUSES, FUND_RULES, hex64Schema, RECIPIENT_STATUSES, RECIPIENT_UNITS, SCAN_RESULTS,
   TOKEN_KINDS,
@@ -129,6 +130,7 @@ export const PackageChunkSchema = z.object({
   index: z.number().int().min(0), recipients: z.array(FieldRecipientSchema),
   hubStaff: z.array(z.object({ id: uuidSchema, name: z.string() })).optional(),
   hub: z.object({ fingerprint: z.string().regex(/^[a-f0-9]{64}$/), deviceId: uuidSchema }).optional(),
+  fieldPolicy: FieldPolicySchema.optional(),
 });
 export type PackageChunk = z.output<typeof PackageChunkSchema>;
 

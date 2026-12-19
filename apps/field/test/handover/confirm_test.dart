@@ -11,6 +11,7 @@ import 'package:bms_field/handover/receipt.dart';
 import 'package:bms_field/scan/classify.dart';
 import 'package:bms_field/scan/distribution_info.dart';
 import 'package:bms_field/scan/recipient_view.dart';
+import 'package:bms_field/sync/hub_client.dart';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
@@ -94,6 +95,29 @@ void main() {
       heldTrust: heldTrust,
     );
   }
+
+  test(
+    'a required hub cannot be bypassed by a package missing its pin',
+    () async {
+      final client = HubClient(h.db, '', DateTime.now);
+      final r = await request('r1');
+      for (final required in [true, false]) {
+        await h.db.customStatement(
+          'update distributions set manifest_json = ?',
+          [
+            jsonEncode({
+              'fieldPolicy': {
+                'hubRequired': required,
+                'supervisorPinRequired': required,
+              },
+            }),
+          ],
+        );
+        final answer = await client.send(r, {'deviceId': 'device'});
+        expect(answer?['status'], required ? 'unavailable' : null);
+      }
+    },
+  );
 
   final png = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]);
   final strokes = Uint8List.fromList(utf8.encode('{"strokes":[]}'));

@@ -11,6 +11,7 @@ import { TextInput } from '../../ui/inputs';
 import { countriesWith, useMe } from '../auth/me';
 import { CountryMessagingSettings } from './CountryMessagingSettings';
 import './countries.css';
+import { FieldSettings } from './FieldSettings';
 
 function Editor({ country }: { country: CountryRow }) {
   const { t } = useTranslation();
@@ -38,6 +39,8 @@ function Editor({ country }: { country: CountryRow }) {
     <div className="tile ct-editor">
       <Field id={`cr-${country.id}`} label={t('common.reason')}>{(id) => <TextInput id={id} value={reason} onValueChange={setReason} />}</Field>
       {missing && <Notice kind="error">{t('common.reasonRequired')}</Notice>}
+      <FieldSettings code={country.code} settings={country.settings} pending={m.isPending}
+        save={(settings) => guarded(() => api(base + '/settings', { method: 'PATCH', json: { settings, reason } }))} />
       <div className="grid">
         <Field id={`ck-${country.id}`} label={t('countries.settingKey')}>{(id) => <input id={id} dir="ltr" value={key} onChange={(e) => setKey(e.target.value)} />}</Field>
         <Field id={`cv-${country.id}`} label={t('countries.settingValue')}>{(id) => <TextInput id={id} value={value} onValueChange={setValue} />}</Field>

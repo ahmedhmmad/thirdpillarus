@@ -124,6 +124,25 @@ describe('field offline package', () => {
   }, 120_000);
   afterAll(() => h?.stop());
 
+  it('ships country defaults and audited admin overrides inside the signed download', async () => {
+    const worker = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    const policy = async () => {
+      const m = PackageManifestSchema.parse((await download(worker,d.id)).body);
+      const {texts} = await fetchAll(worker,m);
+      expect(texts.map(sha)).toEqual(m.chunkSha256);
+      return JSON.parse(texts[0]!).fieldPolicy;
+    };
+    expect(await policy()).toEqual({hubRequired:true,supervisorPinRequired:true});
+    const admin = await h.login(await h.newUser([[gz,'system_admin']]));
+    const path = `/api/countries/${gz}/settings`;
+    const settings = {hubRequired:false,supervisorPinRequired:false};
+    await h.patch(path,admin,{settings:{hubRequired:'false'},reason:'invalid setting'}).expect(422);
+    await h.patch(path,admin,{settings,reason:'test site'}).expect(200);
+    expect(await policy()).toEqual(settings);
+    await h.patch(path,admin,{settings:{hubRequired:true,supervisorPinRequired:true},reason:'restore defaults'}).expect(200);
+  });
+
   it('pins one assigned Android lead per distribution and never silently changes hosts', async () => {
     const lead = await phone([[gz, 'country_manager']]);
     const worker = await phone([[gz, 'case_worker']]);

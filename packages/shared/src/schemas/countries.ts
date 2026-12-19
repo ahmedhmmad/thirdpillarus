@@ -1,8 +1,23 @@
 import { z } from 'zod';
 import { reasonSchema } from './common';
 
+export const FieldPolicySchema = z.object({ hubRequired: z.boolean(), supervisorPinRequired: z.boolean() });
+export function fieldPolicy(code: string, settings: Record<string, unknown>): z.output<typeof FieldPolicySchema> {
+  const required = code === 'GZ' || code === 'WB';
+  return {
+    hubRequired: typeof settings.hubRequired === 'boolean' ? settings.hubRequired : required,
+    supervisorPinRequired: typeof settings.supervisorPinRequired === 'boolean' ? settings.supervisorPinRequired : required,
+  };
+}
+
 export const CountrySettingsPatchSchema = z.object({
-  settings: z.record(z.string(), z.unknown()),
+  settings: z.record(z.string(), z.unknown()).superRefine((settings, ctx) => {
+    for (const key of ['hubRequired', 'supervisorPinRequired']) {
+      if (key in settings && typeof settings[key] !== 'boolean') {
+        ctx.addIssue({ code: 'custom', path: [key], message: 'Expected a boolean' });
+      }
+    }
+  }),
   reason: reasonSchema,
 });
 export type CountrySettingsPatch = z.output<typeof CountrySettingsPatchSchema>;
