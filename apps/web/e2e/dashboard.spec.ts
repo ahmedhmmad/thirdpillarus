@@ -168,6 +168,7 @@ test('one call for the figures and none for recent rows on first load (no permis
   expect(dashCalls(seen)).toHaveLength(1);
   // The country names come from the shared countries list (the shell caches it): at most that one extra call.
   expect(seen.filter((r) => r.path.startsWith('/api/') && r.path !== '/api/me' && !r.path.startsWith('/api/notifications') && !r.path.startsWith('/api/dashboard/messaging')).length).toBeLessThanOrEqual(2);
+  expect(seen.filter((r) => r.path.startsWith('/api/dashboard/messaging'))).toHaveLength(1); // the optional messaging tiles: asked for once
   expect(dashCalls(seen).filter((r) => r.path.startsWith('/api/dashboard/recent'))).toHaveLength(0);
 });
 

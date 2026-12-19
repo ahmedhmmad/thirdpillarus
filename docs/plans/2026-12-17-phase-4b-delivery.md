@@ -24,7 +24,34 @@
 
 ## 1. Implementation summary for all 18 tasks
 
-All 18 tasks are committed on the branch and each was reviewed (ledger: `.superpowers/sdd/2026-12-17-bms-phase-4b-reach/progress.md`; per-task reports `task-N-report.md` beside it). They are grouped into 15 areas (A1 to A15, so they are not confused with this report's sections). Status uses the labels above.
+**Implemented and tested.** All 18 tasks are committed on the branch and each was reviewed. The ledger and per-task reports are kept locally in the git-ignored `.superpowers/` folder and are not in the repository; this document copies what it relies on.
+
+**By task** (commit hashes; the first is the feature, the rest are review fixes):
+
+| Task | What | Commits |
+|---|---|---|
+| 1 | Schema: messaging config, outbox for households, consents, card holders, invitations, permissions (migrations 0051 to 0056) | 0986832, 611ba89 |
+| 2 | Infra: messaging KMS key and SSM scope, client IP header, public page headers, optional WAF, six alarms | 88aea7f, 5f1b204 |
+| 3 | Messaging core: versioned SSM secrets, config activation and cache, fake Twilio, consent and quiet hours | b20f6ad, 1523cb4 |
+| 4 | Twilio client with per-endpoint checks, sync, settings API | de7bbef, aeea064, 0ce80fa, a88aca9 |
+| 5 | Twilio settings page | 1520273, ec7dfa8 |
+| 6 | Consent events, resolution, STOP/START scoping, staff intake consent | 3fcd396, aa67852, a7c632d |
+| 7 | Outbox for family messages: consent, quiet hours, caps, budget, duplicate guard | 57de235, 2302ead |
+| 8 | Signed Twilio webhooks, monotonic status, STOP/START, reconciliation, SMS fallback | 7355a04, 332b3b8, f33f716 |
+| 9 | Messages and Templates pages, replies | d94f407, f8e9d97 |
+| 10 | Digital tokens, holders, spouse cards, scan and offline support | 9b0b2c7, 8e10cd6 |
+| 11 | Printed family card matching the design, holder cards, Noto Naskh Arabic | 5baa601, 4d54ba1 |
+| 12 | Public digital family ID page, rate limits, next distributions | 52a6d86, 42ce50c, ce2ef6a, c3312b4 |
+| 13 | Public application form: drafts, Turnstile, CSRF, idempotent submit, consent wording | fdf7154, 2e80cb7, 206a2ac |
+| 14 | Single and bulk invitations with consent carry-over; links stored as references | 4c615eb, 139d035, 529fc89 |
+| 15 | Approval issues digital IDs and sends them; profile blocks | 0712564, 9689ce3, 7fbbe8a |
+| 16 | Legacy consent migration: dry run, exceptions, undo; import consent | 2acd177, ee86d36 |
+| 17 | Country messaging settings, dashboard tiles, Needs review items | 4ca4a40 |
+| 18 | Journeys, regenerated API types, delivery report, roadmap, notes, runbook index | a053341, ae25615, 5f6d878 and this fix round |
+
+Also on the branch by the owner's decision: users can revoke or wipe their own phone (3f4c933, migration 0063).
+
+**By area** (the same work grouped by deliverable; A1 to A15 so they are not confused with this report's sections; tasks in brackets are the ones that built it: A2 = 3 to 5, A3 = 6 to 8, A4 = 9, A5 = 14, A6 = 13, A7 = 12, A8 = 10 and 11, A9 = 6 and 8, A10 = 16, A11 = 15, A12 = 17, A13 = 2 and 12 to 13, A14 = 2 and 18, A15 = 18):
 
 | Area | Deliverable | Status | Evidence (all in this branch) |
 |---|---|---|---|
@@ -105,7 +132,7 @@ Run on 2026-12-19 on the branch tip, one suite at a time (DB suites with `TESTCO
 
 ## 7. Side-by-side design screenshots
 
-**Implemented and tested (baselines):** the repository holds Playwright baselines for the 4b screens, drawn in the Linux container and compared on every run (0 differing). The prototype files (`*.dc.html`) were used as the visual source while building and were compared by eye during review; **this report does not include mockup screenshots** (none were exported), so the side-by-side is: prototype file named below, app baseline at the path shown. Paths are under `apps/web/e2e/__screenshots__/`.
+**Pending: awaiting approval.** What exists: Playwright baselines of the 4b screens, drawn in the Linux container and compared on every run (0 differing); they guard against change, they are not a comparison with the mockups. What remains: a side-by-side of each baseline against its mockup (`*.dc.html` prototype), which needs the mockup screenshots to be exported and the owner's visual sign-off. This report includes no mockup screenshots and makes no claim that the screens match them. The table pairs each screen with its prototype file and its baseline. Paths are under `apps/web/e2e/__screenshots__/`.
 
 | Screen | Prototype | Baseline files (en and ar) |
 |---|---|---|
@@ -119,7 +146,7 @@ Run on 2026-12-19 on the branch tip, one suite at a time (DB suites with `TESTCO
 | Country messaging settings, dashboard tiles, Needs review items | `CountrySettings.dc.html` | `visual/country-messaging.spec.ts/{country-messaging,dashboard-messaging,review-messaging}-{en,ar}-{desktop,mobile}-linux.png` |
 | Consent migration and follow-up | none | `visual/consent-migration.spec.ts/{consent-migration,consent-follow-up}-{en,ar}-{desktop,mobile}-linux.png` |
 
-**Pending:** a human side-by-side review of these baselines against the prototypes (the owner's visual sign-off).
+**Pending:** the side-by-side review described at the top of this section.
 
 ## 8. Printed and digital QR scanning results
 
@@ -139,11 +166,13 @@ Run on 2026-12-19 on the branch tip, one suite at a time (DB suites with `TESTCO
 
 ## 10. Legacy consent migration dry-run results
 
-**Implemented and tested on a fixture, labelled "fixture, not production"** (`.superpowers/sdd/2026-12-17-bms-phase-4b-reach/task-16-dry-run-fixture.json`): cutoff 2026-06-01, 72 beneficiaries, 70 eligible, 65 with a valid phone, 54 tuples to grant; 2 already consented, 3 opted out, 3 without a phone, 2 invalid phone, 6 sharing a number within a household, 4 across households, 2 across numbers, 2 relatives' numbers. Row counts before and after the dry run were identical (it writes nothing). Apply twice equals once; undo by batch (`consent-migration.e2e.test.ts`).
+**Implemented and tested on a fixture, labelled "fixture, not production"** (`docs/plans/evidence/4b/legacy-consent-dry-run-fixture.json`, committed copy): cutoff 2026-06-01, 72 beneficiaries, 70 eligible, 65 with a valid phone, 54 tuples to grant; 2 already consented, 3 opted out, 3 without a phone, 2 invalid phone, 6 sharing a number within a household, 4 across households, 2 across numbers, 2 relatives' numbers. Row counts before and after the dry run were identical (it writes nothing). Apply twice equals once; undo by batch (`consent-migration.e2e.test.ts`).
 
 **Pending: awaiting approval:** the dry run against the real production dataset, which needs the owner's written authorization and the evidence (description, reference, date). The SSM parameter `/bms/consent-migration-authorized` is deliberately not created; production refuses to run without it. Runbook: `docs/runbooks/legacy-consent-migration.md`.
 
 ## 11. Corrected infrastructure cost estimates
+
+**Implemented and tested (estimate and alarm count); Pending: production validation** (real bills are known only after a deploy).
 
 Sources: design section 8 (revision 3 corrected the double-counted KMS key of revision 2), and Task 2's report (6 new alarms; existing monitoring has 4; one extra KMS key; metric filters and the client-IP CloudFront function free). Alarm count was confirmed by the infra tests (4 to 10 alarms, 3 to 4 KMS keys).
 
@@ -178,9 +207,13 @@ All **Pending: awaiting approval / credentials / production validation**. Each i
 
 ## 13. Production readiness checklist
 
-**Production readiness checklist (design 12.12).** Not authorized in 4b: real family messages, the production legacy migration, production messaging activation, DNS changes, WAF activation, new recurring costs, destructive production operations. Before the first 4b deploy: create `/bms/public-rate-key`; confirm Turnstile keys and mode; run `cdk diff` on every stack. After deploy: confirm the kill switch is on and every country is off, open `/apply` and `/id` and check headers (`no-store`, `noindex`, CSP), run the staging fake-Twilio journeys, then the live test above, then ask for the activation decision.
+**Pending: awaiting approval.** The checklist is written; none of it has been run against production.
+
+**Production readiness checklist (design 12.12).** Not authorized in 4b: real family messages, the production legacy migration, production messaging activation, DNS changes, WAF activation, new recurring costs, destructive production operations. Before the first 4b deploy: create `/bms/public-rate-key` (the API will not boot without it); make sure `TURNSTILE_MODE=live` is rendered by `infra/scripts/render-env.sh` for production (production always uses the live check and fails closed without a secret) and that the Turnstile keys are saved on the Twilio settings page; confirm Turnstile keys and mode; run `cdk diff` on every stack. After deploy: confirm the kill switch is on and every country is off, open `/apply` and `/id` and check headers (`no-store`, `noindex`, CSP), run the staging fake-Twilio journeys, then the live test above, then ask for the activation decision.
 
 ## 14. Recommended controlled rollout procedure
+
+**Pending: awaiting approval.** The rollout and the live-test procedure are documents (`docs/runbooks/messaging-live-test.md`); none of it has been run.
 
 **Rollout order.** (1) Merge the branch after review. (2) Deploy to staging: operator prerequisites, then the pipeline (migrations 0051 to 0067, new alarms, KMS key). (3) Staging checks with Cloudflare's test Turnstile pair and the fake Twilio. (4) Real Twilio on staging, the controlled live test. (5) Owner's written decisions: Arabic and wording sign-off, templates approved by Meta. (6) Production deploy with messaging still paused. (7) Production legacy migration only after its separate authorization. (8) Messaging activation one country at a time, lowest budget first.
 
@@ -197,6 +230,8 @@ A procedure only. **It has not been run and must not be run without the owner's 
 
 
 ## 15. Outstanding limitations and known issues
+
+**Not done** items and accepted limitations are listed here; the rest of the list is **Implemented and tested** (documented, reviewed, none blocking).
 
 **Not done (not built in 4b, by design):**
 - The other message types (waiting list, not approved, additional document, distribution reminder) are modelled and mapped but sent in 4c. A `message_problem` Needs-review item is listed but not counted in the dashboard's Needs-attention total.
