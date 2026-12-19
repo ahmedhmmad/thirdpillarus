@@ -119,18 +119,21 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   const choice = await chooseTemplate(db, { countryId: row.country_id, purpose: row.purpose, language: row.language, channel: row.channel });
   if (!choice.ok) return suppress(choice.reason);
 
-  // 2b. duplicate guard: the same contact point already got this template on this channel in the last 24 h, or another row for it was claimed
-  // before this one and is still in flight (claims are serialized per number above, so of two concurrent rows exactly one goes on)
+  // 2b. duplicate guard (R8). Sent: the same contact point already got this template on this channel in the last 24 h, so this row is suppressed.
+  // In flight: an earlier-claimed row for it is still processing (claims are serialized per number above, so of two concurrent rows exactly one
+  // goes on). Nothing has been sent yet, so this row WAITS and is looked at again: if the earlier row was sent it is suppressed then; if that one
+  // failed or was suppressed (say the head never consented and the spouse did) this one goes out.
   if (!test && !DUPLICATE_EXEMPT.test(row.idempotency_key)) {
-    const dup = await sql`
-      select 1 from outbox_messages o
+    const dup = (await sql<{ sent: boolean }>`
+      select (o.status <> 'processing') as sent from outbox_messages o
       join outbox_messages me on me.id = ${row.id}::uuid
       join messaging_mappings m on m.country_id = o.country_id and m.purpose = o.purpose and m.language = o.language
       where o.id <> me.id and o.phone_number_id = ${row.phone_number_id}::uuid and o.channel = ${row.channel}
         and ((o.status in ('accepted', 'sent', 'delivered', 'read') and o.sent_at > now() - interval '24 hours')
              or (o.status = 'processing' and (o.claimed_at, o.id) < (me.claimed_at, me.id)))
-        and m.content_sid = ${choice.contentSid} limit 1`.execute(db);
-    if (dup.rows.length) return suppress('duplicate_recent');
+        and m.content_sid = ${choice.contentSid} order by (o.status = 'processing') limit 1`.execute(db)).rows[0];
+    if (dup?.sent) return suppress('duplicate_recent');
+    if (dup) return hold('duplicate_in_flight', new Date(now().getTime() + PAUSE_RECHECK_MS));
   }
 
   // 3. quiet hours (a test message goes now)

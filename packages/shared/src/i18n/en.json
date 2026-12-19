@@ -3228,6 +3228,7 @@
     },
     "hold": {
       "paused": "Waiting: sending is paused.",
+      "duplicate_in_flight": "Waiting: the same message to this family is being sent, checking again in a few minutes.",
       "link_unavailable": "Waiting: the link could not be prepared, trying again."
     },
     "error": {

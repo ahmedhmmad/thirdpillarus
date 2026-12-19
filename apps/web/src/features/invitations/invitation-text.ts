@@ -11,7 +11,7 @@ function failureReason(r: InvitationRow, t: TFunction): string {
 /** The line under the status chip (Invitations.dc.html): what the family did, or why nothing happened. */
 export function detailText(r: InvitationRow, t: TFunction): string {
   switch (r.status) {
-    case 'queued': return r.message?.holdReason ? t('invitations.detail.held') : t('invitations.detail.queued');
+    case 'queued': return r.message?.holdReason === 'paused' ? t('invitations.detail.held') : t('invitations.detail.queued');
     case 'sent': return t('invitations.detail.sent');
     case 'delivered': return t('invitations.detail.delivered');
     case 'failed': return t('invitations.detail.failed', { reason: failureReason(r, t) });

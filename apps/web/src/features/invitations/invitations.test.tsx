@@ -8,6 +8,7 @@ import { adminMe } from '../../../e2e/helpers';
 import { createI18n } from '../../i18n';
 import { InvitationsPage } from './InvitationsPage';
 import { parseRows, statusTone, type InvitationRow } from './invitations-api';
+import { detailText } from './invitation-text';
 
 const GZ = '11111111-1111-4111-8111-111111111111';
 const me = { ...adminMe, countries: [{ ...adminMe.countries[0]!, permissions: ['invitations'] }] };
@@ -226,5 +227,15 @@ describe('status tones', () => {
     expect(statusTone('expired')).toBe('muted');
     expect(statusTone('cancelled')).toBe('muted');
     expect(statusTone('sent')).toBe('info');
+  });
+});
+
+describe('detailText for a queued invitation', () => {
+  const t = createI18n('en').t.bind(createI18n('en'));
+  const queued = (holdReason: string | null) => ({ status: 'queued', householdId: null, householdRef: null, openedCount: 0, lastStep: null, cancelReason: null, replaced: false, message: { status: 'queued', suppressReason: null, holdReason } }) as unknown as InvitationRow;
+  it('says "held" only for a pause; a duplicate waiting on an earlier message reads as waiting to be sent', () => {
+    expect(detailText(queued('paused'), t)).toBe(en.invitations.detail.held);
+    expect(detailText(queued('duplicate_in_flight'), t)).toBe(en.invitations.detail.queued);
+    expect(detailText(queued(null), t)).toBe(en.invitations.detail.queued);
   });
 });

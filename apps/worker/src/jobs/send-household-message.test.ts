@@ -383,15 +383,52 @@ describe('send-household-message job', () => {
   });
 
   describe('duplicate guard under concurrency (I2)', () => {
-    it('two rows for the same number and template claimed at once send exactly one (the other is suppressed duplicate_recent)', async () => {
+    it('two rows for the same number and template claimed at once send exactly one; the others wait and are then suppressed as duplicates', async () => {
       const f = await family();
       const ids = await Promise.all([queued(f), queued(f), queued(f)]);
       const out = await Promise.all(ids.map((id) => send(id)));
       expect(out.filter((o) => o === 'accepted')).toHaveLength(1);
-      expect(out.filter((o) => o === 'suppressed')).toHaveLength(2);
+      expect(out.filter((o) => o === 'held')).toHaveLength(2);
       expect(twilio.sent).toHaveLength(1);
-      const rows = await admin<{ suppress_reason: string | null }>(`select suppress_reason from outbox_messages where id = any($1) and status = 'suppressed'`, [ids]);
-      expect(rows.map((r) => r.suppress_reason)).toEqual(['duplicate_recent', 'duplicate_recent']);
+      const waiting = await admin<{ id: string; hold_reason: string }>(`select id, hold_reason from outbox_messages where id = any($1) and status = 'queued'`, [ids]);
+      expect(waiting.map((r) => r.hold_reason)).toEqual(['duplicate_in_flight', 'duplicate_in_flight']);
+      await admin(`update outbox_messages set not_before = now() - interval '1 second' where id = any($1)`, [waiting.map((r) => r.id)]);
+      for (const w of waiting) expect(await send(w.id)).toBe('suppressed');
+      expect(twilio.sent).toHaveLength(1);
+      expect((await state(waiting[0]!.id)).suppress_reason).toBe('duplicate_recent');
+    });
+
+    /** Head and spouse on one phone: two rows, same template. The head's row is in flight (claimed first); the spouse's row meets it. */
+    const sharedPhone = async () => {
+      const head = await family({ consent: false });
+      const spouse = (await admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, name_ar, dob, gender) values ($1,$2,'spouse','Omar Saleh','عمر صالح','1983-01-01','male') returning id`, [gz, head.hh]))[0]!.id;
+      await admin(`insert into person_contacts (country_id, person_id, phone_number_id, contact_role) values ($1,$2,$3,'own')`, [gz, spouse, head.phone]);
+      await admin(`insert into messaging_consents (country_id, person_id, phone_number_id, status, purposes, channels, source) values ($1,$2,$3,'granted','{application_updates}','{whatsapp,sms}','staff_recorded')`, [gz, spouse, head.phone]);
+      const a = await queued(head);
+      const b = await queued({ ...head, person: spouse });
+      await admin(`update outbox_messages set status = 'processing', claimed_at = now() - interval '1 minute', attempts = 1 where id = $1`, [a]);
+      return { a, b };
+    };
+
+    it('I3: the earlier row is suppressed for no consent: the spouse row waits, then is sent', async () => {
+      const { a, b } = await sharedPhone();
+      expect(await send(b)).toBe('held');
+      expect(await state(b)).toMatchObject({ status: 'queued', hold_reason: 'duplicate_in_flight' });
+      expect(twilio.sent).toHaveLength(0);
+      await admin(`update outbox_messages set status = 'suppressed', suppress_reason = 'no_consent', claimed_at = null where id = $1`, [a]);
+      await admin(`update outbox_messages set not_before = now() - interval '1 second' where id = $1`, [b]);
+      expect(await send(b)).toBe('accepted');
+      expect(twilio.sent).toHaveLength(1);
+    });
+
+    it('I3: the earlier row is sent: the later row waits, then is suppressed as a duplicate', async () => {
+      const { a, b } = await sharedPhone();
+      expect(await send(b)).toBe('held');
+      await admin(`update outbox_messages set status = 'accepted', provider_id = 'SMearlier', sent_at = now() where id = $1`, [a]);
+      await admin(`update outbox_messages set not_before = now() - interval '1 second' where id = $1`, [b]);
+      expect(await send(b)).toBe('suppressed');
+      expect((await state(b)).suppress_reason).toBe('duplicate_recent');
+      expect(twilio.sent).toHaveLength(0);
     });
   });
 
