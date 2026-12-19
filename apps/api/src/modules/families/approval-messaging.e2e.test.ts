@@ -320,6 +320,18 @@ describe('application received', () => {
   }
   const received = (householdId: string) => h.admin<Row>(`select * from outbox_messages where household_id = $1 and purpose = 'application_received'`, [householdId]);
 
+  it('a person whose own consent is unticked records no messaging consent: the submit is refused and nothing is written', async () => {
+    const payload = form({ whatsapp: true, wordingVersion: '2026-12-v1' }) as { consent: { perPerson: Array<{ personKey: string; agreed: boolean }> }; units: Array<{ members: Array<{ phone?: string }> }> };
+    payload.consent.perPerson.find((p) => p.personKey === 'husband')!.agreed = false;
+    const phone = payload.units[0]!.members[0]!.phone!;
+    const d = await inGz(h.post('/api/intake/drafts', staff, {})).expect(201);
+    await inGz(h.put(`/api/intake/drafts/${d.body.id}`, staff, { payload })).expect(200);
+    const res = await inGz(h.post(`/api/intake/drafts/${d.body.id}/submit`, staff, {})).set('Idempotency-Key', randomUUID());
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ error: 'consent_missing' });
+    expect(await h.admin(`select 1 from messaging_consents c join phone_numbers p on p.id = c.phone_number_id where p.e164 = $1`, [phone])).toHaveLength(0);
+  });
+
   beforeAll(async () => {
     h = await startHarness();
     gz = h.country('GZ');

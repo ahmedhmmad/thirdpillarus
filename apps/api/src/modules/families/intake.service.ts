@@ -385,7 +385,8 @@ export class IntakeService {
                   ${m.maritalStatus ?? null}, ${s ? Buffer.from(s.enc, 'base64') : null}, ${s?.last4 ?? null}, ${s ? Buffer.from(s.hmac, 'base64') : null}, ${JSON.stringify(details)}::jsonb)`.execute(tx);
         if (m.phone) {
           const phoneId = await this.addContact(tx, countryId, personId, m.phone, details.consent);
-          await this.recordMessagingConsent(tx, userId, personId, phoneId, consent?.messaging, opts.consentSource ?? 'staff_intake');
+          // a person whose own consent is not ticked records no messaging consent, whatever their boxes say
+          if (consent?.agreed === true) await this.recordMessagingConsent(tx, userId, personId, phoneId, consent.messaging, opts.consentSource ?? 'staff_intake');
         }
       }
     }

@@ -45,6 +45,7 @@ export function DigitalIdBlock({ reach, householdId, countryId, canEdit }: { rea
       const first = Array.isArray(r.sent) ? r.sent[0] : r.sent;
       return { holder: a.holder, result: first ?? null };
     },
+    onError: () => { key.current = crypto.randomUUID(); },
     onSuccess: async (r) => {
       key.current = crypto.randomUUID();
       setDone(r.result ? { holder: r.holder, result: r.result } : null);

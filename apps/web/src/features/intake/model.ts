@@ -273,7 +273,7 @@ export function toPayload(f: IntakeForm, ctx: PayloadContext): Record<string, un
       perPerson: allPeople(f).map((p) => {
         const wakalah = wakalahPayload(f.wakalah[p.key]);
         // a box only counts for a person with a phone: the consent is recorded on that number
-        const box = p.phone.trim() ? f.messaging[p.key] : undefined;
+        const box = p.phone.trim() && !f.unticked.includes(p.key) ? f.messaging[p.key] : undefined;
         const messaging = box && (box.whatsapp || box.sms) ? { whatsapp: box.whatsapp, sms: box.sms, wordingVersion: STAFF_INTAKE_WHATSAPP_WORDING.version } : undefined;
         return { personKey: p.key, agreed: !f.unticked.includes(p.key), ...(wakalah ? { wakalah } : {}), ...(messaging ? { messaging } : {}) };
       }),

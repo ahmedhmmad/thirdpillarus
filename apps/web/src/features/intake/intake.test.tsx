@@ -451,6 +451,20 @@ describe('staff intake messaging consent boxes', () => {
     expect(per[1]!.messaging).toBeUndefined(); // the child has no phone and nothing ticked
   });
 
+  it('unticking the person\'s consent after ticking a box sends no messaging for them', async () => {
+    const { calls } = setup();
+    await fillSingleMother();
+    change(adult1().getByLabelText('Phone number'), '0599123456');
+    fireEvent.click(screen.getByLabelText(STAFF_INTAKE_WHATSAPP_WORDING.en));
+    fireEvent.click(document.querySelector('[data-consent]') as HTMLElement); // the head's own consent off
+    fireEvent.click(screen.getByLabelText(/Omar .*consent given by the head/));
+    await act(async () => { await new Promise((r) => setTimeout(r, 2200)); });
+    const saved = calls.filter((c) => c.path.startsWith('/api/intake/drafts') && c.method !== 'GET' && !c.path.endsWith('/submit')).at(-1)!;
+    const per = (saved.body as { payload: { consent: { perPerson: Array<{ agreed: boolean; messaging?: unknown }> } } }).payload.consent.perPerson;
+    expect(per[0]).toMatchObject({ agreed: false });
+    expect(per[0]!.messaging).toBeUndefined();
+  });
+
   it('say it in Arabic with the owner\'s Arabic wording', () => {
     const form = { ...initialForm(), adults: [newPerson('a', { key: 'k1', phone: '0599123456' })] };
     render(
