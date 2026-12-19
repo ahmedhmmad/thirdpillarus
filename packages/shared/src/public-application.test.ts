@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PUBLIC_CONSENT_WORDING, PUBLIC_WORDING_VERSION, PublicDraftSchema, PublicSubmitSchema, draftProblems, toIntakeInput, type PublicDraft } from './schemas/public-application';
+import { PUBLIC_CONSENT_WORDING, PUBLIC_WORDING_VERSION, STAFF_INTAKE_WHATSAPP_WORDING, PublicDraftSchema, PublicSubmitSchema, draftProblems, toIntakeInput, type PublicDraft } from './schemas/public-application';
 import { makeValidatedIntakeSchema } from './schemas/families';
 
 const draft = (over: Partial<PublicDraft> = {}): PublicDraft => ({
@@ -88,5 +88,16 @@ describe('public application draft', () => {
       expect(PUBLIC_CONSENT_WORDING[k].en.length).toBeGreaterThan(10);
       expect(PUBLIC_CONSENT_WORDING[k].ar).toMatch(/[؀-ۿ]/);
     }
+  });
+});
+
+describe('fixed consent wording (owner-approved, 2026-12-v1)', () => {
+  it('the WhatsApp texts are the approved ones, verbatim', () => {
+    expect(PUBLIC_CONSENT_WORDING.whatsapp.en).toBe('I agree to receive WhatsApp messages from Third Pillar regarding my registration, application status, digital family ID, assistance notifications, distribution appointments, and related beneficiary services. I may withdraw my consent at any time without affecting my eligibility for assistance.');
+    expect(STAFF_INTAKE_WHATSAPP_WORDING.en).toBe('I confirm that this beneficiary has agreed to receive WhatsApp communications from Third Pillar regarding registration, application status, digital family ID, assistance notifications, and distribution reminders.');
+  });
+  it('SMS and email mirror the structure with their own channel', () => {
+    expect(PUBLIC_CONSENT_WORDING.sms.en).toBe(PUBLIC_CONSENT_WORDING.whatsapp.en.replace('WhatsApp messages', 'SMS messages'));
+    expect(PUBLIC_CONSENT_WORDING.email.en).toBe(PUBLIC_CONSENT_WORDING.whatsapp.en.replace('WhatsApp messages', 'emails'));
   });
 });

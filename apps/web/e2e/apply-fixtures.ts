@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import { PUBLIC_CONSENT_WORDING } from '@bms/shared';
 
 /** What the page asks the server for, answered from here. The server's own behaviour is covered by the API tests. */
 export const CONFIG = {
@@ -8,14 +9,7 @@ export const CONFIG = {
   pausedMessage: null as null | { ar: string; en: string },
   turnstileSiteKey: null,
   familyEmailAllowed: false,
-  consent: {
-    version: '2026-12-v1',
-    privacy: { en: 'I have read the privacy notice and I agree that Third Pillar keeps my family’s details to review our application.', ar: 'قرأتُ إشعار الخصوصية وأوافق على أن تحتفظ ثيرد بيلر ببيانات أسرتي لمراجعة طلبنا.' },
-    whatsapp: { en: 'Send me updates about our application, our family ID and distributions by WhatsApp.', ar: 'أرسلوا لي عبر واتساب مستجدات طلبنا وبطاقة العائلة والتوزيعات.' },
-    sms: { en: 'Send me the same updates by SMS.', ar: 'أرسلوا لي المستجدات نفسها برسالة نصية SMS.' },
-    email: { en: 'Send me the same updates by email.', ar: 'أرسلوا لي المستجدات نفسها بالبريد الإلكتروني.' },
-    declineNote: { en: 'These boxes are optional. If you leave them empty your application is reviewed in exactly the same way.', ar: 'هذه الخانات اختيارية. إن تركتها فارغة فسيُراجَع طلبك بالطريقة نفسها تمامًا.' },
-  },
+  consent: PUBLIC_CONSENT_WORDING,
   csrfToken: 'k'.repeat(43),
 };
 

@@ -27,16 +27,16 @@ export const PUBLIC_CONSENT_WORDING: PublicConsentWording = {
     ar: 'قرأتُ إشعار الخصوصية وأوافق على أن تحتفظ ثيرد بيلر ببيانات أسرتي لمراجعة طلبنا.',
   },
   whatsapp: {
-    en: 'Send me updates about our application, our family ID and distributions by WhatsApp.',
-    ar: 'أرسلوا لي عبر واتساب مستجدات طلبنا وبطاقة العائلة والتوزيعات.',
+    en: 'I agree to receive WhatsApp messages from Third Pillar regarding my registration, application status, digital family ID, assistance notifications, distribution appointments, and related beneficiary services. I may withdraw my consent at any time without affecting my eligibility for assistance.',
+    ar: 'أوافق على تلقي رسائل واتساب من ثيرد بيلر بخصوص تسجيلي وحالة طلبي وبطاقة العائلة الرقمية وإشعارات المساعدة ومواعيد التوزيع والخدمات الأخرى ذات الصلة بالمستفيدين. يمكنني سحب موافقتي في أي وقت دون أن يؤثر ذلك على أهليتي للحصول على المساعدة.',
   },
   sms: {
-    en: 'Send me the same updates by SMS.',
-    ar: 'أرسلوا لي المستجدات نفسها برسالة نصية SMS.',
+    en: 'I agree to receive SMS messages from Third Pillar regarding my registration, application status, digital family ID, assistance notifications, distribution appointments, and related beneficiary services. I may withdraw my consent at any time without affecting my eligibility for assistance.',
+    ar: 'أوافق على تلقي رسائل نصية SMS من ثيرد بيلر بخصوص تسجيلي وحالة طلبي وبطاقة العائلة الرقمية وإشعارات المساعدة ومواعيد التوزيع والخدمات الأخرى ذات الصلة بالمستفيدين. يمكنني سحب موافقتي في أي وقت دون أن يؤثر ذلك على أهليتي للحصول على المساعدة.',
   },
   email: {
-    en: 'Send me the same updates by email.',
-    ar: 'أرسلوا لي المستجدات نفسها بالبريد الإلكتروني.',
+    en: 'I agree to receive emails from Third Pillar regarding my registration, application status, digital family ID, assistance notifications, distribution appointments, and related beneficiary services. I may withdraw my consent at any time without affecting my eligibility for assistance.',
+    ar: 'أوافق على تلقي رسائل بريد إلكتروني من ثيرد بيلر بخصوص تسجيلي وحالة طلبي وبطاقة العائلة الرقمية وإشعارات المساعدة ومواعيد التوزيع والخدمات الأخرى ذات الصلة بالمستفيدين. يمكنني سحب موافقتي في أي وقت دون أن يؤثر ذلك على أهليتي للحصول على المساعدة.',
   },
   declineNote: {
     en: 'These boxes are optional. If you leave them empty your application is reviewed in exactly the same way.',
@@ -172,3 +172,13 @@ export const PublicSubmitSchema = z.object({
   turnstileToken: z.string().min(1).max(4096),
 }).strict();
 export type PublicSubmitInput = z.output<typeof PublicSubmitSchema>;
+
+/**
+ * The label of the staff intake messaging checkbox (the intake screen shows none yet; the wording is fixed here for when it does).
+ * Arabic is a faithful translation that needs native review.
+ */
+export const STAFF_INTAKE_WHATSAPP_WORDING = {
+  version: PUBLIC_WORDING_VERSION,
+  en: 'I confirm that this beneficiary has agreed to receive WhatsApp communications from Third Pillar regarding registration, application status, digital family ID, assistance notifications, and distribution reminders.',
+  ar: 'أؤكد أن هذا المستفيد قد وافق على تلقي رسائل واتساب من ثيرد بيلر بخصوص التسجيل وحالة الطلب وبطاقة العائلة الرقمية وإشعارات المساعدة وتذكيرات التوزيع.',
+} as const;
