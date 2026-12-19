@@ -234,7 +234,10 @@ describe('legacy consent migration', () => {
     // wrong decisions are refused with a reason
     const bad = await inCountry(h.post('/api/consent-exceptions', mgr, { exceptionId: ex.id, arrangement: 'shared_family_phone', decisions: [{ personId: p1, grant: true }] }));
     expect(bad.status).toBe(422);
-    expect(bad.body.error).toBe('exception_decisions_invalid');
+    expect(bad.body.error).toBe('exception_decision_missing');
+    // a person who is not on the item, and a decision twice, are refused with their own code
+    const stranger = await inCountry(h.post('/api/consent-exceptions', mgr, { exceptionId: ex.id, arrangement: 'other', decisions: [{ personId: randomUUID(), grant: true }] }));
+    expect(stranger.body.error).toBe('exception_person_not_listed');
     expect(await s.events(p1)).toHaveLength(0);
 
     const ok = await inCountry(h.post('/api/consent-exceptions', mgr, {

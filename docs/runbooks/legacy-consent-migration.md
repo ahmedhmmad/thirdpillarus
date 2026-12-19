@@ -60,6 +60,8 @@ MSYS_NO_PATHCONV=1 aws ssm put-parameter --name /bms/consent-migration-authorize
 
 Set it back to `false` (or delete it) right after the run. A missing or unreadable parameter means "not authorized" (it fails
 closed). The staging and production images both run with `NODE_ENV=production`, so the same flag controls both environments.
+**Staging and production must be separate AWS accounts.** The parameter name is fixed, so if both environments share one account, setting the flag for a staging run authorizes production too. Check this before setting it.
+
 The dry run, the list downloads, the batch list and the follow-up screen are not gated.
 
 ## Verify
@@ -96,6 +98,10 @@ An empty cell, `no`, or a file without the column records nothing (consent is ne
 future date, or a date without a phone number is a row error. A channel whose number is under an unanswered STOP is skipped.
 
 ## Limits worth knowing
+
+- Resolving a follow-up item is a staff decision per person: it does not re-apply the plan's eligibility rules (household status, deceased). It still never grants over a withdrawal or a STOP, and only for a person who held the number at the cutoff.
+- An import row whose number is already held by another household still records its consent: the file is explicit evidence for that person. The migration's shared-number rule does not apply to imports.
+- The plan evaluates the STOP check per candidate; dry-run a large country (and read the timing) before the production run.
 
 - A number shared with a person of another **country** counts as shared across households (the plan reads every country's contacts).
 - The cutoff day is UTC.

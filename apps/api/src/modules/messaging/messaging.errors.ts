@@ -45,7 +45,10 @@ export const MESSAGING_ERRORS = {
   batch_not_applied: { status: 409, params: ['status'] },
   exception_not_found: { status: 404, params: [] },
   exception_already_resolved: { status: 409, params: [] },
-  exception_decisions_invalid: { status: 422, params: ['reason'] },
+  exception_no_decisions_apply: { status: 422, params: [] },
+  exception_person_not_listed: { status: 422, params: [] },
+  exception_decision_missing: { status: 422, params: [] },
+  exception_not_holder: { status: 422, params: [] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type MessagingErrorCode = keyof typeof MESSAGING_ERRORS;

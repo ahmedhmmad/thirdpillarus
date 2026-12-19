@@ -273,11 +273,11 @@ export class ConsentMigrationService {
       const grantable = e.batch_id !== null && ['shared_across_households', 'relative_number', 'ambiguous'].includes(e.kind);
       const ids = input.decisions.map((d) => d.personId);
       if (!grantable) {
-        if (ids.length > 0) throw new MessagingError('exception_decisions_invalid', 'No decisions apply', { reason: 'this kind of follow-up item takes no grant or decline' });
+        if (ids.length > 0) throw new MessagingError('exception_no_decisions_apply', 'This kind of follow-up item takes no grant or decline');
       } else {
         const bad = ids.find((p) => !listed.includes(p));
-        if (bad || new Set(ids).size !== ids.length) throw new MessagingError('exception_decisions_invalid', 'Decisions do not fit', { reason: 'a person is not on this item, or is listed twice' });
-        if (listed.some((p) => !ids.includes(p))) throw new MessagingError('exception_decisions_invalid', 'Decisions do not fit', { reason: 'every person on the item needs a decision' });
+        if (bad || new Set(ids).size !== ids.length) throw new MessagingError('exception_person_not_listed', 'A person is not on this item, or is listed twice');
+        if (listed.some((p) => !ids.includes(p))) throw new MessagingError('exception_decision_missing', 'Every person on the item needs a decision');
       }
 
       let granted = 0;
@@ -315,7 +315,7 @@ export class ConsentMigrationService {
     const own = await sql`
       select 1 from person_contacts c join consent_migration_batches b on b.id = ${e.batch_id}::uuid
       where c.person_id = ${personId}::uuid and c.phone_number_id = ${e.phone_number_id}::uuid and c.created_at < b.cutoff_at limit 1`.execute(tx);
-    if (own.rows.length === 0) throw new MessagingError('exception_decisions_invalid', 'Decisions do not fit', { reason: 'a person does not hold this number at the cutoff' });
+    if (own.rows.length === 0) throw new MessagingError('exception_not_holder', 'A person does not hold this number at the cutoff');
     const rows = await sql<{ channel: string; purpose: string }>`
       select g.ch as channel, g.pu as purpose
       from (select ch, pu from unnest(${channels}::text[]) ch, unnest(${purposes}::text[]) pu) g
