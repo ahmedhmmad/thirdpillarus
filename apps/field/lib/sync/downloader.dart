@@ -290,9 +290,18 @@ class Downloader {
     }
 
     final recipients = <Map<String, dynamic>>[];
+    final hubStaff = <String, String>{};
     for (final c in chunkRows) {
       try {
         final chunk = jsonDecode(utf8.decode(c.body)) as Map<String, dynamic>;
+        if (chunk.containsKey('hubStaff')) {
+          if (c.index != 0) throw const FormatException();
+          for (final member in chunk['hubStaff'] as List) {
+            final id = member['id'] as String;
+            if (hubStaff.containsKey(id)) throw const FormatException();
+            hubStaff[id] = member['name'] as String;
+          }
+        }
         for (final r in chunk['recipients'] as List) {
           final recipient = r as Map<String, dynamic>;
           // Touch what is read below now, so a malformed chunk fails before anything is written.
@@ -363,9 +372,19 @@ class Downloader {
       await (db.delete(
         db.chunks,
       )..where((t) => t.packageId.equals(packageId))).go();
-      await (db.update(db.distributions)
-            ..where((t) => t.packageId.equals(packageId)))
-          .write(DistributionsCompanion(activatedAt: Value(_clock())));
+      await (db.update(
+        db.distributions,
+      )..where((t) => t.packageId.equals(packageId))).write(
+        DistributionsCompanion(
+          activatedAt: Value(_clock()),
+          manifestJson: Value(
+            jsonEncode({
+              ...m.toJson(),
+              if (hubStaff.isNotEmpty) 'hubStaff': hubStaff,
+            }),
+          ),
+        ),
+      );
     });
   }
 

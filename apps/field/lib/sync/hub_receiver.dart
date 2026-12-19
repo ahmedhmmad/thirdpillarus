@@ -21,8 +21,7 @@ class HubReceiver {
     required this.packageId,
     required this.publicKey,
     required this.clock,
-    required Map<String, String> staff,
-  }) : staff = Map.unmodifiable(staff);
+  });
   final AppDatabase db;
   final String countryId;
   final String distributionId;
@@ -31,17 +30,14 @@ class HubReceiver {
   final String packageId;
   final String publicKey;
   final DateTime Function() clock;
-  final Map<String, String> staff;
 
   Future<Map<String, dynamic>> receive(HubRequest request) => db.transaction(
     () async {
       const refusal = {'status': 'unavailable'};
       final session = await db.currentSession();
-      final name = staff[request.staffId];
       if (session == null ||
           session.userId != managerId ||
           session.countryId != countryId ||
-          name == null ||
           !Session.fromRow(session).leadCountryIds.contains(countryId)) {
         return refusal;
       }
@@ -49,8 +45,13 @@ class HubReceiver {
       if (token[1] != countryId || token[2] != distributionId) return refusal;
       final active = await DistributionInfo.activePackage(db, distributionId);
       if (active == null || active.packageId != packageId) return refusal;
+      final String name;
       try {
         final manifest = jsonDecode(active.manifestJson);
+        final roster = manifest is Map ? manifest['hubStaff'] : null;
+        final assigned = roster is Map ? roster[request.staffId] : null;
+        if (assigned is! String || assigned.trim().isEmpty) return refusal;
+        name = assigned;
         final credential = manifest is Map ? manifest['hubToken'] : null;
         if (credential is! String ||
             !verifyHubToken(

@@ -47,6 +47,22 @@ void main() {
       (await db.customSelect('SELECT count(*) AS n FROM $table').getSingle())
           .read<int>('n');
 
+  test(
+    'activation keeps the signed roster after removing raw chunks',
+    () async {
+      final first =
+          jsonDecode(utf8.decode(server.bodies.first)) as Map<String, dynamic>;
+      first['hubStaff'] = [
+        {'id': 'worker', 'name': 'Worker'},
+      ];
+      server.bodies[0] = utf8.encode(jsonEncode(first));
+      await run();
+      final row = await db.select(db.distributions).getSingle();
+      expect(jsonDecode(row.manifestJson)['hubStaff'], {'worker': 'Worker'});
+      expect(await count('chunks'), 0);
+    },
+  );
+
   test('a download cut after chunk 7 of 10 and restarted fetches only chunks 8 to 10', () async {
     server.cutAfter = 7;
     await expectLater(run(), throwsA(isA<ApiUnreachable>()));

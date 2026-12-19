@@ -66,7 +66,10 @@ void main() {
           DistributionsCompanion.insert(
             packageId: 'local',
             activatedAt: Value(DateTime.utc(2026)),
-            manifestJson: jsonEncode({'hubToken': leadToken}),
+            manifestJson: jsonEncode({
+              'hubToken': leadToken,
+              'hubStaff': {'user': 'Worker'},
+            }),
             headerJson: '{"id":"dist","status":"scheduled","stations":[{"id":"gate","name":"Gate"}]}',
           ),
         );
@@ -98,7 +101,6 @@ void main() {
       clock: () => DateTime.fromMillisecondsSinceEpoch(now),
       countryId: 'country',
       distributionId: 'dist',
-      staff: const {'user': 'Worker'},
     );
     final server = await HubServer.bind(
       address: InternetAddress.loopbackIPv4,
