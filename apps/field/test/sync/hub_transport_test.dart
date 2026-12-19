@@ -48,6 +48,10 @@ void main() {
     final token =
         '$body.${base64.encode(ed.sign(key, Uint8List.fromList(utf8.encode(body))))}';
     final db = AppDatabase(NativeDatabase.memory());
+    var now = 1500;
+    const leadBody = 'field-hub-v1.country.dist.manager.hub.local.1000.1800';
+    final leadToken =
+        '$leadBody.${base64.encode(ed.sign(key, Uint8List.fromList(utf8.encode(leadBody))))}';
     addTearDown(db.close);
     await db.saveSession(
       userId: 'manager',
@@ -62,7 +66,7 @@ void main() {
           DistributionsCompanion.insert(
             packageId: 'local',
             activatedAt: Value(DateTime.utc(2026)),
-            manifestJson: '{}',
+            manifestJson: jsonEncode({'hubToken': leadToken}),
             headerJson: '{"id":"dist","status":"scheduled","stations":[{"id":"gate","name":"Gate"}]}',
           ),
         );
@@ -87,6 +91,11 @@ void main() {
         );
     final receiver = HubReceiver(
       db,
+      managerId: 'manager',
+      deviceId: 'hub',
+      packageId: 'local',
+      publicKey: base64.encode(ed.public(key).bytes),
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now),
       countryId: 'country',
       distributionId: 'dist',
       staff: const {'user': 'Worker'},
@@ -166,6 +175,17 @@ void main() {
     );
     expect(duplicate['status'], 'already_collected');
     expect(duplicate['staff'], 'Worker');
+    now = 1800;
+    expect((await send(pin, token))['status'], 'unavailable');
+    now = 1500;
+    await db.saveSession(
+      userId: 'replacement',
+      name: 'Other',
+      token: 'test',
+      countryId: 'country',
+      leadCountryIds: ['country'],
+    );
+    expect((await send(pin, token))['status'], 'unavailable');
     final row = await db.select(db.queueItems).getSingle();
     expect(row.ownerUserId, 'user');
     expect(QueueEntry.fromRow(row).toSyncItem()?['type'], 'hub_collection');

@@ -7,6 +7,7 @@ import '../scan/distribution_info.dart';
 import '../scan/recipient_view.dart';
 import 'hub_decisions.dart';
 import 'hub_transport.dart';
+import 'hub_token.dart';
 
 /// Takes identity from the verified request and display names from the local
 /// assignment list. Never accept a claimed staff name from a scanning phone.
@@ -15,11 +16,21 @@ class HubReceiver {
     this.db, {
     required this.countryId,
     required this.distributionId,
+    required this.managerId,
+    required this.deviceId,
+    required this.packageId,
+    required this.publicKey,
+    required this.clock,
     required Map<String, String> staff,
   }) : staff = Map.unmodifiable(staff);
   final AppDatabase db;
   final String countryId;
   final String distributionId;
+  final String managerId;
+  final String deviceId;
+  final String packageId;
+  final String publicKey;
+  final DateTime Function() clock;
   final Map<String, String> staff;
 
   Future<Map<String, dynamic>> receive(HubRequest request) => db.transaction(
@@ -28,6 +39,7 @@ class HubReceiver {
       final session = await db.currentSession();
       final name = staff[request.staffId];
       if (session == null ||
+          session.userId != managerId ||
           session.countryId != countryId ||
           name == null ||
           !Session.fromRow(session).leadCountryIds.contains(countryId)) {
@@ -35,6 +47,27 @@ class HubReceiver {
       }
       final token = request.token.split('.');
       if (token[1] != countryId || token[2] != distributionId) return refusal;
+      final active = await DistributionInfo.activePackage(db, distributionId);
+      if (active == null || active.packageId != packageId) return refusal;
+      try {
+        final manifest = jsonDecode(active.manifestJson);
+        final credential = manifest is Map ? manifest['hubToken'] : null;
+        if (credential is! String ||
+            !verifyHubToken(
+              credential,
+              publicKey: publicKey,
+              countryId: countryId,
+              distributionId: distributionId,
+              userId: managerId,
+              deviceId: deviceId,
+              packageId: packageId,
+              now: clock(),
+            )) {
+          return refusal;
+        }
+      } on FormatException {
+        return refusal;
+      }
       final collection = request.collection;
       final id = collection['id'];
       final recipient = collection['recipientId'];
@@ -50,8 +83,9 @@ class HubReceiver {
           !const {'manual', 'scan'}.contains(collection['method'])) {
         return refusal;
       }
-      final dist = await DistributionInfo.load(db, distributionId);
-      if (dist == null) return refusal;
+      final dist = DistributionInfo.fromHeader(
+        jsonDecode(active.headerJson) as Map<String, dynamic>,
+      );
       final family = await RecipientView.local(db, dist, recipient);
       if (family == null ||
           family.collectorId == null ||
