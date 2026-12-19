@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-19. **Branch:** `feat/phase-4b-reach` (plan commit `a699800`, last task commit `4ca4a40`, then the Task 18 commits). **Design:** `2026-12-17-phase-4b-design.md`, revision 3 (section 12 wins). **Plan:** `2026-12-17-bms-phase-4b-reach.md`. The 15 numbered sections below follow the owner's final delivery list (section 13 of the approval message) in order and by title.
 
-**State:** built and tested on the branch. **Not pushed, not merged, not deployed.** No AWS call was made, no real message was sent, no Twilio or Turnstile account was used. Everything marked tested ran against a fake Twilio, a fake Turnstile and a throwaway PostgreSQL.
+**State:** built and tested on the branch. **Not merged, not deployed.** A backup branch push exists (`origin/feat/phase-4b-reach`, last pushed at `c3312b4`); every later commit, including the main merge and the final-review fixes, is local only. No AWS call was made, no real message was sent, no Twilio or Turnstile account was used. Everything marked tested ran against a fake Twilio, a fake Turnstile and a throwaway PostgreSQL.
 
 **Labels used for every item:**
 - **Implemented and tested:** the code exists and the named tests pass.
@@ -82,7 +82,7 @@ Also on the branch by the owner's decision: users can revoke or wipe their own p
 
 ## 3. Database migration and recovery documentation
 
-**Implemented and tested:** migrations `0051` to `0067` (`db/migrations`), none editing `0001` to `0050`: messaging config, outbox households, messaging consents, card holders, invitations and public tables, permissions, history SIDs, outbox engine, webhooks, unknown-inbound read function, public digital ID functions, public apply, own-device self-manage, invitation flow, link reference, consent migration, country helpline. They run through the normal deploy; the db suite (39 files) applies all of them to a fresh database.
+**Implemented and tested:** migrations `0051` to `0068` (`db/migrations`), none editing `0001` to `0050`: messaging config, outbox households, messaging consents, card holders, invitations and public tables, permissions, history SIDs, outbox engine, webhooks, unknown-inbound read function, public digital ID functions, public apply, own-device self-manage, invitation flow, link reference, consent migration, country helpline. They run through the normal deploy; the db suite (39 files) applies all of them to a fresh database.
 - Public routes reach data only through SECURITY DEFINER functions granted to `app_public`; STOP/START use definer functions; `rate_counters` is deliberately unaudited (ruling R5).
 - Backward compatibility: the existing deploy rule applies (a migration must be backward-compatible with the previous container; `first-deploy.md`, "Rollback").
 - Recovery: no migration is destructive. A consent migration batch is undone from the Consent migration screen (events are reversed, nothing deleted). Database recovery is the existing RDS point-in-time recovery and AWS Backup described in `first-deploy.md` and `backup-account.md`; no new recovery mechanism was added.
@@ -90,7 +90,7 @@ Also on the branch by the owner's decision: users can revoke or wipe their own p
 
 ## 4. Automated test results
 
-Run on 2026-12-19 on the branch tip, one suite at a time (DB suites with `TESTCONTAINERS_HOST_OVERRIDE` and `--maxWorkers=2`).
+Run on 2026-12-19 on commit `d7cb4ea` (the branch after the merge of main and the final-review fixes; only documentation changed after it), one suite at a time (DB suites with `TESTCONTAINERS_HOST_OVERRIDE` and `--maxWorkers=2`). The Flutter row was not rerun: nothing under `apps/field` changed since it was last run.
 
 | Check | Result |
 |---|---|
@@ -101,13 +101,19 @@ Run on 2026-12-19 on the branch tip, one suite at a time (DB suites with `TESTCO
 | `packages/shared` vitest | 20 files, 237 passed |
 | `packages/messaging` vitest | 6 files, 34 passed |
 | `db` vitest | 39 files passed, 1 skipped; 340 passed, 3 skipped |
-| `apps/worker` vitest | 26 files, 175 passed |
-| `apps/api` vitest | 94 files, 1195 passed |
-| `apps/web` vitest | 504 passed |
-| `infra` vitest | 9 files, 151 passed |
-| Playwright, everything except `@visual` | 327 tests: 324 passed on the first full run and 3 failed because 4b added calls their call-count assertions did not expect (the household screen now also reads `/reach`; the dashboard also reads `/api/dashboard/messaging`). The three expectations were updated in this task; both spec files were rerun and all 69 pass. The five journeys are included |
-| Visual check (`scripts/visual-container.mjs --check`, Linux container) | 338 passed, `visual-container: differing screenshots: 0` |
+| `apps/worker` vitest | 26 files, 177 passed |
+| `apps/api` vitest | 95 files, 1219 passed |
+| `apps/web` vitest | 63 files, 507 passed |
+| `infra` vitest | 9 files, 153 passed |
+| Playwright, everything except `@visual` | 327 passed on `d7cb4ea`. (At Task 18, 3 of 327 failed because 4b added calls their call-count assertions did not expect (the household screen now also reads `/reach`; the dashboard also reads `/api/dashboard/messaging`). The three expectations were updated in this task. The five journeys are included) |
+| Visual check (`scripts/visual-container.mjs --check`, Linux container) | 338 passed, `visual-container: differing screenshots: 0` (rerun on `d7cb4ea`) |
 | `apps/field` `flutter test` | 476 passed, 2 skipped |
+
+**Final-review fixes (whole-branch review, f77e6a9..393f80f), all in `d7cb4ea`:**
+- **C1 (Critical), fixed:** a STOP now reaches invitation numbers. Migration `0068` records a STOP on a number with nobody on it (an invitation number) and a START lifts it; the send job refuses an invitation row to a stopped number; invitation create, resend and bulk refuse it (`invitation_number_stopped`, row problem `number_stopped`, en and ar, saying only the family can lift it); `copyInvitationConsent` never copies a stopped channel. Tests: invitations e2e (5), hooks e2e (1), worker (1).
+- **I2 (Important), fixed:** the claim runs under a per-number transaction lock and the 24 h duplicate guard also yields to an earlier row still in flight. Test: three concurrent rows for one number send exactly one.
+- **I1 (Important), fixed:** this section was rerun on the final commit, and the "Not pushed" statement was corrected (above).
+- **M1, M2:** scope notes added to the architecture document. **M3:** consent is checked before the budget is reserved. **M4:** reset-password and resend-invite refuse the system user. **M5:** the parked minors stay parked (UI wording and test additions, listed in section 15; none is a defect in the merged behaviour).
 
 ## 5. End-to-end beneficiary journey results
 
