@@ -13,6 +13,7 @@ import { FILE_STORE, type FileStore } from '../families/file-store';
 import { FIELD_SETTINGS } from './field.settings';
 import { FieldError } from './field.errors';
 import { signManifest } from './signing';
+import { issueHubToken } from './hub-token';
 import { Thumbnails, type PhotoDocument } from './thumbnails';
 import type { FieldSettings } from '../../config';
 
@@ -118,7 +119,18 @@ export class PackageService {
         packageId: p.id, distributionId, generatedAt: p.generated_at.toISOString(), chunkCount: chunks.length, chunkSha256: hashes,
         publicKeyId: this.settings.signingPublicKeyId,
       };
-      return { ...unsigned, signature: signManifest(unsigned, this.settings.signingKey) };
+      const assignment = (await sql<{ ends: Date }>`
+        select ((coalesce(d.late_until, d.date) + 1)::timestamp at time zone c.time_zone) as ends
+        from distributions d join countries c on c.id = d.country_id
+        join distribution_staff s on s.distribution_id = d.id
+        where d.id = ${distributionId}::uuid and d.country_id = ${countryId}::uuid
+          and s.user_id = ${ctx.userId}::uuid and d.status in ('pending', 'scheduled')
+      `.execute(tx)).rows[0];
+      const hubToken = assignment && issueHubToken(
+        { countryId, distributionId, userId: ctx.userId, deviceId, packageId: p.id },
+        p.generated_at.getTime(), assignment.ends.getTime(), this.settings.signingKey,
+      );
+      return { ...unsigned, signature: signManifest(unsigned, this.settings.signingKey), ...(hubToken ? { hubToken } : {}) };
     });
   }
 

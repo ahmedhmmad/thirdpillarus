@@ -11,6 +11,10 @@ import type { OfflineOptions } from '../distributions/offline-policy';
 import { PermissionsService } from '../identity/permissions.service';
 import { FieldError } from './field.errors';
 import { pulledBefore } from './feed-overlap';
+import { FIELD_SETTINGS } from './field.settings';
+import type { FieldSettings } from '../../config';
+import { publicKeyFromSeed } from './signing';
+import { verifyHubToken } from './hub-token';
 
 /** The role named in a refusal, as in the 3b review (what the person to ask is called). */
 const MANAGER = 'Country Manager';
@@ -23,6 +27,7 @@ const SyncCollectionSchema = CollectionInputObject.extend({ identityChecked: z.b
 const ItemSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('collection'), distributionId: z.string().uuid(), collection: SyncCollectionSchema }),
   SyncItemSchema.options[1],
+  SyncItemSchema.options[2],
 ]);
 
 /** What the controller checks before anything is applied: each item names its type and carries the id it is answered by. */
@@ -30,10 +35,10 @@ export const SyncEnvelopeSchema = z.object({
   batchId: z.string().uuid(),
   deviceId: z.string().uuid(),
   items: z.array(z.object({
-    type: z.enum(['collection', 'scan_denial']),
+    type: z.enum(['collection', 'scan_denial', 'hub_collection']),
     collection: z.object({ id: z.string().uuid() }).passthrough().optional(),
     denial: z.object({ id: z.string().uuid() }).passthrough().optional(),
-  }).passthrough().refine((i) => (i.type === 'collection' ? i.collection !== undefined : i.denial !== undefined), 'the item carries no collection or denial with an id')).min(1).max(100),
+  }).passthrough().refine((i) => (i.type === 'scan_denial' ? i.denial !== undefined : i.collection !== undefined), 'the item carries no collection or denial with an id')).min(1).max(100),
 });
 export type SyncEnvelope = z.output<typeof SyncEnvelopeSchema>;
 
@@ -48,6 +53,7 @@ export class SyncService {
   constructor(
     @Inject(CollectionsService) private readonly collections: CollectionsService,
     @Inject(PermissionsService) private readonly perms: PermissionsService,
+    @Inject(FIELD_SETTINGS) private readonly settings: FieldSettings,
   ) {}
 
   /**
@@ -96,9 +102,37 @@ export class SyncService {
       if (item.type === 'scan_denial') return await this.denial(ctx, device, d, item.distributionId, item.denial);
 
       const input = item.collection as CollectionInput;
-      const review = device.revoked || device.ownerDeactivated || d.locked || (await this.revokedAfterPull(ctx, d, item.distributionId, input));
-      const offline: OfflineOptions = { staffUserId: device.ownerId, deviceId: batch.deviceId, batchId: batch.batchId, review };
-      const r = await this.collections.record(ctx, d.countryId, item.distributionId, input, { lead: d.lead }, offline);
+      let staffUserId = device.ownerId;
+      let deviceId = batch.deviceId;
+      let review = device.revoked || device.ownerDeactivated || d.locked;
+      let source = d;
+      if (item.type === 'hub_collection') {
+        const { staffId, packageId, token } = item.relay;
+        const origin = input.deviceId;
+        const denied: ItemResult = { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions' } };
+        if (!origin || input.mode !== 'offline' || ctx.userId !== device.ownerId || !d.lead ||
+            !verifyHubToken(token, { countryId: d.countryId, distributionId: item.distributionId,
+              userId: staffId, deviceId: origin, packageId }, Date.now(), publicKeyFromSeed(this.settings.signingKey))) return denied;
+        // Keep the existing device-management boundary. A token alone never
+        // gives another staff member permission to submit a colleague's work.
+        const author = await withTx(ctx, async (tx) => (await sql<{ revoked: boolean; owner_deactivated: boolean; pulled: Date }>`
+          select a.revoked, a.owner_deactivated, coalesce(p.last_pulled_at, p.generated_at) as pulled
+          from app.field_sync_device(${origin}::uuid) a
+          join field_packages p on p.user_id = a.owner_id
+          where a.owner_id = ${staffId}::uuid and p.id = ${packageId}::uuid and p.device_id = ${origin}::uuid
+            and p.country_id = ${d.countryId}::uuid and p.distribution_id = ${item.distributionId}::uuid
+            and exists (select 1 from distribution_staff s where s.distribution_id = p.distribution_id and s.user_id = ${ctx.userId}::uuid)
+            and exists (select 1 from distribution_staff s where s.distribution_id = p.distribution_id and s.user_id = a.owner_id)
+        `.execute(tx)).rows[0]);
+        if (!author || !await this.perms.can(staffId, d.countryId, 'distributions')) return denied;
+        staffUserId = staffId;
+        deviceId = origin;
+        review ||= author.revoked || author.owner_deactivated;
+        source = { ...d, pulledAt: author.pulled, lead: await this.perms.can(staffId, d.countryId, 'approve_overrides') };
+      }
+      review ||= await this.revokedAfterPull(ctx, source, item.distributionId, input);
+      const offline: OfflineOptions = { staffUserId, deviceId, batchId: batch.batchId, review };
+      const r = await this.collections.record(ctx, d.countryId, item.distributionId, input, { lead: source.lead }, offline);
       const flags: Array<'needs_review' | 'clock_gap'> = [];
       if (r.needsReview) flags.push('needs_review');
       if (r.collection.clockGap) flags.push('clock_gap');
