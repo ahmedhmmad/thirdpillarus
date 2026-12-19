@@ -13,6 +13,8 @@ import { HooksService, MESSAGING_BASE_URL } from './hooks.service';
 import { MappingsService } from './mappings.service';
 import { MessageActionsController } from './message-actions.controller';
 import { MessageActionsService } from './message-actions.service';
+import { MessagingReviewController } from './messaging-review.controller';
+import { MessagingReviewService } from './messaging-review.service';
 import { MessagesController } from './messages.controller';
 import { MessagesService } from './messages.service';
 import { OutboxService } from './outbox.service';
@@ -48,7 +50,7 @@ export class MessagingModule {
   static register(opts: MessagingOptions = {}): DynamicModule {
     return {
       module: MessagingModule,
-      controllers: [SettingsController, ConsentController, ConsentMigrationController, ConsentExceptionsController, HooksController, MessageActionsController, MessagesController],
+      controllers: [SettingsController, ConsentController, ConsentMigrationController, ConsentExceptionsController, HooksController, MessageActionsController, MessagesController, MessagingReviewController],
       providers: [
         { provide: SECRET_STORE, useFactory: () => opts.secretStore ?? secretStoreFromEnv() },
         { provide: TWILIO_PORT, useFactory: () => opts.twilio ?? (process.env.NODE_ENV === 'test' ? new FakeTwilio() : new FetchTwilio()) },
@@ -64,6 +66,7 @@ export class MessagingModule {
         HooksService,
         MessageActionsService,
         MessagesService,
+        MessagingReviewService,
         PermissionsService,
       ],
       exports: [ConfigService, SyncService, MappingsService, ConsentService, BudgetService, OutboxService, SECRET_STORE, TWILIO_PORT],

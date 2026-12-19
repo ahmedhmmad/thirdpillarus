@@ -97,6 +97,7 @@ const S = {
     doneNext: 'You do not need to send it again. If your phone number changes, tell the team that contacts you.',
     // refusals the page words itself
     closedTitle: 'Applications are paused',
+    helpline: 'Questions? Call {number}.',
     expiredTitle: 'Your saved answers expired',
     expiredBody: 'Your saved answers expired after 7 days. Please start again.',
     startAgain: 'Start again',
@@ -204,6 +205,7 @@ const S = {
     reference: 'الرقم المرجعي',
     doneNext: 'لا حاجة لإرساله مرة أخرى. إن تغيّر رقم هاتفك فأخبر الفريق الذي يتصل بك.',
     closedTitle: 'استقبال الطلبات متوقف',
+    helpline: 'للاستفسار اتصل على {number}.',
     expiredTitle: 'انتهت صلاحية إجاباتك المحفوظة',
     expiredBody: 'انتهت صلاحية إجاباتك المحفوظة بعد 7 أيام. يرجى البدء من جديد.',
     startAgain: 'ابدأ من جديد',

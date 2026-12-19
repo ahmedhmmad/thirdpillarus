@@ -1,5 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { apiErrorText } from '../../api/error-text';
 import { nameFor, useCountries } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
@@ -32,7 +33,9 @@ function Screen({ countryId }: { countryId: string }) {
   const { t, i18n } = useTranslation();
   const lang: Lang = i18n.language === 'ar' ? 'ar' : 'en';
   const country = useCountries().data?.items.find((c) => c.id === countryId);
-  const [tab, setTab] = useState<Tab>('sent');
+  // A link from Needs review or the dashboard can open a tab: /messages?tab=attention
+  const [sp] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => TABS.find((k) => k === sp.get('tab')) ?? 'sent');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [open, setOpen] = useState<string | null>(null);
 

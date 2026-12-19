@@ -161,3 +161,10 @@ describe('the Distributions tab of Needs review', () => {
     expect(tabHref('/review?view=distributions', '/review', '?kind=application&country=x')).toBe('/review?kind=application&view=distributions');
   });
 });
+
+describe('the Needs review Messaging tab', () => {
+  it('is shown to Messages holders, after Distributions and before Import', () => {
+    expect(keys(viewTabs(withPerms(['beneficiaries', 'approve_overrides', 'messages'])))).toEqual(['nav.allBeneficiaries', 'nav.review', 'nav.reviewDone', 'nav.reviewMoney', 'nav.reviewDistributions', 'nav.reviewMessaging', 'nav.consentFollowUp']);
+    expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.reviewMessaging');
+  });
+});

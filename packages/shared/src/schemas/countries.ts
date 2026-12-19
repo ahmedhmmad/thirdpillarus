@@ -40,6 +40,34 @@ export const CountryReachSettingsSchema = z.object({
   monthlyBudgetUsd: z.number().min(0).nullable().default(null),
   warnPercent: z.number().int().min(1).max(100).default(80),
   hourlyCap: z.number().int().min(1).default(200),
+  /** The number a family can call (ruling R9): printed on the ID card and shown on public pages and messages. Empty = none set. */
+  helpline: z.string().trim().max(40).default(''),
 }).passthrough();
 export type CountryReachSettings = z.output<typeof CountryReachSettingsSchema>;
 export type IdDisplay = z.output<typeof IdDisplaySchema>;
+
+/** The keys the Messaging & public section edits, each validated by its own schema in the settings route. */
+export const REACH_SETTING_KEYS = Object.keys(CountryReachSettingsSchema.shape) as ReadonlyArray<keyof typeof CountryReachSettingsSchema.shape>;
+
+/** A note returned with a saved settings patch: the save went through, and the Country Manager should know this. */
+export type CountrySettingsNotice =
+  | { code: 'budget_below_spent'; params: { spentUsd: number; budgetUsd: number } }
+  | { code: 'spouse_cards_not_retroactive'; params: Record<string, never> };
+
+/** One country's reach tiles on the dashboard: this UTC month's messages and spend, invitations, and public applications waiting. */
+export const ReachFiguresSchema = z.object({
+  messagesSent: z.number().int().min(0),
+  messagesFailed: z.number().int().min(0),
+  spendUsd: z.number().min(0),
+  invitationsSent: z.number().int().min(0),
+  invitationsSubmitted: z.number().int().min(0),
+  publicApplicationsAwaiting: z.number().int().min(0),
+}).strict();
+export type ReachFigures = z.output<typeof ReachFiguresSchema>;
+
+export const ReachDashboardSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  countries: z.array(z.object({ countryId: z.string(), code: z.string(), name: z.string(), figures: ReachFiguresSchema }).strict()),
+  combined: ReachFiguresSchema,
+}).strict();
+export type ReachDashboard = z.output<typeof ReachDashboardSchema>;

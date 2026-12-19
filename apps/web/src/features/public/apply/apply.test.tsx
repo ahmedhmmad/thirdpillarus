@@ -242,6 +242,18 @@ describe('the application page', () => {
     expect(calls.map((c) => c.url)).toEqual(['/api/public/apply/GZ/config']);
   });
 
+  it('a paused country shows the helpline from its settings, in both languages, and nothing when there is none', async () => {
+    responder = happy(config({ applicationsOpen: false, pausedMessage: { en: 'Paused.', ar: 'متوقف.' }, helpline: '+970 59 000 0000' }));
+    render(<ApplyPage countryCode="GZ" initialLang="en" />);
+    expect((await screen.findByTestId('notice-helpline')).textContent).toContain('Questions? Call');
+    expect(screen.getByTestId('notice-helpline').textContent).toContain('+970 59 000 0000');
+    cleanup();
+    responder = happy(config({ applicationsOpen: false, pausedMessage: { en: 'Paused.', ar: 'متوقف.' }, helpline: null }));
+    render(<ApplyPage countryCode="GZ" initialLang="ar" />);
+    expect(await screen.findByTestId('notice-closed')).toBeTruthy();
+    expect(screen.queryByTestId('notice-helpline')).toBeNull();
+  });
+
   it('an expired draft says why and starts again on request', async () => {
     responder = (c) => (c.url.endsWith('/config') ? { body: config() } : c.method === 'GET' ? { status: 410, body: { code: 'draft_expired' } } : { body: {} });
     render(<ApplyPage countryCode="GZ" initialLang="en" />);

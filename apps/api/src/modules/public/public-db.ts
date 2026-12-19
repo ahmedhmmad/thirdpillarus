@@ -25,6 +25,8 @@ export interface ApplyConfigRow {
   familyEmailAllowed: boolean;
   applicationsOpen: boolean;
   pausedMessage: { ar: string; en: string };
+  /** settings.helpline, null when none is set. */
+  helpline: string | null;
   turnstileSiteKey: string | null;
 }
 

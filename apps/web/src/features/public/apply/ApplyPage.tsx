@@ -267,9 +267,9 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
         <button type="button" className="apl-primary" onClick={() => void open()}>{t(lang, 'retry')}</button>
       </section>
     );
-    if (phase.kind === 'invalid') return <ApplicationsClosed lang={lang} kind="invalid" />;
-    if (phase.kind === 'closed') return <ApplicationsClosed lang={lang} kind="closed" message={phase.message} />;
-    if (phase.kind === 'invitation') return <ApplicationsClosed lang={lang} kind={phase.why} />;
+    if (phase.kind === 'invalid') return <ApplicationsClosed lang={lang} kind="invalid" helpline={config?.helpline} />;
+    if (phase.kind === 'closed') return <ApplicationsClosed lang={lang} kind="closed" message={phase.message} helpline={config?.helpline} />;
+    if (phase.kind === 'invitation') return <ApplicationsClosed lang={lang} kind={phase.why} helpline={config?.helpline} />;
     if (phase.kind === 'expired') return <ApplicationsClosed lang={lang} kind="expired" onRestart={restart} />;
     if (phase.kind === 'done') return <Submitted lang={lang} reference={phase.reference} />;
     return null;

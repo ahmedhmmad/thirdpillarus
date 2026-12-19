@@ -66,6 +66,8 @@ export function reviewErrorKey(e: unknown): string {
 // ---- The Money tab ----
 
 export { canSeeDistributions, canSeeMoney };
+/** The Messaging view of Needs review (templates, senders, messages with unknown outcome, consent follow-up, budget): the Messages permission. */
+export const canSeeMessaging = (perms: readonly string[]): boolean => perms.includes('messages');
 /** The application, safeguarding and zakat queue: Finance alone has no part in it. */
 export const canReviewQueue = (perms: readonly string[]): boolean => perms.includes('beneficiaries') || perms.includes('zakat_review');
 

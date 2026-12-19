@@ -4,12 +4,13 @@ import type { Page, PageQuery, ReviewDecisionInput, ReviewKind, ReviewListQuery,
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { MessagingError } from '../messaging/messaging.errors';
 import { ZakatService } from '../zakat/zakat.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
 import { DigitalIdService, type ApprovalDigitalId } from './digital-id.service';
 import { openReviewItem, type ReviewRefs } from './review-items';
 
-const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents'];
+const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents', 'message_problem'];
 
 export interface ReviewItemDto {
   id: string;
@@ -268,6 +269,17 @@ export class ReviewService {
         await sql`insert into case_notes (country_id, household_id, body) values (${countryId}::uuid, ${item.household_id}::uuid, ${body})`.execute(tx);
       }
       return { id, status: 'done' };
+    });
+  }
+
+  /** Marks a message problem as dealt with (the staff resent, called, or fixed the contact). The household's next problem opens a new item. */
+  async messageProblemHandled(ctx: RequestCtx, countryId: string, id: string, note: string | undefined): Promise<{ id: string; status: 'done' }> {
+    return withTx(ctx, async (tx) => {
+      const item = await this.lockItem(tx, countryId, id, 'message_problem');
+      if (item.status !== 'open') throw new MessagingError('message_problem_not_open', 'This message problem was already marked as handled. Reload the list to see its current state.');
+      await sql`
+        update review_items set status = 'done', decision = ${JSON.stringify({ handled: true, ...(note ? { note } : {}) })}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
+      return { id, status: 'done' as const };
     });
   }
 

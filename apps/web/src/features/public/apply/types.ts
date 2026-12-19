@@ -48,6 +48,8 @@ export interface ApplyConfig {
   languages: Lang[];
   applicationsOpen: boolean;
   pausedMessage: Bilingual | null;
+  /** The country's helpline (settings.helpline), or null when none is set. */
+  helpline?: string | null;
   turnstileSiteKey: string | null;
   familyEmailAllowed: boolean;
   consent: { version: string; privacy: Bilingual; whatsapp: Bilingual; sms: Bilingual; email: Bilingual; declineNote: Bilingual };

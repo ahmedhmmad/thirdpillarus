@@ -115,6 +115,7 @@ export class ApplyController {
     languages: ['ar', 'en'];
     applicationsOpen: boolean;
     pausedMessage: Bilingual | null;
+    helpline: string | null;
     turnstileSiteKey: string | null;
     familyEmailAllowed: boolean;
     consent: PublicConsentWording;
@@ -130,6 +131,7 @@ export class ApplyController {
       languages: ['ar', 'en'],
       applicationsOpen: cfg.applicationsOpen,
       pausedMessage: cfg.applicationsOpen ? null : pausedText(cfg),
+      helpline: cfg.helpline ?? null,
       turnstileSiteKey: cfg.turnstileSiteKey,
       familyEmailAllowed: cfg.familyEmailAllowed,
       consent: PUBLIC_CONSENT_WORDING,

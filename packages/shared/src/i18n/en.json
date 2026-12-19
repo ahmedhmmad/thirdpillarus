@@ -34,6 +34,7 @@
     "reviewDistributions": "Distributions",
     "consentMigration": "Consent migration",
     "consentFollowUp": "Consent follow-up",
+    "reviewMessaging": "Messaging",
     "messaging": "Messaging",
     "messages": "Messages"
   },
@@ -203,7 +204,48 @@
     "unlockPending": "Unlock recorded. A second system admin must approve within 24 hours.",
     "unlocked": "Country unlocked.",
     "edit": "Edit",
-    "noSettings": "No settings"
+    "noSettings": "No settings",
+    "reach": {
+      "title": "Messaging & public",
+      "intro": "How this country sends messages, takes applications from the public and issues digital IDs. Saved together, with the reason you give.",
+      "publicApply": "Public applications",
+      "applicationsOpen": "Take applications from the public link",
+      "pausedEn": "Message shown when paused (English)",
+      "pausedAr": "Message shown when paused (Arabic)",
+      "invitationExpiryDays": "Invitation valid for (days)",
+      "helpline": "Helpline",
+      "helplineHint": "Printed on the ID card and shown to families on the public pages. Leave empty to show “ask the team”.",
+      "sending": "Sending",
+      "messagingPaused": "Messaging paused for this country",
+      "messagingPausedHint": "While on, nothing is sent to families from this country. Messages wait.",
+      "quietStart": "Quiet hours start",
+      "quietEnd": "Quiet hours end",
+      "quietHint": "No messages go out during quiet hours. An end earlier than the start means the quiet time runs overnight.",
+      "fallbackHours": "Fall back to SMS after (hours)",
+      "hourlyCap": "Messages per hour (cap)",
+      "monthlyBudgetUsd": "Monthly budget (USD, empty = none)",
+      "warnPercent": "Warn at (% of budget)",
+      "familyEmailAllowed": "Allow email to families",
+      "digitalId": "Digital ID",
+      "digitalIdOnApproval": "Issue and send the digital ID when an application is approved",
+      "spouseCards": "Spouse cards",
+      "spouseCardsHint": "Each living spouse gets their own card.",
+      "idDisplay": "What the card shows",
+      "idShow": {
+        "photo": "Photo",
+        "coveredMembers": "Covered members",
+        "programs": "Programs",
+        "distributionDates": "Distribution dates",
+        "distributionLocations": "Distribution locations",
+        "beneficiarySince": "Beneficiary since"
+      },
+      "save": "Save messaging and public settings",
+      "saved": "Settings saved.",
+      "notices": {
+        "budget_below_spent": "The new budget (${budgetUsd}) is below what this month has already used (${spentUsd}). It is saved, and no more messages are sent this month.",
+        "spouse_cards_not_retroactive": "Spouse cards are on. Households that were already approved do not get a spouse card yet: reissue their digital ID from the household record to issue it."
+      }
+    }
   },
   "programs": {
     "title": "Programs",
@@ -903,7 +945,8 @@
       "application": "Pending application review",
       "safeguarding_visit": "Safeguarding visit",
       "missing_documents": "Missing documents",
-      "zakat_review": "Zakat review"
+      "zakat_review": "Zakat review",
+      "message_problem": "Message problem"
     },
     "scope": "Show",
     "allCountry": "Everything in this country",
@@ -914,6 +957,8 @@
     "waitingSince": "Waiting since {date}",
     "decidedOn": "Decided {date}",
     "openRecord": "Open record",
+    "openMessages": "Open messages",
+    "markHandled": "Mark handled",
     "person": "Person",
     "zakatNow": "Current zakat standing",
     "approve": "Approve",
@@ -959,12 +1004,71 @@
     "concernsHelp": "Describe the concerns in the comments. They are saved to the case notes.",
     "zakatOutcome": "Zakat outcome",
     "zakatReason": "Reason",
+    "messaging": {
+      "intro": "What stops messages reaching families, or needs a person to look. Each item goes away by itself once the cause is fixed.",
+      "empty": "Nothing is wrong with messaging in this country.",
+      "moreMessages": "More messages are waiting for investigation than are listed here. Open Messages to see them all.",
+      "sections": {
+        "template_not_approved": "Templates not approved",
+        "sender_missing": "Senders",
+        "awaiting_investigation": "Messages with an unknown outcome",
+        "consent_exception": "Consent follow-up",
+        "budget_warning": "Budget"
+      },
+      "kinds": {
+        "template_not_approved": "Template",
+        "sender_missing": "Sender",
+        "awaiting_investigation": "Unknown outcome",
+        "consent_exception": "Consent",
+        "budget_warning": "Budget"
+      },
+      "text": {
+        "template_not_approved": "The {purpose} message in {language} uses a template that is {state}, so it cannot be sent.",
+        "sender_missing": "The {channel} sender {sender} is {state}, so messages on that channel cannot go out.",
+        "awaiting_investigation": "A {channel} {recipient} message may or may not have been delivered ({reason}). Check it before sending again.",
+        "consent_exception": "{count} to decide: {exceptionKind}.",
+        "budget_warning": "Messaging has used ${used} of the ${budget} monthly budget ({percent}%).",
+        "budget_exhausted": "The ${budget} monthly budget is used up ({percent}%), so no more messages are sent this month."
+      },
+      "actions": {
+        "open_messaging_settings": "Open messaging settings",
+        "open_messages": "Open messages",
+        "open_consent_followup": "Open consent follow-up",
+        "open_country_settings": "Open country settings"
+      },
+      "askAdmin": {
+        "open_messaging_settings": "Only a System Admin can fix this. Ask one to open the messaging settings.",
+        "open_messages": "Open Messages to look at it.",
+        "open_consent_followup": "A Country Manager or System Admin decides these.",
+        "open_country_settings": "Only a System Admin can change the budget. Ask one to open the country settings."
+      },
+      "states": {
+        "rejected": "rejected",
+        "pending": "still pending",
+        "paused": "paused",
+        "disabled": "disabled",
+        "missing": "missing",
+        "removed": "removed",
+        "unavailable": "unavailable",
+        "not_set": "not set"
+      },
+      "recipients": {
+        "household": "family",
+        "invitation": "invitation"
+      },
+      "reasons": {
+        "unknown_outcome": "no answer from the provider",
+        "ambiguous_candidates": "more than one possible match",
+        "no_sid_after_10_minutes": "no provider reference after 10 minutes"
+      }
+    },
     "result": {
       "approve": "Approved",
       "waiting_list": "Waiting list",
       "deny": "Denied",
       "visit": "Visit done",
-      "zakat": "Zakat decided"
+      "zakat": "Zakat decided",
+      "handled": "Handled"
     },
     "err": {
       "safeguarding_pending": "The safeguarding visit has not been recorded yet. Record it before approving.",
@@ -1807,6 +1911,9 @@
     "exception_person_not_listed": "A decision names a person who is not on this follow-up item, or names the same person twice. Decide once for each person listed.",
     "exception_decision_missing": "Every person listed on this follow-up item needs a decision, grant or decline. Add the missing ones and try again.",
     "exception_not_holder": "A person you chose to grant did not hold this number when the batch was cut off, so the batch cannot cover it. Decline, or record consent on the person’s record.",
+    "quiet_hours_invalid": "The quiet hours start and end at the same time, so there would be no time to send in. Choose different times: an end earlier than the start means the quiet time runs overnight. Only a System Admin can change country settings.",
+    "country_setting_invalid": "The setting {setting} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.",
+    "message_problem_not_open": "This message problem was already marked as handled. Reload the list to see its current state.",
     "too_many_rows": "A batch holds at most {max} people. Split the list into smaller batches and send them one after the other.",
     "applications_off": "Applications are switched off for this country, so invitations cannot be sent. A Country Manager can switch applications on in the country settings.",
     "invitation_missing_name": "The invitation needs the person’s name. Enter it and try again.",
@@ -3368,6 +3475,19 @@
     }
   },
   "dashboard": {
+    "reach": {
+      "title": "Messaging and public applications",
+      "messagesSent": "Messages sent",
+      "messagesFailed": "Messages failed",
+      "spend": "Messaging spend",
+      "invitationsSent": "Invitations sent",
+      "invitationsSubmitted": "Invitations submitted",
+      "publicAwaiting": "Public applications to review",
+      "thisMonth": "This month",
+      "openMessages": "Open messages",
+      "openInvitations": "Open invitations",
+      "openQueue": "Open the queue"
+    },
     "title": "Dashboard",
     "period": "Period",
     "allCountries": "All countries",

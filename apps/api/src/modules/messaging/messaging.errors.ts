@@ -49,6 +49,9 @@ export const MESSAGING_ERRORS = {
   exception_person_not_listed: { status: 422, params: [] },
   exception_decision_missing: { status: 422, params: [] },
   exception_not_holder: { status: 422, params: [] },
+  quiet_hours_invalid: { status: 422, params: [] },
+  country_setting_invalid: { status: 422, params: ['setting'] },
+  message_problem_not_open: { status: 409, params: [] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type MessagingErrorCode = keyof typeof MESSAGING_ERRORS;

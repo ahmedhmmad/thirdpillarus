@@ -43,6 +43,7 @@ export function viewTabs(me: Me | undefined): Tab[] {
   if (hasPermission(me, 'invitations')) tabs.push({ to: '/invitations', labelKey: 'nav.invitations' });
   if (meCanSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.reviewMoney' });
   if (hasPermission(me, 'approve_overrides')) tabs.push({ to: '/review?view=distributions', labelKey: 'nav.reviewDistributions' });
+  if (hasPermission(me, 'messages')) tabs.push({ to: '/review?view=messaging', labelKey: 'nav.reviewMessaging' });
   if (canImport(me)) tabs.push({ to: '/import', labelKey: 'nav.import' });
   // consent follow-up items of the legacy migration: a System Admin, or a Country Manager of the country
   if (hasPermission(me, 'consent_migration') || hasPermission(me, 'approve_overrides')) tabs.push({ to: '/consent-exceptions', labelKey: 'nav.consentFollowUp' });
