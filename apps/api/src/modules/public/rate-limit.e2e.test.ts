@@ -1,6 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startHarness } from '../../../test/harness';
+import { TEST_PUBLIC_RATE_KEY } from '../../config';
 import { families as manyFamilies, family, newToken, sha256, type H } from './public-fixtures';
+import { counterKey } from './rate-limit.service';
 
 describe('public rate limits', () => {
   let h: H;
@@ -60,7 +62,7 @@ describe('public rate limits', () => {
     for (const k of keys) expect(k.key).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('stores only hashes: no raw address or token is in rate_counters', async () => {
+  it('stores only keyed HMACs: no raw address or token, and not a plain hash of one, is in rate_counters', async () => {
     const f = await family(h, gz);
     await open(f.token, '192.0.2.40').expect(200);
     await open('tp1.unknown-planted-token', '192.0.2.41').expect(404);
@@ -68,9 +70,11 @@ describe('public rate limits', () => {
     const all = rows.map((r) => r.t).join('\n');
     for (const secret of ['192.0.2.40', '192.0.2.41', f.token, 'unknown-planted-token', sha256(f.token)]) expect(all).not.toContain(secret);
     // the per-token key is the hash of "token:<token hash>"
-    expect(all).toContain(sha256(`token:${sha256(f.token)}`));
-    expect(all).toContain(sha256('ip:192.0.2.40'));
-    expect(all).toContain(sha256('invalid:192.0.2.41'));
+    expect(all).toContain(counterKey(TEST_PUBLIC_RATE_KEY, 'token', sha256(f.token)));
+    expect(all).toContain(counterKey(TEST_PUBLIC_RATE_KEY, 'ip', '192.0.2.40'));
+    expect(all).toContain(counterKey(TEST_PUBLIC_RATE_KEY, 'invalid', '192.0.2.41'));
+    // an unkeyed hash of the same subject (what a leaked table could be brute-forced against) matches nothing
+    for (const plain of [sha256('ip:192.0.2.40'), sha256('invalid:192.0.2.41'), sha256(`token:${sha256(f.token)}`)]) expect(all).not.toContain(plain);
   });
 
   it('writes no audit rows for the counters', async () => {

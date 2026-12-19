@@ -325,3 +325,7 @@ Essentials, so there is no plan change. Fonts cannot be set in managed login (ac
   only. Whether to accept this or replace managed login with our own sign-in screens is an open product decision.
 - Deployed to staging on 2026-12-13: the domain is on managed login v2 and the branding is attached; the page shows the
   logo, the cream page and the navy button. No Google or Microsoft sign-in is configured on the staging pool.
+
+### Public pages (Phase 4b): the rate-counter key
+
+The public digital ID counts requests in `rate_counters` under keys that are HMAC-SHA256 of the address or token with a server-side key, so a leaked table does not reveal addresses. Before the first 4b deploy to an environment (operator, once): `openssl rand -base64 32`, then `aws ssm put-parameter --name /bms/public-rate-key --type SecureString --value <the value>` (never paste it into chat or logs). `infra/scripts/render-env.sh` renders it as `PUBLIC_RATE_KEY` into the API env file only; in production the API refuses to start without it (at least 32 characters). Rotating it restarts every counter window, which is harmless.

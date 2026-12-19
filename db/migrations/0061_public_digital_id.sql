@@ -4,8 +4,11 @@
 -- one owner policy added here, on general documents, for the holder's portrait).
 -- Recovery: forward fix only. To undo, drop the three functions and the policy in a later migration.
 
--- The holder's portrait: the card may name the file of a general (never medical) document.
-create policy owner_read_portrait on documents for select to app_owner using (area = 'general');
+-- The holder's portrait: the definer functions may read exactly the rows the card's photo needs, no other document: an uploaded
+-- image of a general (never medical) document of the portrait type (the type the portrait upload field defaults to).
+create policy owner_read_portrait on documents for select to app_owner using (
+  area = 'general' and status = 'uploaded' and content_type like 'image/%'
+  and document_type_id = (select f.document_type_id from upload_field_defaults f where f.field = 'portrait_photo'));
 
 -- ---- rate counters. Keys are SHA-256 hex digests (of `ip:<ip>`, `token:<hash>` and the like), never a raw address or token.
 -- Fixed window: the first hit opens it, later hits count, the window restarts once it has run out. Returns 0 while the count is
@@ -46,7 +49,7 @@ grant execute on function app.public_rate_hit(text, integer, integer) to app_pub
 -- end time lasts until the end of its day); the household's recipient row is `waiting`; the household is active, and for a
 -- zakat-only distribution its recipient is still eligible for zakat on the distribution date (as the scan counts it).
 -- The nearest comes first; at most three. A country that hides dates or locations gets neither in the answer.
-create function app.public_next_distributions(p_household uuid, p_now timestamptz default now()) returns jsonb
+create function app.public_next_distributions(p_household uuid, p_now timestamptz) returns jsonb
 language plpgsql stable security definer
 set search_path = pg_catalog
 as $$
@@ -102,11 +105,12 @@ begin
 end $$;
 revoke all on function app.public_next_distributions(uuid, timestamptz) from public;
 
--- ---- the card. Returns null for an unknown token, a revoked one, one that is not a digital ID, and one of a household that is no
+-- ---- the card, at a given time. Internal (granted to nobody): the time is a parameter only so that a test can set the clock; the function
+-- the anonymous role may call, public_digital_id(hash), always uses now(). Returns null for an unknown token, a revoked one, one that is not a digital ID, and one of a household that is no
 -- longer active: the caller cannot tell them apart (and each costs one lookup by hash). Nothing else is ever read or returned:
 -- no ID number, phone number, address, or other household. `photoKey` is the storage key of the holder's portrait (only when the
 -- country shows the photo); the API turns it into a short-lived link and never passes the key on.
-create function app.public_digital_id(p_token_hash bytea, p_now timestamptz default now()) returns jsonb
+create function app.public_digital_id_at(p_token_hash bytea, p_now timestamptz) returns jsonb
 language plpgsql stable security definer
 set search_path = pg_catalog
 as $$
@@ -183,5 +187,12 @@ begin
   end if;
   return v_out;
 end $$;
-revoke all on function app.public_digital_id(bytea, timestamptz) from public;
-grant execute on function app.public_digital_id(bytea, timestamptz) to app_public;
+revoke all on function app.public_digital_id_at(bytea, timestamptz) from public;
+
+-- ---- the card the anonymous role may ask for: the current time, nothing else a caller can choose.
+create function app.public_digital_id(p_token_hash bytea) returns jsonb
+language sql stable security definer
+set search_path = pg_catalog
+as $$ select app.public_digital_id_at(p_token_hash, now()) $$;
+revoke all on function app.public_digital_id(bytea) from public;
+grant execute on function app.public_digital_id(bytea) to app_public;

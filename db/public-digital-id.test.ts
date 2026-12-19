@@ -44,8 +44,10 @@ describe('public digital id (0061)', () => {
       [over.country ?? gz, h.hh, kind, token, U, h.head, over.revoked ? new Date() : null, over.revoked ? U : null, over.revoked ? 'lost' : null]);
     return await hex(token);
   }
+  // The timed lookup is the internal function (no grant to app_public), run as the superuser: the clock is the test's. Without a time, the real entry point as app_public.
   const lookup = async (hash: string, now?: string) => {
-    const r = await sql<{ r: Row | null }>`select app.public_digital_id(decode(${hash}, 'hex')${now ? sql`, ${now}::timestamptz` : sql``}) as r`.execute(pub());
+    if (now) return (await a(`select app.public_digital_id_at(decode($1, 'hex'), $2::timestamptz) as r`, [hash, now]))[0]!.r as Row | null;
+    const r = await sql<{ r: Row | null }>`select app.public_digital_id(decode(${hash}, 'hex')) as r`.execute(pub());
     return r.rows[0]!.r;
   };
   async function dist(h: { hh: string }, over: Record<string, unknown> = {}, recipient: Record<string, unknown> = {}, country = gz) {
@@ -81,16 +83,19 @@ describe('public digital id (0061)', () => {
     for (const t of ['digital_ids', 'households', 'persons', 'documents', 'distributions', 'distribution_recipients', 'rate_counters', 'enrollments']) {
       await expect(sql.raw(`select * from ${t}`).execute(p), t).rejects.toThrow(/permission denied/);
     }
-    const g = await a(`select has_function_privilege('app_public', 'app.public_digital_id(bytea, timestamptz)', 'execute') as card,
+    const g = await a(`select has_function_privilege('app_public', 'app.public_digital_id(bytea)', 'execute') as card,
+      has_function_privilege('app_public', 'app.public_digital_id_at(bytea, timestamptz)', 'execute') as card_at,
       has_function_privilege('app_public', 'app.public_rate_hit(text, integer, integer)', 'execute') as rate,
       has_function_privilege('app_public', 'app.public_next_distributions(uuid, timestamptz)', 'execute') as next,
-      has_function_privilege('app_api', 'app.public_digital_id(bytea, timestamptz)', 'execute') as api_card,
+      has_function_privilege('app_api', 'app.public_digital_id(bytea)', 'execute') as api_card,
       has_function_privilege('app_worker', 'app.public_rate_hit(text, integer, integer)', 'execute') as worker_rate`);
-    expect(g[0]).toEqual({ card: true, rate: true, next: false, api_card: false, worker_rate: false });
-    await expect(sql`select app.public_next_distributions(gen_random_uuid())`.execute(p)).rejects.toThrow(/permission denied/);
-    const defs = await a(`select proname, prosecdef, proconfig from pg_proc where proname in ('public_digital_id', 'public_rate_hit', 'public_next_distributions') order by 1`);
+    expect(g[0]).toEqual({ card: true, rate: true, card_at: false, next: false, api_card: false, worker_rate: false });
+    // a caller cannot choose the time: the only card function it may run takes the hash alone
+    await expect(sql`select app.public_digital_id_at(decode(${'00'.repeat(32)}, 'hex'), now())`.execute(p)).rejects.toThrow(/permission denied/);
+    await expect(sql`select app.public_next_distributions(gen_random_uuid(), now())`.execute(p)).rejects.toThrow(/permission denied/);
+    const defs = await a(`select proname, prosecdef, proconfig from pg_proc where proname in ('public_digital_id', 'public_digital_id_at', 'public_rate_hit', 'public_next_distributions') order by 1`);
     for (const d of defs) expect(d).toMatchObject({ prosecdef: true, proconfig: ['search_path=pg_catalog'] });
-    expect(defs).toHaveLength(3);
+    expect(defs).toHaveLength(4);
   });
 
   it('the rate counter refuses a key that is not a SHA-256 digest, counts to the limit, then says how long to wait', async () => {
@@ -169,6 +174,29 @@ describe('public digital id (0061)', () => {
     expect((await lookup(hash))!.photoKey).toBe('docs/portrait-1.png');
     await setIdDisplay(gz, { photo: false });
     expect((await lookup(hash))!.photoKey).toBeUndefined();
+  });
+
+  it('the definer owner can read only the portrait rows of documents (an uploaded general image of the portrait type)', async () => {
+    const h = await household();
+    const typeId = (await a(`select document_type_id as id from upload_field_defaults where field = 'portrait_photo'`))[0]!.id;
+    const other = (await a(`select id from document_types where name_en = 'National ID/Passport'`))[0]!.id;
+    const medical = (await a(`select id from document_types where area = 'medical' limit 1`))[0]!.id;
+    const ins = (type: string, area: string, key: string, status = 'uploaded', ct = 'image/png') => a(
+      `insert into documents (country_id, household_id, person_id, document_type_id, area, s3_key, sha256, size_bytes, content_type, status, uploaded_at)
+       values ($1,$2,$3,$4,$5,$6,$7,10,$8,$9,now())`, [gz, h.hh, h.head, type, area, key, '1'.repeat(64), ct, status]);
+    await ins(typeId, 'general', 'own/portrait.png');
+    await ins(other, 'general', 'own/id-scan.png');
+    await ins(medical, 'medical', 'own/medical.png');
+    await ins(typeId, 'general', 'own/portrait.pdf', 'uploaded', 'application/pdf');
+    const c = new pg.Client({ connectionString: db.url });
+    await c.connect();
+    try {
+      await c.query('set role app_owner');
+      const seen = (await c.query(`select s3_key from documents where s3_key like 'own/%' order by 1`)).rows.map((r) => r.s3_key);
+      expect(seen).toEqual(['own/portrait.png']);
+    } finally {
+      await c.end();
+    }
   });
 
   describe('next distributions (design 12.11)', () => {

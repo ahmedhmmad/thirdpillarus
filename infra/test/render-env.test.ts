@@ -147,6 +147,17 @@ describe.skipIf(!hasBash)('render-env.sh id-number key id', () => {
   });
 });
 
+describe.skipIf(!hasBash)('render-env.sh public rate key', () => {
+  it('passes the key to the API only, and omits it when the parameter is not there', () => {
+    const { r, read } = render({ ...base, '/bms/origin-protocol': 'http', '/bms/public-rate-key': 'RATEKEY' });
+    expect(r.status).toBe(0);
+    expect(read('api.env')).toContain('PUBLIC_RATE_KEY=RATEKEY\n');
+    expect(read('worker.env')).not.toContain('RATEKEY');
+    expect(read('caddy.env')).not.toContain('RATEKEY');
+    expect(render({ ...base, '/bms/origin-protocol': 'http' }).read('api.env')).not.toContain('PUBLIC_RATE_KEY');
+  });
+});
+
 describe.skipIf(!hasBash)('render-env.sh field app settings', () => {
   it('passes the signing key and min version to the API only', () => {
     const { r, read } = render({ ...base, '/bms/origin-protocol': 'http', '/bms/field-signing-key': 'SEED', '/bms/field-app-min-version': '1.2.0' });
