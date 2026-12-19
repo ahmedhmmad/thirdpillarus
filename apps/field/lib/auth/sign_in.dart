@@ -45,6 +45,8 @@ class AppAuthFlow implements OAuthFlow {
         AuthorizationTokenRequest(
           clientId,
           redirectUrl,
+          // Local sign-out cannot clear the browser's managed login session.
+          promptValues: const ['login'],
           serviceConfiguration: AuthorizationServiceConfiguration(
             authorizationEndpoint: '$host/oauth2/authorize',
             tokenEndpoint: '$host/oauth2/token',
@@ -141,7 +143,8 @@ class SignIn {
   Future<SignInResult> run({
     Future<CountryOption?> Function(List<CountryOption> options)? chooseCountry,
   }) async {
-    final idToken = await oauth.idToken();
+    // Bound only the browser step. A late callback must never start an exchange.
+    final idToken = await oauth.idToken().timeout(const Duration(minutes: 5));
 
     final exchanged = await api.post(
       '/api/auth/exchange',

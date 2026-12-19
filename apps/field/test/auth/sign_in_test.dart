@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:bms_field/api/client.dart';
@@ -8,10 +9,23 @@ import 'package:bms_field/auth/sign_in.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+class _Browser extends FlutterAppAuth {
+  final prompts = <List<String>?>[];
+
+  @override
+  Future<AuthorizationTokenResponse> authorizeAndExchangeCode(
+    AuthorizationTokenRequest request,
+  ) async {
+    prompts.add(request.promptValues);
+    throw const SignInCancelled();
+  }
+}
 
 class _Info implements DeviceInfoSource {
   @override
@@ -27,6 +41,7 @@ class _OAuth implements OAuthFlow {
   Future<String> idToken() async {
     calls++;
     final r = result;
+    if (r is Future<String>) return r;
     if (r is String) return r;
     throw r;
   }
@@ -55,6 +70,25 @@ const config = {
 };
 
 void main() {
+  test(
+    'each explicit sign-in asks the browser to authenticate again',
+    () async {
+      final browser = _Browser();
+      final flow = AppAuthFlow(
+        appAuth: browser,
+        domain: 'auth.example.test',
+        clientId: 'field',
+      );
+      for (var attempt = 0; attempt < 2; attempt++) {
+        await expectLater(flow.idToken(), throwsA(isA<SignInCancelled>()));
+      }
+      expect(browser.prompts, [
+        ['login'],
+        ['login'],
+      ]);
+    },
+  );
+
   setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
@@ -99,6 +133,20 @@ void main() {
     };
   });
   tearDown(() => db.close());
+
+  testWidgets(
+    'a stalled browser expires and a late callback cannot start an exchange',
+    (tester) async {
+      final pending = Completer<String>();
+      final attempt = build(_OAuth(pending.future)).run();
+      final expired = expectLater(attempt, throwsA(isA<TimeoutException>()));
+      await tester.pump(const Duration(minutes: 5));
+      pending.complete('late');
+      await tester.pump();
+      expect(calls, isEmpty);
+      await expired;
+    },
+  );
 
   test('runs the Cognito flow, exchanges the id token as client "field", registers the device, then reads /me and the config, in that order', () async {
     final result = await build(_OAuth('the-id-token')).run();
