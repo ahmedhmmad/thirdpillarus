@@ -121,7 +121,13 @@ export class PackageService {
       if (hubFingerprint && !hub) throw new FieldError('hub_registration_denied', 'Use a new certificate for this distribution.');
       const country = (await sql<{ code: string; settings: Record<string, unknown> }>`
         select code, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
-      return { ...snapshot, hubStaff, hub, policy: fieldPolicy(country.code, country.settings) };
+      const supervisors = (await sql<{ id: string; name: string }>`
+        select u.id, u.name_en as name from field_pin_enrollments e
+        join users u on u.id = e.supervisor_id and u.deactivated_at is null
+        join distribution_staff s on s.user_id = u.id and s.distribution_id = e.distribution_id
+        where e.device_id = ${deviceId}::uuid and e.distribution_id = ${distributionId}::uuid
+          and e.enrolled_at is not null order by u.id`.execute(tx)).rows;
+      return { ...snapshot, hubStaff, supervisors, hub, policy: fieldPolicy(country.code, country.settings) };
     });
     // photos are read and cut outside the transaction: S3 is slow and the connection is needed elsewhere
     const thumbs = await this.thumbnails.forDocuments(snap.photos);
@@ -130,6 +136,7 @@ export class PackageService {
     for (let i = 0; i * CHUNK_SIZE < recipients.length; i++) {
       chunks.push(JSON.stringify(PackageChunkSchema.parse({
         index: i, recipients: recipients.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE),
+        ...(i === 0 && snap.supervisors.length ? { supervisors: snap.supervisors } : {}),
         ...(i === 0 && snap.hubStaff.length ? { hubStaff: snap.hubStaff } : {}),
         ...(i === 0 && snap.hub ? { hub: snap.hub } : {}),
         ...(i === 0 ? { fieldPolicy: snap.policy } : {}),

@@ -74,6 +74,27 @@ describe('field sync', () => {
   }, 120_000);
   afterAll(() => h?.stop());
 
+  it('audits the enrolled supervisor once and flags missing offline approvals for review', async () => {
+    const worker = await phone([[gz, 'case_worker']]);
+    const lead = await phone([[gz, 'country_manager']]);
+    const d = await setup({schedule:false});
+    await h.admin('insert into distribution_staff (distribution_id,user_id) values ($1,$2),($1,$3)',[d.id,worker.u.id,lead.u.id]);
+    const station = (await h.admin<{id:string}>("insert into distribution_stations(distribution_id,name,position) values ($1,'Second',2) returning id",[d.id]))[0]!.id;
+    await h.admin("update distributions set status = 'scheduled' where id=$1",[d.id]);
+    const base = `/api/field/distributions/${d.id}/supervisor-pin`;
+    const issued = await lead.post(base,{});
+    expect(issued.status).toBe(201);
+    expect((await worker.post(base+'/enroll',{supervisorId:lead.u.id,pin:issued.body.pin})).status).toBe(200);
+    const other = {stationId:station,otherStationReason:'Assigned station closed'};
+    const approved = await handover(worker,d,0,{...other,supervisorId:lead.u.id});
+    expect((await send(worker,[approved])).body.items[0].status).toBe('accepted');
+    expect((await send(worker,[approved])).body.items[0].status).toBe('replay');
+    const audits = await h.admin("select context->>'supervisorId' as supervisor from audit_log where action='field_pin_used' and context->>'collectionId'=$1",[approved.collection.id]);
+    expect(audits).toEqual([{supervisor:lead.u.id}]);
+    const missing = await handover(worker,d,1,other);
+    expect((await send(worker,[missing])).body.items[0].flags).toContain('needs_review');
+  });
+
   it('verifies a relayed staff package and credits the original staff member exactly once', async () => {
     const worker = await phone([[gz, 'case_worker']]);
     const hub = await phone([[gz, 'country_manager']]);

@@ -10,6 +10,7 @@ import { FieldError } from '../field/field.errors';
 export interface OfflineOptions {
   /** The staff member who made the handover: the owner of the phone, also when a Country Manager sends their queue. */
   staffUserId: string;
+  supervisorId?: string;
   deviceId: string;
   batchId: string;
   /** The sync's own reasons for review: a revoked device, a deactivated staff member, a locked country, a card revoked after the last pull. */
@@ -49,6 +50,8 @@ export class ReviewTrail {
   }
 
   get needed(): boolean { return this.flagged; }
+
+  missingApproval(): void { this.flagged = true; }
 
   instead(code: ReviewableRefusal, refusal: () => Error): void {
     if (this.off && REVIEWABLE.has(code)) {

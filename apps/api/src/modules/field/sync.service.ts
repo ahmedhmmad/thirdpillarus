@@ -23,7 +23,9 @@ const MANAGER = 'Country Manager';
  * One handover as the phone sends it. Lenient on `identityChecked` (the service refuses with its own clear code, as on the web) and on
  * `deviceId` (the batch names the phone), so that one item that cannot be accepted never makes the whole batch fail validation.
  */
-const SyncCollectionSchema = CollectionInputObject.extend({ identityChecked: z.boolean().optional(), deviceId: z.string().uuid().optional() });
+const SyncCollectionSchema = CollectionInputObject.extend({
+  identityChecked: z.boolean().optional(), deviceId: z.string().uuid().optional(), supervisorId: z.string().uuid().optional(),
+});
 const ItemSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('collection'), distributionId: z.string().uuid(), collection: SyncCollectionSchema }),
   SyncItemSchema.options[1],
@@ -133,7 +135,9 @@ export class SyncService {
         source = { ...d, pulledAt: author.pulled, lead: await this.perms.can(staffId, d.countryId, 'approve_overrides') };
       }
       review ||= await this.revokedAfterPull(ctx, source, item.distributionId, input);
-      const offline: OfflineOptions = { staffUserId, deviceId, batchId: batch.batchId, review };
+      const supervisorId = item.type === 'collection' ? item.collection.supervisorId : undefined;
+      const offline: OfflineOptions = { staffUserId, deviceId, batchId: batch.batchId, review,
+        ...(supervisorId ? { supervisorId } : {}) };
       const r = await this.collections.record(ctx, d.countryId, item.distributionId, input, { lead: source.lead }, offline);
       const flags: Array<'needs_review' | 'clock_gap'> = [];
       if (r.needsReview) flags.push('needs_review');

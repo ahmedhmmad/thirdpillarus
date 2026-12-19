@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  AID_KIND_MAP, decideFund, Money,
+  AID_KIND_MAP, decideFund, fieldPolicy, Money,
   type AidKind, type CollectionInput, type CurrencyCode, type MarkInput, type OverrideAddInput, type OverrideDuplicateInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
@@ -263,6 +263,24 @@ export class CollectionsService {
       known.stationId = st.id;
       if (input.otherStationReason === undefined) {
         throw new DistributionError('station_reason_required', `This family is listed at ${r.station_name}, not at ${st.name}. Give the reason they are collecting here.`, { stationName: st.name });
+      }
+      if (off) {
+        const country = (await sql<{code: string; settings: Record<string, unknown>}>`
+          select code,settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+        const supervisor = off.supervisorId && (await sql<{name: string}>`
+          select u.name_en as name from field_pin_enrollments e
+          join users u on u.id = e.supervisor_id and u.deactivated_at is null
+          join distribution_staff s on s.distribution_id = e.distribution_id and s.user_id = u.id
+          where e.distribution_id = ${distributionId}::uuid and e.device_id = ${off.deviceId}::uuid
+            and e.supervisor_id = ${off.supervisorId}::uuid and e.enrolled_at is not null
+        `.execute(tx)).rows[0];
+        if (supervisor) {
+          await sql`select app.audit_business('field_pin_used','Offline station override',
+            jsonb_build_object('distributionId',${distributionId}::uuid,'collectionId',${input.id}::uuid,
+              'deviceId',${off.deviceId}::uuid,'supervisorId',${off.supervisorId}::uuid,'supervisorName',${supervisor.name}::text))`.execute(tx);
+        } else if (off.supervisorId || fieldPolicy(country.code, country.settings).supervisorPinRequired) {
+          review.missingApproval();
+        }
       }
     }
 

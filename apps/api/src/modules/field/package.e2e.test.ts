@@ -124,6 +124,37 @@ describe('field offline package', () => {
   }, 120_000);
   afterAll(() => h?.stop());
 
+  it('issues a distribution PIN only to the assigned lead and locks enrollment per phone', async () => {
+    const lead = await phone([[gz, 'country_manager']]);
+    const worker = await phone([[gz, 'case_worker']]);
+    const second = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    const base = `/api/field/distributions/${d.id}/supervisor-pin`;
+    expect((await lead.post(base)).status).toBe(403);
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2),($1,$3),($1,$4)', [d.id, lead.u.id, worker.u.id, second.u.id]);
+    expect((await worker.post(base)).status).toBe(403);
+    const result = await lead.post(base);
+    expect(result.status).toBe(201);
+    expect(/^\d{6}$/.test(result.body.pin)).toBe(true);
+    expect(result.headers['cache-control']).toBe('no-store');
+    expect((await lead.post(base)).status).toBe(409);
+    const credential = { supervisorId: lead.u.id, pin: result.body.pin };
+    const wrong = String((Number(result.body.pin) + 1) % 1000000).padStart(6, '0');
+    for (let i = 0; i < 5; i++) {
+      expect((await worker.post(base + '/enroll', { ...credential, pin: wrong })).status).toBe(i === 4 ? 423 : 403);
+    }
+    expect((await worker.post(base + '/enroll', credential)).status).toBe(423);
+    const enrolled = await second.post(base + '/enroll', credential);
+    expect(enrolled.status).toBe(200);
+    expect(enrolled.body.supervisorId).toBe(lead.u.id);
+    expect('pin' in enrolled.body).toBe(false);
+    const fresh = PackageManifestSchema.parse((await download(second,d.id)).body);
+    const { texts } = await fetchAll(second,fresh);
+    expect(JSON.parse(texts[0]!).supervisors).toEqual([{id:lead.u.id,name:expect.any(String)}]);
+    const blocked = PackageManifestSchema.parse((await download(worker,d.id)).body);
+    expect(JSON.parse((await fetchAll(worker,blocked)).texts[0]!).supervisors).toBeUndefined();
+  });
+
   it('ships country defaults and audited admin overrides inside the signed download', async () => {
     const worker = await phone([[gz, 'case_worker']]);
     const d = await setup(1);
