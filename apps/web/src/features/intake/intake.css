@@ -97,6 +97,8 @@
 .in-unit { gap: var(--sp-10); }
 .in-unit-title { color: var(--c-navy); font-size: var(--fs-control); }
 .in-consent-row { display: flex; flex-direction: column; gap: var(--sp-8); padding-block-start: var(--sp-10); border-block-start: 1px solid var(--c-tile-line); }
+.in-messaging { display: flex; flex-direction: column; gap: var(--sp-8); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.in-messaging legend { padding: 0; font-weight: 700; margin-block-end: var(--sp-4); }
 .in-wakalah { display: flex; flex-direction: column; gap: var(--sp-12); margin-block: 0; }
 .in-scopes { display: flex; flex-wrap: wrap; gap: var(--sp-8) var(--sp-16); }
 .in-scopes > legend { margin-block-end: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }

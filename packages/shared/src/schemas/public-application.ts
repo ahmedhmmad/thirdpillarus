@@ -174,11 +174,18 @@ export const PublicSubmitSchema = z.object({
 export type PublicSubmitInput = z.output<typeof PublicSubmitSchema>;
 
 /**
- * The label of the staff intake messaging checkbox (the intake screen shows none yet; the wording is fixed here for when it does).
+ * The label of the staff intake WhatsApp checkbox (owner's wording, verbatim; the intake screen shows it beside each person who has a phone).
  * Arabic is a faithful translation that needs native review.
  */
 export const STAFF_INTAKE_WHATSAPP_WORDING = {
   version: PUBLIC_WORDING_VERSION,
   en: 'I confirm that this beneficiary has agreed to receive WhatsApp communications from Third Pillar regarding registration, application status, digital family ID, assistance notifications, and distribution reminders.',
   ar: 'أؤكد أن هذا المستفيد قد وافق على تلقي رسائل واتساب من ثيرد بيلر بخصوص التسجيل وحالة الطلب وبطاقة العائلة الرقمية وإشعارات المساعدة وتذكيرات التوزيع.',
+} as const;
+
+/** The staff SMS checkbox: the WhatsApp wording with the channel named SMS (mirrored, as the public form mirrors it; Arabic awaits the same native review). */
+export const STAFF_INTAKE_SMS_WORDING = {
+  version: PUBLIC_WORDING_VERSION,
+  en: STAFF_INTAKE_WHATSAPP_WORDING.en.replace('WhatsApp communications', 'SMS communications'),
+  ar: STAFF_INTAKE_WHATSAPP_WORDING.ar.replace('رسائل واتساب', 'رسائل نصية SMS'),
 } as const;

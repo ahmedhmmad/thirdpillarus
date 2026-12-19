@@ -336,6 +336,22 @@ describe('public application form', () => {
       expect(ev[0]!.purposes).not.toContain('invitation');
     });
 
+    const received = (reference: string) => h.admin<{ status: string; idempotency_key: string; person_id: string }>(
+      `select o.status, o.idempotency_key, o.person_id from outbox_messages o join households hh on hh.id = o.household_id
+        where 'TP-' || upper(substr(replace(hh.id::text, '-', ''), 1, 8)) = $1 and o.purpose = 'application_received'`, [reference]);
+
+    it('"application received" is queued once for the head after submit when the WhatsApp or SMS box is ticked, and not otherwise', async () => {
+      const none = await visit();
+      await save(none, answers({ whatsapp: false, sms: false }));
+      expect(await received((await submit(none).expect(200)).body.reference)).toEqual([]);
+      const v = await visit();
+      await save(v, answers({ whatsapp: true }));
+      const res = await submit(v).expect(200);
+      const rows = await received(res.body.reference);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.idempotency_key).toMatch(/^application_received:/);
+    });
+
     it('only WhatsApp ticked: only WhatsApp is granted', async () => {
       const v = await visit();
       await save(v, answers({ whatsapp: true }));

@@ -2,6 +2,7 @@ import {
   isValidIdNumber,
   normalizeDigits,
   splitFamilyUnits,
+  STAFF_INTAKE_WHATSAPP_WORDING,
   type ConsentMethod,
   type FamilyType,
   type IntakeInput,
@@ -89,6 +90,8 @@ export interface IntakeForm {
   /** Keys of people whose consent was unticked (everyone else agrees by default). */
   unticked: string[];
   wakalah: Record<string, WakalahForm>;
+  /** personKey -> the messaging boxes ticked for that person (staff confirm the person agreed; nothing ticked records nothing). */
+  messaging: Record<string, { whatsapp: boolean; sms: boolean }>;
 }
 
 export const PRIVACY_VERSION = 'v1.0';
@@ -109,7 +112,7 @@ export function initialForm(): IntakeForm {
     familyType: '', adults: [newPerson('a')], children: [], governorate: '', area: '', details: '', housing: '', fatherSayyid: '',
     father: { status: '', explanation: '' },
     caretaker: { relationship: '', mother: { status: '', explanation: '' }, careSince: '', expectedLength: '', description: '' },
-    medical: {}, caseWorkerNotes: '', missing: [], preferredLanguage: 'ar', privacyAck: false, wakalahAck: false, unticked: [], wakalah: {},
+    medical: {}, caseWorkerNotes: '', missing: [], preferredLanguage: 'ar', privacyAck: false, wakalahAck: false, unticked: [], wakalah: {}, messaging: {},
   };
 }
 
@@ -269,7 +272,10 @@ export function toPayload(f: IntakeForm, ctx: PayloadContext): Record<string, un
       privacyAcknowledged: f.privacyAck,
       perPerson: allPeople(f).map((p) => {
         const wakalah = wakalahPayload(f.wakalah[p.key]);
-        return { personKey: p.key, agreed: !f.unticked.includes(p.key), ...(wakalah ? { wakalah } : {}) };
+        // a box only counts for a person with a phone: the consent is recorded on that number
+        const box = p.phone.trim() ? f.messaging[p.key] : undefined;
+        const messaging = box && (box.whatsapp || box.sms) ? { whatsapp: box.whatsapp, sms: box.sms, wordingVersion: STAFF_INTAKE_WHATSAPP_WORDING.version } : undefined;
+        return { personKey: p.key, agreed: !f.unticked.includes(p.key), ...(wakalah ? { wakalah } : {}), ...(messaging ? { messaging } : {}) };
       }),
     },
   });

@@ -165,11 +165,15 @@ export class TokensService {
     return this.revokeKind(tx, ['family'], householdId, holderPersonId, reason);
   }
 
-  /** The plaintext of a live digital ID, for a resend or "Copy link" only. Audited in the same transaction; never for a revoked token. */
-  async revealDigital(tx: Kysely<DB>, id: string): Promise<string> {
+  /**
+   * The plaintext of a live digital ID, for a resend or "Copy link" only. Audited in the same transaction; never for a revoked token.
+   * `scope` is the caller's authority: the ID must belong to this household and the household's country must be one the staff member
+   * works in; anything else answers "not found", the same as a missing ID (it does not say the ID exists elsewhere).
+   */
+  async revealDigital(tx: Kysely<DB>, id: string, scope: { householdId: string; countryIds: readonly string[] }): Promise<string> {
     const r = (await sql<{ country_id: string; household_id: string; revoked_at: Date | null; token_ciphertext: Buffer | null }>`
       select country_id, household_id, revoked_at, token_ciphertext from digital_ids where id = ${id}::uuid and kind = 'digital'`.execute(tx)).rows[0];
-    if (!r || !r.token_ciphertext) {
+    if (!r || !r.token_ciphertext || r.household_id !== scope.householdId || !scope.countryIds.includes(r.country_id)) {
       throw new NotFoundException({ error: 'digital_id_not_found', message: 'This digital ID was not found, or has no stored link. Issue a new digital ID instead.' });
     }
     if (r.revoked_at) {

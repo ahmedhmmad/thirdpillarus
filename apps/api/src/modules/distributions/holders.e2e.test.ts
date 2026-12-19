@@ -151,16 +151,19 @@ describe('card holders and digital IDs', () => {
     expect(row!.token_ciphertext.length).toBeGreaterThan(20);
     expect(row!.token_ciphertext.includes(Buffer.from(digital.token))).toBe(false);
     expect(row!.token_hash.toString('hex')).toBe(sha(digital.token));
-    expect(await withTxOn(apiDb, ctx, (tx) => tokens.revealDigital(tx, digital.id))).toBe(digital.token);
+    expect(await withTxOn(apiDb, ctx, (tx) => tokens.revealDigital(tx, digital.id, { householdId: f.hh, countryIds: [gz] }))).toBe(digital.token);
     const audit = await h.admin<{ context: { digitalIdId: string }; text: string }>(`select context, audit_log::text as text from audit_log where action = 'digital_id_reveal' and context->>'digitalIdId' = $1`, [digital.id]);
     expect(audit).toHaveLength(1);
     expect(audit[0]!.text).not.toContain(digital.token.slice(4));
     for (const t of ['digital_ids', 'audit_log']) expect(await h.admin(`select 1 from ${t} x where x::text like $1`, [`%${digital.token.slice(4)}%`])).toHaveLength(0);
     // a printed family card has no stored copy: it cannot be revealed
     const fam = await withTxOn(apiDb, ctx, (tx) => tokens.issueFamily(tx, f.hh));
-    await expect(withTxOn(apiDb, ctx, (tx) => tokens.revealDigital(tx, fam.tokenId))).rejects.toMatchObject({ response: { error: 'digital_id_not_found' } });
+    await expect(withTxOn(apiDb, ctx, (tx) => tokens.revealDigital(tx, fam.tokenId, { householdId: f.hh, countryIds: [gz] }))).rejects.toMatchObject({ response: { error: 'digital_id_not_found' } });
     await withTxOn(apiDb, ctx, (tx) => tokens.revokeDigital(tx, f.hh, undefined, 'replaced'));
-    await expect(withTxOn(apiDb, ctx, (tx) => tokens.revealDigital(tx, digital.id))).rejects.toMatchObject({ response: { error: 'token_revoked' } });
+    await expect(withTxOn(apiDb, ctx, (tx) => tokens.revealDigital(tx, digital.id, { householdId: f.hh, countryIds: [gz] }))).rejects.toMatchObject({ response: { error: 'token_revoked' } });
+    // another household or another country is the same answer as a missing ID
+    await expect(withTxOn(apiDb, ctx, (tx) => tokens.revealDigital(tx, digital.id, { householdId: randomUUID(), countryIds: [gz] }))).rejects.toMatchObject({ response: { error: 'digital_id_not_found' } });
+    await expect(withTxOn(apiDb, ctx, (tx) => tokens.revealDigital(tx, digital.id, { householdId: f.hh, countryIds: [randomUUID()] }))).rejects.toMatchObject({ response: { error: 'digital_id_not_found' } });
     expect(await h.admin(`select 1 from audit_log where action = 'digital_id_reveal' and context->>'digitalIdId' = $1`, [digital.id])).toHaveLength(1);
     // the ciphertext is bound to its row: another row's context does not open it
     const ids = h.app.get(TokensService)['ids'];

@@ -253,6 +253,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
             labelOf={labelOf}
             indexOf={(k) => people.findIndex((p) => p.key === k)}
             isMinor={(k) => form.children.some((c) => c.key === k && c.dob !== '' && ageOn(c.dob, new Date()) < 18)}
+            hasPhone={(k) => (people.find((p) => p.key === k)?.phone ?? '').trim() !== ''}
             errors={errors}
             onChange={update}
           />

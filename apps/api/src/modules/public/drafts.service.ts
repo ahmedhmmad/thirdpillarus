@@ -142,9 +142,11 @@ export class DraftsService {
       if (human === 'unavailable') throw new DraftRefusal(503, 'human_check_unavailable');
 
       const { id } = await this.intake.createSealedDraft(tx, country.id, shaped, sealed);
-      const { householdIds } = await this.intake.submit(ctx, country.id, id, true, { intakeSource: 'public_link', consentSource: 'public_form' });
+      const { householdIds } = await this.intake.submit(ctx, country.id, id, true, { intakeSource: 'public_link', consentSource: 'public_form', deferReceived: true });
       if (country.familyEmailAllowed) await this.recordEmailConsent(tx, householdIds, answers);
       await completeInvitationForDraft(tx, this.consent, draftId, householdIds);
+      // the consent of the form, the email box and an invitation's carry-over is all in place now
+      await this.intake.queueApplicationReceived(tx, householdIds);
       await sql`select app.public_draft_finish(${draftId}::uuid, ${submitKey}, ${householdIds}::uuid[])`.execute(tx);
       return { householdIds, replay: false };
     });

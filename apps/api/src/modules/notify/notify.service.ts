@@ -87,6 +87,12 @@ export class NotifyService {
     if (!jobId) throw new Error('pg-boss did not accept the household message job');
   }
 
+  /** Queues the send of one family email outbox row in the caller's transaction (the `email.send` job: the worker tells a family row from a staff one). */
+  async queueFamilyEmail(tx: Kysely<DB>, outboxId: string): Promise<void> {
+    const jobId = await this.boss.send(EMAIL_SEND_QUEUE, { outboxId }, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
+    if (!jobId) throw new Error('pg-boss did not accept the family email job');
+  }
+
   /** Ids of active Finance users in a country (any country when none is given). */
   async financeUserIds(tx: Kysely<DB>, countryId?: string): Promise<string[]> {
     const r = await sql<{ id: string }>`select app.finance_user_ids(${countryId ?? null}::uuid) as id`.execute(tx);

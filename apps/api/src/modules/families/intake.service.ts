@@ -17,6 +17,7 @@ import type { DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { WakalahService } from '../zakat/wakalah.service';
 import { ConsentService } from '../messaging/consent.service';
+import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { openReviewItem } from './review-items';
@@ -40,6 +41,8 @@ export type SealedIds = Record<string, SealedId>;
 export interface SubmitOptions {
   intakeSource?: 'public_link' | 'invitation';
   consentSource?: ConsentSource;
+  /** The caller records more consent after this submit (an invitation's carry-over, the public email box) and queues "application received" itself, once that is in place. */
+  deferReceived?: boolean;
 }
 
 export type DuplicateMatch = { householdId: string; refCode: string | null; personName: string; matchedOn: 'id' | 'phone' | 'name_dob' };
@@ -74,6 +77,7 @@ export class IntakeService {
     @Inject(ZakatService) private readonly zakat: ZakatService,
     @Inject(WakalahService) private readonly wakalah: WakalahService,
     @Inject(ConsentService) private readonly consent: ConsentService,
+    @Inject(OutboxService) private readonly outbox: OutboxService,
   ) {}
 
   async createDraft(ctx: RequestCtx, countryId: string, payload: Record<string, unknown> = {}): Promise<{ id: string }> {
@@ -131,6 +135,7 @@ export class IntakeService {
       await this.recordMedical(tx, ctx, countryId, created);
 
       const householdIds = created.units.map((u) => u.householdId);
+      if (!opts.deferReceived) await this.queueApplicationReceived(tx, householdIds);
       // RF4: the medical answers now live in medical_needs (behind app.can_medical); the submission keeps no copy.
       await sql`
         update intake_submissions set status = 'submitted', submitted_at = now(), updated_at = now(), household_ids = ${householdIds}::uuid[],
@@ -138,6 +143,24 @@ export class IntakeService {
         where id = ${id}::uuid`.execute(tx);
       return { householdIds };
     });
+  }
+
+  /**
+   * "Application received" (design 5.2) to the head of each new household, when the head has agreed to updates on a phone channel
+   * (the message itself picks WhatsApp, then SMS, and the worker checks consent again at send time). A head with no consent gets no row:
+   * the application is not a reason to message someone who did not agree. One key per household, so a replay queues nothing twice.
+   */
+  async queueApplicationReceived(tx: Kysely<DB>, householdIds: string[]): Promise<void> {
+    for (const householdId of householdIds) {
+      const head = (await sql<{ id: string }>`
+        select p.id from persons p
+        where p.household_id = ${householdId}::uuid and p.role_in_household = 'head' and not p.deceased
+          and exists (select 1 from current_messaging_consent c where c.person_id = p.id and c.purpose = 'application_updates' and c.status = 'granted'
+                        and c.channel in ('whatsapp', 'sms') and c.contact_key like 'p:%')
+        order by p.id::text limit 1`.execute(tx)).rows[0];
+      if (!head) continue;
+      await this.outbox.queueHouseholdMessage(tx, { purpose: 'application_received', householdId, personId: head.id, idempotencyKey: `application_received:${householdId}`, trigger: householdId });
+    }
   }
 
   /**

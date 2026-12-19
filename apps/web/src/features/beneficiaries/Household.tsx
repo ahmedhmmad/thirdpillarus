@@ -17,16 +17,20 @@ import type { CurrencyCode } from '@bms/shared';
 import type { Lang } from '../../i18n/format';
 import { canRequestReversal } from '../assistance/money-model';
 import { AssistanceHistory } from './AssistanceHistory';
+import { ConsentBlock } from './ConsentBlock';
+import { DigitalIdBlock } from './DigitalIdBlock';
 import { Documents } from './Documents';
 import { check, EField, errorKey, Problem } from './errors';
 import { Medical } from './Medical';
+import { MessagingBlock } from './MessagingBlock';
 import { PersonEditor, PersonPanel } from './PersonPanel';
+import { useReach } from './reach-api';
 import { nameOf, type Household as HouseholdData } from './types';
 import { Totals } from './Totals';
 import { ZakatStatus } from './zakat';
 import './household.css';
 
-type Tab = 'family' | 'notes' | 'documents' | 'medical' | 'history';
+type Tab = 'family' | 'notes' | 'documents' | 'medical' | 'history' | 'reach';
 
 /**
  * One call. The country is the `country` URL param; a link without it (a notification) tries each country the user may read records in.
@@ -156,6 +160,9 @@ export function Household() {
     queryFn: () => loadHousehold(id, candidates),
     retry: false,
   });
+  // The messaging, consent and digital ID blocks: only for staff who may read beneficiaries, and only when the server answers with them.
+  const reachCountry = q.data?.countryId;
+  const reach = useReach(id, reachCountry ?? '', Boolean(reachCountry) && (me?.countries.find((c) => c.countryId === reachCountry)?.permissions ?? []).includes('beneficiaries'));
   const [tab, setTab] = useState<Tab>('family');
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -189,7 +196,7 @@ export function Household() {
   // A family card is for an active household and for staff who may issue it (the API asks for records_edit or distributions).
   const canCard = (h.status === 'active' || h.status === 'active_imported') && (canEdit || perms.includes('distributions'));
   const subject = sel ?? head ?? h.members[0];
-  const tabs: Tab[] = ['family', 'notes', 'documents', 'history', ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
+  const tabs: Tab[] = ['family', 'notes', 'documents', 'history', ...(reach.data ? (['reach'] as const) : []), ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
 
   return (
     <section className="page hh-page">
@@ -283,6 +290,13 @@ export function Household() {
         {tab === 'notes' && <Notes household={h} countryId={countryId} canEdit={canEdit} onChanged={changed} />}
         {tab === 'documents' && <Documents household={h} countryId={countryId} canEdit={canEdit} onChanged={changed} />}
         {tab === 'history' && <AssistanceHistory householdId={h.id} countryId={countryId} lang={(lang === 'ar' ? 'ar' : 'en') as Lang} canRequest={canRequestReversal(perms)} canOpenDistribution={perms.includes('distributions')} />}
+        {tab === 'reach' && reach.data && (
+          <div className="hh-stack">
+            <DigitalIdBlock reach={reach.data} householdId={h.id} countryId={countryId} canEdit={canEdit} />
+            <MessagingBlock reach={reach.data} />
+            <ConsentBlock reach={reach.data} />
+          </div>
+        )}
         {tab === 'medical' && h.medicalNeeds !== undefined && <Medical household={h} />}
       </div>
     </section>

@@ -502,7 +502,9 @@
       "perPerson": "Consent for each person on this form",
       "perPersonHelp": "Every adult agrees for themselves. The head of each family unit agrees for the children of that unit, as their guardian.",
       "agrees": "agrees to the wakalah and the privacy notice",
-      "guardian": "consent given by the head of the unit as guardian"
+      "guardian": "consent given by the head of the unit as guardian",
+      "messagingTitle": "Messages to this person’s phone (optional)",
+      "messagingHelp": "Tick a box only if this person has told you they agree. Leaving both empty changes nothing about the application; nothing is sent without consent."
     },
     "wakalah": {
       "record": "Record wakalah terms for this person",
@@ -642,7 +644,8 @@
       "notes": "Case notes",
       "documents": "Documents",
       "medical": "Medical",
-      "history": "Assistance history"
+      "history": "Assistance history",
+      "reach": "Messages & digital ID"
     },
     "person": {
       "noId": "No ID number on file.",
@@ -1826,6 +1829,9 @@
     "holder_invalid": "The card holder must be the living head of household or spouse of the household {householdRef}. Pick one of them.",
     "spouse_cards_off": "Spouse cards are switched off for this country, so only the head of household can hold a card. A Country Manager can switch them on in the country settings.",
     "token_revoked": "This digital ID was revoked, so its link cannot be shown or sent. Issue a new digital ID instead.",
+    "holder_needed": "The head of household of {householdRef} is deceased or missing, so no digital ID can be issued automatically. Choose the living spouse or another head of household as the holder, then issue the digital ID.",
+    "no_digital_id": "The household {householdRef} has no live digital ID. Issue a new digital ID first.",
+    "digital_id_not_found": "This digital ID was not found in this household, or it has no stored link. Issue a new digital ID instead.",
     "already_collected": "Already collected at {at} at {stationName}, recorded by {staffName}. Only a Country Manager can override a second collection.",
     "not_started": "This distribution starts on {date}. Collections can be recorded from that date.",
     "collection_window_closed": "Collections for this distribution closed on {until}. Ask a Country Manager to reopen it if a collection is still needed.",
@@ -2813,6 +2819,79 @@
       "result": "{accepted} queued for sending · {refused} not sent",
       "removeRow": "Remove row {n}",
       "empty": "Nothing to send yet."
+    }
+  },
+  "reach": {
+    "notSent": "Not sent: {reason}",
+    "reason": {
+      "no_consent": "no consent",
+      "no_contact": "no phone number or email",
+      "type_disabled": "this message is switched off",
+      "country_paused": "sending is paused for this country",
+      "global_paused": "sending is paused",
+      "no_mapping": "no template chosen",
+      "template_not_approved": "template not approved yet",
+      "budget_exhausted": "monthly budget used up",
+      "invitation_closed": "invitation closed",
+      "duplicate_recent": "the same message went out in the last 24 hours",
+      "link_revoked": "the link was revoked"
+    },
+    "messages": {
+      "title": "Messages",
+      "help": "Where messages to this family go, and every automatic message sent to them. Numbers are partly hidden and message texts are never shown.",
+      "noContacts": "No phone number or email is on file for this family.",
+      "phone": "Mobile / WhatsApp",
+      "email": "Email",
+      "history": "Message history",
+      "none": "No message has been queued for this family yet."
+    },
+    "consent": {
+      "title": "Privacy and messages",
+      "help": "What each person agreed to receive, by phone number or email, channel and kind of message. WhatsApp, SMS and email are separate: agreeing to one does not cover the others.",
+      "none": "No messaging consent is recorded for this family, so no automatic message is sent to them.",
+      "noContact": "No phone number or email is on file for this person.",
+      "purpose": "Kind of message",
+      "yes": "Yes",
+      "no": "No",
+      "notRecorded": "Not recorded",
+      "recorded": "Last recorded ({source}):",
+      "purposes": {
+        "application_updates": "Application updates",
+        "digital_id": "Digital ID",
+        "assistance_notifications": "Assistance notifications",
+        "distribution_reminders": "Distribution reminders"
+      },
+      "sources": {
+        "legacy_consent": "earlier record",
+        "invitation_full": "invitation",
+        "invitation_only": "invitation",
+        "public_form": "application form",
+        "staff_intake": "staff intake",
+        "staff_recorded": "recorded by staff",
+        "import_evidence": "import",
+        "stop_reply": "family replied STOP",
+        "start_reply": "family replied START",
+        "staff_withdrawal": "withdrawn by staff"
+      }
+    },
+    "id": {
+      "title": "Digital ID",
+      "helpOn": "When an application is approved, each card holder gets a digital ID and, if they agreed, a message with its link on their own WhatsApp, SMS or email.",
+      "helpOff": "Digital IDs are not issued on approval in this country. Staff can issue one here.",
+      "noHead": "This household has no living head of household, so no digital ID could be issued automatically. Choose who holds the digital ID below.",
+      "noHolders": "Nobody in this household can hold a digital ID yet.",
+      "active": "Active",
+      "none": "No digital ID",
+      "issued": "Issued",
+      "neverSent": "not sent yet",
+      "queued": "Queued to be sent.",
+      "resend": "Send again",
+      "reissue": "Revoke & reissue",
+      "revoke": "Revoke",
+      "issue": "Issue digital ID",
+      "revokeReason": "Reason for revoking",
+      "reasonRequired": "Enter the reason for revoking this digital ID.",
+      "revokeConfirm": "Revoke digital ID"
     }
   },
   "messages": {

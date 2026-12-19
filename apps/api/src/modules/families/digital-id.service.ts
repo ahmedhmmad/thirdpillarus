@@ -1,0 +1,240 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { sql, type Kysely } from 'kysely';
+import { CountryReachSettingsSchema, type Channel, type ConsentPurpose, type ConsentSource, type ConsentStatus, type MessagePurpose } from '@bms/shared';
+import type { DB } from '../../platform/db';
+import { withTx, type RequestCtx } from '../../platform/tx';
+import { DistributionError } from '../distributions/distributions.errors';
+import { TokensService } from '../distributions/tokens.service';
+import { maskPhone } from '../messaging/mask-phone';
+import { OutboxService, type QueueResult } from '../messaging/outbox.service';
+
+/** What one holder's digital ID came to: the ID, and what happened to the phone message and the email (null: no email address in force). */
+export interface DigitalSend { personId: string; digitalIdId: string; message: QueueResult; email: QueueResult | null }
+
+export interface ApprovalDigitalId {
+  /** The country has "digital ID on approval" off: nothing was issued or sent. */
+  off: boolean;
+  /** The household has no living head to hold the digital ID: nothing was issued. Staff choose a holder on the profile. */
+  needsHolder: boolean;
+  issued: DigitalSend[];
+}
+
+export interface ProfileContact { kind: 'phone' | 'email'; key: string; masked: string }
+export interface ProfileConsent { personId: string; contactKey: string; channel: Channel; purpose: ConsentPurpose; status: ConsentStatus; source: ConsentSource; recordedAt: string }
+export interface ProfileMessage {
+  id: string; personId: string | null; purpose: MessagePurpose | null; channel: Channel; status: string; suppressReason: string | null;
+  digitalIdId: string | null; createdAt: string; sentAt: string | null;
+}
+export interface ProfileDigitalId {
+  id: string; holderPersonId: string | null; holderRole: string | null; issuedAt: string; revokedAt: string | null; revokeReason: string | null;
+  /** The newest approval/resend message that carried this ID's link. */
+  lastMessage: { status: string; suppressReason: string | null; channel: Channel; createdAt: string } | null;
+}
+export interface HouseholdReach {
+  familyEmailAllowed: boolean;
+  spouseCards: boolean;
+  digitalIdOnApproval: boolean;
+  persons: Array<{ id: string; nameAr: string | null; nameEn: string | null; role: string; deceased: boolean; contacts: ProfileContact[] }>;
+  consent: ProfileConsent[];
+  digitalIds: ProfileDigitalId[];
+  messages: ProfileMessage[];
+}
+
+const maskEmail = (e: string): string => {
+  const [local = '', domain = ''] = e.split('@');
+  return `${local.slice(0, 1)}•••@${domain}`;
+};
+
+/**
+ * Digital IDs from the staff side (design 5.6, 12.1): issued with the approval, sent again, replaced, revoked, and read for the profile.
+ * A message never carries a link: it names the token (`digital:<id>`) and the worker unseals it when it sends (ruling R13).
+ */
+@Injectable()
+export class DigitalIdService {
+  constructor(
+    @Inject(TokensService) private readonly tokens: TokensService,
+    @Inject(OutboxService) private readonly outbox: OutboxService,
+  ) {}
+
+  /** The household must be in the request's country (the country is checked here, not only by RLS). */
+  private async requireHousehold(tx: Kysely<DB>, countryId: string, householdId: string): Promise<{ ref: string }> {
+    const h = (await sql<{ ref: string | null }>`select ref_code as ref from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+    if (!h) throw new NotFoundException({ error: 'household_not_found', message: 'This household is not in this country. Check the link or search for the household again.' });
+    return { ref: h.ref ?? householdId };
+  }
+
+  /** The head who holds the default card, and (when the country allows spouse cards) each living spouse, in the order the card holders are chosen. */
+  private async holders(tx: Kysely<DB>, countryId: string, householdId: string, spouseCards: boolean): Promise<Array<{ personId: string; role: 'head' | 'spouse' }>> {
+    const head = (await sql<{ id: string }>`select id from persons where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid
+      and role_in_household = 'head' and not deceased order by id::text limit 1`.execute(tx)).rows[0];
+    if (!head) return [];
+    const out: Array<{ personId: string; role: 'head' | 'spouse' }> = [{ personId: head.id, role: 'head' }];
+    if (spouseCards) {
+      const spouses = (await sql<{ id: string }>`select id from persons where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid
+        and role_in_household = 'spouse' and not deceased order by created_at, id`.execute(tx)).rows;
+      for (const s of spouses) out.push({ personId: s.id, role: 'spouse' });
+    }
+    return out;
+  }
+
+  /** Queues the approval message of one digital ID for its holder: the phone message, and the family email where the country allows it. */
+  private async send(tx: Kysely<DB>, householdId: string, personId: string, digitalIdId: string, key: string): Promise<DigitalSend> {
+    const m = { purpose: 'approval_digital_id' as const, householdId, personId, trigger: digitalIdId, linkRef: `digital:${digitalIdId}` };
+    const message = await this.outbox.queueHouseholdMessage(tx, { ...m, idempotencyKey: key });
+    const email = await this.outbox.queueHouseholdEmail(tx, { ...m, idempotencyKey: `${key}:email` });
+    return { personId, digitalIdId, message, email };
+  }
+
+  /**
+   * Inside the approval's transaction (the household is already active): one digital ID per holder, and one `approval_digital_id` message per
+   * holder, each to that holder's own contact point and consent. A holder without consent still gets the ID; the message row says why it was not sent.
+   * No living head: nothing is issued and `needsHolder` says so, so the approval is not blocked by it.
+   */
+  async issueOnApproval(tx: Kysely<DB>, countryId: string, householdId: string): Promise<ApprovalDigitalId> {
+    const c = (await sql<{ settings: unknown }>`select settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0];
+    const settings = CountryReachSettingsSchema.parse(c?.settings ?? {});
+    if (!settings.digitalIdOnApproval) return { off: true, needsHolder: false, issued: [] };
+    const holders = await this.holders(tx, countryId, householdId, settings.spouseCards);
+    if (holders.length === 0) return { off: false, needsHolder: true, issued: [] };
+    const issued: DigitalSend[] = [];
+    for (const h of holders) {
+      const id = await this.tokens.issueDigital(tx, householdId, h.personId);
+      issued.push(await this.send(tx, householdId, h.personId, id.id, `approval:${id.id}`));
+    }
+    return { off: false, needsHolder: false, issued };
+  }
+
+  /** An approval taken back (undo): the digital IDs it issued stop working. A message still waiting is refused by the worker (revoked link). */
+  async revokeOnUndo(tx: Kysely<DB>, householdId: string): Promise<number> {
+    return this.tokens.revokeDigital(tx, householdId, undefined, 'approval_undone');
+  }
+
+  /**
+   * "Send again": the live digital ID of one holder (or of every holder) goes out once more, on the same link. The reveal checks that the ID
+   * belongs to this household and country and leaves the audit record; the link itself is composed by the worker.
+   */
+  resend(ctx: RequestCtx, countryId: string, householdId: string, holderPersonId?: string): Promise<{ sent: DigitalSend[] }> {
+    return withTx(ctx, async (tx) => {
+      const h = await this.requireHousehold(tx, countryId, householdId);
+      const live = (await sql<{ id: string; holder_person_id: string | null }>`
+        select id, holder_person_id from digital_ids where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid and kind = 'digital' and revoked_at is null
+          ${holderPersonId ? sql`and holder_person_id = ${holderPersonId}::uuid` : sql``}
+        order by issued_at, id`.execute(tx)).rows;
+      if (live.length === 0) throw new DistributionError('no_digital_id', `The household ${h.ref} has no live digital ID. Issue a new digital ID first.`, { householdRef: h.ref });
+      const sent: DigitalSend[] = [];
+      for (const d of live) {
+        await this.tokens.revealDigital(tx, d.id, { householdId, countryIds: [countryId] });
+        if (!d.holder_person_id) continue;
+        sent.push(await this.send(tx, householdId, d.holder_person_id, d.id, `manual:digital:${d.id}:${randomUUID()}`));
+      }
+      return { sent };
+    });
+  }
+
+  /** Revokes the live digital ID of one holder (every holder when none is named). The printed card is not touched. */
+  revoke(ctx: RequestCtx, countryId: string, householdId: string, holderPersonId: string | undefined, reason: string): Promise<{ revoked: number }> {
+    return withTx(ctx, async (tx) => {
+      const h = await this.requireHousehold(tx, countryId, householdId);
+      const revoked = await this.tokens.revokeDigital(tx, householdId, holderPersonId, reason);
+      if (revoked === 0) throw new DistributionError('no_digital_id', `The household ${h.ref} has no live digital ID. Issue a new digital ID first.`, { householdRef: h.ref });
+      return { revoked };
+    });
+  }
+
+  /**
+   * Replaces the digital ID of one holder: the old one stops working, a new one is issued and sent. Without a named holder it is the head's;
+   * a household with no living head must name the holder (`holder_needed`).
+   */
+  reissue(ctx: RequestCtx, countryId: string, householdId: string, holderPersonId?: string): Promise<{ sent: DigitalSend }> {
+    return withTx(ctx, async (tx) => {
+      const h = await this.requireHousehold(tx, countryId, householdId);
+      let holder = holderPersonId;
+      if (!holder) {
+        holder = (await this.holders(tx, countryId, householdId, false))[0]?.personId;
+        if (!holder) {
+          throw new DistributionError('holder_needed', `The head of household of ${h.ref} is deceased or missing, so no digital ID can be issued automatically. Choose the living spouse or another head of household as the holder, then issue the digital ID.`, { householdRef: h.ref });
+        }
+      }
+      const id = await this.tokens.issueDigital(tx, householdId, holder);
+      return { sent: await this.send(tx, householdId, holder, id.id, `manual:digital:${id.id}`) };
+    });
+  }
+
+  /** Everything the profile blocks show: who can be reached and how, what each person agreed to, the digital IDs, and the message history. */
+  profile(ctx: RequestCtx, countryId: string, householdId: string): Promise<HouseholdReach> {
+    return withTx(ctx, async (tx) => {
+      await this.requireHousehold(tx, countryId, householdId);
+      const c = (await sql<{ settings: unknown }>`select settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0];
+      const settings = CountryReachSettingsSchema.parse(c?.settings ?? {});
+
+      const people = (await sql<{ id: string; name_ar: string | null; name_en: string | null; role: string; deceased: boolean }>`
+        select p.id, p.name_ar, p.name_en, p.role_in_household as role, p.deceased from persons p
+        where p.household_id = ${householdId}::uuid and p.country_id = ${countryId}::uuid
+          and (p.role_in_household in ('head', 'spouse')
+               or exists (select 1 from messaging_consents m where m.person_id = p.id)
+               or exists (select 1 from person_contacts pc where pc.person_id = p.id))
+        order by case p.role_in_household when 'head' then 0 when 'spouse' then 1 else 2 end, p.created_at, p.id`.execute(tx)).rows;
+      const ids = people.map((p) => p.id);
+      const none = ids.length === 0;
+
+      const phones = none ? [] : (await sql<{ person_id: string; phone_number_id: string; e164: string }>`
+        select pc.person_id, pc.phone_number_id, pn.e164 from person_contacts pc join phone_numbers pn on pn.id = pc.phone_number_id
+        where pc.person_id = any (${sql.val(ids)}::uuid[]) order by pc.created_at, pc.id`.execute(tx)).rows;
+      const consent = none ? [] : (await sql<{ person_id: string; contact_key: string; channel: Channel; purpose: ConsentPurpose; status: ConsentStatus; source: ConsentSource; recorded_at: Date }>`
+        select v.person_id, v.contact_key, v.channel, v.purpose, v.status, c.source, c.recorded_at
+        from current_messaging_consent v join messaging_consents c on c.id = v.event_id
+        where v.person_id = any (${sql.val(ids)}::uuid[]) order by v.person_id, v.contact_key, v.channel, v.purpose`.execute(tx)).rows;
+
+      const phoneByKey = new Map(phones.map((p) => [`${p.person_id}:p:${p.phone_number_id}`, p.e164]));
+      const contactsOf = (personId: string): ProfileContact[] => {
+        const out = new Map<string, ProfileContact>();
+        for (const p of phones) if (p.person_id === personId) out.set(`p:${p.phone_number_id}`, { kind: 'phone', key: `p:${p.phone_number_id}`, masked: maskPhone(p.e164) ?? '' });
+        for (const k of consent) {
+          if (k.person_id !== personId || out.has(k.contact_key)) continue;
+          if (k.contact_key.startsWith('e:')) out.set(k.contact_key, { kind: 'email', key: k.contact_key, masked: maskEmail(k.contact_key.slice(2)) });
+          else out.set(k.contact_key, { kind: 'phone', key: k.contact_key, masked: maskPhone(phoneByKey.get(`${personId}:${k.contact_key}`)) ?? '' });
+        }
+        return [...out.values()];
+      };
+
+      const digitalIds = (await sql<{
+        id: string; holder_person_id: string | null; holder_role: string | null; issued_at: Date; revoked_at: Date | null; revoke_reason: string | null;
+        m_status: string | null; m_suppress: string | null; m_channel: Channel | null; m_at: Date | null;
+      }>`
+        select d.id, d.holder_person_id, d.holder_role, d.issued_at, d.revoked_at, d.revoke_reason,
+               m.status as m_status, m.suppress_reason as m_suppress, m.channel as m_channel, m.created_at as m_at
+        from digital_ids d
+        left join lateral (select o.status, o.suppress_reason, o.channel, o.created_at from outbox_messages o
+                           where o.country_id = d.country_id and o.household_id = d.household_id and o.vars ->> 'linkRef' = 'digital:' || d.id::text
+                           order by o.created_at desc, o.id desc limit 1) m on true
+        where d.household_id = ${householdId}::uuid and d.country_id = ${countryId}::uuid and d.kind = 'digital'
+        order by d.revoked_at is not null, d.issued_at desc, d.id limit 20`.execute(tx)).rows;
+
+      const messages = (await sql<{
+        id: string; person_id: string | null; purpose: MessagePurpose | null; channel: Channel; status: string; suppress_reason: string | null;
+        link_ref: string | null; created_at: Date; sent_at: Date | null;
+      }>`
+        select o.id, o.person_id, o.purpose, o.channel, o.status, o.suppress_reason, o.vars ->> 'linkRef' as link_ref, o.created_at, o.sent_at
+        from outbox_messages o
+        where o.household_id = ${householdId}::uuid and o.country_id = ${countryId}::uuid and o.recipient_kind = 'household'
+        order by o.created_at desc, o.id desc limit 50`.execute(tx)).rows;
+
+      return {
+        familyEmailAllowed: settings.familyEmailAllowed,
+        spouseCards: settings.spouseCards,
+        digitalIdOnApproval: settings.digitalIdOnApproval,
+        persons: people.map((p) => ({ id: p.id, nameAr: p.name_ar, nameEn: p.name_en, role: p.role, deceased: p.deceased, contacts: contactsOf(p.id) })),
+        consent: consent.map((k) => ({ personId: k.person_id, contactKey: k.contact_key, channel: k.channel, purpose: k.purpose, status: k.status, source: k.source, recordedAt: k.recorded_at.toISOString() })),
+        digitalIds: digitalIds.map((d) => ({
+          id: d.id, holderPersonId: d.holder_person_id, holderRole: d.holder_role, issuedAt: d.issued_at.toISOString(), revokedAt: d.revoked_at ? d.revoked_at.toISOString() : null, revokeReason: d.revoke_reason,
+          lastMessage: d.m_status && d.m_channel && d.m_at ? { status: d.m_status, suppressReason: d.m_suppress, channel: d.m_channel, createdAt: d.m_at.toISOString() } : null,
+        })),
+        messages: messages.map((m) => ({
+          id: m.id, personId: m.person_id, purpose: m.purpose, channel: m.channel, status: m.status, suppressReason: m.suppress_reason,
+          digitalIdId: m.link_ref?.startsWith('digital:') ? m.link_ref.slice(8) : null, createdAt: m.created_at.toISOString(), sentAt: m.sent_at ? m.sent_at.toISOString() : null,
+        })),
+      };
+    });
+  }
+}

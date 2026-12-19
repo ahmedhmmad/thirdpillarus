@@ -29,6 +29,9 @@ export const DISTRIBUTION_ERRORS = {
   holder_invalid: { status: 422, params: ['householdRef'] },
   spouse_cards_off: { status: 422, params: [] },
   token_revoked: { status: 409, params: [] },
+  holder_needed: { status: 422, params: ['householdRef'] },
+  no_digital_id: { status: 404, params: ['householdRef'] },
+  digital_id_not_found: { status: 404, params: [] },
   // Collections (Task 6)
   already_collected: { status: 409, params: ['at', 'stationName', 'staffName'] },
   not_started: { status: 409, params: ['date'] },

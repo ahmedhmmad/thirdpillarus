@@ -45,6 +45,8 @@ interface Schedule { notBefore: Date | null; hold: 'paused' | null }
 
 interface Row {
   channel: Channel;
+  /** Set on a family email row (the address the consent was recorded for); null on a phone row. */
+  email?: string | null;
   purpose: MessagePurpose;
   countryId: string;
   language: 'ar' | 'en';
@@ -118,6 +120,40 @@ export class OutboxService {
       return r;
     }
     return this.insert(tx, m.idempotencyKey, { ...base, channel: chosen.channel, phoneNumberId: chosen.phoneNumberId, notBefore: plan.schedule.notBefore, hold: plan.schedule.hold, suppress: null });
+  }
+
+  /**
+   * The family email of one message (design 5.2): sent only where the country allows family email, to an address the person gave consent
+   * for on the email channel (purposes of the message type), with the language of the household. The address comes from the consent log, not
+   * from a contact row. Returns null when the person has no email in force for this message (nothing is recorded: staff see the consent block).
+   * Email is not held by the Twilio pause or quiet hours; it is sent at once. The row names the link by reference, as a phone message does.
+   */
+  async queueHouseholdEmail(tx: Kysely<DB>, m: HouseholdMessage): Promise<QueueResult | null> {
+    const existing = await this.byKey(tx, m.idempotencyKey);
+    if (existing) return existing;
+    const p = (await sql<{ country_id: string; preferred_language: 'ar' | 'en'; settings: unknown }>`
+      select p.country_id, h.preferred_language, c.settings from persons p
+      join households h on h.id = p.household_id and h.country_id = p.country_id
+      join countries c on c.id = p.country_id
+      where p.id = ${m.personId}::uuid and p.household_id = ${m.householdId}::uuid`.execute(tx)).rows[0];
+    if (!p) throw new MessagingError('consent_person_not_found', 'Person not found in the selected country');
+    const parsed = CountryReachSettingsSchema.safeParse(p.settings);
+    if (!(parsed.success ? parsed.data : CountryReachSettingsSchema.parse({})).familyEmailAllowed) return null;
+
+    const purposes = PURPOSE_CONSENT[m.purpose];
+    const rows = (await sql<{ address: string }>`
+      select substr(contact_key, 3) as address from current_messaging_consent
+      where person_id = ${m.personId}::uuid and channel = 'email' and contact_key like 'e:%' and purpose = any (${sql.val(purposes)}::text[]) and status = 'granted'
+      group by contact_key having count(*) = ${purposes.length}
+      order by contact_key limit 1`.execute(tx)).rows;
+    const address = rows[0]?.address;
+    if (!address) return null;
+
+    const language = m.language ?? p.preferred_language;
+    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: (m.linkRef ? { linkRef: m.linkRef } : {}) as Record<string, string>, channel: 'email' as Channel, phoneNumberId: null, email: address, notBefore: null, hold: null };
+    const type = (await sql<{ enabled: boolean }>`select enabled from messaging_type_settings where country_id = ${p.country_id}::uuid and purpose = ${m.purpose}`.execute(tx)).rows[0];
+    if (type && !type.enabled) return this.insert(tx, m.idempotencyKey, { ...base, suppress: 'type_disabled' });
+    return this.insert(tx, m.idempotencyKey, { ...base, suppress: null });
   }
 
   /**
@@ -199,17 +235,18 @@ export class OutboxService {
 
   private async insert(tx: Kysely<DB>, key: string, r: Row): Promise<QueueResult> {
     const phone = r.phoneNumberId !== null;
+    const email = r.email ?? null;
     const ins = await sql<{ id: string }>`
       insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind,
-                                   phone_number_id, household_id, person_id, invitation_id, not_before, hold_reason, suppress_reason)
+                                   phone_number_id, email, household_id, person_id, invitation_id, not_before, hold_reason, suppress_reason)
       values (${key}, ${r.channel}, 'household', ${r.template}, ${JSON.stringify(r.vars)}::jsonb, ${r.suppress ? 'suppressed' : 'queued'}, ${r.purpose},
-              ${r.countryId}::uuid, ${r.language}, ${phone ? 'phone' : null}, ${r.phoneNumberId}::uuid, ${r.householdId}::uuid, ${r.personId}::uuid,
+              ${r.countryId}::uuid, ${r.language}, ${phone ? 'phone' : email ? 'email' : null}, ${r.phoneNumberId}::uuid, ${email}::citext, ${r.householdId}::uuid, ${r.personId}::uuid,
               ${r.invitationId}::uuid, ${r.notBefore}::timestamptz, ${r.hold}, ${r.suppress})
       on conflict (idempotency_key) do nothing
       returning id`.execute(tx);
     const created = ins.rows[0];
     if (!created) return (await this.byKey(tx, key))!; // a concurrent queue with the same key won
-    if (!r.suppress && !r.hold && r.notBefore === null) await this.notify.queueHouseholdSend(tx, created.id);
+    if (!r.suppress && !r.hold && r.notBefore === null) await (r.channel === 'email' ? this.notify.queueFamilyEmail(tx, created.id) : this.notify.queueHouseholdSend(tx, created.id));
     return r.suppress ? { outboxId: created.id, status: 'suppressed', reason: r.suppress } : { outboxId: created.id, status: 'queued' };
   }
 
