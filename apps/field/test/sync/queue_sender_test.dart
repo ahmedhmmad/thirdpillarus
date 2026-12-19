@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:bms_field/api/client.dart';
 import 'package:bms_field/data/db.dart';
@@ -374,6 +375,29 @@ void main() {
       expect(syncs, hasLength(1));
       expect((await h.db.queueFor('u1')).single.status, QueueStatus.sent);
     });
+
+    for (final fails in [true, false]) {
+      test(
+        'force during send applies only to the next round (failure=$fails)',
+        () async {
+          await queueHandover(h.db, n: 1);
+          h.handler = (r) async {
+            syncs.add(r);
+            if (syncs.length == 1) {
+              online = false;
+              unawaited(sender.flush(force: true));
+              if (fails) throw const SocketException('offline');
+              await queueHandover(h.db, n: 2);
+            }
+            return syncResponse(r, answer);
+          };
+          await sender.flush();
+          expect(syncs, hasLength(fails ? 1 : 2));
+          await sender.flush();
+          expect(syncs, hasLength(fails ? 1 : 2));
+        },
+      );
+    }
 
     test('a person pressing Send now is not forced: with the offline flag set, nothing is asked; forced, it is', () async {
       await queueHandover(h.db, n: 1);

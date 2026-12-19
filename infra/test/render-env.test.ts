@@ -41,6 +41,27 @@ const base = {
 };
 
 describe.skipIf(!hasBash)('render-env.sh', () => {
+  const field = { ...base, '/bms/origin-protocol': 'http' };
+  it('omits an unset field timeout', () => {
+    const { r, read } = render(field);
+    expect(r.status).toBe(0);
+    expect(read('api.env')).not.toContain('FIELD_ONLINE_TIMEOUT_MS=');
+  });
+
+  it('renders the field timeout in the API only', () => {
+    const { r, read } = render({ ...field, '/bms/field-online-timeout-ms': '4200' });
+    expect(r.status).toBe(0);
+    expect(read('api.env')).toContain('FIELD_ONLINE_TIMEOUT_MS=4200\n');
+    expect(read('worker.env')).not.toContain('FIELD_ONLINE_TIMEOUT_MS=');
+  });
+
+  it.each(['0', '-5', '2.5', '5s'])('rejects invalid field timeout %s', (value) => {
+    const { r, read } = render({ ...field, '/bms/field-online-timeout-ms': value });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('/bms/field-online-timeout-ms');
+    expect(read('api.env')).toBeUndefined();
+  });
+
   it('http mode: port 80, :80 site, no certificate needed', () => {
     const { r, read } = render({ ...base, '/bms/origin-protocol': 'http' });
     expect(r.stderr).toBe('');

@@ -80,6 +80,26 @@ void main() {
   };
 
   Future<DistributionRow> package() => db.select(db.distributions).getSingle();
+  test(
+    'a country switch still receives a wipe for the original package',
+    () async {
+      server.headersSeen.clear();
+      server.changes = (_) =>
+          feed(wipe: 'distribution', distribution: {'status': 'cancelled'});
+      await puller.pullAll('c2');
+      expect(server.headersSeen.single['x-country-id'], 'c1');
+      expect(await db.select(db.distributions).get(), isEmpty);
+    },
+  );
+
+  test('a legacy package follows the current country', () async {
+    await db.customStatement('UPDATE distributions SET country_id = NULL');
+    server.headersSeen.clear();
+    server.changes = (_) => feed();
+    await puller.pullAll('c2');
+    expect(server.headersSeen.single['x-country-id'], 'c2');
+  });
+
   Future<Map<String, dynamic>> recipientData(String id) async => jsonDecode(
     (await (db.select(
       db.recipients,

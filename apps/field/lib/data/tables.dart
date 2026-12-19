@@ -39,6 +39,7 @@ enum FileStatus {
 /// One downloaded distribution package: its header and manifest JSON and how far the pull got.
 @DataClassName('DistributionRow')
 class Distributions extends Table {
+  TextColumn get countryId => text().nullable()();
   TextColumn get packageId => text()();
   TextColumn get headerJson => text()();
   TextColumn get manifestJson => text()();
