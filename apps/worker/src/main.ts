@@ -50,7 +50,13 @@ async function main(): Promise<void> {
   const alias = process.env.MESSAGING_KEY_ALIAS;
   const configCache = alias ? new ConfigCache(db, ssmSecretStore(region, alias), url) : undefined;
   const log = (l: Record<string, unknown>): void => console.log(JSON.stringify(l));
-  const messagingOn = await startMessagingConfig(configCache, log);
+  let messagingOn = await startMessagingConfig(configCache, log);
+  // Messages carry links by reference; without the ID-number key the worker cannot build them. Outside test and development that is a
+  // configuration error: say so once and leave the messaging jobs out (everything else still runs), instead of holding every row.
+  if (messagingOn && !process.env.ID_NUMBER_KEY_ID && process.env.NODE_ENV !== 'test' && process.env.NODE_ENV !== 'development') {
+    log({ level: 'error', event: 'messaging.id_number_key_missing', note: 'ID_NUMBER_KEY_ID is not set: messaging jobs are not run until it is' });
+    messagingOn = false;
+  }
   await checkWatchHeartbeat(db, jsonAlert);
   await registerJobs(boss, {
     db,

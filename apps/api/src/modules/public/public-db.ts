@@ -82,6 +82,11 @@ export class PublicDb implements OnModuleDestroy {
     return r.rows[0]!.r;
   }
 
+  /** Records a visit (opened_count, `opened`), after the request passed its limits and the country's applications are open. */
+  async invitationVisit(tokenHashHex: string): Promise<void> {
+    await sql`select app.public_invitation_visit(decode(${tokenHashHex}, 'hex'))`.execute(this.db);
+  }
+
   /** Points the link at a new draft if it still points at `old`; returns the draft it points at afterwards. */
   async invitationAttachDraft(tokenHashHex: string, draftId: string, old: string | null): Promise<string | null> {
     const r = await sql<{ r: string | null }>`select app.public_invitation_attach_draft(decode(${tokenHashHex}, 'hex'), ${draftId}::uuid, ${old}::uuid) as r`.execute(this.db);

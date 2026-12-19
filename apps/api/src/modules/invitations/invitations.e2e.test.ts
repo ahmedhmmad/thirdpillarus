@@ -168,6 +168,17 @@ describe('invitations', () => {
     expect(all.map((r) => r.id)).toEqual(expect.arrayContaining([mine, others]));
   });
 
+  it('a double-clicked Resend (same Idempotency-Key) makes one new invitation', async () => {
+    const id = (await invite().expect(201)).body.id as string;
+    const key = randomUUID();
+    const go = () => h.post(`/api/invitations/${id}/resend`, worker, {}).set('x-country-id', gz).set('Idempotency-Key', key);
+    const a = await go().expect(201);
+    const b = await go().expect(201);
+    expect(b.body.id).toBe(a.body.id);
+    expect((await h.admin<{ n: number }>(`select count(*)::int as n from invitations where replaced_by is not null and id = $1`, [id]))[0]!.n).toBe(1);
+    expect((await h.admin<{ n: number }>(`select count(*)::int as n from invitations where name = 'Mona Saleh' and status <> 'cancelled' and id = $1`, [a.body.id]))[0]!.n).toBe(1);
+  });
+
   describe('the family opens the link', () => {
     it('answers generically for an unknown token; a token in the URL is refused; a wrong origin is refused', async () => {
       const v = await family();
@@ -312,6 +323,7 @@ describe('invitations', () => {
       const before = await drafts();
       expect((await open(t2, await family()).expect(409)).body.code).toBe('applications_closed');
       expect(await drafts()).toBe(before);
+      expect(await row(live)).toMatchObject({ opened_count: 0, status: 'queued' }); // a refused visit is not counted
     });
   });
 

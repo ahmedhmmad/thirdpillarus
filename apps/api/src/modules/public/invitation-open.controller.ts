@@ -104,6 +104,7 @@ export class InvitationOpenController {
       refuse(res, 409, 'applications_closed', null, { message: { en: m?.en.trim() || MESSAGES.applications_closed.en, ar: m?.ar.trim() || MESSAGES.applications_closed.ar } });
     }
 
+    await this.db.invitationVisit(hash); // counted only now: not for a rate-limited request or a closed country
     let draftId: string | null = null;
     let earlierExpired = false;
     if (link.draftId) {

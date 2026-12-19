@@ -83,7 +83,7 @@ describe('invitation flow (0064)', () => {
     await expect(sql.raw('select * from invitations').execute(db.asRole('app_public'))).rejects.toThrow(/permission denied/);
   });
 
-  it('opening a link: unknown, cancelled (no reveal), replaced, expired, submitted and ok; ok counts the visit and moves to opened', async () => {
+  it('opening a link: unknown, cancelled (no reveal), replaced, expired, submitted and ok; ok reports the link; a visit counts and moves to opened', async () => {
     const open = async (token: string) => {
       const r = await sql<{ r: Row }>`select app.public_invitation_open(sha256(${token}::text::bytea)) as r`.execute(db.asRole('app_public'));
       return r.rows[0]!.r;
@@ -102,7 +102,8 @@ describe('invitation flow (0064)', () => {
     expect(await open(await tok('submitted'))).toEqual({ state: 'submitted' });
     const t = await tok('sent');
     expect(await open(t)).toMatchObject({ state: 'ok', countryCode: 'GZ', name: 'Mona', phone: '+970599000004', language: 'ar', draftId: null });
-    await open(t);
+    expect((await a(`select status, opened_count from invitations where token_hash = sha256($1::text::bytea)`, [t]))[0]).toEqual({ status: 'sent', opened_count: 0 }); // looking is not a visit
+    for (let i = 0; i < 2; i++) await sql`select app.public_invitation_visit(sha256(${t}::text::bytea))`.execute(db.asRole('app_public'));
     expect((await a(`select status, opened_count from invitations where token_hash = sha256($1::text::bytea)`, [t]))[0]).toEqual({ status: 'opened', opened_count: 2 });
   });
 });

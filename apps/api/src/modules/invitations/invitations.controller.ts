@@ -67,6 +67,7 @@ export class InvitationsController {
 
   @Post(':id/resend')
   @Permission('invitations', 'country')
+  @Idempotent()
   @HttpCode(201)
   @ApiBody({ schema: toSchema(ResendInvitationSchema) })
   resend(@Param('id', uuidParam) id: string, @Body(new ZodPipe(ResendInvitationSchema)) body: ResendInvitationInput, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<{ id: string; status: InvitationStatus }> {

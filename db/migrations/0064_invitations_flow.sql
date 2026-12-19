@@ -45,7 +45,8 @@ create trigger outbox_follow_invitation after insert or update of status on outb
 
 -- ---- open a link (the family's page). The token hash is the only key.
 -- state: unknown (no such link, or one staff cancelled: indistinguishable), replaced, expired, submitted, ok.
--- ok records the visit: opened_count + 1 and `opened` unless the family is further along. Nothing is revealed for the other states.
+-- ok only reports what the link is; the visit is recorded by app.public_invitation_visit once the page has passed its own checks
+-- (token rate limit, applications open). Nothing is revealed for the other states.
 create function app.public_invitation_open(p_hash bytea) returns jsonb
 language plpgsql security definer
 set search_path = pg_catalog
@@ -72,10 +73,6 @@ begin
   if i.status = 'expired' or i.expires_at <= now() then
     return jsonb_build_object('state', 'expired');
   end if;
-  update public.invitations
-  set opened_count = opened_count + 1,
-      status = case when status in ('queued', 'sent', 'delivered', 'failed') then 'opened' else status end
-  where id = i.id;
   return jsonb_build_object('state', 'ok', 'countryId', i.country_id, 'countryCode', i.country_code, 'name', i.name, 'phone', i.e164,
                             'email', i.email, 'language', i.language, 'draftId', i.draft_id, 'lastStep', i.last_step);
 end $$;
@@ -118,3 +115,16 @@ as $$
 $$;
 revoke all on function app.public_invitation_progress(uuid, integer) from public;
 grant execute on function app.public_invitation_progress(uuid, integer) to app_public;
+
+-- ---- the visit: counted once the open request is going to be served (not rate-limited, applications open).
+create function app.public_invitation_visit(p_hash bytea) returns void
+language sql security definer
+set search_path = pg_catalog
+as $$
+  update public.invitations
+  set opened_count = opened_count + 1,
+      status = case when status in ('queued', 'sent', 'delivered', 'failed') then 'opened' else status end
+  where token_hash = p_hash and status not in ('cancelled', 'submitted', 'expired') and expires_at > now()
+$$;
+revoke all on function app.public_invitation_visit(bytea) from public;
+grant execute on function app.public_invitation_visit(bytea) to app_public;
