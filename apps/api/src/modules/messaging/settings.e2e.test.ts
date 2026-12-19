@@ -66,6 +66,24 @@ describe('messaging settings API', () => {
     expect(JSON.stringify(res.body)).not.toContain('auth-token-plant');
   });
 
+  it('Turnstile keys save on their own when no Twilio field is given: Twilio is not asked and the Twilio set stays empty', async () => {
+    h.twilio.refuseAuthToken(401); // any Twilio check would fail
+    const res = await h.put('/api/messaging/settings/credentials', admin, { turnstileSiteKey: '1x00000000000000000000AA', turnstileSecret: 'turnstile-only-3333', expectedConfigVersion: 0 }).expect(200);
+    expect(res.body).toMatchObject({ configVersion: 1, accountSid: null, apiKeySid: null, apiKeySecretMask: null, authTokenMask: null, turnstileSiteKey: '1x00000000000000000000AA', turnstileSecretMask: '3333' });
+    expect(h.secretStore.latestVersion('/bms/turnstile/secret')).toBe(1);
+    expect(h.secretStore.latestVersion('/bms/twilio/auth-token')).toBe(0);
+    expect(JSON.stringify(res.body)).not.toContain('turnstile-only-3333');
+  });
+
+  it('Turnstile-only save after a Twilio set exists keeps that set; nothing to save, or half a Twilio set, is credentials_incomplete', async () => {
+    await save('keep').expect(200);
+    const res = await h.put('/api/messaging/settings/credentials', admin, { ...SID, turnstileSecret: 'turnstile-next-4444', expectedConfigVersion: 1 }).expect(200);
+    expect(res.body).toMatchObject({ configVersion: 2, accountSid: SID.accountSid, apiKeySecretMask: '0000', authTokenMask: '1111', turnstileSecretMask: '4444' });
+    await h.put('/api/messaging/settings/credentials', admin, { expectedConfigVersion: 2 }).expect(422);
+    const half = await h.put('/api/messaging/settings/credentials', admin, { authToken: 'auth-token-half-1111', expectedConfigVersion: 2 }).expect(422);
+    expect(half.body).toMatchObject({ error: 'credentials_incomplete' });
+  });
+
   it('save: a valid API key with a wrong Auth Token is refused with auth_token_invalid', async () => {
     h.twilio.revoke('auth-token-wrong-1111');
     const res = await save('wrong').expect(422);

@@ -89,6 +89,26 @@ describe('Twilio settings page', () => {
     expect(document.body.textContent).not.toContain('super-secret-9999');
   });
 
+  it('with no Twilio set saved, the Turnstile keys alone enable Save and are sent without any Twilio field', async () => {
+    setup({ accountSid: null, apiKeySid: null, apiKeySecretMask: null, authTokenMask: null });
+    const saveBtn = await screen.findByRole('button', { name: T.credentials.save }) as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(T.credentials.turnstileSiteKey), { target: { value: '1x00000000000000000000AA' } });
+    fireEvent.change(screen.getByLabelText(T.credentials.turnstileSecret), { target: { value: '1x0000000000000000000000000000000AA' } });
+    expect(saveBtn.disabled).toBe(false);
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0]!.body).toEqual({ turnstileSiteKey: '1x00000000000000000000AA', turnstileSecret: '1x0000000000000000000000000000000AA', expectedConfigVersion: 3 });
+  });
+
+  it('a half-entered Twilio set keeps Save disabled even with Turnstile keys', async () => {
+    setup({ accountSid: null, apiKeySid: null, apiKeySecretMask: null, authTokenMask: null });
+    const saveBtn = await screen.findByRole('button', { name: T.credentials.save }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText(T.credentials.turnstileSecret), { target: { value: 'turnstile-secret' } });
+    fireEvent.change(screen.getByLabelText(T.credentials.authToken), { target: { value: 'token-value-8888' } });
+    expect(saveBtn.disabled).toBe(true);
+  });
+
   it('a 409 config_changed shows who (Another admin when unknown) and when, and asks to reload', async () => {
     setup();
     const at = '2026-12-17T10:00:00.000Z';
