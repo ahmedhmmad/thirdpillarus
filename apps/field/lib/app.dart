@@ -30,6 +30,7 @@ import 'sync/changes_puller.dart';
 import 'sync/connection.dart';
 import 'sync/downloader.dart';
 import 'sync/file_uploader.dart';
+import 'sync/hub_session.dart';
 import 'sync/queue_sender.dart';
 import 'theme.dart';
 
@@ -99,6 +100,7 @@ class AppServices {
   /// Works in [country] from now on without signing out: the session keeps the user and the token, the list reloads, and the
   /// puller follows. The queue is untouched: each saved item carries its own country.
   Future<void> switchCountry(CountryOption country) async {
+    if (sync.country != country.id) await sync.stop();
     await db.setSessionCountry(country.id, country.code);
     sessionChanged.value++;
   }
@@ -114,7 +116,7 @@ class AppServices {
   /// A revoked phone or a wipe order (plan call 11): sends what can be sent one last time, then deletes everything and
   /// tells the server. [WipeReport.lost] counts what could not be sent and went with it.
   Future<WipeReport> wipeDevice(WipeReason reason) async {
-    stopSync();
+    await sync.stop();
     // Forced: the offline flag may be stale, and what is not sent now is lost with the wipe.
     await flushQueue(force: true);
     queue.cancelRetry();
@@ -136,7 +138,7 @@ class AppServices {
         return false;
       }
     }
-    stopSync();
+    await sync.stop();
     queue.cancelRetry();
     try {
       await wiper.all(reason: WipeReason.signOut);
@@ -257,27 +259,24 @@ class AppServices {
     return true;
   }
 
-  String? _syncCountry;
+  late final sync = HubSession(
+    pull: (country) => unawaited(puller.pullAll(country)),
+  );
 
   /// Starts the changes puller for the whole signed-in session: now and then every `changesIntervalSeconds` of the
   /// config as it stands (call this after [refreshConfig] has answered). Owned here, not by a screen, so it goes on
   /// while the scan screens are open.
   void startSync(String countryId) {
-    _syncCountry = countryId;
-    puller.start(
-      interval: config.changesInterval,
-      countryId: () => _syncCountry,
-    );
+    sync.start(countryId, config.changesInterval);
   }
 
   void stopSync() {
-    _syncCountry = null;
-    puller.stop();
+    unawaited(sync.stop());
   }
 
   /// One explicit pull now (the scan screen does this each time the user comes back to it). Null country: signed out.
   Future<void> pullNow() async {
-    final country = _syncCountry;
+    final country = sync.country;
     if (country == null) return;
     await puller.pullAll(country);
   }

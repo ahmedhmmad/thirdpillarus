@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:bms_field/sync/hub_transport.dart';
 import 'package:bms_field/sync/hub_receiver.dart';
+import 'package:bms_field/sync/hub_session.dart';
 import 'package:bms_field/sync/queue_entry.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:drift/drift.dart' show Value;
@@ -68,7 +69,7 @@ void main() {
             activatedAt: Value(DateTime.utc(2026)),
             manifestJson: jsonEncode({
               'hubToken': leadToken,
-              'hubStaff': {'user': 'Worker'},
+              'hubStaff': {'user': 'Worker', 'manager': 'Manager'},
             }),
             headerJson: '{"id":"dist","status":"scheduled","stations":[{"id":"gate","name":"Gate"}]}',
           ),
@@ -102,16 +103,15 @@ void main() {
       countryId: 'country',
       distributionId: 'dist',
     );
-    final server = await HubServer.bind(
+    final sync = HubSession(pull: (_) {})
+      ..start('country', const Duration(minutes: 1));
+    addTearDown(sync.stop);
+    final port = await receiver.listen(
+      sync,
       address: InternetAddress.loopbackIPv4,
       context: context,
-      countryId: 'country',
-      distributionId: 'dist',
-      publicKey: base64.encode(ed.public(key).bytes),
-      clock: () => DateTime.fromMillisecondsSinceEpoch(1500),
-      handle: receiver.receive,
     );
-    addTearDown(server.close);
+    expect(port, isNotNull);
     Future<Map<String, dynamic>> send(
       String fingerprint,
       String credential, {
@@ -119,7 +119,7 @@ void main() {
       Map<String, dynamic> changes = const {},
     }) => sendToHub(
       address: InternetAddress.loopbackIPv4,
-      port: server.port,
+      port: port!,
       fingerprint: fingerprint,
       token: credential,
       collection: {
@@ -191,5 +191,16 @@ void main() {
     final row = await db.select(db.queueItems).getSingle();
     expect(row.ownerUserId, 'user');
     expect(QueueEntry.fromRow(row).toSyncItem()?['type'], 'hub_collection');
+    await sync.stop();
+    await expectLater(send(pin, token), throwsA(isA<IOException>()));
+    sync.start('country', const Duration(minutes: 1));
+    expect(
+      await receiver.listen(
+        sync,
+        address: InternetAddress.loopbackIPv4,
+        context: context,
+      ),
+      isNull,
+    );
   });
 }

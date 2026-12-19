@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -127,30 +126,7 @@ class ChangesPuller {
   /// be reached. A round with nothing downloaded asks nobody, so it says nothing.
   void Function(bool reachable)? onReachable;
 
-  Timer? _timer;
   bool _running = false;
-
-  /// Pulls now and then every [interval] (the config's `changesIntervalSeconds`) until [stop]. A tick that finds the
-  /// phone offline does nothing and the next one tries again. A pull still running makes the next tick wait.
-  void start({
-    required Duration interval,
-    required String? Function() countryId,
-  }) {
-    stop();
-    Future<void> tick() async {
-      final country = countryId();
-      if (country == null) return;
-      await pullAll(country);
-    }
-
-    unawaited(tick());
-    _timer = Timer.periodic(interval, (_) => unawaited(tick()));
-  }
-
-  void stop() {
-    _timer?.cancel();
-    _timer = null;
-  }
 
   /// Pulls every activated distribution. Returns false when the server could not be reached (offline).
   Future<bool> pullAll(String countryId) async {

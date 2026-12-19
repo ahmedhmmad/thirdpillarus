@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,6 +6,7 @@ import 'package:bms_field/data/db.dart';
 import 'package:bms_field/security/wiper.dart';
 import 'package:bms_field/sync/changes_puller.dart';
 import 'package:bms_field/sync/downloader.dart';
+import 'package:bms_field/sync/hub_session.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +29,59 @@ class _CountingPuller extends ChangesPuller {
 }
 
 void main() {
+  testWidgets(
+    'hosting pulls every 30 seconds and switching country closes the hub',
+    (tester) async {
+      final pulls = <String>[];
+      var closed = 0;
+      final sync = HubSession(pull: pulls.add);
+      sync.start('gz', const Duration(minutes: 1));
+      await sync.host(
+        'gz',
+        () async => () async {
+          closed++;
+        },
+      );
+      pulls.clear();
+      await tester.pump(const Duration(seconds: 29));
+      expect(pulls, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(pulls, ['gz']);
+      await sync.stopHosting();
+      expect(closed, 1);
+      pulls.clear();
+      await tester.pump(const Duration(seconds: 30));
+      expect(pulls, isEmpty);
+      await tester.pump(const Duration(seconds: 30));
+      expect(pulls, ['gz']);
+      await sync.host(
+        'gz',
+        () async => () async {
+          closed++;
+        },
+      );
+      sync.start('eg', const Duration(minutes: 1));
+      expect(closed, 2);
+      await sync.stop();
+      pulls.clear();
+      await tester.pump(const Duration(minutes: 2));
+      expect(pulls, isEmpty);
+    },
+  );
+
+  test('sign-out invalidates an unfinished hub bind', () async {
+    final sync = HubSession(pull: (_) {});
+    sync.start('gz', const Duration(minutes: 1));
+    final bind = Completer<Future<void> Function()>();
+    var closed = false;
+    final started = sync.host('gz', () => bind.future);
+    await sync.stop();
+    bind.complete(() async {
+      closed = true;
+    });
+    expect(await started, isFalse);
+    expect(closed, isTrue);
+  });
   changeSignalTests();
   setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
 
@@ -536,12 +591,12 @@ void main() {
       db: db,
       wiper: Wiper(db: db, filesDir: () async => Directory.systemTemp),
     );
-    counting.start(
-      interval: const Duration(milliseconds: 30),
-      countryId: () => 'c1',
+    final sync = HubSession(
+      pull: (country) => unawaited(counting.pullAll(country)),
     );
+    sync.start('c1', const Duration(milliseconds: 30));
     await Future<void>.delayed(const Duration(milliseconds: 150));
-    counting.stop();
+    await sync.stop();
     final n = counting.pulls;
     expect(n, greaterThanOrEqualTo(3));
     await Future<void>.delayed(const Duration(milliseconds: 100));

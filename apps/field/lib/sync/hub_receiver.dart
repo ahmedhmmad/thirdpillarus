@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import '../auth/session.dart';
 import '../data/db.dart';
@@ -6,6 +7,7 @@ import '../scan/classify.dart';
 import '../scan/distribution_info.dart';
 import '../scan/recipient_view.dart';
 import 'hub_decisions.dart';
+import 'hub_session.dart';
 import 'hub_transport.dart';
 import 'hub_token.dart';
 
@@ -31,44 +33,79 @@ class HubReceiver {
   final String publicKey;
   final DateTime Function() clock;
 
+  /// The TLS context is provisioned for this distribution by the host.
+  Future<int?> listen(
+    HubSession sync, {
+    required InternetAddress address,
+    required SecurityContext context,
+    int port = 0,
+  }) async {
+    int? bound;
+    final started = await sync.host(countryId, () async {
+      if (await _authorize(managerId) == null) return null;
+      final server = await HubServer.bind(
+        address: address,
+        context: context,
+        countryId: countryId,
+        distributionId: distributionId,
+        publicKey: publicKey,
+        clock: clock,
+        handle: receive,
+        port: port,
+      );
+      bound = server.port;
+      return server.close;
+    });
+    return started ? bound : null;
+  }
+
+  Future<({DistributionRow active, String name})?> _authorize(
+    String staffId,
+  ) async {
+    final session = await db.currentSession();
+    if (session == null ||
+        session.userId != managerId ||
+        session.countryId != countryId ||
+        !Session.fromRow(session).leadCountryIds.contains(countryId)) {
+      return null;
+    }
+    final active = await DistributionInfo.activePackage(db, distributionId);
+    if (active == null || active.packageId != packageId) return null;
+    final String name;
+    try {
+      final manifest = jsonDecode(active.manifestJson);
+      final roster = manifest is Map ? manifest['hubStaff'] : null;
+      final assigned = roster is Map ? roster[staffId] : null;
+      if (assigned is! String || assigned.trim().isEmpty) return null;
+      name = assigned;
+      final credential = manifest is Map ? manifest['hubToken'] : null;
+      if (credential is! String ||
+          !verifyHubToken(
+            credential,
+            publicKey: publicKey,
+            countryId: countryId,
+            distributionId: distributionId,
+            userId: managerId,
+            deviceId: deviceId,
+            packageId: packageId,
+            now: clock(),
+          )) {
+        return null;
+      }
+    } on FormatException {
+      return null;
+    }
+    return (active: active, name: name);
+  }
+
   Future<Map<String, dynamic>> receive(HubRequest request) => db.transaction(
     () async {
       const refusal = {'status': 'unavailable'};
-      final session = await db.currentSession();
-      if (session == null ||
-          session.userId != managerId ||
-          session.countryId != countryId ||
-          !Session.fromRow(session).leadCountryIds.contains(countryId)) {
-        return refusal;
-      }
       final token = request.token.split('.');
       if (token[1] != countryId || token[2] != distributionId) return refusal;
-      final active = await DistributionInfo.activePackage(db, distributionId);
-      if (active == null || active.packageId != packageId) return refusal;
-      final String name;
-      try {
-        final manifest = jsonDecode(active.manifestJson);
-        final roster = manifest is Map ? manifest['hubStaff'] : null;
-        final assigned = roster is Map ? roster[request.staffId] : null;
-        if (assigned is! String || assigned.trim().isEmpty) return refusal;
-        name = assigned;
-        final credential = manifest is Map ? manifest['hubToken'] : null;
-        if (credential is! String ||
-            !verifyHubToken(
-              credential,
-              publicKey: publicKey,
-              countryId: countryId,
-              distributionId: distributionId,
-              userId: managerId,
-              deviceId: deviceId,
-              packageId: packageId,
-              now: clock(),
-            )) {
-          return refusal;
-        }
-      } on FormatException {
-        return refusal;
-      }
+      final authorization = await _authorize(request.staffId);
+      if (authorization == null) return refusal;
+      final (:active, :name) = authorization;
       final collection = request.collection;
       final id = collection['id'];
       final recipient = collection['recipientId'];
