@@ -46,7 +46,7 @@ describe('fallback-check job', () => {
   const whatsapp = async (f: Fam, status: string, o: { sentHoursAgo?: number; sid?: string | null } = {}) =>
     (await admin<{ id: string }>(
       `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, provider_id, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id, sent_at)
-       values ($1,'whatsapp','household','application_received','{"link":"https://bms.example.org/x"}'::jsonb,$2,$3,'application_received',$4,'ar','phone',$5,$6,$7,$8) returning id`,
+       values ($1,'whatsapp','household','application_received','{"linkRef":"digital:11111111-1111-4111-8111-111111111111"}'::jsonb,$2,$3,'application_received',$4,'ar','phone',$5,$6,$7,$8) returning id`,
       [`k:${randomUUID()}`, status, o.sid === undefined ? `SM${randomUUID().replace(/-/g, '')}` : o.sid, gz, f.phone, f.hh, f.person, o.sentHoursAgo === undefined ? null : hoursAgo(o.sentHoursAgo)]))[0]!.id;
   const remote = (sid: string, status: string) =>
     twilio.messages.set(sid, { sid, status, price: null, priceUnit: null, errorCode: null, dateCreated: new Date(), to: '+970', from: '+970', contentSid: 'HXok' });
@@ -78,7 +78,7 @@ describe('fallback-check job', () => {
       idempotency_key: `fallback:${id}:sms`, channel: 'sms', status: 'queued', fallback_of: id, purpose: 'application_received', recipient_kind: 'household',
       household_id: f.hh, person_id: f.person, phone_number_id: f.phone, contact_kind: 'phone', language: 'ar', country_id: gz,
     });
-    expect(sms!.vars).toEqual({ link: 'https://bms.example.org/x' });
+    expect(sms!.vars).toEqual({ linkRef: 'digital:11111111-1111-4111-8111-111111111111' });
     expect(enqueued).toEqual([sms!.id]);
     expect(await run()).toMatchObject({ created: 0 });
     expect(await fallbacks(id)).toHaveLength(1);

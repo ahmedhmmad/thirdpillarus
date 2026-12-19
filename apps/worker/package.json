@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "dependencies": {
+    "@aws-sdk/client-kms": "3.1189.0",
     "@aws-sdk/client-s3": "^3.1188.0",
     "@aws-sdk/client-sesv2": "^3.1188.0",
     "@bms/messaging": "workspace:^",

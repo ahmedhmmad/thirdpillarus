@@ -13,6 +13,7 @@ import { runFieldPackagePurge } from './jobs/field-package-purge';
 import { commitImport, markImportFailed } from './jobs/import-commit';
 import { runMessagingSync } from './jobs/messaging-sync';
 import { runPendingRateSweep } from './jobs/pending-rate-sweep';
+import type { LinkResolver } from './messaging/link';
 import { runInvitationExpiry } from './jobs/invitation-expiry';
 import { runPublicDraftExpiry } from './jobs/public-draft-expiry';
 import { reconcileMessages } from './jobs/reconcile-messages';
@@ -114,6 +115,8 @@ export interface WorkerDeps {
   };
   /** The public URL of the app: links in staff emails and Twilio's status callback. */
   baseUrl?: string;
+  /** Unseals the token behind a message's `linkRef` (needs ID_NUMBER_KEY_ID); absent, a message with a link waits. */
+  links?: LinkResolver;
   now?: () => Date;
 }
 
@@ -251,7 +254,7 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
       const twilio = messaging.sender;
       await boss.work<{ outboxId: string }>(SEND_HOUSEHOLD_QUEUE, async (batch) => {
         for (const job of batch) {
-          await sendHouseholdMessage({ db: deps.db, config: messaging.config, twilio, baseUrl: need(deps.baseUrl), log, now }, job.data.outboxId);
+          await sendHouseholdMessage({ db: deps.db, config: messaging.config, twilio, baseUrl: need(deps.baseUrl), log, now, links: deps.links }, job.data.outboxId);
         }
       });
       // Every minute: rows that waited (quiet hours, hourly cap, pause) are handed to the send queue when they are due, and a row stuck without a SID is set aside.

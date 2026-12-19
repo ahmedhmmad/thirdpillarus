@@ -226,6 +226,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@aws-sdk/client-kms':
+        specifier: 3.1189.0
+        version: 3.1189.0
       '@aws-sdk/client-s3':
         specifier: ^3.1188.0
         version: 3.1188.0

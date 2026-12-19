@@ -29,7 +29,7 @@ describe('Messages page API', () => {
   const message = async (f: Fam, o: { status?: string; channel?: string; purpose?: string; sid?: string | null; reason?: string | null; createdAt?: string; cost?: number | null } = {}) =>
     (await h.admin<{ id: string }>(
       `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, provider_id, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id, suppress_reason, cost_micros, created_at, sent_at)
-       values ($1,$2,'household','application_received','{"link":"https://x.test/secret-link","firstName":"Amal"}'::jsonb,$3,$4,$5,$6,'ar','phone',$7,$8,$9,$10,$11,$12, now()) returning id`,
+       values ($1,$2,'household','application_received','{"linkRef":"digital:11111111-1111-4111-8111-111111111111","firstName":"Amal"}'::jsonb,$3,$4,$5,$6,'ar','phone',$7,$8,$9,$10,$11,$12, now()) returning id`,
       [`k:${randomUUID()}`, o.channel ?? 'whatsapp', o.status ?? 'delivered', o.sid === undefined ? `SM${randomUUID().replace(/-/g, '')}` : o.sid, o.purpose ?? 'application_received', f.country, f.phone, f.hh, f.person, o.reason ?? null, o.cost ?? null, o.createdAt ?? new Date().toISOString()]))[0]!.id;
   const clear = () => h.admin(`delete from outbox_callbacks; delete from outbox_messages; delete from inbound_messages`);
 
@@ -79,7 +79,7 @@ describe('Messages page API', () => {
     const d = await at(h.get(`/api/messages/${id}`, gzStaff), gz).expect(200);
     for (const text of [JSON.stringify(l.body), JSON.stringify(d.body)]) {
       expect(text).not.toContain(f.e164);
-      expect(text).not.toContain('secret-link');
+      expect(text).not.toContain("linkRef");
       expect(text).not.toContain('Amal');
       expect(text).not.toContain('vars');
       expect(text).not.toContain('"body"');

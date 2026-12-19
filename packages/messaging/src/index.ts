@@ -10,3 +10,4 @@ export * from './consent-resolve';
 export * from './sync';
 export * from './budget';
 export * from './consent-check';
+export * from './sealed-open';

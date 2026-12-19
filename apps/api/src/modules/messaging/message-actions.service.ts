@@ -19,7 +19,7 @@ interface Original {
   person_id: string | null;
   invitation_id: string | null;
   language: 'ar' | 'en' | null;
-  vars: { link?: string };
+  vars: { linkRef?: string };
 }
 
 /**
@@ -36,7 +36,7 @@ export class MessageActionsService {
       const o = await this.original(tx, countryId, id);
       const key = `manual:${id}:${actionId}`;
       const queued = o.invitation_id
-        ? await this.outbox.queueInvitationMessage(tx, { invitationId: o.invitation_id, idempotencyKey: key, language: o.language ?? undefined, link: o.vars.link })
+        ? await this.outbox.queueInvitationMessage(tx, { invitationId: o.invitation_id, idempotencyKey: key, language: o.language ?? undefined })
         : await this.outbox.queueHouseholdMessage(tx, this.household(o, key, o.channel as 'whatsapp' | 'sms'));
       await this.audit(tx, 'messaging_manual_resend', id, queued);
       return queued;
@@ -57,7 +57,7 @@ export class MessageActionsService {
   private household(o: Original, key: string, channel: 'whatsapp' | 'sms') {
     return {
       purpose: o.purpose!, householdId: o.household_id!, personId: o.person_id!, channel, language: o.language ?? undefined,
-      idempotencyKey: key, trigger: o.id, link: o.vars.link,
+      idempotencyKey: key, trigger: o.id, linkRef: o.vars.linkRef,
     };
   }
 

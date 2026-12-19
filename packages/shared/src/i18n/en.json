@@ -2731,6 +2731,7 @@
       "budget_exhausted": "the monthly messaging budget is used up",
       "failed": "the message could not be delivered",
       "undelivered": "the number did not receive it",
+      "link_revoked": "the link was revoked",
       "awaiting_investigation": "the result is not confirmed yet",
       "unknown": "no reason was recorded"
     },
@@ -2880,10 +2881,12 @@
       "template_not_approved": "The template is not approved yet.",
       "budget_exhausted": "The monthly budget is used up.",
       "invitation_closed": "The invitation was already closed, so nothing was sent.",
-      "duplicate_recent": "The same message went to this family in the last 24 hours, so it was not sent again."
+      "duplicate_recent": "The same message went to this family in the last 24 hours, so it was not sent again.",
+      "link_revoked": "The link in this message was revoked, so it was not sent. Send a new link instead."
     },
     "hold": {
-      "paused": "Waiting: sending is paused."
+      "paused": "Waiting: sending is paused.",
+      "link_unavailable": "Waiting: the link could not be prepared, trying again."
     },
     "error": {
       "never_sent": "It was never handed to Twilio.",

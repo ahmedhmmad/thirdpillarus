@@ -106,6 +106,25 @@ describe('invitations', () => {
     expect(link).toMatch(/\/apply\/i#tp1\.[A-Za-z0-9_-]{43}$/);
   });
 
+  it('R13: the outbox holds a reference to the token, never the token or the link; the Messages API returns neither', async () => {
+    const id = (await invite().expect(201)).body.id as string;
+    await staff(worker).post(`/api/invitations/${id}/resend`, {}).expect(201);
+    const rows = await h.admin<{ vars: Record<string, string> }>(`select vars from outbox_messages where invitation_id is not null`);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(Object.keys(r.vars)).toEqual(['linkRef']);
+    expect(JSON.stringify(await h.admin(`select * from outbox_messages`))).not.toContain('tp1.');
+    expect((await h.admin<{ vars: Record<string, string> }>(`select vars from outbox_messages where invitation_id = $1`, [id]))[0]!.vars.linkRef).toBe(`invitation:${id}`);
+    const manager = await h.login(await h.newUser([[gz, 'country_manager']]));
+    const list = await h.get('/api/messages?limit=200', manager).set('x-country-id', gz).expect(200);
+    const first = list.body.items.find((m: { invitation: boolean }) => m.invitation) as { id: string };
+    const detail = await h.get(`/api/messages/${first.id}`, manager).set('x-country-id', gz).expect(200);
+    for (const body of [JSON.stringify(list.body), JSON.stringify(detail.body)]) {
+      expect(body).not.toContain('linkRef');
+      expect(body).not.toContain('tp1.');
+      expect(body).not.toContain('/apply/i');
+    }
+  });
+
   it('the same phone invited twice while the first is live is refused invitation_exists, naming who sent it and when', async () => {
     const phone = nextPhone();
     await invite({ phone }).expect(201);

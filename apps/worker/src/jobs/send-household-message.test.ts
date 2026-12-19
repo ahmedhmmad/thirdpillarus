@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { startTestDb, type TestDb } from '@bms/test-db';
 import { FakeTwilio, TwilioHttpError, type ActiveConfig } from '@bms/messaging';
+import { linkResolver } from '../messaging/link';
 import { buildVariables } from '../messaging/render';
 import { dispatchDue, MAX_ATTEMPTS, sendHouseholdMessage, sweepStuckProcessing, TransientSendError, type SendHouseholdDeps } from './send-household-message';
 
@@ -30,8 +31,15 @@ describe('send-household-message job', () => {
   let config: ActiveConfig;
   let nowAt: Date;
   const deps = (over: Partial<SendHouseholdDeps> = {}): SendHouseholdDeps => ({
-    db, config: { current: async () => config }, twilio, baseUrl: 'https://bms.example.org', log: (l) => void logs.push(l), now: () => nowAt, ...over,
+    db, config: { current: async () => config }, twilio, baseUrl: 'https://bms.example.org', log: (l) => void logs.push(l), now: () => nowAt, links, ...over,
   });
+  /** Opens a sealed token by returning what the test stored as its "ciphertext" (the real opener is KMS; its format is tested in the API). */
+  const opened: string[] = [];
+  const links = linkResolver({ open: async (enc: Buffer, ctx: string) => { opened.push(ctx); return enc.toString('utf8'); } }, 'https://bms.example.org');
+  const digital = async (f: Awaited<ReturnType<typeof family>>, token: string, revoked = false) =>
+    (await admin<{ id: string }>(`insert into digital_ids (country_id, household_id, kind, token_hash, issued_by, holder_person_id, holder_role, token_ciphertext, revoked_at, revoked_by, revoke_reason)
+      values ($1,$2,'digital',sha256($3::bytea),(select id from users where is_system),$4,'head',$3::bytea,$5,$6,$7) returning id`,
+      [gz, f.hh, token, f.person, revoked ? new Date() : null, revoked ? (await admin<{ id: string }>(`select id from users where is_system`))[0]!.id : null, revoked ? 'lost' : null]))[0]!.id;
   const send = (id: string, over: Partial<SendHouseholdDeps> = {}) => sendHouseholdMessage(deps(over), id);
   const state = async (id: string) => (await admin<Record<string, any>>(`select * from outbox_messages where id = $1`, [id]))[0]!; // eslint-disable-line @typescript-eslint/no-explicit-any
   const budgetRow = async () => (await admin<{ reserved: string; spent: string }>(`select reserved_micros::text reserved, spent_micros::text spent from messaging_budget_months where country_id = $1`, [gz]))[0];
@@ -52,7 +60,7 @@ describe('send-household-message job', () => {
     (await admin<{ id: string }>(
       `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id, not_before)
        values ($1,$2,'household','application_received',$3::jsonb,'queued',$4,$5,'ar','phone',$6,$7,$8,$9) returning id`,
-      [`k:${randomUUID()}`, o.channel ?? 'whatsapp', JSON.stringify(o.vars ?? { link: 'https://bms.example.org/id/abc' }), o.purpose ?? 'application_received', gz, f.phone, f.hh, f.person, o.notBefore ?? null]))[0]!.id;
+      [`k:${randomUUID()}`, o.channel ?? 'whatsapp', JSON.stringify(o.vars ?? {}), o.purpose ?? 'application_received', gz, f.phone, f.hh, f.person, o.notBefore ?? null]))[0]!.id;
 
   beforeAll(async () => {
     tdb = await startTestDb();
@@ -87,13 +95,19 @@ describe('send-household-message job', () => {
 
   it('the fake Twilio receives exactly firstName, refCode, link, orgShortName, and the log carries no number or variable', async () => {
     const f = await family();
-    const id = await queued(f);
+    const tokenId = await digital(f, 'tp1.SECRETTOKEN');
+    const id = await queued(f, { vars: { linkRef: `digital:${tokenId}` } });
     expect(await send(id)).toBe('accepted');
     expect(twilio.sent).toHaveLength(1);
+    expect(opened).toContain(`token:digital:${tokenId}`);
     const m = twilio.sent[0]!;
     expect(m).toMatchObject({ from: '+970590000001', to: f.e164, contentSid: 'HXok', channel: 'whatsapp', statusCallback: `https://bms.example.org/hooks/twilio/status?o=${id}` });
     expect(Object.keys(m.variables).sort()).toEqual(['firstName', 'link', 'orgShortName', 'refCode']);
-    expect(m.variables).toEqual({ firstName: 'أمل', refCode: expect.stringMatching(/^GZ-\d+$/), link: 'https://bms.example.org/id/abc', orgShortName: 'الركيزة الثالثة' });
+    expect(m.variables).toEqual({ firstName: 'أمل', refCode: expect.stringMatching(/^GZ-\d+$/), link: 'https://bms.example.org/id#tp1.SECRETTOKEN', orgShortName: 'الركيزة الثالثة' });
+    // the link was in memory for the call only: not in the row, the log, or the stored error
+    const after = await state(id);
+    expect(JSON.stringify(after)).not.toContain('tp1.');
+    expect(JSON.stringify(logs)).not.toContain('tp1.');
     expect(await state(id)).toMatchObject({ status: 'accepted', provider_id: m.sid, attempts: 1 });
     const text = JSON.stringify(logs);
     expect(logs.filter((l) => l.metric === 'messaging_send')).toEqual([{ metric: 'messaging_send', status: 'accepted', channel: 'whatsapp', purpose: 'application_received' }]);
@@ -268,13 +282,14 @@ describe('send-household-message job', () => {
         const phone = (await admin<{ id: string }>(`insert into phone_numbers (e164) values ($1) returning id`, [e164]))[0]!.id;
         const id = (await admin<{ id: string }>(`insert into invitations (country_id, name, phone_number_id, language, token_hash, expires_at) values ($1,'Fam',$2,'ar',$3,now() + interval '30 days') returning id`, [gz, phone, randomBytes(32)]))[0]!.id;
         await admin(`insert into invitation_consents (invitation_id, purposes, channels, source, wording_version) values ($1,'{invitation}','{whatsapp}','invitation_only','v1')`, [id]);
+        await admin(`update invitations set token_ciphertext = $2::bytea where id = $1`, [id, 'tp1.INVITETOKEN']);
         return (await admin<{ id: string }>(
           `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, invitation_id)
-           values ($1,'whatsapp','household','invitation','{"link":"https://bms.example.org/apply/t"}','queued','invitation',$2,'ar','phone',$3,$4) returning id`, [`k:${randomUUID()}`, gz, phone, id]))[0]!.id;
+           values ($1,'whatsapp','household','invitation',$5::jsonb,'queued','invitation',$2,'ar','phone',$3,$4) returning id`, [`k:${randomUUID()}`, gz, phone, id, JSON.stringify({ linkRef: `invitation:${id}` })]))[0]!.id;
       };
       const ok = await inv();
       expect(await send(ok)).toBe('accepted');
-      expect(twilio.sent[0]).toMatchObject({ to: '+970591111111', variables: { firstName: '', refCode: '', link: 'https://bms.example.org/apply/t' } });
+      expect(twilio.sent[0]).toMatchObject({ to: '+970591111111', variables: { firstName: '', refCode: '', link: 'https://bms.example.org/apply/i#tp1.INVITETOKEN' } });
 
       const closed = await inv('+970591111112');
       await admin(`update invitations set status = 'cancelled', cancel_reason = 'mistake' where id = (select invitation_id from outbox_messages where id = $1)`, [closed]);
@@ -293,6 +308,44 @@ describe('send-household-message job', () => {
       expect(await send(id)).toBe('accepted');
       expect(twilio.sent[0]).toMatchObject({ to: '+970592222222', variables: { firstName: 'Test', refCode: 'TEST-0001', orgShortName: 'الركيزة الثالثة' } });
       expect(Object.keys(twilio.sent[0]!.variables).sort()).toEqual(['firstName', 'link', 'orgShortName', 'refCode']);
+    });
+  });
+
+  describe('links by reference (R13)', () => {
+    it('a revoked digital ID at send time is suppressed link_revoked and nothing reaches Twilio', async () => {
+      const f = await family();
+      const tokenId = await digital(f, 'tp1.REVOKED', true);
+      const id = await queued(f, { vars: { linkRef: `digital:${tokenId}` } });
+      expect(await send(id)).toBe('suppressed');
+      expect(await state(id)).toMatchObject({ status: 'suppressed', suppress_reason: 'link_revoked' });
+      expect(twilio.sent).toHaveLength(0);
+      expect(opened).not.toContain(`token:digital:${tokenId}`);
+    });
+
+    it('a reference to nothing is link_revoked too', async () => {
+      const f = await family();
+      const id = await queued(f, { vars: { linkRef: 'digital:22222222-2222-4222-8222-222222222222' } });
+      expect(await send(id)).toBe('suppressed');
+      expect((await state(id)).suppress_reason).toBe('link_revoked');
+    });
+
+    it('a token that cannot be opened now, or no resolver at all, holds the row (never a message without its link)', async () => {
+      const f = await family();
+      const tokenId = await digital(f, 'tp1.X');
+      const broken = linkResolver({ open: async () => { throw new Error('kms down tp1.X'); } }, 'https://bms.example.org');
+      const a = await queued(f, { vars: { linkRef: `digital:${tokenId}` } });
+      expect(await send(a, { links: broken })).toBe('held');
+      expect(await state(a)).toMatchObject({ status: 'queued', hold_reason: 'link_unavailable' });
+      const b = await queued(f, { vars: { linkRef: `digital:${tokenId}` } });
+      expect(await send(b, { links: undefined })).toBe('held');
+      expect(twilio.sent).toHaveLength(0);
+      expect(JSON.stringify(await admin(`select * from outbox_messages where id = any($1)`, [[a, b]]))).not.toContain('tp1.');
+    });
+
+    it('the database refuses a stored plaintext link and a malformed reference', async () => {
+      const f = await family();
+      await expect(queued(f, { vars: { link: 'https://bms.example.org/id#tp1.abc' } })).rejects.toMatchObject({ code: '23514' });
+      await expect(queued(f, { vars: { linkRef: 'digital:not-a-uuid' } })).rejects.toMatchObject({ code: '23514' });
     });
   });
 
@@ -344,7 +397,9 @@ describe('send-household-message job', () => {
 
 describe('render variables', () => {
   it('variables outside the allowlist are refused at render time', () => {
-    expect(buildVariables({ link: 'https://x', reason: 'zakat' }, { firstName: 'A', refCode: 'R' }, 'en')).toEqual({ ok: false, variable: 'reason' });
+    expect(buildVariables({ linkRef: 'digital:x', reason: 'zakat' }, { firstName: 'A', refCode: 'R' }, 'en')).toEqual({ ok: false, variable: 'reason' });
+    // a plaintext link is not a storable variable any more
+    expect(buildVariables({ link: 'https://x' }, { firstName: 'A', refCode: 'R' }, 'en')).toEqual({ ok: false, variable: 'link' });
     expect(buildVariables({ amount: 5 }, { firstName: 'A', refCode: 'R' }, 'en')).toEqual({ ok: false, variable: 'amount' });
   });
   it('sends exactly the four allowed names, empty when unknown', () => {

@@ -27,15 +27,14 @@ export interface HouseholdMessage {
   idempotencyKey: string;
   /** The record that caused the message (an application id, a digital ID id): for the log and the key, never sent. */
   trigger: string;
-  /** The one variable the caller owns: a link the family opens. Everything else the worker looks up when it sends. */
-  link?: string;
+  /** The one variable the caller owns: a reference to the token behind the link the family opens (`digital:<digital id>`). Never the link itself: the worker unseals the token when it sends. */
+  linkRef?: string;
 }
 
 export interface InvitationMessage {
   invitationId: string;
   idempotencyKey: string;
   language?: 'ar' | 'en';
-  link?: string;
 }
 
 type PhoneChannel = 'whatsapp' | 'sms';
@@ -87,7 +86,7 @@ export class OutboxService {
       where p.id = ${m.personId}::uuid and p.household_id = ${m.householdId}::uuid`.execute(tx)).rows[0];
     if (!p) throw new MessagingError('consent_person_not_found', 'Person not found in the selected country');
     const language = m.language ?? p.preferred_language;
-    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: (m.link ? { link: m.link } : {}) as Record<string, string> };
+    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: (m.linkRef ? { linkRef: m.linkRef } : {}) as Record<string, string> };
 
     const phoneChannels = (m.channel ? [m.channel] : [...PHONE_CHANNELS]).filter((c): c is PhoneChannel => c === 'whatsapp' || c === 'sms');
     const contacts = (await sql<{ id: string }>`
@@ -134,7 +133,7 @@ export class OutboxService {
       select country_id, phone_number_id, language, status, expires_at from invitations where id = ${m.invitationId}::uuid`.execute(tx)).rows[0];
     if (!inv) throw new MessagingError('consent_person_not_found', 'Invitation not found in the selected country');
     const language = m.language ?? inv.language;
-    const base = { purpose: 'invitation' as const, countryId: inv.country_id, language, householdId: null, personId: null, invitationId: m.invitationId, template: 'invitation', vars: (m.link ? { link: m.link } : {}) as Record<string, string> };
+    const base = { purpose: 'invitation' as const, countryId: inv.country_id, language, householdId: null, personId: null, invitationId: m.invitationId, template: 'invitation', vars: { linkRef: `invitation:${m.invitationId}` } as Record<string, string> };
     const none = { channel: 'whatsapp' as Channel, notBefore: null, hold: null, phoneNumberId: inv.phone_number_id };
 
     if (['cancelled', 'expired'].includes(inv.status) || inv.expires_at.getTime() <= this.now().getTime()) return this.insert(tx, m.idempotencyKey, { ...base, ...none, suppress: 'invitation_closed' });

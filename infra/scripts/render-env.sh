@@ -94,6 +94,8 @@ fi
 {
   echo "DATABASE_URL=postgres://bms_worker:${WORKER_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
   echo "BOSS_DATABASE_URL=postgres://bms_boss:${BOSS_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
+  # The worker unseals the token behind a message's link when it sends (never the HMAC key: it does not seal or match ID numbers).
+  echo "ID_NUMBER_KEY_ID=$ID_NUMBER_KEY_ID"
   [ -z "$MESSAGING_KEY_ALIAS" ] || echo "MESSAGING_KEY_ALIAS=$MESSAGING_KEY_ALIAS"
   echo "APP_BASE_URL=$APP_BASE_URL"
   echo "SES_FROM=$SES_FROM"

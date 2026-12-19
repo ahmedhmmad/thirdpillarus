@@ -1,6 +1,8 @@
 import { CompiledQuery, Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { ConfigCache, FakeTwilio, FetchTwilio, ssmSecretStore } from '@bms/messaging';
+import { KMSClient } from '@aws-sdk/client-kms';
+import { kmsOpener, linkResolver } from './messaging/link';
 import { checkWatchHeartbeat, createBoss, registerJobs, startBoss, WORKER_POOL_SIZE } from './boss';
 import { startMessagingConfig } from './messaging-boot';
 import { jsonAlert } from './email-ports';
@@ -58,6 +60,8 @@ async function main(): Promise<void> {
     alert: jsonAlert,
     messaging: configCache && messagingOn ? { config: configCache, twilio: new FetchTwilio(), sender: messageSender(log) } : undefined,
     baseUrl: process.env.APP_BASE_URL ?? 'http://localhost:5173', // unset only in test/development (guarded above)
+    // Family messages that carry a link name its token; the worker unseals it with the ID-number key when it sends.
+    links: process.env.ID_NUMBER_KEY_ID ? linkResolver(kmsOpener(new KMSClient({ region }), process.env.ID_NUMBER_KEY_ID), process.env.APP_BASE_URL ?? 'http://localhost:5173') : undefined,
   });
   const stop = async (): Promise<void> => {
     await boss.stop({ graceful: true });

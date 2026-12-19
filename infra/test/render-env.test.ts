@@ -54,7 +54,9 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(read('worker.env')).toContain('SES_FROM=no-reply@example.org\n');
     expect(read('worker.env')).toContain('AUDIT_BUCKET=audit\n');
     expect(read('api.env')).toContain('ID_NUMBER_KEY_ID=arn:aws:kms:us-east-1:111:key/abc\n');
-    expect(read('worker.env')).not.toContain('ID_NUMBER_KEY_ID');
+    // the worker unseals invitation and digital ID tokens when it sends a message (key id only; the HMAC key stays with the API)
+    expect(read('worker.env')).toContain('ID_NUMBER_KEY_ID=arn:aws:kms:us-east-1:111:key/abc\n');
+    expect(read('worker.env')).not.toContain('ID_HMAC_KEY');
     expect(read('api.env')).toContain('FILES_BUCKET=files-bkt\n');
     expect(read('worker.env')).toContain('FILES_BUCKET=files-bkt\n'); // the worker stores PDF exports there
     // Full TLS verification against the baked-in RDS CA, for every Postgres URL.

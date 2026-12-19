@@ -1,6 +1,7 @@
 import { sql, type Kysely } from 'kysely';
 import { CountryReachSettingsSchema, PURPOSE_CONSENT, type MessagePurpose } from '@bms/shared';
 import { TwilioHttpError, hasConsent, quietUntil, reserve, settle, type ActiveConfig, type TwilioPort } from '@bms/messaging';
+import type { LinkResolver } from '../messaging/link';
 import { buildVariables, chooseTemplate, ORG_SHORT_NAME, TEST_VARIABLES } from '../messaging/render';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -15,6 +16,8 @@ export interface SendHouseholdDeps {
   baseUrl: string;
   log: (line: Record<string, unknown>) => void;
   now?: () => Date;
+  /** Resolves a row's `linkRef` into the link sent to Twilio (unseals the token). Without it a row that carries a link waits. */
+  links?: LinkResolver;
 }
 
 export type SendHouseholdOutcome = 'accepted' | 'skipped' | 'held' | 'suppressed' | 'failed' | 'awaiting_investigation';
@@ -139,8 +142,15 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   // 5. what is sent and to whom
   const d = (await sql<{ address: string | null; first_name: string | null; ref_code: string | null }>`select * from app.outbox_delivery(${row.id}::uuid)`.execute(db)).rows[0];
   if (!d?.address) return suppress('no_contact');
+  // a link is resolved here, held in memory for the call, and never written back (not to the row, a log or an error)
+  let link = '';
+  if (!test && typeof row.vars.linkRef === 'string') {
+    const l = deps.links ? await deps.links.resolve(db, row.id) : ({ ok: false, reason: 'unavailable' } as const);
+    if (!l.ok) return l.reason === 'revoked' ? suppress(row.invitation_id ? 'invitation_closed' : 'link_revoked') : hold('link_unavailable', new Date(now().getTime() + PAUSE_RECHECK_MS));
+    link = l.link;
+  }
   const built = test ? { ok: true as const, variables: { ...TEST_VARIABLES, orgShortName: ORG_SHORT_NAME[row.language] } }
-    : buildVariables(row.vars, { firstName: d.first_name, refCode: d.ref_code }, row.language);
+    : buildVariables(row.vars, { firstName: d.first_name, refCode: d.ref_code }, row.language, link);
   if (!built.ok) return fail(`variable_not_allowed:${built.variable}`);
 
   // 6. the budget: the estimated price is reserved on the country's and the global month, or the message is suppressed

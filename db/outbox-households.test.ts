@@ -86,7 +86,7 @@ describe('outbox for households (0052)', () => {
     await expect(msg({ person_id: null })).rejects.toMatchObject({ code: '23514' });
     const inv = (await a(`insert into invitations (country_id, name, phone_number_id, language, token_hash, expires_at, sent_by)
       values ($1,'Guest',$2,'ar', sha256('tok'::bytea), now() + interval '30 days', $3) returning id`, [gz, phone, U]))[0]!.id;
-    const [r] = await msg({ purpose: 'invitation', household_id: null, person_id: null, invitation_id: inv, vars: '{"link":"x"}' });
+    const [r] = await msg({ purpose: 'invitation', household_id: null, person_id: null, invitation_id: inv, vars: '{"linkRef":"invitation:11111111-1111-4111-8111-111111111111"}' });
     expect(r!.invitation_id).toBe(inv);
     await expect(msg({ invitation_id: inv })).rejects.toMatchObject({ code: '23514' });
     await expect(a(`insert into outbox_messages (idempotency_key, channel, recipient_kind, recipient_user_id, template, invitation_id)

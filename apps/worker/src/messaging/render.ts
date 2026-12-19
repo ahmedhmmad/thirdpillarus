@@ -5,6 +5,8 @@ type AnyDb = Kysely<any>;
 
 /** The only variables a family message may carry (design 5.2): no reason, amount, zakat status or ID number can reach Twilio. */
 export const ALLOWED_VARIABLES = ['firstName', 'refCode', 'link', 'orgShortName'] as const;
+/** What an outbox row may store (migration 0065): the link is only ever a reference (`linkRef`), resolved by the worker when it sends. */
+export const STORED_VARIABLES = ['firstName', 'refCode', 'linkRef', 'orgShortName'] as const;
 export type AllowedVariable = (typeof ALLOWED_VARIABLES)[number];
 
 export const ORG_SHORT_NAME: Record<'ar' | 'en', string> = { ar: 'الركيزة الثالثة', en: 'Third Pillar' };
@@ -15,7 +17,7 @@ export const TEST_VARIABLES = { firstName: 'Test', refCode: 'TEST-0001', link: '
 export type VariablesResult = { ok: true; variables: Record<AllowedVariable, string> } | { ok: false; variable: string };
 
 /**
- * The values sent to Twilio: exactly the four allowed names. `stored` is the outbox row's own variables (only `link` is ever stored);
+ * The values sent to Twilio: exactly the four allowed names. `stored` is the outbox row's own variables (only `linkRef` is ever stored: never a link);
  * a name outside the allowlist is refused here even though the database refuses it at insert too. A value that is not known
  * (a person with no name on file, a message with no link) is sent empty rather than left out, so the template always fills.
  */
@@ -23,16 +25,17 @@ export function buildVariables(
   stored: Record<string, unknown>,
   known: { firstName: string | null; refCode: string | null },
   language: 'ar' | 'en',
+  /** The link the worker resolved from `linkRef` (empty when the message has none). */
+  link = '',
 ): VariablesResult {
-  const outside = Object.keys(stored).find((k) => !(ALLOWED_VARIABLES as readonly string[]).includes(k));
+  const outside = Object.keys(stored).find((k) => !(STORED_VARIABLES as readonly string[]).includes(k));
   if (outside) return { ok: false, variable: outside };
-  const text = (v: unknown): string => (typeof v === 'string' ? v : '');
   return {
     ok: true,
     variables: {
       firstName: known.firstName ?? '',
       refCode: known.refCode ?? '',
-      link: text(stored.link),
+      link,
       orgShortName: ORG_SHORT_NAME[language],
     },
   };
