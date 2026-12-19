@@ -10,7 +10,7 @@ export interface TwilioCreds { accountSid: string; apiKeySid: string; apiKeySecr
 export type SenderKind = 'whatsapp' | 'sms_number' | 'sms_alpha' | 'messaging_service';
 export interface SenderRecord { sid: string; kind: SenderKind; address: string | null }
 
-export type TemplateWhatsappState = 'approved' | 'pending' | 'rejected' | 'paused' | 'disabled' | 'missing';
+export type TemplateWhatsappState = 'approved' | 'pending' | 'rejected' | 'paused' | 'disabled' | 'missing' | 'not_submitted';
 export interface TemplateRecord {
   contentSid: string;
   name: string;

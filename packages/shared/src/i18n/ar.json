@@ -2772,7 +2772,8 @@
       "rejected": "مرفوض",
       "paused": "متوقف مؤقتًا",
       "disabled": "معطّل",
-      "missing": "لم يعد في Twilio"
+      "missing": "لم يعد في Twilio",
+      "not_submitted": "لم يُقدَّم لاعتماد واتساب (SMS فقط)"
     },
     "languages": {
       "ar": "العربية",
@@ -3306,7 +3307,8 @@
         "rejected": "مرفوض",
         "paused": "متوقف مؤقتًا",
         "disabled": "معطّل",
-        "missing": "غير موجود في Twilio"
+        "missing": "غير موجود في Twilio",
+        "not_submitted": "لم يُرسل لواتساب (SMS فقط)"
       }
     }
   },

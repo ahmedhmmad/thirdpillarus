@@ -35,12 +35,13 @@ export class TwilioHttpError extends Error {
 type Json = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-/** Twilio approval states -> ours. Received/pending are in review; no approval request at all is "missing". */
+/** Twilio approval states -> ours. Received/pending are in review; no WhatsApp approval request at all is "not_submitted" (SMS can still use it). */
 function whatsappState(approval: unknown): TemplateWhatsappState {
   const status = str((approval as { whatsapp?: { status?: unknown } } | null | undefined)?.whatsapp?.status);
   switch (status) {
     case 'approved': case 'rejected': case 'paused': case 'disabled': return status;
     case 'pending': case 'received': return 'pending';
+    case null: return 'not_submitted';
     default: return 'missing';
   }
 }

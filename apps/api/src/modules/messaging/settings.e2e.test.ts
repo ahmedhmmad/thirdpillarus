@@ -220,6 +220,17 @@ describe('messaging settings API', () => {
     expect((await h.admin(`select sms_sender_sid from messaging_country_senders`))[0]).toEqual({ sms_sender_sid: null });
   });
 
+  it('mappings: a template never submitted to WhatsApp maps for an SMS-only country, not one with a WhatsApp sender', async () => {
+    h.twilio.senders = [WA, SMS];
+    h.twilio.templates = [tpl('HXsms', 'not_submitted', 'en')];
+    await save('smsonly').expect(200);
+    const m = [{ purpose: 'invitation', language: 'en', contentSid: 'HXsms' }];
+    const bad = await putMappings({ countryId: gz, whatsappSenderSid: WA.sid, smsSenderSid: SMS.sid, mappings: m }).expect(422);
+    expect(bad.body).toMatchObject({ error: 'mapping_template_unusable', params: { state: 'not_submitted' } });
+    await putMappings({ countryId: gz, whatsappSenderSid: null, smsSenderSid: SMS.sid, mappings: m }).expect(200);
+    expect((await h.get('/api/messaging/settings', admin).expect(200)).body.flags).toEqual([]);
+  });
+
   it('mappings: bad bodies and a country outside the session are refused', async () => {
     const base = { countryId: gz, whatsappSenderSid: null, smsSenderSid: null };
     const dup = [{ purpose: 'invitation', language: 'ar', contentSid: 'HX1' }, { purpose: 'invitation', language: 'ar', contentSid: 'HX2' }];

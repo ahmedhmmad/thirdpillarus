@@ -2772,7 +2772,8 @@
       "rejected": "Rejected",
       "paused": "Paused",
       "disabled": "Disabled",
-      "missing": "No longer in Twilio"
+      "missing": "No longer in Twilio",
+      "not_submitted": "Not submitted to WhatsApp (SMS only)"
     },
     "languages": {
       "ar": "Arabic",
@@ -3306,7 +3307,8 @@
         "rejected": "Rejected",
         "paused": "Paused",
         "disabled": "Disabled",
-        "missing": "Missing in Twilio"
+        "missing": "Missing in Twilio",
+        "not_submitted": "Not sent to WhatsApp (SMS only)"
       }
     }
   },

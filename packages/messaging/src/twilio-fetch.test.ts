@@ -112,11 +112,11 @@ describe('FetchTwilio sending and lookup', () => {
     const { tw } = stub([], { 'Messages/SM1.json': { sid: 'SM1', status: 'delivered', price: '-0.0050', price_unit: 'USD', error_code: null } });
     expect(await tw.fetchMessage(creds, 'SM1')).toEqual({ sid: 'SM1', status: 'delivered', price: '-0.0050', priceUnit: 'USD', errorCode: null });
   });
-  it('listTemplates maps approval states: received is pending, no approval request is missing', async () => {
+  it('listTemplates maps approval states: received is pending, no approval request is not_submitted', async () => {
     const mk = (sid: string, whatsapp?: string) => ({ sid, friendly_name: sid, language: 'ar', variables: { '1': 'x' }, types: { 'twilio/text': { body: 'hi {{1}}' } }, approval_requests: whatsapp ? { whatsapp: { status: whatsapp } } : {} });
     const { tw } = stub([], { ContentAndApprovals: { contents: [mk('HX1', 'approved'), mk('HX2', 'received'), mk('HX3', 'rejected'), mk('HX4')], meta: { next_page_url: null } } });
     const t = await tw.listTemplates(creds);
-    expect(t.map((x) => x.whatsappState)).toEqual(['approved', 'pending', 'rejected', 'missing']);
+    expect(t.map((x) => x.whatsappState)).toEqual(['approved', 'pending', 'rejected', 'not_submitted']);
     expect(t[0]).toMatchObject({ contentSid: 'HX1', language: 'ar', variables: ['1'], body: 'hi {{1}}' });
   });
 });

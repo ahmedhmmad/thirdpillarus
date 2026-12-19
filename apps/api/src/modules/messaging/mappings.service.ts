@@ -7,6 +7,9 @@ import { requireMessagingSettings } from './messaging-access';
 import { MessagingError } from './messaging.errors';
 
 export interface SenderView { sid: string; kind: string; address: string | null; state: string; lastSeenAt: Date }
+/** Approved serves both channels; a template never submitted to WhatsApp serves only a country that sends by SMS alone. */
+const templateUsable = (state: string, whatsappSenderSid: string | null): boolean => state === 'approved' || (state === 'not_submitted' && whatsappSenderSid === null);
+
 export interface TemplateView { contentSid: string; name: string; language: string; variables: string[]; body: string | null; whatsappState: string; lastSeenAt: Date }
 export interface CountryMappingsView {
   countryId: string;
@@ -66,7 +69,7 @@ export class MappingsService {
       for (const m of input.mappings) {
         if (was.get(`${m.purpose}/${m.language}`) === m.contentSid) continue;
         const state = stateOf.get(m.contentSid) ?? 'unknown';
-        if (state !== 'approved') throw new MessagingError('mapping_template_unusable', `The template for ${m.purpose} (${m.language}) is ${state}.`, { purpose: m.purpose, language: m.language, state });
+        if (!templateUsable(state, input.whatsappSenderSid)) throw new MessagingError('mapping_template_unusable', `The template for ${m.purpose} (${m.language}) is ${state}.`, { purpose: m.purpose, language: m.language, state });
       }
 
       await sql`insert into messaging_country_senders (country_id, whatsapp_sender_sid, sms_sender_sid) values (${input.countryId}, ${input.whatsappSenderSid}, ${input.smsSenderSid})
@@ -108,7 +111,7 @@ export class MappingsService {
       }
       for (const m of c.mappings) {
         const t = tState.get(m.contentSid) ?? 'missing';
-        if (t !== 'approved') flags.push({ countryId: c.countryId, purpose: m.purpose, language: m.language, kind: 'template', ref: m.contentSid, state: t });
+        if (!templateUsable(t, c.whatsappSenderSid)) flags.push({ countryId: c.countryId, purpose: m.purpose, language: m.language, kind: 'template', ref: m.contentSid, state: t });
       }
     }
     return {
