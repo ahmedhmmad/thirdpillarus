@@ -10,6 +10,7 @@ COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
+COPY packages/messaging/package.json packages/messaging/
 COPY packages/test-db/package.json packages/test-db/
 COPY db/package.json db/
 COPY infra/package.json infra/
@@ -32,6 +33,7 @@ WORKDIR /srv
 COPY --from=deps /srv/ ./
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
+COPY packages/messaging packages/messaging
 COPY db db
 COPY apps/${APP} apps/${APP}
 # Amazon RDS CA bundle: every DATABASE_URL uses sslmode=verify-full&sslrootcert=/etc/bms/rds-ca.pem (Node does not
