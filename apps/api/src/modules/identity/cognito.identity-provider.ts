@@ -1,5 +1,6 @@
 import {
-  AdminCreateUserCommand, AdminDeleteUserCommand, AdminGetUserCommand, AdminSetUserMFAPreferenceCommand, CognitoIdentityProviderClient,
+  AdminCreateUserCommand, AdminDeleteUserCommand, AdminGetUserCommand, AdminResetUserPasswordCommand, AdminSetUserMFAPreferenceCommand, AdminUserGlobalSignOutCommand,
+  CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { IdentityExistsError, WeakPasswordError, type IdentityProvider, type IdentityRef } from './identity.ports';
 
@@ -70,6 +71,26 @@ export class CognitoIdentityProvider implements IdentityProvider {
       if (errName(e) === 'UserNotFoundException') return { applicable: false, enabled: false };
       throw e;
     }
+  }
+
+  async getAccountState(ref: IdentityRef): Promise<{ status: string } | null> {
+    try {
+      const out = await this.client.send(new AdminGetUserCommand({ UserPoolId: this.userPoolId, Username: usernameOf(ref) }));
+      return { status: out.UserStatus ?? 'UNKNOWN' };
+    } catch (e) {
+      if (errName(e) === 'UserNotFoundException') return null;
+      throw e;
+    }
+  }
+
+  /** RESEND: Cognito sets a new temporary password and sends its own invitation message; the pool's invitation template is in the identity stack. */
+  async resendInvite(ref: IdentityRef): Promise<void> {
+    await this.client.send(new AdminCreateUserCommand({ UserPoolId: this.userPoolId, Username: usernameOf(ref), MessageAction: 'RESEND' }));
+  }
+
+  async resetPassword(ref: IdentityRef): Promise<void> {
+    await this.client.send(new AdminResetUserPasswordCommand({ UserPoolId: this.userPoolId, Username: usernameOf(ref) }));
+    await this.client.send(new AdminUserGlobalSignOutCommand({ UserPoolId: this.userPoolId, Username: usernameOf(ref) }));
   }
 
   async resetMfa(ref: IdentityRef): Promise<void> {

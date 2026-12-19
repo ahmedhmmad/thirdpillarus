@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AdminCreateUserCommand, AdminGetUserCommand, AdminSetUserMFAPreferenceCommand } from '@aws-sdk/client-cognito-identity-provider';
+import {
+  AdminCreateUserCommand, AdminGetUserCommand, AdminResetUserPasswordCommand, AdminSetUserMFAPreferenceCommand, AdminUserGlobalSignOutCommand,
+} from '@aws-sdk/client-cognito-identity-provider';
 import { CognitoIdentityProvider } from './cognito.identity-provider';
 import { IdentityExistsError, WeakPasswordError } from './identity.ports';
 
@@ -94,5 +96,27 @@ describe('CognitoIdentityProvider two-step status', () => {
   it('resetMfa: UserNotFoundException propagates (the service maps it)', async () => {
     const { p } = stubbed(() => { throw Object.assign(new Error('nope'), { name: 'UserNotFoundException' }); });
     await expect(p.resetMfa(bySub)).rejects.toMatchObject({ name: 'UserNotFoundException' });
+  });
+});
+
+describe('CognitoIdentityProvider account state, resend invite and password reset', () => {
+  it('getAccountState: Cognito UserStatus by sub; null when there is no native user', async () => {
+    const { p } = stubbed(() => ({ UserStatus: 'FORCE_CHANGE_PASSWORD' }));
+    expect(await p.getAccountState(bySub)).toEqual({ status: 'FORCE_CHANGE_PASSWORD' });
+    const gone = stubbed(() => { throw Object.assign(new Error('nope'), { name: 'UserNotFoundException' }); });
+    expect(await gone.p.getAccountState(bySub)).toBeNull();
+  });
+  it('resendInvite: AdminCreateUser with MessageAction RESEND and no password given', async () => {
+    const { p, sent } = stubbed(() => ({}));
+    await p.resendInvite(bySub);
+    expect(sent[0]).toBeInstanceOf(AdminCreateUserCommand);
+    expect((sent[0] as AdminCreateUserCommand).input).toEqual({ UserPoolId: 'eu-west-1_TESTPOOL1', Username: 'the-sub', MessageAction: 'RESEND' });
+  });
+  it('resetPassword: AdminResetUserPassword, then AdminUserGlobalSignOut', async () => {
+    const { p, sent } = stubbed(() => ({}));
+    await p.resetPassword(byEmail);
+    expect(sent[0]).toBeInstanceOf(AdminResetUserPasswordCommand);
+    expect(sent[1]).toBeInstanceOf(AdminUserGlobalSignOutCommand);
+    expect((sent[1] as AdminUserGlobalSignOutCommand).input).toEqual({ UserPoolId: 'eu-west-1_TESTPOOL1', Username: 'a@example.org' });
   });
 });

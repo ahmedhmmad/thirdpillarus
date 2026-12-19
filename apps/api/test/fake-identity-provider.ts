@@ -19,6 +19,12 @@ export class FakeIdentityProvider implements IdentityProvider {
   mfaOn = new Set<string>();
   /** emails resetMfa was called for */
   mfaResets: string[] = [];
+  /** emails that have completed first sign-in (Cognito CONFIRMED); every other identity is FORCE_CHANGE_PASSWORD */
+  confirmed = new Set<string>();
+  /** emails Cognito was asked to re-send the invitation to / reset the password of / sign out everywhere */
+  resends: string[] = [];
+  passwordResets: string[] = [];
+  signedOut: string[] = [];
   private seq = 0;
   createUser(email: string, opts: { temporaryPassword?: string } = {}): Promise<{ sub?: string }> {
     if (this.fail) return Promise.reject(new Error('idp down'));
@@ -52,6 +58,26 @@ export class FakeIdentityProvider implements IdentityProvider {
     if (this.fail) return Promise.reject(new Error('idp down'));
     const email = this.find(ref);
     return Promise.resolve({ applicable: email !== undefined, enabled: email !== undefined && this.mfaOn.has(email) });
+  }
+  getAccountState(ref: IdentityRef): Promise<{ status: string } | null> {
+    if (this.fail) return Promise.reject(new Error('idp down'));
+    const email = this.find(ref);
+    return Promise.resolve(email === undefined ? null : { status: this.confirmed.has(email) ? 'CONFIRMED' : 'FORCE_CHANGE_PASSWORD' });
+  }
+  resendInvite(ref: IdentityRef): Promise<void> {
+    if (this.fail) return Promise.reject(new Error('idp down'));
+    const email = this.find(ref);
+    if (email === undefined) return Promise.reject(Object.assign(new Error('User does not exist.'), { name: 'UserNotFoundException' }));
+    this.resends.push(email);
+    return Promise.resolve();
+  }
+  resetPassword(ref: IdentityRef): Promise<void> {
+    if (this.fail) return Promise.reject(new Error('idp down'));
+    const email = this.find(ref);
+    if (email === undefined) return Promise.reject(Object.assign(new Error('User does not exist.'), { name: 'UserNotFoundException' }));
+    this.passwordResets.push(email);
+    this.signedOut.push(email);
+    return Promise.resolve();
   }
   resetMfa(ref: IdentityRef): Promise<void> {
     if (this.fail) return Promise.reject(new Error('idp down'));

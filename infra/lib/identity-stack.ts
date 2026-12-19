@@ -13,7 +13,7 @@ export interface IdentityStackProps extends StackProps {
   config: BmsConfig;
   /** CloudFront domain name (used when no custom appDomain is configured). */
   cloudFrontDomain: string;
-  /** The API host role (compute stack): gets AdminCreateUser/AdminGetUser/AdminDeleteUser/AdminSetUserMFAPreference on this pool only. */
+  /** The API host role (compute stack): gets AdminCreateUser/AdminGetUser/AdminDeleteUser/AdminSetUserMFAPreference/AdminResetUserPassword/AdminUserGlobalSignOut on this pool only. */
   hostRole: iam.IRole;
 }
 
@@ -50,6 +50,12 @@ export class IdentityStack extends Stack {
       email: config.sesDomain && fromEmail && config.sesCognito !== false
         ? cognito.UserPoolEmail.withSES({ fromEmail, fromName: 'Third Pillar', sesVerifiedDomain: config.sesDomain })
         : cognito.UserPoolEmail.withCognito(),
+      // The invitation Cognito sends for a new user and for "Resend invite" (MessageAction RESEND): the temporary password
+      // is {####}. Neutral, English and Arabic in one message, with the app address.
+      userInvitation: {
+        emailSubject: 'You have been invited to the BMS | تمت دعوتك إلى نظام إدارة المستفيدين',
+        emailBody: `Hello, you have been invited to the Beneficiary Management System.\nSign in at https://${appDomain} with your email {username} and the temporary password {####}. You will be asked to choose a new password.\n\nمرحباً، تمت دعوتك إلى نظام إدارة المستفيدين.\nسجّل الدخول عبر https://${appDomain} باستخدام بريدك {username} وكلمة المرور المؤقتة {####}، وسيُطلب منك اختيار كلمة مرور جديدة.`,
+      },
       deletionProtection: config.envName === 'prod',
       removalPolicy: RemovalPolicy.RETAIN,
     });
@@ -60,7 +66,7 @@ export class IdentityStack extends Stack {
     new iam.Policy(this, 'HostUserAdmin', {
       roles: [props.hostRole],
       statements: [new iam.PolicyStatement({
-        actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminSetUserMFAPreference'],
+        actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminSetUserMFAPreference', 'cognito-idp:AdminResetUserPassword', 'cognito-idp:AdminUserGlobalSignOut'],
         resources: [this.userPool.userPoolArn],
       })],
     });
