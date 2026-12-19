@@ -1,0 +1,38 @@
+/* Legacy consent migration and consent follow-up (no mockup page; follows the staff screens: cards, tables, pill tabs, tokens only).
+   Logical properties so Arabic mirrors. */
+
+.cm-page { display: flex; flex-direction: column; gap: var(--sp-18); max-inline-size: 1100px; min-inline-size: 0; }
+.cm-page > * { min-inline-size: 0; max-inline-size: 100%; }
+.cm-page .table-wrap { max-inline-size: 100%; }
+.cm-help { margin: 0; font-size: var(--fs-meta); color: var(--c-slate); overflow-wrap: anywhere; }
+.cm-stack { display: flex; flex-direction: column; gap: var(--sp-14); min-inline-size: 0; }
+.cm-stack h2, .cm-item h2 { margin: 0; }
+.cm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-10); }
+.cm-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--sp-14); }
+.cm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin: 0; }
+.cm-purposes { display: flex; flex-direction: column; gap: var(--sp-8); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.cm-check { display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+.cm-table th, .cm-people li, .cm-decide { position: relative; }
+.cm-sr { position: absolute; inset-inline-start: 0; inset-block-start: 0; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.cm-table th, .cm-table td { vertical-align: middle; }
+.cm-page .field, .cm-fields > * { min-inline-size: 0; }
+.cm-page input, .cm-page textarea, .cm-page select { inline-size: 100%; max-inline-size: 100%; min-inline-size: 0; }
+.cm-page input[type='checkbox'], .cm-page input[type='radio'] { inline-size: auto; }
+.cm-table th[scope='row'] { text-align: start; font-size: var(--fs-control); font-weight: 600; color: var(--c-ink); border-block-end: 1px solid var(--c-line-soft); }
+.cm-table .cm-num { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cm-table .cm-list { text-align: end; }
+.cm-table .cm-strong th[scope='row'], .cm-table .cm-strong td { font-weight: 700; color: var(--c-navy); }
+.cm-phrase { margin: 0; font-size: var(--fs-large); font-weight: 700; color: var(--c-navy); }
+
+.cm-undo { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-12) var(--sp-14); border: 1px solid var(--tone-warn-line); border-radius: var(--r-lg); background: var(--tone-warn-bg); color: var(--tone-warn-fg); }
+.cm-undo .cm-help { color: inherit; }
+
+.cm-item { display: flex; flex-direction: column; gap: var(--sp-10); min-inline-size: 0; }
+.cm-meta { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-10); font-size: var(--fs-meta); color: var(--c-slate); }
+.cm-item h3 { margin: 0; font-size: var(--fs-large); color: var(--c-navy); }
+.cm-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-10); }
+.cm-people li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-10); padding-block-end: var(--sp-10); border-block-end: 1px solid var(--c-line-soft); }
+.cm-person { font-weight: 700; color: var(--c-ink); overflow-wrap: anywhere; }
+.cm-decide { display: flex; flex-wrap: wrap; gap: var(--sp-14); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.cm-resolved { margin: 0; font-weight: 600; color: var(--c-ink); overflow-wrap: anywhere; }

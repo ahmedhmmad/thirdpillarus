@@ -107,3 +107,27 @@ describe('parseCsv', () => {
     expect(() => parseCsv('a,"b', ',')).toThrow(ImportFileError);
   });
 });
+
+describe('parseImport messaging consent column', () => {
+  const m: ImportMapping = { includeDuplicates: false, columns: { ...mapping.columns, messagingConsent: 'consent' } };
+  const H = `${HEADER},consent`;
+  const one = (consent: string, phone = '0599123456') => parse(buf(H, `H1,yes,,Ahmad,1980-01-01,,${phone},,,,current,${consent}`), m)[0]!;
+
+  it('a date is the evidence date; blank, no and a missing column record nothing', () => {
+    expect(one('2025-03-04').fields.messagingConsent).toBe('2025-03-04');
+    expect(one('٠٤/٠٣/٢٠٢٥').fields.messagingConsent).toBe('2025-03-04');
+    expect(one('').fields.messagingConsent).toBeNull();
+    expect(one('no').fields.messagingConsent).toBeNull();
+    expect(one('لا').fields.messagingConsent).toBeNull();
+    expect(parse(buf(HEADER, 'H1,yes,,Ahmad,1980-01-01,,0599123456,,,,current'))[0]!.fields.messagingConsent).toBeNull();
+    expect(one('2025-03-04').errors).toEqual([]);
+  });
+
+  it('never assumes a date: a yes without one, an unreal or future date, or a date without a phone is an error', () => {
+    expect(one('yes').errors).toEqual(['consent_date_required']);
+    expect(one('نعم').errors).toEqual(['consent_date_required']);
+    expect(one('2025-02-30').errors).toEqual(['consent_date_invalid']);
+    expect(one('2027-01-01').errors).toEqual(['consent_date_invalid']);
+    expect(one('2025-03-04', '').errors).toEqual(['consent_phone_required']);
+  });
+});

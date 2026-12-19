@@ -1,0 +1,77 @@
+import { Controller, ForbiddenException, Get, Headers, Inject, Param, Query, Req } from '@nestjs/common';
+import { ApiQuery } from '@nestjs/swagger';
+import { MessagePurposeSchema, PageQuerySchema, uuidSchema, type Page } from '@bms/shared';
+import { z } from 'zod';
+import { Permission } from '../../platform/permission';
+import type { RequestCtx } from '../../platform/tx';
+import { ZodPipe } from '../../platform/zod.pipe';
+import { PermissionsService } from '../identity/permissions.service';
+import { MESSAGE_STATUSES, MESSAGE_TABS, MessagesService, type MessageDetail, type MessageRow, type ReplyRow, type TemplateRow } from './messages.service';
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => !Number.isNaN(Date.parse(s)), 'not a date');
+const ListQuery = PageQuerySchema.extend({
+  tab: z.enum(MESSAGE_TABS).optional(),
+  status: z.enum(MESSAGE_STATUSES).optional(),
+  purpose: MessagePurposeSchema.optional(),
+  channel: z.enum(['whatsapp', 'sms', 'email']).optional(),
+  countryId: uuidSchema.optional(),
+  from: day.optional(),
+  to: day.optional(),
+});
+const uuidParam = new ZodPipe(uuidSchema);
+
+/**
+ * The Messages page's reads (messages permission, one country: x-country-id). Messages to families only: staff email is not listed.
+ * Rows carry a masked phone and no body. Replies from numbers that belong to no family are for System Admins only.
+ */
+@Controller('api')
+export class MessagesController {
+  constructor(
+    @Inject(MessagesService) private readonly messages: MessagesService,
+    @Inject(PermissionsService) private readonly perms: PermissionsService,
+  ) {}
+
+  @Get('messages')
+  @Permission('messages', 'country')
+  @ApiQuery({ name: 'tab', required: false, enum: [...MESSAGE_TABS], description: 'sent: accepted to read; queued: queued and processing; attention: failed, undelivered, suppressed, awaiting_investigation' })
+  @ApiQuery({ name: 'status', required: false, enum: [...MESSAGE_STATUSES] })
+  @ApiQuery({ name: 'purpose', required: false })
+  @ApiQuery({ name: 'channel', required: false, enum: ['whatsapp', 'sms', 'email'] })
+  @ApiQuery({ name: 'countryId', required: false, description: 'Must be the x-country-id country, when sent' })
+  @ApiQuery({ name: 'from', required: false, description: 'YYYY-MM-DD, UTC, inclusive' })
+  @ApiQuery({ name: 'to', required: false, description: 'YYYY-MM-DD, UTC, inclusive' })
+  @ApiQuery({ name: 'cursor', required: false })
+  @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
+  list(@Query(new ZodPipe(ListQuery)) q: z.output<typeof ListQuery>, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<Page<MessageRow>> {
+    const country = c.toLowerCase();
+    if (q.countryId && q.countryId.toLowerCase() !== country) {
+      throw new ForbiddenException({ error: 'country_mismatch', message: 'The countryId filter and the x-country-id header differ. Send the same country id in both.', params: {} });
+    }
+    const { tab, status, purpose, channel, from, to } = q;
+    return this.messages.list(req.ctx, country, { tab, status, purpose, channel, from, to }, { limit: q.limit, cursor: q.cursor });
+  }
+
+  /** Replies that are not STOP or START. Declared before `messages/:id` so "replies" is never read as an id. */
+  @Get('messages/replies')
+  @Permission('messages', 'country')
+  @ApiQuery({ name: 'cursor', required: false })
+  @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
+  async replies(@Query(new ZodPipe(PageQuerySchema)) q: z.output<typeof PageQuerySchema>, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<Page<ReplyRow>> {
+    const admin = await this.perms.isSystemAdmin(req.ctx.userId);
+    return this.messages.replies(req.ctx, c.toLowerCase(), admin, { limit: q.limit, cursor: q.cursor });
+  }
+
+  /** One message and its timeline (queued, handed over, each Twilio status, confirmed, fallback). Another country's message answers 404. */
+  @Get('messages/:id')
+  @Permission('messages', 'country')
+  detail(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<MessageDetail> {
+    return this.messages.detail(req.ctx, c.toLowerCase(), id);
+  }
+
+  /** The synced Twilio templates, read-only: they are edited in Twilio. */
+  @Get('messaging/templates')
+  @Permission('messages', 'country')
+  templates(@Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<TemplateRow[]> {
+    return this.messages.templates(req.ctx, c.toLowerCase());
+  }
+}

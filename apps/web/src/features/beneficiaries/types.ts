@@ -85,3 +85,26 @@ export interface WakalahRow {
 
 export const nameOf = (p: { nameAr: string | null; nameEn: string | null } | null | undefined, lang: string): string =>
   (lang === 'ar' ? p?.nameAr || p?.nameEn : p?.nameEn || p?.nameAr) ?? '';
+
+/** GET /api/households/:id/reach: the profile's messaging, consent and digital ID blocks. No token or link is ever in it. */
+export type ReachChannel = 'whatsapp' | 'sms' | 'email';
+export interface ReachContact { kind: 'phone' | 'email'; key: string; masked: string }
+export interface ReachPerson { id: string; nameAr: string | null; nameEn: string | null; role: string; deceased: boolean; contacts: ReachContact[] }
+export interface ReachConsent { personId: string; contactKey: string; channel: ReachChannel; purpose: string; status: 'granted' | 'withdrawn'; source: string; recordedAt: string }
+export interface ReachMessage {
+  id: string; personId: string | null; purpose: string | null; channel: ReachChannel; status: string; suppressReason: string | null;
+  digitalIdId: string | null; createdAt: string; sentAt: string | null;
+}
+export interface ReachDigitalId {
+  id: string; holderPersonId: string | null; holderRole: string | null; issuedAt: string; revokedAt: string | null; revokeReason: string | null;
+  lastMessage: { status: string; suppressReason: string | null; channel: ReachChannel; createdAt: string } | null;
+}
+export interface HouseholdReach {
+  familyEmailAllowed: boolean;
+  spouseCards: boolean;
+  digitalIdOnApproval: boolean;
+  persons: ReachPerson[];
+  consent: ReachConsent[];
+  digitalIds: ReachDigitalId[];
+  messages: ReachMessage[];
+}

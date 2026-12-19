@@ -23,6 +23,7 @@
   "common_serverProblem": "The change could not be saved because of a problem on our side. Try again; if it keeps happening, tell your administrator.",
   "common_signedOut": "You were signed out, so nothing was changed. Sign in again, then repeat the step.",
   "common_yes": "Yes",
+  "errors_activation_failed": "The new secrets were stored but could not be switched on, so the current settings are still in use and nothing changed for sending. Try saving again; if it keeps failing, ask the system administrator.",
   "errors_already_closed": "This distribution is already closed.",
   "errors_already_collected": "Already collected at {at} at {stationName}, recorded by {staffName}. Only a Country Manager can override a second collection.",
   "@errors_already_collected": {
@@ -45,6 +46,15 @@
       "minVersion": {}
     }
   },
+  "errors_applications_off": "Applications are switched off for this country, so invitations cannot be sent. A Country Manager can switch applications on in the country settings.",
+  "errors_auth_token_invalid": "Twilio did not accept this Auth Token for the account, so nothing was saved and the current settings are unchanged. Copy the Auth Token again from the Twilio console and try again.",
+  "errors_batch_not_applied": "This batch has not been applied (status: {status}), so there is nothing to undo.",
+  "@errors_batch_not_applied": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "errors_batch_not_found": "This migration batch was not found in the countries you can open. Reload the list and try again.",
   "errors_client_mismatch": "This sign-in belongs to the {expected} app, not the app you are using, so it was refused. Sign in again from this app.",
   "@errors_client_mismatch": {
     "placeholders": {
@@ -67,6 +77,28 @@
     }
   },
   "errors_collector_not_in_household": "The person collecting must be a member of this recipient's household. Pick the household member who is here, or record who they are first.",
+  "errors_config_changed": "{byName} changed the messaging settings at {at}, after you opened this page, so your change was not saved. Reload the page to see the current settings, then make your change again.",
+  "@errors_config_changed": {
+    "placeholders": {
+      "byName": {},
+      "at": {}
+    }
+  },
+  "errors_confirm_mismatch": "The confirmation does not match. Type exactly {expected} to authorize this run. Nothing was written.",
+  "@errors_confirm_mismatch": {
+    "placeholders": {
+      "expected": {}
+    }
+  },
+  "errors_confirm_required": "A test message costs money and goes to a real phone. Confirm it on the screen first, then send again.",
+  "errors_consent_channel_mismatch": "The channels {channels} do not fit this contact point: a phone number carries WhatsApp and SMS, an email carries email only.",
+  "@errors_consent_channel_mismatch": {
+    "placeholders": {
+      "channels": {}
+    }
+  },
+  "errors_consent_contact_not_on_person": "That phone number or email is not one of this person's contact points. Add it to the person first; a new contact point starts with no consent.",
+  "errors_consent_person_not_found": "This person was not found in the country you are working in. Check the country, then try again.",
   "errors_countries_duplicate": "The same country was chosen more than once. Choose each country only once.",
   "errors_country_locked": "{countryName} is locked, so nothing in it can be opened or changed right now. Only a System Admin can unlock it. Until then, work in another country, or ask a System Admin to unlock it.",
   "@errors_country_locked": {
@@ -77,6 +109,25 @@
   "errors_country_mismatch": "The country in the address and the x-country-id header differ. Send the same country id in both.",
   "errors_country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there.",
   "errors_country_required": "This request needs a country. Choose the country you are working in, then try again.",
+  "errors_country_setting_invalid": "The setting {setting} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.",
+  "@errors_country_setting_invalid": {
+    "placeholders": {
+      "setting": {}
+    }
+  },
+  "errors_credentials_incomplete": "The settings cannot be saved yet because these are missing: {fields}. Enter them and save again. Nothing was changed.",
+  "@errors_credentials_incomplete": {
+    "placeholders": {
+      "fields": {}
+    }
+  },
+  "errors_credentials_invalid": "Twilio did not accept these credentials, so nothing was saved and the current settings are unchanged. Twilio refused: {endpoints}. Check the API key and its permissions in the Twilio console, then try again.",
+  "@errors_credentials_invalid": {
+    "placeholders": {
+      "endpoints": {}
+    }
+  },
+  "errors_cutoff_in_future": "The cutoff date cannot be later than today, because consent can only be recorded for people registered up to that date. Choose today or an earlier date.",
   "errors_decision_needs_reopen": "Distribution {distributionRef} is closed, so this decision cannot move or reverse its aid, and nothing was recorded. Ask someone with the {needsPermission} permission to reopen the distribution, then decide again. Keeping the aid as recorded can be decided without reopening.",
   "@errors_decision_needs_reopen": {
     "placeholders": {
@@ -100,6 +151,7 @@
     }
   },
   "errors_device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.",
+  "errors_digital_id_not_found": "This digital ID was not found in this household, or it has no stored link. Issue a new digital ID instead.",
   "errors_distribution_cancelled": "This distribution was cancelled, so it cannot be changed. Create a new distribution instead.",
   "errors_distribution_closed": "This distribution is closed, so it cannot be changed. Ask someone with the {needsPermission} permission to reopen it.",
   "@errors_distribution_closed": {
@@ -117,7 +169,28 @@
   "errors_document_not_found": "This file does not exist or is not in your countries. Upload it again, then attach it.",
   "errors_document_not_signed_sheet": "This file is not a signed sheet. Upload it again as a signed sheet.",
   "errors_document_not_uploaded": "This file has not finished uploading. Finish the upload, then attach it.",
+  "errors_dry_run_not_found": "This dry run was not found in the countries you can open. Run a new dry run, then try again.",
+  "errors_dry_run_not_runnable": "This dry run can no longer be run (status: {status}). Run a new dry run, review it, then authorize that one.",
+  "@errors_dry_run_not_runnable": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "errors_dry_run_stale": "The data changed since this dry run (people, numbers or consent). Nothing was written. Run a new dry run, review it, then authorize that one.",
   "errors_duplicate_already_reversed": "The aid of this second collection was already reversed, so it cannot be moved to sadaqah or reversed again, and nothing was recorded. Choose Keep as recorded to close the item.",
+  "errors_endpoint_account": "This API key cannot read the Twilio account. Check the Account SID and the API Key SID.",
+  "errors_endpoint_content": "This API key cannot read message templates. Give it Content read access in Twilio.",
+  "errors_endpoint_incoming_phone_numbers": "This API key cannot read phone numbers. Give it Phone Numbers read access in Twilio.",
+  "errors_endpoint_messages": "This API key cannot read or send messages. Give it Messaging access in Twilio.",
+  "errors_endpoint_messaging_services": "This API key cannot read messaging services. Give it Messaging Services read access in Twilio.",
+  "errors_endpoint_whatsapp_senders": "This API key cannot read WhatsApp senders. Give it Messaging read access in Twilio.",
+  "errors_evidence_after_cutoff": "The evidence date cannot be later than the cutoff date, because the consent it proves was given before the cutoff. Use the cutoff date or an earlier one.",
+  "errors_exception_already_resolved": "This consent follow-up item was already resolved by someone else. Reload the list to see the decision.",
+  "errors_exception_decision_missing": "Every person listed on this follow-up item needs a decision, grant or decline. Add the missing ones and try again.",
+  "errors_exception_no_decisions_apply": "This kind of follow-up item takes no grant or decline. Record the arrangement only, without decisions.",
+  "errors_exception_not_found": "This consent follow-up item was not found in the country you are working in. Reload the list and try again.",
+  "errors_exception_not_holder": "A person you chose to grant did not hold this number when the batch was cut off, so the batch cannot cover it. Decline, or record consent on the person’s record.",
+  "errors_exception_person_not_listed": "A decision names a person who is not on this follow-up item, or names the same person twice. Decide once for each person listed.",
   "errors_export_expired": "This export was deleted after {days} days. Create the export again.",
   "@errors_export_expired": {
     "placeholders": {
@@ -159,6 +232,20 @@
   },
   "errors_held_duplicate_blocked": "A second collection cannot be recorded on a distribution paid from held zakat. Ask Finance to record the spend on the ledger page.",
   "errors_held_trust_online_only": "Aid from held trust funds can only be recorded while the phone is online, so this handover was not saved. Connect to the internet and record it again.",
+  "errors_history_incomplete": "This earlier set of credentials was saved before the account details were recorded with it, so it cannot be restored safely and the current settings are unchanged. Enter the credentials again instead.",
+  "errors_history_not_found": "That earlier set of credentials was not found. Reload the page and choose one from the list.",
+  "errors_holder_invalid": "The card holder must be the living head of household or spouse of the household {householdRef}. Pick one of them.",
+  "@errors_holder_invalid": {
+    "placeholders": {
+      "householdRef": {}
+    }
+  },
+  "errors_holder_needed": "The head of household of {householdRef} is deceased or missing, so no digital ID can be issued automatically. Choose the living spouse or another head of household as the holder, then issue the digital ID.",
+  "@errors_holder_needed": {
+    "placeholders": {
+      "householdRef": {}
+    }
+  },
   "errors_household_in_distribution": "The household {householdRef} is already in this distribution. Find them in the list instead.",
   "@errors_household_in_distribution": {
     "placeholders": {
@@ -180,6 +267,24 @@
     }
   },
   "errors_invalid_cursor": "The list of changes could not be read because its position marker is not one this server made. Reload the distribution; the app will start the changes again.",
+  "errors_invitation_already_registered": "This number already belongs to a registered family. Search for them in All beneficiaries instead of inviting them again.",
+  "errors_invitation_bad_email": "This email address does not look right. Check it and try again.",
+  "errors_invitation_bad_phone": "This phone number does not look right. Check the digits and the country code.",
+  "errors_invitation_cancelled": "This invitation was cancelled. Invite the person again instead.",
+  "errors_invitation_email_not_allowed": "This country does not allow invitations by email alone. Enter a WhatsApp or mobile number.",
+  "errors_invitation_exists": "An invitation to this person is still open: it was sent by {byName} on {at}. Use Resend on that invitation instead of inviting again.",
+  "@errors_invitation_exists": {
+    "placeholders": {
+      "byName": {},
+      "at": {}
+    }
+  },
+  "errors_invitation_link_closed": "This link no longer works (it expired, was cancelled or was already used). Send a new link instead.",
+  "errors_invitation_missing_name": "The invitation needs the person’s name. Enter it and try again.",
+  "errors_invitation_needs_contact": "The invitation needs a WhatsApp or mobile number. Enter one and try again.",
+  "errors_invitation_not_found": "This invitation was not found among the invitations you can see. Reload the list.",
+  "errors_invitation_number_stopped": "This number replied STOP, so the office cannot message it. Only the family can lift that, by replying START to the message line. Meanwhile invite them by another channel, or ask for another number.",
+  "errors_invitation_submitted": "This family already sent their application, so there is nothing left to send or cancel.",
   "errors_location_inactive": "The location {locationName} was deactivated, so it cannot be used for a new distribution. Choose another location, or ask a Country Manager to reactivate it.",
   "@errors_location_inactive": {
     "placeholders": {
@@ -191,6 +296,43 @@
   "@errors_map_url_invalid": {
     "placeholders": {
       "allowedHosts": {}
+    }
+  },
+  "errors_mapping_country_unknown": "That country was not found among the countries you are working in.",
+  "errors_mapping_sender_unusable": "The sender {sender} cannot be used: it is {state}. Choose a sender that is available in Twilio, or sync again first.",
+  "@errors_mapping_sender_unusable": {
+    "placeholders": {
+      "sender": {},
+      "state": {}
+    }
+  },
+  "errors_mapping_template_unusable": "The template chosen for {purpose} ({language}) cannot be used: it is {state} in Twilio. Choose a template that WhatsApp has approved.",
+  "@errors_mapping_template_unusable": {
+    "placeholders": {
+      "purpose": {},
+      "language": {},
+      "state": {}
+    }
+  },
+  "errors_message_action_unsupported": "This message cannot be sent that way ({reason}). Use the Messages page to choose another message or channel.",
+  "@errors_message_action_unsupported": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "errors_message_not_final": "This message is still on its way (status: {status}), so it cannot be sent again yet. Wait until it is delivered, failed or stopped, then try again.",
+  "@errors_message_not_final": {
+    "placeholders": {
+      "status": {}
+    }
+  },
+  "errors_message_not_found": "This message was not found in the country you are working in. Check the country, then try again.",
+  "errors_message_problem_not_open": "This message problem was already marked as handled. Reload the list to see its current state.",
+  "errors_migration_country_required": "Choose the country this migration is for. Several countries are open and nothing says which one you mean.",
+  "errors_no_digital_id": "The household {householdRef} has no live digital ID. Issue a new digital ID first.",
+  "@errors_no_digital_id": {
+    "placeholders": {
+      "householdRef": {}
     }
   },
   "errors_no_head_of_household": "The household {householdRef} has no living head of household on record, so the fund cannot be decided. A case worker needs to record who the head is first.",
@@ -232,6 +374,7 @@
       "date": {}
     }
   },
+  "errors_nothing_to_run": "This dry run has nobody to grant, so there is nothing to run. Review the dry-run categories or change the cutoff or scope.",
   "errors_offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch.",
   "errors_override_needs_lead": "A second collection needs a Country Manager. Ask someone with the {needsPermission} permission to override it.",
   "@errors_override_needs_lead": {
@@ -309,6 +452,7 @@
     }
   },
   "errors_person_not_found": "A person in the request is not in this country. This distribution lists people, so send person ids; check them with a Country Manager.",
+  "errors_production_not_authorized": "The legacy consent migration is switched off in production. It runs only after the platform owner (whoever can write the AWS setting /bms/consent-migration-authorized) sets it to true, at a System Admin’s request and after the dry run was reviewed. Nothing was changed.",
   "errors_program_country": "The program {programName} does not run in {countryName}. Choose another program, or ask a System Admin to attach it to this country.",
   "@errors_program_country": {
     "placeholders": {
@@ -324,6 +468,8 @@
       "needsRole": {}
     }
   },
+  "errors_quiet_hours_invalid": "The quiet hours start and end at the same time, so there would be no time to send in. Choose different times: an end earlier than the start means the quiet time runs overnight. Only a System Admin can change country settings.",
+  "errors_reason_required": "A withdrawal of messaging consent needs a reason. Write why the person is withdrawing, then save again.",
   "errors_receipt_required": "Cash handovers need a receipt: a signature, a thumbprint, or the paper sheet. Choose how the family confirmed receipt, then save again.",
   "errors_recipient_not_found": "This recipient is not on this distribution. Reload the list; they may have been removed.",
   "errors_recipient_not_waiting": "This person is already marked {status}. Undo that first if it was a mistake.",
@@ -351,16 +497,25 @@
     }
   },
   "errors_reversal_open": "This aid already has an open reversal request, so the decision cannot reverse it again. Ask a Country Manager to approve or reject that request first, or choose Keep as recorded.",
+  "errors_rollback_invalid": "This earlier set of credentials is no longer accepted by Twilio ({problems}), so it was not restored and the current settings are unchanged. Enter new credentials instead.",
+  "@errors_rollback_invalid": {
+    "placeholders": {
+      "problems": {}
+    }
+  },
   "errors_scan_rate_limited": "Too many scans: the limit is {limit} a minute. Wait a moment and scan again.",
   "@errors_scan_rate_limited": {
     "placeholders": {
       "limit": {}
     }
   },
+  "errors_secrets_store_unavailable": "The secure store for these secrets is not reachable, so nothing was saved and messages keep using the current settings. Try again in a few minutes, or ask the system administrator if it keeps happening.",
   "errors_sections_required": "Choose at least one section to include in the report.",
   "errors_sheet_not_found": "This signed sheet was not found. Reload the page.",
   "errors_sheet_removed": "This file was removed from the signed sheets and cannot be attached again. Upload it again, then attach it.",
+  "errors_signature_self_test_failed": "The webhook signature check failed with this Auth Token, so nothing was saved and the current settings are unchanged. Ask the system administrator to look at the logs if it keeps happening.",
   "errors_snapshot_stale": "The dashboard figures changed since you opened the page. Reload the dashboard, then export again.",
+  "errors_spouse_cards_off": "Spouse cards are switched off for this country, so only the head of household can hold a card. A Country Manager can switch them on in the country settings.",
   "errors_staff_not_assigned": "You are not assigned to the distribution {distributionRef}. Ask a Country Manager to add you to its staff.",
   "@errors_staff_not_assigned": {
     "placeholders": {
@@ -374,10 +529,22 @@
       "stationName": {}
     }
   },
+  "errors_sync_failed": "Twilio senders and templates could not be refreshed ({detail}). Nothing was changed. Check the credentials and try again.",
+  "@errors_sync_failed": {
+    "placeholders": {
+      "detail": {}
+    }
+  },
   "errors_sync_item_invalid": "The server could not read this saved item ({problem}), so it was not saved. Update the app and send again; if it keeps happening, ask a Country Manager to report it.",
   "@errors_sync_item_invalid": {
     "placeholders": {
       "problem": {}
+    }
+  },
+  "errors_test_message_unusable": "A test message cannot be sent for this country and message type ({reason}). Open the mappings above, give the type an approved template, then try again.",
+  "@errors_test_message_unusable": {
+    "placeholders": {
+      "reason": {}
     }
   },
   "errors_time_zone_invalid": "The time zone for the report is not recognised. Reload the page, or ask the system administrator if it keeps happening.",
@@ -385,6 +552,20 @@
   "@errors_token_reissue_closed": {
     "placeholders": {
       "distributionRef": {}
+    }
+  },
+  "errors_token_revoked": "This digital ID was revoked, so its link cannot be shown or sent. Issue a new digital ID instead.",
+  "errors_too_many_rows": "A batch holds at most {max} people. Split the list into smaller batches and send them one after the other.",
+  "@errors_too_many_rows": {
+    "placeholders": {
+      "max": {}
+    }
+  },
+  "errors_twilio_unreachable": "Twilio could not be reached to check these credentials, so nothing was saved and the current settings are unchanged. Try again in a few minutes.",
+  "errors_version_expired": "This earlier set of credentials was activated at {activatedAt} and is too old to restore: the secure store keeps only the latest 100 versions of each secret. Enter the credentials again instead.",
+  "@errors_version_expired": {
+    "placeholders": {
+      "activatedAt": {}
     }
   },
   "field_country_hint": "You may run distributions in more than one country. You can switch later with the country button on the distributions screen without signing out. Handovers already saved on this phone keep their own country.",

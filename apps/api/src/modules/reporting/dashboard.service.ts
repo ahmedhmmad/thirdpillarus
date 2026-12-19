@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import {
-  DashboardQuerySchema, DashboardResponseSchema, RecentSchema, SnapshotFiguresSchema, MAX_PERIOD_DAYS,
+  DashboardQuerySchema, DashboardResponseSchema, ReachDashboardSchema, RecentSchema, SnapshotFiguresSchema, MAX_PERIOD_DAYS,
   combineFigures, periodRange, refinePeriod, stripDistinct, todayIn,
-  type DashboardResponse, type Period, type Recent, type SnapshotFigures,
+  type DashboardResponse, type Period, type ReachDashboard, type ReachFigures, type Recent, type SnapshotFigures,
 } from '@bms/shared';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
@@ -155,6 +155,49 @@ export class DashboardService {
     };
     // strict: a field that is not in the contract (the internal id sets) can never leave
     return DashboardResponseSchema.parse(body);
+  }
+
+  /**
+   * The messaging and public-apply tiles: this UTC month's messages sent and failed, spend, invitations sent and submitted, and the public
+   * applications (from an invitation or the public link) waiting for review. Read live (they are small counts), only for countries the user
+   * holds `dashboard` in, one set of figures per country and their sum.
+   */
+  async reach(ctx: RequestCtx, raw: Record<string, unknown>, lang: Lang): Promise<ReachDashboard> {
+    const ids = parseCountryIds(raw.countryIds);
+    if (duplicates(ids)) throw new ReportingError('countries_duplicate', 'The same country was chosen more than once. Choose each country only once.');
+    const parsed = DashboardQuerySchema.pick({ countryIds: true }).parse({ countryIds: ids });
+    const countries = await this.countryRows(ctx, parsed.countryIds, lang);
+    await this.requireEvery(ctx, parsed.countryIds, countries, 'dashboard');
+    const month = new Date().toISOString().slice(0, 7);
+    const rows = await withTx(ctx, async (tx) => {
+      const r = await sql<{ country_id: string; sent: number; failed: number; spend: string; inv_sent: number; inv_submitted: number; awaiting: number }>`
+        select c.id as country_id,
+          (select count(*)::int from outbox_messages o where o.country_id = c.id and o.recipient_kind = 'household' and o.created_at >= ${month + '-01'}::date
+             and o.status in ('accepted', 'sent', 'delivered', 'read')) as sent,
+          (select count(*)::int from outbox_messages o where o.country_id = c.id and o.recipient_kind = 'household' and o.created_at >= ${month + '-01'}::date
+             and o.status in ('failed', 'undelivered')) as failed,
+          (select coalesce(sum(b.spent_micros), 0)::text from messaging_budget_months b where b.country_id = c.id and b.month = ${month + '-01'}::date) as spend,
+          (select count(*)::int from invitations i where i.country_id = c.id and i.created_at >= ${month + '-01'}::date) as inv_sent,
+          (select count(*)::int from invitations i where i.country_id = c.id and i.created_at >= ${month + '-01'}::date and i.status = 'submitted') as inv_submitted,
+          (select count(*)::int from review_items r join households h on h.id = r.household_id
+            where r.country_id = c.id and r.kind = 'application' and r.status = 'open' and h.intake_source in ('invitation', 'public_link')) as awaiting
+        from countries c where c.id = any (${parsed.countryIds}::uuid[])`.execute(tx);
+      return new Map(r.rows.map((x) => [x.country_id, x]));
+    });
+    const figures = (id: string): ReachFigures => {
+      const x = rows.get(id);
+      return {
+        messagesSent: x?.sent ?? 0, messagesFailed: x?.failed ?? 0, spendUsd: Math.round(Number(x?.spend ?? 0) / 10_000) / 100,
+        invitationsSent: x?.inv_sent ?? 0, invitationsSubmitted: x?.inv_submitted ?? 0, publicApplicationsAwaiting: x?.awaiting ?? 0,
+      };
+    };
+    const per = parsed.countryIds.map((id) => ({ countryId: id, code: countries.get(id)!.code, name: countries.get(id)!.name, figures: figures(id) }));
+    const sum = (k: keyof ReachFigures) => per.reduce((a, c) => a + c.figures[k], 0);
+    const combined: ReachFigures = {
+      messagesSent: sum('messagesSent'), messagesFailed: sum('messagesFailed'), spendUsd: Math.round(sum('spendUsd') * 100) / 100,
+      invitationsSent: sum('invitationsSent'), invitationsSubmitted: sum('invitationsSubmitted'), publicApplicationsAwaiting: sum('publicApplicationsAwaiting'),
+    };
+    return ReachDashboardSchema.parse({ month, countries: per, combined });
   }
 
   /** The two lists with names. Each is read through the owning module and only for the countries where its permission is held. */

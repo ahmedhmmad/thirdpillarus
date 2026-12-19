@@ -4,11 +4,13 @@ import type { Page, PageQuery, ReviewDecisionInput, ReviewKind, ReviewListQuery,
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { MessagingError } from '../messaging/messaging.errors';
 import { ZakatService } from '../zakat/zakat.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
+import { DigitalIdService, type ApprovalDigitalId } from './digital-id.service';
 import { openReviewItem, type ReviewRefs } from './review-items';
 
-const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents'];
+const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents', 'message_problem'];
 
 export interface ReviewItemDto {
   id: string;
@@ -51,7 +53,10 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 @Injectable()
 export class ReviewService {
-  constructor(@Inject(ZakatService) private readonly zakat: ZakatService) {}
+  constructor(
+    @Inject(ZakatService) private readonly zakat: ZakatService,
+    @Inject(DigitalIdService) private readonly digitalIds: DigitalIdService,
+  ) {}
 
   /** Opens a review item inside the caller's transaction, or reuses the open one that already covers it (Tasks 7, 9, 11 and 12 use it). */
   open(tx: Kysely<DB>, kind: ReviewKind, refs: ReviewRefs): Promise<{ id: string; created: boolean }> {
@@ -171,7 +176,12 @@ export class ReviewService {
     return row;
   }
 
-  async decide(ctx: RequestCtx, countryId: string, id: string, input: ReviewDecisionInput): Promise<{ id: string; status: 'done'; household: { id: string; status: string; refCode: string | null } }> {
+  /**
+   * Approving also issues each card holder's digital ID and queues the approval message (design 5.2), in this same transaction: a failure
+   * of either rolls the approval back. Waiting list and denial send nothing in 4b. `digitalId` is null for those, and says when no ID
+   * could be issued (`needsHolder`: no living head) or the country has it switched off.
+   */
+  async decide(ctx: RequestCtx, countryId: string, id: string, input: ReviewDecisionInput): Promise<{ id: string; status: 'done'; household: { id: string; status: string; refCode: string | null }; digitalId: ApprovalDigitalId | null }> {
     return withTx(ctx, async (tx) => {
       const item = await this.lockItem(tx, countryId, id, 'application');
       const hh = await this.household(tx, countryId, item.household_id, ctx, true);
@@ -180,6 +190,7 @@ export class ReviewService {
 
       let status: string;
       let refCode: string | null = null;
+      let digitalId: ApprovalDigitalId | null = null;
       if (input.decision === 'deny') {
         status = 'denied';
         await sql`update households set status = 'denied' where id = ${hh.id}::uuid`.execute(tx);
@@ -204,12 +215,13 @@ export class ReviewService {
             insert into enrollments (country_id, household_id, program_id, status, review_item_id)
             values (${countryId}::uuid, ${hh.id}::uuid, ${programId}::uuid, ${approve ? 'active' : 'waiting_list'}, ${id}::uuid)`.execute(tx);
         }
+        if (approve) digitalId = await this.digitalIds.issueOnApproval(tx, countryId, hh.id);
       }
       // What undo checks against: the status and code this decision set.
       const decision = { ...input, result: { householdStatus: status, refCode } };
       await sql`
         update review_items set status = 'done', decision = ${JSON.stringify(decision)}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
-      return { id, status: 'done', household: { id: hh.id, status, refCode } };
+      return { id, status: 'done', household: { id: hh.id, status, refCode }, digitalId };
     });
   }
 
@@ -237,6 +249,8 @@ export class ReviewService {
       if (mine.rows[0]!.changed > 0 || others.rows.length > 0 || mine.rows[0]!.n !== new Set(decided.programIds ?? []).size) throw new ConflictException({ error: 'changed_since' });
 
       await sql`delete from enrollments where review_item_id = ${id}::uuid`.execute(tx);
+      // the digital IDs the approval issued go with it; a message of theirs still waiting is refused by the worker (the link is revoked)
+      await this.digitalIds.revokeOnUndo(tx, hh.id);
       await sql`update households set status = 'pending_review', ref_code = null, approved_at = null, approved_by = null where id = ${hh.id}::uuid`.execute(tx);
       await sql`update review_items set status = 'open', decision = null, decided_by = null, decided_at = null where id = ${id}::uuid`.execute(tx);
       return { id, status: 'open', household: { id: hh.id, status: 'pending_review' } };
@@ -255,6 +269,17 @@ export class ReviewService {
         await sql`insert into case_notes (country_id, household_id, body) values (${countryId}::uuid, ${item.household_id}::uuid, ${body})`.execute(tx);
       }
       return { id, status: 'done' };
+    });
+  }
+
+  /** Marks a message problem as dealt with (the staff resent, called, or fixed the contact). The household's next problem opens a new item. */
+  async messageProblemHandled(ctx: RequestCtx, countryId: string, id: string, note: string | undefined): Promise<{ id: string; status: 'done' }> {
+    return withTx(ctx, async (tx) => {
+      const item = await this.lockItem(tx, countryId, id, 'message_problem');
+      if (item.status !== 'open') throw new MessagingError('message_problem_not_open', 'This message problem was already marked as handled. Reload the list to see its current state.');
+      await sql`
+        update review_items set status = 'done', decision = ${JSON.stringify({ handled: true, ...(note ? { note } : {}) })}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
+      return { id, status: 'done' as const };
     });
   }
 

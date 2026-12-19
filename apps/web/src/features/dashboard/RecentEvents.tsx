@@ -60,7 +60,7 @@ export function PendingApplications({ rows, total, lang }: { rows: NonNullable<R
       <span className="dash-apps-sub">{t('dashboard.pendingNote')}</span>
       {rows.length === 0 && <p className="dash-empty">{t('dashboard.noPending')}</p>}
       {rows.map((r) => {
-        const source = ['staff', 'import', 'invitation', 'public'].includes(r.source) ? t(`dashboard.sources.${r.source}`) : r.source;
+        const source = ['staff', 'import', 'invitation', 'public_link'].includes(r.source) ? t(`dashboard.sources.${r.source}`) : r.source;
         return (
           <div key={r.reviewItemId} className="dash-pending-row">
             <span className="dash-pending-who">

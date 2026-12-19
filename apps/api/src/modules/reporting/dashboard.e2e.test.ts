@@ -271,4 +271,67 @@ describe('dashboard reads', () => {
       expect((err as ReportingError).getResponse()).toMatchObject({ error: 'permission_needed', params: { needsPermission: 'dashboard', countryName: 'Egypt' } });
     });
   });
+  describe('messaging and public tiles', () => {
+    const tiles = (s: Session, qs: string, country = eg) => h.get(`/api/dashboard/messaging?${qs}`, s).set('x-country-id', country);
+    const month = new Date().toISOString().slice(0, 7) + '-01';
+    let n = 0;
+    /** A household with a head and a phone, and one household message in `status` created this month. */
+    async function message(country: string, status: string): Promise<void> {
+      const hh = (await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [country]))[0]!.id;
+      const person = (await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,'head','Tile Head','1985-01-01','female') returning id`, [country, hh]))[0]!.id;
+      const phone = (await h.admin<{ id: string }>(`insert into phone_numbers (e164) values ($1) returning id`, [`+97059881${String(++n).padStart(4, '0')}`]))[0]!.id;
+      await h.admin(`insert into person_contacts (country_id, person_id, phone_number_id, contact_role) values ($1,$2,$3,'own')`, [country, person, phone]);
+      await h.admin(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id)
+         values ($1,'whatsapp','household','application_received','{}'::jsonb,$2,'application_received',$3,'ar','phone',$4,$5,$6)`,
+        [`tile:${randomUUID()}`, status, country, phone, hh, person]);
+    }
+    async function invitation(country: string, status: string): Promise<void> {
+      const phone = (await h.admin<{ id: string }>(`insert into phone_numbers (e164) values ($1) returning id`, [`+97059882${String(++n).padStart(4, '0')}`]))[0]!.id;
+      await h.admin(
+        `insert into invitations (country_id, name, phone_number_id, language, token_hash, status, expires_at) values ($1,'Guest',$2,'ar', sha256(gen_random_uuid()::text::bytea), $3, now() + interval '7 days')`,
+        [country, phone, status]);
+    }
+    async function publicApplication(country: string, source: string): Promise<void> {
+      const hh = (await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'pending_review',$2,'ar') returning id`, [country, source]))[0]!.id;
+      await h.admin(`insert into review_items (country_id, kind, household_id) values ($1,'application',$2)`, [country, hh]);
+    }
+
+    beforeAll(async () => {
+      await h.admin(`delete from outbox_messages; delete from invitations; delete from messaging_budget_months`);
+      // Egypt: 3 sent, 2 failed, 1 queued (counted in neither); 2 invitations, 1 submitted; 2 public applications waiting (one is staff-made)
+      for (const st of ['sent', 'delivered', 'accepted', 'failed', 'undelivered', 'queued']) await message(eg, st);
+      await invitation(eg, 'sent');
+      await invitation(eg, 'submitted');
+      await publicApplication(eg, 'public_link');
+      await publicApplication(eg, 'invitation');
+      await publicApplication(eg, 'staff');
+      await h.admin(`insert into messaging_budget_months (country_id, month, spent_micros) values ($1,$2,2500000)`, [eg, month]);
+      // Gaza: 1 sent, 1 invitation, nothing waiting
+      await message(gz, 'read');
+      await invitation(gz, 'sent');
+    });
+
+    it('shows this month\'s messages, spend, invitations and public applications for the chosen country', async () => {
+      const res = await tiles(egManager, `countryIds=${eg}`).expect(200);
+      expect(res.body.countries).toHaveLength(1);
+      expect(res.body.countries[0]).toMatchObject({ code: 'EG', figures: { messagesSent: 3, messagesFailed: 2, spendUsd: 2.5, invitationsSent: 2, invitationsSubmitted: 1, publicApplicationsAwaiting: 2 } });
+      expect(res.body.combined).toEqual(res.body.countries[0].figures);
+      expect(res.body.month).toBe(month.slice(0, 7));
+    });
+
+    it('tiles respect country scope: a country the user holds no dashboard permission in is refused, and combined sums only the chosen ones', async () => {
+      const refused = await tiles(egManager, `countryIds=${eg},${gz}`).expect(403);
+      expect(refused.body).toMatchObject({ error: 'permission_needed', params: { needsPermission: 'dashboard', countryName: 'Gaza' } });
+      const both = await tiles(bothManager, `countryIds=${eg},${gz}`).expect(200);
+      expect(both.body.countries.map((c: { code: string }) => c.code).sort()).toEqual(['EG', 'GZ']);
+      expect(both.body.combined).toMatchObject({ messagesSent: 4, messagesFailed: 2, invitationsSent: 3, publicApplicationsAwaiting: 2 });
+      const gzOnly = await tiles(bothManager, `countryIds=${gz}`, gz).expect(200);
+      expect(gzOnly.body.combined).toMatchObject({ messagesSent: 1, messagesFailed: 0, spendUsd: 0, invitationsSent: 1, invitationsSubmitted: 0, publicApplicationsAwaiting: 0 });
+      // a role without the dashboard permission cannot read them at all
+      const noDash = await h.login(await h.newUser([[eg, 'intake_only']]));
+      await tiles(noDash, `countryIds=${eg}`).expect(403);
+      await tiles(egManager, `countryIds=${eg},${eg}`).expect(422);
+    });
+  });
 });

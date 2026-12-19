@@ -10,6 +10,7 @@ import { Field, Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { TableWrap } from '../../ui/TableWrap';
 import { TextInput } from '../../ui/inputs';
+import { useMe } from '../auth/me';
 import { canOrderWipe, canRevoke, deviceState, type DeviceRow, type DeviceState } from './devices-model';
 
 const TONE: Record<DeviceState, Tone> = { active: 'success', revoked: 'neutral', wipeOrdered: 'warn', wiped: 'neutral' };
@@ -23,6 +24,7 @@ export function DevicesTab({ userId }: { userId: string }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const qc = useQueryClient();
+  const myId = useMe().data?.id;
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const key = ['user-devices', userId] as const;
   const list = useQuery({ queryKey: key, queryFn: () => api<{ items: DeviceRow[] }>(`/api/users/${userId}/devices`), retry: false });
@@ -86,6 +88,7 @@ export function DevicesTab({ userId }: { userId: string }) {
         return (
           <form className="us-confirm" onSubmit={(e) => { e.preventDefault(); confirm(); }}>
             <p className="us-hint">{t(action.kind === 'revoke' ? 'users.devices.revokeQuestion' : 'users.devices.wipeQuestion', { model: d.model })}</p>
+            {myId && d.userId === myId && <p className="us-hint">{t('users.devices.ownPhone')}</p>}
             <Field id={`dev-reason-${d.id}`} label={t('users.devices.reasonLabel')} error={missing ? t('users.devices.reasonRequired') : undefined}>
               {(id, a11y) => <TextInput id={id} value={reason} onValueChange={setReason} {...a11y} />}
             </Field>

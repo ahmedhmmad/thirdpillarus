@@ -1,6 +1,6 @@
 import { Controller, Get, Headers, Inject, Query, Req } from '@nestjs/common';
 import { ApiOkResponse, ApiQuery, ApiResponse } from '@nestjs/swagger';
-import type { DashboardResponse, Recent } from '@bms/shared';
+import type { DashboardResponse, ReachDashboard, Recent } from '@bms/shared';
 import { AnyPermission, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { DashboardService, type Lang } from './dashboard.service';
@@ -29,6 +29,16 @@ export class DashboardController {
   @ApiResponse({ status: 422, description: 'period_invalid (maxDays) or countries_duplicate', schema: refusal })
   dashboard(@Query() q: Record<string, unknown>, @Headers('accept-language') accept: string | undefined, @Req() req: { ctx: RequestCtx }): Promise<DashboardResponse> {
     return this.service.dashboard(req.ctx, q, lang(accept));
+  }
+
+  @Get('dashboard/messaging')
+  @Permission('dashboard', 'country')
+  @ApiQuery(countryIds)
+  @ApiOkResponse({ description: 'ReachDashboardSchema: this month\'s messages sent and failed, spend (USD), invitations sent and submitted, and public applications awaiting review, per country and combined.' })
+  @ApiResponse({ status: 403, description: 'permission_needed (needsPermission, countryName)', schema: refusal })
+  @ApiResponse({ status: 422, description: 'countries_duplicate', schema: refusal })
+  messaging(@Query() q: Record<string, unknown>, @Headers('accept-language') accept: string | undefined, @Req() req: { ctx: RequestCtx }): Promise<ReachDashboard> {
+    return this.service.reach(req.ctx, q, lang(accept));
   }
 
   @Get('dashboard/recent')

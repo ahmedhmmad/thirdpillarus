@@ -165,6 +165,7 @@ function ImportFlow({ country }: { country: { countryId: string } }) {
               </tbody>
             </table>
           </TableWrap>
+          <p className="im-help">{t('import.consentHelp')}</p>
           {!mapping && <Notice kind="error">{t('import.required')}</Notice>}
           <label className="im-check">
             <input type="checkbox" checked={includeDuplicates} onChange={(e) => setIncludeDuplicates(e.target.checked)} /> {t('import.includeDuplicates')}

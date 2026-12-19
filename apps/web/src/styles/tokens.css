@@ -5,6 +5,9 @@
   --c-cream: #FDF5E8;
   --c-gold: #EFD3B0;
   --c-brass: #8A5A1F;
+  /* The digital ID's next-distribution border (DigitalID.dc.html), and its pure-black labels */
+  --c-accent-gold: #C98A2E;
+  --c-pure-black: #000000;
 
   /* Text */
   --c-ink: #1A1F36;

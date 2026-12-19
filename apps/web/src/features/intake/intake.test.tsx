@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from '../../i18n';
 import { initialForm, applyFamilyType, newPerson, setRelation, toPayload, type IntakeForm } from './model';
 import { AUTOSAVE_MS } from './useIntakeDraft';
+import { Consent } from './Consent';
 import { Intake } from './Intake';
 import { issueKey, validateForm } from './validate';
 import { adultBadge } from './zakat';
+import { STAFF_INTAKE_SMS_WORDING, STAFF_INTAKE_WHATSAPP_WORDING } from '@bms/shared';
 
 const GZ = '11111111-1111-4111-8111-111111111111';
 const countries = { items: [{ id: GZ, code: 'GZ', nameAr: 'غزة', nameEn: 'Gaza', currency: 'ILS', phoneCode: '+970', timeZone: 'Asia/Gaza', settings: {}, lockedAt: null }], nextCursor: null };
@@ -426,5 +428,52 @@ describe('Arabic', () => {
     setup({ lang: 'ar' });
     expect(await screen.findByRole('heading', { level: 1, name: 'استمارة مستفيد جديد' })).toBeTruthy();
     expect(await screen.findByLabelText('أم وحيدة مع أطفال')).toBeTruthy();
+  });
+});
+
+describe('staff intake messaging consent boxes', () => {
+  it('show the owner\'s WhatsApp wording verbatim beside a person with a phone, and post consent.perPerson[].messaging', async () => {
+    const { calls } = setup();
+    await fillSingleMother();
+    const wording = STAFF_INTAKE_WHATSAPP_WORDING.en;
+    // no phone on the form yet: nothing to attach the consent to, so no box
+    expect(screen.queryByLabelText(wording)).toBeNull();
+    change(adult1().getByLabelText('Phone number'), '0599123456');
+    const whatsapp = screen.getByLabelText(wording) as HTMLInputElement;
+    expect(whatsapp.checked).toBe(false); // unticked by default
+    expect((screen.getByLabelText(STAFF_INTAKE_SMS_WORDING.en) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(whatsapp);
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/intake/drafts/d1/submit')).toBe(true));
+    const saved = calls.filter((c) => c.path.startsWith('/api/intake/drafts') && c.method !== 'GET' && !c.path.endsWith('/submit')).at(-1)!;
+    const per = (saved.body as { payload: { consent: { perPerson: Array<{ personKey: string; messaging?: unknown }> } } }).payload.consent.perPerson;
+    expect(per[0]!.messaging).toEqual({ whatsapp: true, sms: false, wordingVersion: '2026-12-v1' });
+    expect(per[1]!.messaging).toBeUndefined(); // the child has no phone and nothing ticked
+  });
+
+  it('unticking the person\'s consent after ticking a box sends no messaging for them', async () => {
+    const { calls } = setup();
+    await fillSingleMother();
+    change(adult1().getByLabelText('Phone number'), '0599123456');
+    fireEvent.click(screen.getByLabelText(STAFF_INTAKE_WHATSAPP_WORDING.en));
+    fireEvent.click(document.querySelector('[data-consent]') as HTMLElement); // the head's own consent off
+    fireEvent.click(screen.getByLabelText(/Omar .*consent given by the head/));
+    await act(async () => { await new Promise((r) => setTimeout(r, 2200)); });
+    const saved = calls.filter((c) => c.path.startsWith('/api/intake/drafts') && c.method !== 'GET' && !c.path.endsWith('/submit')).at(-1)!;
+    const per = (saved.body as { payload: { consent: { perPerson: Array<{ agreed: boolean; messaging?: unknown }> } } }).payload.consent.perPerson;
+    expect(per[0]).toMatchObject({ agreed: false });
+    expect(per[0]!.messaging).toBeUndefined();
+  });
+
+  it('say it in Arabic with the owner\'s Arabic wording', () => {
+    const form = { ...initialForm(), adults: [newPerson('a', { key: 'k1', phone: '0599123456' })] };
+    render(
+      <I18nextProvider i18n={createI18n('ar')}>
+        <Consent form={form} units={[{ kind: 'main', memberKeys: ['k1'] } as never]} labelOf={() => 'فاطمة'} indexOf={() => 0} isMinor={() => false} hasPhone={() => true} errors={{}} onChange={() => undefined} />
+      </I18nextProvider>,
+    );
+    expect(screen.getByLabelText(STAFF_INTAKE_WHATSAPP_WORDING.ar)).toBeTruthy();
+    expect(screen.getByLabelText(STAFF_INTAKE_SMS_WORDING.ar)).toBeTruthy();
+    expect(STAFF_INTAKE_SMS_WORDING.ar).toContain('رسائل نصية SMS');
   });
 });

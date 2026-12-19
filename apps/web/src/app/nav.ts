@@ -13,6 +13,8 @@ export function adminTabs(me: Me | undefined): Tab[] {
   if (hasPermission(me, 'zakat_settings')) tabs.push({ to: '/zakat-settings', labelKey: 'nav.zakatSettings' });
   if (hasPermission(me, 'partners')) tabs.push({ to: '/partners', labelKey: 'nav.partners' });
   if (hasPermission(me, 'rates')) tabs.push({ to: '/rates', labelKey: 'nav.rates' });
+  if (hasPermission(me, 'messaging_settings')) tabs.push({ to: '/settings/messaging', labelKey: 'nav.messaging' });
+  if (hasPermission(me, 'consent_migration')) tabs.push({ to: '/consent-migration', labelKey: 'nav.consentMigration' });
   if (hasPermission(me, 'audit')) tabs.push({ to: '/audit', labelKey: 'nav.audit' });
   return tabs;
 }
@@ -38,9 +40,13 @@ export function viewTabs(me: Me | undefined): Tab[] {
     tabs.push({ to: '/review', labelKey: 'nav.review' });
     tabs.push({ to: '/review?view=done', labelKey: 'nav.reviewDone' });
   }
+  if (hasPermission(me, 'invitations')) tabs.push({ to: '/invitations', labelKey: 'nav.invitations' });
   if (meCanSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.reviewMoney' });
   if (hasPermission(me, 'approve_overrides')) tabs.push({ to: '/review?view=distributions', labelKey: 'nav.reviewDistributions' });
+  if (hasPermission(me, 'messages')) tabs.push({ to: '/review?view=messaging', labelKey: 'nav.reviewMessaging' });
   if (canImport(me)) tabs.push({ to: '/import', labelKey: 'nav.import' });
+  // consent follow-up items of the legacy migration: a System Admin, or a Country Manager of the country
+  if (hasPermission(me, 'consent_migration') || hasPermission(me, 'approve_overrides')) tabs.push({ to: '/consent-exceptions', labelKey: 'nav.consentFollowUp' });
   return tabs;
 }
 
@@ -53,6 +59,7 @@ export function adminHome(me: Me | undefined): string {
 export function beneficiariesHome(me: Me | undefined): string | null {
   if (hasPermission(me, 'beneficiaries')) return '/beneficiaries';
   if (hasPermission(me, 'zakat_review')) return '/review';
+  if (hasPermission(me, 'invitations')) return '/invitations';
   return null;
 }
 
@@ -111,4 +118,9 @@ export function logAssistanceHome(me: Me | undefined): string | null {
 /** Where "Distributions" leads, or null when the item is hidden (it needs the `distributions` permission). */
 export function distributionsHome(me: Me | undefined): string | null {
   return hasPermission(me, 'distributions') ? '/distributions' : null;
+}
+
+/** Where "Messages" leads, or null when the item is hidden (it needs the `messages` permission in some country). */
+export function messagesHome(me: Me | undefined): string | null {
+  return hasPermission(me, 'messages') ? '/messages' : null;
 }

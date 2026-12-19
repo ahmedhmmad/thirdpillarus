@@ -10,7 +10,7 @@
     "check:dist": "node scripts/check-dist.mjs",
     "preview": "vite preview --port 4173",
     "gen:api": "openapi-typescript ../api/openapi.json -o src/api/schema.ts",
-    "size": "size-limit",
+    "size": "size-limit && node scripts/size-public.mjs",
     "e2e": "playwright test",
     "e2e:visual:update": "node scripts/visual-container.mjs"
   },

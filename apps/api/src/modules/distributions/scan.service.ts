@@ -3,12 +3,12 @@ import { sql, type Kysely } from 'kysely';
 import {
   classifyScan, decideFund, extractToken, Money,
   type AidKind, type CurrencyCode, type DistributionStatus, type FundRule, type RecipientStatus, type RecipientUnit, type ScanFacts, type ScanDenialInput, type ScanRequestInput,
-  type ScanResultCode,
+  type ScanResultCode, type TokenKind,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { DistributionError } from './distributions.errors';
-import { TokensService } from './tokens.service';
+import { TokensService, type CardHolder } from './tokens.service';
 
 export const SCAN_LIMIT_PER_MINUTE = 120;
 
@@ -25,13 +25,15 @@ export interface ScanRecipient {
   mayReceive: { name: string; note: string }[];
   items: { kind: AidKind; amount: string; item?: string; quantity?: number }[];
   photoDocumentId?: string;
-  /** The living head of household: who collects for the household (what `collectedByPersonId` takes). */
+  /** Whose card was scanned (head or spouse). Absent for a distribution token. */
+  holder?: CardHolder;
+  /** Who collects (what `collectedByPersonId` takes): the card's holder, else the living head of household. */
   collector?: { id: string; name: string };
 }
 export interface ScanResponse {
   result: ScanResultCode;
   recipient?: ScanRecipient;
-  previous?: { at: string; stationName: string; staffName: string };
+  previous?: { at: string; stationName: string; staffName: string; collectedByName?: string };
 }
 
 /** Sliding one-minute window per user. */
@@ -109,7 +111,7 @@ export class ScanService {
       }
       const facts: ScanFacts = {
         tokenHash,
-        ...(t ? { tokenKind: t.kind as 'family' | 'distribution', tokenRevoked: t.revokedAt !== null, ...(t.distributionId ? { tokenDistributionId: t.distributionId } : {}) } : {}),
+        ...(t ? { tokenKind: t.kind as TokenKind, tokenRevoked: t.revokedAt !== null, ...(t.distributionId ? { tokenDistributionId: t.distributionId } : {}) } : {}),
         distribution: { id: d.id, status: d.status, unit: d.unit },
         ...(rec ? { recipient: { id: rec.id, stationId: rec.station_id, status: rec.status, fundRule: d.fund_rule, eligibleForFund: eligible } } : {}),
         ...(req.stationId ? { scannedStationId: req.stationId } : {}),
@@ -119,13 +121,14 @@ export class ScanService {
 
       const shows = result === 'on_list' || result === 'on_list_other_station' || result === 'already_collected' || result === 'not_eligible_for_fund' || result === 'not_on_list';
       if (t && shows) {
-        out.recipient = await this.describe(tx, countryId, d, t.householdId, rec, result === 'not_on_list' ? null : fund);
+        out.recipient = await this.describe(tx, countryId, d, t.householdId, rec, result === 'not_on_list' ? null : fund, t.holder);
         if (result === 'already_collected' && rec) {
-          const first = (await sql<{ at: Date; station: string; staff: string }>`
-            select ce.received_at as at, s.name as station, coalesce(u.name_en, '') as staff
+          const first = (await sql<{ at: Date; station: string; staff: string; by_name: string | null }>`
+            select ce.received_at as at, s.name as station, coalesce(u.name_en, '') as staff, coalesce(cp.name_ar, cp.name_en) as by_name
             from collection_events ce join distribution_stations s on s.id = ce.station_id join users u on u.id = ce.staff_user_id
+              left join persons cp on cp.id = ce.collected_by_person_id
             where ce.recipient_id = ${rec.id}::uuid and not ce.duplicate and not ce.reversed order by ce.received_at limit 1`.execute(tx)).rows[0];
-          if (first) out.previous = { at: first.at.toISOString(), stationName: first.station, staffName: first.staff };
+          if (first) out.previous = { at: first.at.toISOString(), stationName: first.station, staffName: first.staff, ...(first.by_name ? { collectedByName: first.by_name } : {}) };
         }
       }
       if (result !== 'on_list') {
@@ -188,7 +191,7 @@ export class ScanService {
   }
 
   /** Only what staff need at the table: no ID number, phone or medical data is ever selected. */
-  private async describe(tx: Kysely<DB>, countryId: string, d: DistRow, householdId: string, rec: RecRow | undefined, fund: 'zakat' | 'sadaqah' | null): Promise<ScanRecipient> {
+  private async describe(tx: Kysely<DB>, countryId: string, d: DistRow, householdId: string, rec: RecRow | undefined, fund: 'zakat' | 'sadaqah' | null, holder: CardHolder | null = null): Promise<ScanRecipient> {
     const people = (await sql<{ id: string; role: string; name: string; photo: string | null; deceased: boolean }>`
       select id, role_in_household as role, coalesce(name_ar, name_en, '') as name, photo_document_id as photo, deceased
       from persons where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid order by created_at, id`.execute(tx)).rows;
@@ -198,6 +201,8 @@ export class ScanService {
     const items = (await sql<{ kind: AidKind; amount_minor: string; item: string | null; quantity: number | null }>`
       select kind, amount_minor::text, item, quantity from distribution_items where distribution_id = ${d.id}::uuid order by kind`.execute(tx)).rows;
 
+    const holderPerson = holder ? people.find((p) => p.id === holder.personId && !p.deceased) : undefined;
+    const holderCollector = holderPerson ? { collector: { id: holderPerson.id, name: holderPerson.name } } : undefined;
     const mayReceive = mayReceiveOf({ fund, fundRule: d.fund_rule, unit: d.unit, personRecipient: Boolean(rec?.person_id), forPerson, head });
     return {
       id: rec?.id ?? householdId,
@@ -213,7 +218,9 @@ export class ScanService {
         ...(i.item ? { item: i.item } : {}), ...(i.quantity !== null ? { quantity: i.quantity } : {}),
       })),
       ...(forPerson?.photo ? { photoDocumentId: forPerson.photo } : {}),
-      ...(head && !head.deceased ? { collector: { id: head.id, name: head.name } } : {}),
+      ...(holder ? { holder } : {}),
+      // the holder collects on their own card; a deceased holder cannot, so the head stands in
+      ...(holderCollector ?? (head && !head.deceased ? { collector: { id: head.id, name: head.name } } : {})),
     };
   }
 }

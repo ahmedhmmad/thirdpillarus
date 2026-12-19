@@ -1,9 +1,10 @@
-import type { BmsConfig, EnvName, OriginProtocol } from './config';
+import type { BmsConfig, EnvName, OriginProtocol, WafMode } from './config';
 
 /** Dummy account for offline synth. Placeholder addresses are filled in only for this account. */
 export const DUMMY_ACCOUNT = '000000000000';
 const ENV_NAMES: readonly EnvName[] = ['prod', 'staging'];
 const PROTOCOLS: readonly OriginProtocol[] = ['http', 'https'];
+const WAF_MODES: readonly WafMode[] = ['count', 'block'];
 
 /**
  * Builds BmsConfig from CDK context (`cdk synth -c key=value`); bin/bms.ts is a thin wrapper around this so tests run
@@ -25,6 +26,8 @@ export function configFromContext(ctx: (k: string) => string | undefined): BmsCo
     if (v !== 'true' && v !== 'false') throw new Error(`-c ${k} must be true or false (got ${v})`);
     return v === 'true';
   };
+  const wafMode = ctx('wafMode') ?? 'count';
+  if (!(WAF_MODES as readonly string[]).includes(wafMode)) throw new Error(`-c wafMode must be count or block (got ${wafMode})`);
   const account = ctx('account') ?? DUMMY_ACCOUNT;
   // Placeholders only for offline synth against the dummy account, never for a real account (prod or staging):
   // a real deploy must state its domains, and the prod guards in config.ts then apply as written.
@@ -55,5 +58,8 @@ export function configFromContext(ctx: (k: string) => string | undefined): BmsCo
     githubOidcProviderArn: ctx('githubOidcProviderArn'),
     enableGuardDuty: ctx('enableGuardDuty') === 'true',
     enableMalwareProtection: ctx('enableMalwareProtection') === 'true',
+    enableWaf: bool('enableWaf') ?? false,
+    enableCognitoWaf: bool('enableCognitoWaf') ?? false,
+    wafMode: wafMode as WafMode,
   };
 }

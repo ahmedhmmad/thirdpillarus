@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { CONSENT_METHODS, WAKALAH_SCOPES, type PlannedUnit } from '@bms/shared';
+import { CONSENT_METHODS, STAFF_INTAKE_SMS_WORDING, STAFF_INTAKE_WHATSAPP_WORDING, WAKALAH_SCOPES, type PlannedUnit } from '@bms/shared';
 import { TextInput } from '../../ui/inputs';
 import { emptyWakalah, PRIVACY_VERSION, WAKALAH_VERSION, type FormPatch, type IntakeForm, type WakalahForm } from './model';
 import { Err, EField } from './PersonFields';
@@ -12,6 +12,8 @@ interface Props {
   /** Position of the person in the payload's consent.perPerson (for inline problems). */
   indexOf: (key: string) => number;
   isMinor: (key: string) => boolean;
+  /** Whether the person has a phone number on the form (the messaging boxes record consent on that number). */
+  hasPhone: (key: string) => boolean;
   errors: Record<string, string>;
   onChange: (patch: FormPatch) => void;
 }
@@ -73,8 +75,24 @@ function WakalahTerms({ k, w, base, errors, onChange }: { k: string; w: WakalahF
   );
 }
 
+/** The optional messaging boxes of one person: the owner's WhatsApp wording verbatim, and SMS mirrored. Unticked by default; ticking is staff's confirmation that the person agreed. */
+function MessagingBoxes({ k, form, onChange }: { k: string; form: IntakeForm; onChange: (patch: FormPatch) => void }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language === 'ar' ? 'ar' : 'en';
+  const box = form.messaging[k] ?? { whatsapp: false, sms: false };
+  const set = (patch: Partial<typeof box>) => onChange((f) => ({ messaging: { ...f.messaging, [k]: { ...(f.messaging[k] ?? { whatsapp: false, sms: false }), ...patch } } }));
+  return (
+    <fieldset className="in-messaging">
+      <legend>{t('intake.consent.messagingTitle')}</legend>
+      <label className="in-check"><input type="checkbox" data-messaging={`${k}:whatsapp`} checked={box.whatsapp} onChange={(e) => set({ whatsapp: e.target.checked })} /> <span>{STAFF_INTAKE_WHATSAPP_WORDING[lang]}</span></label>
+      <label className="in-check"><input type="checkbox" data-messaging={`${k}:sms`} checked={box.sms} onChange={(e) => set({ sms: e.target.checked })} /> <span>{STAFF_INTAKE_SMS_WORDING[lang]}</span></label>
+      <p className="in-meta">{t('intake.consent.messagingHelp')}</p>
+    </fieldset>
+  );
+}
+
 /** Section "Consent and wakalah": the wording, the privacy notice, one consent per person (by family unit) and each person's wakalah terms. */
-export function Consent({ form, units, labelOf, indexOf, isMinor, errors, onChange }: Props) {
+export function Consent({ form, units, labelOf, indexOf, isMinor, hasPhone, errors, onChange }: Props) {
   const { t } = useTranslation();
   const toggle = (key: string, agreed: boolean) => onChange((f) => ({ unticked: agreed ? f.unticked.filter((k) => k !== key) : [...f.unticked.filter((k) => k !== key), key] }));
   return (
@@ -106,6 +124,7 @@ export function Consent({ form, units, labelOf, indexOf, isMinor, errors, onChan
                   <input type="checkbox" data-consent={k} checked={agreed} onChange={(e) => toggle(k, e.target.checked)} />{' '}
                   <span><strong dir="auto">{labelOf(k)}</strong> {isMinor(k) ? `· ${t('intake.consent.guardian')}` : `· ${t('intake.consent.agrees')}`}</span>
                 </label>
+                {agreed && hasPhone(k) && <MessagingBoxes k={k} form={form} onChange={onChange} />}
                 {agreed && (
                   <WakalahTerms
                     k={k}

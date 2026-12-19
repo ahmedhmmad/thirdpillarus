@@ -27,6 +27,23 @@ export function publicKeyIdFromSeed(seedBase64: string): string {
   return createHash('sha256').update(rawPublic).digest('hex').slice(0, 16);
 }
 
+/** A fixed, public test key for the public-page rate counters; only NODE_ENV=test may fall back to it. */
+export const TEST_PUBLIC_RATE_KEY = 'test-public-rate-key-0123456789abcdef';
+
+/**
+ * The server-side key the public rate counters are HMAC'd with (so a leaked counter table does not reveal addresses). Secret: never log it.
+ * Rendered from SSM /bms/public-rate-key by infra/scripts/render-env.sh; at least 32 characters (e.g. `openssl rand -base64 32`).
+ */
+export function publicRateKeyFromEnv(env: NodeJS.ProcessEnv = process.env): string {
+  const key = env.PUBLIC_RATE_KEY?.trim();
+  if (key) {
+    if (key.length < 32) throw new Error('PUBLIC_RATE_KEY must be at least 32 characters');
+    return key;
+  }
+  if (env.NODE_ENV === 'test') return TEST_PUBLIC_RATE_KEY;
+  throw new Error('PUBLIC_RATE_KEY is required (create it with openssl rand -base64 32 and store it in SSM /bms/public-rate-key as a SecureString)');
+}
+
 /** Minimum app version; read per request so it can be raised without a code change. */
 export const minAppVersionFromEnv = (env: NodeJS.ProcessEnv = process.env): string => env.FIELD_APP_MIN_VERSION?.trim() || '0.0.0';
 

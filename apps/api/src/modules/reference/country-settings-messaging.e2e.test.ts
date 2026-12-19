@@ -1,0 +1,87 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startHarness, type Session } from '../../../test/harness';
+
+type H = Awaited<ReturnType<typeof startHarness>>;
+
+describe('country messaging and public settings', () => {
+  let h: H;
+  let gz: string;
+  let eg: string;
+  let admin: Session;
+  const save = (s: Session, settings: Record<string, unknown>, country = gz) => h.patch(`/api/countries/${country}/settings`, s, { settings, reason: 'test' });
+  const pub = (code: string) => h.withOrigin(h.http().get(`/api/public/apply/${code}/config`)).set('x-bms-client-ip', '203.0.113.9');
+  const monthStart = () => new Date().toISOString().slice(0, 7) + '-01';
+
+  beforeAll(async () => {
+    h = await startHarness();
+    gz = h.country('GZ');
+    eg = h.country('EG');
+    admin = await h.login(await h.newUser([[gz, 'system_admin']]));
+  });
+  afterAll(() => h?.stop());
+
+  it('a quiet hour end before the start (overnight) is accepted; equal start and end is refused quiet_hours_invalid', async () => {
+    const ok = await save(admin, { quietStart: '22:00', quietEnd: '06:00' }).expect(200);
+    expect(ok.body.settings).toMatchObject({ quietStart: '22:00', quietEnd: '06:00' });
+    const same = await save(admin, { quietStart: '08:00', quietEnd: '08:00' }).expect(422);
+    expect(same.body).toMatchObject({ error: 'quiet_hours_invalid' });
+    expect(same.body.message).toMatch(/same time/);
+    expect(same.body.message).toMatch(/System Admin/);
+    // nothing was saved by the refusal
+    const after = await h.admin<{ settings: Record<string, unknown> }>(`select settings from countries where id = $1`, [gz]);
+    expect(after[0]!.settings).toMatchObject({ quietStart: '22:00', quietEnd: '06:00' });
+  });
+
+  it('changing only one end into the other is refused too (the pair is checked, not the patch)', async () => {
+    await save(admin, { quietStart: '21:00', quietEnd: '07:00' }).expect(200);
+    const res = await save(admin, { quietEnd: '21:00' }).expect(422);
+    expect(res.body.error).toBe('quiet_hours_invalid');
+  });
+
+  it('a value that is not usable is refused naming the setting; other keys stay free-form', async () => {
+    const bad = await save(admin, { quietStart: '25:00' }).expect(422);
+    expect(bad.body).toMatchObject({ error: 'country_setting_invalid', params: { setting: 'quietStart' } });
+    expect((await save(admin, { warnPercent: 0 })).body.params).toMatchObject({ setting: 'warnPercent' });
+    await save(admin, { somethingElse: 'x' }).expect(200);
+  });
+
+  it('a budget below this month\'s spend shows a warning and is saved', async () => {
+    await h.admin(`delete from messaging_budget_months where country_id = $1`, [gz]);
+    await h.admin(`insert into messaging_budget_months (country_id, month, spent_micros, reserved_micros) values ($1, $2, 5000000, 1000000)`, [gz, monthStart()]);
+    const low = await save(admin, { monthlyBudgetUsd: 4 }).expect(200);
+    expect(low.body.settings.monthlyBudgetUsd).toBe(4);
+    expect(low.body.notices).toEqual([{ code: 'budget_below_spent', params: { spentUsd: 6, budgetUsd: 4 } }]);
+    const fine = await save(admin, { monthlyBudgetUsd: 50 }).expect(200);
+    expect(fine.body.notices).toEqual([]);
+    expect((await save(admin, { monthlyBudgetUsd: null })).body.notices).toEqual([]);
+  });
+
+  it('turning spouse cards on says it issues nothing for existing households, and issues nothing', async () => {
+    const [hh] = await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language, ref_code) values ($1,'active','staff','ar','TP-GZ-SPOUSE') returning id`, [gz]);
+    for (const role of ['head', 'spouse']) {
+      await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,$3,$3,'1980-01-01','male')`, [gz, hh!.id, role]);
+    }
+    await save(admin, { spouseCards: false }).expect(200);
+    const count = async () => Number((await h.admin<{ n: string }>(`select count(*) as n from digital_ids where household_id = $1`, [hh!.id]))[0]!.n);
+    const before = await count();
+    const on = await save(admin, { spouseCards: true }).expect(200);
+    expect(on.body.notices).toEqual([{ code: 'spouse_cards_not_retroactive', params: {} }]);
+    expect(await count()).toBe(before);
+    // already on: no repeated notice
+    expect((await save(admin, { spouseCards: true })).body.notices).toEqual([]);
+  });
+
+  it('the helpline is a country setting, saved trimmed, and the public application page reads it', async () => {
+    await save(admin, { helpline: '  +970 59 000 0000  ' }).expect(200);
+    // the schema trims on read; the stored text is what was typed, and the public config sends it trimmed
+    await h.patch(`/api/countries/${gz}/settings`, admin, { settings: { applicationsOpen: true }, reason: 'open' }).expect(200);
+    const cfg = await pub('GZ').expect(200);
+    expect(cfg.body.helpline).toBe('+970 59 000 0000');
+    await save(admin, { helpline: '' }).expect(200);
+    expect((await pub('GZ')).body.helpline).toBeNull();
+    // another country is untouched
+    const egCfg = await pub('EG');
+    expect(egCfg.body.helpline ?? null).toBeNull();
+    void eg;
+  });
+});

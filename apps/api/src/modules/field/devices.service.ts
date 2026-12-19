@@ -40,7 +40,7 @@ const view = (r: Row): DeviceView => ({
   revokeReason: r.revoke_reason, wipeRequestedAt: iso(r.wipe_requested_at), wipeReason: r.wipe_reason, wipedAt: iso(r.wiped_at),
 });
 
-/** Who may manage devices: a System Admin, or a Country Manager of a country the user holds a role in (decided in the database, app.can_manage_device_user). */
+/** Who may manage devices: the owner (a lost or stolen phone), a System Admin, or a Country Manager of a country the user holds a role in (decided in the database, app.can_manage_device_user). */
 const NEEDS_ROLE = 'Country Manager';
 
 @Injectable()

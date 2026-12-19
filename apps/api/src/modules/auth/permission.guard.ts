@@ -61,7 +61,9 @@ export class PermissionGuard implements CanActivate {
       // any-of: a country where any one is held; all-of: one country where every one is held.
       const ok = meta.anyOf ? held.some((s) => s.size > 0) : [...held[0]!].some((c) => held.every((s) => s.has(c)));
       if (ok) return true;
-      throw new ForbiddenException();
+      // Say what is missing (the web shows errors.permission_denied with it): the first required permission held in no open country.
+      const missing = meta.anyOf ? meta.permission : required[Math.max(0, held.findIndex((s) => s.size === 0))]!;
+      throw new ForbiddenException({ error: 'permission_denied', message: `You do not have the ${missing} permission. Ask a Country Manager or System Admin to grant it.`, missingPermission: missing });
     }
 
     const fromParam = req.params?.countryId;

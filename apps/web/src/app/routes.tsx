@@ -49,6 +49,14 @@ const Ledger = lazy(() => import('../features/ledger/Ledger').then((m) => ({ def
 const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((m) => ({ default: m.LedgerPerson })));
 // The dashboard (Phase 4a) stays out of the starting bundle.
 const Dashboard = lazy(() => import('../features/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })));
+// The Twilio settings page (System Admin, Phase 4b) stays out of the starting bundle.
+const TwilioSettings = lazy(() => import('../features/messaging-settings/TwilioSettings').then((m) => ({ default: m.TwilioSettings })));
+// The Messages page (Phase 4b) stays out of the starting bundle.
+const InvitationsPage = lazy(() => import('../features/invitations/InvitationsPage').then((m) => ({ default: m.InvitationsPage })));
+// The legacy consent migration (System Admin) and the consent follow-up items (System Admin, Country Manager) stay out of the starting bundle.
+const ConsentMigrationPage = lazy(() => import('../features/consent-migration/ConsentMigrationPage').then((m) => ({ default: m.ConsentMigrationPage })));
+const ExceptionsPage = lazy(() => import('../features/consent-migration/ExceptionsPage').then((m) => ({ default: m.ExceptionsPage })));
+const MessagesPage = lazy(() => import('../features/messages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
 // Settings (Profile and Security) stays out of the starting bundle; Security pulls in the QR code library on its own.
 const Settings = lazy(() => import('../features/account/Settings').then((m) => ({ default: m.Settings })));
 
@@ -100,6 +108,7 @@ export const routes: RouteObject[] = [
           { path: '/beneficiaries', handle: BENEFICIARIES, element: <RequirePermission permission="beneficiaries" title="beneficiaries.title"><Suspense fallback={<Loading />}><Beneficiaries /></Suspense></RequirePermission> },
           { path: '/beneficiaries/:id', element: <RequirePermission permission="records" title="beneficiaries.household"><Suspense fallback={<Loading />}><Household /></Suspense></RequirePermission> },
           { path: '/review', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Review /></Suspense> },
+          { path: '/invitations', handle: BENEFICIARIES, element: <RequirePermission permission="invitations" title="invitations.title" naming><Suspense fallback={<Loading />}><InvitationsPage /></Suspense></RequirePermission> },
           { path: '/import', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Import /></Suspense> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
           { path: '/assistance/new', element: <RequirePermission permission="assistance_log" title="assistance.title"><Suspense fallback={<Loading />}><LogAssistance /></Suspense></RequirePermission> },
@@ -121,6 +130,10 @@ export const routes: RouteObject[] = [
           { path: '/programs', element: <RequirePermission permission="programs" title="programs.title"><Programs /></RequirePermission> },
           { path: '/rates', handle: ADMIN, element: <Rates /> },
           { path: '/audit', handle: ADMIN, element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
+          { path: '/messages', element: <RequirePermission permission="messages" title="messages.title" naming><Suspense fallback={<Loading />}><MessagesPage /></Suspense></RequirePermission> },
+          { path: '/settings/messaging', handle: ADMIN, element: <RequirePermission permission="messaging_settings" title="messaging.title"><Suspense fallback={<Loading />}><TwilioSettings /></Suspense></RequirePermission> },
+          { path: '/consent-migration', handle: ADMIN, element: <RequirePermission permission="consent_migration" title="consentMigration.title" naming><Suspense fallback={<Loading />}><ConsentMigrationPage /></Suspense></RequirePermission> },
+          { path: '/consent-exceptions', handle: BENEFICIARIES, element: <RequirePermission permission={['consent_migration', 'approve_overrides']} title="consentFollowUp.title" naming><Suspense fallback={<Loading />}><ExceptionsPage /></Suspense></RequirePermission> },
           { path: '/settings', element: <Suspense fallback={<Loading />}><Settings /></Suspense> },
           { path: '/account/two-step', element: <Navigate to="/settings?tab=security" replace /> },
         ],

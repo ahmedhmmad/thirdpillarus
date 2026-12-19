@@ -18,3 +18,13 @@
 
 .ct-editor { gap: var(--sp-12); }
 .ct-editor .grid { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+
+/* Messaging & public section of the country editor: grouped fields on the same tile, tokens only. */
+.ct-reach { display: flex; flex-direction: column; gap: var(--sp-12); padding-block-start: var(--sp-14); border-block-start: 1px solid var(--c-line-soft); }
+.ct-reach h3 { margin: 0; }
+.ct-group { display: flex; flex-direction: column; gap: var(--sp-10); margin: 0; padding: var(--sp-12) var(--sp-14); border: 1px solid var(--c-line-soft); border-radius: var(--r-lg); min-inline-size: 0; }
+.ct-group legend { padding-inline: var(--sp-6); font-size: var(--fs-meta); font-weight: 700; color: var(--c-navy); }
+.ct-check { display: flex; align-items: flex-start; gap: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+.ct-check input { inline-size: auto; margin-block-start: var(--sp-2); }
+.ct-hint { display: block; margin: 0; font-size: var(--fs-meta); font-weight: 400; color: var(--c-slate); overflow-wrap: anywhere; }
+.ct-check-row { display: flex; flex-direction: column; gap: var(--sp-2); }

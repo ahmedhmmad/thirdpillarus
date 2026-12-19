@@ -107,6 +107,27 @@ describe('devices and the field guard', () => {
     expect((await mApi.get(`/api/users/${admin.u.id}/devices`)).status).toBe(403);
   });
 
+  it('lets a user revoke or wipe their own phone, with a reason, audited like the others', async () => {
+    const cw = await phone([[gz, 'case_worker']]);
+    expect((await cw.api.post(`/api/devices/${cw.deviceId}/revoke`, {})).status).toBe(422);
+    const ok = await cw.api.post(`/api/devices/${cw.deviceId}/revoke`, { reason: 'lost my phone' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.revokedAt).toBeTruthy();
+    const admin = await phone([[gz, 'system_admin']]);
+    const w = await admin.api.post(`/api/devices/${admin.deviceId}/wipe`, { reason: 'stolen' });
+    expect(w.status).toBe(200);
+    expect(w.body.wipeRequestedAt).toBeTruthy();
+    const rows = await h.admin<{ action: string; reason: string; user_id: string }>(
+      `select action, reason, user_id from audit_log where kind = 'business' and context->>'deviceId' = $1 order by id`, [cw.deviceId]);
+    expect(rows).toEqual([{ action: 'device_revoked', reason: 'lost my phone', user_id: cw.u.id }]);
+    // someone else's phone outside your countries is still refused
+    const other = await phone([[eg, 'case_worker']]);
+    const peer = await phone([[gz, 'case_worker']]); // cw's own phone is revoked, so its session is over
+    const no = await peer.api.post(`/api/devices/${other.deviceId}/revoke`, { reason: 'x' });
+    expect(no.status).toBe(403);
+    expect(no.body.error).toBe('device_scope');
+  });
+
   it('cuts the access of a revoked phone: its bearer gets 401 elsewhere while the web session of the same user works, and a new sign-in reaches only the field routes', async () => {
     const admin = await h.newUser([[gz, 'system_admin']]);
     const aApi = bearer(await h.loginField(admin, id()));

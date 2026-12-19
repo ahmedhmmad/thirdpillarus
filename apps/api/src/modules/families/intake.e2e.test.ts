@@ -156,6 +156,17 @@ describe('staff intake API', () => {
     expect(res.body.error).toBe('validation_failed');
   });
 
+  it('a staff draft cannot defer the wakalah: wakalahDeferred is dropped when the draft is stored, so the acknowledgement is still required', async () => {
+    const f = form() as ReturnType<typeof form> & { consent: { wakalahDeferred?: boolean } };
+    f.consent.wakalahAcknowledged = false;
+    f.consent.wakalahDeferred = true;
+    const id = await draftWith(intake, f);
+    const [row] = await h.admin<{ deferred: string | null }>(`select payload #>> '{consent,wakalahDeferred}' as deferred from intake_submissions where id = $1`, [id]);
+    expect(row!.deferred).toBeNull();
+    const res = await submit(intake, id).expect(422);
+    expect(res.body.error).toBe('validation_failed');
+  });
+
   it('warns about a duplicate national ID with 409, and confirmDuplicates submits anyway', async () => {
     const first = await submit(intake, await draftWith(intake, form({ husbandId: '400000555', husbandName: 'First Man' }))).expect(201);
     const second = await draftWith(intake, form({ husbandId: '400000555', husbandName: 'Other Name' }));
