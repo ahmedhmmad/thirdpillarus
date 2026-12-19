@@ -76,7 +76,7 @@ describe('devices (0044)', () => {
   it('revokes and wipes through the definers, audits both with their reasons, and refuses others', async () => {
     const { id } = await register(gzWorker);
     await expect(sql`select app.revoke_device(${id}::uuid, 'x')`.execute(as(egWorker))).rejects.toMatchObject({ code: '42501' });
-    await expect(sql`select app.request_device_wipe(${id}::uuid, 'x')`.execute(as(gzWorker))).rejects.toMatchObject({ code: '42501' });
+    await expect(sql`select app.request_device_wipe(${id}::uuid, 'x')`.execute(as(other))).rejects.toMatchObject({ code: '42501' });
     await sql`select app.revoke_device(${id}::uuid, 'phone lost')`.execute(as(gzManager));
     await sql`select app.request_device_wipe(${id}::uuid, 'stolen')`.execute(as(sysadmin));
     const d = (await a(`select * from devices where id = $1`, [id]))[0]!;
@@ -87,6 +87,19 @@ describe('devices (0044)', () => {
     expect(audit).toEqual([{ action: 'device_revoked', reason: 'phone lost' }, { action: 'device_wipe_requested', reason: 'stolen' }]);
     const rows = await a(`select action from audit_log where table_name = 'devices' and row_id = $1 order by id`, [id]);
     expect(rows.map((r) => r.action)).toEqual(['INSERT', 'UPDATE', 'UPDATE']);
+  });
+
+  it('lets a user revoke or wipe their own phone, and a System Admin theirs; a Country Manager still not a System Admin phone', async () => {
+    const mine = (await register(gzWorker)).id;
+    await sql`select app.revoke_device(${mine}::uuid, 'lost')`.execute(as(gzWorker));
+    await sql`select app.request_device_wipe(${mine}::uuid, 'stolen')`.execute(as(gzWorker));
+    const d = (await a(`select revoked_by, wipe_requested_by from devices where id = $1`, [mine]))[0]!;
+    expect(d).toEqual({ revoked_by: gzWorker, wipe_requested_by: gzWorker });
+    const adminPhone = (await register(sysadmin)).id;
+    await sql`select app.request_device_wipe(${adminPhone}::uuid, 'stolen')`.execute(as(sysadmin));
+    expect((await a(`select wipe_requested_by from devices where id = $1`, [adminPhone]))[0]!.wipe_requested_by).toBe(sysadmin);
+    const adminPhone2 = (await register(sysadmin)).id;
+    await expect(sql`select app.revoke_device(${adminPhone2}::uuid, 'x')`.execute(as(gzManager))).rejects.toMatchObject({ code: '42501' });
   });
 
   it('touch reports the state, does not write an audit row, and a confirmed wipe leaves the phone blocked', async () => {

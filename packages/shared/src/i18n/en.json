@@ -165,6 +165,7 @@
       "wipeConfirm": "Order the wipe",
       "revokeQuestion": "Revoke {model}? It will stop working for field work.",
       "wipeQuestion": "Order {model} to delete its saved data the next time it is online?",
+      "ownPhone": "This is your own phone. Revoking it signs it out of field work; ordering a wipe also deletes its saved data.",
       "done": "Done."
     },
     "resetMfaDone": "Two-step sign-in was reset. They now sign in with their password only and can turn it on again under Two-step sign-in.",
