@@ -327,6 +327,30 @@ describe('send-household-message job', () => {
     });
   });
 
+  describe('recipient allowlist (staging)', () => {
+    const testRow = async (e164: string) => {
+      const staff = (await admin<{ id: string }>(`insert into users (email, name_en) values ($1,'T') returning id`, [`t-${randomUUID()}@example.org`]))[0]!.id;
+      const phone = (await admin<{ id: string }>(`insert into phone_numbers (e164) values ($1) on conflict (e164) do update set e164 = excluded.e164 returning id`, [e164]))[0]!.id;
+      return (await admin<{ id: string }>(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, recipient_user_id, template, status, purpose, country_id, language, contact_kind, phone_number_id)
+         values ($1,'whatsapp','staff',$2,'test_message','queued','application_received',$3,'ar','phone',$4) returning id`, [`test:${randomUUID()}`, staff, gz, phone]))[0]!.id;
+    };
+    const allowed = new Set(['+201080093146']);
+
+    it('a number not on the allowlist is suppressed recipient_not_allowed and nothing reaches Twilio', async () => {
+      const id = await testRow('+970593333333');
+      expect(await send(id, { allowedRecipients: allowed })).toBe('suppressed');
+      expect(twilio.sent).toHaveLength(0);
+      expect((await admin<{ status: string; suppress_reason: string }>(`select status, suppress_reason from outbox_messages where id = $1`, [id]))[0]).toEqual({ status: 'suppressed', suppress_reason: 'recipient_not_allowed' });
+    });
+
+    it('a number on the allowlist is sent', async () => {
+      const id = await testRow('+201080093146');
+      expect(await send(id, { allowedRecipients: allowed })).toBe('accepted');
+      expect(twilio.sent.at(-1)).toMatchObject({ to: '+201080093146' });
+    });
+  });
+
   describe('links by reference (R13)', () => {
     it('a revoked digital ID at send time is suppressed link_revoked and nothing reaches Twilio', async () => {
       const f = await family();

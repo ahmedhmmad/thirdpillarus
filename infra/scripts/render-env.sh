@@ -67,7 +67,13 @@ FIELD_APP_MIN_VERSION="$(opt /bms/field-app-min-version)"
 PUBLIC_RATE_KEY="$(opt /bms/public-rate-key)"
 # alias/bms-<env>-messaging, written by the compute stack. Optional: without it the API still boots (and the worker skips the daily sync) and saving Twilio settings says the secret store is unavailable.
 MESSAGING_KEY_ALIAS="$(opt /bms/messaging-key-alias)"
-for v in DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
+# Family messages go through real Twilio only when /bms/twilio-mode is exactly "live"; unset or "fake" sends nothing (the worker's default).
+TWILIO_MODE="$(opt /bms/twilio-mode)"
+case "$TWILIO_MODE" in ''|fake|live) ;; *) echo "/bms/twilio-mode must be live or fake (got: $TWILIO_MODE)" >&2; exit 2 ;; esac
+# Staging: comma-separated E.164 numbers, the only ones any message may go to (the worker refuses to start on a malformed entry).
+ALLOWED_RECIPIENTS="$(opt /bms/messaging-allowed-recipients)"
+[[ -z "$ALLOWED_RECIPIENTS" || "$ALLOWED_RECIPIENTS" =~ ^[+0-9,\ ]+$ ]] || { echo "/bms/messaging-allowed-recipients must be E.164 numbers separated by commas" >&2; exit 2; }
+for v in TWILIO_MODE ALLOWED_RECIPIENTS DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
 if [ "$ORIGIN_PROTOCOL" = https ]; then
   TLS_CERT="$(get /bms/origin-tls/cert)"
   TLS_KEY="$(get /bms/origin-tls/key)"
@@ -99,6 +105,8 @@ fi
   [ -z "$MESSAGING_KEY_ALIAS" ] || echo "MESSAGING_KEY_ALIAS=$MESSAGING_KEY_ALIAS"
   echo "APP_BASE_URL=$APP_BASE_URL"
   echo "SES_FROM=$SES_FROM"
+  [ -z "$TWILIO_MODE" ] || echo "TWILIO_MODE=$TWILIO_MODE"
+  [ -z "$ALLOWED_RECIPIENTS" ] || echo "MESSAGING_ALLOWED_RECIPIENTS=$ALLOWED_RECIPIENTS"
   echo "AUDIT_BUCKET=$AUDIT_BUCKET"
   echo "FILES_BUCKET=$FILES_BUCKET"
   echo "AWS_REGION=$REGION"

@@ -1,4 +1,5 @@
 import { sql, type Kysely } from 'kysely';
+import { recipientNumber } from '../recipient-allowlist';
 import { CountryReachSettingsSchema, PURPOSE_CONSENT, type MessagePurpose } from '@bms/shared';
 import { TwilioHttpError, hasConsent, quietUntil, reserve, settle, type ActiveConfig, type TwilioPort } from '@bms/messaging';
 import type { LinkResolver } from '../messaging/link';
@@ -18,6 +19,8 @@ export interface SendHouseholdDeps {
   now?: () => Date;
   /** Resolves a row's `linkRef` into the link sent to Twilio (unseals the token). Without it a row that carries a link waits. */
   links?: LinkResolver;
+  /** Staging: only these numbers may be messaged (MESSAGING_ALLOWED_RECIPIENTS). Null or absent: no allowlist. */
+  allowedRecipients?: ReadonlySet<string> | null;
 }
 
 export type SendHouseholdOutcome = 'accepted' | 'skipped' | 'held' | 'suppressed' | 'failed' | 'awaiting_investigation';
@@ -153,6 +156,7 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   // 5. what is sent and to whom
   const d = (await sql<{ address: string | null; first_name: string | null; ref_code: string | null }>`select * from app.outbox_delivery(${row.id}::uuid)`.execute(db)).rows[0];
   if (!d?.address) return suppress('no_contact');
+  if (deps.allowedRecipients && !deps.allowedRecipients.has(recipientNumber(d.address))) return suppress('recipient_not_allowed');
   // a link is resolved here, held in memory for the call, and never written back (not to the row, a log or an error)
   let link = '';
   if (!test && typeof row.vars.linkRef === 'string') {
