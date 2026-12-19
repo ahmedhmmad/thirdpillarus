@@ -129,6 +129,44 @@ describe('manage user', () => {
     expect(calls.find((c) => c.path === '/api/users/u2/mfa-reset')!.body).toEqual({ reason: 'Lost phone' });
   });
 
+  it('shows Resend invite (not Reset password) while first sign-in is pending, after a confirm naming the email', async () => {
+    const calls = setup({
+      'GET /api/users/u2/sign-in-status': () => ({ body: { applicable: true, firstSignInPending: true } }),
+      'POST /api/users/u2/resend-invite': () => ({ body: { ok: true } }),
+    });
+    await openManage();
+    expect(await screen.findByRole('button', { name: en.users.resendInvite })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en.users.resetPassword })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en.users.resendInvite }));
+    expect(calls.some((c) => c.path === '/api/users/u2/resend-invite')).toBe(false);
+    expect(screen.getByText(/Cognito will email a new temporary password to omar@example.org/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: en.users.resendInviteYes }));
+    expect(await screen.findByText(/Invite sent\. omar@example\.org/)).toBeTruthy();
+    expect(calls.find((c) => c.path === '/api/users/u2/resend-invite')!.body).toEqual({ reason: 'Lost phone' });
+  });
+
+  it('shows Reset password after first sign-in; the refusal for your own account is shown by code', async () => {
+    const calls = setup({
+      'GET /api/users/u2/sign-in-status': () => ({ body: { applicable: true, firstSignInPending: false } }),
+      'POST /api/users/u2/reset-password': () => ({ status: 409, body: { error: 'cannot_reset_own_password', message: 'x' } }),
+    });
+    await openManage();
+    fireEvent.click(await screen.findByRole('button', { name: en.users.resetPassword }));
+    expect(screen.queryByRole('button', { name: en.users.resendInvite })).toBeNull();
+    expect(screen.getByText(/omar@example.org will get a code by email and must choose a new password at the next sign-in/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: en.users.resetPasswordYes }));
+    expect(await screen.findByText(en.users.err.cannotResetOwn)).toBeTruthy();
+    expect(calls.find((c) => c.path === '/api/users/u2/reset-password')!.body).toEqual({ reason: 'Lost phone' });
+  });
+
+  it('shows neither button for a user without a password sign-in', async () => {
+    setup({ 'GET /api/users/u2/sign-in-status': () => ({ body: { applicable: false, firstSignInPending: false } }) });
+    await openManage();
+    await screen.findByRole('button', { name: en.users.resetMfa });
+    expect(screen.queryByRole('button', { name: en.users.resetPassword })).toBeNull();
+    expect(screen.queryByRole('button', { name: en.users.resendInvite })).toBeNull();
+  });
+
   it('reset two-step success says what happens next', async () => {
     setup({ 'POST /api/users/u2/mfa-reset': () => ({ status: 200, body: { ok: true } }) });
     await openManage();

@@ -3,6 +3,10 @@ import { ApiError } from '../../api/client';
 const CODES: Record<string, string> = {
   user_not_found: 'users.err.userNotFound',
   mfa_not_applicable: 'users.err.mfaNotApplicable',
+  invite_already_accepted: 'users.err.inviteAlreadyAccepted',
+  sign_in_pending: 'users.err.signInPending',
+  cannot_reset_own_password: 'users.err.cannotResetOwn',
+  user_deactivated: 'users.err.userDeactivated',
   identity_provider_unavailable: 'users.err.idpUnavailable',
 };
 

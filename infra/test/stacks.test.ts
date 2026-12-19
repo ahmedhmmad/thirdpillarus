@@ -262,13 +262,13 @@ describe('edge', () => {
 });
 
 describe('identity', () => {
-  it('grants the API host role AdminCreateUser/AdminGetUser/AdminDeleteUser/AdminSetUserMFAPreference on this user pool only', () => {
+  it('grants the API host role AdminCreateUser/AdminGetUser/AdminDeleteUser/AdminSetUserMFAPreference/AdminResetUserPassword/AdminUserGlobalSignOut on this user pool only', () => {
     const policies = Object.values(t.identity.findResources('AWS::IAM::Policy')) as any[];
     const stmts = policies.flatMap((p) => [p.Properties.PolicyDocument.Statement].flat().map((st: any) => ({ st, roles: p.Properties.Roles })))
       .filter(({ st }) => [st.Action].flat().some((a: string) => a.startsWith('cognito-idp:')));
     expect(stmts).toHaveLength(1);
     const { st, roles } = stmts[0]!;
-    expect([...st.Action].sort()).toEqual(['cognito-idp:AdminCreateUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminSetUserMFAPreference']);
+    expect([...st.Action].sort()).toEqual(['cognito-idp:AdminCreateUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminResetUserPassword', 'cognito-idp:AdminSetUserMFAPreference', 'cognito-idp:AdminUserGlobalSignOut']);
     expect(st.Effect).toBe('Allow');
     const poolId = Object.keys(t.identity.findResources('AWS::Cognito::UserPool'))[0];
     expect(st.Resource).toEqual({ 'Fn::GetAtt': [poolId, 'Arn'] });
@@ -283,6 +283,24 @@ describe('identity', () => {
       EnabledMfas: ['SOFTWARE_TOKEN_MFA'],
       AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
     });
+  });
+
+  it('the invitation (also sent by Resend invite) carries the temporary password and username placeholders, in English and Arabic', () => {
+    t.identity.hasResourceProperties('AWS::Cognito::UserPool', {
+      AdminCreateUserConfig: {
+        InviteMessageTemplate: {
+          EmailSubject: Match.stringLikeRegexp('BMS'),
+          EmailMessage: Match.stringLikeRegexp('\\{####\\}[\\s\\S]*مرحباً|مرحباً[\\s\\S]*\\{####\\}'),
+        },
+      },
+    });
+    const pool = Object.values(t.identity.findResources('AWS::Cognito::UserPool'))[0] as any;
+    const body = JSON.stringify(pool.Properties.AdminCreateUserConfig.InviteMessageTemplate.EmailMessage);
+    // {username} is the internal id with the email alias: only as a reference, never as the sign-in name
+    expect(body).toContain('Account reference: {username}');
+    expect(body).toContain('مرجع الحساب: {username}');
+    expect(body).not.toMatch(/your email \{username\}/);
+    expect(body).toContain('with your email address and the temporary password {####}');
   });
 
   it('an email change takes effect only after the new address is verified', () => {

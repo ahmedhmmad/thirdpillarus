@@ -21,6 +21,18 @@ export interface IdentityProvider {
   getMfa(ref: IdentityRef): Promise<{ applicable: boolean; enabled: boolean }>;
   /** Switches the person's TOTP off so they can enrol again. Throws an error named UserNotFoundException when there is no native user. */
   resetMfa(ref: IdentityRef): Promise<void>;
+  /** The sign-in state of the identity, or null when there is no native Cognito user. `status` is Cognito's UserStatus (FORCE_CHANGE_PASSWORD = invited, never signed in). */
+  getAccountState(ref: IdentityRef): Promise<{ status: string } | null>;
+  /**
+   * Cognito generates a new temporary password and emails its own invitation (AdminCreateUser RESEND). Only valid while
+   * the status is FORCE_CHANGE_PASSWORD. The password never reaches the API.
+   */
+  resendInvite(ref: IdentityRef): Promise<void>;
+  /**
+   * AdminUserGlobalSignOut first (their refresh tokens stop working; if it fails nothing is reset), then
+   * AdminResetUserPassword (Cognito emails a code; the next sign-in asks for it and a new password).
+   */
+  resetPassword(ref: IdentityRef): Promise<void>;
 }
 /** Thrown by createUser when the identity already exists (e.g. left over from an earlier failed invite). */
 export class IdentityExistsError extends Error {
