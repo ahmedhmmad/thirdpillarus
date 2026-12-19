@@ -106,6 +106,8 @@ String? errorTextFor(
     ),
     'household_inactive' => t.errors_household_inactive(p('householdRef')),
     'household_not_found' => t.errors_household_not_found,
+    'hub_registration_denied' => t.errors_hub_registration_denied,
+    'hub_unavailable' => t.errors_hub_unavailable,
     'identity_not_checked' => t.errors_identity_not_checked,
     'insufficient_balance' => t.errors_insufficient_balance(p('names')),
     'invalid_cursor' => t.errors_invalid_cursor,

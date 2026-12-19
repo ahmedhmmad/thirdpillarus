@@ -124,6 +124,33 @@ describe('field offline package', () => {
   }, 120_000);
   afterAll(() => h?.stop());
 
+  it('pins one assigned Android lead per distribution and never silently changes hosts', async () => {
+    const lead = await phone([[gz, 'country_manager']]);
+    const worker = await phone([[gz, 'case_worker']]);
+    const backup = await phone([[gz, 'country_manager']]);
+    const outsider = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    const path = `/api/field/distributions/${d.id}/package`;
+    const pin = 'a'.repeat(64);
+    async function endpoint(p: Phone, hubFingerprint?: string) {
+      const response = await p.post(path, { hubFingerprint });
+      expect(response.status).toBe(201);
+      const manifest = PackageManifestSchema.parse(response.body);
+      const { texts } = await fetchAll(p, manifest);
+      expect(texts.map(sha)).toEqual(manifest.chunkSha256);
+      return JSON.parse(texts[0]!).hub;
+    }
+    expect((await lead.post(path, { hubFingerprint: pin })).status).toBe(403);
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2), ($1,$3), ($1,$4)', [d.id, lead.u.id, worker.u.id, backup.u.id]);
+    expect((await worker.post(path, { hubFingerprint: pin })).status).toBe(403);
+    const expected = { fingerprint: pin, deviceId: lead.device };
+    expect(await endpoint(lead, pin)).toEqual(expected);
+    expect(await endpoint(lead, pin)).toEqual(expected);
+    expect(await endpoint(backup, 'b'.repeat(64))).toEqual(expected);
+    expect(await endpoint(worker)).toEqual(expected);
+    expect(await endpoint(outsider)).toBeUndefined();
+  });
+
   it('includes a signed staff roster only for an assigned lead', async () => {
     const lead = await phone([[gz, 'country_manager']]);
     const worker = await phone([[gz, 'case_worker']]);

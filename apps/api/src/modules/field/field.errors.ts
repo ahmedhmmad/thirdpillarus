@@ -14,6 +14,7 @@ export const FIELD_ERRORS = {
   device_other_user: { status: 409, params: ['ownerName'] },
   device_scope: { status: 403, params: ['needsRole'] },
   held_trust_online_only: { status: 409, params: [] },
+  hub_registration_denied: { status: 403, params: [] },
   package_expired: { status: 409, params: [] },
   package_rate_limited: { status: 429, params: ['max'] },
   package_not_found: { status: 404, params: [] },

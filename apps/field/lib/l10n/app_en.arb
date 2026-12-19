@@ -259,6 +259,8 @@
     }
   },
   "errors_household_not_found": "A household in the request is not in this country. Check the reference codes, or ask a Country Manager if the family should be listed.",
+  "errors_hub_registration_denied": "This phone cannot host this distribution. Ask an assigned Country Manager to set up the hub on their registered Android phone.",
+  "errors_hub_unavailable": "The hub did not confirm this handover. Do not hand anything over. Join the hub’s Wi-Fi and ask the supervisor to check the queue before retrying.",
   "errors_identity_not_checked": "Confirm that the person matches the record (photo or ID) before recording the collection.",
   "errors_insufficient_balance": "The zakat held for {names} is less than the item amount. Lower the amount, leave them out, or ask Finance to check the held balance.",
   "@errors_insufficient_balance": {
@@ -713,6 +715,10 @@
       "name": {}
     }
   },
+  "field_hub_failed": "This phone could not start the hub. Check the hotspot and connection, and ask the Country Manager to verify the assigned phone and distribution.",
+  "field_hub_instructions": "Turn on this Android phone’s Wi-Fi hotspot. Start the hub while online, then have staff download the distribution again and join the hotspot. Keep this phone powered and the app open.",
+  "field_hub_start": "Start distribution hub",
+  "field_hub_stop": "Stop distribution hub",
   "field_lock_failed": "Could not unlock. Use the phone screen lock (PIN, pattern, fingerprint or face) and try again.",
   "field_lock_prompt": "Unlock to continue handing out aid.",
   "field_lock_title": "Locked",

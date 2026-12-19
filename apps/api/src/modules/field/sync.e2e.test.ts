@@ -85,6 +85,9 @@ describe('field sync', () => {
     const relay = { staffId: worker.u.id, packageId: pack.body.packageId, token: pack.body.hubToken };
     const bad = await send(hub, [{ ...item, type: 'hub_collection', relay: { ...relay, packageId: randomUUID() } }]);
     expect(bad.body.items[0].status).toBe('rejected');
+    const unregistered = await send(hub, [{ ...item, type: 'hub_collection', relay }]);
+    expect(unregistered.body.items[0].status).toBe('rejected');
+    expect((await hub.post(`/api/field/distributions/${d.id}/package`, { hubFingerprint: 'c'.repeat(64) })).status).toBe(201);
     expect(await rows(item.collection.id)).toHaveLength(0);
     const ok = await send(hub, [{ ...item, type: 'hub_collection', relay }]);
     expect(ok.body.items[0].status).toBe('accepted');

@@ -2033,6 +2033,8 @@
     "device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.",
     "device_other_user": "This phone is already registered to {ownerName}, so it cannot be used by another account. A Country Manager or System Admin can revoke it from {ownerName}'s devices; after that, reinstall the app on it so it registers as a new phone, or use another phone.",
     "device_scope": "This account may not manage the devices of that user. Ask a {needsRole} of one of their countries, or a System Admin, to do it.",
+    "hub_registration_denied": "This phone cannot host this distribution. Ask an assigned Country Manager to set up the hub on their registered Android phone.",
+    "hub_unavailable": "The hub did not confirm this handover. Do not hand anything over. Join the hub’s Wi-Fi and ask the supervisor to check the queue before retrying.",
     "held_trust_online_only": "Aid from held trust funds can only be recorded while the phone is online, so this handover was not saved. Connect to the internet and record it again.",
     "package_rate_limited": "This phone has already downloaded this distribution {max} times in the last hour, which is the most allowed. Wait an hour, or keep working from the list already on the phone.",
     "invalid_cursor": "The list of changes could not be read because its position marker is not one this server made. Reload the distribution; the app will start the changes again.",
@@ -3765,6 +3767,12 @@
     "scopeEach": "Period of each country (see the table above)"
   },
   "field": {
+    "hub": {
+      "start": "Start distribution hub",
+      "stop": "Stop distribution hub",
+      "instructions": "Turn on this Android phone’s Wi-Fi hotspot. Start the hub while online, then have staff download the distribution again and join the hotspot. Keep this phone powered and the app open.",
+      "failed": "This phone could not start the hub. Check the hotspot and connection, and ask the Country Manager to verify the assigned phone and distribution."
+    },
     "lock": {
       "title": "Locked",
       "prompt": "Unlock to continue handing out aid.",

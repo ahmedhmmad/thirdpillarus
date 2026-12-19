@@ -128,6 +128,7 @@ export type PackageManifest = z.output<typeof PackageManifestSchema>;
 export const PackageChunkSchema = z.object({
   index: z.number().int().min(0), recipients: z.array(FieldRecipientSchema),
   hubStaff: z.array(z.object({ id: uuidSchema, name: z.string() })).optional(),
+  hub: z.object({ fingerprint: z.string().regex(/^[a-f0-9]{64}$/), deviceId: uuidSchema }).optional(),
 });
 export type PackageChunk = z.output<typeof PackageChunkSchema>;
 

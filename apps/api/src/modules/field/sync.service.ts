@@ -119,6 +119,8 @@ export class SyncService {
           select a.revoked, a.owner_deactivated, coalesce(p.last_pulled_at, p.generated_at) as pulled
           from app.field_sync_device(${origin}::uuid) a
           join field_packages p on p.user_id = a.owner_id
+          join field_hubs h on h.distribution_id = p.distribution_id and h.country_id = p.country_id
+            and h.user_id = ${ctx.userId}::uuid and h.device_id = ${batch.deviceId}::uuid
           where a.owner_id = ${staffId}::uuid and p.id = ${packageId}::uuid and p.device_id = ${origin}::uuid
             and p.country_id = ${d.countryId}::uuid and p.distribution_id = ${item.distributionId}::uuid
             and exists (select 1 from distribution_staff s where s.distribution_id = p.distribution_id and s.user_id = ${ctx.userId}::uuid)

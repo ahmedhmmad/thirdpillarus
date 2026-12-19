@@ -90,7 +90,7 @@ export class PackageService {
    * Builds the package of a distribution for a phone and stores it: the recipients in chunks of 50, each with its sha256, and the
    * signed manifest. Chunks are stored once, so a download that resumes gets the same bytes.
    */
-  async create(ctx: RequestCtx, countryId: string, distributionId: string, deviceId: string, lead: boolean): Promise<PackageManifest> {
+  async create(ctx: RequestCtx, countryId: string, distributionId: string, deviceId: string, lead: boolean, hubFingerprint?: string): Promise<PackageManifest> {
     const snap = await withTx(ctx, async (tx) => {
       const made = (await sql<{ n: number }>`select count(*)::int as n from field_packages
         where distribution_id = ${distributionId}::uuid and device_id = ${deviceId}::uuid and user_id = ${ctx.userId}::uuid
@@ -105,7 +105,21 @@ export class PackageService {
           and exists (select 1 from distribution_staff a
                       where a.distribution_id = s.distribution_id and a.user_id = ${ctx.userId}::uuid)
         order by u.id`.execute(tx)).rows : [];
-      return { ...snapshot, hubStaff };
+      if (hubFingerprint) {
+        const android = hubStaff.some((u) => u.id === ctx.userId) && (await sql`
+          select 1 from devices where id = ${deviceId}::uuid and user_id = ${ctx.userId}::uuid
+            and platform = 'android' and revoked_at is null and wipe_requested_at is null`.execute(tx)).rows.length;
+        if (!android) throw new FieldError('hub_registration_denied', 'Ask an assigned Country Manager to register their Android phone as the hub.');
+        await sql`insert into field_hubs (distribution_id, country_id, device_id, fingerprint)
+          values (${distributionId}::uuid, ${countryId}::uuid, ${deviceId}::uuid, ${hubFingerprint})
+          on conflict do nothing`.execute(tx);
+      }
+      const hub = (await sql<{ fingerprint: string; deviceId: string }>`
+        select h.fingerprint, h.device_id as "deviceId" from field_hubs h
+        join distribution_staff s on s.distribution_id = h.distribution_id and s.user_id = h.user_id
+        where h.distribution_id = ${distributionId}::uuid and h.country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+      if (hubFingerprint && !hub) throw new FieldError('hub_registration_denied', 'Use a new certificate for this distribution.');
+      return { ...snapshot, hubStaff, hub };
     });
     // photos are read and cut outside the transaction: S3 is slow and the connection is needed elsewhere
     const thumbs = await this.thumbnails.forDocuments(snap.photos);
@@ -115,6 +129,7 @@ export class PackageService {
       chunks.push(JSON.stringify(PackageChunkSchema.parse({
         index: i, recipients: recipients.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE),
         ...(i === 0 && snap.hubStaff.length ? { hubStaff: snap.hubStaff } : {}),
+        ...(i === 0 && snap.hub ? { hub: snap.hub } : {}),
       })));
     }
     return withTx(ctx, async (tx) => {
