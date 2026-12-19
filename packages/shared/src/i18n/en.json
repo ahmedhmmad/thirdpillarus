@@ -2790,7 +2790,7 @@
     },
     "mappings": {
       "title": "Senders and templates",
-      "help": "Pick one country at a time. A mapping whose template is not approved, or whose sender is not available, stays selected and is flagged: messages for it will not be sent until you fix it.",
+      "help": "The templates you save apply to every country. Only the senders are chosen per country. A template that is not approved, or a sender that is not available, stays selected and is flagged: those messages are not sent until you fix it.",
       "country": "Country",
       "whatsappSender": "WhatsApp sender",
       "smsSender": "SMS sender",
