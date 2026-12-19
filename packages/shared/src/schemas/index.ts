@@ -17,3 +17,4 @@ export * from './messaging';
 export * from './consent';
 export * from './invitations';
 export * from './public';
+export * from './public-application';

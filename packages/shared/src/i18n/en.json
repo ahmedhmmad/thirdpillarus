@@ -3126,7 +3126,7 @@
       "staff": "Entered by staff",
       "import": "Imported",
       "invitation": "Invitation link",
-      "public": "Public link"
+      "public_link": "Public link"
     },
     "tableOf": "{name} (table)"
   },

@@ -15,9 +15,31 @@ export interface PublicCard {
   nextDistributions: Array<{ name: string; date?: string; start?: string; end?: string; location?: { name: string; address: string } }>;
 }
 
+/** What the application page needs to start (app.public_apply_config). */
+export interface ApplyConfigRow {
+  countryId: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  phoneCode: string;
+  familyEmailAllowed: boolean;
+  applicationsOpen: boolean;
+  pausedMessage: { ar: string; en: string };
+  turnstileSiteKey: string | null;
+}
+
+/** app.public_draft_get: the draft's state, and its payload while it is live. */
+export type DraftRead =
+  | { state: 'ok'; payload: Record<string, unknown>; lastSavedAt: string }
+  | { state: 'expired' | 'gone' }
+  | { state: 'submitted'; submitKey: string | null; householdIds: string[] };
+
+/** app.public_draft_save: what became of the write. */
+export type DraftWrite = { state: 'saved'; id: string } | { state: 'expired' | 'gone' | 'submitted' };
+
 /**
  * The anonymous pool. It connects as `app_public`, a role with no table privilege, and this class is the only code that uses it:
- * it calls two definer functions and nothing else (see db/migrations/0061_public_digital_id.sql).
+ * it calls definer functions and nothing else (see db/migrations/0061_public_digital_id.sql).
  */
 @Injectable()
 export class PublicDb implements OnModuleDestroy {
@@ -27,6 +49,23 @@ export class PublicDb implements OnModuleDestroy {
   async card(tokenHashHex: string): Promise<PublicCard | null> {
     const r = await sql<{ r: PublicCard | null }>`select app.public_digital_id(decode(${tokenHashHex}, 'hex')) as r`.execute(this.db);
     return r.rows[0]?.r ?? null;
+  }
+
+  /** The country behind a public application link, or null for an unknown code. */
+  async applyConfig(code: string): Promise<ApplyConfigRow | null> {
+    const r = await sql<{ r: ApplyConfigRow | null }>`select app.public_apply_config(${code}) as r`.execute(this.db);
+    return r.rows[0]?.r ?? null;
+  }
+
+  async draftGet(id: string, countryId: string): Promise<DraftRead> {
+    const r = await sql<{ r: DraftRead }>`select app.public_draft_get(${id}::uuid, ${countryId}::uuid) as r`.execute(this.db);
+    return r.rows[0]!.r;
+  }
+
+  /** A null id starts a draft. The payload holds sealed ID numbers only. */
+  async draftSave(id: string | null, countryId: string, payload: Record<string, unknown>): Promise<DraftWrite> {
+    const r = await sql<{ r: DraftWrite }>`select app.public_draft_save(${id}::uuid, ${countryId}::uuid, ${JSON.stringify(payload)}::jsonb) as r`.execute(this.db);
+    return r.rows[0]!.r;
   }
 
   /** Counts one hit on a hashed key; 0 while within the limit, else the seconds to wait. */

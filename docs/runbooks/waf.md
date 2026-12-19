@@ -58,7 +58,7 @@ Six standard CloudWatch alarms in the monitoring stack, on the existing SNS topi
 |---|---|---|
 | `Api5xxRate` | `{"metric":"Api5xxRate"}` one line per 5xx response | Sum >= 10 in 5 min |
 | `ApiLatencyP95` | `{"metric":"ApiLatencyP95","value":<ms>}` per request | p95 > 2000 ms for 3 x 5 min |
-| `PublicRefusals` | `{"metric":"PublicRefusals"}` per refused public request | Sum >= 50 in 5 min |
+| `PublicRefusals` | `{"metric":"PublicRefusals","reason":…}` per refused public request: rate limits, a wrong Origin or CSRF value, a failed human check (not an expired draft or a paused country, which are ordinary) | Sum >= 50 in 5 min |
 | `InvalidTokenBurst` | `{"metric":"InvalidTokenBurst"}` per invalid token | Sum >= 30 in 5 min |
 | `MessagingFailureRate` | `{"metric":"MessagingFailureRate"}` per failed message | Sum >= 5 in 15 min |
 | `MessagingSpendDaily` | `{"metric":"MessagingSpendDaily","value":<USD>}` per send | Sum >= 25 USD in a day (`MESSAGING_DAILY_SPEND_ALERT_USD`) |

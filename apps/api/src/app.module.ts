@@ -16,6 +16,7 @@ import { ReportingModule } from './modules/reporting/reporting.module';
 import { PublicModule } from './modules/public/public.module';
 import { MessagingModule, type MessagingOptions } from './modules/messaging/messaging.module';
 import type { DbOptions } from './platform/db';
+import type { TurnstilePort } from './modules/public/turnstile';
 import { PlatformModule, type PlatformOptions } from './platform/platform.module';
 
 export type AppOptions = PlatformOptions & {
@@ -30,6 +31,8 @@ export type AppOptions = PlatformOptions & {
   messaging?: MessagingOptions;
   /** The anonymous pool of the public pages (role app_public); defaults to the API's own connection. */
   publicDb?: DbOptions;
+  /** The human check of the public form; tests pass a fake, production reads TURNSTILE_MODE. */
+  turnstile?: TurnstilePort;
 };
 
 @Module({})
@@ -53,7 +56,7 @@ export class AppModule {
         ReportingModule,
         FieldModule,
         MessagingModule.register({ appBaseUrl: opts.appBaseUrl, ...opts.messaging }),
-        PublicModule.register({ db: opts.publicDb ?? opts.db }),
+        PublicModule.register({ db: opts.publicDb ?? opts.db, appOrigin: opts.appBaseUrl, ...(opts.messaging?.secretStore ? { secretStore: opts.messaging.secretStore } : {}), ...(opts.turnstile ? { turnstile: opts.turnstile } : {}) }),
       ],
     };
   }

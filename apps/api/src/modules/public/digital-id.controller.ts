@@ -31,7 +31,7 @@ const MESSAGES = {
 type Refusal = keyof typeof MESSAGES;
 
 /** One line per refusal, with the metric name the alarm filters on (docs/runbooks/waf.md, monitoring-stack.ts). No address, token or personal data. */
-function logRefusal(reason: string): void {
+export function logRefusal(reason: string): void {
   console.log(JSON.stringify({ metric: 'PublicRefusals', reason }));
 }
 
@@ -44,7 +44,7 @@ function imageType(b: Buffer): string | null {
 }
 
 /** Header values for a public answer: nothing cached, nothing indexed, no referrer. */
-function noStore(res: Reply): void {
+export function noStore(res: Reply): void {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   res.setHeader('Referrer-Policy', 'no-referrer');

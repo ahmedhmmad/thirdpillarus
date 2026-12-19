@@ -2,7 +2,7 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
   type ImportCommitJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { ActiveConfig, TwilioPort } from '@bms/messaging';
@@ -13,6 +13,7 @@ import { runFieldPackagePurge } from './jobs/field-package-purge';
 import { commitImport, markImportFailed } from './jobs/import-commit';
 import { runMessagingSync } from './jobs/messaging-sync';
 import { runPendingRateSweep } from './jobs/pending-rate-sweep';
+import { runPublicDraftExpiry } from './jobs/public-draft-expiry';
 import { reconcileMessages } from './jobs/reconcile-messages';
 import { runReportPdf, type PdfFileStore, type ReportPdfJob } from './jobs/report-pdf';
 import { runReportRefresh } from './jobs/report-refresh';
@@ -67,6 +68,7 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(REPORT_PDF_QUEUE, { ...REPORT_PDF_QUEUE_OPTIONS });
   await boss.createQueue(REPORT_SWEEP_QUEUE, { retryLimit: 1, retryDelay: 30, expireInSeconds: 240, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FIELD_PACKAGE_PURGE_QUEUE, { retryLimit: 1, retryDelay: 60, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(PUBLIC_DRAFT_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(MESSAGING_SYNC_QUEUE, { retryLimit: 2, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   // One family message per job. pg-boss retries only a job that throws, and the handler throws only for a refusal Twilio says created nothing (429, 503): retry 3 times, 60 s apart, doubling.
   await boss.createQueue(SEND_HOUSEHOLD_QUEUE, { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
@@ -226,6 +228,11 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.schedule(FIELD_PACKAGE_PURGE_QUEUE, '10 * * * *', null, { tz: 'UTC' });
   await boss.work(FIELD_PACKAGE_PURGE_QUEUE, async () => {
     await runFieldPackagePurge(deps.db, log);
+  });
+  // Daily at 03:15 UTC: public application drafts 7 days past their last save.
+  await boss.schedule(PUBLIC_DRAFT_EXPIRY_QUEUE, '15 3 * * *', null, { tz: 'UTC' });
+  await boss.work(PUBLIC_DRAFT_EXPIRY_QUEUE, async () => {
+    await runPublicDraftExpiry(deps.db, log);
   });
   if (deps.messaging) {
     const messaging = deps.messaging;

@@ -64,7 +64,7 @@ export class UsersService {
     return withTx(ctx, async (tx) => {
       const rows = (await sql<RawUser>`
         select id, email, name_en, name_ar, locale, deactivated_at, created_at from users
-        where (${after}::uuid is null or id > ${after}::uuid) order by id limit ${q.limit + 1}`.execute(tx)).rows;
+        where not is_system and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${q.limit + 1}`.execute(tx)).rows;
       const page = toPage(rows.map((r) => ({ ...toUser(r) })), q);
       if (page.items.length) {
         const roles = await sql<{ user_id: string; country_id: string; role: string }>`

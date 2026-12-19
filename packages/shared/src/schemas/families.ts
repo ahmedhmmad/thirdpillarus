@@ -225,6 +225,8 @@ export function makeIntakeInputSchema(countryPhoneCode?: string) {
       wakalahWordingVersion: z.string().trim().min(1).max(50),
       /** The wakalah text and the privacy notice were both read and accepted (mockup section 8). */
       wakalahAcknowledged: z.boolean(),
+      /** Set only by the public application: it asks no wakalah online, staff record it later. A staff draft never carries it (IntakeService drops it). */
+      wakalahDeferred: z.boolean().optional(),
       privacyAcknowledged: z.boolean(),
       perPerson: z.array(
         z.object({
@@ -296,7 +298,7 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx): void {
     seen.add(c.personKey);
   });
   for (const m of members) if (!seen.has(m.key)) bad(['consent', 'perPerson'], `consent entry missing for ${m.key}`);
-  if (!v.consent.wakalahAcknowledged) bad(['consent', 'wakalahAcknowledged'], 'the wakalah must be acknowledged');
+  if (!v.consent.wakalahAcknowledged && !v.consent.wakalahDeferred) bad(['consent', 'wakalahAcknowledged'], 'the wakalah must be acknowledged');
   if (!v.consent.privacyAcknowledged) bad(['consent', 'privacyAcknowledged'], 'the privacy notice must be acknowledged');
 
   // required fields per family type

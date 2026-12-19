@@ -8,6 +8,7 @@ import {
   splitFamilyUnits,
   unitFamilyType,
   type IntakeInput,
+  type ConsentSource,
   type IntakeMessagingConsent,
   type PlannedUnit,
   type UnitMember,
@@ -21,19 +22,25 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 import { openReviewItem } from './review-items';
 import { holdsMedical } from './documents.service';
 
-const ID_TYPE = 'national_id';
+export const ID_TYPE = 'national_id';
 const MAX_MATCHES = 20;
 /** What the intake messaging boxes grant: every operational purpose except `invitation` (an invitation is sent before registration, under its own consent). */
 const INTAKE_CONSENT_PURPOSES = ['application_updates', 'digital_id', 'assistance_notifications', 'distribution_reminders'] as const;
 
 /** An ID number sealed at draft-save time; the plain value is never stored. Kept in payload._ids by member key. */
-interface SealedId {
+export interface SealedId {
   personId: string;
   enc: string; // base64
   last4: string;
   hmac: string; // base64
 }
-type SealedIds = Record<string, SealedId>;
+export type SealedIds = Record<string, SealedId>;
+
+/** What a submit differs in when it is not a staff entry: the household's source and the source its consent events name. */
+export interface SubmitOptions {
+  intakeSource?: 'public_link' | 'invitation';
+  consentSource?: ConsentSource;
+}
 
 export type DuplicateMatch = { householdId: string; refCode: string | null; personName: string; matchedOn: 'id' | 'phone' | 'name_dob' };
 
@@ -89,7 +96,18 @@ export class IntakeService {
     });
   }
 
-  async submit(ctx: RequestCtx, countryId: string, id: string, confirmDuplicates: boolean): Promise<{ householdIds: string[] }> {
+  /**
+   * An intake draft whose ID numbers are already sealed (the public form seals each one when its own draft is saved), inside the caller's
+   * transaction. `payload` is the intake shape without ID numbers; `sealed` rides beside it as `_ids`, as in a staff draft.
+   */
+  async createSealedDraft(tx: Kysely<DB>, countryId: string, payload: Record<string, unknown>, sealed: SealedIds): Promise<{ id: string }> {
+    const rows = await sql<{ id: string }>`
+      insert into intake_submissions (country_id, status, payload) values (${countryId}::uuid, 'draft', ${JSON.stringify({ ...payload, _ids: sealed })}::jsonb)
+      returning id`.execute(tx);
+    return { id: rows.rows[0]!.id };
+  }
+
+  async submit(ctx: RequestCtx, countryId: string, id: string, confirmDuplicates: boolean, opts: SubmitOptions = {}): Promise<{ householdIds: string[] }> {
     return withTx(ctx, async (tx) => {
       const draft = await this.lockDraft(tx, ctx, countryId, id);
       if (draft.status !== 'draft') throw new ConflictException({ error: 'already_submitted' });
@@ -108,7 +126,7 @@ export class IntakeService {
         if (matches.length > 0) throw new PossibleDuplicateError(matches);
       }
 
-      const created = await this.createUnits(tx, countryId, ctx.userId, input, planned, sealed);
+      const created = await this.createUnits(tx, countryId, ctx.userId, input, planned, sealed, opts);
       await this.afterUnitsCreated(tx, ctx, countryId, created);
       await this.recordMedical(tx, ctx, countryId, created);
 
@@ -226,6 +244,11 @@ export class IntakeService {
   private async storable(payload: Record<string, unknown>, previous: SealedIds = {}, medicalOk = false): Promise<Record<string, unknown>> {
     const rest = { ...payload };
     delete rest._ids; // never trust a client-supplied sidecar
+    if (rest.consent && typeof rest.consent === 'object') {
+      const consent = { ...(rest.consent as Record<string, unknown>) };
+      delete consent.wakalahDeferred; // only the public form defers the wakalah, and it does not come through here
+      rest.consent = consent;
+    }
     if (!medicalOk) delete rest.medical; // RF4: medical answers are kept only for a caller holding `medical`
     const sealed: SealedIds = {};
     const units = Array.isArray(rest.units) ? rest.units : [];
@@ -308,6 +331,7 @@ export class IntakeService {
     input: IntakeInput,
     planned: PlannedUnit[],
     sealed: SealedIds,
+    opts: SubmitOptions,
   ): Promise<CreatedIntake> {
     const schooling = new Map(input.children.map((c) => [c.personKey, c.schooling]));
     const personIds = new Map<string, string>();
@@ -316,7 +340,7 @@ export class IntakeService {
     for (const unit of planned) {
       const h = await sql<{ id: string }>`
         insert into households (country_id, status, family_type, intake_source, preferred_language, case_worker_id, address, housing)
-        values (${countryId}::uuid, 'pending_review', ${unitFamilyType(unit, input.familyType)}, 'staff', ${input.preferredLanguage}, ${userId}::uuid,
+        values (${countryId}::uuid, 'pending_review', ${unitFamilyType(unit, input.familyType)}, ${opts.intakeSource ?? 'staff'}, ${input.preferredLanguage}, ${userId}::uuid,
                 ${JSON.stringify(input.address)}::jsonb, ${JSON.stringify({ type: input.housing })}::jsonb)
         returning id`.execute(tx);
       const householdId = h.rows[0]!.id;
@@ -338,7 +362,7 @@ export class IntakeService {
                   ${m.maritalStatus ?? null}, ${s ? Buffer.from(s.enc, 'base64') : null}, ${s?.last4 ?? null}, ${s ? Buffer.from(s.hmac, 'base64') : null}, ${JSON.stringify(details)}::jsonb)`.execute(tx);
         if (m.phone) {
           const phoneId = await this.addContact(tx, countryId, personId, m.phone, details.consent);
-          await this.recordMessagingConsent(tx, userId, personId, phoneId, consent?.messaging);
+          await this.recordMessagingConsent(tx, userId, personId, phoneId, consent?.messaging, opts.consentSource ?? 'staff_intake');
         }
       }
     }
@@ -370,11 +394,11 @@ export class IntakeService {
    * The ticked WhatsApp and SMS boxes become one `staff_intake` grant on the person's own phone. An unticked box writes nothing (it is not a
    * withdrawal). The email box has no contact point to attach to at intake (members have a phone only), so it records nothing here.
    */
-  private async recordMessagingConsent(tx: Kysely<DB>, userId: string, personId: string, phoneId: string, m: IntakeMessagingConsent | undefined): Promise<void> {
+  private async recordMessagingConsent(tx: Kysely<DB>, userId: string, personId: string, phoneId: string, m: IntakeMessagingConsent | undefined, source: ConsentSource): Promise<void> {
     const channels = (['whatsapp', 'sms'] as const).filter((c) => m?.[c]);
     if (channels.length === 0) return;
     await this.consent.record(tx, {
-      personId, contact: { phoneNumberId: phoneId }, status: 'granted', purposes: [...INTAKE_CONSENT_PURPOSES], channels, source: 'staff_intake',
+      personId, contact: { phoneNumberId: phoneId }, status: 'granted', purposes: [...INTAKE_CONSENT_PURPOSES], channels, source,
       wordingVersion: m?.wordingVersion ?? null, recordedBy: userId, consentedOn: new Date().toISOString().slice(0, 10),
     });
   }

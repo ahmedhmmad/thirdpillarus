@@ -1,0 +1,255 @@
+import { Body, Controller, Get, HttpCode, HttpException, Inject, Param, Post, Req, Res } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
+import { z } from 'zod';
+import { PUBLIC_CONSENT_WORDING, PublicDraftSchema, PublicSubmitSchema, type PublicConsentWording, type PublicDraft } from '@bms/shared';
+import { Public } from '../../platform/permission';
+import { ZodPipe } from '../../platform/zod.pipe';
+import { clientIp, type IpRequest } from './client-ip';
+import { PUBLIC_APP_ORIGIN } from './public.tokens';
+import { DRAFT_COOKIE, PUBLIC_CSRF_COOKIE, PUBLIC_CSRF_HEADER, clearedDraftCookie, cookieValues, csrfCookie, csrfOk, draftCookie, newCsrfToken, originOk } from './csrf';
+import { DraftRefusal, DraftsService } from './drafts.service';
+import { logRefusal, noStore } from './digital-id.controller';
+import { PublicDb, type ApplyConfigRow } from './public-db';
+import { RateLimitService } from './rate-limit.service';
+import { TURNSTILE_PORT, type TurnstilePort } from './turnstile';
+
+type Bilingual = { en: string; ar: string };
+type ApplyRequest = IpRequest & { url: string; headers: Record<string, string | string[] | undefined> };
+type Reply = { setHeader(name: string, value: string | number | string[]): void };
+
+/** What a refusal says, in both languages: the page shows the one for its language. */
+const MESSAGES = {
+  country_not_found: { en: 'This application link is not valid. Ask Third Pillar for the right link.', ar: 'رابط التقديم هذا غير صالح. اطلب من ثيرد بيلر الرابط الصحيح.' },
+  applications_closed: { en: 'Applications are paused for now. Please try again later.', ar: 'استقبال الطلبات متوقف مؤقتًا. يرجى المحاولة لاحقًا.' },
+  draft_expired: {
+    en: 'Your saved answers expired after 7 days. Please start again.',
+    ar: 'انتهت صلاحية إجاباتك المحفوظة بعد 7 أيام. يرجى البدء من جديد.',
+  },
+  human_check_failed: { en: 'We could not confirm that you are a person. Please try again.', ar: 'تعذّر التأكد من أنك شخص حقيقي. يرجى المحاولة مرة أخرى.' },
+  bad_origin: {
+    en: 'This request did not come from the application page. Open the page again and retry.',
+    ar: 'لم يأتِ هذا الطلب من صفحة التقديم. افتح الصفحة من جديد وحاول مرة أخرى.',
+  },
+  csrf_invalid: {
+    en: 'This page has been open too long or was opened in another window. Reload the page and try again.',
+    ar: 'بقيت هذه الصفحة مفتوحة طويلًا أو فُتحت في نافذة أخرى. أعد تحميل الصفحة وحاول مرة أخرى.',
+  },
+  too_many_requests: { en: 'Too many requests. Wait a minute, then try again.', ar: 'طلبات كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.' },
+  too_many_attempts: { en: 'Too many attempts. Try again in an hour.', ar: 'محاولات كثيرة جدًا. حاول مرة أخرى بعد ساعة.' },
+  already_submitted: { en: 'This application was already sent. To apply again, start a new application.', ar: 'تم إرسال هذا الطلب من قبل. لتقديم طلب جديد ابدأ طلبًا جديدًا.' },
+  application_incomplete: { en: 'Some answers are missing. Please check the highlighted questions.', ar: 'بعض الإجابات ناقصة. يرجى مراجعة الأسئلة المحدّدة.' },
+  application_invalid: { en: 'Some answers are not valid. Please check the highlighted questions.', ar: 'بعض الإجابات غير صالحة. يرجى مراجعة الأسئلة المحدّدة.' },
+  invalid_id_number: { en: 'This ID number is not valid. Check it and try again.', ar: 'رقم الهوية هذا غير صالح. تحقق منه وحاول مرة أخرى.' },
+  draft_too_large: { en: 'The answers are too long to save.', ar: 'الإجابات أطول من أن تُحفظ.' },
+} as const satisfies Record<string, Bilingual>;
+
+type Refusal = keyof typeof MESSAGES;
+
+function refuse(res: Reply, status: number, code: Refusal, reason: string | null, extra: Record<string, unknown> = {}, retryAfter?: number): never {
+  if (reason) logRefusal(reason);
+  if (retryAfter !== undefined) res.setHeader('Retry-After', retryAfter);
+  throw new HttpException({ code, message: MESSAGES[code], ...extra, ...(retryAfter !== undefined ? { retryAfterSeconds: retryAfter } : {}) }, status);
+}
+
+const CountryParam = z.string().regex(/^[A-Za-z]{2}$/);
+const uuid = z.string().uuid();
+
+/** The country's own paused message when it wrote one, else the standard text. */
+const pausedText = (cfg: ApplyConfigRow): Bilingual => ({
+  en: cfg.pausedMessage.en.trim() || MESSAGES.applications_closed.en,
+  ar: cfg.pausedMessage.ar.trim() || MESSAGES.applications_closed.ar,
+});
+
+/** The reference a family is given: the first household of the application (staff find it by the same code). */
+export const referenceOf = (householdId: string): string => `TP-${householdId.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+
+/**
+ * The public application form (design 5.7). No sign-in. Every state-changing request passes the same sequence: the address limit, a strict
+ * Origin check, the double-submit CSRF pair, then the route's own limits. Drafts live on the server behind an HttpOnly cookie; the submit
+ * needs a Turnstile token and is idempotent on its submit key. The database is reached through `app_public` definer functions (drafts, config)
+ * and, for the submit only, the API's own pool as the "Public application" system user.
+ */
+@ApiExcludeController()
+@Controller('api/public/apply')
+export class ApplyController {
+  constructor(
+    @Inject(PublicDb) private readonly db: PublicDb,
+    @Inject(RateLimitService) private readonly limits: RateLimitService,
+    @Inject(DraftsService) private readonly drafts: DraftsService,
+    @Inject(TURNSTILE_PORT) private readonly turnstile: TurnstilePort,
+    @Inject(PUBLIC_APP_ORIGIN) private readonly appOrigin: string,
+  ) {}
+
+  /** The address limit of every route. Returns the viewer's address as the limits count it. */
+  private async arrive(req: ApplyRequest, res: Reply): Promise<string> {
+    noStore(res);
+    const ip = clientIp(req);
+    const wait = await this.limits.hit('apply_ip', ip);
+    if (wait > 0) refuse(res, 429, 'too_many_requests', 'apply_ip_rate', {}, wait);
+    return ip;
+  }
+
+  /** Origin and CSRF, for every request that changes something. */
+  private guardWrite(req: ApplyRequest, res: Reply): void {
+    if (!originOk(req.headers.origin, this.appOrigin)) refuse(res, 403, 'bad_origin', 'bad_origin');
+    if (!csrfOk(req.headers.cookie, req.headers[PUBLIC_CSRF_HEADER])) refuse(res, 403, 'csrf_invalid', 'csrf_invalid');
+  }
+
+  private async country(res: Reply, code: string): Promise<ApplyConfigRow> {
+    const parsed = CountryParam.safeParse(code);
+    const cfg = parsed.success ? await this.db.applyConfig(parsed.data) : null;
+    if (!cfg) refuse(res, 404, 'country_not_found', null);
+    return cfg;
+  }
+
+  private draftIdOf(req: ApplyRequest): string | null {
+    for (const v of cookieValues(req.headers.cookie, DRAFT_COOKIE)) if (uuid.safeParse(v).success) return v;
+    return null;
+  }
+
+  @Get(':countryCode/config')
+  @Public()
+  async config(@Req() req: ApplyRequest, @Res({ passthrough: true }) res: Reply, @Param('countryCode') code: string): Promise<{
+    country: { code: string; nameAr: string; nameEn: string; phoneCode: string };
+    languages: ['ar', 'en'];
+    applicationsOpen: boolean;
+    pausedMessage: Bilingual | null;
+    turnstileSiteKey: string | null;
+    familyEmailAllowed: boolean;
+    consent: PublicConsentWording;
+    csrfToken: string;
+  }> {
+    await this.arrive(req, res);
+    const cfg = await this.country(res, code);
+    // One CSRF value per browser: an existing cookie is kept, so two tabs of one page agree.
+    const csrf = cookieValues(req.headers.cookie, PUBLIC_CSRF_COOKIE).find((v) => v.length >= 32) ?? newCsrfToken();
+    res.setHeader('Set-Cookie', csrfCookie(csrf));
+    return {
+      country: { code: cfg.code, nameAr: cfg.nameAr, nameEn: cfg.nameEn, phoneCode: cfg.phoneCode },
+      languages: ['ar', 'en'],
+      applicationsOpen: cfg.applicationsOpen,
+      pausedMessage: cfg.applicationsOpen ? null : pausedText(cfg),
+      turnstileSiteKey: cfg.turnstileSiteKey,
+      familyEmailAllowed: cfg.familyEmailAllowed,
+      consent: PUBLIC_CONSENT_WORDING,
+      csrfToken: csrf,
+    };
+  }
+
+  /** The saved answers behind the cookie, to resume. No cookie, or none that belongs to this country: no draft (not an error). */
+  @Get(':countryCode/draft')
+  @Public()
+  async resume(@Req() req: ApplyRequest, @Res({ passthrough: true }) res: Reply, @Param('countryCode') code: string): Promise<{ draft: PublicDraft | null; savedAt?: string }> {
+    await this.arrive(req, res);
+    const cfg = await this.country(res, code);
+    const id = this.draftIdOf(req);
+    if (!id) return { draft: null };
+    const d = await this.drafts.load(id, cfg.countryId);
+    if (d.state === 'ok') return { draft: d.answers, savedAt: d.lastSavedAt };
+    if (d.state === 'expired') {
+      res.setHeader('Set-Cookie', clearedDraftCookie());
+      refuse(res, 410, 'draft_expired', null);
+    }
+    if (d.state === 'gone') res.setHeader('Set-Cookie', clearedDraftCookie());
+    return { draft: null }; // gone or already sent: the page starts a new application
+  }
+
+  @Post(':countryCode/draft')
+  @Public()
+  @HttpCode(200)
+  async save(
+    @Req() req: ApplyRequest,
+    @Res({ passthrough: true }) res: Reply,
+    @Param('countryCode') code: string,
+    @Body(new ZodPipe(PublicDraftSchema)) body: PublicDraft,
+  ): Promise<{ saved: true; savedAt: string }> {
+    const ip = await this.arrive(req, res);
+    this.guardWrite(req, res);
+    const cfg = await this.country(res, code);
+    if (!cfg.applicationsOpen) refuse(res, 409, 'applications_closed', null, { message: pausedText(cfg) });
+
+    const id = this.draftIdOf(req);
+    if (id) {
+      const wait = await this.limits.hit('draft', id);
+      if (wait > 0) refuse(res, 429, 'too_many_requests', 'draft_rate', {}, wait);
+    } else {
+      const wait = await this.limits.hit('new_draft', ip);
+      if (wait > 0) refuse(res, 429, 'too_many_requests', 'new_draft_rate', {}, wait);
+    }
+    let result;
+    try {
+      result = await this.drafts.save(id, cfg.countryId, body);
+    } catch (e) {
+      if (e instanceof DraftRefusal) refuse(res, e.getStatus(), e.code as Refusal, null, e.extra);
+      throw e;
+    }
+    if (result.state === 'expired') {
+      res.setHeader('Set-Cookie', clearedDraftCookie());
+      refuse(res, 410, 'draft_expired', null);
+    }
+    if (result.state === 'submitted') refuse(res, 409, 'already_submitted', null);
+    if (result.state === 'gone') {
+      // a cookie for a draft that is not there (deleted after its week): the answers start a new draft
+      result = await this.drafts.save(null, cfg.countryId, body);
+    }
+    if (result.state !== 'saved') refuse(res, 409, 'already_submitted', null);
+    res.setHeader('Set-Cookie', draftCookie(result.id));
+    return { saved: true, savedAt: new Date().toISOString() };
+  }
+
+  @Post(':countryCode/submit')
+  @Public()
+  @HttpCode(200)
+  async submit(
+    @Req() req: ApplyRequest,
+    @Res({ passthrough: true }) res: Reply,
+    @Param('countryCode') code: string,
+    @Body(new ZodPipe(PublicSubmitSchema)) body: z.output<typeof PublicSubmitSchema>,
+  ): Promise<{ reference: string; households: number }> {
+    const ip = await this.arrive(req, res);
+    this.guardWrite(req, res);
+    const cfg = await this.country(res, code);
+    const draftId = this.draftIdOf(req);
+    if (!draftId) refuse(res, 410, 'draft_expired', null);
+
+    // A repeat of a submit that already went through (a double tap, a retry after a lost answer) answers from what it made: no second
+    // human check (a Turnstile token is single use) and no second household.
+    const seen = await this.drafts.load(draftId, cfg.countryId);
+    if (seen.state === 'submitted' && seen.submitKey === body.submitKey) return this.done(res, seen.householdIds);
+    if (seen.state === 'expired' || seen.state === 'gone') {
+      res.setHeader('Set-Cookie', clearedDraftCookie());
+      refuse(res, 410, 'draft_expired', null);
+    }
+    if (seen.state === 'submitted') refuse(res, 409, 'already_submitted', null);
+
+    if (!cfg.applicationsOpen) refuse(res, 409, 'applications_closed', null, { message: pausedText(cfg) });
+    const wait = await this.limits.hit('submit', ip);
+    if (wait > 0) refuse(res, 429, 'too_many_requests', 'submit_rate', {}, wait);
+
+    if (!(await this.turnstile.verify(body.turnstileToken, ip))) {
+      const slow = await this.limits.hit('human_fail', ip);
+      if (slow > 0) refuse(res, 429, 'too_many_attempts', 'human_check_burst', {}, slow);
+      refuse(res, 403, 'human_check_failed', 'human_check_failed');
+    }
+
+    try {
+      const r = await this.drafts.submit(draftId, { id: cfg.countryId, phoneCode: cfg.phoneCode, familyEmailAllowed: cfg.familyEmailAllowed }, body.submitKey);
+      return this.done(res, r.householdIds);
+    } catch (e) {
+      if (e instanceof DraftRefusal) {
+        if (e.code === 'draft_expired') res.setHeader('Set-Cookie', clearedDraftCookie());
+        refuse(res, e.getStatus(), e.code as Refusal, null, e.extra);
+      }
+      if (e instanceof HttpException && e.getStatus() === 422) {
+        const b = e.getResponse() as { code?: string; fields?: string[] };
+        if (b.code === 'application_invalid') refuse(res, 422, 'application_invalid', null, { fields: b.fields ?? [] });
+      }
+      throw e;
+    }
+  }
+
+  private done(res: Reply, householdIds: string[]): { reference: string; households: number } {
+    res.setHeader('Set-Cookie', clearedDraftCookie()); // the answers are in the review queue now: the cookie has nothing left to open
+    return { reference: referenceOf(householdIds[0]!), households: householdIds.length };
+  }
+}
