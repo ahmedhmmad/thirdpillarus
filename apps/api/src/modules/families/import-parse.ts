@@ -23,6 +23,8 @@ export interface ParsedFields {
   relation: ImportRole | null;
   programCodes: string[];
   status: ImportHouseholdStatus | null;
+  /** The evidence date of the person's messaging consent (YYYY-MM-DD), or null: no column, an empty cell or an explicit no records nothing. */
+  messagingConsent: string | null;
 }
 
 export interface ParsedRow {
@@ -209,6 +211,15 @@ export function parseImport(csv: Buffer, mapping: ImportMapping, opts: { phoneCo
       if (!status) errors.push('status_invalid');
     }
 
+    // Messaging consent: a date is the day the person agreed (evidence), never assumed; a yes with no date, or a date with no phone, is an error.
+    const consentRaw = cell('messagingConsent');
+    let messagingConsent: string | null = null;
+    if (consentRaw !== '' && !FALSE_WORDS.has(consentRaw.toLowerCase())) {
+      messagingConsent = parseImportDate(consentRaw, opts.today);
+      if (messagingConsent === null) errors.push(TRUE_WORDS.has(consentRaw.toLowerCase()) ? 'consent_date_required' : 'consent_date_invalid');
+      else if (!phone) errors.push('consent_phone_required');
+    }
+
     // Without a household column every row is a one-person household and its own head.
     const key = index.has('householdKey') ? cell('householdKey') : `row-${row}`;
     if (index.has('householdKey') && key === '') errors.push('household_key_required');
@@ -222,7 +233,7 @@ export function parseImport(csv: Buffer, mapping: ImportMapping, opts: { phoneCo
     if (relation === 'head') isHead = true;
 
     const programCodes = [...new Set(cell('programCodes').split(/[,;|،]/).map((c) => c.trim()).filter(Boolean))];
-    return [{ row, fields: { householdKey: key, isHead, nameAr, nameEn, dob, gender, phone, relation: isHead ? null : relation, programCodes, status }, idNumber, errors }];
+    return [{ row, fields: { householdKey: key, isHead, nameAr, nameEn, dob, gender, phone, relation: isHead ? null : relation, programCodes, status, messagingConsent }, idNumber, errors }];
   });
 
   // household-level checks: exactly one head, one status

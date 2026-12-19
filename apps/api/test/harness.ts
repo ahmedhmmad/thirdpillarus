@@ -14,6 +14,7 @@ import { FakeIdNumbers } from '../src/platform/id-number.fake';
 import { MemoryFileStore } from '../src/modules/families/file-store';
 import { FakeSecretStore, FakeTwilio } from '@bms/messaging';
 import { createBoss, startBoss } from '../../worker/src/boss';
+import type { ConsentMigrationEnv } from '../src/modules/messaging/consent-migration.service';
 
 export { FakeIdentityProvider };
 
@@ -34,7 +35,7 @@ export class RecordingMailer implements InviteMailer {
 export interface Session { session: string; csrf: string }
 
 /** Boots the real AppModule against a throwaway Postgres with a fake Cognito JWKS. */
-export async function startHarness() {
+export async function startHarness(extra: { consentMigrationEnv?: ConsentMigrationEnv } = {}) {
   const db: TestDb = await startTestDb();
   await db.migrate();
   // The API only enqueues (rate confirmation and settings versions queue a zakat recheck): the queues must exist, as the worker creates them in production.
@@ -67,7 +68,7 @@ export async function startHarness() {
       AppModule.register({
         db: { url: db.url, role: 'app_api', max: 8 },
         secrets: originSecrets,
-        messaging: { secretStore, twilio },
+        messaging: { secretStore, twilio, ...extra },
         idNumbers: new FakeIdNumbers(),
         fileStore: files,
         auth: { userPoolId: POOL, clientId: CLIENT, fieldClientId: FIELD_CLIENT, region: 'eu-west-1', jwks: { keys: [jwk] } as never },

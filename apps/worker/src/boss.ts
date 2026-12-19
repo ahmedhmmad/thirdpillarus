@@ -2,14 +2,15 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
-  type ImportCommitJob, type PendingRateSweepJob, type ZakatRecheckJob,
+  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  type ConsentMigrationJob, type ImportCommitJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { ActiveConfig, TwilioPort } from '@bms/messaging';
 import { jsonAlert, type AlertHook, type EmailSender } from './email-ports';
 import { exportAuditDay, type ObjectStore } from './jobs/audit-export';
 import { fallbackCheck } from './jobs/fallback-check';
 import { runFieldPackagePurge } from './jobs/field-package-purge';
+import { runConsentMigration } from './jobs/consent-migration';
 import { commitImport, markImportFailed } from './jobs/import-commit';
 import { runMessagingSync } from './jobs/messaging-sync';
 import { runPendingRateSweep } from './jobs/pending-rate-sweep';
@@ -60,6 +61,8 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(AUDIT_EXPORT_QUEUE, { retryLimit: 3, retryDelay: 300, expireInSeconds: 900, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(ZAKAT_RECHECK_QUEUE, { retryLimit: 3, retryDelay: 300, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(IMPORT_COMMIT_QUEUE, { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  // one authorized legacy consent migration batch; the function is idempotent, so a retry adds nothing
+  await boss.createQueue(CONSENT_MIGRATION_QUEUE, { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   // stately: at most one waiting sweep per currency (singleton key), so a burst of rate confirmations queues one sweep.
   await boss.createQueue(PENDING_RATE_SWEEP_QUEUE, {
     policy: 'stately', retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 900, deleteAfterSeconds: JOB_RETENTION_SECONDS,
@@ -204,6 +207,9 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
         throw e;
       }
     }
+  });
+  await boss.work<ConsentMigrationJob>(CONSENT_MIGRATION_QUEUE, async (batch) => {
+    for (const job of batch) await runConsentMigration({ db: deps.db }, job.data.batchId);
   });
   // Daily at 02:30 UTC over every currency; the API also queues a sweep per currency when Finance confirms rates.
   await boss.schedule(PENDING_RATE_SWEEP_QUEUE, '30 2 * * *', { currency: null } satisfies PendingRateSweepJob, { tz: 'UTC', singletonKey: pendingRateSweepKey(null) });

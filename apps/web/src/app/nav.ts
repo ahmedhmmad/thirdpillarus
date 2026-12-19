@@ -14,6 +14,7 @@ export function adminTabs(me: Me | undefined): Tab[] {
   if (hasPermission(me, 'partners')) tabs.push({ to: '/partners', labelKey: 'nav.partners' });
   if (hasPermission(me, 'rates')) tabs.push({ to: '/rates', labelKey: 'nav.rates' });
   if (hasPermission(me, 'messaging_settings')) tabs.push({ to: '/settings/messaging', labelKey: 'nav.messaging' });
+  if (hasPermission(me, 'consent_migration')) tabs.push({ to: '/consent-migration', labelKey: 'nav.consentMigration' });
   if (hasPermission(me, 'audit')) tabs.push({ to: '/audit', labelKey: 'nav.audit' });
   return tabs;
 }
@@ -43,6 +44,8 @@ export function viewTabs(me: Me | undefined): Tab[] {
   if (meCanSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.reviewMoney' });
   if (hasPermission(me, 'approve_overrides')) tabs.push({ to: '/review?view=distributions', labelKey: 'nav.reviewDistributions' });
   if (canImport(me)) tabs.push({ to: '/import', labelKey: 'nav.import' });
+  // consent follow-up items of the legacy migration: a System Admin, or a Country Manager of the country
+  if (hasPermission(me, 'consent_migration') || hasPermission(me, 'approve_overrides')) tabs.push({ to: '/consent-exceptions', labelKey: 'nav.consentFollowUp' });
   return tabs;
 }
 

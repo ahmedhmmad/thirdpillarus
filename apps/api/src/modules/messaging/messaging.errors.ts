@@ -32,6 +32,20 @@ export const MESSAGING_ERRORS = {
   message_not_found: { status: 404, params: [] },
   message_not_final: { status: 409, params: ['status'] },
   message_action_unsupported: { status: 422, params: ['reason'] },
+  production_not_authorized: { status: 403, params: [] },
+  cutoff_in_future: { status: 422, params: [] },
+  evidence_after_cutoff: { status: 422, params: [] },
+  migration_country_required: { status: 422, params: [] },
+  dry_run_not_found: { status: 404, params: [] },
+  dry_run_stale: { status: 409, params: [] },
+  dry_run_not_runnable: { status: 409, params: ['status'] },
+  confirm_mismatch: { status: 422, params: ['expected'] },
+  nothing_to_run: { status: 422, params: [] },
+  batch_not_found: { status: 404, params: [] },
+  batch_not_applied: { status: 409, params: ['status'] },
+  exception_not_found: { status: 404, params: [] },
+  exception_already_resolved: { status: 409, params: [] },
+  exception_decisions_invalid: { status: 422, params: ['reason'] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type MessagingErrorCode = keyof typeof MESSAGING_ERRORS;

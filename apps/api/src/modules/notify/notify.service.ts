@@ -2,8 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CompiledQuery, sql, type Kysely } from 'kysely';
 import { PgBoss } from 'pg-boss';
 import {
-  EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, STAFF_EMAIL_TEMPLATES, STAFF_EMAIL_VARS, ZAKAT_RECHECK_QUEUE,
-  pendingRateSweepKey, type ImportCommitJob, type PendingRateSweepJob, type StaffEmailTemplate, type StaffEmailVars, type ZakatRecheckJob,
+  CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, STAFF_EMAIL_TEMPLATES, STAFF_EMAIL_VARS, ZAKAT_RECHECK_QUEUE,
+  pendingRateSweepKey, type ConsentMigrationJob, type ImportCommitJob, type PendingRateSweepJob, type StaffEmailTemplate, type StaffEmailVars, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 
@@ -79,6 +79,12 @@ export class NotifyService {
   async queueImportCommit(tx: Kysely<DB>, job: ImportCommitJob): Promise<void> {
     const jobId = await this.boss.send(IMPORT_COMMIT_QUEUE, job, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
     if (!jobId) throw new Error('pg-boss did not accept the import commit job');
+  }
+
+  /** Queues the run of an authorized legacy consent migration batch in the caller's transaction: the authorization and the job commit together, or neither does. */
+  async queueConsentMigration(tx: Kysely<DB>, job: ConsentMigrationJob): Promise<void> {
+    const jobId = await this.boss.send(CONSENT_MIGRATION_QUEUE, job, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
+    if (!jobId) throw new Error('pg-boss did not accept the consent migration job');
   }
 
   /** Queues the send of one family WhatsApp/SMS outbox row in the caller's transaction. The worker claims the row once, so a duplicate job does nothing. */

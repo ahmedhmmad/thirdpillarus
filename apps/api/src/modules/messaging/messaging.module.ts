@@ -2,6 +2,9 @@ import { Module, type DynamicModule } from '@nestjs/common';
 import { SSMClient } from '@aws-sdk/client-ssm';
 import { FakeSecretStore, FakeTwilio, FetchTwilio, SsmSecretStore, type SecretStore, type TwilioPort } from '@bms/messaging';
 import { ConsentController } from './consent.controller';
+import { ConsentExceptionsController, ConsentMigrationController } from './consent-migration.controller';
+import { CONSENT_MIGRATION_ENV, ConsentMigrationService, consentMigrationEnvFrom, type ConsentMigrationEnv } from './consent-migration.service';
+import { SECRET_SOURCE, type SecretSource } from '../../platform/origin.guard';
 import { ConsentService } from './consent.service';
 import { BudgetService } from './budget.service';
 import { ConfigService, SECRET_STORE, TWILIO_PORT } from './config.service';
@@ -24,6 +27,8 @@ export interface MessagingOptions {
   twilio?: TwilioPort;
   /** The public address Twilio calls; its signature covers `<this>/hooks/twilio/...`. Defaults to APP_BASE_URL. */
   appBaseUrl?: string;
+  /** Whether the host is production and whether /bms/consent-migration-authorized is true. Defaults to NODE_ENV and SSM; tests pass a fake. */
+  consentMigrationEnv?: ConsentMigrationEnv;
 }
 
 /** Refuses every call, so a host without MESSAGING_KEY_ALIAS still boots and saving settings says the store is unavailable. */
@@ -43,11 +48,13 @@ export class MessagingModule {
   static register(opts: MessagingOptions = {}): DynamicModule {
     return {
       module: MessagingModule,
-      controllers: [SettingsController, ConsentController, HooksController, MessageActionsController, MessagesController],
+      controllers: [SettingsController, ConsentController, ConsentMigrationController, ConsentExceptionsController, HooksController, MessageActionsController, MessagesController],
       providers: [
         { provide: SECRET_STORE, useFactory: () => opts.secretStore ?? secretStoreFromEnv() },
         { provide: TWILIO_PORT, useFactory: () => opts.twilio ?? (process.env.NODE_ENV === 'test' ? new FakeTwilio() : new FetchTwilio()) },
         { provide: MESSAGING_BASE_URL, useFactory: () => opts.appBaseUrl ?? process.env.APP_BASE_URL ?? 'http://localhost:5173' },
+        { provide: CONSENT_MIGRATION_ENV, inject: [SECRET_SOURCE], useFactory: (secrets: SecretSource) => opts.consentMigrationEnv ?? consentMigrationEnvFrom(secrets) },
+        ConsentMigrationService,
         ConfigService,
         SyncService,
         MappingsService,
