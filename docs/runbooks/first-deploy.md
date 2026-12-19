@@ -326,6 +326,15 @@ Essentials, so there is no plan change. Fonts cannot be set in managed login (ac
 - Deployed to staging on 2026-12-13: the domain is on managed login v2 and the branding is attached; the page shows the
   logo, the cream page and the navy button. No Google or Microsoft sign-in is configured on the staging pool.
 
+### Public pages (Phase 4b): the database role grant
+
+The API's public pool runs `set role app_public`. An environment bootstrapped before 4b must get the new bootstrap line
+once, as the RDS master (over the same SSM port-forward as step 4; verify-full TLS):
+`grant app_public to bms_api with inherit false, set true;`. Without it every `/api/public/*` call answers
+`internal_error` ("permission denied to set role"). Check with
+`select pg_has_role('bms_api','app_public','SET'), pg_has_role('bms_api','app_public','USAGE');` → `true, false`.
+Staging: done 2026-12-19. Production: pending, before its first 4b deploy.
+
 ### Public pages (Phase 4b): the rate-counter key
 
 The public digital ID counts requests in `rate_counters` under keys that are HMAC-SHA256 of the address or token with a server-side key, so a leaked table does not reveal addresses. Before the first 4b deploy to an environment (operator, once): `openssl rand -base64 32`, then `aws ssm put-parameter --name /bms/public-rate-key --type SecureString --value <the value>` (never paste it into chat or logs). `infra/scripts/render-env.sh` renders it as `PUBLIC_RATE_KEY` into the API env file only; in production the API refuses to start without it (at least 32 characters). Rotating it restarts every counter window, which is harmless.
