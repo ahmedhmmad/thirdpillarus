@@ -80,23 +80,33 @@ class DistributionInfo {
     AppDatabase db,
     String distributionId,
   ) async {
+    final row = await activePackage(db, distributionId);
+    return row == null
+        ? null
+        : DistributionInfo.fromHeader(
+            jsonDecode(row.headerJson) as Map<String, dynamic>,
+          );
+  }
+
+  static Future<DistributionRow?> activePackage(
+    AppDatabase db,
+    String distributionId,
+  ) async {
     final rows = await (db.select(
       db.distributions,
     )..where((t) => t.activatedAt.isNotNull())).get();
     DistributionRow? best;
-    Map<String, dynamic>? bestHeader;
     for (final row in rows) {
       try {
         final header = jsonDecode(row.headerJson) as Map<String, dynamic>;
         if (header['id'] != distributionId) continue;
         if (best == null || row.activatedAt!.isAfter(best.activatedAt!)) {
           best = row;
-          bestHeader = header;
         }
       } on Object {
         continue;
       }
     }
-    return bestHeader == null ? null : DistributionInfo.fromHeader(bestHeader);
+    return best;
   }
 }
