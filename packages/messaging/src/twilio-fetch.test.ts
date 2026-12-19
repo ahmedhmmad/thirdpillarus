@@ -22,9 +22,16 @@ describe('FetchTwilio credential checks', () => {
   it('checkApiKey reports which endpoint refused (403 on Content)', async () => {
     const { tw } = stub([['content.twilio.com', 403]]);
     const report = await tw.checkApiKey(creds);
-    expect(report.map((r) => r.endpoint)).toEqual(['account', 'messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders']);
+    expect(report.map((r) => r.endpoint)).toEqual(['messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders']);
     expect(report.filter((r) => !r.ok)).toEqual([{ endpoint: 'content', ok: false, status: 403 }]);
     expect(ENDPOINT_HINTS.content).toBe('This API key cannot read message templates. Give it Content read access in Twilio.');
+  });
+
+  it('checkApiKey never reads the account resource, which Twilio refuses to every API key', async () => {
+    const { tw, calls } = stub([[`/Accounts/${creds.accountSid}.json`, 403]]);
+    const report = await tw.checkApiKey(creds);
+    expect(report.every((r) => r.ok)).toBe(true);
+    expect(calls.some((c) => c.url.endsWith(`/Accounts/${creds.accountSid}.json`))).toBe(false);
   });
 
   it('checkApiKey probes the WhatsApp senders endpoint the sync uses, with its own entry and hint', async () => {
@@ -38,9 +45,9 @@ describe('FetchTwilio credential checks', () => {
   it('checkApiKey asks for one page of each endpoint with Basic auth by the API key', async () => {
     const { tw, calls } = stub();
     await tw.checkApiKey(creds);
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(5);
     for (const c of calls) {
-      if (!c.url.endsWith('.json')) expect(c.url).toContain('PageSize=1'); // every list asks for one page; the account fetch is a single resource
+      expect(c.url).toContain('PageSize=1'); // every check is a one-page list
       expect((c.init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from(`${creds.apiKeySid}:${creds.apiKeySecret}`).toString('base64')}`);
     }
   });

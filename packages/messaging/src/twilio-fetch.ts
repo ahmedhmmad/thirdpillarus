@@ -92,7 +92,8 @@ export class FetchTwilio implements TwilioPort {
   async checkApiKey(c: TwilioCreds): Promise<PermissionReport> {
     const acct = encodeURIComponent(c.accountSid);
     const calls: Array<[TwilioEndpoint, string]> = [
-      ['account', `${API}/Accounts/${acct}.json`],
+      // Not /Accounts/<sid>.json: Twilio never lets an API key (Standard or Restricted) read the account itself, only the Auth Token
+      // can, and checkAuthToken already does. Probing it here refused every working key.
       ['messages', `${API}/Accounts/${acct}/Messages.json?PageSize=1`],
       ['content', `${CONTENT}/Content?PageSize=1`],
       ['incoming_phone_numbers', `${API}/Accounts/${acct}/IncomingPhoneNumbers.json?PageSize=1`],

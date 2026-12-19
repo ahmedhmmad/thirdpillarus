@@ -1,7 +1,7 @@
 import { twilioSignature, validateTwilioSignature } from './twilio-fetch';
 import type { PermissionReport, SenderRecord, TemplateRecord, TwilioCreds, TwilioEndpoint, TwilioPort } from './twilio-port';
 
-const ENDPOINTS: TwilioEndpoint[] = ['account', 'messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders'];
+const ENDPOINTS: TwilioEndpoint[] = ['messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders'];
 
 type FakeMessage = { sid: string; status: string; price: string | null; priceUnit: string | null; errorCode: number | null; dateCreated: Date; to: string; from: string; contentSid?: string };
 
