@@ -1,0 +1,169 @@
+import 'dart:convert';
+
+import '../auth/session.dart';
+import '../data/db.dart';
+import '../scan/classify.dart';
+import '../scan/distribution_info.dart';
+import '../scan/recipient_view.dart';
+import 'hub_decisions.dart';
+import 'hub_transport.dart';
+
+/// Takes identity from the verified request and display names from the local
+/// assignment list. Never accept a claimed staff name from a scanning phone.
+class HubReceiver {
+  HubReceiver(
+    this.db, {
+    required this.countryId,
+    required this.distributionId,
+    required Map<String, String> staff,
+  }) : staff = Map.unmodifiable(staff);
+  final AppDatabase db;
+  final String countryId;
+  final String distributionId;
+  final Map<String, String> staff;
+
+  Future<Map<String, dynamic>> receive(HubRequest request) => db.transaction(
+    () async {
+      const refusal = {'status': 'unavailable'};
+      final session = await db.currentSession();
+      final name = staff[request.staffId];
+      if (session == null ||
+          session.countryId != countryId ||
+          name == null ||
+          !Session.fromRow(session).leadCountryIds.contains(countryId)) {
+        return refusal;
+      }
+      final token = request.token.split('.');
+      if (token[1] != countryId || token[2] != distributionId) return refusal;
+      final collection = request.collection;
+      final id = collection['id'];
+      final recipient = collection['recipientId'];
+      final time = collection['deviceTime'];
+      if (id is! String ||
+          !_uuid.hasMatch(id) ||
+          !_validMetadata(collection) ||
+          recipient is! String ||
+          time is! String ||
+          !_validTime(time) ||
+          collection['mode'] != 'offline' ||
+          collection['identityChecked'] != true ||
+          !const {'manual', 'scan'}.contains(collection['method'])) {
+        return refusal;
+      }
+      final dist = await DistributionInfo.load(db, distributionId);
+      if (dist == null) return refusal;
+      final family = await RecipientView.local(db, dist, recipient);
+      if (family == null ||
+          family.collectorId == null ||
+          family.collectorId != collection['collectedByPersonId'] ||
+          family.stationId != collection['stationId']) {
+        return refusal;
+      }
+      if (family.items.any((item) => item.kind == 'cash') &&
+          !const {
+            'signature',
+            'thumbprint',
+            'paper',
+          }.contains(collection['receipt'])) {
+        return refusal;
+      }
+      if (collection['method'] == 'scan') {
+        final hash = collection['tokenHash'];
+        if (hash is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
+          return refusal;
+        }
+        final scan = classifyScan(
+          await ScanFacts.fromLocal(db, distributionId, hash, family.stationId),
+        );
+        if (scan.recipientId != recipient ||
+            !const {'on_list', 'already_collected'}.contains(scan.result)) {
+          return refusal;
+        }
+      }
+      final result = await decideHubCollection(
+        db,
+        distributionId: distributionId,
+        recipientId: recipient,
+        collectionId: id,
+        staffUserId: request.staffId,
+        collection: collection,
+        persist: () async {
+          await db.enqueue(
+            ownerUserId: request.staffId,
+            payloadJson: jsonEncode({
+              'type': 'collection',
+              'distributionId': distributionId,
+              'countryId': countryId,
+              'staffName': name,
+              'stationName': family.stationName,
+              'collection': collection,
+              'relay': {
+                'staffId': request.staffId,
+                'packageId': request.packageId,
+                'token': request.token,
+              },
+            }),
+          );
+        },
+      );
+      return <String, dynamic>{
+        'id': id,
+        'status': result.status == HubStatus.alreadyCollected
+            ? 'already_collected'
+            : result.status.name,
+        'staff': ?result.staff,
+        'at': ?result.at,
+      };
+    },
+  );
+}
+
+final _uuid = RegExp(
+  r'^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$',
+  caseSensitive: false,
+);
+final _hash = RegExp(r'^[a-f0-9]{64}$');
+
+bool _validTime(String value) {
+  final parsed = DateTime.tryParse(value);
+  return parsed != null &&
+      parsed.isUtc &&
+      RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$').hasMatch(value) &&
+      parsed.toIso8601String().substring(0, 19) == value.substring(0, 19);
+}
+
+bool _validMetadata(Map<String, dynamic> body) {
+  if (body.containsKey('receipt') &&
+      !const {'signature', 'thumbprint', 'paper'}.contains(body['receipt'])) {
+    return false;
+  }
+  if (body.containsKey('eligibilityId') &&
+      !_uuid.hasMatch('${body['eligibilityId']}')) {
+    return false;
+  }
+  if (body.containsKey('tokenHash') &&
+      !_hash.hasMatch('${body['tokenHash']}')) {
+    return false;
+  }
+  final reason = body['otherStationReason'];
+  if (body.containsKey('otherStationReason') &&
+      (reason is! String || reason.length > 500)) {
+    return false;
+  }
+  if (!body.containsKey('files')) return true;
+  final files = body['files'];
+  if (files is! List || files.length > 3) return false;
+  return files.every((file) {
+    if (file is! Map) return false;
+    final size = file['size'];
+    return size is int &&
+        size > 0 &&
+        size <= 2097152 &&
+        const {
+          'signature',
+          'signature_strokes',
+          'thumbprint',
+        }.contains(file['kind']) &&
+        _hash.hasMatch('${file['sha256']}');
+  });
+}

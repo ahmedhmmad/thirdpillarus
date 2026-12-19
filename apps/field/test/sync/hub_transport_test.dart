@@ -1,0 +1,173 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:bms_field/sync/hub_transport.dart';
+import 'package:bms_field/sync/hub_receiver.dart';
+import 'package:bms_field/sync/queue_entry.dart';
+import 'package:bms_field/data/db.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:crypto/crypto.dart';
+import 'package:ed25519_edwards/ed25519_edwards.dart' as ed;
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('TLS hub accepts only pinned connections and scoped staff requests', () async {
+    final dir = await Directory.systemTemp.createTemp('hub-test-');
+    addTearDown(() => dir.delete(recursive: true));
+    final tool = Platform.isWindows
+        ? r'C:\Program Files\Git\usr\bin\openssl.exe'
+        : 'openssl';
+    final result = await Process.run(tool, [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=test.invalid',
+      '-keyout',
+      'test.key',
+      '-out',
+      'test.pem',
+    ], workingDirectory: dir.path);
+    expect(result.exitCode, 0);
+    final pem = File('${dir.path}/test.pem');
+    final der = base64.decode(
+      (await pem.readAsLines()).where((s) => !s.startsWith('-')).join(),
+    );
+    final pin = sha256.convert(der).toString();
+    final context = SecurityContext()
+      ..useCertificateChain(pem.path)
+      ..usePrivateKey('${dir.path}/test.key');
+    final key = ed.newKeyFromSeed(Uint8List(32));
+    const body = 'field-hub-v1.country.dist.user.device.package.1000.2000';
+    final token =
+        '$body.${base64.encode(ed.sign(key, Uint8List.fromList(utf8.encode(body))))}';
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await db.saveSession(
+      userId: 'manager',
+      name: 'Manager',
+      token: 'test',
+      countryId: 'country',
+      leadCountryIds: ['country'],
+    );
+    await db
+        .into(db.distributions)
+        .insert(
+          DistributionsCompanion.insert(
+            packageId: 'local',
+            activatedAt: Value(DateTime.utc(2026)),
+            manifestJson: '{}',
+            headerJson: '{"id":"dist","status":"scheduled","stations":[{"id":"gate","name":"Gate"}]}',
+          ),
+        );
+    await db
+        .into(db.recipients)
+        .insert(
+          RecipientsCompanion.insert(
+            id: 'recipient',
+            packageId: 'local',
+            stationId: 'gate',
+            dataJson: '{"id":"recipient","status":"waiting","stationId":"gate","people":[{"id":"head","role":"head","mayCollect":true}]}',
+          ),
+        );
+    await db
+        .into(db.people)
+        .insert(
+          PeopleCompanion.insert(
+            id: 'head',
+            recipientId: 'recipient',
+            name: 'Example',
+          ),
+        );
+    final receiver = HubReceiver(
+      db,
+      countryId: 'country',
+      distributionId: 'dist',
+      staff: const {'user': 'Worker'},
+    );
+    final server = await HubServer.bind(
+      address: InternetAddress.loopbackIPv4,
+      context: context,
+      countryId: 'country',
+      distributionId: 'dist',
+      publicKey: base64.encode(ed.public(key).bytes),
+      clock: () => DateTime.fromMillisecondsSinceEpoch(1500),
+      handle: receiver.receive,
+    );
+    addTearDown(server.close);
+    Future<Map<String, dynamic>> send(
+      String fingerprint,
+      String credential, {
+      String id = '00000000-0000-4000-8000-000000000001',
+      Map<String, dynamic> changes = const {},
+    }) => sendToHub(
+      address: InternetAddress.loopbackIPv4,
+      port: server.port,
+      fingerprint: fingerprint,
+      token: credential,
+      collection: {
+        'deviceId': 'device',
+        'id': id,
+        'recipientId': 'recipient',
+        'mode': 'offline',
+        'method': 'manual',
+        'deviceTime': '2026-12-18T12:00:00Z',
+        'identityChecked': true,
+        'stationId': 'gate',
+        'collectedByPersonId': 'head',
+        ...changes,
+      },
+    );
+    await expectLater(send('0' * 64, token), throwsA(isA<IOException>()));
+    expect(
+      (await send(pin, token.replaceFirst('dist', 'other')))['status'],
+      'unauthorized',
+    );
+    expect(await db.select(db.queueItems).get(), isEmpty);
+    for (final changes in [
+      {'id': 'event'},
+      {'receipt': 'invalid'},
+      {
+        'files': [
+          {'kind': 'signature', 'size': -1},
+        ],
+      },
+      {'deviceTime': '2026-02-31T12:00:00Z'},
+    ]) {
+      expect(
+        (await send(pin, token, changes: changes))['status'],
+        'unavailable',
+      );
+    }
+    expect(await db.select(db.queueItems).get(), isEmpty);
+    expect(await send(pin, token), {
+      'status': 'accepted',
+      'id': '00000000-0000-4000-8000-000000000001',
+    });
+    expect((await send(pin, token))['status'], 'replay');
+    expect(
+      (await send(
+        pin,
+        token,
+        changes: {'deviceTime': '2026-12-18T12:00:01Z'},
+      ))['status'],
+      'conflict',
+    );
+    final duplicate = await send(
+      pin,
+      token,
+      id: '00000000-0000-4000-8000-000000000002',
+    );
+    expect(duplicate['status'], 'already_collected');
+    expect(duplicate['staff'], 'Worker');
+    final row = await db.select(db.queueItems).getSingle();
+    expect(row.ownerUserId, 'user');
+    expect(QueueEntry.fromRow(row).toSyncItem()?['type'], 'hub_collection');
+  });
+}

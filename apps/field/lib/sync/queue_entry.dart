@@ -49,12 +49,32 @@ class QueueEntry {
   String? get countryCode => payload['countryCode'] as String?;
   String? get stationName => payload['stationName'] as String?;
 
-  /// The item as `POST /api/field/sync` takes it: only `type`, `distributionId` and the collection or denial. Null when
-  /// the row holds nothing the server could read.
+  /// A forwarded collection must never silently become a handover by the hub operator.
   Map<String, Object?>? toSyncItem() {
     final body = _body;
     final dist = distributionId;
     if (body == null || dist == null || itemId == null) return null;
+    if (payload.containsKey('relay')) {
+      final relay = payload['relay'];
+      if (!isCollection ||
+          relay is! Map<String, dynamic> ||
+          relay['staffId'] != ownerUserId ||
+          relay['packageId'] is! String ||
+          relay['token'] is! String ||
+          (relay['token'] as String).isEmpty) {
+        return null;
+      }
+      return {
+        'type': 'hub_collection',
+        'distributionId': dist,
+        'collection': body,
+        'relay': {
+          'staffId': ownerUserId,
+          'packageId': relay['packageId'],
+          'token': relay['token'],
+        },
+      };
+    }
     return {
       'type': type,
       'distributionId': dist,
