@@ -70,10 +70,15 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   const { db } = deps;
   const now = deps.now ?? (() => new Date());
 
-  const claim = await sql<Row>`
-    update outbox_messages set status = 'processing', claimed_at = now(), attempts = attempts + 1, hold_reason = null, updated_at = now()
-    where id = ${outboxId}::uuid and status = 'queued' and channel in ('whatsapp', 'sms') and (not_before is null or not_before <= now())
-    returning id, idempotency_key, channel, recipient_kind, purpose, country_id, language, phone_number_id, household_id, person_id, invitation_id, vars, attempts, claimed_at`.execute(db);
+  // The claim runs under a transaction lock on the contact point and channel, so two rows for one number are claimed one after the other and
+  // `claimed_at` (clock time, not the transaction's start) follows the order they committed in. The duplicate guard below relies on that order.
+  const claim = await db.transaction().execute(async (tx) => {
+    await sql`select pg_advisory_xact_lock(hashtextextended(coalesce(phone_number_id::text, id::text) || ':' || channel, 0)) from outbox_messages where id = ${outboxId}::uuid`.execute(tx);
+    return sql<Row>`
+      update outbox_messages set status = 'processing', claimed_at = clock_timestamp(), attempts = attempts + 1, hold_reason = null, updated_at = now()
+      where id = ${outboxId}::uuid and status = 'queued' and channel in ('whatsapp', 'sms') and (not_before is null or not_before <= now())
+      returning id, idempotency_key, channel, recipient_kind, purpose, country_id, language, phone_number_id, household_id, person_id, invitation_id, vars, attempts, claimed_at`.execute(tx);
+  });
   const row = claim.rows[0];
   if (!row) return 'skipped';
   const test = row.recipient_kind === 'staff';
@@ -114,13 +119,16 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   const choice = await chooseTemplate(db, { countryId: row.country_id, purpose: row.purpose, language: row.language, channel: row.channel });
   if (!choice.ok) return suppress(choice.reason);
 
-  // 2b. duplicate guard: the same contact point already got this template on this channel in the last 24 h
+  // 2b. duplicate guard: the same contact point already got this template on this channel in the last 24 h, or another row for it was claimed
+  // before this one and is still in flight (claims are serialized per number above, so of two concurrent rows exactly one goes on)
   if (!test && !DUPLICATE_EXEMPT.test(row.idempotency_key)) {
     const dup = await sql`
       select 1 from outbox_messages o
+      join outbox_messages me on me.id = ${row.id}::uuid
       join messaging_mappings m on m.country_id = o.country_id and m.purpose = o.purpose and m.language = o.language
-      where o.id <> ${row.id}::uuid and o.phone_number_id = ${row.phone_number_id}::uuid and o.channel = ${row.channel}
-        and o.status in ('accepted', 'sent', 'delivered', 'read') and o.sent_at > now() - interval '24 hours'
+      where o.id <> me.id and o.phone_number_id = ${row.phone_number_id}::uuid and o.channel = ${row.channel}
+        and ((o.status in ('accepted', 'sent', 'delivered', 'read') and o.sent_at > now() - interval '24 hours')
+             or (o.status = 'processing' and (o.claimed_at, o.id) < (me.claimed_at, me.id)))
         and m.content_sid = ${choice.contentSid} limit 1`.execute(db);
     if (dup.rows.length) return suppress('duplicate_recent');
   }
@@ -153,7 +161,12 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
     : buildVariables(row.vars, { firstName: d.first_name, refCode: d.ref_code }, row.language, link);
   if (!built.ok) return fail(`variable_not_allowed:${built.variable}`);
 
-  // 6. the budget: the estimated price is reserved on the country's and the global month, or the message is suppressed
+  // 6. consent, right before the call (it may have been withdrawn while the message was queued); checked before the budget is reserved, so a refusal never touches it
+  if (!test && !(await consentHolds(db, row))) {
+    return suppress(row.invitation_id ? await invitationReason(db, row.invitation_id) : 'no_consent');
+  }
+
+  // 7. the budget: the estimated price is reserved on the country's and the global month, or the message is suppressed
   const price = (await sql<{ est_micros: string }>`select est_micros::text from messaging_prices where country_id = ${row.country_id}::uuid and channel = ${row.channel}`.execute(db)).rows[0];
   const est = price ? Number(price.est_micros) : 0;
   const reserved = await db.transaction().execute(async (tx) => {
@@ -163,12 +176,6 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
     return ok;
   });
   if (!reserved) return suppress('budget_exhausted');
-
-  // 7. consent, right before the call (it may have been withdrawn while the message was queued)
-  if (!test && !(await consentHolds(db, row))) {
-    await settle(db, row.id, null, { at: row.claimed_at });
-    return suppress(row.invitation_id ? await invitationReason(db, row.invitation_id) : 'no_consent');
-  }
 
   // 8. the call
   const creds = { accountSid: cfg.accountSid, apiKeySid: cfg.apiKeySid, apiKeySecret: cfg.apiKeySecret };
@@ -212,7 +219,10 @@ export async function consentHolds(db: AnyDb, row: Pick<Row, 'invitation_id' | '
       select ('invitation' = any(c.purposes) and ${row.channel} = any(c.channels)) as ok,
              (i.status not in ('cancelled', 'expired') and i.expires_at > now()) as open
       from invitations i join invitation_consents c on c.invitation_id = i.id where i.id = ${row.invitation_id}::uuid`.execute(db)).rows[0];
-    return r?.ok === true && r.open;
+    if (!(r?.ok === true && r.open)) return false;
+    // a STOP on the number beats the stored invitation consent (design 12.6, 12.7)
+    const stopped = (await sql<{ s: boolean }>`select app.messaging_number_stopped(${row.phone_number_id}::uuid, ${row.channel}) as s`.execute(db)).rows[0];
+    return stopped?.s !== true;
   }
   return hasConsent(db, { personId: row.person_id!, contactKey: `p:${row.phone_number_id}`, channel: row.channel, purposes: PURPOSE_CONSENT[row.purpose] });
 }

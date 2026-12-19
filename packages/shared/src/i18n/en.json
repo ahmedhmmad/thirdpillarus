@@ -1934,6 +1934,7 @@
     "invitation_bad_email": "This email address does not look right. Check it and try again.",
     "invitation_email_not_allowed": "This country does not allow invitations by email alone. Enter a WhatsApp or mobile number.",
     "invitation_already_registered": "This number already belongs to a registered family. Search for them in All beneficiaries instead of inviting them again.",
+    "invitation_number_stopped": "This number replied STOP, so the office cannot message it. Only the family can lift that, by replying START to the message line. Meanwhile invite them by another channel, or ask for another number.",
     "invitation_exists": "An invitation to this person is still open: it was sent by {byName} on {at}. Use Resend on that invitation instead of inviting again.",
     "invitation_not_found": "This invitation was not found among the invitations you can see. Reload the list.",
     "invitation_submitted": "This family already sent their application, so there is nothing left to send or cancel.",
@@ -2950,6 +2951,7 @@
         "bad_email": "Email looks wrong",
         "email_not_allowed": "Email alone is not allowed here",
         "already_registered": "Already registered",
+        "number_stopped": "Replied STOP",
         "invitation_exists": "Open invitation already sent",
         "duplicate_row": "Duplicate row",
         "ready": "Ready"

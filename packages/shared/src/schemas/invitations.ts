@@ -62,6 +62,6 @@ export const CancelInvitationSchema = z.object({ reason: reasonSchema }).strict(
 
 /** Why a row was not accepted (the page words each in the current language). */
 export const INVITATION_ROW_PROBLEMS = [
-  'missing_name', 'needs_contact', 'bad_phone', 'bad_email', 'email_not_allowed', 'already_registered', 'invitation_exists', 'duplicate_row',
+  'missing_name', 'needs_contact', 'bad_phone', 'bad_email', 'email_not_allowed', 'already_registered', 'number_stopped', 'invitation_exists', 'duplicate_row',
 ] as const;
 export type InvitationRowProblem = (typeof INVITATION_ROW_PROBLEMS)[number];

@@ -42,7 +42,7 @@ const hashOf = (token: string): string => createHash('sha256').update(token, 'ut
 const utcText = (d: Date): string => `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const PROBLEM_CODE: Record<Exclude<InvitationRowProblem, 'duplicate_row' | 'invitation_exists'>, InvitationErrorCode> = {
   missing_name: 'invitation_missing_name', needs_contact: 'invitation_needs_contact', bad_phone: 'invitation_bad_phone', bad_email: 'invitation_bad_email',
-  email_not_allowed: 'invitation_email_not_allowed', already_registered: 'invitation_already_registered',
+  email_not_allowed: 'invitation_email_not_allowed', already_registered: 'invitation_already_registered', number_stopped: 'invitation_number_stopped',
 };
 const PROBLEM_TEXT: Record<string, string> = {
   missing_name: 'The invitation needs the person’s name.',
@@ -51,6 +51,7 @@ const PROBLEM_TEXT: Record<string, string> = {
   bad_email: 'The email address does not look right.',
   email_not_allowed: 'This country does not allow invitations by email only. Enter a phone number.',
   already_registered: 'This phone number already belongs to a registered family. Search for them in All beneficiaries instead.',
+  number_stopped: 'This number replied STOP, so the office cannot message it. Only the family can lift that, by replying START to the message line. Meanwhile invite them by another channel, or ask for another number.',
 };
 
 /**
@@ -112,6 +113,21 @@ export class InvitationsService {
         and ((${phone}::text is not null and n.e164 = ${phone}) or (${email}::text is not null and i.email = ${email}::citext))
       order by i.created_at desc limit 1`.execute(tx)).rows[0];
     return r ? { byName: r.name ?? '—', at: utcText(r.created_at) } : null;
+  }
+
+  /** The channel an invitation to this phone goes out on (a phone-and-email row is sent on WhatsApp unless chosen otherwise). */
+  private phoneChannel(p: Prepared): 'whatsapp' | 'sms' {
+    return p.channel === 'sms' ? 'sms' : 'whatsapp';
+  }
+
+  /** Has the family replied STOP on this number and channel, with no START since? A STOP is never overridden by an invitation (design 12.6, 12.7). */
+  private async numberStopped(tx: Kysely<DB>, phone: string, channel: 'whatsapp' | 'sms'): Promise<boolean> {
+    const r = await sql<{ s: boolean | null }>`select app.messaging_number_stopped((select id from phone_numbers where e164 = ${phone}), ${channel}) as s`.execute(tx);
+    return r.rows[0]?.s === true;
+  }
+
+  private stoppedError(): InvitationError {
+    return new InvitationError('invitation_number_stopped', PROBLEM_TEXT.number_stopped!);
   }
 
   private async registered(tx: Kysely<DB>, countryId: string, phones: string[]): Promise<Set<string>> {
@@ -176,6 +192,7 @@ export class InvitationsService {
 
   private async refusal(tx: Kysely<DB>, c: CountryRow, p: Prepared, exceptId?: string): Promise<InvitationError | null> {
     if (p.phone && (await this.registered(tx, c.id, [p.phone])).has(p.phone)) return new InvitationError('invitation_already_registered', PROBLEM_TEXT.already_registered!);
+    if (p.phone && (await this.numberStopped(tx, p.phone, this.phoneChannel(p)))) return this.stoppedError();
     const clash = await this.liveClash(tx, c.id, p.phone, p.email, exceptId);
     if (clash) return new InvitationError('invitation_exists', `An invitation to this person is still open: sent by ${clash.byName} at ${clash.at}. Resend it instead of inviting again.`, clash);
     return null;
@@ -215,6 +232,7 @@ export class InvitationsService {
       const keys = [p.phone ? `p:${p.phone}` : '', p.email ? `e:${p.email}` : ''].filter(Boolean);
       if (keys.some((k) => seen.has(k))) { checks.push({ row, problem: 'duplicate_row' }); continue; }
       if (p.phone && registered.has(p.phone)) { checks.push({ row, problem: 'already_registered' }); continue; }
+      if (p.phone && (await this.numberStopped(tx, p.phone, this.phoneChannel(p)))) { checks.push({ row, problem: 'number_stopped' }); continue; }
       const clash = await this.liveClash(tx, countryId, p.phone, p.email);
       if (clash) { checks.push({ row, problem: 'invitation_exists', existing: clash }); continue; }
       for (const k of keys) seen.add(k);
@@ -307,6 +325,7 @@ export class InvitationsService {
       if (changed && p.phone && p.phone !== old.e164 && (await this.registered(tx, c.id, [p.phone])).has(p.phone)) {
         throw new InvitationError('invitation_already_registered', PROBLEM_TEXT.already_registered!);
       }
+      if (p.phone && (await this.numberStopped(tx, p.phone, this.phoneChannel(p)))) throw this.stoppedError();
       const clash = await this.liveClash(tx, c.id, p.phone, p.email, id);
       if (clash) throw new InvitationError('invitation_exists', `An invitation to this person is still open: sent by ${clash.byName} at ${clash.at}. Resend that one instead.`, clash);
 

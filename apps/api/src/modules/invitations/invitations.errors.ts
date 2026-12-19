@@ -14,6 +14,7 @@ export const INVITATION_ERRORS = {
   invitation_bad_email: { status: 422, params: [] },
   invitation_email_not_allowed: { status: 422, params: [] },
   invitation_already_registered: { status: 409, params: [] },
+  invitation_number_stopped: { status: 409, params: [] },
   invitation_exists: { status: 409, params: ['byName', 'at'] },
   invitation_not_found: { status: 404, params: [] },
   invitation_submitted: { status: 409, params: [] },

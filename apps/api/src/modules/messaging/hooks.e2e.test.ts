@@ -244,6 +244,20 @@ describe('Twilio webhooks and manual message actions', () => {
     expect(await canSend(f.person, ph.id, 'whatsapp')).toBe(true);
   });
 
+  it('STOP and START on an invitation number (no person yet) are recorded on the number itself', async () => {
+    const ph = await phone();
+    await h.admin(`insert into invitations (country_id, name, phone_number_id, language, token_hash, expires_at) values ($1,'Fam',$2,'ar',decode(md5($3) || md5($3), 'hex'),now() + interval '30 days')`, [gz, ph.id, ph.e164]);
+    const stopped = async (ch = 'whatsapp') => (await h.admin<{ s: boolean }>(`select app.messaging_number_stopped($1::uuid, $2) as s`, [ph.id, ch]))[0]!.s;
+    expect(await stopped()).toBe(false);
+    await post('/hooks/twilio/inbound', { From: `whatsapp:${ph.e164}`, Body: 'إيقاف', MessageSid: 'SMinv1' }).expect(200);
+    expect(await stopped()).toBe(true);
+    await post('/hooks/twilio/inbound', { From: `whatsapp:${ph.e164}`, Body: 'STOP', MessageSid: 'SMinv2' }).expect(200);
+    expect(await h.admin(`select 1 from messaging_consents where phone_number_id = $1`, [ph.id])).toHaveLength(1);
+    expect(await stopped('sms')).toBe(false);
+    await post('/hooks/twilio/inbound', { From: `whatsapp:${ph.e164}`, Body: 'START', MessageSid: 'SMinv3' }).expect(200);
+    expect(await stopped()).toBe(false);
+  });
+
   it('"إيقاف" from a number shared by two persons withdraws WhatsApp for both', async () => {
     const a = await household();
     const b = await household();

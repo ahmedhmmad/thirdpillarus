@@ -386,6 +386,81 @@ describe('invitations', () => {
     });
   });
 
+  describe('STOP on an invitation number (final review C1)', () => {
+    const stop = (phone: string, channel = 'whatsapp') => h.admin(`select * from app.messaging_stop($1, $2)`, [phone, channel]);
+    const start = (phone: string, channel = 'whatsapp') => h.admin(`select * from app.messaging_start($1, $2)`, [phone, channel]);
+    const invitedAndStopped = async (): Promise<{ id: string; phone: string }> => {
+      const phone = nextPhone();
+      const id = (await invite({ phone }).expect(201)).body.id as string;
+      await stop(phone);
+      return { id, phone };
+    };
+
+    it('a STOP with nobody on the number is recorded once on the number; a START lifts it', async () => {
+      const { phone } = await invitedAndStopped();
+      await stop(phone);
+      const events = await h.admin<{ person_id: string | null; status: string; source: string }>(
+        `select c.person_id, c.status, c.source from messaging_consents c join phone_numbers n on n.id = c.phone_number_id where n.e164 = $1 order by c.id`, [phone]);
+      expect(events).toEqual([{ person_id: null, status: 'withdrawn', source: 'stop_reply' }]);
+      await start(phone);
+      expect((await h.admin<{ s: boolean }>(`select app.messaging_number_stopped((select id from phone_numbers where e164 = $1), 'whatsapp') as s`, [phone]))[0]!.s).toBe(false);
+    });
+
+    it('create refuses a stopped number and says why and who can act; the other channel and a later START go through', async () => {
+      const { phone } = await invitedAndStopped();
+      const live = (await h.admin<{ id: string }>(`select i.id from invitations i join phone_numbers n on n.id = i.phone_number_id where n.e164 = $1`, [phone]))[0]!.id;
+      await staff(worker).post(`/api/invitations/${live}/cancel`, { reason: 'test' }).expect(200);
+      const refused = await invite({ phone }).expect(409);
+      expect(refused.body.error).toBe('invitation_number_stopped');
+      expect(refused.body.message).toMatch(/STOP/);
+      await invite({ phone, channel: 'sms' }).expect(201);
+      const phone2 = nextPhone();
+      await invite({ phone: phone2 }).expect(201);
+      await stop(phone2);
+      await staff(worker).post(`/api/invitations/${(await h.admin<{ id: string }>(`select i.id from invitations i join phone_numbers n on n.id = i.phone_number_id where n.e164 = $1`, [phone2]))[0]!.id}/cancel`, { reason: 'test' }).expect(200);
+      await start(phone2);
+      await invite({ phone: phone2 }).expect(201);
+    });
+
+    it('resend refuses a stopped number and creates nothing', async () => {
+      const { id } = await invitedAndStopped();
+      const before = (await h.admin<{ n: number }>(`select count(*)::int as n from invitations`))[0]!.n;
+      const res = await staff(worker).post(`/api/invitations/${id}/resend`, {}).expect(409);
+      expect(res.body.error).toBe('invitation_number_stopped');
+      expect((await h.admin<{ n: number }>(`select count(*)::int as n from invitations`))[0]!.n).toBe(before);
+      expect((await row(id)).status).not.toBe('cancelled');
+    });
+
+    it('check and bulk skip a stopped number with the row problem number_stopped; the other rows go through', async () => {
+      const { id, phone } = await invitedAndStopped();
+      await staff(worker).post(`/api/invitations/${id}/cancel`, { reason: 'test' }).expect(200);
+      const batch = [
+        { name: 'Stopped', phone, language: 'ar', consentLevel: 'full' },
+        { name: 'Fine', phone: nextPhone(), language: 'ar', consentLevel: 'full' },
+      ];
+      const check = (await staff(worker).post('/api/invitations/check', { rows: batch }).expect(200)).body as Array<{ problem: string | null }>;
+      expect(check.map((c) => c.problem)).toEqual(['number_stopped', null]);
+      const res = await staff(worker).post('/api/invitations/bulk', { rows: batch }).expect(201);
+      expect(res.body.accepted).toBe(1);
+      expect(res.body.refused).toEqual([{ row: 1, reason: 'number_stopped' }]);
+    });
+
+    it('a family that submits after the STOP gets no consent on that number (the invitation never overrides a STOP); a START afterwards still grants nothing by itself', async () => {
+      const phone = nextPhone();
+      const id = (await invite({ phone, consentLevel: 'full' }).expect(201)).body.id as string;
+      const v = await family();
+      drafted(await open(await linkOf(id), v).expect(200), v);
+      await saveDraft(v, answers(phone)).expect(200);
+      await stop(phone);
+      await submit(v).expect(200);
+      expect(await h.admin(`select 1 from messaging_consents where invitation_id = $1`, [id])).toHaveLength(0);
+      expect(await h.admin(`select 1 from consent_exceptions where kind = 'invitation_unmatched' and detail->>'invitationId' = $1`, [id])).toHaveLength(0);
+      expect((await row(id)).status).toBe('submitted');
+      await start(phone);
+      expect(await h.admin(`select 1 from current_messaging_consent where person_id is not null and status = 'granted' and contact_key = (select 'p:' || id::text from phone_numbers where e164 = $1)`, [phone])).toHaveLength(0);
+    });
+  });
+
   describe('status follows the message', () => {
     it('sent, delivered and failed move an invitation that is still waiting; a family that opened the link is not moved back', async () => {
       const id = (await invite().expect(201)).body.id as string;

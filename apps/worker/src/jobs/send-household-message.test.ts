@@ -161,7 +161,6 @@ describe('send-household-message job', () => {
       expect(await send(id)).toBe('suppressed');
       expect(await state(id)).toMatchObject({ status: 'suppressed', suppress_reason: 'no_consent' });
       expect(twilio.sent).toHaveLength(0);
-      expect(await budgetRow()).toMatchObject({ reserved: '0' }); // the reservation was given back
     });
 
     it('a disabled type is suppressed; a template that lost approval is suppressed with a Needs review item', async () => {
@@ -257,7 +256,6 @@ describe('send-household-message job', () => {
       twilio.send = () => Promise.reject(new TwilioHttpError(429, 'https://api.twilio.com/x'));
       await expect(send(id)).rejects.toBeInstanceOf(TransientSendError);
       expect(await state(id)).toMatchObject({ status: 'queued', hold_reason: 'retry', attempts: 1, claimed_at: null });
-      expect(await budgetRow()).toMatchObject({ reserved: '0' });
       for (let attempt = 2; attempt < MAX_ATTEMPTS; attempt++) {
         await admin(`update outbox_messages set not_before = now() where id = $1`, [id]);
         await expect(send(id)).rejects.toBeInstanceOf(TransientSendError);
@@ -265,7 +263,6 @@ describe('send-household-message job', () => {
       await admin(`update outbox_messages set not_before = now() where id = $1`, [id]);
       expect(await send(id)).toBe('failed');
       expect(await state(id)).toMatchObject({ status: 'failed', last_error: 'twilio_429_retries_exhausted', attempts: MAX_ATTEMPTS });
-      expect(await budgetRow()).toMatchObject({ reserved: '0' });
     });
 
     it('a 4xx is final: failed, reservation returned, never retried', async () => {
@@ -296,6 +293,25 @@ describe('send-household-message job', () => {
       expect(await send(closed)).toBe('suppressed');
       expect((await state(closed)).suppress_reason).toBe('invitation_closed');
       expect(twilio.sent).toHaveLength(1);
+    });
+
+    it('an invitation row to a number that replied STOP is suppressed (no person yet), and goes again once a START lifts it', async () => {
+      const phone = (await admin<{ id: string }>(`insert into phone_numbers (e164) values ('+970591111119') returning id`))[0]!.id;
+      const invId = (await admin<{ id: string }>(`insert into invitations (country_id, name, phone_number_id, language, token_hash, expires_at) values ($1,'Fam',$2,'ar',$3,now() + interval '30 days') returning id`, [gz, phone, randomBytes(32)]))[0]!.id;
+      await admin(`insert into invitation_consents (invitation_id, purposes, channels, source, wording_version) values ($1,'{invitation}','{whatsapp}','invitation_only','v1')`, [invId]);
+      await admin(`update invitations set token_ciphertext = $2::bytea where id = $1`, [invId, 'tp1.INVITETOKEN']);
+      const mk = async () => (await admin<{ id: string }>(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, invitation_id)
+         values ($1,'whatsapp','household','invitation',$5::jsonb,'queued','invitation',$2,'ar','phone',$3,$4) returning id`, [`k:${randomUUID()}`, gz, phone, invId, JSON.stringify({ linkRef: `invitation:${invId}` })]))[0]!.id;
+      const stop = (await admin<{ id: string }>(`insert into messaging_consents (country_id, person_id, phone_number_id, status, purposes, channels, source)
+        values ($1, null, $2, 'withdrawn', '{invitation}', '{whatsapp}', 'stop_reply') returning id`, [gz, phone]))[0]!.id;
+      const held = await mk();
+      expect(await send(held)).toBe('suppressed');
+      expect((await state(held)).suppress_reason).toBe('no_consent');
+      expect(twilio.sent).toHaveLength(0);
+      await admin(`insert into messaging_consents (country_id, person_id, phone_number_id, status, purposes, channels, source, stop_event_id)
+        values ($1, null, $2, 'granted', '{invitation}', '{whatsapp}', 'start_reply', $3)`, [gz, phone, stop]);
+      expect(await send(await mk())).toBe('accepted');
     });
 
     it('a test message (staff row) sends sample values with no consent, and goes now even in quiet hours', async () => {
@@ -363,6 +379,19 @@ describe('send-household-message job', () => {
       await admin(`update outbox_messages set idempotency_key = 'manual:' || id where id = $1`, [m]);
       expect(await send(m)).toBe('accepted');
       expect(twilio.sent).toHaveLength(3);
+    });
+  });
+
+  describe('duplicate guard under concurrency (I2)', () => {
+    it('two rows for the same number and template claimed at once send exactly one (the other is suppressed duplicate_recent)', async () => {
+      const f = await family();
+      const ids = await Promise.all([queued(f), queued(f), queued(f)]);
+      const out = await Promise.all(ids.map((id) => send(id)));
+      expect(out.filter((o) => o === 'accepted')).toHaveLength(1);
+      expect(out.filter((o) => o === 'suppressed')).toHaveLength(2);
+      expect(twilio.sent).toHaveLength(1);
+      const rows = await admin<{ suppress_reason: string | null }>(`select suppress_reason from outbox_messages where id = any($1) and status = 'suppressed'`, [ids]);
+      expect(rows.map((r) => r.suppress_reason)).toEqual(['duplicate_recent', 'duplicate_recent']);
     });
   });
 

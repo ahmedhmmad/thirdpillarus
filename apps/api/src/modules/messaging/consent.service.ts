@@ -112,7 +112,8 @@ export class ConsentService {
   /**
    * Copies the consent stored on an invitation to the person whose contact point matches it, as events with the original time, staff,
    * wording and scope, linked to the invitation. Channels are cut to those that fit each contact point; purposes are never added.
-   * Returns the events written: 0 when no contact of the person matches (staff then see "Invitation consent not matched") or it was copied already.
+   * A channel the number has STOPped (and not restarted) is never copied: an invitation does not override a STOP.
+   * Returns the contact points handled (events written, or withheld by a STOP): 0 when no contact of the person matches (staff then see "Invitation consent not matched") or it was copied already.
    */
   async copyInvitationConsent(tx: Kysely<DB>, invitationId: string, personId: string): Promise<number> {
     const inv = await sql<{ phone_number_id: string | null; email: string | null; purposes: ConsentPurpose[]; channels: Channel[]; source: ConsentSource; wording_version: string; recorded_by: string | null; recorded_at: Date }>`
@@ -135,6 +136,16 @@ export class ConsentService {
     }
     let written = 0;
     for (const t of targets) {
+      if ('phoneNumberId' in t.contact) {
+        const phoneId = t.contact.phoneNumberId;
+        const kept: Channel[] = [];
+        for (const ch of t.channels) {
+          const stopped = (await sql<{ s: boolean | null }>`select app.messaging_number_stopped(${phoneId}::uuid, ${ch}) as s`.execute(tx)).rows[0]?.s === true;
+          if (!stopped) kept.push(ch);
+        }
+        if (kept.length < t.channels.length && kept.length === 0) written += 1; // handled: the STOP withheld it
+        t.channels = kept;
+      }
       if (t.channels.length === 0) continue;
       await this.insert(tx, p.rows[0].country_id, {
         personId, contact: t.contact, status: 'granted', purposes: i.purposes, channels: t.channels, source: i.source, wordingVersion: i.wording_version,

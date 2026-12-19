@@ -376,6 +376,10 @@ export class UsersService {
     return withTx(ctx, async (tx) => {
       const ref = await identityRefOf(tx, userId);
       if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      const sys = await sql`select 1 from users where id = ${userId}::uuid and is_system`.execute(tx);
+      if (sys.rows.length) {
+        throw new NotFoundException({ error: 'user_not_found', message: 'This is the system user: it has no sign-in, so no invitation or password reset applies.' });
+      }
       const dis = await sql`select 1 from users where id = ${userId}::uuid and deactivated_at is not null`.execute(tx);
       if (dis.rows.length) {
         throw new ConflictException({

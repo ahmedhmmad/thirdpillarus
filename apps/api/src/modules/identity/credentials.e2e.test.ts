@@ -91,6 +91,15 @@ describe('admin: resend invite and reset password (Cognito sends the email)', ()
     expect(h.idp.passwordResets).not.toContain(u.email);
   });
 
+  it('both are refused for the system user (it is hidden from the list and has no sign-in)', async () => {
+    const [sys] = await h.admin<{ id: string }>(`select id from users where is_system`);
+    for (const p of ['resend-invite', 'reset-password']) {
+      const res = await post(`/api/users/${sys!.id}/${p}`, admin).expect(404);
+      expect(res.body.error).toBe('user_not_found');
+      expect(res.body.message).toContain('system');
+    }
+  });
+
   it('a person with no native identity gets a clear refusal', async () => {
     const u = await h.newUser([[gz, 'view_only']]);
     await post(`/api/users/${u.id}/reset-password`, admin).expect(409);
