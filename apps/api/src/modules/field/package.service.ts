@@ -98,14 +98,24 @@ export class PackageService {
       if (made >= PACKAGE_CREATES_PER_HOUR) {
         throw new FieldError('package_rate_limited', `This phone already downloaded this distribution ${made} times in the last hour, which is the most allowed. Wait an hour, or use the list already on the phone.`, { max: PACKAGE_CREATES_PER_HOUR });
       }
-      return this.snapshot(tx, ctx, countryId, distributionId, lead);
+      const snapshot = await this.snapshot(tx, ctx, countryId, distributionId, lead);
+      const hubStaff = lead ? (await sql<{ id: string; name: string }>`
+        select u.id, u.name_en as name from distribution_staff s join users u on u.id = s.user_id
+        where s.distribution_id = ${distributionId}::uuid and u.deactivated_at is null
+          and exists (select 1 from distribution_staff a
+                      where a.distribution_id = s.distribution_id and a.user_id = ${ctx.userId}::uuid)
+        order by u.id`.execute(tx)).rows : [];
+      return { ...snapshot, hubStaff };
     });
     // photos are read and cut outside the transaction: S3 is slow and the connection is needed elsewhere
     const thumbs = await this.thumbnails.forDocuments(snap.photos);
     const recipients = snap.recs.map((r) => this.recipient(snap, r, thumbs));
     const chunks: string[] = [];
     for (let i = 0; i * CHUNK_SIZE < recipients.length; i++) {
-      chunks.push(JSON.stringify(PackageChunkSchema.parse({ index: i, recipients: recipients.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE) })));
+      chunks.push(JSON.stringify(PackageChunkSchema.parse({
+        index: i, recipients: recipients.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE),
+        ...(i === 0 && snap.hubStaff.length ? { hubStaff: snap.hubStaff } : {}),
+      })));
     }
     return withTx(ctx, async (tx) => {
       const p = (await sql<{ id: string; generated_at: Date }>`

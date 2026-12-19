@@ -124,6 +124,25 @@ describe('field offline package', () => {
   }, 120_000);
   afterAll(() => h?.stop());
 
+  it('includes a signed staff roster only for an assigned lead', async () => {
+    const lead = await phone([[gz, 'country_manager']]);
+    const worker = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    async function roster(p: Phone) {
+      const m = PackageManifestSchema.parse((await download(p, d.id)).body);
+      const { texts } = await fetchAll(p, m);
+      expect(texts.map(sha)).toEqual(m.chunkSha256);
+      return JSON.parse(texts[0]!).hubStaff;
+    }
+    expect(await roster(lead)).toBeUndefined();
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2), ($1,$3)', [d.id, lead.u.id, worker.u.id]);
+    expect(await roster(worker)).toBeUndefined();
+    expect(await roster(lead)).toEqual(expect.arrayContaining([
+      { id: worker.u.id, name: expect.any(String) },
+      { id: lead.u.id, name: expect.any(String) },
+    ]));
+  });
+
   it('only assigned staff receive a hub credential bound to the downloading phone and package', async () => {
     const worker = await phone([[gz, 'case_worker']]);
     const date = (await h.admin<{ d: string }>("select to_char(current_date + 2, 'YYYY-MM-DD') as d"))[0]!.d;
