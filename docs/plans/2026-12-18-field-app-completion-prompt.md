@@ -17,7 +17,7 @@ You are finishing the **Third Pillar BMS field app** (`apps/field`, Flutter pack
 - **Podman is shared with the other agent's tests** (one 2 GiB VM):
   - never restart, stop, reset or reconfigure the Podman machine;
   - never remove containers or images you did not start;
-  - run DB/API tests only when the owner says the machine is free. If a DB test can't connect, stop and ask; don't fix Podman yourself.
+  - run DB/API tests only when the owner says the machine is free. If a DB test can't connect, first check `TESTCONTAINERS_HOST_OVERRIDE` (see below); if that doesn't fix it, stop and ask. Don't fix Podman yourself.
 - **Flutter:** never change the Flutter SDK version or run `flutter upgrade`. Keep the caches on D:, as below.
 - **No AWS:** you have no AWS access and must not use any AWS profile or the AWS CLI. Ask the owner for any staging check.
 - **No secrets:** never read or copy any credentials file outside your folder (`.aws`, `.ssh`, `.config/gh`, keystores).
@@ -41,7 +41,11 @@ You are finishing the **Third Pillar BMS field app** (`apps/field`, Flutter pack
   - Phase 4b is on `feat/phase-4b-reach` (pushed as a backup, still being built; not merged). Read only; never push to it.
 - **Staging:** 3c is deployed. The field config endpoint is `https://app.thirdpillar.us/api/field/config` (it needs sign-in), and `/bms/field-app-min-version` = `0.0.0`. You have no AWS access and need none; ask the owner for any staging check.
 - **Tests on this machine:**
-  - DB/API tests need Podman (see the isolation rules). If localhost cannot reach containers, `TESTCONTAINERS_HOST_OVERRIDE` must be the Podman machine's WSL IP; ask the owner for it.
+  - DB/API tests need Podman (see the isolation rules). Podman runs in WSL, so containers are **not** reachable on localhost: a PostgreSQL "connection refused" means this setting is missing, not that Podman is broken. In every shell that runs DB/API tests, set it first:
+    - Git Bash: `export TESTCONTAINERS_HOST_OVERRIDE=172.24.112.80`
+    - PowerShell: `$env:TESTCONTAINERS_HOST_OVERRIDE = "172.24.112.80"`
+    - Run vitest with `--maxWorkers=2`.
+    - If connections are still refused, read the current address (read-only, allowed): `podman machine ssh -- ip -4 addr show eth0`, and use that IP. Only if that also fails, stop and ask the owner.
   - Use `npx -y pnpm@9` for the JS side.
 - **Before each PR:** pull `main` (`git fetch && git rebase origin/main`), push your branch, then open the PR. Never merge it.
 
