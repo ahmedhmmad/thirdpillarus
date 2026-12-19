@@ -1,37 +1,67 @@
 # Phase 4b delivery report: Reach (messaging, digital ID, public apply, invitations)
 
-**Date:** 2026-12-19. **Branch:** `feat/phase-4b-reach` (base `main` at the 3c merge; plan commit `a699800`, last task commit `4ca4a40`, then the Task 18 commits). **Design:** `2026-12-17-phase-4b-design.md`, revision 3 (section 12 wins). **Plan:** `2026-12-17-bms-phase-4b-reach.md`.
+**Date:** 2026-12-19. **Branch:** `feat/phase-4b-reach` (plan commit `a699800`, last task commit `4ca4a40`, then the Task 18 commits). **Design:** `2026-12-17-phase-4b-design.md`, revision 3 (section 12 wins). **Plan:** `2026-12-17-bms-phase-4b-reach.md`. The 15 numbered sections below follow the owner's final delivery list (section 13 of the approval message) in order and by title.
 
-**State:** built and tested on the branch. **Not pushed, not merged, not deployed.** No AWS call was made, no real message was sent, no Twilio or Turnstile account was used. Everything below that says "tested" ran against a fake Twilio, a fake Turnstile and a throwaway PostgreSQL.
+**State:** built and tested on the branch. **Not pushed, not merged, not deployed.** No AWS call was made, no real message was sent, no Twilio or Turnstile account was used. Everything marked tested ran against a fake Twilio, a fake Turnstile and a throwaway PostgreSQL.
 
-How to read the status of each item:
-- **Implemented and tested:** the code is there and the named tests pass.
-- **Implemented, awaiting external step:** the code is there and tested against fakes; it cannot be proven or switched on until a person does the step named.
-- **Not done:** not built (stated plainly in section 4).
+**Labels used for every item:**
+- **Implemented and tested:** the code exists and the named tests pass.
+- **Pending: awaiting approval / credentials / production validation:** the code exists and is tested against fakes; it cannot be proven or switched on until a person does the step named.
+- **Not done:** not built.
 
-## 1. The 15 deliverables
+## Primary acceptance criterion
 
-The numbered list of 15 is not written out in the repository (the design has no section 13; the review-response document lists 13 items). The 15 below are the Phase 4b scope in design section 2 and the plan's tasks, grouped so each has one status. Where a deliverable has an unfinished edge, it is split into a tested part and a part waiting on an external step.
+> A family receives a message, opens the link, and immediately accesses the intended service without unnecessary complexity.
 
-| # | Deliverable | Status | Evidence (all in this branch) |
+**What proves it (Implemented and tested):**
+- The link is the whole credential: `/id#<token>` and `/apply?...#<token>` open with no sign-in, no code and no extra step (`digital-id.e2e.test.ts`, `apply.e2e.test.ts`; web `e2e/visual/digital-id.spec.ts`, `e2e/apply.spec.ts`).
+- The page is small and standalone: the public bundles are 55.5 KB (`id.html`) and 52.5 KB (`apply.html`) brotli, and tests assert that nothing leaves the site.
+- On a 360 px phone the digital ID shows its QR without scrolling (360 x 740) and has no sideways scroll at 320, 360, 390, 412 and 430 px, in Arabic and English. It shows the next distribution and saves a 1080 px PNG in one tap.
+- The application form resumes an interrupted session at its step (server-side draft) and submits once however many times it is tapped. A replaced or expired link shows its own page rather than an error.
+- The browser journeys (section 5) run this from invitation to saved PNG.
+
+**Still pending:** a real WhatsApp message arriving on a real phone and its link opening in WhatsApp's in-app browser. That needs live Twilio credentials, an approved template and the controlled live test (section 14). Until then the criterion is proven for everything after the tap, not for the delivery of the message.
+
+## 1. Implementation summary for all 18 tasks
+
+All 18 tasks are committed on the branch and each was reviewed (ledger: `.superpowers/sdd/2026-12-17-bms-phase-4b-reach/progress.md`; per-task reports `task-N-report.md` beside it). They are grouped into 15 areas (A1 to A15, so they are not confused with this report's sections). Status uses the labels above.
+
+| Area | Deliverable | Status | Evidence (all in this branch) |
 |---|---|---|---|
-| 1 | **Revised design and rulings.** Design revision 3, review response, the ruling log R1 to R15 | Implemented and tested (documents) | `2026-12-17-phase-4b-design.md`, `2026-12-17-phase-4b-review-response.md`; rulings in the SDD ledger (see section 6) |
-| 2 | **Twilio settings and credentials.** Write-only secrets in SSM under a dedicated KMS key, activation by explicit version, history and rollback, per-endpoint validation, Auth Token check by signature self-test, sender and template sync, country mappings, test connection, test message, global kill switch (ships on) | Implemented and tested against a fake Twilio. **Live Twilio awaiting external step** | api `messaging/settings.e2e.test.ts`, `config.e2e.test.ts`; web `messaging-settings/twilio-settings.test.tsx`, `e2e/twilio-settings.spec.ts`, journey 5 |
-| 3 | **Sending engine and reliability.** Outbox row per message, consent and quiet-hour rechecks, caps, budget reservations, duplicate guard (24 h), signed status webhooks, monotonic status, SMS fallback sent once, unknown outcome never resent, reconciliation | Implemented and tested against a fake Twilio. **Live behaviour awaiting external step** (Twilio v2 response shapes are unverified until the live test) | api `messaging/outbox.e2e.test.ts`, `hooks.e2e.test.ts`, `messages.e2e.test.ts`; worker `fallback-check.test.ts`, `reconcile-messages.test.ts`, `send-household-message.test.ts`, `send-email.test.ts`, `send-family-email.test.ts`; db `outbox-households.test.ts`, `messaging-config.test.ts` |
-| 4 | **Messages page.** Sent, Queued, Needs attention, Replies and Templates tabs; detail with timeline; resend and send on the other channel; unknown inbound numbers visible to the System Admin | Implemented and tested | web `messages/messages.test.tsx`, `e2e/messages.spec.ts`, visual `messages-*`; api `messages.e2e.test.ts` |
-| 5 | **Invitations.** One person or up to 200 (paste or CSV), Invitations tab with status, resend (idempotent), cancel, copy link, expiry, consent carried over to the person | Implemented and tested | api `invitations/invitations.e2e.test.ts`; web `invitations/invitations.test.tsx`, `e2e/invitations.spec.ts`, journey 1; visual `invitations-*` |
-| 6 | **Public application form.** Four steps, drafts that survive interruptions (server side, 7 days), the same intake services as staff, country on/off with paused message, owner-fixed consent wording (version `2026-12-v1`), CSRF and Origin checks, Turnstile on submit that fails closed, idempotent submit | Implemented and tested against a fake Turnstile. **Production Turnstile keys awaiting external step.** **Arabic consent wording awaiting native review and the owner's wording sign-off** | api `public/apply.e2e.test.ts`, `turnstile.test.ts`, `client-ip.test.ts`; shared `public-application.test.ts`; web `apply.test.tsx`, `e2e/apply.spec.ts` (320, 360, 390, 412, 430 px, ar and en, no sideways scroll, 44 px targets, nothing stored in the browser, nothing leaves the site), journey 1 |
-| 7 | **Public digital family ID.** Direct link, no extra step, shared component per country (default and Egypt), next distribution (hidden when none qualifies), Save to phone PNG 1080 px, no photo by default, rate limits with HMAC keys, uniform answers for invalid or revoked links | Implemented and tested | api `public/digital-id.e2e.test.ts`, `rate-limit.e2e.test.ts`; web `public.test.tsx`, `e2e/visual/digital-id.spec.ts` (5 widths, QR in view at 360 x 740, PNG IHDR width 1080, no external request), journey 1 |
-| 8 | **Printed card, spouse cards and token recovery.** Card matches `IDCard.dc.html` (85.6 x 54 mm), one card per holder where the country allows spouse cards, printed and digital independent, encrypted copy so staff can resend or copy a link (each reveal audited), revocation reaches phones | Implemented and tested. **A physical print and QR scan is pending** (section 3) | api `distributions/holders.e2e.test.ts` (second scan of one household is "already collected", two phones offline, digital scans with holder, revoke), `scan.e2e.test.ts`; field `scan/classify_test.dart`; web `printing.spec.ts`, journey 2, visual `id-card` |
-| 9 | **Messaging consent.** Per person, contact point, channel and purpose; STOP and START scoped to the channel; shared numbers across households (STOP withdraws for everyone on the number, START restores nothing and opens a follow-up item); invitation consent before a person exists; consent-preserving imports | Implemented and tested | api `messaging/consent.e2e.test.ts`, `hooks.e2e.test.ts` (STOP/START cases), `consent-migration.e2e.test.ts`; db `messaging-consents.test.ts`; web journey 3 |
-| 10 | **Legacy consent migration.** Dry run that writes nothing, exceptions for shared and relative numbers, apply, undo by batch, import evidence | Implemented and tested on a fixture (`task-16-dry-run-fixture.json`, labelled "fixture, not production": 72 beneficiaries, 54 to grant, 6 exception categories counted, row counts identical before and after). **Production run awaiting the owner's authorization** (`/bms/consent-migration-authorized` is deliberately not created) | api `messaging/consent-migration.e2e.test.ts`; web `consent-migration.test.tsx`; runbook `legacy-consent-migration.md` |
-| 11 | **Approval to digital ID.** Approval issues the digital ID and queues one message with the link (reference only, no plaintext link in the outbox) plus the approval email where allowed; profile blocks (digital ID, Communications, history); staff pick a holder when the head is deceased | Implemented and tested. **Live delivery awaiting external step** (item 2) | api `families/approval-messaging.e2e.test.ts`; web `beneficiaries/reach.test.tsx`, visual `reach`; journey 1 |
-| 12 | **Country settings, dashboard and Needs review.** External link on/off and paused message, invitation expiry, quiet hours, fallback hours, family email, digital ID on approval, spouse cards, helpline, budgets; dashboard tiles ("Call needed", "Consent follow-up", "Messages delayed", "Mapping needs attention"); Needs review items for messaging | Implemented and tested | api `reference/country-settings-messaging.e2e.test.ts`, `messaging/needs-review.e2e.test.ts`; web `country-settings-messaging.test.tsx`, visual `country-messaging` |
-| 13 | **Public-page protection and WAF as code.** `no-store`, `noindex`, CSP, client IP header, rate limits, Turnstile, CSRF; AWS WAF written as code and **off** (no `AWS::WAFv2::*` resource while off) | Protection: implemented and tested. **WAF activation awaiting the owner's decision** | infra `waf.test.ts`, `stacks.test.ts`; api public e2e (headers, 429s, uniform answers) |
-| 14 | **Monitoring, alarms and runbooks.** Six new alarms and log metric filters, metric name contract, `waf.md`, `messaging-live-test.md`, `legacy-consent-migration.md`, first-deploy additions, runbook index | Implemented and tested (infra synth). **Alarms exist only after a deploy** | infra tests (alarm count 4 to 10, KMS keys 3 to 4); `docs/runbooks/README.md` |
-| 15 | **Journeys, acceptance and this report.** Five journeys, full suites, visual check at 0 differing, regenerated API types, roadmap and architecture notes | Implemented and tested (section 2) | `apps/web/e2e/journeys-4b.spec.ts` |
+| A1 | **Revised design and rulings.** Design revision 3, review response, the ruling log R1 to R15 | Implemented and tested (documents) | `2026-12-17-phase-4b-design.md`, `2026-12-17-phase-4b-review-response.md`; rulings in the SDD ledger (see section 6) |
+| A2 | **Twilio settings and credentials.** Write-only secrets in SSM under a dedicated KMS key, activation by explicit version, history and rollback, per-endpoint validation, Auth Token check by signature self-test, sender and template sync, country mappings, test connection, test message, global kill switch (ships on) | Implemented and tested against a fake Twilio. **Live Twilio Pending: awaiting approval / credentials / production validation** | api `messaging/settings.e2e.test.ts`, `config.e2e.test.ts`; web `messaging-settings/twilio-settings.test.tsx`, `e2e/twilio-settings.spec.ts`, journey 5 |
+| A3 | **Sending engine and reliability.** Outbox row per message, consent and quiet-hour rechecks, caps, budget reservations, duplicate guard (24 h), signed status webhooks, monotonic status, SMS fallback sent once, unknown outcome never resent, reconciliation | Implemented and tested against a fake Twilio. **Live behaviour Pending: awaiting approval / credentials / production validation** (Twilio v2 response shapes are unverified until the live test) | api `messaging/outbox.e2e.test.ts`, `hooks.e2e.test.ts`, `messages.e2e.test.ts`; worker `fallback-check.test.ts`, `reconcile-messages.test.ts`, `send-household-message.test.ts`, `send-email.test.ts`, `send-family-email.test.ts`; db `outbox-households.test.ts`, `messaging-config.test.ts` |
+| A4 | **Messages page.** Sent, Queued, Needs attention, Replies and Templates tabs; detail with timeline; resend and send on the other channel; unknown inbound numbers visible to the System Admin | Implemented and tested | web `messages/messages.test.tsx`, `e2e/messages.spec.ts`, visual `messages-*`; api `messages.e2e.test.ts` |
+| A5 | **Invitations.** One person or up to 200 (paste or CSV), Invitations tab with status, resend (idempotent), cancel, copy link, expiry, consent carried over to the person | Implemented and tested | api `invitations/invitations.e2e.test.ts`; web `invitations/invitations.test.tsx`, `e2e/invitations.spec.ts`, journey 1; visual `invitations-*` |
+| A6 | **Public application form.** Four steps, drafts that survive interruptions (server side, 7 days), the same intake services as staff, country on/off with paused message, owner-fixed consent wording (version `2026-12-v1`), CSRF and Origin checks, Turnstile on submit that fails closed, idempotent submit | Implemented and tested against a fake Turnstile. **Production Turnstile keys Pending: awaiting approval / credentials / production validation.** **Arabic consent wording awaiting native review and the owner's wording sign-off** | api `public/apply.e2e.test.ts`, `turnstile.test.ts`, `client-ip.test.ts`; shared `public-application.test.ts`; web `apply.test.tsx`, `e2e/apply.spec.ts` (320, 360, 390, 412, 430 px, ar and en, no sideways scroll, 44 px targets, nothing stored in the browser, nothing leaves the site), journey 1 |
+| A7 | **Public digital family ID.** Direct link, no extra step, shared component per country (default and Egypt), next distribution (hidden when none qualifies), Save to phone PNG 1080 px, no photo by default, rate limits with HMAC keys, uniform answers for invalid or revoked links | Implemented and tested | api `public/digital-id.e2e.test.ts`, `rate-limit.e2e.test.ts`; web `public.test.tsx`, `e2e/visual/digital-id.spec.ts` (5 widths, QR in view at 360 x 740, PNG IHDR width 1080, no external request), journey 1 |
+| A8 | **Printed card, spouse cards and token recovery.** Card matches `IDCard.dc.html` (85.6 x 54 mm), one card per holder where the country allows spouse cards, printed and digital independent, encrypted copy so staff can resend or copy a link (each reveal audited), revocation reaches phones | Implemented and tested. **A physical print and QR scan is pending** (section 3) | api `distributions/holders.e2e.test.ts` (second scan of one household is "already collected", two phones offline, digital scans with holder, revoke), `scan.e2e.test.ts`; field `scan/classify_test.dart`; web `printing.spec.ts`, journey 2, visual `id-card` |
+| A9 | **Messaging consent.** Per person, contact point, channel and purpose; STOP and START scoped to the channel; shared numbers across households (STOP withdraws for everyone on the number, START restores nothing and opens a follow-up item); invitation consent before a person exists; consent-preserving imports | Implemented and tested | api `messaging/consent.e2e.test.ts`, `hooks.e2e.test.ts` (STOP/START cases), `consent-migration.e2e.test.ts`; db `messaging-consents.test.ts`; web journey 3 |
+| A10 | **Legacy consent migration.** Dry run that writes nothing, exceptions for shared and relative numbers, apply, undo by batch, import evidence | Implemented and tested on a fixture (`task-16-dry-run-fixture.json`, labelled "fixture, not production": 72 beneficiaries, 54 to grant, 6 exception categories counted, row counts identical before and after). **Production run awaiting the owner's authorization** (`/bms/consent-migration-authorized` is deliberately not created) | api `messaging/consent-migration.e2e.test.ts`; web `consent-migration.test.tsx`; runbook `legacy-consent-migration.md` |
+| A11 | **Approval to digital ID.** Approval issues the digital ID and queues one message with the link (reference only, no plaintext link in the outbox) plus the approval email where allowed; profile blocks (digital ID, Communications, history); staff pick a holder when the head is deceased | Implemented and tested. **Live delivery Pending: awaiting approval / credentials / production validation** (item 2) | api `families/approval-messaging.e2e.test.ts`; web `beneficiaries/reach.test.tsx`, visual `reach`; journey 1 |
+| A12 | **Country settings, dashboard and Needs review.** External link on/off and paused message, invitation expiry, quiet hours, fallback hours, family email, digital ID on approval, spouse cards, helpline, budgets; dashboard tiles ("Call needed", "Consent follow-up", "Messages delayed", "Mapping needs attention"); Needs review items for messaging | Implemented and tested | api `reference/country-settings-messaging.e2e.test.ts`, `messaging/needs-review.e2e.test.ts`; web `country-settings-messaging.test.tsx`, visual `country-messaging` |
+| A13 | **Public-page protection and WAF as code.** `no-store`, `noindex`, CSP, client IP header, rate limits, Turnstile, CSRF; AWS WAF written as code and **off** (no `AWS::WAFv2::*` resource while off) | Protection: implemented and tested. **WAF activation awaiting the owner's decision** | infra `waf.test.ts`, `stacks.test.ts`; api public e2e (headers, 429s, uniform answers) |
+| A14 | **Monitoring, alarms and runbooks.** Six new alarms and log metric filters, metric name contract, `waf.md`, `messaging-live-test.md`, `legacy-consent-migration.md`, first-deploy additions, runbook index | Implemented and tested (infra synth). **Alarms exist only after a deploy** | infra tests (alarm count 4 to 10, KMS keys 3 to 4); `docs/runbooks/README.md` |
+| A15 | **Journeys, acceptance and this report.** Five journeys, full suites, visual check at 0 differing, regenerated API types, roadmap and architecture notes | Implemented and tested (section 2) | `apps/web/e2e/journeys-4b.spec.ts` |
 
-## 2. (a) Implemented and tested: the evidence
+## 2. Updated architecture and design documentation
+
+**Implemented and tested (documents):**
+- `docs/plans/2026-12-17-phase-4b-design.md` (revision 3, section 12 wins) and `2026-12-17-phase-4b-review-response.md`.
+- `docs/plans/2026-12-07-third-pillar-bms-design.md`: new subsection "Messaging, public pages and tokens" with the outbox, consent, webhook, credential, public-page and token architecture.
+- `docs/plans/2026-12-08-bms-implementation-roadmap.md`: the 4b row (built, not merged) and a 4c note.
+- `docs/runbooks/README.md` (new index) and the runbooks `messaging-live-test.md`, `legacy-consent-migration.md`, `waf.md`, `first-deploy.md` (4b prerequisites).
+- The ruling log R1 to R15 is in the ledger (section 15 summarizes it).
+
+## 3. Database migration and recovery documentation
+
+**Implemented and tested:** migrations `0051` to `0067` (`db/migrations`), none editing `0001` to `0050`: messaging config, outbox households, messaging consents, card holders, invitations and public tables, permissions, history SIDs, outbox engine, webhooks, unknown-inbound read function, public digital ID functions, public apply, own-device self-manage, invitation flow, link reference, consent migration, country helpline. They run through the normal deploy; the db suite (39 files) applies all of them to a fresh database.
+- Public routes reach data only through SECURITY DEFINER functions granted to `app_public`; STOP/START use definer functions; `rate_counters` is deliberately unaudited (ruling R5).
+- Backward compatibility: the existing deploy rule applies (a migration must be backward-compatible with the previous container; `first-deploy.md`, "Rollback").
+- Recovery: no migration is destructive. A consent migration batch is undone from the Consent migration screen (events are reversed, nothing deleted). Database recovery is the existing RDS point-in-time recovery and AWS Backup described in `first-deploy.md` and `backup-account.md`; no new recovery mechanism was added.
+- **Pending: production validation:** the migrations have run only on throwaway databases. Staging is the first real run (section 14).
+
+## 4. Automated test results
 
 Run on 2026-12-19 on the branch tip, one suite at a time (DB suites with `TESTCONTAINERS_HOST_OVERRIDE` and `--maxWorkers=2`).
 
@@ -52,7 +82,9 @@ Run on 2026-12-19 on the branch tip, one suite at a time (DB suites with `TESTCO
 | Visual check (`scripts/visual-container.mjs --check`, Linux container) | 338 passed, `visual-container: differing screenshots: 0` |
 | `apps/field` `flutter test` | 476 passed, 2 skipped |
 
-**The five journeys** (`apps/web/e2e/journeys-4b.spec.ts`, 5 of 5 pass). The browser talks to a mocked API as in every spec in this folder, with the Twilio and Turnstile answers faked. Each journey proves what the screens ask for, show and refuse; the server and worker legs of the same journey are proven against a real database in the tests named here.
+## 5. End-to-end beneficiary journey results
+
+**Implemented and tested** (5 of 5 pass; browser leg against a mocked API with fake Twilio and Turnstile answers, server and worker legs proven by the named real-database tests). The primary acceptance criterion is checked above.
 
 | Journey | Browser leg (journeys spec) | Server and worker leg (test that proves it) |
 |---|---|---|
@@ -62,13 +94,74 @@ Run on 2026-12-19 on the branch tip, one suite at a time (DB suites with `TESTCO
 | 4. WhatsApp undelivered, SMS fallback sent once | the Messages list shows the undelivered WhatsApp row and exactly one SMS row labelled "Sent after another channel did not work" | `fallback-check.test.ts` ("fallback creates one SMS row with fallback key; a second run creates none"; unknown outcome never falls back) |
 | 5. Twilio settings: bad is rejected, good is active without a restart, rollback | a bad secret shows "Twilio did not accept these credentials, so nothing was saved" and the saved mask stays; a good save shows the new mask and the saved notice; rollback restores the earlier mask; versions sent are 3, 3, then 4 | `settings.e2e.test.ts`, `config.e2e.test.ts` |
 
-**Mobile.** Results come from the Playwright viewport runs: the apply form (all four steps and the confirmation) and the digital ID page at 320, 360, 390, 412 and 430 px, in Arabic and English, with no sideways scroll, targets of at least 44 px on the form, the QR in view at 360 x 740 and the PNG 1080 px wide.
+## 6. Mobile compatibility results
 
-**QR.** Digital: the web scan vectors are shared with the field app (`scan` vectors in shared, Dart `classify_test.dart`), so a digital token classifies the same on web and phone. **Scanning the QR on the screen with the field app in an emulator was not done** (no emulator was run for this report): marked pending. Printed: **pending a physical print and scan** (the 85.6 x 54 mm size and the 300 dpi visual baselines are asserted by tests, not by a real scanner).
+**Implemented and tested:**
+- Playwright viewport runs at 320, 360, 390, 412 and 430 px, Arabic and English (`apps/web/e2e/apply.spec.ts`: all four steps and the confirmation, no sideways scroll, form targets at least 44 px; `e2e/visual/digital-id.spec.ts`: no sideways scroll at all five widths, QR in view at 360 x 740, 1080 px PNG, no external request; journey 1 at 360 px).
+- Visual runs: the Linux container check compared 338 screenshots with **0 differing**, including mobile baselines for the apply form (390 and 320 px), digital ID, card, consent follow-up, country messaging and household reach (table in section 7).
+- Flutter suite (`apps/field`): 476 passed, 2 skipped, including the scan classification of digital and family cards with holders.
 
-## 3. (b) Built but waiting for an external approval or action
+**Pending: production validation:** checks on real devices (an Android and an iPhone, slow connection) and the **WhatsApp in-app browser** check (open the application link and the digital ID inside WhatsApp). Documented in design section 9 F; not done.
 
-Nothing here is a defect. Each item is finished on the branch and stops at a person.
+## 7. Side-by-side design screenshots
+
+**Implemented and tested (baselines):** the repository holds Playwright baselines for the 4b screens, drawn in the Linux container and compared on every run (0 differing). The prototype files (`*.dc.html`) were used as the visual source while building and were compared by eye during review; **this report does not include mockup screenshots** (none were exported), so the side-by-side is: prototype file named below, app baseline at the path shown. Paths are under `apps/web/e2e/__screenshots__/`.
+
+| Screen | Prototype | Baseline files (en and ar) |
+|---|---|---|
+| Public application form (steps, errors, closed, expired, submitted, 320 px contact) | `PublicForm.dc.html` | `visual/apply.spec.ts/apply-*-{en,ar}-390-linux.png` (18 files) |
+| Digital family ID, default and Egypt | `DigitalID.dc.html`, `DigitalIDEgypt.dc.html` | `visual/digital-id.spec.ts/digital-id-{default,egypt}-{en,ar}-linux.png` |
+| Printed card, front, back, spouse (300 dpi) | `IDCard.dc.html` | `visual/id-card.spec.ts/id-card-*-linux.png` (8 files) |
+| Invitations list and invite form; link notices | `Invitations.dc.html` | `invitations.spec.ts/invitations-{list,invite}-{en,ar}-1280-linux.png`, `invitation-{expired,replaced}-{en,ar}-390-linux.png` |
+| Messages (Sent, Needs attention, Templates) | `Communications.dc.html` | `messages.spec.ts/messages-{sent,attention,templates}-{en,ar}-1280-linux.png` |
+| Twilio settings (credentials, mappings) | none (system screen) | `twilio-settings.spec.ts/messaging-{credentials,mappings}-{en,ar}-1280-linux.png` |
+| Household profile: digital ID, consent, history | `Profile.dc.html` | `visual/reach.spec.ts/household-reach-{en,ar}-{desktop,mobile}-linux.png` |
+| Country messaging settings, dashboard tiles, Needs review items | `CountrySettings.dc.html` | `visual/country-messaging.spec.ts/{country-messaging,dashboard-messaging,review-messaging}-{en,ar}-{desktop,mobile}-linux.png` |
+| Consent migration and follow-up | none | `visual/consent-migration.spec.ts/{consent-migration,consent-follow-up}-{en,ar}-{desktop,mobile}-linux.png` |
+
+**Pending:** a human side-by-side review of these baselines against the prototypes (the owner's visual sign-off).
+
+## 8. Printed and digital QR scanning results
+
+**Implemented and tested (automated):**
+- Digital: the web and the field app share scan vectors; a digital token classifies the same on both (`packages/shared` vectors, Dart `scan/classify_test.dart`); the API scans a digital ID like a family card, with its holder, and a revoked one answers "revoked" with no household details (`holders.e2e.test.ts`, `scan.e2e.test.ts`); the QR on the page is generated and rendered (`public.test.tsx`).
+- Printed: the card renders at 85.6 x 54 mm in print media with the QR as an image, the token is never kept in the page, and 300 dpi baselines exist (`e2e/printing.spec.ts`, `visual/id-card.spec.ts`).
+
+**Pending: production validation:**
+- Digital: scanning the QR from a phone screen with the field app in an emulator or on a device. Not done.
+- Printed: a physical print and a scan with the field app. Not done.
+
+## 9. Shared phone number and spouse-card test results
+
+**Implemented and tested** (real database):
+- Shared number: STOP in Arabic ("إيقاف") from a number shared by two people withdraws WhatsApp for both; START on a shared number restores nothing and opens a follow-up item (`messaging/hooks.e2e.test.ts`); the follow-up screen takes the arrangement only (journey 3, `consent-migration.test.tsx`); migration treats shared numbers as exceptions, never grants (`consent-migration.e2e.test.ts`).
+- Spouse cards: with the country setting off only the head's card is issued and naming a spouse is refused with the reason; with it on one card per head and spouse is issued, and reissuing the head leaves the spouse card valid; scanning either records one collection for the household, the second scan is "already collected" naming who collected; two holders on two phones offline give a collected-twice exception, not a second collection; revoking the spouse card leaves the head card working (`distributions/holders.e2e.test.ts`; field `scan/classify_test.dart`; printing in journey 2).
+
+## 10. Legacy consent migration dry-run results
+
+**Implemented and tested on a fixture, labelled "fixture, not production"** (`.superpowers/sdd/2026-12-17-bms-phase-4b-reach/task-16-dry-run-fixture.json`): cutoff 2026-06-01, 72 beneficiaries, 70 eligible, 65 with a valid phone, 54 tuples to grant; 2 already consented, 3 opted out, 3 without a phone, 2 invalid phone, 6 sharing a number within a household, 4 across households, 2 across numbers, 2 relatives' numbers. Row counts before and after the dry run were identical (it writes nothing). Apply twice equals once; undo by batch (`consent-migration.e2e.test.ts`).
+
+**Pending: awaiting approval:** the dry run against the real production dataset, which needs the owner's written authorization and the evidence (description, reference, date). The SSM parameter `/bms/consent-migration-authorized` is deliberately not created; production refuses to run without it. Runbook: `docs/runbooks/legacy-consent-migration.md`.
+
+## 11. Corrected infrastructure cost estimates
+
+Sources: design section 8 (revision 3 corrected the double-counted KMS key of revision 2), and Task 2's report (6 new alarms; existing monitoring has 4; one extra KMS key; metric filters and the client-IP CloudFront function free). Alarm count was confirmed by the infra tests (4 to 10 alarms, 3 to 4 KMS keys).
+
+
+| | Staging | Production |
+|---|---|---|
+| Baseline | about $38 to $41 | about $51 to $53 (spec core subtotal) |
+| Dedicated KMS key | +$1.00 | +$1.00 |
+| Six new alarms ($0.10 each beyond the 10 free; staging uses 4 today, so exactly 10) | +$0.00 to $0.60 | +$0.00 to $0.60 |
+| Log metric filters, client-IP function | $0 | $0 |
+| **Total** | **about $39 to $42.60** | **about $52 to $54.60** |
+
+Not included: Twilio messages (capped by the budgets and the daily spend alarm), SES email (cents), Turnstile (free), WAF (off; about $10 to $12 a month for the app and $8 to $10 for Cognito if turned on). Nothing recurring is switched on by 4b.
+
+
+## 12. Remaining external dependencies
+
+All **Pending: awaiting approval / credentials / production validation**. Each item is finished on the branch and stops at a person.
 
 | Item | What is needed | Who | Notes |
 |---|---|---|---|
@@ -83,6 +176,14 @@ Nothing here is a defect. Each item is finished on the branch and stops at a per
 | **Other deploy prerequisites** | Migrations 0051 to 0067 run through the normal deploy. `TURNSTILE_MODE`, the messaging key alias and Turnstile settings are rendered by `infra/scripts/render-env.sh`. A privacy-notice update naming Twilio and Turnstile (counsel). Per-country contact details for the "link no longer works" page and approval email (helpline is set in country messaging settings; the card says "ask the team" until it is) | Owner and operator | PR #35 (admin password reset) needs an Identity stack deploy separately; it is not part of 4b |
 | **Physical checks** | Print a card and scan it with the field app; open the application link inside WhatsApp's in-app browser; scan a digital ID from a phone screen | Owner or tester | Documented in design section 9 F; not done |
 
+## 13. Production readiness checklist
+
+**Production readiness checklist (design 12.12).** Not authorized in 4b: real family messages, the production legacy migration, production messaging activation, DNS changes, WAF activation, new recurring costs, destructive production operations. Before the first 4b deploy: create `/bms/public-rate-key`; confirm Turnstile keys and mode; run `cdk diff` on every stack. After deploy: confirm the kill switch is on and every country is off, open `/apply` and `/id` and check headers (`no-store`, `noindex`, CSP), run the staging fake-Twilio journeys, then the live test above, then ask for the activation decision.
+
+## 14. Recommended controlled rollout procedure
+
+**Rollout order.** (1) Merge the branch after review. (2) Deploy to staging: operator prerequisites, then the pipeline (migrations 0051 to 0067, new alarms, KMS key). (3) Staging checks with Cloudflare's test Turnstile pair and the fake Twilio. (4) Real Twilio on staging, the controlled live test. (5) Owner's written decisions: Arabic and wording sign-off, templates approved by Meta. (6) Production deploy with messaging still paused. (7) Production legacy migration only after its separate authorization. (8) Messaging activation one country at a time, lowest budget first.
+
 ### Controlled live-test procedure (messaging)
 
 A procedure only. **It has not been run and must not be run without the owner's explicit go-ahead for the date, environment and recipients.** The full text is `docs/runbooks/messaging-live-test.md`; this is its summary.
@@ -94,7 +195,8 @@ A procedure only. **It has not been run and must not be run without the owner's 
 5. **Kill switch order:** set the global switch; disable the country and set its budget and cap to 0; rotate or delete the Twilio Auth Token (and the SSM parameters if exposed); pause the sender in the Twilio console.
 6. **Finish:** remove the test persons and their consent data, set the kill switch back on, record the result and give it to the owner. Production activation is a separate decision.
 
-## 4. Not done, and accepted limitations
+
+## 15. Outstanding limitations and known issues
 
 **Not done (not built in 4b, by design):**
 - The other message types (waiting list, not approved, additional document, distribution reminder) are modelled and mapped but sent in 4c. A `message_problem` Needs-review item is listed but not counted in the dashboard's Needs-attention total.
@@ -106,31 +208,13 @@ A procedure only. **It has not been run and must not be run without the owner's 
 
 **Accepted limitations:** Turnstile runs on submit only (ruling R10); the Origin must equal the app domain, so the CloudFront default domain is not a supported entry (R11); the invalid-attempt limit blocks only invalid attempts, so a shared connection is not locked out; bulk invitations are sent in the request and the engine paces them (no worker job); the Cognito sign-in throttle alarm was not created (no evidence it is free).
 
-## 5. Costs and rollout
 
-**Costs** (design section 8, with the alarm count from Task 2; the six alarms are the six named in `monitoring-stack`: Api5xxRate, ApiLatencyP95, PublicRefusals, InvalidTokenBurst, MessagingFailureRate, MessagingSpendDaily).
-
-| | Staging | Production |
-|---|---|---|
-| Baseline | about $38 to $41 | about $51 to $53 (spec core subtotal) |
-| Dedicated KMS key | +$1.00 | +$1.00 |
-| Six new alarms ($0.10 each beyond the 10 free; staging uses 4 today, so exactly 10) | +$0.00 to $0.60 | +$0.00 to $0.60 |
-| Log metric filters, client-IP function | $0 | $0 |
-| **Total** | **about $39 to $42.60** | **about $52 to $54.60** |
-
-Not included: Twilio messages (capped by the budgets and the daily spend alarm), SES email (cents), Turnstile (free), WAF (off; about $10 to $12 a month for the app and $8 to $10 for Cognito if turned on). Nothing recurring is switched on by 4b.
-
-**Production readiness checklist (design 12.12).** Not authorized in 4b: real family messages, the production legacy migration, production messaging activation, DNS changes, WAF activation, new recurring costs, destructive production operations. Before the first 4b deploy: create `/bms/public-rate-key`; confirm Turnstile keys and mode; run `cdk diff` on every stack. After deploy: confirm the kill switch is on and every country is off, open `/apply` and `/id` and check headers (`no-store`, `noindex`, CSP), run the staging fake-Twilio journeys, then the live test above, then ask for the activation decision.
-
-**Rollout order.** (1) Merge the branch after review. (2) Deploy to staging: operator prerequisites, then the pipeline (migrations 0051 to 0067, new alarms, KMS key). (3) Staging checks with Cloudflare's test Turnstile pair and the fake Twilio. (4) Real Twilio on staging, the controlled live test. (5) Owner's written decisions: Arabic and wording sign-off, templates approved by Meta. (6) Production deploy with messaging still paused. (7) Production legacy migration only after its separate authorization. (8) Messaging activation one country at a time, lowest budget first.
-
-## 6. Rulings that shape this delivery
+**Rulings that shape this delivery.**
 
 R1 test-message goes through the outbox. R2 invitation messages use the invitation's own consent before a person exists. R3 migration numbers are assigned by task, never edited after commit. R4 path corrections. R5 `rate_counters` is unaudited (a throttle counter), keys are hashes. R6 STOP and START start in the API; R7 they act through SECURITY DEFINER functions across countries. R8 the 24-hour rule is a duplicate guard (same contact, channel and template). R9 the helpline comes from country messaging settings. R10 Turnstile on submit only. R11 Origin is the app domain only. R12 production Turnstile is always live and fails closed. R13 the outbox keeps a link reference, never a link. R14 consent from an expired invitation is still copied on submit. R15 password-reset emails come from Cognito (PR #35, separate). One change on user decision: users can revoke or wipe their own phone (migration 0063).
 
-## 7. Concerns for the reviewer
+**Reviewer notes.**
 
-- The fifteen-deliverable list is reconstructed (section 1 note); confirm it matches the owner's list.
 - The journeys are browser-level with a mocked API, as is every spec in `apps/web/e2e`; the end-to-end legs rely on the named API and worker tests, which run against a real database but not in one continuous run.
 - The Twilio v2 response shapes and the real Turnstile siteverify behaviour are unverified until a live test.
 - 4b added one request to two screens, against the design's "two calls per screen" rule: the household profile reads `/reach` and the dashboard reads `/api/dashboard/messaging` for its messaging tiles (the tiles are optional and the page stands without them). The existing call-count Playwright expectations were updated to count them separately. If the two-call rule should hold strictly, the reach data would need to join the household response.
