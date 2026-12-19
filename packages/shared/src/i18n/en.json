@@ -172,10 +172,22 @@
       "ownPhone": "This is your own phone. Revoking it signs it out of field work; ordering a wipe also deletes its saved data.",
       "done": "Done."
     },
+    "resendInvite": "Resend invite",
+    "resendInviteConfirm": "Cognito will email a new temporary password to {email}. The email comes from the sign-in service and may land in spam, especially on staging. The old temporary password stops working.",
+    "resendInviteYes": "Yes, resend",
+    "resendInviteDone": "Invite sent. {email} will get a new temporary password by email and must choose a new password at first sign-in.",
+    "resetPassword": "Reset password",
+    "resetPasswordConfirm": "{email} will get a code by email and must choose a new password at the next sign-in. Their current sessions end now. The email comes from the sign-in service and may land in spam, especially on staging.",
+    "resetPasswordYes": "Yes, reset password",
+    "resetPasswordDone": "Password reset. {email} will get a code by email and must choose a new password at the next sign-in.",
     "resetMfaDone": "Two-step sign-in was reset. They now sign in with their password only and can turn it on again under Two-step sign-in.",
     "err": {
       "userNotFound": "This user was not found or is deactivated. Refresh the list and try again.",
       "mfaNotApplicable": "This person has no password sign-in here (for example Google or Microsoft), so two-step sign-in is managed by that account.",
+      "inviteAlreadyAccepted": "This person has already signed in, so there is no invitation to resend. Use Reset password instead.",
+      "signInPending": "This person has not signed in yet, so there is no password to reset. Use Resend invite instead.",
+      "cannotResetOwn": "You cannot reset your own password here. Change it under Account settings.",
+      "userDeactivated": "This user is deactivated, so their password cannot be reset or their invite resent. A System Admin must reactivate them first.",
       "idpUnavailable": "The sign-in service did not answer, so nothing was changed. Try again in a few minutes; if it keeps failing, tell the system administrator."
     }
   },

@@ -14,7 +14,7 @@ export interface IdentityStackProps extends StackProps {
   config: BmsConfig;
   /** CloudFront domain name (used when no custom appDomain is configured). */
   cloudFrontDomain: string;
-  /** The API host role (compute stack): gets AdminCreateUser/AdminGetUser/AdminDeleteUser/AdminSetUserMFAPreference on this pool only. */
+  /** The API host role (compute stack): gets AdminCreateUser/AdminGetUser/AdminDeleteUser/AdminSetUserMFAPreference/AdminResetUserPassword/AdminUserGlobalSignOut on this pool only. */
   hostRole: iam.IRole;
 }
 
@@ -51,6 +51,13 @@ export class IdentityStack extends Stack {
       email: config.sesDomain && fromEmail && config.sesCognito !== false
         ? cognito.UserPoolEmail.withSES({ fromEmail, fromName: 'Third Pillar', sesVerifiedDomain: config.sesDomain })
         : cognito.UserPoolEmail.withCognito(),
+      // The invitation Cognito sends for a new user and for "Resend invite" (MessageAction RESEND): the temporary password
+      // is {####}. Neutral, English and Arabic in one message, with the app address.
+      userInvitation: {
+        emailSubject: 'You have been invited to the BMS | تمت دعوتك إلى نظام إدارة المستفيدين',
+        // With the email sign-in alias {username} is Cognito's internal id, not the email, so it is shown only as a reference.
+        emailBody: `Hello, you have been invited to the Beneficiary Management System.\nSign in at https://${appDomain} with your email address and the temporary password {####}. You will be asked to choose a new password.\nAccount reference: {username}\n\nمرحباً، تمت دعوتك إلى نظام إدارة المستفيدين.\nسجّل الدخول عبر https://${appDomain} باستخدام عنوان بريدك الإلكتروني وكلمة المرور المؤقتة {####}، وسيُطلب منك اختيار كلمة مرور جديدة.\nمرجع الحساب: {username}`,
+      },
       deletionProtection: config.envName === 'prod',
       removalPolicy: RemovalPolicy.RETAIN,
     });
@@ -63,7 +70,7 @@ export class IdentityStack extends Stack {
     new iam.Policy(this, 'HostUserAdmin', {
       roles: [props.hostRole],
       statements: [new iam.PolicyStatement({
-        actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminSetUserMFAPreference'],
+        actions: ['cognito-idp:AdminCreateUser', 'cognito-idp:AdminGetUser', 'cognito-idp:AdminDeleteUser', 'cognito-idp:AdminSetUserMFAPreference', 'cognito-idp:AdminResetUserPassword', 'cognito-idp:AdminUserGlobalSignOut'],
         resources: [this.userPool.userPoolArn],
       })],
     });
@@ -150,20 +157,21 @@ export class IdentityStack extends Stack {
     // Brand the sign-in page: colours from assets/managed-login/settings.json, logo from logo.webp (read at synth time).
     // Fonts cannot be set in managed login (accepted).
     const assetsDir = join(__dirname, '..', 'assets', 'managed-login');
-    const branding = new cognito.CfnManagedLoginBranding(this, 'LoginBranding', {
-      userPoolId: this.userPool.userPoolId,
-      clientId: this.client.userPoolClientId,
-      useCognitoProvidedValues: false,
-      settings: JSON.parse(readFileSync(join(assetsDir, 'settings.json'), 'utf8')),
-      assets: [{
-        category: 'FORM_LOGO',
-        colorMode: 'LIGHT',
-        extension: 'WEBP',
-        bytes: readFileSync(join(assetsDir, 'logo.webp')).toString('base64'),
-      }],
-    });
-    branding.node.addDependency(domain);
-    branding.node.addDependency(this.client);
+    const brandingSettings = JSON.parse(readFileSync(join(assetsDir, 'settings.json'), 'utf8'));
+    const brandingLogo = readFileSync(join(assetsDir, 'logo.webp')).toString('base64');
+    // Branding is per app client: a client without it gets "Login pages unavailable". The web client keeps the
+    // original construct id (no replacement on deploy); the field app's client gets its own, with the same look.
+    for (const [id, client] of [['LoginBranding', this.client], ['FieldLoginBranding', this.fieldClient]] as const) {
+      const branding = new cognito.CfnManagedLoginBranding(this, id, {
+        userPoolId: this.userPool.userPoolId,
+        clientId: client.userPoolClientId,
+        useCognitoProvidedValues: false,
+        settings: brandingSettings,
+        assets: [{ category: 'FORM_LOGO', colorMode: 'LIGHT', extension: 'WEBP', bytes: brandingLogo }],
+      });
+      branding.node.addDependency(domain);
+      branding.node.addDependency(client);
+    }
 
     // Optional custom sign-in address (auth.<domain>), added next to the prefix domain, which stays: a pool may have
     // one of each, so the old address keeps working until the web build moves to the new one. Branding is per app

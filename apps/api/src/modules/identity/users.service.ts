@@ -315,6 +315,92 @@ export class UsersService {
     });
   }
 
+  /**
+   * Whether the person still has to make their first sign-in (Cognito FORCE_CHANGE_PASSWORD), so the web shows Resend
+   * invite or Reset password. applicable is false when there is no native Cognito user (federated sign-in or none).
+   */
+  async signInStatus(ctx: RequestCtx, userId: string): Promise<{ applicable: boolean; firstSignInPending: boolean }> {
+    const ref = await withTx(ctx, (tx) => identityRefOf(tx, userId));
+    if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+    try {
+      const st = await this.idp.getAccountState(ref);
+      return { applicable: st !== null, firstSignInPending: st?.status === 'FORCE_CHANGE_PASSWORD' };
+    } catch (e) {
+      throw this.idpUnavailable(e);
+    }
+  }
+
+  /**
+   * Resend invite: only while the person has never signed in. Cognito generates the new temporary password and emails
+   * its own invitation; the password never reaches this service. Audited after the provider call succeeds.
+   */
+  resendInvite(ctx: RequestCtx, userId: string, input: { reason: string }): Promise<{ ok: true }> {
+    return this.credentialAction(ctx, userId, input, 'invite_resend', async (ref, status) => {
+      if (status !== 'FORCE_CHANGE_PASSWORD') {
+        throw new ConflictException({
+          error: 'invite_already_accepted',
+          message: 'This person has already signed in, so there is no invitation to resend. Use Reset password instead.',
+        });
+      }
+      await this.idp.resendInvite(ref);
+    });
+  }
+
+  /**
+   * Reset password: for a person who has signed in. Cognito emails a code, the person chooses a new password at their next
+   * sign-in, and their refresh tokens are revoked. Not for your own account (use Account settings).
+   */
+  resetPassword(ctx: RequestCtx, userId: string, input: { reason: string }): Promise<{ ok: true }> {
+    if (userId === ctx.userId) {
+      throw new ConflictException({
+        error: 'cannot_reset_own_password',
+        message: 'You cannot reset your own password here. Change it under Account settings.',
+      });
+    }
+    return this.credentialAction(ctx, userId, input, 'password_reset', async (ref, status) => {
+      if (status === 'FORCE_CHANGE_PASSWORD') {
+        throw new ConflictException({
+          error: 'sign_in_pending',
+          message: 'This person has not signed in yet, so there is no password to reset. Use Resend invite instead.',
+        });
+      }
+      await this.idp.resetPassword(ref);
+    });
+  }
+
+  /** Shared by resend-invite and reset-password: user must exist and be active, have a native identity; audit only after the provider succeeded. */
+  private credentialAction(
+    ctx: RequestCtx, userId: string, input: { reason: string }, action: 'invite_resend' | 'password_reset',
+    act: (ref: IdentityRef, status: string) => Promise<void>,
+  ): Promise<{ ok: true }> {
+    return withTx(ctx, async (tx) => {
+      const ref = await identityRefOf(tx, userId);
+      if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      const dis = await sql`select 1 from users where id = ${userId}::uuid and deactivated_at is not null`.execute(tx);
+      if (dis.rows.length) {
+        throw new ConflictException({
+          error: 'user_deactivated',
+          message: 'This user is deactivated. Only a System Admin can reactivate them, and only then can this be done.',
+        });
+      }
+      try {
+        const st = await this.idp.getAccountState(ref);
+        if (!st) {
+          throw new ConflictException({
+            error: 'mfa_not_applicable',
+            message: 'This user has no password sign-in here (for example Google or Microsoft), so their password is managed by that account.',
+          });
+        }
+        await act(ref, st.status);
+      } catch (e) {
+        if (e instanceof ConflictException) throw e;
+        throw this.idpUnavailable(e);
+      }
+      await sql`select app.audit_business(${action}, ${input.reason}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
+      return { ok: true } as const;
+    });
+  }
+
   private idpUnavailable(e: unknown): BadGatewayException {
     // Name only: the SDK error carries request metadata that is not ours to log.
     this.log.error(`identity provider call failed: ${(e as { name?: string }).name ?? 'error'}`);
