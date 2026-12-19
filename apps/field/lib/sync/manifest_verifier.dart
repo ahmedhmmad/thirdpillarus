@@ -6,6 +6,7 @@ import 'package:ed25519_edwards/ed25519_edwards.dart' as ed;
 /// The signed manifest of an offline package (`POST /api/field/distributions/:id/package`).
 class PackageManifest {
   const PackageManifest({
+    this.hubToken,
     required this.packageId,
     required this.distributionId,
     required this.generatedAt,
@@ -30,6 +31,7 @@ class PackageManifest {
       return null;
     }
     return PackageManifest(
+      hubToken: json['hubToken'] is String ? json['hubToken'] as String : null,
       packageId: json['packageId'] as String,
       distributionId: json['distributionId'] as String,
       generatedAt: json['generatedAt'] as String,
@@ -47,8 +49,11 @@ class PackageManifest {
   final List<String> chunkSha256;
   final String publicKeyId;
   final String signature;
+  // Independently signed. Never include in the original manifest signature.
+  final String? hubToken;
 
   Map<String, Object?> toJson() => {
+    if (hubToken != null) 'hubToken': hubToken,
     'packageId': packageId,
     'distributionId': distributionId,
     'generatedAt': generatedAt,
