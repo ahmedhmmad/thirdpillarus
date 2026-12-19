@@ -1772,7 +1772,8 @@
                 "application",
                 "safeguarding_visit",
                 "missing_documents",
-                "zakat_review"
+                "zakat_review",
+                "message_problem"
               ],
               "type": "string"
             }
@@ -1936,6 +1937,43 @@
                   "visitedOn",
                   "outcome"
                 ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/message-problem/handled": {
+      "post": {
+        "operationId": "ReviewController_messageProblemHandled",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": []
               }
             }
           }
@@ -9918,6 +9956,69 @@
         }
       }
     },
+    "/api/dashboard/messaging": {
+      "get": {
+        "operationId": "DashboardController_messaging",
+        "parameters": [
+          {
+            "name": "countryIds",
+            "required": true,
+            "in": "query",
+            "description": "One or more country ids: repeat the parameter or separate them with commas. Each must be one the user holds the permission in.",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReachDashboardSchema: this month's messages sent and failed, spend (USD), invitations sent and submitted, and public applications awaiting review, per country and combined."
+          },
+          "403": {
+            "description": "permission_needed (needsPermission, countryName)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "countries_duplicate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/dashboard/recent": {
       "get": {
         "operationId": "DashboardController_recent",
@@ -12172,6 +12273,223 @@
         }
       }
     },
+    "/api/consent-migration/dry-run": {
+      "post": {
+        "operationId": "ConsentMigrationController_dryRun",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "cutoff": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "reference": {
+                        "type": "string"
+                      },
+                      "date": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "description"
+                    ]
+                  },
+                  "purposes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "application_updates",
+                        "digital_id",
+                        "assistance_notifications",
+                        "distribution_reminders"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "cutoff"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/consent-migration/dry-runs/{id}/list": {
+      "get": {
+        "operationId": "ConsentMigrationController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/consent-migration/run": {
+      "post": {
+        "operationId": "ConsentMigrationController_run",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dryRunId": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "dryRunId",
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/consent-migration/batches": {
+      "get": {
+        "operationId": "ConsentMigrationController_batches",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/consent-migration/batches/{id}/undo": {
+      "post": {
+        "operationId": "ConsentMigrationController_undo",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/consent-exceptions": {
+      "get": {
+        "operationId": "ConsentExceptionsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "ConsentExceptionsController_resolve",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "exceptionId": {
+                    "type": "string"
+                  },
+                  "arrangement": {
+                    "type": "string",
+                    "enum": [
+                      "shared_family_phone",
+                      "neighbour_phone",
+                      "relative_phone",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "decisions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "personId": {
+                          "type": "string"
+                        },
+                        "grant": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "personId",
+                        "grant"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "exceptionId",
+                  "arrangement"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/messages/{id}/resend": {
       "post": {
         "operationId": "MessageActionsController_resend",
@@ -12376,6 +12694,17 @@
         "responses": {
           "200": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/messaging": {
+      "get": {
+        "operationId": "MessagingReviewController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`items`: kind (template_not_approved, sender_missing, awaiting_investigation, consent_exception, budget_warning), key, action, actionAllowed, params. `moreMessages`: more awaiting-investigation messages exist than listed."
           }
         }
       }
