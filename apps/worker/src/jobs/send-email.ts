@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import { CountryReachSettingsSchema, EMAIL_SUBJECTS, PURPOSE_CONSENT, STAFF_EMAIL_TEMPLATES, type MessagePurpose, type StaffEmailTemplate } from '@bms/shared';
-import { hasConsent } from '@bms/messaging';
+import { hasConsent, quietUntil } from '@bms/messaging';
 import type { AlertHook, EmailSender } from '../email-ports';
 import type { LinkResolver } from '../messaging/link';
 import { renderApprovalEmail } from '../messaging/approval-email';
@@ -15,6 +15,7 @@ export interface SendEmailDeps {
   log?: { error(msg: string): void; info(msg: string): void };
   /** Unseals the token behind a family email's `linkRef` (needs ID_NUMBER_KEY_ID). Without it a family email waits. */
   links?: LinkResolver;
+  now?: () => Date;
 }
 
 export type SendOutcome = 'sent' | 'skipped' | 'failed';
@@ -48,7 +49,7 @@ export async function sendEmail(deps: SendEmailDeps, outboxId: string): Promise<
 
   const claimed = await sql<Row>`
     update outbox_messages set status = 'sending', attempts = attempts + 1, updated_at = now()
-    where id = ${outboxId}::uuid and status = 'queued' and channel = 'email'
+    where id = ${outboxId}::uuid and status = 'queued' and channel = 'email' and (not_before is null or not_before <= now())
     returning id, status, template, vars, recipient_user_id, recipient_kind, purpose, country_id, language, person_id, email::text as email`.execute(db);
   const row = claimed.rows[0];
 
@@ -117,6 +118,21 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
   if (!CountryReachSettingsSchema.parse(country?.settings ?? {}).familyEmailAllowed) return suppress('no_contact');
   const type = (await sql<{ enabled: boolean }>`select enabled from messaging_type_settings where country_id = ${row.country_id}::uuid and purpose = ${row.purpose}`.execute(db)).rows[0];
   if (type && !type.enabled) return suppress('type_disabled');
+
+  // the same kill switches and quiet hours as WhatsApp and SMS: a held row goes back to the queue and the dispatch job releases it
+  const reach = CountryReachSettingsSchema.parse(country?.settings ?? {});
+  const g = (await sql<{ global_paused: boolean }>`select global_paused from messaging_config where id = 1`.execute(db)).rows[0];
+  const now = (deps.now ?? (() => new Date()))();
+  const hold = async (reason: string, notBefore: Date | null): Promise<SendOutcome> => {
+    await sql`update outbox_messages set status = 'queued', attempts = greatest(attempts - 1, 0), hold_reason = ${reason}, not_before = coalesce(${notBefore}::timestamptz, not_before), updated_at = now()
+      where id = ${row.id}::uuid and status = 'sending'`.execute(db);
+    log.info(JSON.stringify({ metric: 'messaging_send', status: 'held', channel: 'email', purpose: row.purpose, reason }));
+    return 'skipped';
+  };
+  if (g?.global_paused !== false || reach.messagingPaused) return hold('paused', new Date(now.getTime() + 5 * 60_000));
+  const tz = (await sql<{ time_zone: string }>`select time_zone from countries where id = ${row.country_id}::uuid`.execute(db)).rows[0]!.time_zone;
+  const until = quietUntil(now, tz, reach.quietStart, reach.quietEnd);
+  if (until) return hold('quiet_hours', until);
   if (!(await hasConsent(db, { personId: row.person_id, contactKey: `e:${row.email.toLowerCase()}`, channel: 'email', purposes: PURPOSE_CONSENT[row.purpose] }))) return suppress('no_consent');
 
   let link = '';

@@ -126,7 +126,8 @@ export class OutboxService {
    * The family email of one message (design 5.2): sent only where the country allows family email, to an address the person gave consent
    * for on the email channel (purposes of the message type), with the language of the household. The address comes from the consent log, not
    * from a contact row. Returns null when the person has no email in force for this message (nothing is recorded: staff see the consent block).
-   * Email is not held by the Twilio pause or quiet hours; it is sent at once. The row names the link by reference, as a phone message does.
+   * Email obeys the same kill switches and quiet hours as WhatsApp and SMS (the global and country pause hold it, quiet hours set `not_before`);
+   * the worker checks them and consent again right before it sends. The row names the link by reference, as a phone message does.
    */
   async queueHouseholdEmail(tx: Kysely<DB>, m: HouseholdMessage): Promise<QueueResult | null> {
     const existing = await this.byKey(tx, m.idempotencyKey);
@@ -150,10 +151,11 @@ export class OutboxService {
     if (!address) return null;
 
     const language = m.language ?? p.preferred_language;
-    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: (m.linkRef ? { linkRef: m.linkRef } : {}) as Record<string, string>, channel: 'email' as Channel, phoneNumberId: null, email: address, notBefore: null, hold: null };
-    const type = (await sql<{ enabled: boolean }>`select enabled from messaging_type_settings where country_id = ${p.country_id}::uuid and purpose = ${m.purpose}`.execute(tx)).rows[0];
-    if (type && !type.enabled) return this.insert(tx, m.idempotencyKey, { ...base, suppress: 'type_disabled' });
-    return this.insert(tx, m.idempotencyKey, { ...base, suppress: null });
+    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: (m.linkRef ? { linkRef: m.linkRef } : {}) as Record<string, string>, channel: 'email' as Channel, phoneNumberId: null, email: address };
+    const type = (await sql<{ enabled: boolean; timing: MessageTiming }>`select enabled, timing from messaging_type_settings where country_id = ${p.country_id}::uuid and purpose = ${m.purpose}`.execute(tx)).rows[0];
+    if (type && !type.enabled) return this.insert(tx, m.idempotencyKey, { ...base, notBefore: null, hold: null, suppress: 'type_disabled' });
+    const s = await this.schedule(tx, p.country_id, type?.timing ?? 'immediate', true);
+    return this.insert(tx, m.idempotencyKey, { ...base, notBefore: s.notBefore, hold: s.hold, suppress: null });
   }
 
   /**

@@ -235,6 +235,31 @@ describe('approval gives the digital ID', () => {
     expect(reach.messages[0]).toMatchObject({ personId: f.head, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'queued' });
   });
 
+  it('family email obeys the pauses and quiet hours: held while paused (no job), not_before inside quiet hours', async () => {
+    await setSettings({ familyEmailAllowed: true });
+    const mk = async () => {
+      const f = await pending({ consent: false });
+      await withTx(ctx(), (tx) => consent.record(tx, { personId: f.head, contact: { email: 'amal@example.org' }, status: 'granted', purposes: ['application_updates', 'digital_id'], channels: ['email'], source: 'staff_recorded', recordedBy: staffId }));
+      await approve(f.itemId).expect(201);
+      return (await outbox(f.householdId)).find((r) => r.channel === 'email')!;
+    };
+    const jobs = async (id: string) => Number((await h.admin<{ c: string }>(`select count(*) c from pgboss.job where name = 'email.send' and data->>'outboxId' = $1`, [id]))[0]!.c);
+    await setSettings({ messagingPaused: true });
+    const held = await mk();
+    expect(held).toMatchObject({ status: 'queued', hold_reason: 'paused' });
+    expect(await jobs(held.id)).toBe(0);
+    await setSettings({ messagingPaused: false });
+    await h.admin(`update messaging_config set global_paused = true where id = 1`);
+    const g = await mk();
+    expect(g).toMatchObject({ status: 'queued', hold_reason: 'paused' });
+    await h.admin(`update messaging_config set global_paused = false where id = 1`);
+    await setSettings({ quietStart: '00:00', quietEnd: '23:59' });
+    const quiet = await mk();
+    expect(quiet.not_before).not.toBeNull();
+    expect(await jobs(quiet.id)).toBe(0);
+    await setSettings({ quietStart: '00:00', quietEnd: '00:00' });
+  });
+
   it('family email: only where the country allows it, to an address with email consent, with a link reference and no phone consent needed', async () => {
     const withEmail = async () => {
       const f = await pending({ consent: false });

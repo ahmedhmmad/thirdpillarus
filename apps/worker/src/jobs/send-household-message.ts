@@ -240,7 +240,20 @@ export async function sweepStuckProcessing(db: AnyDb, log: (line: Record<string,
  * for the country) nor without a Twilio set (a row held for a retry is due again at its own `not_before`). This is how a held row (quiet hours, cap, pause) goes out when its time comes; a row
  * queued with nothing holding it was already given its job by the API. A second job for the same row does nothing (the claim).
  */
-export async function dispatchDue(db: AnyDb, enqueue: (outboxId: string) => Promise<void>, limit = 200): Promise<number> {
+export async function dispatchDue(db: AnyDb, enqueue: (outboxId: string) => Promise<void>, limit = 200, enqueueEmail?: (outboxId: string) => Promise<void>): Promise<number> {
+  // family email held by a pause or quiet hours: due again at its own time, with the same switches (it needs no Twilio)
+  let sentEmail = 0;
+  if (enqueueEmail) {
+    const mail = await sql<{ id: string }>`
+      select o.id from outbox_messages o
+      join countries c on c.id = o.country_id
+      cross join messaging_config g
+      where o.status = 'queued' and o.channel = 'email' and o.recipient_kind = 'household' and (o.not_before is null or o.not_before <= now())
+        and not g.global_paused and coalesce((c.settings->>'messagingPaused')::boolean, true) = false
+      order by coalesce(o.not_before, o.created_at), o.id limit ${limit}`.execute(db);
+    for (const r of mail.rows) await enqueueEmail(r.id);
+    sentEmail = mail.rows.length;
+  }
   const due = await sql<{ id: string }>`
     select o.id from outbox_messages o
     join countries c on c.id = o.country_id
@@ -250,5 +263,5 @@ export async function dispatchDue(db: AnyDb, enqueue: (outboxId: string) => Prom
       and coalesce((c.settings->>'messagingPaused')::boolean, true) = false
     order by coalesce(o.not_before, o.created_at), o.id limit ${limit}`.execute(db);
   for (const r of due.rows) await enqueue(r.id);
-  return due.rows.length;
+  return due.rows.length + sentEmail;
 }

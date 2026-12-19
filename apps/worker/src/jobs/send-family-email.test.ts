@@ -5,6 +5,7 @@ import { startTestDb, type TestDb } from '@bms/test-db';
 import type { AlertHook, EmailSender, OutgoingEmail } from '../email-ports';
 import { linkResolver } from '../messaging/link';
 import { sendEmail } from './send-email';
+import { dispatchDue } from './send-household-message';
 
 class FakeSender implements EmailSender {
   sent: OutgoingEmail[] = [];
@@ -61,6 +62,8 @@ describe('email.send job: family approval email', () => {
     await tdb.migrate();
     db = tdb.asRole('app_worker');
     gz = (await admin<{ id: string }>(`select id from countries where code = 'GZ'`))[0]!.id;
+    await admin(`update messaging_config set global_paused = false where id = 1`);
+    await setSettings({ messagingPaused: false, quietStart: '00:00', quietEnd: '00:00' });
   });
   afterAll(async () => { await tdb.stop(); });
 
@@ -80,6 +83,42 @@ describe('email.send job: family approval email', () => {
     expect(JSON.stringify(row)).not.toContain(m.token);
     expect(logs.join('\n')).not.toContain(m.token);
     expect(logs.join('\n')).not.toContain(m.email);
+  });
+
+  it('the global pause and the country pause hold the email (queued, hold_reason paused); unpausing lets dispatch release it and it is sent', async () => {
+    sender = new FakeSender();
+    await setSettings({ familyEmailAllowed: true });
+    const m = await queued();
+    await admin(`update messaging_config set global_paused = true where id = 1`);
+    await sendEmail(deps(), m.id);
+    expect(await state(m.id)).toMatchObject({ status: 'queued', hold_reason: 'paused' });
+    expect(sender.sent).toHaveLength(0);
+    const enq: string[] = [];
+    await dispatchDue(db, async () => undefined, 200, async (id) => void enq.push(id));
+    expect(enq).not.toContain(m.id); // still paused: not released
+    await admin(`update messaging_config set global_paused = false where id = 1`);
+    await setSettings({ messagingPaused: true });
+    await sendEmail(deps(), m.id);
+    expect((await state(m.id)).status).toBe('queued');
+    await setSettings({ messagingPaused: false });
+    await admin(`update outbox_messages set not_before = null where id = $1`, [m.id]);
+    await dispatchDue(db, async () => undefined, 200, async (id) => void enq.push(id));
+    expect(enq).toContain(m.id);
+    expect(await sendEmail(deps(), m.id)).toBe('sent');
+    expect(sender.sent).toHaveLength(1);
+  });
+
+  it('quiet hours hold the email until the window ends', async () => {
+    sender = new FakeSender();
+    await setSettings({ familyEmailAllowed: true, quietStart: '21:00', quietEnd: '07:00' });
+    const m = await queued();
+    const night = new Date('2026-12-17T20:00:00Z'); // 22:00 in Gaza
+    await sendEmail(deps({ now: () => night }), m.id);
+    const row = await state(m.id);
+    expect(row).toMatchObject({ status: 'queued', hold_reason: 'quiet_hours' });
+    expect(new Date(row.not_before).getTime()).toBeGreaterThan(night.getTime());
+    expect(sender.sent).toHaveLength(0);
+    await setSettings({ quietStart: '00:00', quietEnd: '00:00' });
   });
 
   it('a country that no longer allows family email suppresses the row (no_contact) and sends nothing', async () => {

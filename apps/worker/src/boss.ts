@@ -263,6 +263,8 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
         await sweepStuckProcessing(deps.db, log);
         await dispatchDue(deps.db, async (outboxId) => {
           await boss.send(SEND_HOUSEHOLD_QUEUE, { outboxId }, { singletonKey: outboxId, singletonSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+        }, 200, async (outboxId) => {
+          await boss.send(EMAIL_SEND_QUEUE, { outboxId }, { singletonKey: outboxId, singletonSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
         });
       });
       // The same port the messages went out through, so the SIDs it knows are the ones looked up.
