@@ -61,7 +61,7 @@ describe('field files', () => {
     expect(['accepted', 'duplicate']).toContain(r.body.items[0].status);
     return id;
   }
-  const TYPE: Record<string, string> = { signature: 'image/png', signature_strokes: 'application/json', thumbprint: 'image/jpeg' };
+  const TYPE: Record<string, string> = { signature: 'image/png', signature_strokes: 'application/json', thumbprint: 'image/jpeg', family_photo:'image/jpeg', document:'image/jpeg' };
   const declare = (collectionId: string, kind: string, bytes: Buffer) => ({ collectionId, kind, sha256: sha(bytes), size: bytes.length, contentType: TYPE[kind] });
   const fileRow = async (collectionId: string, kind = 'signature') => (await h.admin<{ uploaded_at: Date | null; s3_key: string }>(`select uploaded_at, s3_key from collection_files where collection_id = $1 and kind = $2`, [collectionId, kind]))[0]!;
 
@@ -150,23 +150,23 @@ describe('field files', () => {
     expect((await p.post('/api/field/files/complete', { collectionId: c2, kind: 'signature' })).body.error).toBe('file_mismatch');
   });
 
-  it('an upload cut off and sent again from the start completes', async () => {
+  it.each(['thumbprint','family_photo','document'])('%s upload cut off and sent again from the start completes', async (kind) => {
     const p = await phone([[gz, 'case_worker']]);
     const d = await setup();
     const bytes = Buffer.alloc(4096, 7);
-    const c = await handover(p, d, 0, [{ kind: 'thumbprint', bytes }]);
-    const key = `collections/${gz}/${d.id}/${c}/thumbprint`;
-    expect((await p.post('/api/field/files/presign', declare(c, 'thumbprint', bytes))).status).toBe(201);
-    expect((await p.post('/api/field/files/presign', declare(c, 'thumbprint', bytes))).status).toBe(201); // a repeat before completion still works
+    const c = await handover(p, d, 0, [{ kind: kind, bytes }]);
+    const key = `collections/${gz}/${d.id}/${c}/${kind}`;
+    expect((await p.post('/api/field/files/presign', declare(c, kind, bytes))).status).toBe(201);
+    expect((await p.post('/api/field/files/presign', declare(c, kind, bytes))).status).toBe(201); // a repeat before completion still works
     h.files.put(key, bytes.subarray(0, 1000), 'image/jpeg'); // the connection dropped part way
-    const cut = await p.post('/api/field/files/complete', { collectionId: c, kind: 'thumbprint' });
+    const cut = await p.post('/api/field/files/complete', { collectionId: c, kind: kind });
     expect(cut.body.error).toBe('file_mismatch');
-    expect((await fileRow(c, 'thumbprint')).uploaded_at).toBeNull();
+    expect((await fileRow(c, kind)).uploaded_at).toBeNull();
     // again from the start
-    expect((await p.post('/api/field/files/presign', declare(c, 'thumbprint', bytes))).status).toBe(201);
+    expect((await p.post('/api/field/files/presign', declare(c, kind, bytes))).status).toBe(201);
     h.files.put(key, bytes, 'image/jpeg');
-    expect((await p.post('/api/field/files/complete', { collectionId: c, kind: 'thumbprint' })).status).toBe(200);
-    expect((await fileRow(c, 'thumbprint')).uploaded_at).not.toBeNull();
+    expect((await p.post('/api/field/files/complete', { collectionId: c, kind: kind })).status).toBe(200);
+    expect((await fileRow(c, kind)).uploaded_at).not.toBeNull();
   });
 
   it('only the recording staff member may send receipt files', async () => {

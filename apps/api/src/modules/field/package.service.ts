@@ -148,6 +148,7 @@ export class PackageService {
         ...(i === 0 && snap.hubApprovals.length ? { hubApprovals: snap.hubApprovals } : {}),
         ...(i === 0 && snap.hubStaff.length ? { hubStaff: snap.hubStaff } : {}),
         ...(i === 0 && snap.hub ? { hub: snap.hub } : {}),
+        ...(i === 0 ? { attachments: true } : {}),
         ...(i === 0 && snap.dist.funding_source === 'held_trust' ? { heldReview: true } : {}),
         ...(i === 0 && mayLog && snap.dist.funding_source === 'pool' ? { assistanceProgramId: snap.dist.program_id } : {}),
         ...(i === 0 ? { fieldPolicy: snap.policy } : {}),

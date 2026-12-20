@@ -86,7 +86,7 @@ export interface DistributionView extends DistributionRow {
   /** Signature or thumbprint files declared by a collection that have not reached the server (reversed collections left out). */
   filesPendingCount: number;
   /** The files still missing when a Country Manager closed the distribution anyway; empty otherwise. */
-  filesMissing: { collectionId: string; kind: 'signature' | 'signature_strokes' | 'thumbprint' }[];
+  filesMissing: { collectionId: string; kind: 'signature' | 'signature_strokes' | 'thumbprint' | 'family_photo' | 'document' }[];
 }
 
 interface Raw {
