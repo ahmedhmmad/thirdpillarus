@@ -425,7 +425,7 @@ void main() {
   );
 
   testWidgets(
-    'online: the token goes in the body of the scan call, the answer is shown and the banner says Online',
+    'online: only the extracted token hash goes in the scan body, the answer is shown and the banner says Online',
     (tester) async {
       await h.db.customStatement("UPDATE distributions SET country_id = 'c2'");
       h.offline = false;
@@ -449,13 +449,16 @@ void main() {
         },
       });
       await show(tester);
-      await typeToken(tester, 'plain-secret-token');
+      await typeToken(
+        tester,
+        'https://card.example/id/tp1.abc/?q=test#fragment',
+      );
       final scan = h.requests.where(
         (r) => r.url.path == '/api/distributions/$dId/scan',
       );
       expect(scan, hasLength(1));
       expect(jsonDecode(scan.single.body), {
-        'token': 'plain-secret-token',
+        'tokenHash': hashToken('tp1.abc'),
         'stationId': sA,
       });
       expect(scan.single.headers['x-country-id'], 'c2');

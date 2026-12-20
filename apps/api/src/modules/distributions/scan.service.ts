@@ -87,15 +87,14 @@ export class ScanService {
     if (!this.window.take(ctx.userId, SCAN_LIMIT_PER_MINUTE)) {
       throw new DistributionError('scan_rate_limited', `More than ${SCAN_LIMIT_PER_MINUTE} scans in a minute from this account. Wait a moment, then scan again; use manual search if the queue is waiting.`, { limit: SCAN_LIMIT_PER_MINUTE });
     }
-    const token = extractToken(req.token);
-    const tokenHash = this.tokens.hash(token);
+    const tokenHash = 'tokenHash' in req ? req.tokenHash : this.tokens.hash(extractToken(req.token));
     return withTx(ctx, async (tx) => {
       const d = (await sql<DistRow>`select id, status, unit, fund_rule, trim(currency) as currency from distributions
         where id = ${distributionId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
       if (!d) {
         throw new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
       }
-      const found = await this.tokens.lookup(tx, token);
+      const found = await this.tokens.lookupHash(tx, tokenHash);
       // A token of another country is as good as unknown: nothing about it is revealed.
       const t = found && found.countryId === countryId ? found : null;
 
@@ -144,8 +143,7 @@ export class ScanService {
    * attached only when the token is valid in this country. The scan log is audited.
    */
   async deny(ctx: RequestCtx, distributionId: string, body: ScanDenialInput, countryId: string): Promise<{ id: string }> {
-    const token = extractToken(body.token);
-    const tokenHash = this.tokens.hash(token);
+    const tokenHash = 'tokenHash' in body ? body.tokenHash : this.tokens.hash(extractToken(body.token));
     return withTx(ctx, async (tx) => {
       const d = (await sql<{ id: string; status: DistributionStatus }>`select id, status from distributions where id = ${distributionId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
       if (!d) {
@@ -158,7 +156,7 @@ export class ScanService {
         const st = (await sql`select 1 from distribution_stations where id = ${body.stationId}::uuid and distribution_id = ${distributionId}::uuid`.execute(tx)).rows[0];
         if (!st) throw new UnprocessableEntityException({ error: 'station_not_found', message: 'This station is not on this distribution. Reload the distribution; it may have been changed.', params: {} });
       }
-      const found = await this.tokens.lookup(tx, token);
+      const found = await this.tokens.lookupHash(tx, tokenHash);
       const household = found && found.countryId === countryId ? found.householdId : null;
       const reason = body.note ? `${body.reason}: ${body.note}` : body.reason;
       const row = (await sql<{ id: string }>`insert into scan_log (country_id, distribution_id, household_id, result, token_hash, station_id, reason)

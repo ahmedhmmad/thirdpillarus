@@ -8527,17 +8527,35 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "token": {
-                    "type": "string"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "tokenHash": {
+                        "type": "string"
+                      },
+                      "stationId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tokenHash"
+                    ]
                   },
-                  "stationId": {
-                    "type": "string"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "token": {
+                        "type": "string"
+                      },
+                      "stationId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "token"
+                    ]
                   }
-                },
-                "required": [
-                  "token"
                 ]
               }
             }
@@ -8743,32 +8761,65 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "token": {
-                    "type": "string"
-                  },
-                  "reason": {
-                    "type": "string",
-                    "enum": [
-                      "outside_area",
-                      "not_enrolled",
-                      "not_zakat_eligible",
-                      "photo_mismatch",
-                      "similar_aid_this_month",
-                      "other"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "tokenHash": {
+                        "type": "string"
+                      },
+                      "stationId": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "outside_area",
+                          "not_enrolled",
+                          "not_zakat_eligible",
+                          "photo_mismatch",
+                          "similar_aid_this_month",
+                          "other"
+                        ]
+                      },
+                      "note": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tokenHash",
+                      "reason"
                     ]
                   },
-                  "note": {
-                    "type": "string"
-                  },
-                  "stationId": {
-                    "type": "string"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "token": {
+                        "type": "string"
+                      },
+                      "stationId": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "outside_area",
+                          "not_enrolled",
+                          "not_zakat_eligible",
+                          "photo_mismatch",
+                          "similar_aid_this_month",
+                          "other"
+                        ]
+                      },
+                      "note": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "token",
+                      "reason"
+                    ]
                   }
-                },
-                "required": [
-                  "token",
-                  "reason"
                 ]
               }
             }

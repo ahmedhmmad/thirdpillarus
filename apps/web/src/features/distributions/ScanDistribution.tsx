@@ -53,7 +53,7 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
   const [pickedStation, setPickedStation] = useState('');
   // With more than one station the staff member says which one they work at; with one, it is that one.
   const stationId = stations.length > 1 ? (pickedStation || stations[0]!.id) : undefined;
-  const lastToken = useRef('');
+  const lastHash = useRef('');
   const [step, setStep] = useState<Step>('scan');
   const [scan, setScan] = useState<ScanResponse | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -84,7 +84,7 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
   };
 
   const lookup = useMutation({
-    mutationFn: (token: string) => api<ScanResponse>(`/api/distributions/${id}/scan`, { headers, json: { token, ...(stationId ? { stationId } : {}) } }),
+    mutationFn: (tokenHash: string) => api<ScanResponse>(`/api/distributions/${id}/scan`, { headers, json: { tokenHash, ...(stationId ? { stationId } : {}) } }),
     onSuccess: (r) => {
       attempt.current = newCollectionId();
       setScan(r); setChecked(false); setStationReason('');
@@ -136,7 +136,7 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
     mutationFn: async () => {
       const extra = note.trim() ? { note: note.trim() } : {};
       if (listed) await api(`/api/distributions/${id}/marks`, { headers, json: { recipientId: rec!.id, status: 'denied', reason: denyReason, ...extra } });
-      else await api(`/api/distributions/${id}/scan-denials`, { headers, json: { token: lastToken.current, reason: denyReason, ...extra, ...(stationId ? { stationId } : {}) } });
+      else await api(`/api/distributions/${id}/scan-denials`, { headers, json: { tokenHash: lastHash.current, reason: denyReason, ...extra, ...(stationId ? { stationId } : {}) } });
     },
     onSuccess: () => {
       const p = { name: rec!.displayName, ref: rec!.householdRef ?? '', reason: t(`distributions.denyReasons.${denyReason}`), time: clock(new Date()), staff };
@@ -199,7 +199,7 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
           {stations.length > 1 && (
             <Field id="sc-station-pick" label={t('scan.yourStation')}>{(i) => <select id={i} value={stationId} onChange={(e) => setPickedStation(e.target.value)}>{stations.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}</select>}</Field>
           )}
-          <Scanner busy={lookup.isPending} onToken={(token) => { lastToken.current = token; lookup.mutate(token); }} />
+          <Scanner busy={lookup.isPending} onHash={(hash) => { lastHash.current = hash; lookup.mutate(hash); }} />
           {error(lookup)}
           <Link to="/assistance/new" className="sc-link">{t('scan.manualLink')}</Link>
         </div>

@@ -1,5 +1,6 @@
 import { Body, Controller, Headers, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { ApiBody, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
 import { AID_KINDS, HOLDER_ROLES, SCAN_RESULTS, ScanDenialSchema, ScanRequestSchema, uuidSchema, type ScanDenialInput, type ScanRequestInput } from '@bms/shared';
 import { Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
@@ -8,7 +9,7 @@ import { toSchema } from './distributions.openapi';
 import { ScanService, type ScanResponse } from './scan.service';
 
 const str = { type: 'string' } as const;
-const scanResponseSchema = {
+const scanResponseSchema: SchemaObject = {
   type: 'object',
   required: ['result'],
   properties: {
@@ -28,9 +29,9 @@ const scanResponseSchema = {
     },
     previous: { type: 'object', required: ['at', 'stationName', 'staffName'], properties: { at: str, stationName: str, staffName: str, collectedByName: str } },
   },
-} as const;
+};
 
-/** The token travels only in the body (never in a URL or query string) and is never logged. */
+/** Current clients send a hash. Legacy request bodies must also stay out of logs. */
 @Controller('api')
 export class ScanController {
   constructor(@Inject(ScanService) private readonly scan: ScanService) {}

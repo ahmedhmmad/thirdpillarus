@@ -9,6 +9,7 @@ import '../l10n/app_localizations.dart';
 import '../scan/distribution_info.dart';
 import '../scan/classify.dart';
 import '../scan/scan_service.dart';
+import '../scan/token.dart';
 import '../theme.dart';
 import '../widgets/marks.dart';
 import '../widgets/mode_banner.dart';
@@ -44,7 +45,7 @@ class _ScanScreenState extends State<ScanScreen> {
   final _token = TextEditingController();
   bool _busy = false;
   bool _cameraUnavailable = false;
-  String _lastSent = '';
+  String _lastHash = '';
   ScanOutcome? _outcome;
   String? _error;
 
@@ -120,7 +121,8 @@ class _ScanScreenState extends State<ScanScreen> {
       setState(() => _error = t.field_scan_pickStation);
       return;
     }
-    _lastSent = value;
+    _lastHash = hashToken(extractToken(value));
+    _token.clear();
     setState(() {
       _busy = true;
       _error = null;
@@ -135,7 +137,6 @@ class _ScanScreenState extends State<ScanScreen> {
       if (!mounted) return;
       setState(() {
         _outcome = outcome;
-        _token.clear();
       });
     } on HeldTrustOffline {
       if (mounted) setState(() => _error = t.field_scan_heldTrustOnline);
@@ -153,7 +154,7 @@ class _ScanScreenState extends State<ScanScreen> {
     setState(() {
       _outcome = null;
       _error = null;
-      _lastSent = '';
+      _lastHash = '';
     });
     await _pull();
   }
@@ -363,7 +364,9 @@ class _ScanScreenState extends State<ScanScreen> {
               Positioned.fill(
                 child: _s.camera.view(
                   onCode: (raw) {
-                    if (raw != _lastSent) unawaited(_submit(raw));
+                    if (hashToken(extractToken(raw)) != _lastHash) {
+                      unawaited(_submit(raw));
+                    }
                   },
                   onUnavailable: () {
                     if (mounted) setState(() => _cameraUnavailable = true);

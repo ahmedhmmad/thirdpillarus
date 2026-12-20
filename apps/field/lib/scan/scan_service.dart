@@ -57,8 +57,8 @@ class HeldTrustOffline implements Exception {
   String toString() => 'HeldTrustOffline';
 }
 
-/// Resolves one scanned or typed token. Online it asks `POST /api/distributions/:id/scan` (the one place the token is
-/// sent in plain text, in the body); with no answer inside the API client's timeout, or offline, it classifies on the
+/// Resolves one scanned or typed token. Online it asks `POST /api/distributions/:id/scan` with only the token hash.
+/// With no answer inside the API client's timeout, or offline, it classifies on the
 /// phone from the downloaded package and the token's SHA-256. A blocked answer from the phone is queued as a
 /// `scan_denial` (SyncItem shape of `packages/shared/src/schemas/field.ts`) so the server's scan log gets it; the
 /// server already logs what it classified itself.
@@ -97,12 +97,11 @@ class ScanService {
     required String raw,
     String? stationId,
   }) async {
-    final token = extractToken(raw);
-    final hash = hashToken(token);
+    final hash = hashToken(extractToken(raw));
     try {
       final body = await api.post(
         '/api/distributions/${dist.id}/scan',
-        body: {'token': token, 'stationId': ?stationId},
+        body: {'tokenHash': hash, 'stationId': ?stationId},
         headers: {'x-country-id': countryId},
       ) as Map<String, dynamic>;
       onReachable?.call(true);

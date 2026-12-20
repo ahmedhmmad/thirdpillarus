@@ -259,11 +259,16 @@ export const refineOverrideAdd = (v: { markReceived: boolean; collection?: unkno
 export const OverrideAddSchema = OverrideAddObject.superRefine(refineOverrideAdd);
 export type OverrideAddInput = z.output<typeof OverrideAddSchema>;
 
-export const ScanRequestSchema = z.object({ token: z.string().min(1).max(2000), stationId: uuidSchema.optional() });
+// The second shape supports previously installed clients only.
+const scanCard = <T extends z.ZodRawShape>(extra: T) => z.union([
+  z.object({ tokenHash: z.string().regex(/^[0-9a-f]{64}$/), stationId: uuidSchema.optional(), ...extra }).strict(),
+  z.object({ token: z.string().min(1).max(2000), stationId: uuidSchema.optional(), ...extra }).strict(),
+]);
+export const ScanRequestSchema = scanCard({});
 export type ScanRequestInput = z.output<typeof ScanRequestSchema>;
 
 /** Denying aid to a scanned person who is not on the list: stored in the scan log with the reason (the token is hashed, never kept). */
-export const ScanDenialSchema = z.object({ token: z.string().min(1).max(2000), reason: z.enum(DISTRIBUTION_DENY_REASONS), note: optText(500), stationId: uuidSchema.optional() });
+export const ScanDenialSchema = scanCard({ reason: z.enum(DISTRIBUTION_DENY_REASONS), note: optText(500) });
 export type ScanDenialInput = z.output<typeof ScanDenialSchema>;
 
 export const SignedSheetSchema = z.object({ documentId: uuidSchema });

@@ -7348,6 +7348,9 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    tokenHash: string;
+                    stationId?: string;
+                } | {
                     token: string;
                     stationId?: string;
                 };
@@ -7415,11 +7418,17 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    token: string;
+                    tokenHash: string;
+                    stationId?: string;
                     /** @enum {string} */
                     reason: "outside_area" | "not_enrolled" | "not_zakat_eligible" | "photo_mismatch" | "similar_aid_this_month" | "other";
                     note?: string;
+                } | {
+                    token: string;
                     stationId?: string;
+                    /** @enum {string} */
+                    reason: "outside_area" | "not_enrolled" | "not_zakat_eligible" | "photo_mismatch" | "similar_aid_this_month" | "other";
+                    note?: string;
                 };
             };
         };
