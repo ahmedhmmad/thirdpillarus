@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, Inject, Param, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Inject, Param, Post, Put, Req } from '@nestjs/common';
 import { ApiBody, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { uuidSchema } from '@bms/shared';
 import { z } from 'zod';
@@ -48,5 +48,20 @@ export class IntakeController {
   @ApiBody({ type: SubmitDoc })
   submit(@Param('id', uuidParam) id: string, @Body(new ZodPipe(SubmitSchema)) body: z.output<typeof SubmitSchema>, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.intake.submit(req.ctx, countryId, id, body.confirmDuplicates === true, { formVersion: body.formVersion ?? null });
+  }
+}
+
+/**
+ * The published form version of the active country, for staff intake (Phase 5a). A signed-in route like the other staff routes: it never
+ * uses the public form's address limit, so a flood on the public form cannot block case workers. {version: null, overrides: {}}: none published.
+ */
+@Controller('api/intake/form')
+export class IntakeFormController {
+  constructor(@Inject(IntakeService) private readonly intake: IntakeService) {}
+
+  @Get()
+  @Permission('intake', 'country')
+  get(@Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.intake.publishedForm(req.ctx, countryId);
   }
 }

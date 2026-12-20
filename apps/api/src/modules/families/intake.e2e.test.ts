@@ -388,4 +388,15 @@ describe('staff intake API', () => {
     expect(res.body.error).toBe('form_version_unknown');
     expect(res.body.message).toMatch(/version/i);
   });
+  it('public form hitting its limit does not block staff intake', async () => {
+    const ip = '198.51.100.77';
+    let status = 200;
+    for (let i = 0; i < 700 && status !== 429; i += 1) {
+      status = (await h.withOrigin(h.http().get('/api/public/form/GZ')).set('x-bms-client-ip', ip)).status;
+    }
+    expect(status).toBe(429);
+    await inGz(h.get('/api/intake/form', intake)).set('x-bms-client-ip', ip).expect(200);
+    const id = await draftWith(intake, form({ husbandId: '400000775' }));
+    await submit(intake, id, { confirmDuplicates: true }).set('x-bms-client-ip', ip).expect(201);
+  });
 });

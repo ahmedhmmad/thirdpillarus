@@ -104,6 +104,15 @@ export class IntakeService {
     });
   }
 
+  /** The published form version of a country (version null and no overrides when none is published). */
+  async publishedForm(ctx: RequestCtx, countryId: string): Promise<{ version: number | null; overrides: FormOverrides }> {
+    return withTx(ctx, async (tx) => {
+      const r = await sql<{ version: number; overrides: FormOverrides }>`
+        select version, overrides from form_versions where country_id = ${countryId}::uuid and status = 'published'`.execute(tx);
+      return r.rows[0] ?? { version: null, overrides: {} };
+    });
+  }
+
   /** A published or archived form version of this country; anything else is refused (400 form_version_unknown). */
   private async formOverrides(tx: Kysely<DB>, countryId: string, version: number): Promise<FormOverrides> {
     const r = await sql<{ overrides: FormOverrides }>`
