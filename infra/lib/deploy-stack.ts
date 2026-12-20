@@ -3,12 +3,14 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import { Construct } from 'constructs';
 import type { BmsConfig } from './config';
 import type { ComputeStack } from './compute-stack';
+import type { DataStack } from './data-stack';
 import type { EdgeStack } from './edge-stack';
 
 export interface DeployStackProps extends StackProps {
   config: BmsConfig;
   compute: ComputeStack;
   edge: EdgeStack;
+  data: DataStack;
 }
 
 /**
@@ -24,7 +26,7 @@ export class DeployStack extends Stack {
 
   constructor(scope: Construct, id: string, props: DeployStackProps) {
     super(scope, id, props);
-    const { config, compute, edge } = props;
+    const { config, compute, edge, data } = props;
     const repo = config.githubRepo ?? 'OWNER/REPO';
 
     const provider = config.githubOidcProviderArn
@@ -89,6 +91,12 @@ export class DeployStack extends Stack {
       resources: [`arn:${this.partition}:cloudfront::${this.account}:distribution/${edge.distribution.distributionId}`],
     }));
 
+    // Pre-migration snapshot (prod deploys): only snapshots named bms-<env>-pre-migrate-*, of this database only.
+    const snapshots = `arn:${this.partition}:rds:${this.region}:${this.account}:snapshot:bms-${config.envName}-pre-migrate-*`;
+    p(new iam.PolicyStatement({ actions: ['rds:CreateDBSnapshot'], resources: [data.db.instanceArn, snapshots] }));
+    p(new iam.PolicyStatement({ actions: ['rds:DescribeDBSnapshots', 'rds:AddTagsToResource'], resources: [snapshots] }));
+
+    new CfnOutput(this, 'DbInstanceId', { value: data.db.instanceIdentifier });
     new CfnOutput(this, 'ApiRepoUri', { value: compute.apiRepo.repositoryUri });
     new CfnOutput(this, 'WorkerRepoUri', { value: compute.workerRepo.repositoryUri });
     new CfnOutput(this, 'InstanceId', { value: compute.instance.instanceId });
