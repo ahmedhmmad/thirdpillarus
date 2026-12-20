@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect to the distribution hub over Wi-Fi to check for duplicate scans while offline.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>The camera reads the QR code on a family's card.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

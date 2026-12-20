@@ -1,3 +1,4 @@
 "NSCameraUsageDescription" = "The camera reads the QR code on a family's card and takes family documents when requested.";
 "NSPhotoLibraryUsageDescription" = "Select a family photo or document to attach to its record.";
+"NSLocalNetworkUsageDescription" = "Connect to the distribution hub over Wi-Fi to check for duplicate scans while offline.";
 "NSFaceIDUsageDescription" = "Unlock the field app with Face ID.";
