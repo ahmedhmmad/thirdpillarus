@@ -163,7 +163,8 @@ export function Household() {
   // The messaging, consent and digital ID blocks: only for staff who may read beneficiaries, and only when the server answers with them.
   const reachCountry = q.data?.countryId;
   const reach = useReach(id, reachCountry ?? '', Boolean(reachCountry) && (me?.countries.find((c) => c.countryId === reachCountry)?.permissions ?? []).includes('beneficiaries'));
-  const [tab, setTab] = useState<Tab>('family');
+  // `?tab=reach`: the "Read the reply" link of Needs review opens the Communications tab.
+  const [tab, setTab] = useState<Tab>(sp.get('tab') === 'reach' ? 'reach' : 'family');
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -293,7 +294,7 @@ export function Household() {
         {tab === 'reach' && reach.data && (
           <div className="hh-stack">
             <DigitalIdBlock reach={reach.data} householdId={h.id} countryId={countryId} canEdit={canEdit} />
-            <MessagingBlock reach={reach.data} />
+            <MessagingBlock reach={reach.data} householdId={h.id} countryId={countryId} />
             <ConsentBlock reach={reach.data} />
           </div>
         )}

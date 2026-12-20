@@ -852,6 +852,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/review/{id}/reply/handled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_replyHandled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/review/{id}/zakat": {
         parameters: {
             query?: never;
@@ -956,6 +972,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["DigitalIdController_reach"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/thread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DigitalIdController_thread"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4333,7 +4365,7 @@ export interface operations {
                 since?: unknown;
                 /** @description 'true': assigned to me or on a household I am case worker of */
                 mine?: unknown;
-                kind?: "application" | "safeguarding_visit" | "missing_documents" | "zakat_review" | "message_problem";
+                kind?: "application" | "safeguarding_visit" | "missing_documents" | "zakat_review" | "message_problem" | "reply";
                 /** @description open (default): oldest first; done: newest first */
                 view?: "open" | "done";
             };
@@ -4420,6 +4452,32 @@ export interface operations {
         };
     };
     ReviewController_messageProblemHandled: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReviewController_replyHandled: {
         parameters: {
             query?: never;
             header: {
@@ -4570,6 +4628,25 @@ export interface operations {
     DigitalIdController_reach: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DigitalIdController_thread: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

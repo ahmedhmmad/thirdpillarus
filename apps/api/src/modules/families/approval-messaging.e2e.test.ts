@@ -117,7 +117,7 @@ describe('approval gives the digital ID', () => {
     expect(rows[0]).toMatchObject({ status: 'suppressed', suppress_reason: 'no_consent', purpose: 'approval_digital_id' });
     const reach = (await inGz(h.get(`/api/households/${f.householdId}/reach`, worker)).expect(200)).body;
     expect(reach.digitalIds[0]).toMatchObject({ holderPersonId: f.head, revokedAt: null, lastMessage: { status: 'suppressed', suppressReason: 'no_consent' } });
-    expect(reach.messages[0]).toMatchObject({ purpose: 'approval_digital_id', status: 'suppressed', suppressReason: 'no_consent' });
+    expect(reach.thread.items[0]).toMatchObject({ purpose: 'approval_digital_id', status: 'suppressed', suppressReason: 'no_consent' });
     expect(JSON.stringify(reach)).not.toMatch(/tp1\./);
   });
 
@@ -231,8 +231,8 @@ describe('approval gives the digital ID', () => {
     expect(mine.map((c: Row) => `${c.channel}:${c.purpose}:${c.status}`).sort()).toEqual(['whatsapp:application_updates:granted', 'whatsapp:digital_id:granted']);
     expect(mine[0]).toMatchObject({ source: 'staff_recorded' });
     expect(reach.consent.filter((c: Row) => c.personId === f.spouse)).toEqual([]);
-    expect(reach.messages).toHaveLength(1);
-    expect(reach.messages[0]).toMatchObject({ personId: f.head, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'queued' });
+    expect(reach.thread.items).toHaveLength(1);
+    expect(reach.thread.items[0]).toMatchObject({ personId: f.head, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'queued' });
   });
 
   it('family email obeys the pauses and quiet hours: held while paused (no job), not_before inside quiet hours', async () => {

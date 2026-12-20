@@ -1901,7 +1901,8 @@
                 "safeguarding_visit",
                 "missing_documents",
                 "zakat_review",
-                "message_problem"
+                "message_problem",
+                "reply"
               ],
               "type": "string"
             }
@@ -2113,6 +2114,43 @@
         }
       }
     },
+    "/api/review/{id}/reply/handled": {
+      "post": {
+        "operationId": "ReviewController_replyHandled",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/review/{id}/zakat": {
       "post": {
         "operationId": "ReviewController_zakatReview",
@@ -2246,6 +2284,26 @@
       "get": {
         "operationId": "DigitalIdController_reach",
         "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/thread": {
+      "get": {
+        "operationId": "DigitalIdController_thread",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""

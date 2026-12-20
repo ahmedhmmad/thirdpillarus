@@ -28,10 +28,14 @@ const reach = (over: Partial<HouseholdReach> = {}): HouseholdReach => ({
     { personId: HEAD, contactKey: 'p:1', channel: 'sms', purpose: 'digital_id', status: 'withdrawn', source: 'staff_withdrawal', recordedAt: '2026-12-12T08:00:00.000Z' },
   ],
   digitalIds: [{ id: D1, holderPersonId: HEAD, holderRole: 'head', issuedAt: '2026-12-11T09:00:00.000Z', revokedAt: null, revokeReason: null, lastMessage: { status: 'suppressed', suppressReason: 'no_consent', channel: 'whatsapp', createdAt: '2026-12-11T09:00:01.000Z' } }],
-  messages: [
-    { id: 'm1', personId: HEAD, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'suppressed', suppressReason: 'no_consent', digitalIdId: D1, createdAt: '2026-12-11T09:00:01.000Z', sentAt: null },
-    { id: 'm2', personId: HEAD, purpose: 'application_received', channel: 'whatsapp', status: 'delivered', suppressReason: null, digitalIdId: null, createdAt: '2026-12-10T09:00:01.000Z', sentAt: '2026-12-10T09:00:05.000Z' },
-  ],
+  thread: {
+    items: [
+      { id: 'i:0000000000000000007', direction: 'in', at: '2026-12-12T10:00:00.000000Z', personId: HEAD, channel: 'whatsapp', purpose: null, status: null, suppressReason: null, digitalIdId: null, sentAt: null, body: 'شكرا، متى التوزيع؟' },
+      { id: 'o:m1', direction: 'out', at: '2026-12-11T09:00:01.000000Z', personId: HEAD, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'suppressed', suppressReason: 'no_consent', digitalIdId: D1, sentAt: null, body: null },
+      { id: 'o:m2', direction: 'out', at: '2026-12-10T09:00:01.000000Z', personId: HEAD, purpose: 'application_received', channel: 'whatsapp', status: 'delivered', suppressReason: null, digitalIdId: null, sentAt: '2026-12-10T09:00:05.000Z', body: null },
+    ],
+    nextCursor: null,
+  },
   ...over,
 });
 
@@ -81,21 +85,35 @@ describe('consent block', () => {
 });
 
 describe('messaging block', () => {
-  it('lists the history with the status, and "Not sent: no consent" for a suppressed message', () => {
-    mount('en', <MessagingBlock reach={reach()} />);
+  it('lists the thread: a reply as an incoming bubble, then the messages with their status and "Not sent: no consent"', () => {
+    mount('en', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} />);
     const history = screen.getByRole('list', { name: en.reach.messages.history });
     const rows = within(history).getAllByRole('listitem');
-    expect(rows).toHaveLength(2);
-    expect(rows[0]!.textContent).toContain('Approval & digital ID');
-    expect(rows[0]!.textContent).toContain('Not sent: no consent');
-    expect(rows[1]!.textContent).toContain('Delivered');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]!.className).toContain('reach-reply');
+    expect(rows[0]!.textContent).toContain('شكرا، متى التوزيع؟');
+    expect(rows[0]!.textContent).toContain(en.reach.messages.reply);
+    expect(rows[1]!.textContent).toContain('Approval & digital ID');
+    expect(rows[1]!.textContent).toContain('Not sent: no consent');
+    expect(rows[2]!.textContent).toContain('Delivered');
     expect(screen.getByText('+970 59 ••• 4412')).toBeTruthy();
   });
 
   it('says it in Arabic too, with no raw code', () => {
-    mount('ar', <MessagingBlock reach={reach()} />);
+    mount('ar', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} />);
     expect(screen.getByText(ar.reach.notSent.replace('{reason}', ar.reach.reason.no_consent))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/no_consent|reach\./);
+  });
+
+  it('loads the next page of the thread from the cursor', async () => {
+    const more = { items: [{ id: 'o:m3', direction: 'out', at: '2026-12-01T09:00:00.000000Z', personId: HEAD, purpose: 'application_received', channel: 'sms', status: 'sent', suppressReason: null, digitalIdId: null, sentAt: null, body: null }], nextCursor: null };
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(more), { status: 200 }));
+    mount('en', <MessagingBlock reach={reach({ thread: { ...reach().thread, nextCursor: 'CUR' } })} householdId={HH} countryId={GZ} />);
+    fireEvent.click(screen.getByRole('button', { name: en.common.loadMore }));
+    await waitFor(() => expect(within(screen.getByRole('list', { name: en.reach.messages.history })).getAllByRole('listitem')).toHaveLength(4));
+    const url = String(vi.mocked(fetch).mock.calls.at(-1)![0]);
+    expect(url).toContain(`/api/households/${HH}/thread?cursor=CUR`);
+    expect(screen.queryByRole('button', { name: en.common.loadMore })).toBeNull();
   });
 });
 

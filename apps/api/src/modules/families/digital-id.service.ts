@@ -3,6 +3,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import { CountryReachSettingsSchema, type Channel, type ConsentPurpose, type ConsentSource, type ConsentStatus, type MessagePurpose } from '@bms/shared';
 import type { DB } from '../../platform/db';
+import { invalidCursor } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { DistributionError } from '../distributions/distributions.errors';
 import { TokensService } from '../distributions/tokens.service';
@@ -26,6 +27,28 @@ export interface ProfileMessage {
   id: string; personId: string | null; purpose: MessagePurpose | null; channel: Channel; status: string; suppressReason: string | null;
   digitalIdId: string | null; createdAt: string; sentAt: string | null;
 }
+/**
+ * One row of the household thread: a message sent to the family (`out`, never with its text) or a reply from the family (`in`, with its text).
+ * `id` is `o:<outbox id>` or `i:<inbound id>`; `at` is when it was queued or received.
+ */
+export interface ThreadItem {
+  id: string; direction: 'out' | 'in'; at: string; personId: string | null; channel: Channel;
+  purpose: MessagePurpose | null; status: string | null; suppressReason: string | null; digitalIdId: string | null; sentAt: string | null; body: string | null;
+}
+export interface ThreadPage { items: ThreadItem[]; nextCursor: string | null }
+const THREAD_PAGE = 50;
+
+/** The thread cursor: base64url JSON { at, id } of the last row shown (at with microseconds, so no row is skipped or repeated). */
+const encodeThreadCursor = (at: string, id: string): string => Buffer.from(JSON.stringify({ at, id })).toString('base64url');
+function decodeThreadCursor(cursor: string | undefined): { at: string; id: string } | null {
+  if (cursor === undefined) return null;
+  if (cursor.length > 512) throw invalidCursor();
+  let o: { at?: unknown; id?: unknown } | null = null;
+  try { o = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as typeof o; } catch { throw invalidCursor(); }
+  if (!o || typeof o.at !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(o.at) || typeof o.id !== 'string' || !/^(o:[0-9a-f-]{36}|i:\d{19})$/.test(o.id)) throw invalidCursor();
+  return { at: o.at, id: o.id };
+}
+
 export interface ProfileDigitalId {
   id: string; holderPersonId: string | null; holderRole: string | null; issuedAt: string; revokedAt: string | null; revokeReason: string | null;
   /** The newest approval/resend message that carried this ID's link. */
@@ -38,7 +61,8 @@ export interface HouseholdReach {
   persons: Array<{ id: string; nameAr: string | null; nameEn: string | null; role: string; deceased: boolean; contacts: ProfileContact[] }>;
   consent: ProfileConsent[];
   digitalIds: ProfileDigitalId[];
-  messages: ProfileMessage[];
+  /** The first page of the thread; `GET /api/households/:id/thread` gives the next ones. */
+  thread: ThreadPage;
 }
 
 const maskEmail = (e: string): string => {
@@ -217,14 +241,7 @@ export class DigitalIdService {
         where d.household_id = ${householdId}::uuid and d.country_id = ${countryId}::uuid and d.kind = 'digital'
         order by d.revoked_at is not null, d.issued_at desc, d.id limit 20`.execute(tx)).rows;
 
-      const messages = (await sql<{
-        id: string; person_id: string | null; purpose: MessagePurpose | null; channel: Channel; status: string; suppress_reason: string | null;
-        link_ref: string | null; created_at: Date; sent_at: Date | null;
-      }>`
-        select o.id, o.person_id, o.purpose, o.channel, o.status, o.suppress_reason, o.vars ->> 'linkRef' as link_ref, o.created_at, o.sent_at
-        from outbox_messages o
-        where o.household_id = ${householdId}::uuid and o.country_id = ${countryId}::uuid and o.recipient_kind = 'household'
-        order by o.created_at desc, o.id desc limit 50`.execute(tx)).rows;
+      const thread = await this.threadPage(tx, countryId, householdId, null);
 
       return {
         familyEmailAllowed: settings.familyEmailAllowed,
@@ -236,11 +253,49 @@ export class DigitalIdService {
           id: d.id, holderPersonId: d.holder_person_id, holderRole: d.holder_role, issuedAt: d.issued_at.toISOString(), revokedAt: d.revoked_at ? d.revoked_at.toISOString() : null, revokeReason: d.revoke_reason,
           lastMessage: d.m_status && d.m_channel && d.m_at ? { status: d.m_status, suppressReason: d.m_suppress, channel: d.m_channel, createdAt: d.m_at.toISOString() } : null,
         })),
-        messages: messages.map((m) => ({
-          id: m.id, personId: m.person_id, purpose: m.purpose, channel: m.channel, status: m.status, suppressReason: m.suppress_reason,
-          digitalIdId: m.link_ref?.startsWith('digital:') ? m.link_ref.slice(8) : null, createdAt: m.created_at.toISOString(), sentAt: m.sent_at ? m.sent_at.toISOString() : null,
-        })),
+        thread,
       };
     });
+  }
+
+  /** The household thread after `cursor`: messages sent and replies received, newest first. */
+  thread(ctx: RequestCtx, countryId: string, householdId: string, cursor: string | undefined): Promise<ThreadPage> {
+    const after = decodeThreadCursor(cursor);
+    return withTx(ctx, async (tx) => {
+      await this.requireHousehold(tx, countryId, householdId);
+      return this.threadPage(tx, countryId, householdId, after);
+    });
+  }
+
+  private async threadPage(tx: Kysely<DB>, countryId: string, householdId: string, after: { at: string; id: string } | null): Promise<ThreadPage> {
+    // Inbound ids are zero-padded so the (at, id) order of the text key is the order of the number.
+    const rows = (await sql<{
+      key: string; dir: 'out' | 'in'; at: string; person_id: string | null; channel: Channel; purpose: MessagePurpose | null; status: string | null;
+      suppress_reason: string | null; link_ref: string | null; sent_at: Date | null; body: string | null;
+    }>`
+      select t.key, t.dir, to_char(t.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at, t.person_id, t.channel, t.purpose, t.status,
+             t.suppress_reason, t.link_ref, t.sent_at, t.body
+      from (
+        select 'o:' || o.id::text as key, 'out' as dir, o.created_at as at, o.person_id, o.channel, o.purpose, o.status, o.suppress_reason,
+               o.vars ->> 'linkRef' as link_ref, o.sent_at, null::text as body
+        from outbox_messages o
+        where o.household_id = ${householdId}::uuid and o.country_id = ${countryId}::uuid and o.recipient_kind = 'household'
+        union all
+        select 'i:' || lpad(m.id::text, 19, '0'), 'in', m.received_at, m.person_id, m.channel, null, null, null, null, null, m.body
+        from inbound_messages m
+        where m.household_id = ${householdId}::uuid and m.country_id = ${countryId}::uuid
+      ) t
+      where ${after === null}::boolean or (t.at, t.key) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::text)
+      order by t.at desc, t.key desc
+      limit ${THREAD_PAGE + 1}`.execute(tx)).rows;
+    const page = rows.slice(0, THREAD_PAGE);
+    const last = page[page.length - 1];
+    return {
+      items: page.map((r) => ({
+        id: r.key, direction: r.dir, at: r.at, personId: r.person_id, channel: r.channel, purpose: r.purpose, status: r.status, suppressReason: r.suppress_reason,
+        digitalIdId: r.link_ref?.startsWith('digital:') ? r.link_ref.slice(8) : null, sentAt: r.sent_at ? r.sent_at.toISOString() : null, body: r.body,
+      })),
+      nextCursor: rows.length > THREAD_PAGE && last ? encodeThreadCursor(last.at, last.key) : null,
+    };
   }
 }

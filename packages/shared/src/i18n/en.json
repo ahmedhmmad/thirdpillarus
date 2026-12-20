@@ -959,7 +959,8 @@
       "safeguarding_visit": "Safeguarding visit",
       "missing_documents": "Missing documents",
       "zakat_review": "Zakat review",
-      "message_problem": "Message problem"
+      "message_problem": "Message problem",
+      "reply": "New reply"
     },
     "scope": "Show",
     "allCountry": "Everything in this country",
@@ -972,6 +973,7 @@
     "openRecord": "Open record",
     "openMessages": "Open messages",
     "markHandled": "Mark handled",
+    "readReply": "Read the reply",
     "person": "Person",
     "zakatNow": "Current zakat standing",
     "approve": "Approve",
@@ -1927,6 +1929,7 @@
     "quiet_hours_invalid": "The quiet hours start and end at the same time, so there would be no time to send in. Choose different times: an end earlier than the start means the quiet time runs overnight. Only a System Admin can change country settings.",
     "country_setting_invalid": "The setting {setting} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.",
     "message_problem_not_open": "This message problem was already marked as handled. Reload the list to see its current state.",
+    "reply_not_open": "This reply was already marked as handled. Reload the list to see its current state.",
     "too_many_rows": "A batch holds at most {max} people. Split the list into smaller batches and send them one after the other.",
     "applications_off": "Applications are switched off for this country, so invitations cannot be sent. A Country Manager can switch applications on in the country settings.",
     "invitation_missing_name": "The invitation needs the person’s name. Enter it and try again.",
@@ -3118,12 +3121,14 @@
     },
     "messages": {
       "title": "Messages",
-      "help": "Where messages to this family go, and every automatic message sent to them. Numbers are partly hidden and message texts are never shown.",
+      "help": "Where messages to this family go, every automatic message sent to them and every reply they sent. Numbers are partly hidden; the texts of automatic messages are not shown.",
       "noContacts": "No phone number or email is on file for this family.",
       "phone": "Mobile / WhatsApp",
       "email": "Email",
       "history": "Message history",
-      "none": "No message has been queued for this family yet."
+      "none": "No message has been queued for this family yet.",
+      "reply": "Reply from the family",
+      "emptyReply": "(no text)"
     },
     "consent": {
       "title": "Privacy and messages",

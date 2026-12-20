@@ -9,7 +9,7 @@ import { approveBody, denyBody, keyFor, reviewErrorKey, safeguardingBody, zakatB
 
 export interface QueueItem {
   id: string;
-  kind: 'application' | 'safeguarding_visit' | 'missing_documents' | 'zakat_review' | 'message_problem';
+  kind: 'application' | 'safeguarding_visit' | 'missing_documents' | 'zakat_review' | 'message_problem' | 'reply';
   status: 'open' | 'done';
   household: { id: string; refCode: string | null; status: string; familyType: string | null; head: { nameAr: string | null; nameEn: string | null } | null };
   person: { id: string; nameAr: string | null; nameEn: string | null } | null;

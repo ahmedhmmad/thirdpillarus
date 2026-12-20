@@ -91,10 +91,12 @@ export type ReachChannel = 'whatsapp' | 'sms' | 'email';
 export interface ReachContact { kind: 'phone' | 'email'; key: string; masked: string }
 export interface ReachPerson { id: string; nameAr: string | null; nameEn: string | null; role: string; deceased: boolean; contacts: ReachContact[] }
 export interface ReachConsent { personId: string; contactKey: string; channel: ReachChannel; purpose: string; status: 'granted' | 'withdrawn'; source: string; recordedAt: string }
-export interface ReachMessage {
-  id: string; personId: string | null; purpose: string | null; channel: ReachChannel; status: string; suppressReason: string | null;
-  digitalIdId: string | null; createdAt: string; sentAt: string | null;
+/** One row of the household thread: a message sent (`out`, never with its text) or a reply from the family (`in`, with its text). */
+export interface ThreadItem {
+  id: string; direction: 'out' | 'in'; at: string; personId: string | null; channel: ReachChannel; purpose: string | null; status: string | null;
+  suppressReason: string | null; digitalIdId: string | null; sentAt: string | null; body: string | null;
 }
+export interface ThreadPage { items: ThreadItem[]; nextCursor: string | null }
 export interface ReachDigitalId {
   id: string; holderPersonId: string | null; holderRole: string | null; issuedAt: string; revokedAt: string | null; revokeReason: string | null;
   lastMessage: { status: string; suppressReason: string | null; channel: ReachChannel; createdAt: string } | null;
@@ -106,5 +108,5 @@ export interface HouseholdReach {
   persons: ReachPerson[];
   consent: ReachConsent[];
   digitalIds: ReachDigitalId[];
-  messages: ReachMessage[];
+  thread: ThreadPage;
 }

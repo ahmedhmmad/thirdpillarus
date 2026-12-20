@@ -14,7 +14,7 @@ import { currentDeterminationOf } from '../zakat/zakat.sql';
 import { DigitalIdService, type ApprovalDigitalId } from './digital-id.service';
 import { openReviewItem, type ReviewRefs } from './review-items';
 
-const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents', 'message_problem'];
+const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents', 'message_problem', 'reply'];
 
 export interface ReviewItemDto {
   id: string;
@@ -294,10 +294,23 @@ export class ReviewService {
   }
 
   /** Marks a message problem as dealt with (the staff resent, called, or fixed the contact). The household's next problem opens a new item. */
-  async messageProblemHandled(ctx: RequestCtx, countryId: string, id: string, note: string | undefined): Promise<{ id: string; status: 'done' }> {
+  messageProblemHandled(ctx: RequestCtx, countryId: string, id: string, note: string | undefined): Promise<{ id: string; status: 'done' }> {
+    return this.markHandled(ctx, countryId, id, 'message_problem', note);
+  }
+
+  /** Marks a family's reply as read and dealt with. The family's next reply opens a new item. */
+  replyHandled(ctx: RequestCtx, countryId: string, id: string, note: string | undefined): Promise<{ id: string; status: 'done' }> {
+    return this.markHandled(ctx, countryId, id, 'reply', note);
+  }
+
+  private async markHandled(ctx: RequestCtx, countryId: string, id: string, kind: 'message_problem' | 'reply', note: string | undefined): Promise<{ id: string; status: 'done' }> {
     return withTx(ctx, async (tx) => {
-      const item = await this.lockItem(tx, countryId, id, 'message_problem');
-      if (item.status !== 'open') throw new MessagingError('message_problem_not_open', 'This message problem was already marked as handled. Reload the list to see its current state.');
+      const item = await this.lockItem(tx, countryId, id, kind);
+      if (item.status !== 'open') {
+        throw kind === 'reply'
+          ? new MessagingError('reply_not_open', 'This reply was already marked as handled. Reload the list to see its current state.')
+          : new MessagingError('message_problem_not_open', 'This message problem was already marked as handled. Reload the list to see its current state.');
+      }
       await sql`
         update review_items set status = 'done', decision = ${JSON.stringify({ handled: true, ...(note ? { note } : {}) })}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
       return { id, status: 'done' as const };
