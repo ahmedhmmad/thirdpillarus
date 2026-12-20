@@ -123,7 +123,7 @@ describe('distribution reminders (4c task 5)', () => {
     expect(l[0]!.vars.scheduleVersion).toBe('3');
   });
 
-  it('a recipient added later gets its reminders; one removed has them cancelled; one re-added gets a fresh set', async () => {
+  it('a recipient added later gets its reminders; one removed keeps them for the worker to refuse; one re-added has them again', async () => {
     const d = await dist();
     const a = await family(), b = await family();
     await add(d.id, [a.householdId]);
@@ -131,12 +131,38 @@ describe('distribution reminders (4c task 5)', () => {
     expect((await live(d.id)).filter((x) => x.household_id === b.householdId)).toHaveLength(2);
     const rb = await recipientOf(d.id, b.householdId);
     await inC(h.del(`/api/distributions/${d.id}/recipients/${rb}`, worker)).expect(200);
-    expect((await live(d.id)).filter((x) => x.household_id === b.householdId)).toHaveLength(0);
+    // left queued: the worker refuses them while the recipient is removed (reminder_not_needed, worker test)
+    expect((await h.admin<{ status: string }>(`select status from distribution_recipients where id = $1`, [rb]))[0]!.status).toBe('removed');
     expect((await live(d.id)).filter((x) => x.household_id === a.householdId)).toHaveLength(2);
     await add(d.id, [b.householdId]);
     const l = await live(d.id);
     expect(l.filter((x) => x.household_id === b.householdId)).toHaveLength(2);
     expect(l.filter((x) => x.household_id === a.householdId)).toHaveLength(2);
+  });
+
+  it('re-adding one recipient after a reminder went out touches no other family and sends nothing twice', async () => {
+    const d = await dist();
+    const a = await family(), b = await family();
+    await add(d.id, [a.householdId, b.householdId]);
+    await h.admin(`update outbox_messages set status = 'sent' where left(idempotency_key, length($1)) = $1 and vars->>'reminderDate' = '2099-03-08'`, [`remind:${d.id}:`]);
+    const before = await rows(d.id);
+    const rb = await recipientOf(d.id, b.householdId);
+    await inC(h.del(`/api/distributions/${d.id}/recipients/${rb}`, worker)).expect(200);
+    await add(d.id, [b.householdId]);
+    const after = await rows(d.id);
+    expect(after).toHaveLength(4); // no new rows: no second copy of the sent one, the same key for the restored one
+    expect(after.map((x) => [x.id, x.status])).toEqual(before.map((x) => [x.id, x.status]));
+    expect((await h.admin<{ v: number }>(`select schedule_version v from distributions where id = $1`, [d.id]))[0]!.v).toBe(1);
+  });
+
+  it('a place change after a reminder went out does not queue that date again', async () => {
+    const d = await dist();
+    const f = await family();
+    await add(d.id, [f.householdId]);
+    await h.admin(`update outbox_messages set status = 'sent' where left(idempotency_key, length($1)) = $1 and vars->>'reminderDate' = '2099-03-08'`, [`remind:${d.id}:`]);
+    const other = (await inC(h.post('/api/locations', manager, { name: 'Other Hall', address: 'Side St', mapUrl: 'https://maps.google.com/?q=3,4' })).expect(201)).body.id;
+    await patch(d.id, { locationId: other });
+    expect((await live(d.id)).map((x) => [x.vars.scheduleVersion, x.vars.reminderDate])).toEqual([['2', '2099-03-10']]);
   });
 
   it('type off (the 4c default) -> no rows, and scheduling succeeds', async () => {

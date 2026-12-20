@@ -567,6 +567,16 @@ describe('send-household-message job', () => {
       expect(await problems(onDay.f.hh)).toBe(0);
     });
 
+    it('a reminder for a recipient and date already sent under another version is not sent again', async () => {
+      const s = await setup();
+      await admin(`update outbox_messages set status = 'sent', sent_at = now() - interval '2 days' where id = $1`, [s.id]);
+      await admin(`update distributions set schedule_version = 2 where id = $1`, [s.d]);
+      const again = await s.row('2026-12-17', 2);
+      expect(await send(again)).toBe('suppressed');
+      expect(await state(again)).toMatchObject({ suppress_reason: 'duplicate_recent' });
+      expect(twilio.sent).toHaveLength(0);
+    });
+
     it('internal reminder fields are refused on any other purpose (database allowlist)', async () => {
       const f = await family();
       await expect(queued(f, { vars: { reminderDate: '2026-12-17' } })).rejects.toThrow(/household_vars_allowlist/);

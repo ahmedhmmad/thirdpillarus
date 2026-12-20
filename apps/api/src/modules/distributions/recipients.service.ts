@@ -8,7 +8,7 @@ import { checkEvent } from '../money/assistance.checks';
 import { DistributionError, type DistributionErrorCode } from './distributions.errors';
 import { OutboxService } from '../messaging/outbox.service';
 import { lockOpenDistribution } from './distributions.service';
-import { cancelRecipientReminders, queueReminders, rescheduleReminders } from './reminders';
+import { queueReminders } from './reminders';
 
 export interface RecipientRow {
   id: string;
@@ -93,18 +93,17 @@ export class RecipientsService {
         else accepted.push(b);
       }
       const added: string[] = [];
-      let anyRevived = false;
+      const revivedIds: string[] = [];
       for (const b of accepted) {
-        const revived = await sql`update distribution_recipients set status = 'waiting', denied_reason = null, via = 'listed', added_by = ${ctx.userId}::uuid, added_at = now()
-          where distribution_id = ${distributionId}::uuid and household_id = ${b.householdId}::uuid and person_id is not distinct from ${b.personId}::uuid and status = 'removed'`.execute(tx);
-        if (Number(revived.numAffectedRows ?? 0) === 0) {
+        const revived = (await sql<{ id: string }>`update distribution_recipients set status = 'waiting', denied_reason = null, via = 'listed', added_by = ${ctx.userId}::uuid, added_at = now()
+          where distribution_id = ${distributionId}::uuid and household_id = ${b.householdId}::uuid and person_id is not distinct from ${b.personId}::uuid and status = 'removed' returning id`.execute(tx)).rows[0];
+        if (!revived) {
           added.push((await sql<{ id: string }>`insert into distribution_recipients (country_id, distribution_id, household_id, person_id, station_id, via, added_by)
             values (${countryId}::uuid, ${distributionId}::uuid, ${b.householdId}::uuid, ${b.personId}::uuid, null, 'listed', ${ctx.userId}::uuid) returning id`.execute(tx)).rows[0]!.id);
-        } else anyRevived = true;
+        } else revivedIds.push(revived.id);
       }
-      // A returning recipient's earlier reminders were cancelled under the same keys, so only a new version can remind them again.
-      if (anyRevived) await rescheduleReminders(tx, this.outbox, distributionId);
-      else if (added.length > 0) await queueReminders(tx, this.outbox, distributionId, added);
+      // Only these recipients: the others' reminders (and the version) are untouched. A returning one still has its own rows (removal keeps them).
+      if (added.length + revivedIds.length > 0) await queueReminders(tx, this.outbox, distributionId, [...added, ...revivedIds]);
       if (accepted.length > 0) {
         await sql`update distributions set recipients_total = recipients_total + ${accepted.length} where id = ${distributionId}::uuid`.execute(tx);
       }
@@ -168,7 +167,7 @@ export class RecipientsService {
         throw new DistributionError('recipient_not_waiting', `Only a recipient who is still waiting can be taken off the list; this one is ${r.status}. A collection that was recorded is corrected by a reversal request, not by removing the family.`, { status: r.status });
       }
       await sql`update distribution_recipients set status = 'removed' where id = ${recipientId}::uuid`.execute(tx);
-      await cancelRecipientReminders(tx, this.outbox, distributionId, recipientId);
+      // Its reminders stay queued: the worker refuses them (reminder_not_needed) while it is off the list, and a re-add needs them back.
       await sql`update distributions set recipients_total = recipients_total - 1 where id = ${distributionId}::uuid`.execute(tx);
     });
   }

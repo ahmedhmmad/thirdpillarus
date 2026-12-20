@@ -64,12 +64,17 @@ export async function queueReminders(tx: Kysely<DB>, outbox: OutboxService, dist
     order by r.added_at, r.id`.execute(tx)).rows;
 
   const beforeDay = dates.some((x) => x < d.date);
+  const sent = new Set((await sql<{ k: string }>`
+    select (vars ->> 'recipientId') || ':' || (vars ->> 'reminderDate') as k from outbox_messages
+    where left(idempotency_key, length(${reminderPrefix(distributionId)})) = ${reminderPrefix(distributionId)}
+      and status in ('processing', 'accepted', 'sent', 'delivered', 'read', 'awaiting_investigation')`.execute(tx)).rows.map((x) => x.k));
   for (const r of recipients) {
     if (!r.person_id) {
       if (beforeDay) await openReviewItem(tx, 'message_problem', { countryId: d.country_id, householdId: r.household_id });
       continue;
     }
     for (const day of dates) {
+      if (sent.has(`${r.id}:${day}`)) continue; // told already under an earlier version: never twice for one date
       const at = starts.get(day)!;
       const res = await outbox.queueHouseholdMessage(tx, {
         purpose: 'distribution_reminder', householdId: r.household_id, personId: r.person_id, trigger: distributionId,
@@ -97,8 +102,10 @@ export async function rescheduleReminders(tx: Kysely<DB>, outbox: OutboxService,
   await queueReminders(tx, outbox, distributionId);
 }
 
-/** A recipient taken off the list: its reminders not sent yet are cancelled (only the current version can still have any). */
-export async function cancelRecipientReminders(tx: Kysely<DB>, outbox: OutboxService, distributionId: string, recipientId: string): Promise<void> {
+/** A recipient back on the list: its reminders cancelled at removal (current version) are queued again; the dispatcher sends them when due. */
+export async function restoreRecipientReminders(tx: Kysely<DB>, distributionId: string, recipientId: string): Promise<void> {
   const v = (await sql<{ v: number }>`select schedule_version as v from distributions where id = ${distributionId}::uuid`.execute(tx)).rows[0]!.v;
-  await outbox.cancelUnsent(tx, `${reminderPrefix(distributionId)}v${v}:${recipientId}:`, 'distribution_changed');
+  const prefix = `${reminderPrefix(distributionId)}v${v}:${recipientId}:`;
+  await sql`update outbox_messages set status = 'queued', suppress_reason = null, updated_at = now()
+    where status = 'suppressed' and suppress_reason = 'distribution_changed' and left(idempotency_key, length(${prefix})) = ${prefix}`.execute(tx);
 }
