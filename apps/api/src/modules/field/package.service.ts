@@ -33,7 +33,7 @@ const OPEN_ENDED = '9999-12-31';
 
 interface DistRow {
   id: string; ref: string; status: DistributionStatus; unit: RecipientUnit; fund_rule: FundRule; funding_source: 'pool' | 'held_trust';
-  currency: CurrencyCode; date: string;
+  currency: CurrencyCode; date: string; program_id: string;
 }
 interface RecRow { id: string; household_id: string; person_id: string | null; station_id: string; status: RecipientStatus; ref: string | null }
 interface PersonRow { id: string; household_id: string; role: string; name: string; photo: string | null; deceased: boolean }
@@ -90,7 +90,7 @@ export class PackageService {
    * Builds the package of a distribution for a phone and stores it: the recipients in chunks of 50, each with its sha256, and the
    * signed manifest. Chunks are stored once, so a download that resumes gets the same bytes.
    */
-  async create(ctx: RequestCtx, countryId: string, distributionId: string, deviceId: string, lead: boolean, hubFingerprint?: string): Promise<PackageManifest> {
+  async create(ctx: RequestCtx, countryId: string, distributionId: string, deviceId: string, lead: boolean, hubFingerprint?: string, mayLog = false): Promise<PackageManifest> {
     const snap = await withTx(ctx, async (tx) => {
       const made = (await sql<{ n: number }>`select count(*)::int as n from field_packages
         where distribution_id = ${distributionId}::uuid and device_id = ${deviceId}::uuid and user_id = ${ctx.userId}::uuid
@@ -148,6 +148,7 @@ export class PackageService {
         ...(i === 0 && snap.hubApprovals.length ? { hubApprovals: snap.hubApprovals } : {}),
         ...(i === 0 && snap.hubStaff.length ? { hubStaff: snap.hubStaff } : {}),
         ...(i === 0 && snap.hub ? { hub: snap.hub } : {}),
+        ...(i === 0 && mayLog && snap.dist.funding_source === 'pool' ? { assistanceProgramId: snap.dist.program_id } : {}),
         ...(i === 0 ? { fieldPolicy: snap.policy } : {}),
       })));
     }
@@ -216,7 +217,7 @@ export class PackageService {
   // ---- reading the distribution
 
   private async snapshot(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, distributionId: string, lead: boolean): Promise<Snapshot> {
-    const dist = (await sql<DistRow>`select id, ref_code as ref, status, unit, fund_rule, funding_source, trim(currency) as currency, to_char(date, 'YYYY-MM-DD') as date
+    const dist = (await sql<DistRow>`select id, ref_code as ref, status, unit, fund_rule, funding_source, program_id, trim(currency) as currency, to_char(date, 'YYYY-MM-DD') as date
       from distributions where id = ${distributionId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
     if (!dist) throw new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
     if (dist.status === 'closed' || dist.status === 'cancelled') {

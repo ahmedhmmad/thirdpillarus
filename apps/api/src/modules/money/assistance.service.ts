@@ -1,4 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
 import {
   AID_KIND_MAP, EVENT_FLAGS, Money, toUsdMinor, type AidKind,
@@ -125,10 +126,32 @@ export class AssistanceService {
    * value from the latest confirmed rate on or before the date (or pending_rate), and for held trust the spend journal
    * held -X / zakat_paid_out +X in the event currency. The caller has checked the fund permission.
    */
-  async log(ctx: RequestCtx, countryId: string, input: LogAssistanceInput): Promise<AssistanceEventView> {
+  async log(ctx: RequestCtx, countryId: string, input: LogAssistanceInput, field?: {
+    id: string; deviceId: string; distributionId: string; recipientId: string; review: boolean;
+  }): Promise<AssistanceEventView & { replayed?: boolean }> {
     const money = Money.parse(input.money.amount, input.money.currency);
     try {
       return await withTx(ctx, async (tx) => {
+        let digest: string | null = null;
+        if (field) {
+          if (input.fundingSource !== 'pool') throw new ConflictException({ error: 'held_trust_online_only' });
+          digest = createHash('sha256').update(JSON.stringify([field.distributionId, field.recipientId, input])).digest('hex');
+          await sql`select pg_advisory_xact_lock(hashtextextended(${field.id}, 0))`.execute(tx);
+          const existing = (await sql<{id: string; matches: boolean}>`
+            select id, created_by = ${ctx.userId}::uuid and field_device_id = ${field.deviceId}::uuid
+              and field_digest = ${digest} and country_id = ${countryId}::uuid as matches
+            from assistance_events where id = ${field.id}::uuid`.execute(tx)).rows[0];
+          if (existing) {
+            if (!existing.matches) throw new ConflictException({ error: 'field_assistance_conflict' });
+            return { ...await this.view(tx, existing.id), replayed: true };
+          }
+          const valid = await sql`select 1 from distributions d join distribution_recipients r on r.distribution_id = d.id
+            join persons p on p.household_id = r.household_id and not p.deceased
+            where d.id = ${field.distributionId}::uuid and r.id = ${field.recipientId}::uuid
+              and p.id = ${input.personId}::uuid and d.country_id = ${countryId}::uuid
+              and d.program_id = ${input.programId}::uuid and d.funding_source = 'pool'`.execute(tx);
+          if (!valid.rows.length) throw new ConflictException({ error: 'field_assistance_conflict' });
+        }
         const today = await this.today(tx, countryId);
         const c = await checkEvent(tx, { ...input, countryId }, today);
         if (!c.found) throw new NotFoundException('person not found');
@@ -159,14 +182,17 @@ export class AssistanceService {
           insert into assistance_events (
             country_id, household_id, person_id, collected_by_person_id, program_id, type, type_other, method, item, quantity,
             amount_minor, currency, fund, funding_source, event_date, eligibility_id, wakalah_id, rate_id, usd_per_unit, usd_amount_minor,
-            flag_pending_rate, flag_duplicate, duplicate_reason, reference, notes, proof_document_id)
+            flag_pending_rate, flag_duplicate, duplicate_reason, reference, notes, proof_document_id,
+            id, source, field_device_id, field_digest, flag_needs_review)
           values (
             ${countryId}::uuid, ${c.householdId}::uuid, ${input.personId}::uuid, ${input.collectedByPersonId}::uuid, ${input.programId}::uuid,
             ${input.type}, ${input.typeOther ?? null}, ${input.method}, ${input.item ?? null}, ${input.quantity ?? null}::int,
             ${money.minor.toString()}::bigint, ${money.currency}, ${input.fund}, ${input.fundingSource}, ${input.eventDate}::date,
             ${zakat ? c.eligibilityId : null}::uuid, ${c.wakalah?.id ?? null}::uuid, ${rateId}::uuid, ${usdPerUnit}::numeric,
             ${usdMinor?.toString() ?? null}::bigint, ${pending}, ${c.duplicate !== null}, ${c.duplicate ? input.duplicateReason! : null},
-            ${input.reference ?? null}, ${input.notes ?? null}, ${input.proofDocumentId ?? null}::uuid)
+            ${input.reference ?? null}, ${input.notes ?? null}, ${input.proofDocumentId ?? null}::uuid,
+            coalesce(${field?.id ?? null}::uuid, gen_random_uuid()), ${field ? 'device' : 'web'},
+            ${field?.deviceId ?? null}::uuid, ${digest}, ${field?.review ?? false})
           returning id`.execute(tx);
         const eventId = ins.rows[0]!.id;
 

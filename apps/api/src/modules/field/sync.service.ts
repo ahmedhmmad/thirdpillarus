@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { CollectionsService } from '../distributions/collections.service';
+import { AssistanceService } from '../money/assistance.service';
 import type { OfflineOptions } from '../distributions/offline-policy';
 import { PermissionsService } from '../identity/permissions.service';
 import { FieldError } from './field.errors';
@@ -27,6 +28,7 @@ const ItemSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('collection'), distributionId: z.string().uuid(), collection: SyncCollectionSchema }),
   SyncItemSchema.options[1],
   SyncItemSchema.options[2],
+  SyncItemSchema.options[3],
 ]);
 
 /** What the controller checks before anything is applied: each item names its type and carries the id it is answered by. */
@@ -34,10 +36,11 @@ export const SyncEnvelopeSchema = z.object({
   batchId: z.string().uuid(),
   deviceId: z.string().uuid(),
   items: z.array(z.object({
-    type: z.enum(['collection', 'scan_denial', 'hub_collection']),
+    type: z.enum(['collection', 'scan_denial', 'hub_collection', 'assistance']),
+    assistance: z.object({ id: z.string().uuid() }).passthrough().optional(),
     collection: z.object({ id: z.string().uuid() }).passthrough().optional(),
     denial: z.object({ id: z.string().uuid() }).passthrough().optional(),
-  }).passthrough().refine((i) => (i.type === 'scan_denial' ? i.denial !== undefined : i.collection !== undefined), 'the item carries no collection or denial with an id')).min(1).max(100),
+  }).passthrough().refine((i) => (i.type === 'scan_denial' ? i.denial : i.type === 'assistance' ? i.assistance : i.collection) !== undefined, 'missing item id')).min(1).max(100),
 });
 export type SyncEnvelope = z.output<typeof SyncEnvelopeSchema>;
 
@@ -51,6 +54,7 @@ export class SyncService {
 
   constructor(
     @Inject(CollectionsService) private readonly collections: CollectionsService,
+    @Inject(AssistanceService) private readonly assistance: AssistanceService,
     @Inject(PermissionsService) private readonly perms: PermissionsService,
     @Inject(FIELD_SETTINGS) private readonly settings: FieldSettings,
   ) {}
@@ -79,7 +83,8 @@ export class SyncService {
   }
 
   private async item(ctx: RequestCtx, batch: SyncEnvelope, device: DeviceFacts, dists: Map<string, DistFacts | null>, raw: unknown): Promise<ItemResult> {
-    const id = ((raw as { collection?: { id: string }; denial?: { id: string } }).collection ?? (raw as { denial: { id: string } }).denial).id;
+    const envelope = raw as SyncEnvelope['items'][number];
+    const id = (envelope.type === 'assistance' ? envelope.assistance : envelope.type === 'scan_denial' ? envelope.denial : envelope.collection)!.id;
     const parsed = ItemSchema.safeParse(raw);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -97,6 +102,17 @@ export class SyncService {
         return { id, status: 'rejected', error: 'device_not_registered', params: {} };
       }
       if (item.type === 'scan_denial') return await this.denial(ctx, device, d, item.distributionId, item.denial);
+      if (item.type === 'assistance') {
+        if (!await this.perms.can(ctx.userId, d.countryId, 'assistance_log')) {
+          return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'assistance_log' } };
+        }
+        const result = await this.assistance.log(ctx, d.countryId, item.assistance.event, {
+          id, deviceId: batch.deviceId, distributionId: item.distributionId, recipientId: item.assistance.recipientId,
+          review: device.revoked || device.ownerDeactivated || d.locked,
+        });
+        return { id, status: result.replayed ? 'replay' : 'accepted',
+          ...(result.flags.includes('needs_review') ? { flags: ['needs_review' as const] } : {}) };
+      }
 
       const input = item.collection as CollectionInput;
       let staffUserId = device.ownerId;

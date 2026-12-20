@@ -406,6 +406,26 @@ describe('field sync', () => {
     expect((await exchange()).status).toBe(403);
   });
 
+  it('offline assistance replays once, refuses changed amounts and keeps distribution entitlement separate', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const person = d.recs[0]!.head;
+    const event = {
+      personId: person, collectedByPersonId: person, programId, type: 'education', method: 'cash',
+      eventDate: today, money: { amount: '12.50', currency: 'ILS' }, fund: 'sadaqah', fundingSource: 'pool',
+    };
+    const id = randomUUID();
+    const item = { type: 'assistance', distributionId: d.id, assistance: { id, recipientId: d.recs[0]!.id, event } };
+    expect((await send(p, [item])).body.items).toEqual([{ id, status: 'accepted' }]);
+    expect((await send(p, [item])).body.items).toEqual([{ id, status: 'replay' }]);
+    const changed = { ...event, money: { ...event.money, amount: '12.51' } };
+    expect((await send(p, [{ ...item, assistance: { ...item.assistance, event: changed } }])).body.items[0].status).toBe('rejected');
+    expect((await send(p, [{ ...item, assistance: { ...item.assistance, id: randomUUID(), recipientId: d.recs[1]!.id } }])).body.items[0].status).toBe('rejected');
+    expect(await h.admin('select id, source, amount_minor::text as amount, collection_id from assistance_events where person_id=$1', [person]))
+      .toEqual([{ id, source: 'device', amount: '1250', collection_id: null }]);
+    expect(await h.admin('select status from distribution_recipients where id=$1', [d.recs[0]!.id])).toEqual([{ status: 'waiting' }]);
+  });
+
   describe('who may send', () => {
     it('someone who is neither the staff member nor allowed to manage them learns nothing about the phone, not even its owner\'s name', async () => {
       const owner = await phone([[gz, 'case_worker']]);

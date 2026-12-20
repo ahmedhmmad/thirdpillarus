@@ -48,7 +48,7 @@ export class PackageController {
   async createPackage(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: FieldRequest & { ctx: RequestCtx },
     @Body(new ZodPipe(packageOptions)) options: z.output<typeof packageOptions>): Promise<PackageManifest> {
     const country = c.toLowerCase();
-    return this.packages.create(req.ctx, country, id, req.device!.id, await this.lead(req, country), options?.hubFingerprint);
+    return this.packages.create(req.ctx, country, id, req.device!.id, await this.lead(req, country), options?.hubFingerprint, await this.perms.can(req.ctx.userId, country, 'assistance_log'));
   }
 
   /** Chunks and manifests are personal data: never cached. The chunk is sent as the stored text, byte for byte: the manifest's sha256 is over exactly these bytes. */

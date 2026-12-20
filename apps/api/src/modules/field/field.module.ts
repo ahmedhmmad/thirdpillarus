@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { MoneyModule } from '../money/money.module';
 import { DistributionsModule } from '../distributions/distributions.module';
 import { ChangesController } from './changes.controller';
 import { ChangesService } from './changes.service';
@@ -17,6 +18,6 @@ import { SupervisorPinController } from './supervisor-pin.controller';
 import { PermissionsService } from '../identity/permissions.service';
 
 /** Phase 3c: the field app's API. */
-@Module({ imports: [DistributionsModule], controllers: [DevicesController, PackageController, ChangesController, FieldConfigController, SyncController, FilesController, SupervisorPinController],
+@Module({ imports: [DistributionsModule, MoneyModule], controllers: [DevicesController, PackageController, ChangesController, FieldConfigController, SyncController, FilesController, SupervisorPinController],
   providers: [ChangesService, DevicesService, FieldClientGuard, FilesService, PackageService, PermissionsService, SyncService, fieldSettingsProvider], exports: [DevicesService] })
 export class FieldModule {}

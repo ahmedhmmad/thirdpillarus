@@ -30,7 +30,7 @@ export class SyncController {
     }
     const scope = req.queueItems;
     if (scope && body.items.some(i => i.type === 'hub_collection' ||
-      !scope.includes((i.type === 'collection' ? i.collection : i.denial)!.id))) throw new ForbiddenException();
+      !scope.includes((i.type === 'collection' ? i.collection : i.type === 'assistance' ? i.assistance : i.denial)!.id))) throw new ForbiddenException();
     const result = await this.sync.sync(req.ctx, body);
     if (scope) {
       // Refusals can normally include a name or location. A recovery session sees no such detail.

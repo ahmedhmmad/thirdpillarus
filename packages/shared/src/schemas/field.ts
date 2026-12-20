@@ -7,6 +7,7 @@ import {
   HOLDER_ROLES,
 } from './distributions';
 import { IsoDateSchema } from './families';
+import { LogAssistanceSchema } from './money';
 
 /** Phase 3c: the contracts between the field app and the API. */
 
@@ -59,6 +60,10 @@ export const SyncItemSchema = z.discriminatedUnion('type', [
     type: z.literal('hub_collection'), distributionId: uuidSchema,
     collection: CollectionInputSchema.and(z.object({ supervisorId: uuidSchema.optional() })),
     relay: z.object({ staffId: uuidSchema, packageId: uuidSchema, token: z.string().min(1).max(512) }),
+  }),
+  z.object({
+    type: z.literal('assistance'), distributionId: uuidSchema,
+    assistance: z.object({ id: uuidSchema, recipientId: uuidSchema, event: LogAssistanceSchema }),
   }),
 ]);
 export type SyncItem = z.output<typeof SyncItemSchema>;
@@ -129,6 +134,7 @@ export const PackageManifestSchema = z.object({
 export type PackageManifest = z.output<typeof PackageManifestSchema>;
 
 export const PackageChunkSchema = z.object({
+  assistanceProgramId: uuidSchema.optional(),
   index: z.number().int().min(0), recipients: z.array(FieldRecipientSchema),
   hubApprovals: z.array(z.object({ deviceId: uuidSchema, supervisorId: uuidSchema })).optional(),
   supervisors: z.array(z.object({ id: uuidSchema, name: z.string() })).optional(),
