@@ -29,6 +29,21 @@ class _CountingPuller extends ChangesPuller {
 }
 
 void main() {
+  test('a new country waits for the previous listener to close', () async {
+    final sync = HubSession(pull: (_) {});
+    final closing = Completer<void>();
+    sync.start('gz', const Duration(minutes: 1));
+    await sync.host('gz', () async => () => closing.future);
+    final stopping = sync.stopHosting();
+    sync.start('eg', const Duration(minutes: 1));
+    Future<CloseHub> bind() async => () async {};
+    expect(await sync.host('eg', bind), isFalse);
+    closing.complete();
+    await stopping;
+    expect(await sync.host('eg', bind), isTrue);
+    await sync.stop();
+  });
+
   testWidgets(
     'hosting pulls every 30 seconds and switching country closes the hub',
     (tester) async {
@@ -76,11 +91,16 @@ void main() {
     var closed = false;
     final started = sync.host('gz', () => bind.future);
     await sync.stop();
+    sync.start('eg', const Duration(minutes: 1));
+    Future<CloseHub> replacement() async => () async {};
+    expect(await sync.host('eg', replacement), isFalse);
     bind.complete(() async {
       closed = true;
     });
     expect(await started, isFalse);
     expect(closed, isTrue);
+    expect(await sync.host('eg', replacement), isTrue);
+    await sync.stop();
   });
   changeSignalTests();
   setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);

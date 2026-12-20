@@ -16,6 +16,7 @@ class HubSession {
   String? get distribution => _distribution;
   int _generation = 0;
   bool _binding = false;
+  bool _closing = false;
 
   void start(String country, Duration interval) {
     if (_country != country) unawaited(stop());
@@ -38,7 +39,9 @@ class HubSession {
     Future<CloseHub?> Function() bind, {
     String? distribution,
   }) async {
-    if (country != _country || _binding || _close != null) return false;
+    if (country != _country || _binding || _closing || _close != null) {
+      return false;
+    }
     final generation = _generation;
     _binding = true;
     try {
@@ -53,19 +56,23 @@ class HubSession {
       _schedule();
       return true;
     } finally {
-      if (_generation == generation) _binding = false;
+      _binding = false;
     }
   }
 
   Future<void> stopHosting() async {
     _generation++;
-    _binding = false;
     final close = _close;
     _close = null;
     _distribution = null;
     if (close != null) {
-      _schedule();
-      await close();
+      _closing = true;
+      try {
+        _schedule();
+        await close();
+      } finally {
+        _closing = false;
+      }
     }
   }
 
