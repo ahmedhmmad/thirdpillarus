@@ -10,7 +10,7 @@ import { IntakeService } from './intake.service';
 const uuidParam = new ZodPipe(uuidSchema);
 const DraftCreateSchema = z.object({ payload: z.record(z.unknown()).optional() });
 const DraftSaveSchema = z.object({ payload: z.record(z.unknown()) });
-const SubmitSchema = z.object({ confirmDuplicates: z.boolean().optional() });
+const SubmitSchema = z.object({ confirmDuplicates: z.boolean().optional(), formVersion: z.number().int().positive().max(1_000_000).nullable().optional() });
 
 class DraftCreateDoc {
   @ApiPropertyOptional({ type: 'object', additionalProperties: true, description: 'The intake form so far. Any idNumber is sealed and removed before storage.' }) payload?: Record<string, unknown>;
@@ -20,6 +20,7 @@ class DraftSaveDoc {
 }
 class SubmitDoc {
   @ApiPropertyOptional({ type: Boolean, description: 'Submit although 409 possible_duplicate listed matches' }) confirmDuplicates?: boolean;
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'The published form version the form was filled in with (400 form_version_unknown when this location has no such version)' }) formVersion?: number | null;
 }
 
 /** The country comes from x-country-id (checked by the permission guard). */
@@ -46,6 +47,6 @@ export class IntakeController {
   @Idempotent()
   @ApiBody({ type: SubmitDoc })
   submit(@Param('id', uuidParam) id: string, @Body(new ZodPipe(SubmitSchema)) body: z.output<typeof SubmitSchema>, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
-    return this.intake.submit(req.ctx, countryId, id, body.confirmDuplicates === true);
+    return this.intake.submit(req.ctx, countryId, id, body.confirmDuplicates === true, { formVersion: body.formVersion ?? null });
   }
 }

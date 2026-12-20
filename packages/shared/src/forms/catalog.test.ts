@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeValidatedIntakeSchema, type IntakeInput } from '../schemas/families';
-import { FORM_QUESTIONS, FormOverridesSchema, LOCK_SOURCES, LOCKED_IDS, isRequiredNow, resolveForm } from './catalog';
+import { FORM_QUESTIONS, FormOverridesSchema, LOCK_SOURCES, LOCKED_IDS, isRequiredNow, resolveForm, type FormOverrides } from './catalog';
 
 const byId = (id: string) => FORM_QUESTIONS.find((q) => q.id === id)!;
 
@@ -143,4 +143,40 @@ describe('staff defaults match today\'s staff intake schema', () => {
       expect(resolveForm({}, 'staff')[id]!.required).toBe(schemaRequires);
     });
   }
+});
+
+describe('makeValidatedIntakeSchema with a form version', () => {
+  const head = { key: 'h', nameEn: 'Head', dob: '1980-01-01', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head' };
+  const kid = { key: 'k', nameEn: 'Kid', dob: '2015-03-03', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'child' };
+  const base = (): Record<string, unknown> => ({
+    familyType: 'single_mother', units: [{ key: 'u1', headKey: 'h', members: [{ ...head }, { ...kid }] }],
+    address: { governorate: 'Gaza', area: 'Rimal' }, housing: 'renting', children: [], missingDocuments: [], preferredLanguage: 'ar',
+    fatherDetails: { status: { status: 'deceased' } },
+    consent: { privacyNoticeVersion: 'v1', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true, perPerson: ['h', 'k'].map((personKey) => ({ personKey, agreed: true })) },
+  });
+  const ok = (v: Record<string, unknown>, o: FormOverrides = {}) => makeValidatedIntakeSchema('+970', resolveForm(o, 'staff')).safeParse(v).success;
+
+  it('no overrides: the same answers as without a version', () => {
+    const v = base();
+    expect(ok(v)).toBe(true);
+    delete v.housing;
+    expect(ok(v)).toBe(false);
+  });
+  it('an optional housing, area or relationship may be left empty', () => {
+    const v = base();
+    delete v.housing;
+    (v.address as Record<string, unknown>).area = undefined;
+    delete ((v.units as Array<{ members: Record<string, unknown>[] }>)[0]!.members[1]!).roleInHousehold;
+    const o = { housing: { required: false }, area: { required: false }, 'member.role': { required: false } };
+    // the kid without a relationship is an adult then: a single mother needs a child, so give her one more
+    (v.units as Array<{ members: Record<string, unknown>[] }>)[0]!.members.push({ ...kid, key: 'k2' });
+    (v.consent as { perPerson: object[] }).perPerson.push({ personKey: 'k2', agreed: true });
+    expect(ok(v, o)).toBe(true);
+  });
+  it('a question made required must be answered', () => {
+    expect(ok(base(), { details: { required: true } })).toBe(false);
+    expect(ok({ ...base(), address: { governorate: 'Gaza', area: 'Rimal', details: 'Building 4' } }, { details: { required: true } })).toBe(true);
+    expect(ok(base(), { 'member.idNumber': { required: true } })).toBe(false);
+    expect(makeValidatedIntakeSchema('+970', resolveForm({ 'member.idNumber': { required: true } }, 'staff'), new Set(['h'])).safeParse(base()).success).toBe(true);
+  });
 });

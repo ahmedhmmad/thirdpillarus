@@ -4,6 +4,7 @@ import { normalizeDigits } from '../digits';
 import { Money } from '../money';
 import { normalizePhone } from '../phone';
 import { uuidSchema } from './common';
+import { resolveForm, type ResolvedQuestion } from '../forms/catalog';
 
 export const FAMILY_TYPES = ['two_parents', 'single_mother', 'single_father', 'kin', 'nonkin', 'no_children', 'elderly'] as const;
 export const HOUSEHOLD_STATUSES = ['draft', 'pending_review', 'active', 'active_imported', 'waiting_list', 'denied', 'inactive'] as const;
@@ -250,7 +251,7 @@ const CHILD_ROLES: readonly string[] = ['child', 'other_child'];
  * Cross-field checks for an intake form (use with `.superRefine(refineIntake)` or makeValidatedIntakeSchema).
  * A person who exists but has `agreed: false` is NOT an issue here: the API answers that with 422 consent_missing.
  */
-export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx): void {
+export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaOptional?: boolean } = {}): void {
   const bad = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
   const members = v.units.flatMap((u) => u.members);
   const keys = new Set<string>();
@@ -303,7 +304,7 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx): void {
 
   // required fields per family type
   if (!v.address.governorate) bad(['address', 'governorate'], 'required');
-  if (!v.address.area) bad(['address', 'area'], 'required');
+  if (!v.address.area && !opts.areaOptional) bad(['address', 'area'], 'required');
   const heads = members.filter((m) => m.roleInHousehold === 'head');
   if (heads.length !== 1) bad(['units'], 'exactly one member must have the role head');
   const head = heads[0];
@@ -343,7 +344,51 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx): void {
   for (const [path, s] of statuses) if (s?.status === 'other' && !s.explanation) bad([...path, 'explanation'], 'explain the status');
 }
 
-/** makeIntakeInputSchema plus the cross-field checks of refineIntake; what the API validates a submit with. */
-export function makeValidatedIntakeSchema(countryPhoneCode?: string) {
-  return makeIntakeInputSchema(countryPhoneCode).superRefine(refineIntake);
+/** A form version's questions (resolveForm), and the member keys whose ID number is already sealed (an ID the payload no longer carries). */
+export interface IntakeFormRules {
+  resolved: Record<string, ResolvedQuestion>;
+  sealedIdKeys?: ReadonlySet<string>;
+}
+
+const STAFF_DEFAULTS = resolveForm({}, 'staff');
+
+/**
+ * makeIntakeInputSchema plus the cross-field checks of refineIntake; what the API validates a submit with.
+ * With `resolved` (a form version's questions), only what differs from today's staff defaults changes: an optional area, housing or
+ * relationship may be left empty (a missing relationship is stored as other_adult: the column has no empty value), and a question made
+ * required must be answered. Wealth amounts stay required whenever a person has income or assets (the wealth object is sent only then).
+ */
+export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: Record<string, ResolvedQuestion>, sealedIdKeys?: ReadonlySet<string>) {
+  const base = makeIntakeInputSchema(countryPhoneCode);
+  if (!resolved) return base.superRefine(refineIntake);
+  const optional = (id: string) => STAFF_DEFAULTS[id]!.required && resolved[id]?.required === false;
+  const required = (id: string) => !STAFF_DEFAULTS[id]!.required && resolved[id]?.required === true;
+  const relaxed = base.extend({ housing: optional('housing') ? z.enum(HOUSING).optional() : z.enum(HOUSING) }) as unknown as typeof base;
+  const roleOptional = optional('member.role');
+  const withRoles = (v: unknown): unknown => {
+    if (!roleOptional || !v || typeof v !== 'object' || !Array.isArray((v as { units?: unknown }).units)) return v;
+    const o = v as { units: Array<{ members?: unknown }> };
+    return {
+      ...o,
+      units: o.units.map((u) => (u && typeof u === 'object' && Array.isArray(u.members)
+        ? { ...u, members: u.members.map((m: Record<string, unknown>) => (m && typeof m === 'object' && !m.roleInHousehold ? { ...m, roleInHousehold: 'other_adult' } : m)) }
+        : u)),
+    };
+  };
+  return z.preprocess(withRoles, relaxed.superRefine((v, ctx) => {
+    refineIntake(v, ctx, { areaOptional: optional('area') });
+    const bad = (path: (string | number)[]) => ctx.addIssue({ code: 'custom', path, message: 'required' });
+    if (required('details') && !v.address.details) bad(['address', 'details']);
+    const schooling = new Map(v.children.map((c) => [c.personKey, c.schooling]));
+    v.units.forEach((u, ui) => u.members.forEach((m, mi) => {
+      const at = (f: string) => ['units', ui, 'members', mi, f];
+      const child = CHILD_ROLES.includes(m.roleInHousehold);
+      if (required('phone') && ui === 0 && m.key === u.headKey && !m.phone) bad(at('phone'));
+      if (required('member.idNumber') && !child && !m.idNumber && !sealedIdKeys?.has(m.key)) bad(at('idNumber'));
+      if (required('member.maritalStatus') && !child && !m.maritalStatus) bad(at('maritalStatus'));
+      if (required('member.hasWealth') && !m.wealth) bad(at('hasWealth'));
+      if (required('member.schooling') && child && !schooling.get(m.key)) bad(at('schooling'));
+    }));
+    if (required('medical.condition')) (v.medical?.persons ?? []).forEach((p, i) => { if (!p.condition) bad(['medical', 'persons', i, 'condition']); });
+  })) as unknown as ReturnType<typeof base.superRefine>;
 }

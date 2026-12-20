@@ -5,11 +5,11 @@ import { StepHousehold } from './StepHousehold';
 import { StepMembers } from './StepMembers';
 import { StepReview } from './StepReview';
 import { Submitted } from './Submitted';
-import { ApplyError, TEST_TOKEN, getConfig, getDraft, openInvitation, submitApplication } from './api';
-import { firstProblemStep, headGenderFor, last4, stepOfField, validateStep, withHead, type Errors } from './model';
+import { ApplyError, TEST_TOKEN, getConfig, getDraft, getForm, openInvitation, submitApplication } from './api';
+import { firstProblemStep, headGenderFor, labelIn, last4, stepOfField, validateStep, withHead, type Errors } from './model';
 import { t, tt } from './strings';
 import { useTurnstile } from './turnstile';
-import type { ApplyConfig, Bilingual, Draft, Lang } from './types';
+import type { ApplyConfig, Bilingual, Draft, FormOverrides, Lang } from './types';
 import { useSaver } from './useSaver';
 
 type Phase =
@@ -61,6 +61,8 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [config, setConfig] = useState<ApplyConfig | null>(null);
   const [draft, setDraftState] = useState<Draft>({});
+  /** The form version's settings: a resumed draft's own version, or the published one for a new application ({}: today's form). */
+  const [overrides, setOverrides] = useState<FormOverrides>({});
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Errors>({});
   const [sending, setSending] = useState(false);
@@ -134,14 +136,21 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
       setConfig(cfg);
       if (!cfg.applicationsOpen) return setPhase({ kind: 'closed', message: cfg.pausedMessage });
       let start: Draft = { lang: inviteLang ?? lang };
+      let form: { version: number | null; overrides: FormOverrides } = { version: null, overrides: {} };
       if (!fresh || invite) {
         const saved = await getDraft(code);
+        form = { version: saved.formVersion ?? null, overrides: saved.overrides ?? {} };
         if (saved.draft) {
           start = { ...saved.draft, lang: saved.draft.lang ?? lang };
           setStep(Math.min(saved.draft.step ?? 0, 3));
           if (saved.draft.lang) setLang(saved.draft.lang);
         }
+      } else {
+        // a fresh start reads no draft: the published form only (if it cannot be read, today's form)
+        form = await getForm(code).catch(() => form);
       }
+      if (form.version !== null) start = { ...start, formVersion: form.version };
+      setOverrides(form.overrides);
       setDraft(normalize(start));
       if (earlierExpired) setNotice(t(inviteLang ?? lang, 'earlierExpired'));
       setPhase({ kind: 'ready' });
@@ -170,6 +179,10 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
     touch();
   };
 
+  // email is asked only where the country allows family email: required or not, it is not asked elsewhere
+  const rules: FormOverrides = config?.familyEmailAllowed || !overrides.email ? overrides : { ...overrides, email: { ...overrides.email, required: false } };
+  const label = (id: string, today: string): string => labelIn(overrides, id, lang, today);
+
   const turnstile = useTurnstile(phase.kind === 'ready' && step === 3 ? config?.turnstileSiteKey ?? null : null, turnstileHost);
 
   const go = (to: number): void => {
@@ -182,7 +195,7 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
   };
 
   const next = (): void => {
-    const e = validateStep(step, latest.current);
+    const e = validateStep(step, latest.current, true, rules);
     if (Object.keys(e).length > 0) {
       setErrors(e);
       focusFirstError();
@@ -194,7 +207,7 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
   const send = async (): Promise<void> => {
     if (sending || !config) return;
     setNotice(null);
-    const problem = firstProblemStep(latest.current);
+    const problem = firstProblemStep(latest.current, rules);
     if (problem) {
       setStep(problem.step);
       setErrors(problem.errors);
@@ -281,7 +294,7 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
 
   const names = tt(lang).steps;
   const pct = Math.round(((step + 1) / 4) * 100);
-  const common = { lang, draft, errors, update, blur: touch };
+  const common = { lang, draft, errors, update, blur: touch, label };
   return (
     <main className="apl" data-testid="apply-page" data-step={step}>
       {header}
@@ -299,7 +312,7 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
         {step === 0 ? <StepHousehold {...common} /> : null}
         {step === 1 ? <StepMembers {...common} /> : null}
         {step === 2 ? <StepContact {...common} config={config} /> : null}
-        {step === 3 ? <StepReview lang={lang} draft={draft} goTo={go} turnstileHost={turnstileHost} checking={turnstile.required && !turnstile.token && !turnstile.failed} checkFailed={turnstile.failed} notice={notice} /> : null}
+        {step === 3 ? <StepReview lang={lang} draft={draft} label={label} goTo={go} turnstileHost={turnstileHost} checking={turnstile.required && !turnstile.token && !turnstile.failed} checkFailed={turnstile.failed} notice={notice} /> : null}
         <div className="apl-nav">
           {step > 0 ? <button type="button" className="apl-secondary" onClick={() => go(step - 1)}>{t(lang, 'back')}</button> : <span />}
           {step < 3 ? (

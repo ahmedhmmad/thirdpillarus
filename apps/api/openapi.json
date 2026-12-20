@@ -13911,6 +13911,11 @@
           "confirmDuplicates": {
             "type": "boolean",
             "description": "Submit although 409 possible_duplicate listed matches"
+          },
+          "formVersion": {
+            "type": "number",
+            "nullable": true,
+            "description": "The published form version the form was filled in with (400 form_version_unknown when this location has no such version)"
           }
         }
       },

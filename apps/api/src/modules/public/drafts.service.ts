@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { HttpException, Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  PUBLIC_MAX_DRAFT_BYTES, PUBLIC_WORDING_VERSION, PublicDraftSchema, draftProblems, makeValidatedIntakeSchema, toIntakeInput, type PublicDraft,
+  PUBLIC_MAX_DRAFT_BYTES, PUBLIC_WORDING_VERSION, PublicDraftSchema, draftProblems, makeValidatedIntakeSchema, resolveForm, toIntakeInput, type FormOverrides, type PublicDraft,
 } from '@bms/shared';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
@@ -22,7 +22,7 @@ interface StoredDraft {
   _ids: SealedIds;
 }
 
-export type LoadedDraft = { state: 'ok'; answers: PublicDraft; lastSavedAt: string } | { state: 'expired' | 'gone' } | { state: 'submitted'; submitKey: string | null; householdIds: string[] };
+export type LoadedDraft = { state: 'ok'; answers: PublicDraft; lastSavedAt: string; formVersion: number | null } | { state: 'expired' | 'gone' } | { state: 'submitted'; submitKey: string | null; householdIds: string[] };
 
 export interface SubmitResult {
   householdIds: string[];
@@ -58,11 +58,15 @@ export class DraftsService {
   async load(id: string, countryId: string): Promise<LoadedDraft> {
     const r = await this.db.draftGet(id, countryId);
     if (r.state !== 'ok') return r.state === 'submitted' ? r : { state: r.state };
-    return { state: 'ok', answers: (r.payload as unknown as StoredDraft).answers ?? {}, lastSavedAt: r.lastSavedAt };
+    return { state: 'ok', answers: (r.payload as unknown as StoredDraft).answers ?? {}, lastSavedAt: r.lastSavedAt, formVersion: r.formVersion ?? null };
   }
 
-  /** Writes the answers (each save carries all of them). A null id starts a draft. */
-  async save(id: string | null, countryId: string, input: PublicDraft): Promise<DraftWrite> {
+  /**
+   * Writes the answers (each save carries all of them). A null id starts a draft, which keeps `formVersion` (the version the page loaded,
+   * checked by the caller); an existing draft keeps the version it started on. The version is never stored in the answers.
+   */
+  async save(id: string | null, countryId: string, body: PublicDraft): Promise<DraftWrite> {
+    const { formVersion, ...input } = body;
     let previous: SealedIds = {};
     if (id) {
       const cur = await this.db.draftGet(id, countryId);
@@ -71,7 +75,7 @@ export class DraftsService {
     }
     const stored = await this.seal(input, previous);
     if (Buffer.byteLength(JSON.stringify(stored)) > PUBLIC_MAX_DRAFT_BYTES) throw new DraftRefusal(413, 'draft_too_large');
-    return this.db.draftSave(id, countryId, stored as unknown as Record<string, unknown>);
+    return this.db.draftSave(id, countryId, stored as unknown as Record<string, unknown>, formVersion ?? null);
   }
 
   /** Seals each member's new ID number; an omitted one keeps the sealed value, an empty one clears it, a removed member loses it. */
@@ -112,8 +116,8 @@ export class DraftsService {
     const ctx: RequestCtx = { userId: PUBLIC_APPLICATION_USER_ID, countryIds: [country.id], requestId: randomUUID() };
     return runInRequestTx(this.apiDb, ctx, async (tx) => {
       await sql`select pg_advisory_xact_lock(hashtextextended(${draftId}, 0))`.execute(tx);
-      const row = (await sql<{ payload: StoredDraft; submit_key: string | null; submitted_at: Date | null; household_ids: string[]; last_saved_at: Date }>`
-        select payload, submit_key, submitted_at, household_ids, last_saved_at from public_drafts
+      const row = (await sql<{ payload: StoredDraft; submit_key: string | null; submitted_at: Date | null; household_ids: string[]; last_saved_at: Date; form_version: number | null }>`
+        select payload, submit_key, submitted_at, household_ids, last_saved_at, form_version from public_drafts
         where id = ${draftId}::uuid and country_id = ${country.id}::uuid`.execute(tx)).rows[0];
       if (!row) throw new DraftRefusal(410, 'draft_expired');
       if (row.submitted_at) {
@@ -123,13 +127,16 @@ export class DraftsService {
       if (stale(row.last_saved_at)) throw new DraftRefusal(410, 'draft_expired');
 
       const answers = PublicDraftSchema.parse(row.payload.answers ?? {});
-      const missing = draftProblems(answers);
+      // the draft's own form version (a draft from before versions has none: today's form), even if a newer one was published since
+      const resolved = row.form_version === null ? undefined : resolveForm(await formOverrides(tx, country.id, row.form_version), 'public');
+      if (resolved && !country.familyEmailAllowed) resolved.email = { ...resolved.email!, required: false }; // the page does not ask it then
+      const missing = draftProblems(answers, resolved);
       if (missing.length > 0) throw new DraftRefusal(422, 'application_incomplete', { fields: missing });
       const members = new Set((answers.members ?? []).map((m) => m.key));
       const sealed = Object.fromEntries(Object.entries(row.payload._ids ?? {}).filter(([k]) => members.has(k)));
 
       const shaped = toIntakeInput(answers, PUBLIC_WORDING_VERSION);
-      const parsed = makeValidatedIntakeSchema(country.phoneCode).safeParse(shaped);
+      const parsed = makeValidatedIntakeSchema(country.phoneCode, resolved, new Set(Object.keys(sealed))).safeParse(shaped);
       if (!parsed.success) {
         throw new UnprocessableEntityException({ code: 'application_invalid', fields: [...new Set(parsed.error.issues.map((i) => publicField(i.path)))] });
       }
@@ -142,7 +149,7 @@ export class DraftsService {
       if (human === 'unavailable') throw new DraftRefusal(503, 'human_check_unavailable');
 
       const { id } = await this.intake.createSealedDraft(tx, country.id, shaped, sealed);
-      const { householdIds } = await this.intake.submit(ctx, country.id, id, true, { intakeSource: 'public_link', consentSource: 'public_form', deferReceived: true });
+      const { householdIds } = await this.intake.submit(ctx, country.id, id, true, { intakeSource: 'public_link', consentSource: 'public_form', deferReceived: true, formVersion: row.form_version });
       if (country.familyEmailAllowed) await this.recordEmailConsent(tx, householdIds, answers);
       await completeInvitationForDraft(tx, this.consent, draftId, householdIds);
       // the consent of the form, the email box and an invitation's carry-over is all in place now
@@ -164,6 +171,13 @@ export class DraftsService {
       channels: ['email'], source: 'public_form', wordingVersion: PUBLIC_WORDING_VERSION, recordedBy: PUBLIC_APPLICATION_USER_ID, consentedOn: new Date().toISOString().slice(0, 10),
     });
   }
+}
+
+/** A published or archived version's overrides ({} when it is not there: it was checked when the draft started). */
+async function formOverrides(tx: Kysely<DB>, countryId: string, version: number): Promise<FormOverrides> {
+  const r = await sql<{ overrides: FormOverrides }>`
+    select overrides from form_versions where country_id = ${countryId}::uuid and version = ${version} and status in ('published', 'archived')`.execute(tx);
+  return r.rows[0]?.overrides ?? {};
 }
 
 /** An intake path as the page's field name: `units.0.members.2.dob` is the third member's date of birth. */

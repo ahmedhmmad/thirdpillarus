@@ -363,4 +363,29 @@ describe('staff intake API', () => {
       expect(rows.every((r) => r.kind === 'intake')).toBe(true);
     });
   });
+
+  const formVersion = async (country: string, version: number, status: string, overrides: object = {}) => {
+    if (status === 'published') await h.admin(`update form_versions set status = 'archived' where country_id = $1 and status = 'published'`, [country]);
+    await h.admin(`insert into form_versions (country_id, version, status, overrides, created_by) values ($1, $2, $3, $4, (select id from users where is_system limit 1))
+      on conflict (country_id, version) do update set status = excluded.status, overrides = excluded.overrides`, [country, version, status, JSON.stringify(overrides)]);
+  };
+
+  it('staff intake stores formVersion', async () => {
+    await formVersion(gz, 1, 'published', { housing: { required: false } });
+    const f = form({ husbandId: '400000771' }) as Record<string, unknown>;
+    delete f.housing; // optional in version 1
+    const id = await draftWith(intake, f);
+    const res = await submit(intake, id, { formVersion: 1, confirmDuplicates: true }).expect(201);
+    const rows = await h.admin<{ form_version: number | null }>(`select form_version from households where id = any($1)`, [res.body.householdIds]);
+    expect(rows.map((r) => r.form_version)).toEqual([1, 1]);
+  });
+
+  it('staff intake with another country\'s version → 400 form_version_unknown', async () => {
+    await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+    await formVersion(eg, 7, 'published');
+    const id = await draftWith(intake, form({ husbandId: '400000772' }));
+    const res = await submit(intake, id, { formVersion: 7, confirmDuplicates: true }).expect(400);
+    expect(res.body.error).toBe('form_version_unknown');
+    expect(res.body.message).toMatch(/version/i);
+  });
 });

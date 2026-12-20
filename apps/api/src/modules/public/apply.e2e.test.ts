@@ -69,6 +69,50 @@ describe('public application form', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  const formVersion = async (version: number, status: string, overrides: object = {}) => {
+    if (status === 'published') await h.admin(`update form_versions set status = 'archived' where country_id = $1 and status = 'published'`, [gz]);
+    await h.admin(`insert into form_versions (country_id, version, status, overrides, created_by) values ($1, $2, $3, $4, (select id from users where is_system limit 1))`,
+      [gz, version, status, JSON.stringify(overrides)]);
+  };
+
+  it('public submit stores the draft\'s form_version on the household even if a newer version was published meanwhile', async () => {
+    await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+    await formVersion(1, 'published', { area: { required: false } });
+    const v = await visit();
+    await save(v, answers({ area: undefined, formVersion: 1 }));
+    await formVersion(2, 'published'); // area required again in version 2
+    const res = await submit(v).expect(200);
+    const [hh] = await h.admin<{ form_version: number | null }>(`select form_version from households where 'TP-' || upper(substr(replace(id::text, '-', ''), 1, 8)) = $1`, [res.body.reference]);
+    expect(hh!.form_version).toBe(1);
+    await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+  });
+
+  it('resumed draft returns its own version\'s overrides after a newer publish', async () => {
+    await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+    await formVersion(1, 'published', { area: { labelAr: 'الحي القديم' } });
+    const v = await visit();
+    // a new application is offered the published version, which the page sends with its first save
+    expect((await call('get', '/api/public/apply/GZ/draft', v).expect(200)).body).toEqual({ draft: null, formVersion: 1, overrides: { area: { labelAr: 'الحي القديم' } } });
+    await save(v, answers({ formVersion: 1 }));
+    const [d] = await h.admin<{ form_version: number | null; payload: { answers: Record<string, unknown> } }>(`select form_version, payload from public_drafts where id = $1`, [v.draft]);
+    expect(d!.form_version).toBe(1);
+    expect(d!.payload.answers.formVersion).toBeUndefined();
+    await formVersion(2, 'published', { area: { labelAr: 'الحي الجديد' } });
+    const res = await call('get', '/api/public/apply/GZ/draft', v).expect(200);
+    expect(res.body).toMatchObject({ formVersion: 1, overrides: { area: { labelAr: 'الحي القديم' } } });
+    await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+  });
+
+  it('a draft save with a version this country does not have → 400 form_version_unknown; a draft from before versions has none', async () => {
+    await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+    const v = await visit();
+    const res = await save(v, answers({ formVersion: 3 }), 400);
+    expect(res.body).toMatchObject({ code: 'form_version_unknown', message: { en: expect.stringContaining('Reload'), ar: expect.any(String) } });
+    const w = await visit();
+    await save(w);
+    expect((await call('get', '/api/public/apply/GZ/draft', w).expect(200)).body).toMatchObject({ formVersion: null, overrides: {} });
+  });
+
   it('double-tap submit (two requests with one submitKey) makes one household and both get the same reference', async () => {
     const v = await visit();
     await save(v);

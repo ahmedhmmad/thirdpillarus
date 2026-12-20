@@ -22,6 +22,7 @@ import {
   type FormPatch, type IntakeForm, type PersonForm,
 } from './model';
 import { Err, PersonFields } from './PersonFields';
+import { FormSettingsContext, resolvedOf, usePublishedForm } from './formSettings';
 import { useIntakeDraft } from './useIntakeDraft';
 import { classifyApiError, validateForm, type ApiFailure, type DuplicateMatch, type Problem } from './validate';
 import { adultBadge, childBadge, useZakatInputs } from './zakat';
@@ -47,6 +48,9 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const row = countries?.find((c) => c.id === country.countryId);
   const currency = row?.currency ?? 'USD';
   const includeMedical = country.permissions.includes('medical');
+  // the active country's published form version: its labels and required flags, and its number on the submit (none: today's form)
+  const formSettings = usePublishedForm(country.code);
+  const resolved = useMemo(() => resolvedOf(formSettings), [formSettings]);
 
   const [form, setForm] = useState<IntakeForm>(initialForm);
   const [touched, setTouched] = useState(false);
@@ -90,8 +94,8 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   // ---- problems ----
   const [serverProblems, setServerProblems] = useState<Problem[]>([]);
   const clientProblems = useMemo(
-    () => (attempted ? validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical }) : []),
-    [attempted, form, row?.phoneCode, currency, includeMedical],
+    () => (attempted ? validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical, resolved }) : []),
+    [attempted, form, row?.phoneCode, currency, includeMedical, resolved],
   );
   const idServer: Problem[] = failure?.kind === 'id' && failure.memberKey
     ? [{ path: ['units', 0, 'members', people.findIndex((p) => p.key === failure.memberKey), 'idNumber'], key: 'intake.err.idRange' }]
@@ -120,14 +124,14 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
     setAttempted(true);
     setFailure(null);
     setServerProblems([]);
-    if (validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical }).length > 0) return;
+    if (validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical, resolved }).length > 0) return;
     setSubmitting(true);
     try {
       const id = await draft.flush();
       if (!id) return;
       const r = await api<{ householdIds: string[] }>(`/api/intake/drafts/${id}/submit`, {
         headers: { 'x-country-id': country.countryId, 'Idempotency-Key': uuid() },
-        json: confirmDuplicates ? { confirmDuplicates: true } : {},
+        json: { ...(confirmDuplicates ? { confirmDuplicates: true } : {}), ...(formSettings.version !== null ? { formVersion: formSettings.version } : {}) },
       });
       setDuplicates(null);
       setDone(r.householdIds);
@@ -164,163 +168,165 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   }
 
   return (
-    <form className="intake" noValidate onSubmit={(e) => { e.preventDefault(); void submit(false); }}>
-      <p className="in-meta" aria-live="polite" data-testid="draft-status" data-state={draft.status}>
-        {t('intake.draft.note')} {draft.status !== 'idle' && `· ${t(`intake.draft.${draft.status}`)}`}
-      </p>
-      {draft.status === 'error' && draft.failure && draft.failure.kind !== 'id' && (
-        <Notice kind="error">{draft.failure.kind === 'message' ? t(draft.failure.key) : t('common.error')}</Notice>
-      )}
+    <FormSettingsContext.Provider value={formSettings}>
+      <form className="intake" noValidate onSubmit={(e) => { e.preventDefault(); void submit(false); }}>
+        <p className="in-meta" aria-live="polite" data-testid="draft-status" data-state={draft.status}>
+          {t('intake.draft.note')} {draft.status !== 'idle' && `· ${t(`intake.draft.${draft.status}`)}`}
+        </p>
+        {draft.status === 'error' && draft.failure && draft.failure.kind !== 'id' && (
+          <Notice kind="error">{draft.failure.kind === 'message' ? t(draft.failure.key) : t('common.error')}</Notice>
+        )}
 
-      <Section n={sec()} title={t('intake.s.familyType')}>
-        {/* Intake.dc.html draws the family types as large selectable cards; they stay real radios (arrow keys, labels). */}
-        <fieldset className="in-ftype-group">
-          <legend className="label">{t('intake.chooseOne')}</legend>
-          <div className="in-ftypes">
-            {FAMILY_TYPES.map((ft) => (
-              <label key={ft} className="in-ftype">
-                <input type="radio" name="familyType" value={ft} checked={type === ft} onChange={() => { setTouched(true); setForm((f) => applyFamilyType(f, ft)); }} /> <span>{t(`intake.familyType.${ft}`)}</span>
-              </label>
-            ))}
-          </div>
-          <Err k={errors.familyType} />
-        </fieldset>
-      </Section>
-
-      {type !== '' && (
-        <Section n={sec()} title={t('intake.s.adults')}>
-          {form.adults.map((a, i) => (
-            <PersonFields
-              key={a.key}
-              person={a}
-              title={adultTitle(i)}
-              isChild={false}
-              isApplicant={i === 0}
-              familyType={type}
-              {...adultFlags(a, i)}
-              errors={memberErrors(a.key)}
-              badge={adultBadges[i]!}
-              others={labelled}
-              relations={relations}
-              onChange={(patch) => update((f) => ({ adults: f.adults.map((x) => (x.key === a.key ? { ...x, ...(typeof patch === 'function' ? patch(x) : patch) } : x)) }))}
-              onRelation={(rel) => { setTouched(true); setForm((f) => setRelation(f, a.key, rel)); }}
-              {...(i > 0 ? { onRemove: () => update((f) => ({ adults: f.adults.filter((x) => x.key !== a.key), unticked: f.unticked.filter((k) => k !== a.key) })) } : {})}
-            />
-          ))}
-          {type !== 'elderly' && <button type="button" className="in-add" onClick={() => update((f) => ({ adults: [...f.adults, newPerson('a')] }))}>{t('intake.adult.add')}</button>}
-          <Err k={errors['units']} />
-        </Section>
-      )}
-
-      {type !== '' && (
-        <Section n={sec()} title={t('intake.s.address')}>
-          <Address form={form} errors={errors} onChange={update} />
-        </Section>
-      )}
-
-      {showChildren && (
-        <Section n={sec()} title={t(type === 'kin' || type === 'nonkin' ? 'intake.s.childrenCare' : 'intake.s.children')}>
-          <Children form={form} onChange={update} memberErrors={memberErrors} errors={errors} badgeOf={badgeOfChild} others={labelled} childTitle={childTitle} />
-        </Section>
-      )}
-
-      {type !== '' && includeMedical && (
-        <Section n={sec()} title={t('intake.s.medical')}>
-          <Medical form={form} people={labelled} onChange={(fn) => update((f) => ({ medical: fn(f.medical) }))} />
-        </Section>
-      )}
-
-      {type !== '' && (
-        <Section n={sec()} title={t('intake.s.documents')}>
-          <MissingDocuments form={form} people={labelled} onChange={(fn) => update((f) => ({ missing: fn(f.missing) }))} />
-        </Section>
-      )}
-
-      {type !== '' && (
-        <Section n={sec()} title={t('intake.s.notes')}>
-          <div className="field">
-            <label className="label" htmlFor="in-notes">{t('intake.notes.label')}</label>
-            <textarea id="in-notes" dir="auto" rows={4} value={form.caseWorkerNotes} onChange={(e) => update({ caseWorkerNotes: e.target.value })} />
-          </div>
-        </Section>
-      )}
-
-      {type !== '' && (
-        <Section n={sec()} title={t('intake.s.consent')}>
-          <Consent
-            form={form}
-            units={units}
-            labelOf={labelOf}
-            indexOf={(k) => people.findIndex((p) => p.key === k)}
-            isMinor={(k) => form.children.some((c) => c.key === k && c.dob !== '' && ageOn(c.dob, new Date()) < 18)}
-            hasPhone={(k) => (people.find((p) => p.key === k)?.phone ?? '').trim() !== ''}
-            errors={errors}
-            onChange={update}
-          />
-        </Section>
-      )}
-
-      {type !== '' && (
-        <div className="card emphasis" data-testid="units-preview">
-          <h2>{t('intake.units.title')} · <span data-testid="units-count">{units.length}</span></h2>
-          <ul className="in-units">
-            {units.map((u, i) => (
-              <li key={u.memberKeys.join('|')} className="tile">
-                <strong>{t(u.kind === 'main' ? 'intake.unit.main' : `intake.unit.${u.linkReason}`, { n: i + 1 })}</strong> · {t('intake.units.head', { name: unitHeadLabel(u.headKey) })}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {duplicates && (
-        <div className="notice error in-dup" role="alertdialog" aria-label={t('intake.dup.title')} data-testid="duplicates">
-          <h2>{t('intake.dup.title')}</h2>
-          <p>{t('intake.dup.help')}</p>
-          <TableWrap>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th scope="col">{t('beneficiaries.col.ref')}</th>
-                  <th scope="col">{t('beneficiaries.col.name')}</th>
-                  <th scope="col">{t('intake.dup.matchedOn')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {duplicates.map((d, i) => (
-                  <tr key={`${d.householdId}-${i}`}>
-                    <td>{d.refCode ? <Ltr>{d.refCode}</Ltr> : t('intake.dup.noRef')}</td>
-                    <td><span dir="auto">{d.personName}</span></td>
-                    <td>{t(`intake.dup.on.${d.matchedOn}`)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableWrap>
-          <div className="in-actions">
-            <button type="button" onClick={() => setDuplicates(null)}>{t('common.cancel')}</button>
-            <button type="button" className="primary" disabled={submitting} onClick={() => void submit(true)}>{t('intake.dup.anyway')}</button>
-          </div>
-        </div>
-      )}
-
-      {type !== '' && (
-        <div className="in-footer">
-          {!consentComplete(form) && <p className="in-meta">{t(form.unticked.length > 0 ? 'intake.blocked.consent' : 'intake.blocked.ack')}</p>}
-          {uniqueSummary.length > 0 && (
-            <div role="alert" className="notice error" data-testid="problems">
-              <p>{t('intake.blocked.fix')}</p>
-              <ul>{uniqueSummary.map((s) => <li key={s}>{s}</li>)}</ul>
+        <Section n={sec()} title={t('intake.s.familyType')}>
+          {/* Intake.dc.html draws the family types as large selectable cards; they stay real radios (arrow keys, labels). */}
+          <fieldset className="in-ftype-group">
+            <legend className="label">{t('intake.chooseOne')}</legend>
+            <div className="in-ftypes">
+              {FAMILY_TYPES.map((ft) => (
+                <label key={ft} className="in-ftype">
+                  <input type="radio" name="familyType" value={ft} checked={type === ft} onChange={() => { setTouched(true); setForm((f) => applyFamilyType(f, ft)); }} /> <span>{t(`intake.familyType.${ft}`)}</span>
+                </label>
+              ))}
             </div>
-          )}
-          {failureMessage && <Notice kind="error">{failureMessage}</Notice>}
-          <div className="in-actions">
-            <Link to="/beneficiaries" className="in-cancel">{t('common.cancel')}</Link>
-            <button type="submit" className="primary large" disabled={!canSubmit}>{t('intake.submit')}</button>
+            <Err k={errors.familyType} />
+          </fieldset>
+        </Section>
+
+        {type !== '' && (
+          <Section n={sec()} title={t('intake.s.adults')}>
+            {form.adults.map((a, i) => (
+              <PersonFields
+                key={a.key}
+                person={a}
+                title={adultTitle(i)}
+                isChild={false}
+                isApplicant={i === 0}
+                familyType={type}
+                {...adultFlags(a, i)}
+                errors={memberErrors(a.key)}
+                badge={adultBadges[i]!}
+                others={labelled}
+                relations={relations}
+                onChange={(patch) => update((f) => ({ adults: f.adults.map((x) => (x.key === a.key ? { ...x, ...(typeof patch === 'function' ? patch(x) : patch) } : x)) }))}
+                onRelation={(rel) => { setTouched(true); setForm((f) => setRelation(f, a.key, rel)); }}
+                {...(i > 0 ? { onRemove: () => update((f) => ({ adults: f.adults.filter((x) => x.key !== a.key), unticked: f.unticked.filter((k) => k !== a.key) })) } : {})}
+              />
+            ))}
+            {type !== 'elderly' && <button type="button" className="in-add" onClick={() => update((f) => ({ adults: [...f.adults, newPerson('a')] }))}>{t('intake.adult.add')}</button>}
+            <Err k={errors['units']} />
+          </Section>
+        )}
+
+        {type !== '' && (
+          <Section n={sec()} title={t('intake.s.address')}>
+            <Address form={form} errors={errors} onChange={update} />
+          </Section>
+        )}
+
+        {showChildren && (
+          <Section n={sec()} title={t(type === 'kin' || type === 'nonkin' ? 'intake.s.childrenCare' : 'intake.s.children')}>
+            <Children form={form} onChange={update} memberErrors={memberErrors} errors={errors} badgeOf={badgeOfChild} others={labelled} childTitle={childTitle} />
+          </Section>
+        )}
+
+        {type !== '' && includeMedical && (
+          <Section n={sec()} title={t('intake.s.medical')}>
+            <Medical form={form} people={labelled} onChange={(fn) => update((f) => ({ medical: fn(f.medical) }))} />
+          </Section>
+        )}
+
+        {type !== '' && (
+          <Section n={sec()} title={t('intake.s.documents')}>
+            <MissingDocuments form={form} people={labelled} onChange={(fn) => update((f) => ({ missing: fn(f.missing) }))} />
+          </Section>
+        )}
+
+        {type !== '' && (
+          <Section n={sec()} title={t('intake.s.notes')}>
+            <div className="field">
+              <label className="label" htmlFor="in-notes">{t('intake.notes.label')}</label>
+              <textarea id="in-notes" dir="auto" rows={4} value={form.caseWorkerNotes} onChange={(e) => update({ caseWorkerNotes: e.target.value })} />
+            </div>
+          </Section>
+        )}
+
+        {type !== '' && (
+          <Section n={sec()} title={t('intake.s.consent')}>
+            <Consent
+              form={form}
+              units={units}
+              labelOf={labelOf}
+              indexOf={(k) => people.findIndex((p) => p.key === k)}
+              isMinor={(k) => form.children.some((c) => c.key === k && c.dob !== '' && ageOn(c.dob, new Date()) < 18)}
+              hasPhone={(k) => (people.find((p) => p.key === k)?.phone ?? '').trim() !== ''}
+              errors={errors}
+              onChange={update}
+            />
+          </Section>
+        )}
+
+        {type !== '' && (
+          <div className="card emphasis" data-testid="units-preview">
+            <h2>{t('intake.units.title')} · <span data-testid="units-count">{units.length}</span></h2>
+            <ul className="in-units">
+              {units.map((u, i) => (
+                <li key={u.memberKeys.join('|')} className="tile">
+                  <strong>{t(u.kind === 'main' ? 'intake.unit.main' : `intake.unit.${u.linkReason}`, { n: i + 1 })}</strong> · {t('intake.units.head', { name: unitHeadLabel(u.headKey) })}
+                </li>
+              ))}
+            </ul>
           </div>
-        </div>
-      )}
-    </form>
+        )}
+
+        {duplicates && (
+          <div className="notice error in-dup" role="alertdialog" aria-label={t('intake.dup.title')} data-testid="duplicates">
+            <h2>{t('intake.dup.title')}</h2>
+            <p>{t('intake.dup.help')}</p>
+            <TableWrap>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('beneficiaries.col.ref')}</th>
+                    <th scope="col">{t('beneficiaries.col.name')}</th>
+                    <th scope="col">{t('intake.dup.matchedOn')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {duplicates.map((d, i) => (
+                    <tr key={`${d.householdId}-${i}`}>
+                      <td>{d.refCode ? <Ltr>{d.refCode}</Ltr> : t('intake.dup.noRef')}</td>
+                      <td><span dir="auto">{d.personName}</span></td>
+                      <td>{t(`intake.dup.on.${d.matchedOn}`)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+            <div className="in-actions">
+              <button type="button" onClick={() => setDuplicates(null)}>{t('common.cancel')}</button>
+              <button type="button" className="primary" disabled={submitting} onClick={() => void submit(true)}>{t('intake.dup.anyway')}</button>
+            </div>
+          </div>
+        )}
+
+        {type !== '' && (
+          <div className="in-footer">
+            {!consentComplete(form) && <p className="in-meta">{t(form.unticked.length > 0 ? 'intake.blocked.consent' : 'intake.blocked.ack')}</p>}
+            {uniqueSummary.length > 0 && (
+              <div role="alert" className="notice error" data-testid="problems">
+                <p>{t('intake.blocked.fix')}</p>
+                <ul>{uniqueSummary.map((s) => <li key={s}>{s}</li>)}</ul>
+              </div>
+            )}
+            {failureMessage && <Notice kind="error">{failureMessage}</Notice>}
+            <div className="in-actions">
+              <Link to="/beneficiaries" className="in-cancel">{t('common.cancel')}</Link>
+              <button type="submit" className="primary large" disabled={!canSubmit}>{t('intake.submit')}</button>
+            </div>
+          </div>
+        )}
+      </form>
+    </FormSettingsContext.Provider>
   );
 }
 

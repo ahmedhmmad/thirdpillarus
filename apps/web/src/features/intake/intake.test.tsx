@@ -260,6 +260,32 @@ describe('intake form', () => {
   });
 });
 
+describe('the published form settings', () => {
+  const published = (version: number, overrides: object) => ({ 'GET /api/public/form/GZ': () => ({ body: { version, overrides } }) });
+
+  it('labels follow the published version and the submit sends its number', async () => {
+    const { calls } = setup({ routes: published(4, { details: { labelEn: 'Apartment and street' }, housing: { required: false } }) });
+    await fillSingleMother();
+    expect(screen.getByLabelText('Apartment and street')).toBeTruthy();
+    expect(screen.getByLabelText('Area / neighbourhood')).toBeTruthy(); // no override: today's label
+    change(screen.getByLabelText('Current living situation'), ''); // optional in version 4
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    await screen.findByText(/family unit/);
+    expect(calls.find((c) => c.path.endsWith('/submit'))!.body).toEqual({ formVersion: 4 });
+  });
+
+  it('an optional question can be left empty, and a required one cannot', async () => {
+    setup({ routes: published(5, { area: { required: false }, details: { required: true } }) });
+    await fillSingleMother();
+    change(screen.getByLabelText('Area / neighbourhood'), '');
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    const problems = await screen.findByTestId('problems');
+    expect(within(problems).getAllByText('Required')).toHaveLength(1);
+    expect(screen.getByLabelText('Area / neighbourhood').getAttribute('aria-invalid')).not.toBe('true');
+    expect(screen.getByLabelText('Street, building, floor, apartment').getAttribute('aria-invalid')).toBe('true');
+  });
+});
+
 describe('autosave races', () => {
   const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   const puts = (calls: Call[]) => calls.filter((c) => c.method === 'PUT');

@@ -33,7 +33,7 @@ export interface ApplyConfigRow {
 
 /** app.public_draft_get: the draft's state, and its payload while it is live. */
 export type DraftRead =
-  | { state: 'ok'; payload: Record<string, unknown>; lastSavedAt: string }
+  | { state: 'ok'; payload: Record<string, unknown>; lastSavedAt: string; formVersion?: number | null }
   | { state: 'expired' | 'gone' }
   | { state: 'submitted'; submitKey: string | null; householdIds: string[] };
 
@@ -79,9 +79,9 @@ export class PublicDb implements OnModuleDestroy {
     return r.rows[0]!.r;
   }
 
-  /** A null id starts a draft. The payload holds sealed ID numbers only. */
-  async draftSave(id: string | null, countryId: string, payload: Record<string, unknown>): Promise<DraftWrite> {
-    const r = await sql<{ r: DraftWrite }>`select app.public_draft_save(${id}::uuid, ${countryId}::uuid, ${JSON.stringify(payload)}::jsonb) as r`.execute(this.db);
+  /** A null id starts a draft, with the form version the page loaded (an existing draft keeps its own). The payload holds sealed ID numbers only. */
+  async draftSave(id: string | null, countryId: string, payload: Record<string, unknown>, formVersion: number | null = null): Promise<DraftWrite> {
+    const r = await sql<{ r: DraftWrite }>`select app.public_draft_save(${id}::uuid, ${countryId}::uuid, ${JSON.stringify(payload)}::jsonb, ${formVersion}::int) as r`.execute(this.db);
     return r.rows[0]!.r;
   }
 

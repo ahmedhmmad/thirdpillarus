@@ -2970,6 +2970,8 @@ export interface components {
         SubmitDoc: {
             /** @description Submit although 409 possible_duplicate listed matches */
             confirmDuplicates?: boolean;
+            /** @description The published form version the form was filled in with (400 form_version_unknown when this location has no such version) */
+            formVersion?: number | null;
         };
         PersonDoc: {
             nameAr?: string | null;
