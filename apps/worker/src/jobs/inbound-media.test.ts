@@ -119,6 +119,18 @@ describe('inbound-media job', () => {
     expect((await rows(m.id)).map((r) => [r.n, r.refused])).toEqual([[0, 'size'], [1, null]]);
   });
 
+  it('the job logs no media URL, kept or refused', async () => {
+    const m = await inbound();
+    twilio.media.set(url('8'), { body: Buffer.alloc(MAX_MEDIA_BYTES + 1), contentType: 'image/png' });
+    twilio.media.set(url('9'), { body: Buffer.from('x'), contentType: 'image/png' });
+    const lines: string[] = [];
+    await copyInboundMedia({ db, config: { current: async () => cfg }, twilio, store, log: (l) => void lines.push(JSON.stringify(l)) },
+      { sid: m.sid, media: [{ url: url('8'), contentType: 'image/png' }, { url: url('9'), contentType: 'image/png' }] });
+    expect(lines).toHaveLength(2);
+    expect(lines.join(' ')).not.toMatch(/api\.twilio\.com|ME8|ME9/);
+    expect(twilio.mediaDeleted).toEqual([url('8'), url('9')]);
+  });
+
   it('a number shared by two countries: each inbound row gets its own copy, and Twilio is asked once', async () => {
     const m = await inbound();
     const jo = (await admin<{ id: string }>(`select id from countries where code <> 'GZ' order by code limit 1`))[0]!.id;

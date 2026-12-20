@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { twilioSignature, validateTwilioSignature } from './twilio-fetch';
-import type { PermissionReport, SendMessage, SenderRecord, TemplateRecord, TwilioCreds, TwilioEndpoint, TwilioPort } from './twilio-port';
+import type { MediaFetch, PermissionReport, SendMessage, SenderRecord, TemplateRecord, TwilioCreds, TwilioEndpoint, TwilioPort } from './twilio-port';
 
 const ENDPOINTS: TwilioEndpoint[] = ['messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders'];
 
@@ -111,8 +111,9 @@ export class FakeTwilio implements TwilioPort {
       .map((m) => ({ sid: m.sid, status: m.status, dateCreated: m.dateCreated, ...(m.contentSid ? { contentSid: m.contentSid } : {}), ...(m.body !== undefined ? { body: m.body } : {}) })));
   }
 
-  fetchMedia(_c: TwilioCreds, url: string): Promise<{ body: Buffer; contentType: string | null }> {
+  fetchMedia(_c: TwilioCreds, url: string, maxBytes: number): Promise<MediaFetch> {
     const m = this.media.get(url);
+    if (m && m.body.length > maxBytes) return Promise.resolve({ tooLarge: true });
     return m ? Promise.resolve({ body: m.body, contentType: m.contentType }) : Promise.reject(new Error(`no media ${url}`));
   }
 

@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
-  type PermissionReport, type SendMessage, type SenderRecord, type TemplateRecord, type TemplateWhatsappState, type TwilioCreds, type TwilioEndpoint, type TwilioPort,
+  type MediaFetch, type PermissionReport, type SendMessage, type SenderRecord, type TemplateRecord, type TemplateWhatsappState, type TwilioCreds, type TwilioEndpoint, type TwilioPort,
 } from './twilio-port';
 
 const API = 'https://api.twilio.com/2010-04-01';
@@ -211,22 +211,43 @@ export class FetchTwilio implements TwilioPort {
     return url;
   }
 
-  async fetchMedia(c: TwilioCreds, url: string): Promise<{ body: Buffer; contentType: string | null }> {
+  async fetchMedia(c: TwilioCreds, url: string, maxBytes: number): Promise<MediaFetch> {
     // Twilio answers with a redirect to the file; fetch drops the Authorization header when the redirect leaves Twilio's host.
     const res = await this.doFetch(this.mediaUrl(url), {
       headers: { Authorization: `Basic ${Buffer.from(`${c.apiKeySid}:${c.apiKeySecret}`).toString('base64')}` },
       signal: AbortSignal.timeout(30_000),
     });
+    // The media URL names the account and message: errors say only 'media', so it never reaches job output or logs.
     if (res.status < 200 || res.status >= 300) {
       await res.body?.cancel();
-      throw new TwilioHttpError(res.status, url);
+      throw new TwilioHttpError(res.status, 'media');
     }
-    return { body: Buffer.from(await res.arrayBuffer()), contentType: res.headers.get('content-type') };
+    // Never more than the limit in memory: a declared size over it is refused unread, an undeclared one is cut as it passes.
+    if (Number(res.headers.get('content-length') ?? 0) > maxBytes) {
+      await res.body?.cancel();
+      return { tooLarge: true };
+    }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    if (res.body) {
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > maxBytes) {
+          await reader.cancel();
+          return { tooLarge: true };
+        }
+        chunks.push(value);
+      }
+    }
+    return { body: Buffer.concat(chunks), contentType: res.headers.get('content-type') };
   }
 
   async deleteMedia(c: TwilioCreds, url: string): Promise<void> {
     const r = await this.call(this.mediaUrl(url), c.apiKeySid, c.apiKeySecret, { method: 'DELETE' });
     if (r.status === 404 || (r.status >= 200 && r.status < 300)) return;
-    throw new TwilioHttpError(r.status, url);
+    throw new TwilioHttpError(r.status, 'media');
   }
 }

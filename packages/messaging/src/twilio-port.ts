@@ -47,10 +47,13 @@ export interface TwilioPort {
   /** `to` and `from` are addresses as the message was sent (no `whatsapp:` prefix); `channel` tells the client to add it. */
   listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string; body?: string }>>;
   /** The bytes of one attachment of a family's reply (`MediaUrl<n>` of the webhook). Only an https://api.twilio.com URL is fetched. */
-  fetchMedia(c: TwilioCreds, url: string): Promise<{ body: Buffer; contentType: string | null }>;
+  fetchMedia(c: TwilioCreds, url: string, maxBytes: number): Promise<MediaFetch>;
   /** Deletes the attachment from Twilio once it is kept (or refused). Already gone (404) is done. */
   deleteMedia(c: TwilioCreds, url: string): Promise<void>;
 }
+
+/** An attachment, or `tooLarge` when it passed `maxBytes` (stopped there, never read whole). */
+export type MediaFetch = { body: Buffer; contentType: string | null } | { tooLarge: true };
 
 /** What an admin does when Twilio refuses one endpoint for the API key (English; the page shows the endpoint code in the user's language). */
 export const ENDPOINT_HINTS: Record<TwilioEndpoint, string> = {

@@ -38,8 +38,10 @@ export async function copyInboundMedia(deps: InboundMediaDeps, job: InboundMedia
       let refused: 'type' | 'size' | null = ALLOWED_MEDIA_TYPES.includes(type) ? null : 'type';
       let body: Buffer | null = null;
       if (!refused) {
-        body = (await deps.twilio.fetchMedia(creds, m.url)).body;
-        if (body.length > MAX_MEDIA_BYTES) refused = 'size';
+        // the port stops reading past the limit, so a huge file is never held in memory
+        const got = await deps.twilio.fetchMedia(creds, m.url, MAX_MEDIA_BYTES);
+        if ('tooLarge' in got) refused = 'size';
+        else body = got.body;
       }
       for (const id of pending) {
         const key = refused ? null : `inbound/${id}/${n}`;
