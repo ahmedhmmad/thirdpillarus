@@ -93,6 +93,7 @@ export function classifyApiError(e: unknown): ApiFailure {
   if (code === 'consent_missing') return { kind: 'consent', personKeys: Array.isArray(body.personKeys) ? (body.personKeys as string[]) : [] };
   if (code === 'invalid_id_number') return { kind: 'id', memberKey: typeof body.memberKey === 'string' ? body.memberKey : '' };
   if (code === 'invalid_document_type') return { kind: 'message', key: 'intake.api.invalidDocumentType' };
+  if (status === 429 && code === 'staff_intake_rate') return { kind: 'message', key: 'intake.api.tooManyRequests' };
   if (code === 'form_version_unknown') return { kind: 'message', key: 'intake.api.formVersionUnknown' };
   if (code === 'validation_failed' && Array.isArray(body.issues)) {
     return {

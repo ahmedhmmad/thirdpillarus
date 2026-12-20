@@ -417,4 +417,13 @@ describe('staff intake API', () => {
     const id = await draftWith(intake, form({ husbandId: '400000775' }));
     await submit(intake, id, { confirmDuplicates: true }).set('x-bms-client-ip', ip).expect(201);
   });
+  it('one user hitting the staff intake limit does not block another user', async () => {
+    const a = await h.login(await h.newUser([[gz, 'intake_only']]));
+    const b = await h.login(await h.newUser([[gz, 'intake_only']]));
+    let res = await inGz(h.get('/api/intake/form', a));
+    for (let i = 0; i < 200 && res.status !== 429; i += 1) res = await inGz(h.get('/api/intake/form', a));
+    expect(res.status).toBe(429);
+    expect(res.body).toMatchObject({ error: 'staff_intake_rate', message: expect.stringContaining('Wait') });
+    await inGz(h.get('/api/intake/form', b)).expect(200);
+  });
 });

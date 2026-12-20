@@ -618,7 +618,8 @@
       "alreadySubmitted": "This intake was already submitted.",
       "draftNotFound": "The draft was not found. Reload the page.",
       "invalidDocumentType": "A document type is not valid.",
-      "formVersionUnknown": "This form changed after the page was opened: the version it was filled in with does not exist for this location. Reload the page, check the answers, then submit again."
+      "formVersionUnknown": "This form changed after the page was opened: the version it was filled in with does not exist for this location. Reload the page, check the answers, then submit again.",
+      "tooManyRequests": "Too many intake requests from your account in one minute. Wait a minute, then try again."
     },
     "err": {
       "required": "Required",

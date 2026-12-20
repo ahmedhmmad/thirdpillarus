@@ -1,11 +1,33 @@
-import { Body, Controller, Get, Headers, Inject, Param, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpException, Inject, Param, Post, Put, Req } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { ApiBody, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { uuidSchema } from '@bms/shared';
 import { z } from 'zod';
 import { Idempotent, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
+import { RateLimitService } from '../public/rate-limit.service';
 import { IntakeService } from './intake.service';
+
+/**
+ * The per-user limit of staff intake (120 a minute, rate-limit.service.ts). Keyed by user, never by address: a flood on the public form,
+ * or another case worker's busy day, never blocks this one. The service lives in the public module, so it is looked up, not imported.
+ */
+async function staffLimit(refs: ModuleRef, ctx: RequestCtx): Promise<void> {
+  let limits: RateLimitService;
+  try {
+    limits = refs.get(RateLimitService, { strict: false });
+  } catch {
+    return; // an app without the public module has no counters
+  }
+  const wait = await limits.hit('staff_intake', ctx.userId);
+  if (wait > 0) {
+    throw new HttpException({
+      error: 'staff_intake_rate', retryAfterSeconds: wait,
+      message: `Too many intake requests from your account in a minute. Wait ${wait} seconds, then try again.`,
+    }, 429);
+  }
+}
 
 const uuidParam = new ZodPipe(uuidSchema);
 const DraftCreateSchema = z.object({ payload: z.record(z.unknown()).optional() });
@@ -26,7 +48,7 @@ class SubmitDoc {
 /** The country comes from x-country-id (checked by the permission guard). */
 @Controller('api/intake/drafts')
 export class IntakeController {
-  constructor(@Inject(IntakeService) private readonly intake: IntakeService) {}
+  constructor(@Inject(IntakeService) private readonly intake: IntakeService, @Inject(ModuleRef) private readonly refs: ModuleRef) {}
 
   @Post()
   @Permission('intake', 'country')
@@ -46,7 +68,8 @@ export class IntakeController {
   @Permission('intake', 'country')
   @Idempotent()
   @ApiBody({ type: SubmitDoc })
-  submit(@Param('id', uuidParam) id: string, @Body(new ZodPipe(SubmitSchema)) body: z.output<typeof SubmitSchema>, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+  async submit(@Param('id', uuidParam) id: string, @Body(new ZodPipe(SubmitSchema)) body: z.output<typeof SubmitSchema>, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    await staffLimit(this.refs, req.ctx);
     return this.intake.submit(req.ctx, countryId, id, body.confirmDuplicates === true, { formVersion: body.formVersion ?? null });
   }
 }
@@ -57,11 +80,12 @@ export class IntakeController {
  */
 @Controller('api/intake/form')
 export class IntakeFormController {
-  constructor(@Inject(IntakeService) private readonly intake: IntakeService) {}
+  constructor(@Inject(IntakeService) private readonly intake: IntakeService, @Inject(ModuleRef) private readonly refs: ModuleRef) {}
 
   @Get()
   @Permission('intake', 'country')
-  get(@Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+  async get(@Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    await staffLimit(this.refs, req.ctx);
     return this.intake.publishedForm(req.ctx, countryId);
   }
 }
