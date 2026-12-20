@@ -78,6 +78,17 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(without.read('worker.env')).not.toContain('MESSAGING_KEY_ALIAS');
   });
 
+  it('OXR_APP_ID goes to the worker only, only when the parameter exists, and must be plain letters and digits', () => {
+    const withId = render({ ...base, '/bms/origin-protocol': 'http', '/bms/oxr-app-id': 'abc123DEF' });
+    expect(withId.r.status).toBe(0);
+    expect(withId.read('worker.env')).toContain('OXR_APP_ID=abc123DEF\n');
+    expect(withId.read('api.env')).not.toContain('OXR_APP_ID');
+    expect(render({ ...base, '/bms/origin-protocol': 'http' }).read('worker.env')).not.toContain('OXR_APP_ID');
+    const bad = render({ ...base, '/bms/origin-protocol': 'http', '/bms/oxr-app-id': 'a b' });
+    expect(bad.r.status).not.toBe(0);
+    expect(bad.r.stderr).not.toContain('a b');
+  });
+
   it('https mode: port 443, domain site, certificate files from SSM', () => {
     const { r, read } = render({
       ...base, '/bms/origin-protocol': 'https', '/bms/origin-domain': 'origin.example.org',

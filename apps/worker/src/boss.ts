@@ -2,7 +2,7 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INBOUND_MEDIA_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INBOUND_MEDIA_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, RATES_FEED_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
   type ConsentMigrationJob, type ImportCommitJob, type InboundMediaJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { ActiveConfig, TwilioPort } from '@bms/messaging';
@@ -15,6 +15,7 @@ import { runConsentMigration } from './jobs/consent-migration';
 import { commitImport, markImportFailed } from './jobs/import-commit';
 import { runMessagingSync } from './jobs/messaging-sync';
 import { runPendingRateSweep } from './jobs/pending-rate-sweep';
+import { runRatesFeed } from './jobs/rates-feed';
 import type { LinkResolver } from './messaging/link';
 import { runInvitationExpiry } from './jobs/invitation-expiry';
 import { runPublicDraftExpiry } from './jobs/public-draft-expiry';
@@ -76,6 +77,7 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(FIELD_PACKAGE_PURGE_QUEUE, { retryLimit: 1, retryDelay: 60, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(PUBLIC_DRAFT_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(INVITATION_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(RATES_FEED_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(MESSAGING_SYNC_QUEUE, { retryLimit: 2, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   // One family message per job. pg-boss retries only a job that throws, and the handler throws only for a refusal Twilio says created nothing (429, 503): retry 3 times, 60 s apart, doubling.
   await boss.createQueue(SEND_HOUSEHOLD_QUEUE, { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
@@ -125,6 +127,10 @@ export interface WorkerDeps {
   baseUrl?: string;
   /** Unseals the token behind a message's `linkRef` (needs ID_NUMBER_KEY_ID); absent, a message with a link waits. */
   links?: LinkResolver;
+  /** Open Exchange Rates app id for the daily rates feed (OXR_APP_ID). Absent: the feed logs rates_feed.off. */
+  oxrAppId?: string;
+  /** The fetch the rates feed uses (tests inject one). */
+  fetch?: typeof fetch;
   now?: () => Date;
 }
 
@@ -254,6 +260,11 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.schedule(INVITATION_EXPIRY_QUEUE, '20 3 * * *', null, { tz: 'UTC' });
   await boss.work(INVITATION_EXPIRY_QUEUE, async () => {
     await runInvitationExpiry(deps.db, log);
+  });
+  // Daily at 06:30 UTC: propose the day's FX and metal rates (Finance confirms). Without OXR_APP_ID the run only logs rates_feed.off.
+  await boss.schedule(RATES_FEED_QUEUE, '30 6 * * *', null, { tz: 'UTC' });
+  await boss.work(RATES_FEED_QUEUE, async () => {
+    await runRatesFeed({ db: deps.db, appId: deps.oxrAppId, fetch: deps.fetch ?? fetch, log });
   });
   if (deps.messaging) {
     const messaging = deps.messaging;

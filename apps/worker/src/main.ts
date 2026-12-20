@@ -68,6 +68,7 @@ async function main(): Promise<void> {
     files: process.env.FILES_BUCKET ? new S3FileStore(process.env.FILES_BUCKET, region) : undefined,
     alert: jsonAlert,
     messaging: configCache && messagingOn ? { config: configCache, twilio: new FetchTwilio(), sender: messageSender(log, allowedRecipients), allowedRecipients } : undefined,
+    oxrAppId: process.env.OXR_APP_ID || undefined,
     baseUrl: process.env.APP_BASE_URL ?? 'http://localhost:5173', // unset only in test/development (guarded above)
     // Family messages that carry a link name its token; the worker unseals it with the ID-number key when it sends.
     links: process.env.ID_NUMBER_KEY_ID ? linkResolver(kmsOpener(new KMSClient({ region }), process.env.ID_NUMBER_KEY_ID), process.env.APP_BASE_URL ?? 'http://localhost:5173') : undefined,

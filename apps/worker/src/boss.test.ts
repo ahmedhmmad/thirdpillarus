@@ -139,6 +139,11 @@ describe('reporting.refresh queue', () => {
     expect((await admin<Record<string, unknown>>(`select retry_limit, retry_delay from pgboss.queue where name = 'messaging.sync'`))[0]).toMatchObject({ retry_limit: 2, retry_delay: 300 });
   });
 
+  it('schedules the daily rates feed at 06:30 UTC', async () => {
+    const s = (await admin<Record<string, unknown>>(`select cron, timezone from pgboss.schedule where name = 'rates.feed'`))[0];
+    expect(s).toMatchObject({ cron: '30 6 * * *', timezone: 'UTC' });
+  });
+
   it('schedules the field package purge hourly in UTC', async () => {
     const s = (await admin<Record<string, unknown>>(`select cron, timezone from pgboss.schedule where name = 'field.package-purge'`))[0];
     expect(s).toMatchObject({ cron: '10 * * * *', timezone: 'UTC' });

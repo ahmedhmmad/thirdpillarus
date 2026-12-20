@@ -73,7 +73,10 @@ case "$TWILIO_MODE" in ''|fake|live) ;; *) echo "/bms/twilio-mode must be live o
 # Staging: comma-separated E.164 numbers, the only ones any message may go to (the worker refuses to start on a malformed entry).
 ALLOWED_RECIPIENTS="$(opt /bms/messaging-allowed-recipients)"
 [[ -z "$ALLOWED_RECIPIENTS" || "$ALLOWED_RECIPIENTS" =~ ^[+0-9,\ ]+$ ]] || { echo "/bms/messaging-allowed-recipients must be E.164 numbers separated by commas" >&2; exit 2; }
-for v in TWILIO_MODE ALLOWED_RECIPIENTS DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
+# Open Exchange Rates app id (SecureString) for the worker's daily rates feed. Optional: without it the feed logs rates_feed.off and proposes nothing.
+OXR_APP_ID="$(opt /bms/oxr-app-id)"
+[[ -z "$OXR_APP_ID" || "$OXR_APP_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo "/bms/oxr-app-id must be letters and digits only" >&2; exit 2; }
+for v in OXR_APP_ID TWILIO_MODE ALLOWED_RECIPIENTS DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
 if [ "$ORIGIN_PROTOCOL" = https ]; then
   TLS_CERT="$(get /bms/origin-tls/cert)"
   TLS_KEY="$(get /bms/origin-tls/key)"
@@ -107,6 +110,7 @@ fi
   echo "SES_FROM=$SES_FROM"
   [ -z "$TWILIO_MODE" ] || echo "TWILIO_MODE=$TWILIO_MODE"
   [ -z "$ALLOWED_RECIPIENTS" ] || echo "MESSAGING_ALLOWED_RECIPIENTS=$ALLOWED_RECIPIENTS"
+  [ -z "$OXR_APP_ID" ] || echo "OXR_APP_ID=$OXR_APP_ID"
   echo "AUDIT_BUCKET=$AUDIT_BUCKET"
   echo "FILES_BUCKET=$FILES_BUCKET"
   echo "AWS_REGION=$REGION"
