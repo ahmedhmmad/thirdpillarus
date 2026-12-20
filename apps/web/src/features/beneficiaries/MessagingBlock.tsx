@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { smsSegments } from '@bms/shared';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
 import { Notice } from '../../ui/Field';
 import { Badge } from '../../ui/Badge';
 import { Ltr } from '../../ui/Ltr';
-import { messageTone, personName } from './reach-api';
+import { messageTone, personName, reachKey } from './reach-api';
 import type { HouseholdReach, ThreadItem, ThreadPage } from './types';
 
 /** Why a message was not sent, in two or three words after "Not sent:" (the long text of the Messages page is kept for the log). */
@@ -43,6 +45,8 @@ export function MessagingBlock({ reach, householdId, countryId }: { reach: House
   const lang = i18n.language;
   const named = new Map(reach.persons.map((p) => [p.id, p]));
   const people = reach.persons.filter((p) => p.contacts.length > 0);
+  // the reply box goes under the newest reply from the family (the thread is newest first)
+  const latestIn = items.find((m) => m.direction === 'in');
   return (
     <section className="card reach-block" aria-labelledby="reach-msg-h">
       <div className="reach-head">
@@ -79,6 +83,7 @@ export function MessagingBlock({ reach, householdId, countryId }: { reach: House
                     <span className="reach-bubble-text" dir="auto">{m.body || t('reach.messages.emptyReply')}</span>
                     <span className="hh-meta">{meta}</span>
                   </span>
+                  {m === latestIn ? <ReplyBox item={m} householdId={householdId} countryId={countryId} quiet={reach.quietHoursNow} /> : null}
                 </li>
               );
             }
@@ -86,12 +91,12 @@ export function MessagingBlock({ reach, householdId, countryId }: { reach: House
             return (
               <li key={m.id}>
                 <span className="reach-msg-main">
-                  <strong>{m.purpose ? t(`messages.purpose.${m.purpose}`, { defaultValue: m.purpose }) : '—'}</strong>
+                  <strong>{m.freeText ? t('reach.messages.staffReply') : m.purpose ? t(`messages.purpose.${m.purpose}`, { defaultValue: m.purpose }) : '—'}</strong>
                   <span className="hh-meta">{meta}</span>
                 </span>
                 <span className="reach-msg-status">
                   <Badge tone={messageTone(status)} compact>{t(`messages.status.${status}`, { defaultValue: status })}</Badge>
-                  {status === 'suppressed' && m.suppressReason ? <NotSent reason={m.suppressReason} /> : null}
+                  {(status === 'suppressed' || (status === 'failed' && m.freeText)) && m.suppressReason ? <NotSent reason={m.suppressReason} /> : null}
                 </span>
               </li>
             );
@@ -101,5 +106,47 @@ export function MessagingBlock({ reach, householdId, countryId }: { reach: House
       {error ? <Notice kind="error">{apiErrorText(error, t)}</Notice> : null}
       {cursor && <button type="button" className="neutral" disabled={loading} onClick={() => void loadMore()}>{t('common.loadMore')}</button>}
     </section>
+  );
+}
+
+const WINDOW_MS = 24 * 3_600_000;
+
+/**
+ * The staff answer to the family's latest reply, in free text, under its bubble. Open for 24 hours after the family wrote (WhatsApp's
+ * service window; the server checks again): it shows the hours left and, on SMS, how many parts the text takes. Outside the window it
+ * says only an approved template can go. In quiet hours a warning shows above Send (the reply still goes at once).
+ */
+function ReplyBox({ item, householdId, countryId, quiet }: { item: ThreadItem; householdId: string; countryId: string; quiet: boolean }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [text, setText] = useState('');
+  // One id per draft still unanswered: a retry after a dropped connection is the same request.
+  const key = useRef(crypto.randomUUID());
+  const send = useMutation({
+    mutationFn: (body: string) => api<{ outboxId: string }>(`/api/households/${encodeURIComponent(householdId)}/replies`, {
+      headers: { 'x-country-id': countryId, 'Idempotency-Key': key.current }, json: { inboundId: item.id, body },
+    }),
+    onSuccess: async () => {
+      key.current = crypto.randomUUID();
+      setText('');
+      await qc.invalidateQueries({ queryKey: reachKey(householdId) });
+    },
+  });
+  const left = Date.parse(item.at) + WINDOW_MS - Date.now();
+  if (left <= 0) return <div className="reach-reply-box" data-reply-box><p className="hh-muted">{t('errors.reply_window_closed')}</p></div>;
+  const body = text.trim();
+  return (
+    <div className="reach-reply-box" data-reply-box>
+      <label className="hh-label" htmlFor={`reply-${item.id}`}>{t('reach.messages.replyLabel')}</label>
+      <textarea id={`reply-${item.id}`} dir="auto" rows={3} maxLength={1000} value={text} onChange={(e) => { setText(e.target.value); send.reset(); }} />
+      <span className="hh-meta">
+        {t('reach.messages.hoursLeft', { hours: Math.ceil(left / 3_600_000) })}
+        {item.channel === 'sms' && body ? <> · {t('reach.messages.segments', { count: smsSegments(body) })}</> : null}
+      </span>
+      {quiet ? <p className="reach-why">{t('reach.messages.quietWarning')}</p> : null}
+      {send.isError ? <Notice kind="error">{apiErrorText(send.error, t)}</Notice> : null}
+      {send.isSuccess ? <Notice kind="ok">{t('reach.messages.sent')}</Notice> : null}
+      <button type="button" disabled={!body || send.isPending} onClick={() => send.mutate(body)}>{t('reach.messages.send')}</button>
+    </div>
   );
 }

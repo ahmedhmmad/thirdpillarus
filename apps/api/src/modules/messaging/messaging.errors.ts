@@ -56,6 +56,8 @@ export const MESSAGING_ERRORS = {
   timing_not_allowed: { status: 422, params: ['allowed'] },
   template_not_mapped: { status: 422, params: ['purpose'] },
   repeat_not_allowed: { status: 422, params: [] },
+  reply_window_closed: { status: 422, params: [] },
+  number_opted_out: { status: 422, params: [] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type MessagingErrorCode = keyof typeof MESSAGING_ERRORS;

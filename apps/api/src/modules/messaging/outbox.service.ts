@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  CountryReachSettingsSchema, MESSAGE_TIMINGS, nextMorning, PURPOSE_CONSENT, purposeDefaultEnabled, purposeDefaultTiming,
+  CountryReachSettingsSchema, MESSAGE_TIMINGS, nextMorning, PURPOSE_CONSENT, purposeDefaultEnabled, purposeDefaultTiming, smsSegments,
   type Channel, type MessagePurpose, type MessageTiming, type MessagingTestMessageInput, type TypeTiming,
 } from '@bms/shared';
 import { quietUntil } from '@bms/messaging';
@@ -53,6 +53,8 @@ export interface InvitationMessage {
 
 type PhoneChannel = 'whatsapp' | 'sms';
 const PHONE_CHANNELS: readonly PhoneChannel[] = ['whatsapp', 'sms'];
+/** A staff free text may answer the family this long after its last message (WhatsApp's customer service window). */
+const REPLY_WINDOW_MS = 24 * 3_600_000;
 
 interface Schedule { notBefore: Date | null; hold: 'paused' | null }
 
@@ -233,6 +235,54 @@ export class OutboxService {
       if (!hold) await this.notify.queueHouseholdSend(tx, outboxId);
       return { outboxId, held: hold !== null };
     });
+  }
+
+  /**
+   * A staff free-text answer to one of the family's replies (Task 7). It goes to the number and on the channel of that reply, from the
+   * country's sender for the channel, as a `free_text` row with no purpose. It may go only inside 24 hours of the family's last message from
+   * that number (WhatsApp's service window; the worker checks again when it sends). Like staff's "send again" it is manual: no type switch,
+   * no 24-hour same-template guard, and quiet hours only warn; STOP, the pauses, the budget and the staging allowlist still apply.
+   * Runs in the caller's transaction; the household must already be checked to be in `countryId`. Audited without the text.
+   */
+  async queueReply(tx: Kysely<DB>, r: { countryId: string; householdId: string; inboundId: string; body: string }): Promise<{ outboxId: string; quietHoursWarning: boolean; segments: number }> {
+    const inbound = (await sql<{ channel: 'whatsapp' | 'sms'; from_e164: string; person_id: string | null; phone_id: string | null; language: 'ar' | 'en' }>`
+      select m.channel, m.from_e164, m.person_id, pn.id as phone_id, h.preferred_language as language
+      from inbound_messages m
+      join households h on h.id = m.household_id and h.country_id = m.country_id
+      left join phone_numbers pn on pn.e164 = m.from_e164
+      where m.id = ${r.inboundId}::bigint and m.household_id = ${r.householdId}::uuid and m.country_id = ${r.countryId}::uuid`.execute(tx)).rows[0];
+    if (!inbound?.phone_id || (inbound.channel !== 'whatsapp' && inbound.channel !== 'sms')) {
+      throw new MessagingError('message_not_found', 'That reply is not on this household\'s thread. Reload the profile and answer a reply shown there.');
+    }
+    const now = this.now();
+    const last = (await sql<{ at: Date | null }>`select max(received_at) as at from inbound_messages
+      where country_id = ${r.countryId}::uuid and from_e164 = ${inbound.from_e164} and household_id is not null`.execute(tx)).rows[0]?.at ?? null;
+    if (!last || now.getTime() - last.getTime() > REPLY_WINDOW_MS) {
+      throw new MessagingError('reply_window_closed', 'The family\'s last message on this number was more than 24 hours ago. Only an approved template can be sent now.');
+    }
+    const stopped = (await sql<{ s: boolean }>`select app.messaging_number_stopped(${inbound.phone_id}::uuid, ${inbound.channel}) as s`.execute(tx)).rows[0];
+    if (stopped?.s === true) throw new MessagingError('number_opted_out', 'This number replied STOP. It can\'t be messaged until it sends START.');
+
+    const { hold } = await this.schedule(tx, r.countryId, 'immediate', false);
+    const ins = await sql<{ id: string }>`
+      insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind,
+                                   phone_number_id, household_id, person_id, hold_reason, body)
+      values (${`reply:${randomUUID()}`}, ${inbound.channel}, 'household', 'free_text', '{}'::jsonb, 'queued', null, ${r.countryId}::uuid, ${inbound.language}, 'phone',
+              ${inbound.phone_id}::uuid, ${r.householdId}::uuid, ${inbound.person_id}::uuid, ${hold}, ${r.body})
+      returning id`.execute(tx);
+    const outboxId = ins.rows[0]!.id;
+    await sql`select app.audit_business('reply_sent', null, ${JSON.stringify({ outboxId, householdId: r.householdId, channel: inbound.channel, length: r.body.length })}::jsonb)`.execute(tx);
+    if (!hold) await this.notify.queueHouseholdSend(tx, outboxId);
+
+    const c = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${r.countryId}::uuid`.execute(tx)).rows[0]!;
+    return { outboxId, quietHoursWarning: this.quietNow(c.time_zone, c.settings), segments: inbound.channel === 'sms' ? smsSegments(r.body) : 1 };
+  }
+
+  /** Whether it is quiet hours now in this country (its time zone and quiet hours setting). */
+  quietNow(timeZone: string, settings: unknown): boolean {
+    const s = CountryReachSettingsSchema.safeParse(settings);
+    const reach = s.success ? s.data : CountryReachSettingsSchema.parse({});
+    return quietUntil(this.now(), timeZone, reach.quietStart, reach.quietEnd) !== null;
   }
 
   /**

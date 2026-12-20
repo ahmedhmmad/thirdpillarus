@@ -120,6 +120,16 @@ export type MessagingTestMessageInput = z.infer<typeof MessagingTestMessageSchem
 export const MessageResendSchema = z.object({ actionId: z.string().uuid() });
 export type MessageResendInput = z.infer<typeof MessageResendSchema>;
 
+/**
+ * Staff answer a family's reply in free text, inside 24 hours of the family's last message (WhatsApp's service window). `inboundId` is the
+ * reply answered (the thread id `i:<n>` or the bare number): the answer goes to its number and channel. The country is x-country-id.
+ */
+export const HouseholdReplySchema = z.object({
+  inboundId: z.string().regex(/^(i:)?\d{1,19}$/, 'Must be the id of a reply on the thread'),
+  body: z.string().trim().min(1).max(1000),
+});
+export type HouseholdReplyInput = z.infer<typeof HouseholdReplySchema>;
+
 /** Staff send the same message on the other phone channel (key `channel:<id>:<channel>`). */
 export const MessageOtherChannelSchema = z.object({ channel: z.enum(['whatsapp', 'sms']) });
 export type MessageOtherChannelInput = z.infer<typeof MessageOtherChannelSchema>;

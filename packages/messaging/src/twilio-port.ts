@@ -26,6 +26,10 @@ export interface TemplateRecord {
  */
 export const isTwilioUnreachableStatus = (status: number): boolean => status === 408 || status === 429 || status >= 500;
 
+/** One message to send: a template with its variables, or a free text. */
+export type SendMessage = { from: string; to: string; statusCallback: string; channel: 'whatsapp' | 'sms' }
+  & ({ contentSid: string; variables: Record<string, string>; body?: undefined } | { body: string; contentSid?: undefined; variables?: undefined });
+
 export interface TwilioPort {
   /** Calls every endpoint 4b relies on with the API key (one page each); one that answers 401/403 shows as not ok. */
   checkApiKey(c: TwilioCreds): Promise<PermissionReport>;
@@ -37,7 +41,8 @@ export interface TwilioPort {
   listSenders(c: TwilioCreds): Promise<SenderRecord[]>;
   /** Content templates with their WhatsApp approval state. Throws when Twilio refuses or cannot be reached. */
   listTemplates(c: TwilioCreds): Promise<TemplateRecord[]>;
-  send(c: TwilioCreds, m: { from: string; to: string; contentSid: string; variables: Record<string, string>; statusCallback: string; channel: 'whatsapp' | 'sms' }): Promise<{ sid: string; status: string }>;
+  /** A template (ContentSid and its variables) or, inside WhatsApp's 24-hour window, a staff free-text reply (`body`). */
+  send(c: TwilioCreds, m: SendMessage): Promise<{ sid: string; status: string }>;
   fetchMessage(c: TwilioCreds, sid: string): Promise<{ sid: string; status: string; price: string | null; priceUnit: string | null; errorCode: number | null }>;
   /** `to` and `from` are addresses as the message was sent (no `whatsapp:` prefix); `channel` tells the client to add it. */
   listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string }>>;

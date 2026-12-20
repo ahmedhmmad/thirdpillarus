@@ -2053,7 +2053,9 @@
     "offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch.",
     "timing_not_allowed": "This message can only be sent: {allowed}.",
     "template_not_mapped": "Choose a template for {purpose} under Senders and templates before switching it on.",
-    "repeat_not_allowed": "Only the distribution reminder can be sent again."
+    "repeat_not_allowed": "Only the distribution reminder can be sent again.",
+    "reply_window_closed": "The family's last message on this number was more than 24 hours ago. Only an approved template can be sent now.",
+    "number_opted_out": "This number replied STOP. It can't be messaged until it sends START."
   },
   "distributions": {
     "overrideReasons": {
@@ -3117,7 +3119,8 @@
       "distribution_changed": "the distribution changed",
       "document_resolved": "the document is no longer needed",
       "reminder_not_needed": "the reminder was no longer needed",
-      "reminder_expired": "the reminder day passed"
+      "reminder_expired": "the reminder day passed",
+      "reply_window_closed": "the family's 24 hours had passed"
     },
     "messages": {
       "title": "Messages",
@@ -3128,7 +3131,14 @@
       "history": "Message history",
       "none": "No message has been queued for this family yet.",
       "reply": "Reply from the family",
-      "emptyReply": "(no text)"
+      "emptyReply": "(no text)",
+      "staffReply": "Reply from staff",
+      "replyLabel": "Reply to the family",
+      "hoursLeft": "{hours} h left to answer in your own words",
+      "segments": "{count} SMS parts",
+      "quietWarning": "It is quiet hours (21:00–07:00) here. Your reply goes now, but the family may be resting.",
+      "send": "Send reply",
+      "sent": "Reply queued. It shows in the history below."
     },
     "consent": {
       "title": "Privacy and messages",

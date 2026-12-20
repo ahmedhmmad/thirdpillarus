@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { twilioSignature, validateTwilioSignature } from './twilio-fetch';
-import type { PermissionReport, SenderRecord, TemplateRecord, TwilioCreds, TwilioEndpoint, TwilioPort } from './twilio-port';
+import type { PermissionReport, SendMessage, SenderRecord, TemplateRecord, TwilioCreds, TwilioEndpoint, TwilioPort } from './twilio-port';
 
 const ENDPOINTS: TwilioEndpoint[] = ['messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders'];
 
@@ -22,7 +22,8 @@ export class FakeTwilio implements TwilioPort {
   templates: TemplateRecord[] = [];
   /** When set, listing senders or templates fails with this error (Twilio down, rate limited). */
   listError: Error | null = null;
-  readonly sent: Array<{ sid: string; from: string; to: string; contentSid: string; variables: Record<string, string>; statusCallback: string; channel: 'whatsapp' | 'sms' }> = [];
+  /** Every send; a free text has its `body`, no `contentSid` and empty `variables`. */
+  readonly sent: Array<{ sid: string; from: string; to: string; contentSid?: string; variables: Record<string, string>; body?: string; statusCallback: string; channel: 'whatsapp' | 'sms' }> = [];
   readonly messages = new Map<string, FakeMessage>();
 
   /** Make `endpoint` answer `status` (default 403) to every API key check. */
@@ -85,11 +86,12 @@ export class FakeTwilio implements TwilioPort {
     return this.listError ? Promise.reject(this.listError) : Promise.resolve(this.templates.map((t) => ({ ...t, variables: [...t.variables] })));
   }
 
-  send(_c: TwilioCreds, m: { from: string; to: string; contentSid: string; variables: Record<string, string>; statusCallback: string; channel: 'whatsapp' | 'sms' }): Promise<{ sid: string; status: string }> {
+  send(_c: TwilioCreds, m: SendMessage): Promise<{ sid: string; status: string }> {
     // random, so a restarted worker never repeats an SID already stored
     const sid = `SM${randomUUID().replace(/-/g, '')}`;
-    this.sent.push({ sid, ...m });
-    this.messages.set(sid, { sid, status: 'queued', price: null, priceUnit: null, errorCode: null, dateCreated: new Date(), to: m.to, from: m.from, contentSid: m.contentSid });
+    const { contentSid, variables, body, ...rest } = m;
+    this.sent.push({ sid, ...rest, ...(body !== undefined ? { body, variables: {} } : { contentSid, variables: variables ?? {} }) });
+    this.messages.set(sid, { sid, status: 'queued', price: null, priceUnit: null, errorCode: null, dateCreated: new Date(), to: m.to, from: m.from, ...(contentSid ? { contentSid } : {}) });
     return Promise.resolve({ sid, status: 'queued' });
   }
 

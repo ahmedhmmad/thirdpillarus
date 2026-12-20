@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import { CountryReachSettingsSchema, type Channel, type ConsentPurpose, type ConsentSource, type ConsentStatus, type MessagePurpose } from '@bms/shared';
+import { CountryReachSettingsSchema, type Channel, type ConsentPurpose, type ConsentSource, type ConsentStatus, type HouseholdReplyInput, type MessagePurpose } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { invalidCursor } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
@@ -34,6 +34,8 @@ export interface ProfileMessage {
 export interface ThreadItem {
   id: string; direction: 'out' | 'in'; at: string; personId: string | null; channel: Channel;
   purpose: MessagePurpose | null; status: string | null; suppressReason: string | null; digitalIdId: string | null; sentAt: string | null; body: string | null;
+  /** A staff free-text reply (no purpose): the page labels it "Reply from staff". Its text is not shown either. */
+  freeText: boolean;
 }
 export interface ThreadPage { items: ThreadItem[]; nextCursor: string | null }
 const THREAD_PAGE = 50;
@@ -63,6 +65,8 @@ export interface HouseholdReach {
   digitalIds: ProfileDigitalId[];
   /** The first page of the thread; `GET /api/households/:id/thread` gives the next ones. */
   thread: ThreadPage;
+  /** Quiet hours in the country right now: a staff reply still goes at once, and the page warns above Send. */
+  quietHoursNow: boolean;
 }
 
 const maskEmail = (e: string): string => {
@@ -195,7 +199,7 @@ export class DigitalIdService {
   profile(ctx: RequestCtx, countryId: string, householdId: string): Promise<HouseholdReach> {
     return withTx(ctx, async (tx) => {
       await this.requireHousehold(tx, countryId, householdId);
-      const c = (await sql<{ settings: unknown }>`select settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0];
+      const c = (await sql<{ settings: unknown; time_zone: string }>`select settings, time_zone from countries where id = ${countryId}::uuid`.execute(tx)).rows[0];
       const settings = CountryReachSettingsSchema.parse(c?.settings ?? {});
 
       const people = (await sql<{ id: string; name_ar: string | null; name_en: string | null; role: string; deceased: boolean }>`
@@ -254,7 +258,16 @@ export class DigitalIdService {
           lastMessage: d.m_status && d.m_channel && d.m_at ? { status: d.m_status, suppressReason: d.m_suppress, channel: d.m_channel, createdAt: d.m_at.toISOString() } : null,
         })),
         thread,
+        quietHoursNow: c ? this.outbox.quietNow(c.time_zone, c.settings) : false,
       };
+    });
+  }
+
+  /** Staff answer one of the family's replies in free text (Task 7): see OutboxService.queueReply. */
+  reply(ctx: RequestCtx, countryId: string, householdId: string, input: HouseholdReplyInput): Promise<{ outboxId: string; quietHoursWarning: boolean; segments: number }> {
+    return withTx(ctx, async (tx) => {
+      await this.requireHousehold(tx, countryId, householdId);
+      return this.outbox.queueReply(tx, { countryId, householdId, inboundId: String(BigInt(input.inboundId.replace(/^i:/, ''))), body: input.body });
     });
   }
 
@@ -271,17 +284,19 @@ export class DigitalIdService {
     // Inbound ids are zero-padded so the (at, id) order of the text key is the order of the number.
     const rows = (await sql<{
       key: string; dir: 'out' | 'in'; at: string; person_id: string | null; channel: Channel; purpose: MessagePurpose | null; status: string | null;
-      suppress_reason: string | null; link_ref: string | null; sent_at: Date | null; body: string | null;
+      suppress_reason: string | null; link_ref: string | null; sent_at: Date | null; body: string | null; free_text: boolean;
     }>`
       select t.key, t.dir, to_char(t.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at, t.person_id, t.channel, t.purpose, t.status,
-             t.suppress_reason, t.link_ref, t.sent_at, t.body
+             t.suppress_reason, t.link_ref, t.sent_at, t.body, t.free_text
       from (
-        select 'o:' || o.id::text as key, 'out' as dir, o.created_at as at, o.person_id, o.channel, o.purpose, o.status, o.suppress_reason,
-               o.vars ->> 'linkRef' as link_ref, o.sent_at, null::text as body
+        -- a staff reply that failed at send time shows why (its window closed) in place of a suppress reason
+        select 'o:' || o.id::text as key, 'out' as dir, o.created_at as at, o.person_id, o.channel, o.purpose, o.status,
+               case when o.template = 'free_text' and o.status = 'failed' then o.last_error else o.suppress_reason end as suppress_reason,
+               o.vars ->> 'linkRef' as link_ref, o.sent_at, null::text as body, o.template = 'free_text' as free_text
         from outbox_messages o
         where o.household_id = ${householdId}::uuid and o.country_id = ${countryId}::uuid and o.recipient_kind = 'household'
         union all
-        select 'i:' || lpad(m.id::text, 19, '0'), 'in', m.received_at, m.person_id, m.channel, null, null, null, null, null, m.body
+        select 'i:' || lpad(m.id::text, 19, '0'), 'in', m.received_at, m.person_id, m.channel, null, null, null, null, null, m.body, false
         from inbound_messages m
         where m.household_id = ${householdId}::uuid and m.country_id = ${countryId}::uuid
       ) t
@@ -293,7 +308,7 @@ export class DigitalIdService {
     return {
       items: page.map((r) => ({
         id: r.key, direction: r.dir, at: r.at, personId: r.person_id, channel: r.channel, purpose: r.purpose, status: r.status, suppressReason: r.suppress_reason,
-        digitalIdId: r.link_ref?.startsWith('digital:') ? r.link_ref.slice(8) : null, sentAt: r.sent_at ? r.sent_at.toISOString() : null, body: r.body,
+        digitalIdId: r.link_ref?.startsWith('digital:') ? r.link_ref.slice(8) : null, sentAt: r.sent_at ? r.sent_at.toISOString() : null, body: r.body, freeText: r.free_text,
       })),
       nextCursor: rows.length > THREAD_PAGE && last ? encodeThreadCursor(last.at, last.key) : null,
     };

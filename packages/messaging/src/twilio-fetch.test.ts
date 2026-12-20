@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FetchTwilio, validateTwilioSignature } from './twilio-fetch';
+import { FakeTwilio } from './twilio-fake';
 import { ENDPOINT_HINTS, isTwilioUnreachableStatus } from './twilio-port';
 
 const creds = { accountSid: 'AC' + 'a'.repeat(32), apiKeySid: 'SK' + 'b'.repeat(32), apiKeySecret: 'secret-value' };
@@ -103,6 +104,18 @@ describe('FetchTwilio sending and lookup', () => {
     expect(form.get('MessagingServiceSid')).toBe('MG' + 'c'.repeat(32));
     expect(form.has('From')).toBe(false);
     expect(form.get('To')).toBe('+15550002');
+  });
+  it('a free-text send posts Body and no ContentSid or ContentVariables', async () => {
+    const { tw, calls } = stub([], { 'Messages.json': { sid: 'SM2', status: 'queued' } });
+    await tw.send(creds, { from: '+15550001', to: '+15550002', body: 'مرحبا', statusCallback: 'https://x/cb', channel: 'whatsapp' });
+    const form = new URLSearchParams(calls[0]!.init.body as string);
+    expect(Object.fromEntries(form)).toEqual({ From: 'whatsapp:+15550001', To: 'whatsapp:+15550002', Body: 'مرحبا', StatusCallback: 'https://x/cb' });
+  });
+  it('the fake records a free-text send with its body and no template', async () => {
+    const fake = new FakeTwilio();
+    await fake.send(creds, { from: '+1', to: '+2', body: 'Hi', statusCallback: 'u', channel: 'sms' });
+    expect(fake.sent[0]).toMatchObject({ body: 'Hi', variables: {} });
+    expect(fake.sent[0]!.contentSid).toBeUndefined();
   });
   it('a refused send throws with the status and no body', async () => {
     const { tw } = stub([['Messages.json', 429]]);

@@ -42,14 +42,16 @@ const reach = {
   ],
   thread: {
     items: [
-      { id: 'i:0000000000000000012', direction: 'in', at: '2026-12-02T08:15:00.000000Z', personId: HEAD, channel: 'whatsapp', purpose: null, status: null, suppressReason: null, digitalIdId: null, sentAt: null, body: 'شكرًا لكم، وصلتني البطاقة. متى موعد التوزيع القادم؟' },
-      { id: 'o:m1', direction: 'out', at: '2026-12-01T09:00:01.000000Z', personId: SPOUSE, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'suppressed', suppressReason: 'no_consent', digitalIdId: D2, sentAt: null, body: null },
-      { id: 'o:m2', direction: 'out', at: '2026-12-01T09:00:01.000000Z', personId: HEAD, purpose: 'approval_digital_id', channel: 'email', status: 'sent', suppressReason: null, digitalIdId: D1, sentAt: '2026-12-01T09:00:04.000Z', body: null },
-      { id: 'o:m3', direction: 'out', at: '2026-12-01T09:00:01.000000Z', personId: HEAD, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'read', suppressReason: null, digitalIdId: D1, sentAt: '2026-12-01T09:00:03.000Z', body: null },
-      { id: 'o:m4', direction: 'out', at: '2026-11-01T09:00:01.000000Z', personId: HEAD, purpose: 'application_received', channel: 'whatsapp', status: 'delivered', suppressReason: null, digitalIdId: null, sentAt: '2026-11-01T09:00:03.000Z', body: null },
+      { id: 'i:0000000000000000012', direction: 'in', at: '2026-12-02T08:15:00.000000Z', personId: HEAD, channel: 'whatsapp', purpose: null, status: null, suppressReason: null, digitalIdId: null, sentAt: null, body: 'شكرًا لكم، وصلتني البطاقة. متى موعد التوزيع القادم؟', freeText: false },
+      { id: 'o:m1', direction: 'out', at: '2026-12-01T09:00:01.000000Z', personId: SPOUSE, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'suppressed', suppressReason: 'no_consent', digitalIdId: D2, sentAt: null, body: null, freeText: false },
+      { id: 'o:m2', direction: 'out', at: '2026-12-01T09:00:01.000000Z', personId: HEAD, purpose: 'approval_digital_id', channel: 'email', status: 'sent', suppressReason: null, digitalIdId: D1, sentAt: '2026-12-01T09:00:04.000Z', body: null, freeText: false },
+      { id: 'o:m3', direction: 'out', at: '2026-12-01T09:00:01.000000Z', personId: HEAD, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'read', suppressReason: null, digitalIdId: D1, sentAt: '2026-12-01T09:00:03.000Z', body: null, freeText: false },
+      { id: 'o:m4', direction: 'out', at: '2026-11-01T09:00:01.000000Z', personId: HEAD, purpose: 'application_received', channel: 'whatsapp', status: 'delivered', suppressReason: null, digitalIdId: null, sentAt: '2026-11-01T09:00:03.000Z', body: null, freeText: false },
     ],
     nextCursor: null,
   },
+  // the page warns above Send in quiet hours (a staff reply still goes at once)
+  quietHoursNow: true,
 };
 
 forEachLook('household-reach', async ({ page, lang }) => {
@@ -57,6 +59,8 @@ forEachLook('household-reach', async ({ page, lang }) => {
   await mockApi(page, withLang(me, lang), {
     [`GET /api/households/${HH}`]: household, [`GET /api/persons/${HEAD}/wakalah`]: [], [`GET /api/households/${HH}/reach`]: reach,
   });
+  // four hours after the family's reply: the free-text reply box is open under it
+  await page.clock.setFixedTime(new Date('2026-12-02T12:15:00Z'));
   await page.goto(`/beneficiaries/${HH}?country=${GZ}`);
   await page.getByRole('tab', { name: T.beneficiaries.tabs.reach }).click();
 
@@ -81,6 +85,12 @@ forEachLook('household-reach', async ({ page, lang }) => {
   await expect(bubble).toContainText(T.reach.messages.reply);
   await expect(bubble).toHaveCSS('background-color', 'rgb(251, 247, 240)');
   await expect(bubble.locator('.reach-bubble-text')).toHaveCSS('direction', 'rtl');
+  // The staff reply box sits under it: hours left, the quiet hours warning above a 44 px Send.
+  const box = page.locator('[data-reply-box]');
+  await expect(box).toContainText(T.reach.messages.hoursLeft.replace('{hours}', '20'));
+  await expect(box).toContainText(T.reach.messages.quietWarning);
+  await box.getByLabel(T.reach.messages.replyLabel).fill(lang === 'ar' ? 'موعد التوزيع القادم يوم الأحد في المركز.' : 'The next distribution is on Sunday at the centre.');
+  await expect(box.getByRole('button', { name: T.reach.messages.send })).toHaveCSS('min-height', '44px');
 
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.reach-block h2, .reach-block h3, .reach-history li, .badge, .reach-why, [role="tab"], button');

@@ -95,6 +95,9 @@
 .reach-history > li.reach-reply { justify-content: flex-start; }
 .reach-bubble { display: flex; flex-direction: column; gap: var(--sp-4); max-inline-size: 80%; padding: var(--sp-10) var(--sp-12); border: 1px solid var(--c-tile-line); border-radius: var(--r-lg); border-start-start-radius: var(--sp-4); background: var(--c-tile); }
 .reach-bubble-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reach-reply-box { flex-basis: 100%; display: grid; gap: var(--sp-6); max-inline-size: 80%; }
+.reach-reply-box textarea { inline-size: 100%; resize: vertical; }
+.reach-reply-box button { justify-self: start; }
 .reach-msg-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 .reach-why { font-size: var(--fs-meta); font-weight: 600; color: var(--tone-warn-strong); }
 .reach-person { display: flex; flex-direction: column; gap: var(--sp-8); padding-block-start: var(--sp-12); border-block-start: 1px solid var(--c-line-soft); }

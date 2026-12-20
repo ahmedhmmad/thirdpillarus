@@ -365,6 +365,79 @@ describe('send-household-message job', () => {
     });
   });
 
+  describe('staff free-text replies (Phase 4c, Task 7)', () => {
+    /** The family wrote `agoMin` minutes before nowAt; a free-text row answering it is queued. */
+    const reply = async (f: Awaited<ReturnType<typeof family>>, o: { agoMin?: number; channel?: 'whatsapp' | 'sms'; body?: string } = {}) => {
+      const channel = o.channel ?? 'whatsapp';
+      await admin(`insert into inbound_messages (sid, country_id, channel, from_e164, body, household_id, person_id, received_at) values ($1,$2,$3,$4,'Hi',$5,$6,$7)`,
+        [`SMft${randomUUID()}`, gz, channel, f.e164, f.hh, f.person, new Date(nowAt.getTime() - (o.agoMin ?? 60) * 60_000)]);
+      return (await admin<{ id: string }>(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id, body)
+         values ($1,$2,'household','free_text','{}'::jsonb,'queued',null,$3,'ar','phone',$4,$5,$6,$7) returning id`,
+        [`reply:${randomUUID()}`, channel, gz, f.phone, f.hh, f.person, o.body ?? 'نعم، التوزيع يوم الأحد']))[0]!.id;
+    };
+
+    it('within 24 hours the worker sends Body with no ContentSid, from the country sender of the channel', async () => {
+      const f = await family();
+      const id = await reply(f, { channel: 'sms' });
+      expect(await send(id)).toBe('accepted');
+      expect(twilio.sent).toEqual([expect.objectContaining({ from: '+970590000002', to: f.e164, body: 'نعم، التوزيع يوم الأحد', channel: 'sms', variables: {} })]);
+      expect(twilio.sent[0]!.contentSid).toBeUndefined();
+      // the log carries no text
+      expect(JSON.stringify(logs)).not.toContain('التوزيع');
+    });
+
+    it('queued at 23 h 59 min but first attempted after 24 h: failed reply_window_closed, nothing sent', async () => {
+      const f = await family();
+      const id = await reply(f, { agoMin: 24 * 60 - 1 });
+      nowAt = new Date(nowAt.getTime() + 2 * 60_000);
+      expect(await send(id)).toBe('failed');
+      expect(await state(id)).toMatchObject({ status: 'failed', last_error: 'reply_window_closed' });
+      expect(twilio.sent).toHaveLength(0);
+    });
+
+    it('not held by quiet hours, not stopped by the type switch or the 24-hour same-template guard', async () => {
+      const f = await family();
+      await admin(`insert into messaging_type_settings (country_id, purpose, enabled) values ($1,'application_received',false)`, [gz]);
+      nowAt = new Date('2026-12-17T20:30:00Z'); // 22:30 in Gaza
+      const a = await reply(f);
+      const b = await reply(f);
+      expect(await send(a)).toBe('accepted');
+      expect(await send(b)).toBe('accepted');
+      expect(twilio.sent).toHaveLength(2);
+    });
+
+    it('a number that replied STOP is not sent to; the global pause holds it like any message', async () => {
+      const f = await family();
+      const id = await reply(f);
+      await admin(`update messaging_config set global_paused = true where id = 1`);
+      config = cfg({ globalPaused: true });
+      expect(await send(id)).toBe('held');
+      config = cfg();
+      await admin(`update messaging_config set global_paused = false where id = 1`);
+      await admin(`insert into messaging_consents (country_id, person_id, phone_number_id, status, purposes, channels, source) values ($1,$2,$3,'withdrawn','{application_updates}','{whatsapp,sms}','stop_reply')`, [gz, f.person, f.phone]);
+      await admin(`update outbox_messages set not_before = null where id = $1`, [id]);
+      expect(await send(id)).toBe('suppressed');
+      expect(await state(id)).toMatchObject({ suppress_reason: 'no_consent' });
+      expect(twilio.sent).toHaveLength(0);
+    });
+
+    it('700 Arabic characters on SMS reserve 11 segments', async () => {
+      await admin(`insert into messaging_prices (country_id, channel, est_micros) values ($1,'sms',40)`, [gz]);
+      const id = await reply(await family(), { channel: 'sms', body: 'ب'.repeat(700) });
+      expect(await send(id)).toBe('accepted');
+      expect(await state(id)).toMatchObject({ est_cost_micros: '440' });
+      expect(await budgetRow()).toMatchObject({ reserved: '440' });
+    });
+
+    it('the staging allowlist still refuses other numbers', async () => {
+      const id = await reply(await family());
+      expect(await send(id, { allowedRecipients: new Set(['+201080093146']) })).toBe('suppressed');
+      expect(await state(id)).toMatchObject({ suppress_reason: 'recipient_not_allowed' });
+      expect(twilio.sent).toHaveLength(0);
+    });
+  });
+
   describe('links by reference (R13)', () => {
     it('a revoked digital ID at send time is suppressed link_revoked and nothing reaches Twilio', async () => {
       const f = await family();

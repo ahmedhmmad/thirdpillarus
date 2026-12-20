@@ -1,9 +1,9 @@
 import { sql, type Kysely } from 'kysely';
 import { recipientNumber } from '../recipient-allowlist';
-import { CountryReachSettingsSchema, PURPOSE_CONSENT, purposeDefaultEnabled, type MessagePurpose } from '@bms/shared';
+import { CountryReachSettingsSchema, PURPOSE_CONSENT, purposeDefaultEnabled, smsSegments, type MessagePurpose } from '@bms/shared';
 import { TwilioHttpError, hasConsent, quietUntil, reserve, settle, type ActiveConfig, type TwilioPort } from '@bms/messaging';
 import type { LinkResolver } from '../messaging/link';
-import { buildVariables, chooseTemplate, ORG_SHORT_NAME, reminderDate, TEST_VARIABLES } from '../messaging/render';
+import { buildVariables, chooseSender, chooseTemplate, ORG_SHORT_NAME, reminderDate, TEST_VARIABLES } from '../messaging/render';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDb = Kysely<any>;
@@ -40,6 +40,8 @@ export const MAX_ATTEMPTS = 4;
 const RETRY_BASE_SECONDS = 60;
 /** A row held by a pause looks again after this, so held rows leave the front of the dispatch queue. */
 const PAUSE_RECHECK_MS = 5 * 60_000;
+/** A staff free text may go this long after the family's last message (WhatsApp's customer service window). */
+const REPLY_WINDOW_MS = 24 * 3_600_000;
 /** What opens a reminder's message problem: STOP or no consent, no number, a template that cannot go, a permanent failure. */
 const REMINDER_PROBLEMS = new Set(['no_consent', 'no_contact', 'template_not_approved', 'failed']);
 
@@ -53,7 +55,11 @@ interface Row {
   idempotency_key: string;
   channel: 'whatsapp' | 'sms';
   recipient_kind: 'household' | 'staff';
-  purpose: MessagePurpose;
+  template: string;
+  /** A staff free-text reply's text (template `free_text`); null on every other row. */
+  body: string | null;
+  /** Null on a free-text reply only: it is no message type (no type switch, consent purpose or template). */
+  purpose: MessagePurpose | null;
   country_id: string;
   language: 'ar' | 'en';
   phone_number_id: string;
@@ -85,12 +91,14 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
     return sql<Row>`
       update outbox_messages set status = 'processing', claimed_at = clock_timestamp(), attempts = attempts + 1, hold_reason = null, updated_at = now()
       where id = ${outboxId}::uuid and status = 'queued' and channel in ('whatsapp', 'sms') and (not_before is null or not_before <= now())
-      returning id, idempotency_key, channel, recipient_kind, purpose, country_id, language, phone_number_id, household_id, person_id, invitation_id, vars, attempts, claimed_at`.execute(tx);
+      returning id, idempotency_key, channel, recipient_kind, template, body, purpose, country_id, language, phone_number_id, household_id, person_id, invitation_id, vars, attempts, claimed_at`.execute(tx);
   });
   const row = claim.rows[0];
   if (!row) return 'skipped';
   const test = row.recipient_kind === 'staff';
-  const log = (status: string, extra: Record<string, unknown> = {}): void => deps.log({ metric: 'messaging_send', status, channel: row.channel, purpose: row.purpose, ...extra });
+  // A staff free-text reply (Task 7): a manual message, so no type switch, quiet hours or same-template guard; STOP, the pauses, the budget and the allowlist still apply.
+  const freeText = row.template === 'free_text' && row.body !== null;
+  const log = (status: string, extra: Record<string, unknown> = {}): void => deps.log({ metric: 'messaging_send', status, channel: row.channel, purpose: row.purpose ?? row.template, ...extra });
 
   /** Back to the queue: the attempt does not count (it did not reach Twilio), and `claimed_at` clears so it is not counted against the hourly cap. */
   const hold = async (reason: string, notBefore?: Date | null): Promise<SendHouseholdOutcome> => {
@@ -131,7 +139,7 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   if (cfg.globalPaused || reach.messagingPaused || !cfg.accountSid || !cfg.apiKeySid || !cfg.apiKeySecret) return hold('paused', new Date(now().getTime() + PAUSE_RECHECK_MS));
 
   // 2. the type (the test message is the admin's own choice) and the template and sender for this country
-  if (!test) {
+  if (!test && row.purpose) {
     const type = (await sql<{ enabled: boolean }>`select enabled from messaging_type_settings where country_id = ${row.country_id}::uuid and purpose = ${row.purpose}`.execute(db)).rows[0];
     // no row: the code default (the 4c types start off, call 1); a type switched off after queuing is caught here (call 5)
     if (!(type ? type.enabled : purposeDefaultEnabled(row.purpose))) return suppress('type_disabled');
@@ -149,14 +157,17 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
         and o.vars ->> 'distributionDate' is not distinct from me.vars ->> 'distributionDate' and o.vars ->> 'locationId' is not distinct from me.vars ->> 'locationId'`.execute(db)).rows[0]!.n;
     if (told > 0) return suppress('duplicate_recent');
   }
-  const choice = await chooseTemplate(db, { countryId: row.country_id, purpose: row.purpose, language: row.language, channel: row.channel });
+  // a free text needs only the country's sender for the channel; a template also its mapping
+  const choice: { ok: true; from: string; contentSid?: string } | { ok: false; reason: 'no_mapping' | 'template_not_approved' } = freeText || !row.purpose
+    ? await chooseSender(db, { countryId: row.country_id, channel: row.channel })
+    : await chooseTemplate(db, { countryId: row.country_id, purpose: row.purpose, language: row.language, channel: row.channel });
   if (!choice.ok) return suppress(choice.reason);
 
   // 2b. duplicate guard (R8). Sent: the same contact point already got this template on this channel in the last 24 h, so this row is suppressed.
   // In flight: an earlier-claimed row for it is still processing (claims are serialized per number above, so of two concurrent rows exactly one
   // goes on). Nothing has been sent yet, so this row WAITS and is looked at again: if the earlier row was sent it is suppressed then; if that one
   // failed or was suppressed (say the head never consented and the spouse did) this one goes out.
-  if (!test && !DUPLICATE_EXEMPT.test(row.idempotency_key)) {
+  if (!test && choice.contentSid !== undefined && !DUPLICATE_EXEMPT.test(row.idempotency_key)) {
     const dup = (await sql<{ sent: boolean }>`
       select (o.status <> 'processing') as sent from outbox_messages o
       join outbox_messages me on me.id = ${row.id}::uuid
@@ -173,8 +184,8 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
     if (dup) return hold('duplicate_in_flight', new Date(now().getTime() + PAUSE_RECHECK_MS));
   }
 
-  // 3. quiet hours (a test message goes now)
-  if (!test) {
+  // 3. quiet hours (a test message and a staff reply go now: staff were warned when they sent it)
+  if (!test && !freeText) {
     const until = quietUntil(now(), country.time_zone, reach.quietStart, reach.quietEnd);
     if (until) return hold('quiet_hours', until);
   }
@@ -191,14 +202,21 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   const d = (await sql<{ address: string | null; first_name: string | null; ref_code: string | null }>`select * from app.outbox_delivery(${row.id}::uuid)`.execute(db)).rows[0];
   if (!d?.address) return suppress('no_contact');
   if (deps.allowedRecipients && !deps.allowedRecipients.has(recipientNumber(d.address))) return suppress('recipient_not_allowed');
+  // 5a. a free text may go only inside 24 hours of the family's last message from this number (WhatsApp's service window), re-checked now:
+  // a reply queued just inside it but first attempted after it fails, and the thread shows why
+  if (freeText) {
+    const last = (await sql<{ at: Date | null }>`select app.reply_window_last(${row.id}::uuid) as at`.execute(db)).rows[0]?.at ?? null;
+    if (!last || now().getTime() - last.getTime() > REPLY_WINDOW_MS) return fail('reply_window_closed');
+  }
   // a link is resolved here, held in memory for the call, and never written back (not to the row, a log or an error)
   let link = '';
-  if (!test && typeof row.vars.linkRef === 'string') {
+  if (!test && !freeText && typeof row.vars.linkRef === 'string') {
     const l = deps.links ? await deps.links.resolve(db, row.id) : ({ ok: false, reason: 'unavailable' } as const);
     if (!l.ok) return l.reason === 'revoked' ? suppress(row.invitation_id ? 'invitation_closed' : 'link_revoked') : hold('link_unavailable', new Date(now().getTime() + PAUSE_RECHECK_MS));
     link = l.link;
   }
-  const built = test ? { ok: true as const, variables: { ...TEST_VARIABLES, orgShortName: ORG_SHORT_NAME[row.language] } }
+  const built = freeText ? { ok: true as const, variables: {} }
+    : test ? { ok: true as const, variables: { ...TEST_VARIABLES, orgShortName: ORG_SHORT_NAME[row.language] } }
     : buildVariables(row.vars, { firstName: d.first_name, refCode: d.ref_code }, row.language, link,
       reminder ? { date: reminderDate(reminder.distribution_date, row.language), place: reminder.place ?? '' } : undefined);
   if (!built.ok) return fail(`variable_not_allowed:${built.variable}`);
@@ -210,7 +228,8 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
 
   // 7. the budget: the estimated price is reserved on the country's and the global month, or the message is suppressed
   const price = (await sql<{ est_micros: string }>`select est_micros::text from messaging_prices where country_id = ${row.country_id}::uuid and channel = ${row.channel}`.execute(db)).rows[0];
-  const est = price ? Number(price.est_micros) : 0;
+  // a free text on SMS is priced per segment (plan call 10: 700 Arabic characters are 11); a template keeps the one estimate
+  const est = (price ? Number(price.est_micros) : 0) * (freeText && row.channel === 'sms' ? smsSegments(row.body!) : 1);
   const reserved = await db.transaction().execute(async (tx) => {
     await sql`update outbox_messages set est_cost_micros = ${est}, updated_at = now() where id = ${row.id}::uuid`.execute(tx);
     const ok = await reserve(tx, row.country_id, est, { at: row.claimed_at, log: deps.log });
@@ -222,10 +241,10 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   // 8. the call
   const creds = { accountSid: cfg.accountSid, apiKeySid: cfg.apiKeySid, apiKeySecret: cfg.apiKeySecret };
   try {
-    const sent = await deps.twilio.send(creds, {
-      from: choice.from, to: d.address, contentSid: choice.contentSid, variables: built.variables,
-      statusCallback: `${deps.baseUrl.replace(/\/$/, '')}/hooks/twilio/status?o=${row.id}`, channel: row.channel,
-    });
+    const base = { from: choice.from, to: d.address, statusCallback: `${deps.baseUrl.replace(/\/$/, '')}/hooks/twilio/status?o=${row.id}`, channel: row.channel };
+    const sent = await deps.twilio.send(creds, freeText || choice.contentSid === undefined
+      ? { ...base, body: row.body ?? '' }
+      : { ...base, contentSid: choice.contentSid, variables: built.variables });
     // Stored at once. If this write is lost (a crash here), the row stays `processing` with no SID and the stuck sweep takes it.
     await sql`update outbox_messages set status = 'accepted', provider_id = ${sent.sid}, sent_at = now(), updated_at = now() where id = ${row.id}::uuid and status = 'processing'`.execute(db);
     log('accepted');
@@ -263,6 +282,11 @@ export async function consentHolds(db: AnyDb, row: Pick<Row, 'invitation_id' | '
       from invitations i join invitation_consents c on c.invitation_id = i.id where i.id = ${row.invitation_id}::uuid`.execute(db)).rows[0];
     if (!(r?.ok === true && r.open)) return false;
     // a STOP on the number beats the stored invitation consent (design 12.6, 12.7)
+    const stopped = (await sql<{ s: boolean }>`select app.messaging_number_stopped(${row.phone_number_id}::uuid, ${row.channel}) as s`.execute(db)).rows[0];
+    return stopped?.s !== true;
+  }
+  // a staff reply has no message type, so no consent purpose: only a STOP on the number stops it (the family wrote to us first)
+  if (!row.purpose) {
     const stopped = (await sql<{ s: boolean }>`select app.messaging_number_stopped(${row.phone_number_id}::uuid, ${row.channel}) as s`.execute(db)).rows[0];
     return stopped?.s !== true;
   }

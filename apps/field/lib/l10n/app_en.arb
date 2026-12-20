@@ -376,6 +376,7 @@
     }
   },
   "errors_nothing_to_run": "This dry run has nobody to grant, so there is nothing to run. Review the dry-run categories or change the cutoff or scope.",
+  "errors_number_opted_out": "This number replied STOP. It can't be messaged until it sends START.",
   "errors_offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch.",
   "errors_override_needs_lead": "A second collection needs a Country Manager. Ask someone with the {needsPermission} permission to override it.",
   "@errors_override_needs_lead": {
@@ -498,6 +499,8 @@
     }
   },
   "errors_repeat_not_allowed": "Only the distribution reminder can be sent again.",
+  "errors_reply_not_open": "This reply was already marked as handled. Reload the list to see its current state.",
+  "errors_reply_window_closed": "The family's last message on this number was more than 24 hours ago. Only an approved template can be sent now.",
   "errors_reversal_open": "This aid already has an open reversal request, so the decision cannot reverse it again. Ask a Country Manager to approve or reject that request first, or choose Keep as recorded.",
   "errors_rollback_invalid": "This earlier set of credentials is no longer accepted by Twilio ({problems}), so it was not restored and the current settings are unchanged. Enter new credentials instead.",
   "@errors_rollback_invalid": {

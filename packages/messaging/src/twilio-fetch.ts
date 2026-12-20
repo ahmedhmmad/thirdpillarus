@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
-  type PermissionReport, type SenderRecord, type TemplateRecord, type TemplateWhatsappState, type TwilioCreds, type TwilioEndpoint, type TwilioPort,
+  type PermissionReport, type SendMessage, type SenderRecord, type TemplateRecord, type TemplateWhatsappState, type TwilioCreds, type TwilioEndpoint, type TwilioPort,
 } from './twilio-port';
 
 const API = 'https://api.twilio.com/2010-04-01';
@@ -168,12 +168,13 @@ export class FetchTwilio implements TwilioPort {
     return out;
   }
 
-  async send(c: TwilioCreds, m: { from: string; to: string; contentSid: string; variables: Record<string, string>; statusCallback: string; channel: 'whatsapp' | 'sms' }): Promise<{ sid: string; status: string }> {
+  async send(c: TwilioCreds, m: SendMessage): Promise<{ sid: string; status: string }> {
     const addr = (v: string): string => (m.channel === 'whatsapp' && !v.startsWith('whatsapp:') ? `whatsapp:${v}` : v);
+    // A free text goes as Body (WhatsApp takes it only inside the 24-hour window); a template as ContentSid and its variables.
     // A messaging service sender (MG...) goes in MessagingServiceSid; anything else is a From address.
-    const form = new URLSearchParams({
-      To: addr(m.to), ContentSid: m.contentSid, ContentVariables: JSON.stringify(m.variables), StatusCallback: m.statusCallback,
-    });
+    const form = new URLSearchParams(m.body !== undefined
+      ? { To: addr(m.to), Body: m.body, StatusCallback: m.statusCallback }
+      : { To: addr(m.to), ContentSid: m.contentSid, ContentVariables: JSON.stringify(m.variables), StatusCallback: m.statusCallback });
     form.set(/^MG[0-9a-f]{32}$/i.test(m.from) ? 'MessagingServiceSid' : 'From', /^MG[0-9a-f]{32}$/i.test(m.from) ? m.from : addr(m.from));
     const url = `${API}/Accounts/${encodeURIComponent(c.accountSid)}/Messages.json`;
     const r = await this.call(url, c.apiKeySid, c.apiKeySecret, { method: 'POST', form });

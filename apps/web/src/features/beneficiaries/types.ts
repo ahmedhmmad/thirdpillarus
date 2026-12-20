@@ -95,6 +95,8 @@ export interface ReachConsent { personId: string; contactKey: string; channel: R
 export interface ThreadItem {
   id: string; direction: 'out' | 'in'; at: string; personId: string | null; channel: ReachChannel; purpose: string | null; status: string | null;
   suppressReason: string | null; digitalIdId: string | null; sentAt: string | null; body: string | null;
+  /** A staff free-text reply (no purpose; its text is not shown). */
+  freeText: boolean;
 }
 export interface ThreadPage { items: ThreadItem[]; nextCursor: string | null }
 export interface ReachDigitalId {
@@ -109,4 +111,6 @@ export interface HouseholdReach {
   consent: ReachConsent[];
   digitalIds: ReachDigitalId[];
   thread: ThreadPage;
+  /** Quiet hours in the country now: a staff reply still goes at once, with a warning above Send. */
+  quietHoursNow: boolean;
 }

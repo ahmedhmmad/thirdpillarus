@@ -79,3 +79,17 @@ export async function chooseTemplate(db: AnyDb, t: { countryId: string; purpose:
   if (!from || r.sender_state !== 'available') return { ok: false, reason: 'no_mapping' };
   return { ok: true, contentSid: r.content_sid, from };
 }
+
+/**
+ * The sender of a staff free-text reply: the country's sender for the channel, as templates use (inside the 24-hour window WhatsApp takes
+ * a free text from it with no template). No sender, or one that is not available, is `no_mapping`.
+ */
+export async function chooseSender(db: AnyDb, t: { countryId: string; channel: 'whatsapp' | 'sms' }): Promise<{ ok: true; from: string } | { ok: false; reason: 'no_mapping' }> {
+  const r = (await sql<{ sid: string; kind: string; address: string | null; state: string }>`
+    select s.sid, s.kind, s.address, s.state from messaging_country_senders cs
+    join twilio_senders s on s.sid = case when ${t.channel} = 'whatsapp' then cs.whatsapp_sender_sid else cs.sms_sender_sid end
+    where cs.country_id = ${t.countryId}::uuid`.execute(db)).rows[0];
+  const from = r?.kind === 'messaging_service' ? r.sid : r?.address;
+  if (!from || r?.state !== 'available') return { ok: false, reason: 'no_mapping' };
+  return { ok: true, from };
+}
