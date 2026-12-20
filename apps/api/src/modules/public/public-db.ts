@@ -1,5 +1,6 @@
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
+import type { FormOverrides } from '@bms/shared';
 import type { DB } from '../../platform/db';
 
 export const PUBLIC_DB = Symbol('BMS_PUBLIC_DB');
@@ -64,6 +65,12 @@ export class PublicDb implements OnModuleDestroy {
   /** The country behind a public application link, or null for an unknown code. */
   async applyConfig(code: string): Promise<ApplyConfigRow | null> {
     const r = await sql<{ r: ApplyConfigRow | null }>`select app.public_apply_config(${code}) as r`.execute(this.db);
+    return r.rows[0]?.r ?? null;
+  }
+
+  /** The form settings of a country: the published version, or that published or archived version by number. Null: unknown country or version. */
+  async form(code: string, version?: number): Promise<{ version: number | null; overrides: FormOverrides } | null> {
+    const r = await sql<{ r: { version: number | null; overrides: FormOverrides } | null }>`select app.public_form(${code}, ${version ?? null}::int) as r`.execute(this.db);
     return r.rows[0]?.r ?? null;
   }
 
