@@ -261,7 +261,7 @@ describe('intake form', () => {
 });
 
 describe('the published form settings', () => {
-  const published = (version: number, overrides: object) => ({ 'GET /api/public/form/GZ': () => ({ body: { version, overrides } }) });
+  const published = (version: number, overrides: object) => ({ 'GET /api/intake/form': () => ({ body: { version, overrides } }) });
 
   it('labels follow the published version and the submit sends its number', async () => {
     const { calls } = setup({ routes: published(4, { details: { labelEn: 'Apartment and street' }, housing: { required: false } }) });
@@ -272,6 +272,10 @@ describe('the published form settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
     await screen.findByText(/family unit/);
     expect(calls.find((c) => c.path.endsWith('/submit'))!.body).toEqual({ formVersion: 4 });
+    // read once when the entry opened, with the country: no refetch after edits, saves or the submit
+    const reads = calls.filter((c) => c.path === '/api/intake/form');
+    expect(reads).toHaveLength(1);
+    expect(reads[0]!.headers.get('x-country-id')).toBe(GZ);
   });
 
   it('an optional question can be left empty, and a required one cannot', async () => {

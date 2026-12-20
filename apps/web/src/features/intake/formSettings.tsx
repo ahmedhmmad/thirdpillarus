@@ -1,5 +1,4 @@
-import { createContext, useContext } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { resolveForm, type FormOverrides, type ResolvedQuestion } from '@bms/shared';
 import { api } from '../../api/client';
@@ -8,15 +7,21 @@ import { api } from '../../api/client';
 export interface IntakeFormSettings { version: number | null; overrides: FormOverrides }
 const NONE: IntakeFormSettings = { version: null, overrides: {} };
 
-/** Reads the published version of the active country. If it cannot be read, the form is today's form and sends no version. */
-export function usePublishedForm(countryCode: string): IntakeFormSettings {
-  const q = useQuery({
-    queryKey: ['public-form', countryCode],
-    queryFn: () => api<IntakeFormSettings>(`/api/public/form/${encodeURIComponent(countryCode)}`),
-    retry: false,
-    staleTime: 5 * 60_000,
-  });
-  return q.data ?? NONE;
+/**
+ * Reads the active country's published version once, when the entry opens, and keeps it for the whole entry: no refetch on re-render,
+ * step change or save, so a version published meanwhile never changes the form under the case worker. A signed-in staff route
+ * (not the public form's, so its address limit never applies). If it cannot be read, the form is today's form and sends no version.
+ */
+export function usePublishedForm(countryId: string): IntakeFormSettings {
+  const [pinned, setPinned] = useState<IntakeFormSettings>(NONE);
+  useEffect(() => {
+    let live = true;
+    api<IntakeFormSettings>('/api/intake/form', { headers: { 'x-country-id': countryId } })
+      .then((f) => { if (live) setPinned(f); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [countryId]);
+  return pinned;
 }
 
 /** The staff form of a version, or undefined for today's form (no version published). */

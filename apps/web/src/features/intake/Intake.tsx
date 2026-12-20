@@ -49,7 +49,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const currency = row?.currency ?? 'USD';
   const includeMedical = country.permissions.includes('medical');
   // the active country's published form version: its labels and required flags, and its number on the submit (none: today's form)
-  const formSettings = usePublishedForm(country.code);
+  const formSettings = usePublishedForm(country.countryId);
   const resolved = useMemo(() => resolvedOf(formSettings), [formSettings]);
 
   const [form, setForm] = useState<IntakeForm>(initialForm);

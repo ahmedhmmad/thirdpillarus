@@ -388,6 +388,24 @@ describe('staff intake API', () => {
     expect(res.body.error).toBe('form_version_unknown');
     expect(res.body.message).toMatch(/version/i);
   });
+  it('staff intake opened on vN is validated against vN and stores vN, even if vN+1 was published in between', async () => {
+    await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+    await formVersion(gz, 1, 'published', { housing: { required: false } });
+    const opened = await inGz(h.get('/api/intake/form', intake)).expect(200);
+    expect(opened.body).toEqual({ version: 1, overrides: { housing: { required: false } } });
+    const f = form({ husbandId: '400000773' }) as Record<string, unknown>;
+    delete f.housing; // optional in v1, the version the entry opened on
+    const id = await draftWith(intake, f);
+    await formVersion(gz, 2, 'published'); // housing required again in v2
+    const res = await submit(intake, id, { formVersion: opened.body.version, confirmDuplicates: true }).expect(201);
+    const rows = await h.admin<{ form_version: number | null }>(`select form_version from households where id = any($1)`, [res.body.householdIds]);
+    expect(rows.every((r) => r.form_version === 1)).toBe(true);
+    // the same answers on v2 are refused: housing is required there
+    const id2 = await draftWith(intake, { ...f, units: form({ husbandId: '400000774' }).units });
+    await submit(intake, id2, { formVersion: 2, confirmDuplicates: true }).expect(422);
+    await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+  });
+
   it('public form hitting its limit does not block staff intake', async () => {
     const ip = '198.51.100.77';
     let status = 200;
