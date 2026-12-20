@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import { AID_KIND_MAP, Money, type AidKind, type CurrencyCode, type Page, type PageQuery } from '@bms/shared';
 import type { DB } from '../../platform/db';
@@ -6,7 +6,9 @@ import { decodeCursor, toPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { checkEvent } from '../money/assistance.checks';
 import { DistributionError, type DistributionErrorCode } from './distributions.errors';
+import { OutboxService } from '../messaging/outbox.service';
 import { lockOpenDistribution } from './distributions.service';
+import { cancelRecipientReminders, queueReminders, rescheduleReminders } from './reminders';
 
 export interface RecipientRow {
   id: string;
@@ -42,6 +44,8 @@ const recipientNotFound = () => new NotFoundException({ error: 'recipient_not_fo
 
 @Injectable()
 export class RecipientsService {
+  constructor(@Inject(OutboxService) private readonly outbox: OutboxService) {}
+
   async add(ctx: RequestCtx, countryId: string, distributionId: string, ids: string[]): Promise<AddResult> {
     return withTx(ctx, async (tx) => {
       const d = await lockOpenDistribution(tx, countryId, distributionId);
@@ -88,14 +92,19 @@ export class RecipientsService {
         if (why) refused.push({ id: b.key, ...why });
         else accepted.push(b);
       }
+      const added: string[] = [];
+      let anyRevived = false;
       for (const b of accepted) {
         const revived = await sql`update distribution_recipients set status = 'waiting', denied_reason = null, via = 'listed', added_by = ${ctx.userId}::uuid, added_at = now()
           where distribution_id = ${distributionId}::uuid and household_id = ${b.householdId}::uuid and person_id is not distinct from ${b.personId}::uuid and status = 'removed'`.execute(tx);
         if (Number(revived.numAffectedRows ?? 0) === 0) {
-          await sql`insert into distribution_recipients (country_id, distribution_id, household_id, person_id, station_id, via, added_by)
-            values (${countryId}::uuid, ${distributionId}::uuid, ${b.householdId}::uuid, ${b.personId}::uuid, null, 'listed', ${ctx.userId}::uuid)`.execute(tx);
-        }
+          added.push((await sql<{ id: string }>`insert into distribution_recipients (country_id, distribution_id, household_id, person_id, station_id, via, added_by)
+            values (${countryId}::uuid, ${distributionId}::uuid, ${b.householdId}::uuid, ${b.personId}::uuid, null, 'listed', ${ctx.userId}::uuid) returning id`.execute(tx)).rows[0]!.id);
+        } else anyRevived = true;
       }
+      // A returning recipient's earlier reminders were cancelled under the same keys, so only a new version can remind them again.
+      if (anyRevived) await rescheduleReminders(tx, this.outbox, distributionId);
+      else if (added.length > 0) await queueReminders(tx, this.outbox, distributionId, added);
       if (accepted.length > 0) {
         await sql`update distributions set recipients_total = recipients_total + ${accepted.length} where id = ${distributionId}::uuid`.execute(tx);
       }
@@ -159,6 +168,7 @@ export class RecipientsService {
         throw new DistributionError('recipient_not_waiting', `Only a recipient who is still waiting can be taken off the list; this one is ${r.status}. A collection that was recorded is corrected by a reversal request, not by removing the family.`, { status: r.status });
       }
       await sql`update distribution_recipients set status = 'removed' where id = ${recipientId}::uuid`.execute(tx);
+      await cancelRecipientReminders(tx, this.outbox, distributionId, recipientId);
       await sql`update distributions set recipients_total = recipients_total - 1 where id = ${distributionId}::uuid`.execute(tx);
     });
   }

@@ -470,6 +470,109 @@ describe('send-household-message job', () => {
     });
   });
 
+  describe('distribution reminders (4c task 5)', () => {
+    let program: string;
+    let loc: string;
+    beforeAll(async () => {
+      program = (await admin<{ id: string }>(`insert into programs (code, name_ar, name_en) values ('RMND','y','Reminders') returning id`))[0]!.id;
+      loc = (await admin<{ id: string }>(`insert into locations (country_id, name, address, map_url) values ($1,'Rimal Hall','S1','https://maps.google.com/?q=1') returning id`, [gz]))[0]!.id;
+      await admin(`insert into messaging_mappings (country_id, purpose, language, content_sid) values ($1,'distribution_reminder','ar','HXok')`, [gz]);
+    });
+    beforeEach(async () => {
+      await admin(`insert into messaging_type_settings (country_id, purpose, enabled, timing) values ($1,'distribution_reminder',true,'d2')`, [gz]);
+    });
+    /** A scheduled distribution on 19 Dec 2026 (now is 17 Dec, 12:00 Gaza), one waiting recipient, and a reminder row for `day`. */
+    const setup = async (o: { day?: string; version?: number; status?: string; lateUntil?: string | null } = {}) => {
+      const f = await family();
+      await admin(`insert into messaging_consents (country_id, person_id, phone_number_id, status, purposes, channels, source) values ($1,$2,$3,'granted','{distribution_reminders}','{whatsapp,sms}','staff_recorded')`, [gz, f.person, f.phone]);
+      const d = (await admin<{ id: string }>(`insert into distributions (country_id, ref_code, program_id, title, date, late_until, location_id, fund_rule, currency, status)
+        values ($1,$2,$3,'Winter','2026-12-19',$4,$5,'zakat_and_sadaqah','USD','pending') returning id`, [gz, `R-${randomUUID().slice(0, 8)}`, program, o.lateUntil ?? null, loc]))[0]!.id;
+      const r = (await admin<{ id: string }>(`insert into distribution_recipients (country_id, distribution_id, household_id) values ($1,$2,$3) returning id`, [gz, d, f.hh]))[0]!.id;
+      await admin(`update distributions set status = 'scheduled' where id = $1`, [d]);
+      const row = (day: string, version = 1) => admin<{ id: string }>(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id)
+         values ($1,'whatsapp','household','distribution_reminder',$2::jsonb,'queued','distribution_reminder',$3,'ar','phone',$4,$5,$6) returning id`,
+        [`remind:${d}:v${version}:${r}:${day}`, JSON.stringify({ distributionId: d, recipientId: r, scheduleVersion: String(version), reminderDate: day }), gz, f.phone, f.hh, f.person]).then((x) => x[0]!.id);
+      return { f, d, r, row, id: await row(o.day ?? '2026-12-17', o.version ?? 1) };
+    };
+    const problems = async (hh: string) => (await admin(`select 1 from review_items where household_id = $1 and kind = 'message_problem'`, [hh])).length;
+
+    it('a needed reminder goes out with the localized date and the place, and its internal fields are never sent', async () => {
+      const s = await setup();
+      expect(await send(s.id)).toBe('accepted');
+      expect(twilio.sent[0]!.variables).toEqual({ firstName: 'أمل', refCode: expect.any(String), link: '', orgShortName: 'الركيزة الثالثة', date: '19 ديسمبر 2026', place: 'Rimal Hall' });
+    });
+
+    it('collected, removed, a distribution no longer scheduled, or an old version -> reminder_not_needed', async () => {
+      const a = await setup();
+      await admin(`update distribution_recipients set status = 'absent' where id = $1`, [a.r]);
+      const b = await setup();
+      await admin(`update distribution_recipients set status = 'removed' where id = $1`, [b.r]);
+      const c = await setup();
+      await admin(`update distributions set status = 'cancelled' where id = $1`, [c.d]);
+      const old = await setup();
+      await admin(`update distributions set schedule_version = 2 where id = $1`, [old.d]);
+      for (const s of [a, b, c, old]) {
+        expect(await send(s.id)).toBe('suppressed');
+        expect(await state(s.id)).toMatchObject({ status: 'suppressed', suppress_reason: 'reminder_not_needed' });
+      }
+      expect(twilio.sent).toHaveLength(0);
+    });
+
+    it('a late-collection repeat after the last collection date is not needed', async () => {
+      const s = await setup({ day: '2026-12-22', lateUntil: '2026-12-21' });
+      nowAt = new Date('2026-12-22T08:00:00Z');
+      expect(await send(s.id)).toBe('suppressed');
+      expect(await state(s.id)).toMatchObject({ suppress_reason: 'reminder_not_needed' });
+    });
+
+    it('still unsent at 21:00 on its date -> reminder_expired', async () => {
+      const s = await setup();
+      nowAt = new Date('2026-12-17T19:00:00Z'); // 21:00 in Gaza
+      expect(await send(s.id)).toBe('suppressed');
+      expect(await state(s.id)).toMatchObject({ suppress_reason: 'reminder_expired' });
+      expect(twilio.sent).toHaveLength(0);
+    });
+
+    it('the d1 reminder and the one on the day, under 24 hours apart, are both sent', async () => {
+      const s = await setup({ day: '2026-12-18' });
+      nowAt = new Date('2026-12-18T16:00:00Z');
+      expect(await send(s.id)).toBe('accepted');
+      const day = await s.row('2026-12-19');
+      nowAt = new Date('2026-12-19T07:00:00Z');
+      expect(await send(day)).toBe('accepted');
+      expect(twilio.sent).toHaveLength(2);
+    });
+
+    it('two reminders of one distribution for the same date to one number (two children sharing it) send once', async () => {
+      const s = await setup();
+      const r2 = randomUUID(); // the second child's recipient row: only its key differs here
+      const twin = (await admin<{ id: string }>(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id)
+         values ($1,'whatsapp','household','distribution_reminder',$2::jsonb,'queued','distribution_reminder',$3,'ar','phone',$4,$5,$6) returning id`,
+        [`remind:${s.d}:v1:${r2}:2026-12-17`, JSON.stringify({ distributionId: s.d, recipientId: s.r, scheduleVersion: '1', reminderDate: '2026-12-17' }), gz, s.f.phone, s.f.hh, s.f.person]))[0]!.id;
+      expect(await send(s.id)).toBe('accepted');
+      expect(await send(twin)).toBe('suppressed');
+      expect(await state(twin)).toMatchObject({ suppress_reason: 'duplicate_recent' });
+    });
+
+    it('a failed d2 reminder opens message_problem; a failure on the distribution day does not', async () => {
+      twilio.send = () => Promise.reject(new TwilioHttpError(400, 'https://api.twilio.com/x'));
+      const early = await setup();
+      expect(await send(early.id)).toBe('failed');
+      expect(await problems(early.f.hh)).toBe(1);
+      const onDay = await setup({ day: '2026-12-19' });
+      nowAt = new Date('2026-12-19T08:00:00Z');
+      expect(await send(onDay.id)).toBe('failed');
+      expect(await problems(onDay.f.hh)).toBe(0);
+    });
+
+    it('internal reminder fields are refused on any other purpose (database allowlist)', async () => {
+      const f = await family();
+      await expect(queued(f, { vars: { reminderDate: '2026-12-17' } })).rejects.toThrow(/household_vars_allowlist/);
+    });
+  });
+
   describe('dispatch', () => {
     it('a pause hold waits 5 minutes, and 250 held rows do not block a newly due row', async () => {
       const f = await family();

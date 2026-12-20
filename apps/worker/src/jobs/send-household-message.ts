@@ -3,7 +3,7 @@ import { recipientNumber } from '../recipient-allowlist';
 import { CountryReachSettingsSchema, PURPOSE_CONSENT, purposeDefaultEnabled, type MessagePurpose } from '@bms/shared';
 import { TwilioHttpError, hasConsent, quietUntil, reserve, settle, type ActiveConfig, type TwilioPort } from '@bms/messaging';
 import type { LinkResolver } from '../messaging/link';
-import { buildVariables, chooseTemplate, ORG_SHORT_NAME, TEST_VARIABLES } from '../messaging/render';
+import { buildVariables, chooseTemplate, ORG_SHORT_NAME, reminderDate, TEST_VARIABLES } from '../messaging/render';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDb = Kysely<any>;
@@ -40,6 +40,11 @@ export const MAX_ATTEMPTS = 4;
 const RETRY_BASE_SECONDS = 60;
 /** A row held by a pause looks again after this, so held rows leave the front of the dispatch queue. */
 const PAUSE_RECHECK_MS = 5 * 60_000;
+/** What opens a reminder's message problem: STOP or no consent, no number, a template that cannot go, a permanent failure. */
+const REMINDER_PROBLEMS = new Set(['no_consent', 'no_contact', 'template_not_approved', 'failed']);
+
+interface ReminderState { needed: boolean; expired: boolean; before_day: boolean; distribution_date: string; place: string | null }
+
 /** Staff's deliberate resends and the channel fallback are not duplicates of an earlier send. */
 const DUPLICATE_EXEMPT = /^(manual|channel|fallback):/;
 
@@ -94,14 +99,25 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
     log('held', { reason });
     return 'held';
   };
+  // A distribution reminder: is it still needed, is its day over, and what it renders (call 4, 5). Null for every other purpose.
+  const reminder = row.purpose === 'distribution_reminder'
+    ? (await sql<ReminderState>`select needed, expired, before_day, to_char(distribution_date, 'YYYY-MM-DD') as distribution_date, place from app.reminder_state(${row.id}::uuid, ${now()}::timestamptz)`.execute(db)).rows[0] ?? null
+    : null;
+  /** The household's message problem (call 6): a reminder opens it for any problem, but only before the distribution day; other purposes for a template problem (4b). */
+  const problem = async (reason: string): Promise<void> => {
+    if (!row.household_id) return;
+    const opens = row.purpose === 'distribution_reminder' ? reminder?.before_day === true && REMINDER_PROBLEMS.has(reason) : reason === 'template_not_approved';
+    if (opens) await sql`select app.open_message_review_item(${row.id}::uuid)`.execute(db);
+  };
   const suppress = async (reason: string): Promise<SendHouseholdOutcome> => {
     await sql`update outbox_messages set status = 'suppressed', suppress_reason = ${reason}, claimed_at = null, updated_at = now() where id = ${row.id}::uuid and status = 'processing'`.execute(db);
-    if (reason === 'template_not_approved' && row.household_id) await sql`select app.open_message_review_item(${row.id}::uuid)`.execute(db);
+    await problem(reason);
     log('suppressed', { reason });
     return 'suppressed';
   };
   const fail = async (detail: string): Promise<SendHouseholdOutcome> => {
     await sql`update outbox_messages set status = 'failed', last_error = ${detail}, updated_at = now() where id = ${row.id}::uuid and status = 'processing'`.execute(db);
+    await problem('failed');
     log('failed', { reason: detail });
     return 'failed';
   };
@@ -120,6 +136,11 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
     // no row: the code default (the 4c types start off, call 1); a type switched off after queuing is caught here (call 5)
     if (!(type ? type.enabled : purposeDefaultEnabled(row.purpose))) return suppress('type_disabled');
   }
+  // 2a. a reminder for a distribution that moved, ended or no longer lists the family is not sent; nor one whose day is over (21:00 local)
+  if (row.purpose === 'distribution_reminder') {
+    if (!reminder?.needed) return suppress('reminder_not_needed');
+    if (reminder.expired) return suppress('reminder_expired');
+  }
   const choice = await chooseTemplate(db, { countryId: row.country_id, purpose: row.purpose, language: row.language, channel: row.channel });
   if (!choice.ok) return suppress(choice.reason);
 
@@ -135,7 +156,11 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
       where o.id <> me.id and o.phone_number_id = ${row.phone_number_id}::uuid and o.channel = ${row.channel}
         and ((o.status in ('accepted', 'sent', 'delivered', 'read') and o.sent_at > now() - interval '24 hours')
              or (o.status = 'processing' and (o.claimed_at, o.id) < (me.claimed_at, me.id)))
-        and m.content_sid = ${choice.contentSid} order by (o.status = 'processing') limit 1`.execute(db)).rows[0];
+        and m.content_sid = ${choice.contentSid}
+        -- two reminders of one distribution on different dates are both sent; two on the same date (two children, one number) are one
+        and (me.purpose <> 'distribution_reminder' or (o.vars ->> 'distributionId', o.vars ->> 'scheduleVersion', o.vars ->> 'reminderDate')
+             is not distinct from (me.vars ->> 'distributionId', me.vars ->> 'scheduleVersion', me.vars ->> 'reminderDate'))
+        order by (o.status = 'processing') limit 1`.execute(db)).rows[0];
     if (dup?.sent) return suppress('duplicate_recent');
     if (dup) return hold('duplicate_in_flight', new Date(now().getTime() + PAUSE_RECHECK_MS));
   }
@@ -166,7 +191,8 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
     link = l.link;
   }
   const built = test ? { ok: true as const, variables: { ...TEST_VARIABLES, orgShortName: ORG_SHORT_NAME[row.language] } }
-    : buildVariables(row.vars, { firstName: d.first_name, refCode: d.ref_code }, row.language, link);
+    : buildVariables(row.vars, { firstName: d.first_name, refCode: d.ref_code }, row.language, link,
+      reminder ? { date: reminderDate(reminder.distribution_date, row.language), place: reminder.place ?? '' } : undefined);
   if (!built.ok) return fail(`variable_not_allowed:${built.variable}`);
 
   // 6. consent, right before the call (it may have been withdrawn while the message was queued); checked before the budget is reserved, so a refusal never touches it

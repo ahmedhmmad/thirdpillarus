@@ -37,6 +37,12 @@ export interface HouseholdMessage {
   trigger: string;
   /** The one variable the caller owns: a reference to the token behind the link the family opens (`digital:<digital id>`). Never the link itself: the worker unseals the token when it sends. */
   linkRef?: string;
+  /** A reminder's own send moment (09:00 local on its date) in place of the type's timing; quiet hours still apply. Null: now. */
+  notBefore?: Date | null;
+  /** Internal fields the worker checks at send time (a reminder's distribution, recipient, version and date): never rendered. */
+  vars?: Record<string, string>;
+  /** False: the caller decides whether a template problem opens the household's message problem (a reminder, call 6). */
+  openProblem?: boolean;
 }
 
 export interface InvitationMessage {
@@ -95,7 +101,7 @@ export class OutboxService {
       where p.id = ${m.personId}::uuid and p.household_id = ${m.householdId}::uuid`.execute(tx)).rows[0];
     if (!p) throw new MessagingError('consent_person_not_found', 'Person not found in the selected country');
     const language = m.language ?? p.preferred_language;
-    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: (m.linkRef ? { linkRef: m.linkRef } : {}) as Record<string, string> };
+    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: { ...m.vars, ...(m.linkRef ? { linkRef: m.linkRef } : {}) } as Record<string, string> };
 
     const phoneChannels = (m.channel ? [m.channel] : [...PHONE_CHANNELS]).filter((c): c is PhoneChannel => c === 'whatsapp' || c === 'sms');
     const contacts = (await sql<{ id: string }>`
@@ -120,10 +126,10 @@ export class OutboxService {
     }
     if (!chosen) return this.insert(tx, m.idempotencyKey, { ...base, ...first, phoneNumberId: contacts[0]!, suppress: 'no_consent' });
 
-    const plan = await this.plan(tx, p.country_id, m.purpose, language, chosen.channel);
+    const plan = await this.plan(tx, p.country_id, m.purpose, language, chosen.channel, m.notBefore);
     if (plan.suppress) {
       const r = await this.insert(tx, m.idempotencyKey, { ...base, channel: chosen.channel, phoneNumberId: chosen.phoneNumberId, notBefore: null, hold: null, suppress: plan.suppress });
-      if (plan.suppress === 'template_not_approved') await this.openReviewItem(tx, p.country_id, m.householdId, m.personId);
+      if (plan.suppress === 'template_not_approved' && m.openProblem !== false) await this.openReviewItem(tx, p.country_id, m.householdId, m.personId);
       return r;
     }
     return this.insert(tx, m.idempotencyKey, { ...base, channel: chosen.channel, phoneNumberId: chosen.phoneNumberId, notBefore: plan.schedule.notBefore, hold: plan.schedule.hold, suppress: null });
@@ -276,13 +282,13 @@ export class OutboxService {
   }
 
   /** Every check that can say "never" for this country, purpose, language and channel; when none does, the schedule (timing, quiet hours, pause). */
-  private async plan(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose, language: 'ar' | 'en', channel: PhoneChannel):
+  private async plan(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose, language: 'ar' | 'en', channel: PhoneChannel, from?: Date | null):
     Promise<{ suppress: SuppressReason; schedule?: undefined } | { suppress?: undefined; schedule: Schedule }> {
     const type = await this.typeSetting(tx, countryId, purpose);
     if (!type.enabled) return { suppress: 'type_disabled' };
     const problem = await this.mappingProblem(tx, countryId, purpose, language, channel);
     if (problem) return { suppress: problem };
-    return { schedule: await this.schedule(tx, countryId, type.timing, true) };
+    return { schedule: await this.schedule(tx, countryId, type.timing, true, from) };
   }
 
   /**
@@ -306,14 +312,15 @@ export class OutboxService {
   }
 
   /** When the message may go: the type's timing, then past quiet hours (country time zone); held while either pause is on. */
-  private async schedule(tx: Kysely<DB>, countryId: string, timing: MessageTiming, quiet: boolean): Promise<Schedule> {
+  private async schedule(tx: Kysely<DB>, countryId: string, timing: MessageTiming, quiet: boolean, from?: Date | null): Promise<Schedule> {
     const c = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
     const g = (await sql<{ global_paused: boolean }>`select global_paused from messaging_config where id = 1`.execute(tx)).rows[0];
     const s = CountryReachSettingsSchema.safeParse(c.settings);
     const reach = s.success ? s.data : CountryReachSettingsSchema.parse({});
     const now = this.now();
     let at = now;
-    if (timing === 'one_hour') at = new Date(now.getTime() + 3_600_000);
+    if (from !== undefined) at = from && from.getTime() > now.getTime() ? from : now; // the caller's own moment replaces the timing
+    else if (timing === 'one_hour') at = new Date(now.getTime() + 3_600_000);
     else if (timing === 'next_morning') at = nextMorning(now, c.time_zone);
     if (quiet) at = quietUntil(at, c.time_zone, reach.quietStart, reach.quietEnd) ?? at;
     return { notBefore: at.getTime() === now.getTime() ? null : at, hold: g?.global_paused !== false || reach.messagingPaused ? 'paused' : null };
