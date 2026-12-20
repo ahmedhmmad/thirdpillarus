@@ -3,6 +3,7 @@ import { api } from '../../api/client';
 import type { Page } from '../../api/hooks';
 import { formatDate, localeFor, type Lang } from '../../i18n/format';
 import type { Tone } from '../../ui/Badge';
+import type { HouseholdRow } from '../beneficiaries/types';
 
 /** What GET /api/messages answers (apps/api messaging messages.service). A row never carries a message body or a full number. */
 export interface MessageRow {
@@ -29,7 +30,7 @@ export interface MessageRow {
 }
 export interface TimelineEvent { at: string; kind: 'queued' | 'handed_over' | 'status' | 'confirmed' | 'suppressed' | 'fallback'; status?: string; reason?: string; channel?: string; messageId?: string }
 export interface MessageDetail extends MessageRow { lastError: string | null; timeline: TimelineEvent[] }
-export interface ReplyRow { id: string; maskedPhone: string | null; channel: 'whatsapp' | 'sms'; body: string | null; receivedAt: string; unknownNumber: boolean }
+export interface ReplyRow { id: string; maskedPhone: string | null; channel: 'whatsapp' | 'sms'; body: string | null; receivedAt: string; unknownNumber: boolean; assignable: boolean; earlierIds: string[] }
 export interface TemplateRow { contentSid: string; name: string; language: string; variables: string[]; whatsappState: string; usedFor: Array<{ purpose: string; language: string }> }
 export interface QueueResult { outboxId: string; status: 'queued' | 'suppressed'; reason?: string }
 
@@ -117,3 +118,16 @@ export const useTypeSettings = (countryId: string) =>
 /** One change at a time; the answer is the whole list, so the screen shows what the server now holds. */
 export const saveTypeSetting = (countryId: string, c: TypeChange) =>
   api<TypeSetting[]>('/api/messaging/types', { method: 'PUT', headers: headers(countryId), json: { countryId, ...c } });
+
+/** Links a reply from a shared or unknown number, and the earlier ones ticked, to a household of the working country (its head is the person). */
+export const assignReply = (countryId: string, id: string, householdId: string, alsoInboundIds: string[]) =>
+  api<{ linked: number }>(`/api/messaging/inbound/${encodeURIComponent(id)}/household`, { method: 'PUT', headers: headers(countryId), json: { countryId, householdId, alsoInboundIds } });
+
+/** The Beneficiaries search (GET /api/households?q=), for choosing the family of a reply. Asks only once something is typed. */
+export const useHouseholdSearch = (countryId: string, q: string) =>
+  useQuery({
+    queryKey: ['households', countryId, { q }],
+    queryFn: () => api<Page<HouseholdRow>>(`/api/households?${new URLSearchParams({ q, limit: '20' })}`, { headers: headers(countryId) }),
+    enabled: q.trim().length >= 2,
+    retry: false,
+  });

@@ -247,6 +247,7 @@
       "householdRef": {}
     }
   },
+  "errors_household_country_mismatch": "هذه الأسرة ليست في البلد المختار. اختر أسرة من هذا البلد.",
   "errors_household_in_distribution": "الأسرة {householdRef} موجودة في هذا التوزيع بالفعل. ابحث عنها في القائمة.",
   "@errors_household_in_distribution": {
     "placeholders": {
@@ -261,6 +262,8 @@
   },
   "errors_household_not_found": "أسرة في الطلب ليست في هذه الدولة. تحقق من رموز المراجع، أو اسأل مدير الدولة إن كان يجب إدراج الأسرة.",
   "errors_identity_not_checked": "تأكد من أن الشخص يطابق السجل (الصورة أو الهوية) قبل تسجيل الاستلام.",
+  "errors_inbound_media_not_found": "هذا المرفق غير محفوظ. اطلب من العائلة إرساله مرة أخرى كصورة أو ملف PDF أو رسالة صوتية.",
+  "errors_inbound_not_assignable": "لم يُعثر على هذا الرد، أو أنه مربوط بأسرة، أو أنه من رقم غير معروف (يربطه مسؤول النظام). أعد تحميل الردود.",
   "errors_insufficient_balance": "الزكاة المحتجزة لـ {names} أقل من قيمة الصنف. خفّض القيمة أو استبعدهم أو اطلب من المالية مراجعة الرصيد المحتجز.",
   "@errors_insufficient_balance": {
     "placeholders": {
@@ -454,6 +457,7 @@
     }
   },
   "errors_person_not_found": "شخص في الطلب ليس في هذه الدولة. هذا التوزيع يضم أشخاصًا، فأرسل معرّفات الأشخاص؛ وتحقق منها مع مدير الدولة.",
+  "errors_person_not_in_household": "هذا الشخص ليس فردًا حيًا في هذه الأسرة. اختر فردًا من الأسرة.",
   "errors_production_not_authorized": "ترحيل الموافقات السابقة متوقف في بيئة الإنتاج. لا يعمل إلا بعد أن يضبط مالك المنصة (من يملك صلاحية كتابة إعداد AWS المسمى /bms/consent-migration-authorized) قيمته على true بطلب من مدير النظام وبعد مراجعة التجربة الجافة. لم يتغير شيء.",
   "errors_program_country": "البرنامج {programName} لا يعمل في {countryName}. اختر برنامجًا آخر أو اطلب من مدير النظام ربطه بهذه الدولة.",
   "@errors_program_country": {

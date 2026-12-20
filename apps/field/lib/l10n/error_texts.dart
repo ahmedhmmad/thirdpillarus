@@ -101,12 +101,15 @@ String? errorTextFor(
     'history_not_found' => t.errors_history_not_found,
     'holder_invalid' => t.errors_holder_invalid(p('householdRef')),
     'holder_needed' => t.errors_holder_needed(p('householdRef')),
+    'household_country_mismatch' => t.errors_household_country_mismatch,
     'household_in_distribution' => t.errors_household_in_distribution(
       p('householdRef'),
     ),
     'household_inactive' => t.errors_household_inactive(p('householdRef')),
     'household_not_found' => t.errors_household_not_found,
     'identity_not_checked' => t.errors_identity_not_checked,
+    'inbound_media_not_found' => t.errors_inbound_media_not_found,
+    'inbound_not_assignable' => t.errors_inbound_not_assignable,
     'insufficient_balance' => t.errors_insufficient_balance(p('names')),
     'invalid_cursor' => t.errors_invalid_cursor,
     'invitation_already_registered' => t.errors_invitation_already_registered,
@@ -181,6 +184,7 @@ String? errorTextFor(
     'permission_revoked' => t.errors_permission_revoked(p('countryName')),
     'person_deceased' => t.errors_person_deceased(p('names')),
     'person_not_found' => t.errors_person_not_found,
+    'person_not_in_household' => t.errors_person_not_in_household,
     'production_not_authorized' => t.errors_production_not_authorized,
     'program_country' => t.errors_program_country(
       p('programName'),

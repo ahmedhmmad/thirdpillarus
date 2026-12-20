@@ -1,4 +1,5 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { Fragment, useMemo, useState, type KeyboardEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { apiErrorText } from '../../api/error-text';
@@ -17,7 +18,8 @@ import { useMe } from '../auth/me';
 import { MessageDetail, statusNote } from './MessageDetail';
 import { MessageTypes } from './MessageTypes';
 import { TemplatesPage } from './TemplatesPage';
-import { costText, NO_FILTERS, PURPOSES, statusTone, TAB_STATUSES, TABS, useMessages, useReplies, whenText, type Filters, type Tab } from './messages-api';
+import { assignReply, costText, NO_FILTERS, PURPOSES, statusTone, TAB_STATUSES, TABS, useHouseholdSearch, useMessages, useReplies, whenText, type Filters, type ReplyRow, type Tab } from './messages-api';
+import { nameOf } from '../beneficiaries/types';
 import './messages.css';
 
 /** Messages (Communications.dc.html): what went to families by WhatsApp and SMS, what is waiting, what needs a person, and the templates. */
@@ -186,8 +188,10 @@ function Replies({ countryId, lang }: { countryId: string; lang: Lang }) {
   if (q.isPending) return <p aria-busy="true">{t('common.loading')}</p>;
   if (q.isError) return <Notice kind="error">{apiErrorText(q.error, t)}</Notice>;
   if (rows.length === 0) return <EmptyState>{t('messages.empty.replies')}</EmptyState>;
+  const toAssign = rows.filter((r) => r.assignable);
   return (
     <div className="msg-stack">
+      {toAssign.length > 0 && <ToAssign countryId={countryId} lang={lang} rows={toAssign} all={rows} />}
       <p className="msg-help">{t('messages.replies.help')}</p>
       <div className="card msg-card">
         <TableWrap label={t('messages.tabs.replies')}>
@@ -213,5 +217,101 @@ function Replies({ countryId, lang }: { countryId: string; lang: Lang }) {
         {q.hasNextPage && <div className="msg-more"><button type="button" className="neutral" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t('messages.loadMore')}</button></div>}
       </div>
     </div>
+  );
+}
+
+/**
+ * Replies to assign (plan call 8): replies from a number shared by families of this country, or (System Admins) from a number nobody knows.
+ * Assigning links that reply and only the earlier ones ticked: unticked for a shared number, ticked for an unknown one.
+ */
+function ToAssign({ countryId, lang, rows, all }: { countryId: string; lang: Lang; rows: ReplyRow[]; all: ReplyRow[] }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState<string | null>(null);
+  const [done, setDone] = useState<number | null>(null);
+  return (
+    <div className="card msg-card msg-assign">
+      <h2 className="msg-assign-title">{t('messages.assign.title')}</h2>
+      <p className="msg-help">{t('messages.assign.help')}</p>
+      {done !== null && <Notice kind="ok">{t('messages.assign.done', { count: done })}</Notice>}
+      <TableWrap label={t('messages.assign.title')}>
+        <table className="table msg-table">
+          <thead>
+            <tr><th scope="col">{t('messages.replies.from')}</th><th scope="col">{t('messages.cols.time')}</th><th scope="col">{t('messages.replies.text')}</th><th scope="col"><span className="msg-sr">{t('messages.cols.actions')}</span></th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <Fragment key={r.id}>
+                <tr>
+                  <td>{r.maskedPhone ? <Ltr>{r.maskedPhone}</Ltr> : '—'}{r.unknownNumber && <div className="msg-sub">{t('messages.replies.unknown')}</div>}</td>
+                  <td className="msg-nowrap"><DateText>{whenText(r.receivedAt, lang)}</DateText></td>
+                  <td dir="auto" className="msg-reply">{r.body ?? '—'}</td>
+                  <td>
+                    <button type="button" className="neutral compact" aria-expanded={open === r.id} onClick={() => { setOpen(open === r.id ? null : r.id); setDone(null); }}
+                      aria-label={`${t('messages.assign.open')}: ${r.body ?? r.maskedPhone ?? ''}`}>{t('messages.assign.open')}</button>
+                  </td>
+                </tr>
+                {open === r.id && (
+                  <tr><td colSpan={4}>
+                    <AssignForm countryId={countryId} lang={lang} reply={r} earlier={r.earlierIds.map((id) => all.find((x) => x.id === id)).filter((x): x is ReplyRow => Boolean(x))}
+                      onClose={() => setOpen(null)} onDone={(n) => { setOpen(null); setDone(n); }} />
+                  </td></tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </TableWrap>
+    </div>
+  );
+}
+
+function AssignForm({ countryId, lang, reply, earlier, onClose, onDone }: { countryId: string; lang: Lang; reply: ReplyRow; earlier: ReplyRow[]; onClose: () => void; onDone: (n: number) => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [text, setText] = useState('');
+  const [householdId, setHouseholdId] = useState('');
+  // An unknown number is one sender; a shared number is several families, so nothing earlier is assumed.
+  const [ticked, setTicked] = useState<string[]>(() => (reply.unknownNumber ? earlier.map((e) => e.id) : []));
+  const search = useHouseholdSearch(countryId, text);
+  const save = useMutation({
+    mutationFn: () => assignReply(countryId, reply.id, householdId, ticked),
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ['message-replies', countryId] }); onDone(r.linked); },
+  });
+  const found = search.data?.items ?? [];
+  const id = `msg-assign-${reply.id}`;
+  return (
+    <form className="msg-assign-form" onSubmit={(e) => { e.preventDefault(); if (householdId) save.mutate(); }}>
+      <div className="field">
+        <label htmlFor={`${id}-q`}>{t('messages.assign.search')}</label>
+        <input id={`${id}-q`} type="search" value={text} placeholder={t('messages.assign.searchHint')} onChange={(e) => { setText(e.target.value); setHouseholdId(''); }} />
+      </div>
+      {search.isSuccess && (found.length === 0 ? <p className="msg-help">{t('messages.assign.noMatch')}</p> : (
+        <div className="field">
+          <label htmlFor={`${id}-hh`}>{t('messages.assign.household')}</label>
+          <select id={`${id}-hh`} value={householdId} onChange={(e) => setHouseholdId(e.target.value)}>
+            <option value="">{t('messages.assign.choose')}</option>
+            {found.map((h) => <option key={h.id} value={h.id}>{[h.refCode, h.head ? nameOf(h.head, lang) : null].filter(Boolean).join(' · ')}</option>)}
+          </select>
+        </div>
+      ))}
+      {search.isError && <Notice kind="error">{apiErrorText(search.error, t)}</Notice>}
+      {earlier.length > 0 && (
+        <fieldset className="msg-assign-earlier">
+          <legend>{t('messages.assign.earlier')}</legend>
+          <p className="msg-help">{t(reply.unknownNumber ? 'messages.assign.earlierUnknown' : 'messages.assign.earlierShared')}</p>
+          {earlier.map((e) => (
+            <label key={e.id} className="msg-assign-check">
+              <input type="checkbox" checked={ticked.includes(e.id)} onChange={(ev) => setTicked(ev.target.checked ? [...ticked, e.id] : ticked.filter((x) => x !== e.id))} />
+              <DateText>{whenText(e.receivedAt, lang)}</DateText> <span dir="auto">{e.body ?? '—'}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {save.isError && <Notice kind="error">{apiErrorText(save.error, t)}</Notice>}
+      <div className="msg-actions">
+        <button type="submit" disabled={!householdId || save.isPending}>{t('messages.assign.submit')}</button>
+        <button type="button" className="neutral" onClick={onClose}>{t('messages.assign.cancel')}</button>
+      </div>
+    </form>
   );
 }

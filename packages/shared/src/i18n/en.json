@@ -2056,7 +2056,10 @@
     "repeat_not_allowed": "Only the distribution reminder can be sent again.",
     "reply_window_closed": "The family's last message on this number was more than 24 hours ago. Only an approved template can be sent now.",
     "number_opted_out": "This number replied STOP. It can't be messaged until it sends START.",
-    "inbound_media_not_found": "This attachment is not kept. Ask the family to send it again as a picture, PDF or voice note."
+    "inbound_media_not_found": "This attachment is not kept. Ask the family to send it again as a picture, PDF or voice note.",
+    "inbound_not_assignable": "This reply was not found, is already linked to a household, or comes from a number nobody knows (a System Admin assigns those). Reload the replies.",
+    "household_country_mismatch": "The household is not in the selected country. Choose a household of this country.",
+    "person_not_in_household": "The person is not a living member of this household. Choose a member of the household."
   },
   "distributions": {
     "overrideReasons": {
@@ -3363,6 +3366,22 @@
       "notFinal": "This message can be sent again once it is delivered, has failed or was stopped. Until then, sending it again could reach the family twice.",
       "queued": "Queued. The new message appears in the list as soon as it is sent.",
       "suppressed": "It was not queued. {reason}"
+    },
+    "assign": {
+      "title": "Replies to assign",
+      "help": "These replies come from a number shared by several families, or from a number nobody knows, so they are not on any family's thread. Choose the family that sent each one.",
+      "open": "Assign",
+      "search": "Find the family",
+      "searchHint": "Name, phone, reference code or ID number",
+      "household": "Family",
+      "choose": "Choose a family",
+      "noMatch": "No family matches.",
+      "earlier": "Earlier replies from this number",
+      "earlierShared": "This number belongs to several families: tick only the replies this family sent.",
+      "earlierUnknown": "This number is not on file: its earlier replies are ticked. Untick any this family did not send.",
+      "submit": "Assign to this family",
+      "cancel": "Cancel",
+      "done": "Linked {{count}} replies to the family."
     },
     "replies": {
       "help": "Replies from families (other than STOP and START). Nobody answers them automatically: call or message the family if they need a response.",

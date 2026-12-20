@@ -52,3 +52,10 @@
 .msg-switch[aria-checked='true'] { background: var(--c-navy); border-color: var(--c-navy); }
 .msg-switch[aria-checked='true']::after { inset-inline-start: 23px; }
 .msg-switch:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Replies to assign (Task 9) */
+.msg-assign { display: flex; flex-direction: column; gap: var(--sp-8); }
+.msg-assign-title { margin: 0; font-size: var(--fs-control); color: var(--c-ink); }
+.msg-assign-form { display: flex; flex-direction: column; gap: var(--sp-10); padding-block: var(--sp-8); }
+.msg-assign-earlier { display: flex; flex-direction: column; gap: var(--sp-6); margin: 0; padding: var(--sp-8) var(--sp-12); border: 1px solid var(--c-line-soft); border-radius: var(--r-card, 8px); }
+.msg-assign-check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); font-size: var(--fs-control); }

@@ -247,6 +247,7 @@
       "householdRef": {}
     }
   },
+  "errors_household_country_mismatch": "The household is not in the selected country. Choose a household of this country.",
   "errors_household_in_distribution": "The household {householdRef} is already in this distribution. Find them in the list instead.",
   "@errors_household_in_distribution": {
     "placeholders": {
@@ -261,6 +262,8 @@
   },
   "errors_household_not_found": "A household in the request is not in this country. Check the reference codes, or ask a Country Manager if the family should be listed.",
   "errors_identity_not_checked": "Confirm that the person matches the record (photo or ID) before recording the collection.",
+  "errors_inbound_media_not_found": "This attachment is not kept. Ask the family to send it again as a picture, PDF or voice note.",
+  "errors_inbound_not_assignable": "This reply was not found, is already linked to a household, or comes from a number nobody knows (a System Admin assigns those). Reload the replies.",
   "errors_insufficient_balance": "The zakat held for {names} is less than the item amount. Lower the amount, leave them out, or ask Finance to check the held balance.",
   "@errors_insufficient_balance": {
     "placeholders": {
@@ -454,6 +457,7 @@
     }
   },
   "errors_person_not_found": "A person in the request is not in this country. This distribution lists people, so send person ids; check them with a Country Manager.",
+  "errors_person_not_in_household": "The person is not a living member of this household. Choose a member of the household.",
   "errors_production_not_authorized": "The legacy consent migration is switched off in production. It runs only after the platform owner (whoever can write the AWS setting /bms/consent-migration-authorized) sets it to true, at a System Admin’s request and after the dry run was reviewed. Nothing was changed.",
   "errors_program_country": "The program {programName} does not run in {countryName}. Choose another program, or ask a System Admin to attach it to this country.",
   "@errors_program_country": {
