@@ -14,6 +14,7 @@ declare
   v_admin boolean;
   v_from text;
   v_ids bigint[];
+  v_n int;
 begin
   if not exists (select 1 from public.persons p where p.id = p_person and p.household_id = p_household and p.country_id = p_country) then
     return 0;
@@ -27,10 +28,15 @@ begin
   if not (p_ids[1] = any (v_ids)) then
     return 0;
   end if;
-  update public.inbound_messages set country_id = p_country, household_id = p_household, person_id = p_person where id = any (v_ids);
+  update public.inbound_messages set country_id = p_country, household_id = p_household, person_id = p_person where id = any (v_ids) and household_id is null;
+  get diagnostics v_n = row_count;
+  -- another assign got there first (the rows above were read before its update committed): this one changes nothing
+  if v_n = 0 then
+    return 0;
+  end if;
   update public.inbound_media set country_id = p_country where inbound_id = any (v_ids) and country_id is null;
   insert into public.review_items (country_id, kind, household_id, person_id) values (p_country, 'reply', p_household, p_person) on conflict do nothing;
-  return cardinality(v_ids);
+  return v_n;
 end $$;
 revoke all on function app.assign_inbound(bigint[], uuid, uuid, uuid) from public;
 grant execute on function app.assign_inbound(bigint[], uuid, uuid, uuid) to app_api;

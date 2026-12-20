@@ -98,7 +98,7 @@ export interface ThreadItem {
   /** A staff free-text reply (no purpose; its text is not shown). */
   freeText: boolean;
   /** A reply's attachments: a kept one opens through GET /api/inbound-media/:id/url; a refused one was not kept. */
-  media?: Array<{ id: string; contentType: string } | { refused: true; contentType: string }>;
+  media?: Array<{ id: string; contentType: string } | { refused: 'type' | 'size'; contentType: string }>;
 }
 export interface ThreadPage { items: ThreadItem[]; nextCursor: string | null }
 export interface ReachDigitalId {

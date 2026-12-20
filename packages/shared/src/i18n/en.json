@@ -3138,6 +3138,7 @@
       "emptyReply": "(no text)",
       "mediaOpen": "Open attachment",
       "mediaRefused": "Attachment not kept (type not allowed)",
+      "mediaTooLarge": "Attachment not kept (larger than 10 MB)",
       "staffReply": "Reply from staff",
       "replyLabel": "Reply to the family",
       "hoursLeft": "{hours} h left to answer in your own words",

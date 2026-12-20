@@ -39,7 +39,7 @@ export interface ThreadItem {
   /** A reply's attachments (Task 8): a kept one opens through GET /api/inbound-media/:id/url; a refused one only says so. */
   media?: ThreadMedia[];
 }
-export type ThreadMedia = { id: string; contentType: string } | { refused: true; contentType: string };
+export type ThreadMedia = { id: string; contentType: string } | { refused: 'type' | 'size'; contentType: string };
 export interface ThreadPage { items: ThreadItem[]; nextCursor: string | null }
 const THREAD_PAGE = 50;
 
@@ -288,11 +288,11 @@ export class DigitalIdService {
     const rows = (await sql<{
       key: string; dir: 'out' | 'in'; at: string; person_id: string | null; channel: Channel; purpose: MessagePurpose | null; status: string | null;
       suppress_reason: string | null; link_ref: string | null; sent_at: Date | null; body: string | null; free_text: boolean;
-      media: Array<{ id: string; contentType: string; refused: boolean }> | null;
+      media: Array<{ id: string; contentType: string; refused: 'type' | 'size' | null }> | null;
     }>`
       select t.key, t.dir, to_char(t.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at, t.person_id, t.channel, t.purpose, t.status,
              t.suppress_reason, t.link_ref, t.sent_at, t.body, t.free_text,
-             (select json_agg(json_build_object('id', x.id::text, 'contentType', x.content_type, 'refused', x.refused is not null) order by x.n)
+             (select json_agg(json_build_object('id', x.id::text, 'contentType', x.content_type, 'refused', x.refused) order by x.n)
               from inbound_media x where x.inbound_id = t.inbound_id) as media
       from (
         -- a staff reply that failed at send time shows why (its window closed) in place of a suppress reason
@@ -315,7 +315,7 @@ export class DigitalIdService {
       items: page.map((r) => ({
         id: r.key, direction: r.dir, at: r.at, personId: r.person_id, channel: r.channel, purpose: r.purpose, status: r.status, suppressReason: r.suppress_reason,
         digitalIdId: r.link_ref?.startsWith('digital:') ? r.link_ref.slice(8) : null, sentAt: r.sent_at ? r.sent_at.toISOString() : null, body: r.body, freeText: r.free_text,
-        ...(r.media ? { media: r.media.map((x): ThreadMedia => (x.refused ? { refused: true, contentType: x.contentType } : { id: x.id, contentType: x.contentType })) } : {}),
+        ...(r.media ? { media: r.media.map((x): ThreadMedia => (x.refused ? { refused: x.refused, contentType: x.contentType } : { id: x.id, contentType: x.contentType })) } : {}),
       })),
       nextCursor: rows.length > THREAD_PAGE && last ? encodeThreadCursor(last.at, last.key) : null,
     };

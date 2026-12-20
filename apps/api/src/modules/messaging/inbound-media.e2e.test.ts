@@ -66,9 +66,10 @@ describe('reply media', () => {
     await hooks.applyInbound({ From: `whatsapp:${f.e164}`, Body: 'see', MessageSid: 'SMmedia3', NumMedia: '2', MediaUrl0: media(3), MediaContentType0: 'image/png', MediaUrl1: media(4), MediaContentType1: 'video/mp4' });
     await record('SMmedia3', 0, 'image/png', null);
     await record('SMmedia3', 1, 'video/mp4', 'type');
+    await record('SMmedia3', 2, 'video/mp4', 'size');
     const thread = await h.get(`/api/households/${f.hh}/thread`, worker).set('x-country-id', gz).expect(200);
     const item = thread.body.items.find((i: { direction: string }) => i.direction === 'in');
-    expect(item.media).toEqual([{ id: expect.any(String), contentType: 'image/png' }, { refused: true, contentType: 'video/mp4' }]);
+    expect(item.media).toEqual([{ id: expect.any(String), contentType: 'image/png' }, { refused: 'type', contentType: 'video/mp4' }, { refused: 'size', contentType: 'video/mp4' }]);
     const reach = await h.get(`/api/households/${f.hh}/reach`, worker).set('x-country-id', gz).expect(200);
     expect(reach.body.thread.items.find((i: { id: string }) => i.id === item.id).media).toEqual(item.media);
 

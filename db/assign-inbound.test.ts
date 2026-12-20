@@ -52,6 +52,17 @@ describe('assign inbound (0078)', () => {
     expect(await assign(CM, [gz], [r1])).toBe(0);
   });
 
+  it('a second assign of a linked reply, even to another household, changes nothing', async () => {
+    const r = await inbound(gz, '+970599000790');
+    expect(await assign(CM, [gz], [r])).toBe(1);
+    const hh2 = (await a(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [gz]))[0]!.id;
+    const p2 = (await a(`insert into persons (country_id, household_id, role_in_household, name_en) values ($1,$2,'head','Lina') returning id`, [gz, hh2]))[0]!.id;
+    const api = db.asRole('app_api', [gz], CM);
+    const n = await sql<{ n: number }>`select app.assign_inbound(${[r]}::bigint[], ${gz}::uuid, ${hh2}::uuid, ${p2}::uuid) as n`.execute(api).then((x) => x.rows[0]!.n).finally(() => api.destroy());
+    expect(n).toBe(0);
+    expect(await a(`select household_id from inbound_messages where id = $1`, [r])).toEqual([{ household_id: hh }]);
+  });
+
   it('another country\'s session links nothing', async () => {
     const r = await inbound(gz, '+970599000782');
     expect(await assign(CM, [eg], [r])).toBe(0);

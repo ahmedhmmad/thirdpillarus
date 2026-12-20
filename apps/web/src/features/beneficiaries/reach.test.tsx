@@ -108,13 +108,14 @@ describe('messaging block', () => {
 
   it('a reply\'s attachment opens through its presigned URL on click; a refused one says it was not kept, in Arabic too', async () => {
     const r = reach();
-    r.thread.items[0] = { ...r.thread.items[0]!, media: [{ id: '41', contentType: 'image/jpeg' }, { refused: true, contentType: 'video/mp4' }] };
+    r.thread.items[0] = { ...r.thread.items[0]!, media: [{ id: '41', contentType: 'image/jpeg' }, { refused: 'type', contentType: 'video/mp4' }, { refused: 'size', contentType: 'video/mp4' }] };
     const open = vi.fn();
     vi.stubGlobal('open', open);
     vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ url: 'https://s3.example/inbound/7/0?sig', expiresInSeconds: 300 }), { status: 200 }));
     mount('en', <MessagingBlock reach={r} householdId={HH} countryId={GZ} />);
     expect(fetch).not.toHaveBeenCalled(); // no extra call on load
     expect(screen.getByText(en.reach.messages.mediaRefused)).toBeTruthy();
+    expect(screen.getByText(en.reach.messages.mediaTooLarge)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: en.reach.messages.mediaOpen }));
     await waitFor(() => expect(open).toHaveBeenCalledWith('https://s3.example/inbound/7/0?sig', '_blank', 'noopener,noreferrer'));
     const [url, init] = vi.mocked(fetch).mock.calls[0]!;
@@ -123,6 +124,7 @@ describe('messaging block', () => {
     cleanup();
     mount('ar', <MessagingBlock reach={r} householdId={HH} countryId={GZ} />);
     expect(screen.getByText(ar.reach.messages.mediaRefused)).toBeTruthy();
+    expect(screen.getByText(ar.reach.messages.mediaTooLarge)).toBeTruthy();
     expect(screen.getByRole('button', { name: ar.reach.messages.mediaOpen })).toBeTruthy();
   });
 

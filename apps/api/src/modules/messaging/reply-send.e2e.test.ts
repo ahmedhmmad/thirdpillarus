@@ -69,6 +69,18 @@ describe('staff replies', () => {
     expect(t.body.items[0]).toMatchObject({ id: `o:${r.body.outboxId}`, direction: 'out', purpose: null, freeText: true });
   });
 
+  it('the same text to the same reply twice (a double click) queues one row; another text queues another', async () => {
+    const f = await family();
+    const body = { inboundId: `i:${f.inbound.padStart(19, '0')}`, body: 'Sunday at 10' };
+    const a = await post(f.hh, body).expect(201);
+    const b = await post(f.hh, body).expect(201);
+    expect(b.body.outboxId).toBe(a.body.outboxId);
+    expect(await h.admin(`select id from outbox_messages where household_id = $1 and template = 'free_text'`, [f.hh])).toHaveLength(1);
+    expect(await jobs(a.body.outboxId)).toBe(1);
+    const c = await post(f.hh, { ...body, body: 'Sunday at 11' }).expect(201);
+    expect(c.body.outboxId).not.toBe(a.body.outboxId);
+  });
+
   it('at 24 h + 1 min: 422 reply_window_closed', async () => {
     const f = await family({ agoMin: 24 * 60 + 1 });
     const r = await post(f.hh, { inboundId: f.inbound, body: 'Hello' }).expect(422);

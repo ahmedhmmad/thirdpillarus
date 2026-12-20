@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
@@ -264,12 +264,20 @@ export class OutboxService {
     if (stopped?.s === true) throw new MessagingError('number_opted_out', 'This number replied STOP. It can\'t be messaged until it sends START.');
 
     const { hold } = await this.schedule(tx, r.countryId, 'immediate', false);
+    const key = `reply:${r.inboundId}:${createHash('sha256').update(r.body).digest('hex')}`;
     const ins = await sql<{ id: string }>`
       insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind,
                                    phone_number_id, household_id, person_id, hold_reason, body)
-      values (${`reply:${randomUUID()}`}, ${inbound.channel}, 'household', 'free_text', '{}'::jsonb, 'queued', null, ${r.countryId}::uuid, ${inbound.language}, 'phone',
+      values (${key}, ${inbound.channel}, 'household', 'free_text', '{}'::jsonb, 'queued', null, ${r.countryId}::uuid, ${inbound.language}, 'phone',
               ${inbound.phone_id}::uuid, ${r.householdId}::uuid, ${inbound.person_id}::uuid, ${hold}, ${r.body})
+      on conflict (idempotency_key) do nothing
       returning id`.execute(tx);
+    if (ins.rows.length === 0) {
+      // the same text to the same reply again (a double click): the first one stands
+      const first = (await sql<{ id: string }>`select id from outbox_messages where idempotency_key = ${key}`.execute(tx)).rows[0]!;
+      const cc = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${r.countryId}::uuid`.execute(tx)).rows[0]!;
+      return { outboxId: first.id, quietHoursWarning: this.quietNow(cc.time_zone, cc.settings), segments: inbound.channel === 'sms' ? smsSegments(r.body) : 1 };
+    }
     const outboxId = ins.rows[0]!.id;
     await sql`select app.audit_business('reply_sent', null, ${JSON.stringify({ outboxId, householdId: r.householdId, channel: inbound.channel, length: r.body.length })}::jsonb)`.execute(tx);
     if (!hold) await this.notify.queueHouseholdSend(tx, outboxId);

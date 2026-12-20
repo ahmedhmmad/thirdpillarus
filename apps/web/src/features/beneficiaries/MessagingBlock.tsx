@@ -92,7 +92,7 @@ export function MessagingBlock({ reach, householdId, countryId }: { reach: House
                     <span className="hh-label">{t('reach.messages.reply')}</span>
                     <span className="reach-bubble-text" dir="auto">{m.body || (m.media?.length ? null : t('reach.messages.emptyReply'))}</span>
                     {m.media?.map((x, i) => ('refused' in x
-                      ? <span key={i} className="hh-meta">{t('reach.messages.mediaRefused')}</span>
+                      ? <span key={i} className="hh-meta">{t(x.refused === 'size' ? 'reach.messages.mediaTooLarge' : 'reach.messages.mediaRefused')}</span>
                       : <button key={x.id} type="button" className="neutral" onClick={() => void openMedia(x.id)}>{t('reach.messages.mediaOpen')}</button>))}
                     <span className="hh-meta">{meta}</span>
                   </span>
