@@ -56,11 +56,11 @@ class HandoverRequest {
   final String? tokenHash;
   final bool identityChecked;
 
-  /// The distribution pays from held zakat: online-only (plan call 2).
+  /// The distribution pays from held zakat.
   final bool heldTrust;
   final bool heldReview;
 
-  /// Held trust with no connection: the handover must not start.
+  /// Older packages cannot queue a pending journal.
   bool get refusedOffline => heldTrust && !heldReview && !online;
 }
 

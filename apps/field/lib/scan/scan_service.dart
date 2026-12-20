@@ -50,8 +50,7 @@ class NoLocalList implements Exception {
   String toString() => 'NoLocalList';
 }
 
-/// A held-trust distribution pays from held zakat and is online-only: with no answer in time there is no offline
-/// decision to show (plan call 2).
+/// A legacy held-trust list does not advertise offline journal review.
 class HeldTrustOffline implements Exception {
   const HeldTrustOffline();
   @override

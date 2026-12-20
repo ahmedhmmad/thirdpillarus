@@ -84,7 +84,7 @@ class HandoverNotSaved extends ConfirmOutcome {
 ///    the same handover, same UUID, as a `collection` queue item with `mode: 'offline'`. The server may well have
 ///    written the first attempt after the phone gave up; the batch then comes back `replay`, which is success, and no
 ///    second collection is made (Review Focus 1).
-/// 4. A held-trust distribution never takes step 3: it answers [HeldTrustNeedsConnection] and queues nothing.
+/// 4. Held trust requires a signed review capability before offline queueing.
 class Confirm {
   Confirm({
     required this.db,

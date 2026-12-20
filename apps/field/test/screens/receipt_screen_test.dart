@@ -231,9 +231,35 @@ void main() {
     },
   );
 
+  for (final scope in [
+    null,
+    'u1/c1/$dId/r1/p9/document',
+    'u2/c1/$dId/r2/p9/thumbprint',
+  ]) {
+    testWidgets('a lost camera result requires the same handover ($scope)', (
+      tester,
+    ) async {
+      if (scope != null) {
+        await h.db.customStatement(
+          "insert into meta (key,value) values ('camera.pending',?)",
+          [scope],
+        );
+      }
+      h.photoCamera.lost = tinyPng;
+      await show(tester);
+      expect(h.resizer.shrunk, isEmpty);
+      expect(find.byKey(const Key('photo-preview')), findsNothing);
+      expect(saveButton(tester).onPressed, isNull);
+    });
+  }
+
   testWidgets(
     'a photo whose result was lost when Android ended the app is picked up on return',
     (tester) async {
+      await h.db.customStatement(
+        "insert into meta (key,value) values ('camera.pending',?)",
+        ['u1/c1/$dId/r2/p9/thumbprint'],
+      );
       h.photoCamera.lost = tinyPng;
       await show(tester);
       expect(h.resizer.shrunk, hasLength(1));

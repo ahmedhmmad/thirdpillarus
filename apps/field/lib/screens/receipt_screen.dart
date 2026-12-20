@@ -59,6 +59,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     _req.ownerUserId,
     _req.countryId,
     _req.distributionId,
+    _r.id,
     _req.collectedByPersonId,
   ].join('/');
   static const _pendingShot = 'camera.pending';
@@ -66,7 +67,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     _s.db.meta,
   )..where((m) => m.key.equals(_pendingShot))).go().then((_) {});
 
-  bool _photoBusy = false;
+  bool _photoBusy = true;
   String? _photoError;
   bool _paper = false;
   bool _busy = false;
@@ -102,9 +103,20 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       )..where((m) => m.key.equals(_pendingShot))).getSingleOrNull();
       final raw = await _s.photoCamera.recoverLostPhoto();
       if (pending != null) await _clearShot();
-      if (pending != null && !pending.value.startsWith('$_scope/')) return;
-      final kind = pending?.value.split('/').last ?? 'thumbprint';
-      if (raw == null) return;
+      if (raw == null || pending == null) return;
+      final kind = pending.value.split('/').last;
+      if (pending.value != '$_scope/$kind' ||
+          !const {'thumbprint', 'document', 'family_photo'}.contains(kind)) {
+        return;
+      }
+      if (kind != 'thumbprint' &&
+          (await DistributionInfo.load(
+                _s.db,
+                _req.distributionId,
+              ))?.attachments !=
+              true) {
+        return;
+      }
       final jpeg = await _s.resizer.shrink(raw);
       if (!mounted) return;
       setState(() {
@@ -117,6 +129,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       });
     } on Object {
       // Nothing to recover, or the picture cannot be used: the person takes it again.
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
     }
   }
 
