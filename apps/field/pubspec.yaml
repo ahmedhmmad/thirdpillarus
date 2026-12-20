@@ -2,7 +2,7 @@ name: bms_field
 description: "Third Pillar BMS field app: scan family cards and confirm handovers at a distribution, online or offline."
 publish_to: 'none'
 
-version: 0.1.0+1
+version: 1.0.0+2
 
 environment:
   sdk: ^3.13.5

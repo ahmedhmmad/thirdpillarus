@@ -1,10 +1,26 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:bms_field/env.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
 void main() {
+  test('API version matches the app and the iOS manifest is bundled', () {
+    expect(
+      File('pubspec.yaml').readAsStringSync(),
+      contains('version: ${Env.appVersion}+'),
+    );
+    final project = File('ios/Runner.xcodeproj/project.pbxproj')
+        .readAsStringSync();
+    expect(project, contains('PrivacyInfo.xcprivacy in Resources'));
+    final manifest = File('ios/Runner/PrivacyInfo.xcprivacy')
+        .readAsStringSync();
+    expect(manifest, contains('NSPrivacyCollectedDataTypePhotosorVideos'));
+    expect(manifest, contains('NSPrivacyCollectedDataTypeDeviceID'));
+    expect(manifest, contains('<key>NSPrivacyTracking</key><false/>'));
+  });
+
   test('launcher resources cover all densities and iOS slots', () {
     const icons = 'ios/Runner/Assets.xcassets/AppIcon.appiconset';
     final spec =
