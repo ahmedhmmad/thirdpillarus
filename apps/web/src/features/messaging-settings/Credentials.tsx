@@ -72,20 +72,20 @@ export function Credentials({ data, version, setVersion, reload }: { data: Setti
   const sidError = (v: string, ok: boolean, prefix: string) => (v.trim() && !ok ? t('messaging.credentials.sidInvalid', { prefix }) : undefined);
 
   const save = useMutation({
-    mutationFn: () => api<ConfigView>(`${BASE}/credentials`, {
+    mutationFn: (onlyTurnstile: boolean) => api<ConfigView>(`${BASE}/credentials`, {
       method: 'PUT',
       json: {
-        ...(turnstileOnly ? {} : { accountSid: f.accountSid.trim(), apiKeySid: f.apiKeySid.trim() }),
+        ...(onlyTurnstile ? {} : { accountSid: f.accountSid.trim(), apiKeySid: f.apiKeySid.trim() }),
         ...(f.apiKeySecret ? { apiKeySecret: f.apiKeySecret } : {}), ...(f.authToken ? { authToken: f.authToken } : {}),
         ...(f.turnstileSiteKey.trim() ? { turnstileSiteKey: f.turnstileSiteKey.trim() } : {}), ...(f.turnstileSecret ? { turnstileSecret: f.turnstileSecret } : {}),
         expectedConfigVersion: version,
       },
     }),
-    onSuccess: async (view) => {
+    onSuccess: async (view, onlyTurnstile) => {
       setVersion(view.configVersion);
       await apply(view);
       setF(draftOf({ ...data, ...view }));
-      setNotice(t('messaging.credentials.savedNotice'));
+      setNotice(t(onlyTurnstile ? 'messaging.credentials.savedTurnstileNotice' : 'messaging.credentials.savedNotice'));
     },
   });
   const test = useMutation({ mutationFn: () => api<ConnectionTest>(`${BASE}/test-connection`, { method: 'POST' }) });
@@ -119,7 +119,7 @@ export function Credentials({ data, version, setVersion, reload }: { data: Setti
 
   return (
     <div className="ms-stack">
-      <form className="card" noValidate aria-label={t('messaging.credentials.title')} onSubmit={(e) => { e.preventDefault(); if (canSave) { clear(); save.mutate(); } }}>
+      <form className="card" noValidate aria-label={t('messaging.credentials.title')} onSubmit={(e) => { e.preventDefault(); if (canSave) { clear(); save.mutate(turnstileOnly); } }}>
         <h2>{t('messaging.credentials.title')}</h2>
         <p className="ms-help">{t('messaging.credentials.help')}</p>
         <div className="grid ms-fields">

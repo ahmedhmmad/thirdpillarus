@@ -7,6 +7,11 @@ import { requireMessagingSettings } from './messaging-access';
 import { MessagingError } from './messaging.errors';
 
 export interface SenderView { sid: string; kind: string; address: string | null; state: string; lastSeenAt: Date }
+/** Approved serves both channels; a template never submitted to WhatsApp serves SMS. */
+const templateSavable = (state: string): boolean => state === 'approved' || state === 'not_submitted';
+/** Flagged for a country when one of its channels cannot use it: a never-submitted template cannot go by WhatsApp. */
+const templateUsable = (state: string, whatsappSenderSid: string | null): boolean => state === 'approved' || (state === 'not_submitted' && whatsappSenderSid === null);
+
 export interface TemplateView { contentSid: string; name: string; language: string; variables: string[]; body: string | null; whatsappState: string; lastSeenAt: Date }
 export interface CountryMappingsView {
   countryId: string;
@@ -66,14 +71,23 @@ export class MappingsService {
       for (const m of input.mappings) {
         if (was.get(`${m.purpose}/${m.language}`) === m.contentSid) continue;
         const state = stateOf.get(m.contentSid) ?? 'unknown';
-        if (state !== 'approved') throw new MessagingError('mapping_template_unusable', `The template for ${m.purpose} (${m.language}) is ${state}.`, { purpose: m.purpose, language: m.language, state });
+        if (!templateSavable(state)) throw new MessagingError('mapping_template_unusable', `The template for ${m.purpose} (${m.language}) is ${state}.`, { purpose: m.purpose, language: m.language, state });
       }
 
       await sql`insert into messaging_country_senders (country_id, whatsapp_sender_sid, sms_sender_sid) values (${input.countryId}, ${input.whatsappSenderSid}, ${input.smsSenderSid})
         on conflict (country_id) do update set whatsapp_sender_sid = excluded.whatsapp_sender_sid, sms_sender_sid = excluded.sms_sender_sid`.execute(tx);
-      await sql`delete from messaging_mappings where country_id = ${input.countryId}`.execute(tx);
-      for (const m of input.mappings) {
-        await sql`insert into messaging_mappings (country_id, purpose, language, content_sid) values (${input.countryId}, ${m.purpose}, ${m.language}, ${m.contentSid})`.execute(tx);
+      // A country with no sender yet takes the ones just chosen (one Twilio number: choose it once). A country's own choice is never overwritten.
+      for (const countryId of actor.countryIds) {
+        if (countryId === input.countryId) continue;
+        await sql`insert into messaging_country_senders (country_id, whatsapp_sender_sid, sms_sender_sid) values (${countryId}::uuid, ${input.whatsappSenderSid}, ${input.smsSenderSid})
+          on conflict (country_id) do nothing`.execute(tx);
+      }
+      // Templates are chosen once for every country (design 5.1: per purpose x language); only the senders are per country.
+      for (const countryId of actor.countryIds) {
+        await sql`delete from messaging_mappings where country_id = ${countryId}::uuid`.execute(tx);
+        for (const m of input.mappings) {
+          await sql`insert into messaging_mappings (country_id, purpose, language, content_sid) values (${countryId}::uuid, ${m.purpose}, ${m.language}, ${m.contentSid})`.execute(tx);
+        }
       }
       await sql`select app.audit_business('messaging_mappings_saved', null, ${JSON.stringify({
         countryId: input.countryId, whatsappSenderSid: input.whatsappSenderSid, smsSenderSid: input.smsSenderSid, mappings: input.mappings.length,
@@ -108,7 +122,7 @@ export class MappingsService {
       }
       for (const m of c.mappings) {
         const t = tState.get(m.contentSid) ?? 'missing';
-        if (t !== 'approved') flags.push({ countryId: c.countryId, purpose: m.purpose, language: m.language, kind: 'template', ref: m.contentSid, state: t });
+        if (!templateUsable(t, c.whatsappSenderSid)) flags.push({ countryId: c.countryId, purpose: m.purpose, language: m.language, kind: 'template', ref: m.contentSid, state: t });
       }
     }
     return {

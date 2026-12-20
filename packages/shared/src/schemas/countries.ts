@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { reasonSchema } from './common';
+import { optionalReasonSchema, reasonSchema } from './common';
 
 export const CountrySettingsPatchSchema = z.object({
   settings: z.record(z.string(), z.unknown()),
-  reason: reasonSchema,
+  /** Optional: routine settings need no written reason (not in the design or the mockup). The audit row records who and what. */
+  reason: optionalReasonSchema,
 });
 export type CountrySettingsPatch = z.output<typeof CountrySettingsPatchSchema>;
 
@@ -36,7 +37,7 @@ export const CountryReachSettingsSchema = z.object({
   digitalIdOnApproval: z.boolean().default(true),
   spouseCards: z.boolean().default(false),
   idDisplay: IdDisplaySchema.default({}),
-  messagingPaused: z.boolean().default(true),
+  messagingPaused: z.boolean().default(false), // one switch: the global kill switch ships paused; a country pauses only when someone pauses it
   monthlyBudgetUsd: z.number().min(0).nullable().default(null),
   warnPercent: z.number().int().min(1).max(100).default(80),
   hourlyCap: z.number().int().min(1).default(200),

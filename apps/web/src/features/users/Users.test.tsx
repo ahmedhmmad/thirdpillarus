@@ -94,7 +94,7 @@ describe('create user: System Admin in all countries', () => {
 describe('manage user', () => {
   async function openManage() {
     fireEvent.click(await screen.findByRole('button', { name: en.users.manage }));
-    change(screen.getByLabelText(en.common.reason), 'Lost phone');
+    change(screen.getByLabelText(en.common.reasonOptional), 'Lost phone');
   }
 
   it('makes the user System Admin in all countries after a confirmation, and says how many were added', async () => {

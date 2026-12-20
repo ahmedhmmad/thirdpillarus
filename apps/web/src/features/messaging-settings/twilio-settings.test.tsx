@@ -99,6 +99,8 @@ describe('Twilio settings page', () => {
     fireEvent.click(saveBtn);
     await waitFor(() => expect(sent.length).toBe(1));
     expect(sent[0]!.body).toEqual({ turnstileSiteKey: '1x00000000000000000000AA', turnstileSecret: '1x0000000000000000000000000000000AA', expectedConfigVersion: 3 });
+    expect(await screen.findByText(T.credentials.savedTurnstileNotice)).toBeTruthy();
+    expect(screen.queryByText(T.credentials.savedNotice)).toBeNull();
   });
 
   it('a half-entered Twilio set keeps Save disabled even with Turnstile keys', async () => {

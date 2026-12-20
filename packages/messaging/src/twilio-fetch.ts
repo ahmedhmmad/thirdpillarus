@@ -26,8 +26,9 @@ export function validateTwilioSignature(authToken: string, url: string, params: 
 
 /** Twilio answered with a non-2xx status. The body is never kept (it can echo request values). */
 export class TwilioHttpError extends Error {
-  constructor(readonly status: number, readonly url: string) {
-    super(`Twilio answered ${status} for ${url.split('?')[0]}`);
+  /** code: Twilio's own error number from the reply (e.g. 21408), when it gave one. */
+  constructor(readonly status: number, readonly url: string, readonly code: number | null = null) {
+    super(`Twilio answered ${status}${code ? ` (${code})` : ''} for ${url.split('?')[0]}`);
     this.name = 'TwilioHttpError';
   }
 }
@@ -35,12 +36,13 @@ export class TwilioHttpError extends Error {
 type Json = Record<string, unknown>;
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-/** Twilio approval states -> ours. Received/pending are in review; no approval request at all is "missing". */
+/** Twilio approval states -> ours. Received/pending are in review; no WhatsApp approval request at all is "not_submitted" (SMS can still use it). */
 function whatsappState(approval: unknown): TemplateWhatsappState {
   const status = str((approval as { whatsapp?: { status?: unknown } } | null | undefined)?.whatsapp?.status);
   switch (status) {
     case 'approved': case 'rejected': case 'paused': case 'disabled': return status;
     case 'pending': case 'received': return 'pending';
+    case null: return 'not_submitted';
     default: return 'missing';
   }
 }
@@ -92,7 +94,8 @@ export class FetchTwilio implements TwilioPort {
   async checkApiKey(c: TwilioCreds): Promise<PermissionReport> {
     const acct = encodeURIComponent(c.accountSid);
     const calls: Array<[TwilioEndpoint, string]> = [
-      ['account', `${API}/Accounts/${acct}.json`],
+      // Not /Accounts/<sid>.json: Twilio never lets an API key (Standard or Restricted) read the account itself, only the Auth Token
+      // can, and checkAuthToken already does. Probing it here refused every working key.
       ['messages', `${API}/Accounts/${acct}/Messages.json?PageSize=1`],
       ['content', `${CONTENT}/Content?PageSize=1`],
       ['incoming_phone_numbers', `${API}/Accounts/${acct}/IncomingPhoneNumbers.json?PageSize=1`],
@@ -174,7 +177,10 @@ export class FetchTwilio implements TwilioPort {
     form.set(/^MG[0-9a-f]{32}$/i.test(m.from) ? 'MessagingServiceSid' : 'From', /^MG[0-9a-f]{32}$/i.test(m.from) ? m.from : addr(m.from));
     const url = `${API}/Accounts/${encodeURIComponent(c.accountSid)}/Messages.json`;
     const r = await this.call(url, c.apiKeySid, c.apiKeySecret, { method: 'POST', form });
-    if (r.status < 200 || r.status >= 300) throw new TwilioHttpError(r.status, url);
+    if (r.status < 200 || r.status >= 300) {
+      const body = (await r.json().catch(() => ({}))) as Json;
+      throw new TwilioHttpError(r.status, url, typeof body.code === 'number' ? body.code : null);
+    }
     const b = await r.json();
     return { sid: str(b.sid) ?? '', status: str(b.status) ?? 'queued' };
   }

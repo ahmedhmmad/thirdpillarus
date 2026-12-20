@@ -57,6 +57,7 @@
     "save": "Save",
     "cancel": "Cancel",
     "reason": "Reason",
+    "reasonOptional": "Reason (optional)",
     "reasonRequired": "A reason is required",
     "loading": "Loading...",
     "error": "Something went wrong. Please try again.",
@@ -2700,6 +2701,7 @@
       "save": "Save credentials",
       "saving": "Saving...",
       "savedNotice": "Credentials saved and checked with Twilio. The senders and templates were synced.",
+      "savedTurnstileNotice": "The human-check (Turnstile) keys were saved. Twilio was not contacted and nothing else changed.",
       "testConnection": "Test connection",
       "testing": "Testing...",
       "historyTitle": "Earlier sets",
@@ -2771,7 +2773,8 @@
       "rejected": "Rejected",
       "paused": "Paused",
       "disabled": "Disabled",
-      "missing": "No longer in Twilio"
+      "missing": "No longer in Twilio",
+      "not_submitted": "Not submitted to WhatsApp (SMS only)"
     },
     "languages": {
       "ar": "Arabic",
@@ -2788,7 +2791,7 @@
     },
     "mappings": {
       "title": "Senders and templates",
-      "help": "Pick one country at a time. A mapping whose template is not approved, or whose sender is not available, stays selected and is flagged: messages for it will not be sent until you fix it.",
+      "help": "The templates you save apply to every country. The senders are per country; a country with none yet takes the ones you save. A template that is not approved, or a sender that is not available, stays selected and is flagged: those messages are not sent until you fix it.",
       "country": "Country",
       "whatsappSender": "WhatsApp sender",
       "smsSender": "SMS sender",
@@ -2879,6 +2882,7 @@
       "no_mapping": "no message template for this language",
       "template_not_approved": "the message template is not approved yet",
       "budget_exhausted": "the monthly messaging budget is used up",
+      "recipient_not_allowed": "this number is not on the staging test list",
       "failed": "the message could not be delivered",
       "undelivered": "the number did not receive it",
       "link_revoked": "the link was revoked",
@@ -3095,6 +3099,7 @@
       "no_mapping": "no template chosen",
       "template_not_approved": "template not approved yet",
       "budget_exhausted": "monthly budget used up",
+      "recipient_not_allowed": "not on the staging test list",
       "invitation_closed": "invitation closed",
       "duplicate_recent": "the same message went out in the last 24 hours",
       "link_revoked": "the link was revoked"
@@ -3222,6 +3227,7 @@
       "no_mapping": "No template is chosen for this message and language.",
       "template_not_approved": "The template is not approved yet.",
       "budget_exhausted": "The monthly budget is used up.",
+      "recipient_not_allowed": "This number is not on the staging test list, so nothing was sent.",
       "invitation_closed": "The invitation was already closed, so nothing was sent.",
       "duplicate_recent": "The same message went to this family in the last 24 hours, so it was not sent again.",
       "link_revoked": "The link in this message was revoked, so it was not sent. Send a new link instead."
@@ -3302,7 +3308,8 @@
         "rejected": "Rejected",
         "paused": "Paused",
         "disabled": "Disabled",
-        "missing": "Missing in Twilio"
+        "missing": "Missing in Twilio",
+        "not_submitted": "Not sent to WhatsApp (SMS only)"
       }
     }
   },

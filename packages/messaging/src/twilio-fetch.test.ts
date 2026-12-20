@@ -22,9 +22,16 @@ describe('FetchTwilio credential checks', () => {
   it('checkApiKey reports which endpoint refused (403 on Content)', async () => {
     const { tw } = stub([['content.twilio.com', 403]]);
     const report = await tw.checkApiKey(creds);
-    expect(report.map((r) => r.endpoint)).toEqual(['account', 'messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders']);
+    expect(report.map((r) => r.endpoint)).toEqual(['messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders']);
     expect(report.filter((r) => !r.ok)).toEqual([{ endpoint: 'content', ok: false, status: 403 }]);
     expect(ENDPOINT_HINTS.content).toBe('This API key cannot read message templates. Give it Content read access in Twilio.');
+  });
+
+  it('checkApiKey never reads the account resource, which Twilio refuses to every API key', async () => {
+    const { tw, calls } = stub([[`/Accounts/${creds.accountSid}.json`, 403]]);
+    const report = await tw.checkApiKey(creds);
+    expect(report.every((r) => r.ok)).toBe(true);
+    expect(calls.some((c) => c.url.endsWith(`/Accounts/${creds.accountSid}.json`))).toBe(false);
   });
 
   it('checkApiKey probes the WhatsApp senders endpoint the sync uses, with its own entry and hint', async () => {
@@ -38,9 +45,9 @@ describe('FetchTwilio credential checks', () => {
   it('checkApiKey asks for one page of each endpoint with Basic auth by the API key', async () => {
     const { tw, calls } = stub();
     await tw.checkApiKey(creds);
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(5);
     for (const c of calls) {
-      if (!c.url.endsWith('.json')) expect(c.url).toContain('PageSize=1'); // every list asks for one page; the account fetch is a single resource
+      expect(c.url).toContain('PageSize=1'); // every check is a one-page list
       expect((c.init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from(`${creds.apiKeySid}:${creds.apiKeySecret}`).toString('base64')}`);
     }
   });
@@ -105,11 +112,11 @@ describe('FetchTwilio sending and lookup', () => {
     const { tw } = stub([], { 'Messages/SM1.json': { sid: 'SM1', status: 'delivered', price: '-0.0050', price_unit: 'USD', error_code: null } });
     expect(await tw.fetchMessage(creds, 'SM1')).toEqual({ sid: 'SM1', status: 'delivered', price: '-0.0050', priceUnit: 'USD', errorCode: null });
   });
-  it('listTemplates maps approval states: received is pending, no approval request is missing', async () => {
+  it('listTemplates maps approval states: received is pending, no approval request is not_submitted', async () => {
     const mk = (sid: string, whatsapp?: string) => ({ sid, friendly_name: sid, language: 'ar', variables: { '1': 'x' }, types: { 'twilio/text': { body: 'hi {{1}}' } }, approval_requests: whatsapp ? { whatsapp: { status: whatsapp } } : {} });
     const { tw } = stub([], { ContentAndApprovals: { contents: [mk('HX1', 'approved'), mk('HX2', 'received'), mk('HX3', 'rejected'), mk('HX4')], meta: { next_page_url: null } } });
     const t = await tw.listTemplates(creds);
-    expect(t.map((x) => x.whatsappState)).toEqual(['approved', 'pending', 'rejected', 'missing']);
+    expect(t.map((x) => x.whatsappState)).toEqual(['approved', 'pending', 'rejected', 'not_submitted']);
     expect(t[0]).toMatchObject({ contentSid: 'HX1', language: 'ar', variables: ['1'], body: 'hi {{1}}' });
   });
 });

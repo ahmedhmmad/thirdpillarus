@@ -1,4 +1,5 @@
 import { sql, type Kysely } from 'kysely';
+import { recipientNumber } from '../recipient-allowlist';
 import { CountryReachSettingsSchema, PURPOSE_CONSENT, type MessagePurpose } from '@bms/shared';
 import { TwilioHttpError, hasConsent, quietUntil, reserve, settle, type ActiveConfig, type TwilioPort } from '@bms/messaging';
 import type { LinkResolver } from '../messaging/link';
@@ -18,6 +19,8 @@ export interface SendHouseholdDeps {
   now?: () => Date;
   /** Resolves a row's `linkRef` into the link sent to Twilio (unseals the token). Without it a row that carries a link waits. */
   links?: LinkResolver;
+  /** Staging: only these numbers may be messaged (MESSAGING_ALLOWED_RECIPIENTS). Null or absent: no allowlist. */
+  allowedRecipients?: ReadonlySet<string> | null;
 }
 
 export type SendHouseholdOutcome = 'accepted' | 'skipped' | 'held' | 'suppressed' | 'failed' | 'awaiting_investigation';
@@ -153,6 +156,7 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   // 5. what is sent and to whom
   const d = (await sql<{ address: string | null; first_name: string | null; ref_code: string | null }>`select * from app.outbox_delivery(${row.id}::uuid)`.execute(db)).rows[0];
   if (!d?.address) return suppress('no_contact');
+  if (deps.allowedRecipients && !deps.allowedRecipients.has(recipientNumber(d.address))) return suppress('recipient_not_allowed');
   // a link is resolved here, held in memory for the call, and never written back (not to the row, a log or an error)
   let link = '';
   if (!test && typeof row.vars.linkRef === 'string') {
@@ -206,7 +210,7 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
     if (e instanceof TwilioHttpError && e.status >= 400 && e.status < 500) {
       // Twilio refused it (bad number, sender not allowed, ...): nothing was sent and a retry would be refused the same way.
       await settle(db, row.id, null, { at: row.claimed_at });
-      return fail(`twilio_${e.status}`);
+      return fail(e.code ? `twilio_${e.status}_${e.code}` : `twilio_${e.status}`);
     }
     // A timeout, a dropped connection or a 5xx other than 503: Twilio may have created the message. Never resend; the reservation stays until staff resolve it.
     await sql`update outbox_messages set status = 'awaiting_investigation', last_error = 'unknown_outcome', updated_at = now() where id = ${row.id}::uuid and status = 'processing'`.execute(db);
@@ -262,7 +266,7 @@ export async function dispatchDue(db: AnyDb, enqueue: (outboxId: string) => Prom
       join countries c on c.id = o.country_id
       cross join messaging_config g
       where o.status = 'queued' and o.channel = 'email' and o.recipient_kind = 'household' and (o.not_before is null or o.not_before <= now())
-        and not g.global_paused and coalesce((c.settings->>'messagingPaused')::boolean, true) = false
+        and not g.global_paused and coalesce((c.settings->>'messagingPaused')::boolean, false) = false
       order by coalesce(o.not_before, o.created_at), o.id limit ${limit}`.execute(db);
     for (const r of mail.rows) await enqueueEmail(r.id);
     sentEmail = mail.rows.length;
@@ -273,7 +277,7 @@ export async function dispatchDue(db: AnyDb, enqueue: (outboxId: string) => Prom
     cross join messaging_config g
     where o.status = 'queued' and o.channel in ('whatsapp', 'sms') and (o.not_before is null or o.not_before <= now())
       and not g.global_paused and g.account_sid is not null and g.api_key_sid is not null and g.api_key_secret_version is not null
-      and coalesce((c.settings->>'messagingPaused')::boolean, true) = false
+      and coalesce((c.settings->>'messagingPaused')::boolean, false) = false
     order by coalesce(o.not_before, o.created_at), o.id limit ${limit}`.execute(db);
   for (const r of due.rows) await enqueue(r.id);
   return due.rows.length + sentEmail;

@@ -76,7 +76,7 @@ describe('users, roles and overrides', () => {
   it('granting a role writes a business audit entry with reason', async () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const target = await h.newUser([[gz, 'view_only']]);
-    await h.post(`/api/users/${target.id}/roles`, a, { countryId: eg, role: 'case_worker' }).expect(422); // reason required
+    await h.post(`/api/users/${target.id}/roles`, a, { countryId: eg, role: 'case_worker', reason: 5 }).expect(422); // optional, but text when given
     await h.post(`/api/users/${target.id}/roles`, a, { countryId: eg, role: 'case_worker', reason: 'covering Cairo' }).expect(201);
     const rows = await h.admin<{ reason: string; context: { userId: string; countryId: string; role: string; action: string } }>(
       `select reason, context from audit_log where kind = 'business' and action = 'role_change' and context->>'userId' = $1`, [target.id]);
@@ -92,7 +92,7 @@ describe('users, roles and overrides', () => {
     const all = await h.admin<{ id: string }>(`select id from countries`);
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const target = await h.newUser([[gz, 'system_admin']]);
-    await h.post(`/api/users/${target.id}/system-admin`, a, {}).expect(422); // reason required
+    await h.post(`/api/users/${target.id}/system-admin`, a, { reason: 5 }).expect(422); // optional, but text when given
     const res = await h.post(`/api/users/${target.id}/system-admin`, a, { reason: 'runs the whole programme' }).expect(200);
     expect(res.body).toEqual({ ok: true, added: all.length - 1 });
     const audits = await h.admin<{ reason: string; context: { via: string; role: string } }>(
@@ -110,7 +110,7 @@ describe('users, roles and overrides', () => {
   it('revoking a role removes it and audits with reason', async () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const target = await h.newUser([[gz, 'view_only'], [gz, 'case_worker']]);
-    await h.del(`/api/users/${target.id}/roles/${gz}/case_worker`, a, {}).expect(422);
+    await h.del(`/api/users/${target.id}/roles/${gz}/case_worker`, a, { reason: 5 }).expect(422);
     await h.del(`/api/users/${target.id}/roles/${gz}/case_worker`, a, { reason: 'left team' }).expect(200);
     const left = await h.admin<{ role: string }>(`select role from user_country_roles where user_id=$1`, [target.id]);
     expect(left.map((r) => r.role)).toEqual(['view_only']);
@@ -124,7 +124,7 @@ describe('users, roles and overrides', () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const target = await h.newUser([[gz, 'view_only']]);
     const body = { countryId: gz, permission: 'medical', effect: 'grant' };
-    await h.post(`/api/users/${target.id}/overrides`, a, body).expect(422);
+    await h.post(`/api/users/${target.id}/overrides`, a, { ...body, reason: 5 }).expect(422);
     await h.post(`/api/users/${target.id}/overrides`, a, { ...body, reason: 'medical liaison' }).expect(201);
     await h.post(`/api/users/${target.id}/overrides`, a, { ...body, countryId: eg, reason: 'no role there' }).expect(409);
     await h.post(`/api/users/${target.id}/overrides`, a, { ...body, permission: 'users', reason: 'sneaky' }).expect(409);
@@ -152,7 +152,7 @@ describe('users, roles and overrides', () => {
     const target = await h.newUser([[gz, 'case_worker']]);
     const t = await h.login(target);
     await h.get('/api/countries', t).expect(200);
-    await h.post(`/api/users/${target.id}/deactivate`, a, {}).expect(422);
+    await h.post(`/api/users/${target.id}/deactivate`, a, { reason: 5 }).expect(422);
     await h.post(`/api/users/${target.id}/deactivate`, a, { reason: 'left org' }).expect(201);
     await h.get('/api/countries', t).expect(401);
   });

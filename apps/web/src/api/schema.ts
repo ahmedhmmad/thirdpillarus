@@ -2802,12 +2802,12 @@ export interface components {
             countryId: string;
             /** @enum {string} */
             role: "system_admin" | "country_manager" | "finance" | "case_worker" | "intake_only" | "view_only" | "sharia_reviewer";
-            /** @description Recorded in the business audit log */
-            reason: string;
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
         };
         ReasonDoc: {
-            /** @description Recorded in the business audit log */
-            reason: string;
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
         };
         OverrideDoc: {
             /** Format: uuid */
@@ -2816,15 +2816,15 @@ export interface components {
             permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration";
             /** @enum {string} */
             effect: "grant" | "revoke";
-            reason: string;
+            reason?: string;
         };
         SettingsDoc: {
             /** @description Merged into the existing settings */
             settings: {
                 [key: string]: unknown;
             };
-            /** @description Recorded in the business audit log */
-            reason: string;
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
         };
         LockDoc: {
             reason: string;

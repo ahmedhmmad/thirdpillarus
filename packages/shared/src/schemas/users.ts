@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PERMISSIONS, ROLES } from '../permissions';
-import { reasonSchema, uuidSchema } from './common';
+import { optionalReasonSchema, uuidSchema } from './common';
 
 export const InviteUserSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
@@ -13,26 +13,26 @@ export type InviteUserInput = z.output<typeof InviteUserSchema>;
 export const GrantRoleSchema = z.object({
   countryId: uuidSchema,
   role: z.enum(ROLES),
-  reason: reasonSchema,
+  reason: optionalReasonSchema,
 });
 export type GrantRoleInput = z.output<typeof GrantRoleSchema>;
 
-export const RevokeRoleSchema = z.object({ reason: reasonSchema });
+export const RevokeRoleSchema = z.object({ reason: optionalReasonSchema });
 export type RevokeRoleInput = z.output<typeof RevokeRoleSchema>;
 
 export const OverrideSchema = z.object({
   countryId: uuidSchema,
   permission: z.enum(PERMISSIONS),
   effect: z.enum(['grant', 'revoke']),
-  reason: reasonSchema,
+  reason: optionalReasonSchema,
 });
 export type OverrideInput = z.output<typeof OverrideSchema>;
 
 /** System Admin in every country for an existing user. */
-export const GrantSystemAdminSchema = z.object({ reason: reasonSchema });
+export const GrantSystemAdminSchema = z.object({ reason: optionalReasonSchema });
 export type GrantSystemAdminInput = z.output<typeof GrantSystemAdminSchema>;
 
-export const DeactivateSchema = z.object({ reason: reasonSchema });
+export const DeactivateSchema = z.object({ reason: optionalReasonSchema });
 export type DeactivateInput = z.output<typeof DeactivateSchema>;
 
 /**

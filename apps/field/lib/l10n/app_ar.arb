@@ -17,6 +17,7 @@
   "common_no": "لا",
   "common_none": "لا يوجد شيء بعد.",
   "common_reason": "السبب",
+  "common_reasonOptional": "السبب (اختياري)",
   "common_reasonRequired": "السبب مطلوب",
   "common_role": "الدور",
   "common_save": "حفظ",

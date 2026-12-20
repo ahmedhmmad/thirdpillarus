@@ -24,4 +24,6 @@ export interface Page<T> {
 }
 
 export const reasonSchema = z.string().trim().min(1, 'a reason is required').max(1000);
+/** A reason the user may leave out: empty or blank counts as none. */
+export const optionalReasonSchema = z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), reasonSchema.optional());
 export const uuidSchema = z.string().uuid();

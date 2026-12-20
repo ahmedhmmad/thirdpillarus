@@ -36,16 +36,16 @@ class CreateUserDoc extends InviteDoc {
 class GrantRoleDoc {
   @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
   @ApiProperty({ type: String, enum: [...ROLES] }) role!: string;
-  @ApiProperty({ type: String, description: 'Recorded in the business audit log' }) reason!: string;
+  @ApiProperty({ type: String, required: false, description: 'Optional; recorded in the business audit log' }) reason?: string;
 }
 class ReasonDoc {
-  @ApiProperty({ type: String, description: 'Recorded in the business audit log' }) reason!: string;
+  @ApiProperty({ type: String, required: false, description: 'Optional; recorded in the business audit log' }) reason?: string;
 }
 class OverrideDoc {
   @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
   @ApiProperty({ type: String, enum: [...PERMISSIONS] }) permission!: string;
   @ApiProperty({ type: String, enum: ['grant', 'revoke'] }) effect!: string;
-  @ApiProperty({ type: String }) reason!: string;
+  @ApiProperty({ type: String, required: false }) reason?: string;
 }
 
 @Controller('api/users')

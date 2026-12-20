@@ -1,4 +1,5 @@
 import { CompiledQuery, Kysely, PostgresDialect } from 'kysely';
+import { parseAllowedRecipients, senderMode } from './recipient-allowlist';
 import pg from 'pg';
 import { ConfigCache, FakeTwilio, FetchTwilio, ssmSecretStore } from '@bms/messaging';
 import { KMSClient } from '@aws-sdk/client-kms';
@@ -19,14 +20,16 @@ function need(name: string): string {
  * What family messages are sent through. Real Twilio is called only when TWILIO_MODE=live is set on purpose: anything else (unset,
  * staging, development) uses the fake, which accepts every message and sends nothing. Messaging also ships paused.
  */
-function messageSender(log: (line: Record<string, unknown>) => void): FetchTwilio | FakeTwilio {
-  const live = process.env.TWILIO_MODE === 'live';
-  log({ event: 'messaging.sender', mode: live ? 'live' : 'fake' });
-  return live ? new FetchTwilio() : new FakeTwilio();
+function messageSender(log: (line: Record<string, unknown>) => void, allowed: ReadonlySet<string> | null): FetchTwilio | FakeTwilio {
+  const mode = senderMode(process.env.TWILIO_MODE, allowed, process.env.MESSAGING_ALL_RECIPIENTS);
+  if (mode === 'refused') log({ level: 'error', event: 'messaging.live_refused', note: 'TWILIO_MODE=live needs MESSAGING_ALLOWED_RECIPIENTS, or MESSAGING_ALL_RECIPIENTS=yes in production: using the fake' });
+  log({ event: 'messaging.sender', mode: mode === 'live' ? 'live' : 'fake', allowlist: allowed ? allowed.size : 'none' });
+  return mode === 'live' ? new FetchTwilio() : new FakeTwilio();
 }
 
 async function main(): Promise<void> {
   const url = need('DATABASE_URL');
+  const allowedRecipients = parseAllowedRecipients(process.env.MESSAGING_ALLOWED_RECIPIENTS); // a malformed list stops the worker here
   // Staff emails carry a link to the web app: refuse to run in a deployed environment without it.
   if (!process.env.APP_BASE_URL && process.env.NODE_ENV !== 'test' && process.env.NODE_ENV !== 'development') throw new Error('APP_BASE_URL is required');
   // The PDF exports are written to the files bucket (outside tests, a missing bucket would fail every export at the upload).
@@ -64,7 +67,7 @@ async function main(): Promise<void> {
     s3: new S3ObjectStore(need('AUDIT_BUCKET'), region),
     files: process.env.FILES_BUCKET ? new S3FileStore(process.env.FILES_BUCKET, region) : undefined,
     alert: jsonAlert,
-    messaging: configCache && messagingOn ? { config: configCache, twilio: new FetchTwilio(), sender: messageSender(log) } : undefined,
+    messaging: configCache && messagingOn ? { config: configCache, twilio: new FetchTwilio(), sender: messageSender(log, allowedRecipients), allowedRecipients } : undefined,
     baseUrl: process.env.APP_BASE_URL ?? 'http://localhost:5173', // unset only in test/development (guarded above)
     // Family messages that carry a link name its token; the worker unseals it with the ID-number key when it sends.
     links: process.env.ID_NUMBER_KEY_ID ? linkResolver(kmsOpener(new KMSClient({ region }), process.env.ID_NUMBER_KEY_ID), process.env.APP_BASE_URL ?? 'http://localhost:5173') : undefined,

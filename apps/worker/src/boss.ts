@@ -115,6 +115,8 @@ export interface WorkerDeps {
     twilio: TwilioPort;
     /** The port family messages are SENT through. The fake unless TWILIO_MODE=live (main.ts); without it the send queue is not worked and nothing is ever sent. */
     sender?: TwilioPort;
+    /** Staging: the only numbers messages may go to (main.ts, MESSAGING_ALLOWED_RECIPIENTS). */
+    allowedRecipients?: ReadonlySet<string> | null;
   };
   /** The public URL of the app: links in staff emails and Twilio's status callback. */
   baseUrl?: string;
@@ -260,7 +262,7 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
       const twilio = messaging.sender;
       await boss.work<{ outboxId: string }>(SEND_HOUSEHOLD_QUEUE, async (batch) => {
         for (const job of batch) {
-          await sendHouseholdMessage({ db: deps.db, config: messaging.config, twilio, baseUrl: need(deps.baseUrl), log, now, links: deps.links }, job.data.outboxId);
+          await sendHouseholdMessage({ db: deps.db, config: messaging.config, twilio, baseUrl: need(deps.baseUrl), log, now, links: deps.links, allowedRecipients: messaging.allowedRecipients }, job.data.outboxId);
         }
       });
       // Every minute: rows that waited (quiet hours, hourly cap, pause) are handed to the send queue when they are due, and a row stuck without a SID is set aside.
