@@ -426,4 +426,12 @@ describe('staff intake API', () => {
     expect(res.body).toMatchObject({ error: 'staff_intake_rate', message: expect.stringContaining('Wait') });
     await inGz(h.get('/api/intake/form', b)).expect(200);
   });
+  it('monthly income: Yes with a blank income is refused, No (no income asked) is accepted', async () => {
+    const zero = { currency: 'USD', cash: '0', gold: '0', silver: '0', otherAssets: '0', owedToThem: '0', debts: '0' };
+    const yes = form({ husbandId: '400000776', husband: { wealth: { ...zero, monthlyIncome: '' } } });
+    const refused = await submit(intake, await draftWith(intake, yes), { confirmDuplicates: true }).expect(422);
+    expect(JSON.stringify(refused.body)).toContain('monthly income is required when the person has income or assets');
+    const no = form({ husbandId: '400000777', husband: { wealth: { ...zero, monthlyIncome: '0' } } });
+    await submit(intake, await draftWith(intake, no), { confirmDuplicates: true }).expect(201);
+  });
 });

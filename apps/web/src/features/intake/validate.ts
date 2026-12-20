@@ -1,4 +1,4 @@
-import { makeValidatedIntakeSchema, type ResolvedQuestion } from '@bms/shared';
+import { MONTHLY_INCOME_REQUIRED, makeValidatedIntakeSchema, type ResolvedQuestion } from '@bms/shared';
 import type { ApiError } from '../../api/client';
 import { idState, toPayload, type IntakeForm } from './model';
 
@@ -36,6 +36,7 @@ const EXACT: Record<string, string> = {
 
 /** Maps one Zod issue (path and English message) to an i18n key. Unknown messages fall back to a generic localized one. */
 export function issueKey(path: ReadonlyArray<string | number>, message: string): string {
+  if (message === MONTHLY_INCOME_REQUIRED) return 'intake.err.incomeRequired';
   if (path.includes('wealth')) return 'intake.err.amount';
   if (path.includes('scopes')) return 'intake.err.scopes';
   if (EXACT[message]) return EXACT[message]!;
@@ -56,10 +57,6 @@ export function validateForm(f: IntakeForm, ctx: { phoneCode: string | undefined
   const r = makeValidatedIntakeSchema(ctx.phoneCode, ctx.resolved, withId).safeParse(payload);
   if (!r.success) for (const i of r.error.issues) out.push({ path: i.path, key: issueKey(i.path, i.message) });
   const members = [...f.adults, ...f.children];
-  // monthly income is conditional: required when the person has income or assets, never when they answered No
-  members.forEach((p, idx) => {
-    if (p.hasWealth === 'yes' && p.wealth.monthlyIncome.trim() === '') out.push({ path: ['units', 0, 'members', idx, 'wealth', 'monthlyIncome'], key: 'intake.err.required' });
-  });
   members.forEach((p, idx) => {
     if (idState(p.idNumber) === 'invalid') out.push({ path: ['units', 0, 'members', idx, 'idNumber'], key: 'intake.err.idRange' });
   });

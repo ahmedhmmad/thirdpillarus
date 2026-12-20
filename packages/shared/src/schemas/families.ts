@@ -95,10 +95,20 @@ const nonNegativeAmount = z.preprocess(
   }),
 );
 
+/** Asked only when the person has income or assets (the wealth object is sent only then): a blank is refused, never stored as 0. */
+export const MONTHLY_INCOME_REQUIRED = 'monthly income is required when the person has income or assets';
+const monthlyIncomeAmount = z.preprocess(
+  (v) => (typeof v === 'string' ? normalizeDigits(v.trim()) : v),
+  z.string().superRefine((s, ctx) => {
+    if (s === '') ctx.addIssue({ code: 'custom', message: MONTHLY_INCOME_REQUIRED });
+    else if (!/^\d+(\.\d+)?$/.test(s)) ctx.addIssue({ code: 'custom', message: 'expected a non-negative decimal amount' });
+  }),
+);
+
 export const WealthAnswersSchema = z
   .object({
     currency: z.enum(CURRENCY_CODES),
-    monthlyIncome: nonNegativeAmount,
+    monthlyIncome: monthlyIncomeAmount,
     cash: nonNegativeAmount,
     gold: nonNegativeAmount,
     silver: nonNegativeAmount,
@@ -109,6 +119,7 @@ export const WealthAnswersSchema = z
   .strict()
   .superRefine((v, ctx) => {
     for (const k of ['monthlyIncome', 'cash', 'gold', 'silver', 'otherAssets', 'owedToThem', 'debts'] as const) {
+      if (v[k] === '') continue; // already refused above (a blank monthly income)
       try {
         Money.parse(v[k], v.currency);
       } catch (e) {
