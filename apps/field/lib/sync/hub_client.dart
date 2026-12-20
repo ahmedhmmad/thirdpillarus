@@ -29,7 +29,7 @@ class HubClient {
         db,
         request.distributionId,
       );
-      if (active == null) return null;
+      if (active == null) return unavailable;
       final manifest = jsonDecode(active.manifestJson) as Map;
       final hub = manifest['hub'];
       if (hub == null) {
@@ -38,7 +38,6 @@ class HubClient {
             : null;
       }
       final device = collection['deviceId'] as String;
-      if (hub['deviceId'] == device) return null;
       final token = manifest['hubToken'];
       if (token is! String ||
           !verifyHubToken(
@@ -53,6 +52,8 @@ class HubClient {
           )) {
         return unavailable;
       }
+      // Local handovers require the same scoped, unexpired staff credential.
+      if (hub['deviceId'] == device) return null;
       final gateway = await _channel.invokeMethod<String>('gateway');
       if (gateway == null) return unavailable;
       return await sendToHub(

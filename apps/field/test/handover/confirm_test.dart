@@ -121,6 +121,19 @@ void main() {
     },
   );
 
+  test('matching host device alone cannot authorize a local handover', () async {
+    final r = await request('r1');
+    await h.db.customStatement('update distributions set manifest_json = ?', [
+      jsonEncode({
+        'hub': {'deviceId': 'device', 'fingerprint': 'a' * 64},
+        'fieldPolicy': {'hubRequired': true},
+      }),
+    ]);
+    final client = HubClient(h.db, '', DateTime.now);
+    final answer = await client.send(r, {'deviceId': 'device'});
+    expect(answer?['status'], 'unavailable');
+  });
+
   final png = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]);
 
   test('offline station override needs the enrolled supervisor and queues only the id', () async {
