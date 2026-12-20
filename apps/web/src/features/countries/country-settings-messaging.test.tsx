@@ -10,7 +10,7 @@ import { CountryMessagingSettings } from './CountryMessagingSettings';
 const R = en.countries.reach;
 const country = (settings: Record<string, unknown> = {}): CountryRow => ({ id: 'c1', code: 'GZ', nameAr: 'غزة', nameEn: 'Gaza', currency: 'ILS', phoneCode: '+970', timeZone: 'Asia/Gaza', settings, lockedAt: null });
 
-let patches: Array<{ path: string; body: { settings: Record<string, unknown>; reason: string } }>;
+let patches: Array<{ path: string; body: { settings: Record<string, unknown>; reason?: string } }>;
 let reply: { status: number; body: unknown };
 
 function setup(c: CountryRow = country()) {
@@ -23,7 +23,7 @@ function setup(c: CountryRow = country()) {
   render(<QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><CountryMessagingSettings country={c} /></I18nextProvider></QueryClientProvider>);
 }
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const save = (reason = 'Agreed with the Country Manager') => { type(en.common.reason, reason); fireEvent.click(screen.getByRole('button', { name: R.save })); };
+const save = () => { fireEvent.click(screen.getByRole('button', { name: R.save })); };
 
 beforeEach(() => { reply = { status: 200, body: { notices: [] } }; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -34,15 +34,16 @@ describe('Country settings: Messaging & public', () => {
     expect((screen.getByLabelText(R.quietStart) as HTMLInputElement).value).toBe('22:00');
     expect((screen.getByLabelText(R.quietEnd) as HTMLInputElement).value).toBe('07:00');
     expect((screen.getByLabelText(R.helpline) as HTMLInputElement).value).toBe('+970 59 000 0000');
-    expect((screen.getByLabelText(R.messagingPaused) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText(R.messagingPaused) as HTMLInputElement).checked).toBe(false); // not paused unless paused: the global switch is the kill switch
     expect((screen.getByLabelText(R.spouseCards) as HTMLInputElement).checked).toBe(false);
   });
 
-  it('needs a reason and sends nothing without one', () => {
+  it('saves without asking for a reason', async () => {
     setup();
-    fireEvent.click(screen.getByRole('button', { name: R.save }));
-    expect(screen.getByText(en.common.reasonRequired)).toBeTruthy();
-    expect(patches).toHaveLength(0);
+    save();
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]!.body.reason).toBeUndefined();
+    expect(screen.queryByLabelText(en.common.reason)).toBeNull();
   });
 
   it('saving a quiet hour end before the start (overnight) sends it and says saved', async () => {
@@ -52,8 +53,7 @@ describe('Country settings: Messaging & public', () => {
     save();
     await waitFor(() => expect(screen.getByText(R.saved)).toBeTruthy());
     expect(patches[0]!.path).toBe('/api/countries/c1/settings');
-    expect(patches[0]!.body.reason).toBe('Agreed with the Country Manager');
-    expect(patches[0]!.body.settings).toMatchObject({ quietStart: '22:00', quietEnd: '06:00', messagingPaused: true, monthlyBudgetUsd: null, warnPercent: 80, hourlyCap: 200, helpline: '' });
+    expect(patches[0]!.body.settings).toMatchObject({ quietStart: '22:00', quietEnd: '06:00', messagingPaused: false, monthlyBudgetUsd: null, warnPercent: 80, hourlyCap: 200, helpline: '' });
   });
 
   it('equal quiet hours come back refused in words that say why and who can act', async () => {

@@ -14,7 +14,7 @@ const uuidParam = new ZodPipe(uuidSchema);
 
 class SettingsDoc {
   @ApiProperty({ type: 'object', additionalProperties: true, description: 'Merged into the existing settings' }) settings!: Record<string, unknown>;
-  @ApiProperty({ type: String, description: 'Recorded in the business audit log' }) reason!: string;
+  @ApiProperty({ type: String, required: false, description: 'Optional; recorded in the business audit log' }) reason?: string;
 }
 class LockDoc {
   @ApiProperty({ type: String }) reason!: string;

@@ -194,7 +194,7 @@ describe('messaging settings API', () => {
     await putMappings({ countryId: gz, whatsappSenderSid: WA.sid, smsSenderSid: SMS.sid, mappings: [] }).expect(200);
     h.twilio.senders = [SMS];
     await h.post('/api/messaging/settings/sync', admin).expect(200);
-    expect((await h.get('/api/messaging/settings', admin).expect(200)).body.flags).toEqual([
+    expect((await h.get('/api/messaging/settings', admin).expect(200)).body.flags.filter((x: { countryId: string }) => x.countryId === gz)).toEqual([
       { countryId: gz, purpose: null, language: null, kind: 'whatsapp_sender', ref: WA.sid, state: 'missing' },
     ]);
   });
@@ -217,7 +217,7 @@ describe('messaging settings API', () => {
     // saving the same mapping again (to change something else) works although its template is rejected now
     await putMappings({ ...base, mappings: [{ purpose: 'invitation', language: 'ar', contentSid: 'HX1' }, { purpose: 'application_received', language: 'ar', contentSid: 'HX1' }] }).expect(422);
     await putMappings({ ...base, smsSenderSid: null, mappings: [{ purpose: 'invitation', language: 'ar', contentSid: 'HX1' }] }).expect(200);
-    expect((await h.admin(`select sms_sender_sid from messaging_country_senders`))[0]).toEqual({ sms_sender_sid: null });
+    expect((await h.admin(`select sms_sender_sid from messaging_country_senders where country_id = $1`, [gz]))[0]).toEqual({ sms_sender_sid: null });
   });
 
   it('mappings: a template never submitted to WhatsApp saves; it is flagged only where a WhatsApp sender would need it', async () => {
@@ -243,7 +243,13 @@ describe('messaging settings API', () => {
     const rows = await h.admin<{ country_id: string; content_sid: string }>(`select country_id, content_sid from messaging_mappings order by country_id`);
     expect(rows.map((r) => r.country_id)).toEqual(expect.arrayContaining([gz, eg]));
     expect(rows.every((r) => r.content_sid === 'HX1')).toBe(true);
-    expect(await h.admin(`select country_id from messaging_country_senders`)).toEqual([{ country_id: gz }]);
+    // a country with no sender takes the one chosen; a country's own choice stays
+    const senders = await h.admin<{ country_id: string; whatsapp_sender_sid: string | null }>(`select country_id, whatsapp_sender_sid from messaging_country_senders`);
+    expect(senders.find((s) => s.country_id === eg)?.whatsapp_sender_sid).toBe(WA.sid);
+    await h.put('/api/messaging/settings/mappings', admin2, { countryId: eg, whatsappSenderSid: null, smsSenderSid: SMS.sid, mappings: [{ purpose: 'invitation', language: 'ar', contentSid: 'HX1' }] }).expect(200);
+    const after = await h.admin<{ country_id: string; whatsapp_sender_sid: string | null; sms_sender_sid: string | null }>(`select * from messaging_country_senders`);
+    expect(after.find((s) => s.country_id === gz)).toMatchObject({ whatsapp_sender_sid: WA.sid, sms_sender_sid: null });
+    expect(after.find((s) => s.country_id === eg)).toMatchObject({ whatsapp_sender_sid: null, sms_sender_sid: SMS.sid });
   });
 
   it('mappings: bad bodies and a country outside the session are refused', async () => {

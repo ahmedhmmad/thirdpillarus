@@ -219,7 +219,7 @@ function AddUser({ countries }: { countries: CountryRow[] }) {
   );
 }
 
-/** Role/override/deactivate actions for one user; every action needs a reason, recorded server-side. */
+/** Role/override/deactivate actions for one user; the reason is optional and recorded server-side when given. */
 function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
@@ -230,7 +230,6 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
   const [ovCountry, setOvCountry] = useState(countries[0]?.id ?? '');
   const [permission, setPermission] = useState<string>(PERMISSIONS[0]);
   const [effect, setEffect] = useState<'grant' | 'revoke'>('grant');
-  const [missing, setMissing] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmAdmin, setConfirmAdmin] = useState(false);
@@ -249,8 +248,6 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
   });
   const guarded = (fn: () => Promise<unknown>) => {
     setDone(null);
-    if (!reason.trim()) return setMissing(true);
-    setMissing(false);
     run.mutate(fn);
   };
   const makeSystemAdmin = async () => {
@@ -269,10 +266,9 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
   const cname = (id: string) => countries.find((c) => c.id === id)?.code ?? id;
   return (
     <div className="card manage">
-      <Field id={`reason-${user.id}`} label={t('common.reason')}>
+      <Field id={`reason-${user.id}`} label={t('common.reasonOptional')}>
         {(id) => <TextInput id={id} value={reason} onValueChange={setReason} />}
       </Field>
-      {missing && <Notice kind="error">{t('common.reasonRequired')}</Notice>}
 
       <ul className="chips">
         {(user.roles ?? []).map((r) => (

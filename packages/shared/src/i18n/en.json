@@ -57,6 +57,7 @@
     "save": "Save",
     "cancel": "Cancel",
     "reason": "Reason",
+    "reasonOptional": "Reason (optional)",
     "reasonRequired": "A reason is required",
     "loading": "Loading...",
     "error": "Something went wrong. Please try again.",
@@ -2790,7 +2791,7 @@
     },
     "mappings": {
       "title": "Senders and templates",
-      "help": "The templates you save apply to every country. Only the senders are chosen per country. A template that is not approved, or a sender that is not available, stays selected and is flagged: those messages are not sent until you fix it.",
+      "help": "The templates you save apply to every country. The senders are per country; a country with none yet takes the ones you save. A template that is not approved, or a sender that is not available, stays selected and is flagged: those messages are not sent until you fix it.",
       "country": "Country",
       "whatsappSender": "WhatsApp sender",
       "smsSender": "SMS sender",

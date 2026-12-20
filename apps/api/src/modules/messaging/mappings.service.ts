@@ -76,6 +76,12 @@ export class MappingsService {
 
       await sql`insert into messaging_country_senders (country_id, whatsapp_sender_sid, sms_sender_sid) values (${input.countryId}, ${input.whatsappSenderSid}, ${input.smsSenderSid})
         on conflict (country_id) do update set whatsapp_sender_sid = excluded.whatsapp_sender_sid, sms_sender_sid = excluded.sms_sender_sid`.execute(tx);
+      // A country with no sender yet takes the ones just chosen (one Twilio number: choose it once). A country's own choice is never overwritten.
+      for (const countryId of actor.countryIds) {
+        if (countryId === input.countryId) continue;
+        await sql`insert into messaging_country_senders (country_id, whatsapp_sender_sid, sms_sender_sid) values (${countryId}::uuid, ${input.whatsappSenderSid}, ${input.smsSenderSid})
+          on conflict (country_id) do nothing`.execute(tx);
+      }
       // Templates are chosen once for every country (design 5.1: per purpose x language); only the senders are per country.
       for (const countryId of actor.countryIds) {
         await sql`delete from messaging_mappings where country_id = ${countryId}::uuid`.execute(tx);

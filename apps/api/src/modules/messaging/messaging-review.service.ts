@@ -61,8 +61,9 @@ export class MessagingReviewService {
         const state = sid ? states.get(sid) ?? 'missing' : null;
         if (sid && state !== 'available') items.push({ kind: 'sender_missing', key: channel, action: 'open_messaging_settings', actionAllowed: canSettings, params: { channel, sender: sid, state } });
       }
-      // A country that is switched on to send but has no sender for any channel cannot send at all.
-      if (!settings.messagingPaused && !senders?.whatsapp_sender_sid && !senders?.sms_sender_sid) {
+      // Sending switched on (the global switch off, the country not paused) with no sender for any channel: nothing can go out.
+      const globalPaused = (await sql<{ global_paused: boolean }>`select global_paused from messaging_config where id = 1`.execute(tx)).rows[0]?.global_paused !== false;
+      if (!globalPaused && !settings.messagingPaused && !senders?.whatsapp_sender_sid && !senders?.sms_sender_sid) {
         items.push({ kind: 'sender_missing', key: 'none', action: 'open_messaging_settings', actionAllowed: canSettings, params: { channel: 'none', sender: null, state: 'not_set' } });
       }
 

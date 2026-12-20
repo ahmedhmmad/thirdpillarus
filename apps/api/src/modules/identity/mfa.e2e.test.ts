@@ -63,10 +63,11 @@ describe('two-step sign-in status and admin reset', () => {
     expect(h.idp.mfaOn.has(t.email)).toBe(false);
   });
 
-  it('a reason is required', async () => {
+  it('a reason is optional, but must be text when given', async () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const t = await h.newUser([[gz, 'view_only']]);
-    await h.post(`/api/users/${t.id}/mfa-reset`, a, {}).expect(422);
+    await h.post(`/api/users/${t.id}/mfa-reset`, a, { reason: 5 }).expect(422);
+    expect((await h.post(`/api/users/${t.id}/mfa-reset`, a, { reason: '  ' })).status).not.toBe(422); // the page sends an empty box: no reason, accepted
   });
 
   it('a non-admin cannot reset', async () => {

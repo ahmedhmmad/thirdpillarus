@@ -28,7 +28,7 @@ describe('countries and programs', () => {
     await h.patch(`/api/countries/${gz}/settings`, a, { settings: { a: 1 }, reason: 'init' }).expect(200);
     const res = await h.patch(`/api/countries/${gz}/settings`, a, { settings: { b: 2 }, reason: 'more' }).expect(200);
     expect(res.body.settings).toEqual({ a: 1, b: 2 });
-    await h.patch(`/api/countries/${gz}/settings`, a, { settings: { c: 3 } }).expect(422); // reason required
+    await h.patch(`/api/countries/${gz}/settings`, a, { settings: { c: 3 } }).expect(200); // no reason needed for routine settings
     await h.patch(`/api/countries/${gz}/settings`, a, { settings: 'nope', reason: 'x' }).expect(422);
   });
 

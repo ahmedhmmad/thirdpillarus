@@ -56,7 +56,7 @@ export class CountriesService {
       }
       const r = await sql<Raw>`update countries set settings = settings || ${JSON.stringify(patch.settings)}::jsonb
         where id = ${id} returning ${COLS}`.execute(tx);
-      await sql`select app.audit_business('country_settings', ${patch.reason}, ${JSON.stringify({ countryId: id, keys: Object.keys(patch.settings) })}::jsonb)`.execute(tx);
+      await sql`select app.audit_business('country_settings', ${patch.reason ?? null}, ${JSON.stringify({ countryId: id, keys: Object.keys(patch.settings) })}::jsonb)`.execute(tx);
       const notices: CountrySettingsNotice[] = [];
       const budget = patch.settings.monthlyBudgetUsd;
       if (typeof budget === 'number') {

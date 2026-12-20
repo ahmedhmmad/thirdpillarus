@@ -17,6 +17,7 @@
   "common_no": "No",
   "common_none": "Nothing here yet.",
   "common_reason": "Reason",
+  "common_reasonOptional": "Reason (optional)",
   "common_reasonRequired": "A reason is required",
   "common_role": "Role",
   "common_save": "Save",

@@ -80,7 +80,7 @@ test('admin invites a user and grants a role with a reason', async ({ page }) =>
   await page.getByLabel('Role', { exact: true }).selectOption('view_only');
   await page.getByRole('button', { name: 'Grant role' }).click();
   await expect(page.getByText('A reason is required')).toBeVisible();
-  await page.getByLabel('Reason').fill('new hire');
+  await page.getByLabel('Reason (optional)').fill('new hire');
   await page.getByRole('button', { name: 'Grant role' }).click();
   await expect.poll(() => seen.find((r) => r.path.endsWith('/roles'))?.body).toEqual({ countryId: GZ, role: 'view_only', reason: 'new hire' });
 });
