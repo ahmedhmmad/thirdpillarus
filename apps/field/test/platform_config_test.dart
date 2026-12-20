@@ -1,8 +1,35 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 
 void main() {
+  test('launcher resources cover all densities and iOS slots', () {
+    const icons = 'ios/Runner/Assets.xcassets/AppIcon.appiconset';
+    final spec =
+        jsonDecode(File('$icons/Contents.json').readAsStringSync()) as Map;
+    for (final row in spec['images'] as List) {
+      final image = img.decodePng(
+        File('$icons/${row['filename']}').readAsBytesSync(),
+      )!;
+      final size = double.parse((row['size'] as String).split('x').first);
+      final scale = int.parse((row['scale'] as String).split('x').first);
+      expect(image.width, size * scale);
+      expect(image.height, image.width);
+      expect(image.numChannels, 3);
+    }
+    for (final density in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
+      for (final name in ['field_foreground', 'launch_image', 'ic_launcher']) {
+        expect(
+          File('android/app/src/main/res/mipmap-$density/$name.png')
+              .existsSync(),
+          isTrue,
+        );
+      }
+    }
+  });
+
   test('iOS hub discovery and both permission prompts are bundled', () {
     final source = File('ios/Runner/AppDelegate.swift').readAsStringSync();
     expect(source, contains('us.thirdpillar.field/hub'));
