@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
-import type { CreateProgramInput, Page, PageQuery, PatchProgramInput } from '@bms/shared';
+import type { CreateProgramInput, Page, PageQuery, PatchProgramInput, ProgramMember, ProgramMemberStatus, ProgramMembersView } from '@bms/shared';
+import { csvCell, csvDocument } from '../../platform/csv';
 import { pgCode } from '../../platform/errors';
 import { decodeCursor, toPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
@@ -14,6 +15,16 @@ const programNotFound = (programId: string) => new NotFoundException({
   error: 'program_not_found', programId,
   message: 'This program does not exist. Reload the program list; it may have been removed.',
 });
+
+export type MembersLang = 'en' | 'ar';
+const CSV_HEADERS: Record<MembersLang, string[]> = {
+  en: ['Name', 'Family ID', 'Covers', 'Status', 'Enrolled', 'Last aid', 'Case worker'],
+  ar: ['الاسم', 'رقم العائلة', 'عدد الأفراد', 'الحالة', 'تاريخ التسجيل', 'آخر مساعدة', 'مسؤول الحالة'],
+};
+const CSV_STATUS: Record<MembersLang, Record<ProgramMemberStatus, string>> = {
+  en: { active: 'Active', waiting_list: 'Pending', completed: 'Completed', ended: 'Cancelled' },
+  ar: { active: 'نشط', waiting_list: 'قيد الانتظار', completed: 'مكتمل', ended: 'ملغى' },
+};
 
 @Injectable()
 export class ProgramsService {
@@ -74,5 +85,60 @@ export class ProgramsService {
         on conflict (program_id, country_id) do nothing`.execute(tx);
       return { ok: true } as const;
     });
+  }
+
+  /**
+   * The households enrolled in a program in one country (one row each: their current enrollment, else the latest), by name.
+   * Row security limits the rows to the caller's countries. `lastAidOn` is the latest recorded aid under this program.
+   */
+  members(ctx: RequestCtx, programId: string, countryId: string, status: ProgramMemberStatus | undefined, lang: MembersLang): Promise<ProgramMembersView> {
+    return withTx(ctx, async (tx) => {
+      const p = (await sql<Raw>`select id, code, name_ar, name_en, active, one_off from programs where id = ${programId}::uuid`.execute(tx)).rows[0];
+      if (!p) throw programNotFound(programId);
+      const active = (await sql<{ n: number }>`select count(distinct household_id)::int as n from enrollments
+        where program_id = ${programId}::uuid and country_id = ${countryId}::uuid and status = 'active'`.execute(tx)).rows[0]!.n;
+      const rows = (await sql<{
+        household_id: string; ref_code: string | null; name_ar: string | null; name_en: string | null; covers: number; status: ProgramMemberStatus;
+        enrolled_on: string; last_aid_on: string | null; case_worker_ar: string | null; case_worker_en: string | null;
+      }>`select x.household_id, h.ref_code, hd.name_ar, hd.name_en, x.status, x.enrolled_on,
+              (select count(*)::int from persons m where m.household_id = h.id and not m.deceased) as covers,
+              (select to_char(max(a.event_date), 'YYYY-MM-DD') from assistance_events a
+                where a.household_id = h.id and a.program_id = ${programId}::uuid and a.status = 'recorded' and a.reverses_event_id is null) as last_aid_on,
+              u.name_ar as case_worker_ar, u.name_en as case_worker_en
+         from (select distinct on (e.household_id) e.household_id, e.status, to_char(e.started_on, 'YYYY-MM-DD') as enrolled_on
+                 from enrollments e
+                where e.program_id = ${programId}::uuid and e.country_id = ${countryId}::uuid and (${status ?? null}::text is null or e.status = ${status ?? null}::text)
+                order by e.household_id, (e.status in ('active', 'waiting_list')) desc, e.started_on desc, e.created_at desc, e.id) x
+         join households h on h.id = x.household_id
+         left join lateral (select p.name_ar, p.name_en from persons p where p.household_id = h.id and p.role_in_household = 'head'
+                             order by p.created_at, p.id limit 1) hd on true
+         left join users u on u.id = h.case_worker_id
+        order by coalesce(hd.name_ar, hd.name_en) collate "ar-x-icu", h.id`.execute(tx)).rows;
+      const pick = (ar: string | null, en: string | null) => (lang === 'ar' ? ar ?? en : en ?? ar);
+      return {
+        program: { id: p.id, nameEn: p.name_en, nameAr: p.name_ar, activeCount: active },
+        rows: rows.map((r): ProgramMember => ({
+          householdId: r.household_id, familyId: r.ref_code, name: pick(r.name_ar, r.name_en) ?? '', covers: r.covers, status: r.status,
+          enrolledOn: r.enrolled_on, lastAidOn: r.last_aid_on, caseWorker: pick(r.case_worker_ar, r.case_worker_en),
+        })),
+      };
+    });
+  }
+
+  /** The members as CSV (BOM, CRLF; headers in `lang`). No phone and no ID numbers. Audited. Names and case workers are untrusted text. */
+  async membersCsv(ctx: RequestCtx, programId: string, countryId: string, status: ProgramMemberStatus | undefined, lang: MembersLang): Promise<{ body: string; code: string }> {
+    const view = await this.members(ctx, programId, countryId, status, lang);
+    const prog = await withTx(ctx, async (tx) => {
+      const code = (await sql<{ code: string }>`select code from programs where id = ${programId}::uuid`.execute(tx)).rows[0]!.code;
+      await sql`select app.audit_business('program_members_exported', null, ${JSON.stringify({ programId, countryId, status: status ?? null, rows: view.rows.length })}::jsonb)`.execute(tx);
+      return code;
+    });
+    const lines = [CSV_HEADERS[lang].map((x) => csvCell(x)).join(',')];
+    for (const r of view.rows) {
+      lines.push([
+        csvCell(r.name, true), csvCell(r.familyId ?? '', true), String(r.covers), CSV_STATUS[lang][r.status], r.enrolledOn, r.lastAidOn ?? '', csvCell(r.caseWorker ?? '', true),
+      ].join(','));
+    }
+    return { body: csvDocument(lines), code: prog };
   }
 }
