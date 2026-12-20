@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
 import { createI18n } from '../../i18n';
 import {
-  approvalSides, approveBody, approvedByYou, canDecide, canReviewQueue, canSeeDistributions, canSeeMoney, canUndo, decisionBody, decisionErrorText, denyBody, groupReviewItems, keyFor, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, reviewErrorKey, safeguardingBody, zakatBody,
+  heldActions, approvalSides, approveBody, approvedByYou, canDecide, canReviewQueue, canSeeDistributions, canSeeMoney, canUndo, decisionBody, decisionErrorText, denyBody, groupReviewItems, keyFor, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, reviewErrorKey, safeguardingBody, zakatBody,
 } from './review-model';
 
 const meeting = { date: '2026-12-10', method: 'in_person' as const };
@@ -89,6 +89,15 @@ describe('Money tab access', () => {
 });
 
 describe('flag resolution', () => {
+  it('keeps manager and finance decisions separate and never offers duplicate payment', () => {
+    expect(heldActions('held', ['ledger_record_spend'], false, false)).toEqual([]);
+    expect(heldActions('held', ['approve_overrides'], false, false)).toEqual(['approve']);
+    expect(heldActions('approved', ['ledger_record_spend'], true, false)).toEqual([]);
+    expect(heldActions('approved', ['ledger_record_spend'], false, true)).toEqual(['reject']);
+    expect(heldActions('approved', ['ledger_record_spend'], false, false)).toEqual(['post','reject']);
+    expect(heldActions('rejected', ['ledger_record_spend'], false, false)).toEqual([]);
+  });
+
   it('duplicate and pool needs_review can be resolved; pending_rate and held needs_review cannot', () => {
     expect(resolvableFlag('duplicate', 'pool')).toBe(true);
     expect(resolvableFlag('needs_review', 'pool')).toBe(true);

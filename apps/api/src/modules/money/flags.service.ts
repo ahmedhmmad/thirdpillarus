@@ -17,6 +17,8 @@ export interface FlaggedEventView extends AssistanceEventView {
   householdRefCode: string | null;
   program: { id: string; nameAr: string; nameEn: string };
   /** The handover came from a phone whose clock was far from the server's (over 72 hours behind or 10 minutes ahead). */
+  heldState?: 'held' | 'approved' | 'rejected';
+  approvedByMe?: boolean;
   clockGap: boolean;
 }
 
@@ -24,6 +26,7 @@ export interface FlaggedEventView extends AssistanceEventView {
 export interface FlagPowers { manager: boolean; finance: boolean }
 
 interface FlaggedRow extends EventRow {
+  held_state: FlaggedEventView['heldState'] | null; held_manager: string | null;
   name_ar: string | null; name_en: string | null; ref_code: string | null; program_name_ar: string; program_name_en: string; stamp: string; clock_gap: boolean;
 }
 
@@ -134,9 +137,10 @@ export class FlagsService {
     return withTx(ctx, async (tx) => {
       const r = await sql<FlaggedRow>`
         select ${eventCols}, p.name_ar, p.name_en, h.ref_code, pr.name_ar as program_name_ar, pr.name_en as program_name_en,
-               e.created_at::text as stamp,
+               j.state as held_state, j.manager_id as held_manager, e.created_at::text as stamp,
                coalesce((select ce.clock_gap from collection_events ce where ce.id = e.collection_id), false) as clock_gap
         from assistance_events e
+        left join field_held_journals j on j.event_id=e.id and j.state <> 'posted' and e.status='recorded'
         join persons p on p.id = e.person_id
         join households h on h.id = e.household_id
         join programs pr on pr.id = e.program_id
@@ -151,6 +155,7 @@ export class FlagsService {
           ...toEventView(x),
           person: { id: x.person_id, nameAr: x.name_ar, nameEn: x.name_en },
           householdRefCode: x.ref_code,
+          ...(x.held_state ? {heldState:x.held_state, approvedByMe:x.held_manager === ctx.userId} : {}),
           clockGap: x.clock_gap,
           program: { id: x.program_id, nameAr: x.program_name_ar, nameEn: x.program_name_en },
         })),

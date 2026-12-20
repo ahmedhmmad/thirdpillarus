@@ -1112,6 +1112,14 @@
       "program": "Program",
       "loggedOn": "Date",
       "pendingRate": "Waiting for a rate. This clears by itself once Finance confirms a {currency} rate on or before this date.",
+      "trust": {
+        "held": "Waiting for manager review. The balance has not changed.",
+        "approved": "Manager approved. A different finance officer must review the spend.",
+        "rejected": "Finance rejected this spend. The balance is unchanged. Review the original handover.",
+        "approve": "Approve for finance review",
+        "post": "Post spend to ledger",
+        "reject": "Reject spend"
+      },
       "heldReview": "Zakat held in trust: this review is not available yet. It will be handled when offline events arrive in a later phase.",
       "managerOnly": "Only a Country Manager can resolve this flag. Ask one to open this screen.",
       "resolve": "Resolve",

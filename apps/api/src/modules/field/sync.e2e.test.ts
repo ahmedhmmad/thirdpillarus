@@ -350,9 +350,13 @@ describe('field sync', () => {
       h.post('/api/assistance-events/' + event + '/held-review',who,{decision,reason:'Original records checked'})
         .set('x-country-id',gz).set('Idempotency-Key',randomUUID());
     expect(await balance()).toBe('20000');
+    const pending = async () => (await h.get('/api/money/flagged?flag=needs_review&limit=200',finance)
+      .set('x-country-id',gz).expect(200)).body.items.find((row:{id:string})=>row.id===id);
+    expect(await pending()).toMatchObject({heldState:'held'});
     await decide(id,finance,'post').expect(409);
     await decide(id,manager,'approve').expect(201);
     expect(await balance()).toBe('20000');
+    expect(await pending()).toMatchObject({heldState:'approved',approvedByMe:false});
     await decide(id,manager,'post').expect(403);
     await decide(id,finance,'post').expect(201);
     await decide(id,finance,'post').expect(409);

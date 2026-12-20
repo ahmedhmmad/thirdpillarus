@@ -76,6 +76,8 @@ export type Role = 'country_manager' | 'finance';
 
 /** GET /api/money/flagged, one row. */
 export interface FlaggedEvent {
+  heldState?: 'held' | 'approved' | 'rejected';
+  approvedByMe?: boolean;
   id: string;
   type: string;
   typeOther: string | null;
@@ -89,6 +91,14 @@ export interface FlaggedEvent {
   person: { id: string; nameAr: string | null; nameEn: string | null };
   householdRefCode: string | null;
   program: { id: string; nameAr: string; nameEn: string };
+}
+
+export type HeldDecision = 'approve' | 'post' | 'reject';
+export function heldActions(state: FlaggedEvent['heldState'], permissions: readonly string[], involved: boolean, duplicate: boolean): HeldDecision[] {
+  if (involved) return [];
+  if (state === 'held' && permissions.includes('approve_overrides')) return ['approve'];
+  if (state === 'approved' && permissions.includes('ledger_record_spend')) return duplicate ? ['reject'] : ['post', 'reject'];
+  return [];
 }
 
 /** GET /api/reversals, one row (the parts the tab reads). */

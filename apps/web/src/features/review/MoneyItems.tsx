@@ -12,7 +12,7 @@ import { Ltr } from '../../ui/Ltr';
 import { newIdempotencyKey } from '../assistance/log-model';
 import { nameOf } from '../beneficiaries/types';
 import {
-  approvalSides, approvedByYou, canDecide, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, RESOLVE_REASON_MIN,
+  type HeldDecision, heldActions, approvalSides, approvedByYou, canDecide, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, RESOLVE_REASON_MIN,
   type EventFlag, type FlaggedEvent, type ReversalItem,
 } from './review-model';
 
@@ -78,8 +78,9 @@ function FlaggedList({ countryId, userId, perms, lang }: ListProps) {
 function FlaggedCard({ e, countryId, userId, perms, lang, label }: { e: FlaggedEvent; countryId: string; userId: string | undefined; perms: readonly string[]; lang: Lang; label: string }) {
   const { t } = useTranslation();
   const manager = perms.includes('approve_overrides');
-  const [open, setOpen] = useState<EventFlag | null>(null);
+  const [open, setOpen] = useState<EventFlag | HeldDecision | null>(null);
   const own = userId !== undefined && e.createdBy === userId;
+  const actions = heldActions(e.heldState, perms, !userId || own || !!e.approvedByMe, e.flags.includes('duplicate'));
   const resolvable = e.flags.filter((f) => resolvableFlag(f, e.fundingSource));
   return (
     <article className="card rv-item" data-testid="money-flagged-item">
@@ -95,10 +96,14 @@ function FlaggedCard({ e, countryId, userId, perms, lang, label }: { e: FlaggedE
           </p>
           <p className="rv-meta" dir="auto">{t('review.money.program')}: {lang === 'ar' ? e.program.nameAr : e.program.nameEn}</p>
           {e.flags.includes('pending_rate') && <p className="rv-meta" data-testid="waiting-rate">{t('review.money.pendingRate', { currency: e.currency })}</p>}
-          {e.flags.includes('needs_review') && e.fundingSource === 'held_trust' && <p className="rv-meta">{t('review.money.heldReview')}</p>}
+          {e.flags.includes('needs_review') && e.fundingSource === 'held_trust' && <p className="rv-meta">{e.heldState ? t('review.money.trust.' + e.heldState) : t('review.money.heldReview')}</p>}
           {!manager && resolvable.length > 0 && <p className="rv-meta">{t('review.money.managerOnly')}</p>}
           {manager && own && resolvable.length > 0 && <p className="rv-meta" data-testid="own-event">{t('review.money.ownEvent')}</p>}
         </div>
+        {actions.map((action) => (
+          <button key={action} type="button" className="primary compact" aria-expanded={open === action}
+            onClick={() => setOpen(open === action ? null : action)}>{t('review.money.trust.' + action)}</button>
+        ))}
         {manager && !own && (
           <div className="rv-actions">
             {resolvable.map((f) => (
@@ -109,20 +114,22 @@ function FlaggedCard({ e, countryId, userId, perms, lang, label }: { e: FlaggedE
           </div>
         )}
       </div>
-      {open && <ResolvePanel key={open} e={e} flag={open} countryId={countryId} onClose={() => setOpen(null)} />}
+      {open && (resolvable.some(f => f === open) || actions.some(a => a === open)) && <ResolvePanel key={open} e={e} flag={open} countryId={countryId} onClose={() => setOpen(null)} />}
     </article>
   );
 }
 
-function ResolvePanel({ e, flag, countryId, onClose }: { e: FlaggedEvent; flag: EventFlag; countryId: string; onClose: () => void }) {
+function ResolvePanel({ e, flag, countryId, onClose }: { e: FlaggedEvent; flag: EventFlag | HeldDecision; countryId: string; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const key = useRef(newIdempotencyKey());
   const [reason, setReason] = useState('');
   const [short, setShort] = useState(false);
-  const body = resolveBody(flag, reason);
+  const held = flag === 'approve' || flag === 'post' || flag === 'reject';
+  const title = held ? t('review.money.trust.' + flag) : t('review.money.resolveTitle', { flag: t(`history.flag.${flag}`) });
+  const body = held ? (reason.trim().length >= RESOLVE_REASON_MIN ? { decision: flag, reason: reason.trim() } : null) : resolveBody(flag, reason);
   const m = useMutation({
-    mutationFn: (b: NonNullable<typeof body>) => api(`/api/assistance-events/${e.id}/resolve`, { method: 'POST', headers: { 'x-country-id': countryId, 'Idempotency-Key': key.current }, json: b }),
+    mutationFn: (b: NonNullable<typeof body>) => api(`/api/assistance-events/${e.id}/${held ? 'held-review' : 'resolve'}`, { method: 'POST', headers: { 'x-country-id': countryId, 'Idempotency-Key': key.current }, json: b }),
     onSuccess: async () => {
       key.current = newIdempotencyKey();
       await qc.invalidateQueries({ queryKey: ['review-money', countryId, 'flagged'] });
@@ -138,15 +145,15 @@ function ResolvePanel({ e, flag, countryId, onClose }: { e: FlaggedEvent; flag: 
   const failure = m.isError ? moneyErrorText(m.error, 'resolve') : null;
   const id = `rv-res-${e.id}`;
   return (
-    <form className="tile rv-panel" noValidate aria-label={t('review.money.resolveTitle', { flag: t(`history.flag.${flag}`) })} onSubmit={submit}>
-      <h3>{t('review.money.resolveTitle', { flag: t(`history.flag.${flag}`) })}</h3>
+    <form className="tile rv-panel" noValidate aria-label={title} onSubmit={submit}>
+      <h3>{title}</h3>
       <Field id={id} label={t('review.money.reasonLabel')} error={short ? t('review.money.reasonShort') : undefined}>
-        {(fid, a11y) => <textarea id={fid} dir="auto" rows={3} value={reason} onChange={(ev) => setReason(ev.target.value)} {...a11y} />}
+        {(fid, a11y) => <textarea id={fid} dir="auto" rows={3} value={reason} maxLength={1000} onChange={(ev) => {key.current = newIdempotencyKey(); setReason(ev.target.value);}} {...a11y} />}
       </Field>
       <p className="rv-help">{t('review.money.reasonHelp', { n: RESOLVE_REASON_MIN })}</p>
       {failure && <Notice kind="error">{t(failure.key, failure.vars)}</Notice>}
       <div className="rv-panel-actions">
-        <button type="submit" className="primary" disabled={m.isPending}>{m.isPending ? t('review.money.working') : t('review.money.confirmResolve')}</button>
+        <button type="submit" className="primary" disabled={m.isPending}>{m.isPending ? t('review.money.working') : held ? title : t('review.money.confirmResolve')}</button>
         <button type="button" className="neutral" onClick={onClose}>{t('review.money.cancel')}</button>
       </div>
     </form>
