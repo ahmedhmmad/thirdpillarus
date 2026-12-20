@@ -26,10 +26,12 @@ class DistributionsScreen extends StatefulWidget {
     super.key,
     required this.session,
     required this.services,
+    this.navigation = false,
   });
 
   final Session session;
   final AppServices services;
+  final bool navigation;
 
   @override
   State<DistributionsScreen> createState() => _DistributionsScreenState();
@@ -41,6 +43,9 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
   bool _online = false;
   Object? _loadError;
   int _queued = 0;
+  int _tab = 0;
+  int _loadId = 0;
+  DateTime? _lastSync;
   final _active = <String, (int, int)>{};
   final _errors = <String, Object>{};
 
@@ -75,6 +80,9 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     super.didUpdateWidget(old);
     // The country was switched: list that country's distributions.
     if (old.session.countryId != widget.session.countryId) {
+      _lastSync = null;
+      _entries = const [];
+      _tab = 0;
       setState(() => _loaded = false);
       _load();
     }
@@ -98,6 +106,8 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
   }
 
   Future<void> _load() async {
+    final loadId = ++_loadId;
+    final country = _country;
     final now = _s.clock();
     final local = await localEntries(
       _s.db,
@@ -107,7 +117,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     List<Map<String, dynamic>>? remote;
     var online = false;
     Object? error;
-    final country = _country;
+    if (!mounted || loadId != _loadId) return;
     if (country != null) {
       try {
         final body = await _s.api.get(
@@ -128,9 +138,10 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
         error = e;
       }
     }
-    if (!mounted) return;
+    if (!mounted || loadId != _loadId || country != _country) return;
     if (country != null) _s.connection.report(online);
     setState(() {
+      if (remote != null) _lastSync = _s.clock();
       _entries = listEntries(remote: remote, local: local, now: now);
       _online = online;
       _loadError = error;
@@ -252,13 +263,75 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     final today = _entries.where((e) => isTodayOrLate(e, now)).toList();
     final upcoming = _entries.where((e) => !isTodayOrLate(e, now)).toList();
     final stale = _entries.any((e) => e.state == DownloadState.outOfDate);
+    final home = widget.navigation && _tab == 0;
+    final tools = widget.navigation && _tab == 3;
+    final destinations = [
+      ('home', Icons.home_outlined, t.field_home_title),
+      ('distributions', Icons.inventory_2_outlined, t.field_dist_title),
+      ('queue', Icons.cloud_upload_outlined, t.field_queue_title),
+      ('tools', Icons.wifi, t.field_home_tools),
+    ];
 
     return Scaffold(
+      bottomNavigationBar: !widget.navigation
+          ? null
+          : Material(
+              color: AppColors.surface,
+              child: SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    for (final (i, item) in destinations.indexed)
+                      Expanded(
+                        child: Semantics(
+                          selected: i == _tab,
+                          child: TextButton(
+                            key: Key('nav-${item.$1}'),
+                            onPressed: () {
+                              if (i == 2) {
+                                unawaited(_openQueue());
+                              } else {
+                                setState(() => _tab = i);
+                              }
+                            },
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 56),
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 6,
+                                horizontal: 2,
+                              ),
+                              foregroundColor: i == _tab
+                                  ? AppColors.navy
+                                  : AppColors.slate,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(item.$2, size: 21),
+                                Text(
+                                  item.$3,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: i == _tab
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
       appBar: AppBar(
         backgroundColor: AppColors.navy,
         foregroundColor: AppColors.cream,
         title: Text(
-          t.field_dist_title,
+          widget.navigation ? destinations[_tab].$3 : t.field_dist_title,
           style: theme.textTheme.headlineMedium?.copyWith(
             color: AppColors.cream,
           ),
@@ -284,6 +357,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
         child: !_loaded
             ? Center(child: Text(t.common_loading))
             : ListView(
+                key: ValueKey(_tab),
                 padding: const EdgeInsets.all(16),
                 children: [
                   Text(
@@ -295,7 +369,41 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                   const SizedBox(height: 8),
                   _ModeChip(online: _online),
                   const SizedBox(height: 12),
-                  if (_queued > 0) ...[
+                  if (home) ...[
+                    Row(
+                      key: const Key('home-summary'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _SummaryCard(
+                            Icons.cloud_upload_outlined,
+                            t.field_home_unsent,
+                            '$_queued',
+                            onTap: _openQueue,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _SummaryCard(
+                            Icons.schedule,
+                            t.field_home_lastSync,
+                            _lastSync == null
+                                ? '—'
+                                : _lastSync!.toLocal().toString().substring(
+                                    0,
+                                    16,
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (tools) ...[
+                    _Banner(text: t.field_home_toolsHelp),
+                    const SizedBox(height: 12),
+                  ],
+                  if (!widget.navigation && _queued > 0) ...[
                     OutlinedButton(
                       key: const Key('open-queue'),
                       onPressed: _openQueue,
@@ -343,7 +451,11 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                       ),
                     ),
                   ..._section(t.field_dist_today, today, t),
-                  ..._section(t.field_dist_upcoming, upcoming, t),
+                  ..._section(
+                    t.field_dist_upcoming,
+                    home ? upcoming.take(1).toList() : upcoming,
+                    t,
+                  ),
                 ],
               ),
       ),
@@ -374,6 +486,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: _EntryCard(
+            toolsOnly: widget.navigation && _tab == 3,
             entry: e,
             progress: _active[e.id],
             error: _errors[e.id] == null
@@ -399,6 +512,54 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
         ),
     ];
   }
+}
+
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard(this.icon, this.label, this.value, {this.onTap});
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: AppColors.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: const BorderSide(color: AppColors.line),
+    ),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 16, color: AppColors.slate),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              value,
+              textDirection: TextDirection.ltr,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(color: AppColors.navy),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _ModeChip extends StatelessWidget {
@@ -481,6 +642,7 @@ class _HubFailed implements Exception {
 
 class _EntryCard extends StatelessWidget {
   const _EntryCard({
+    required this.toolsOnly,
     required this.entry,
     required this.progress,
     required this.error,
@@ -493,6 +655,7 @@ class _EntryCard extends StatelessWidget {
   });
 
   final DistributionEntry entry;
+  final bool toolsOnly;
 
   /// Chunks received and in all while this phone is downloading it now.
   final (int, int)? progress;
@@ -642,7 +805,7 @@ class _EntryCard extends StatelessWidget {
               ),
               label: Text(hosting ? t.field_hub_stop : t.field_hub_start),
             ),
-          if (state == DownloadState.ready) ...[
+          if (!toolsOnly && state == DownloadState.ready) ...[
             const SizedBox(height: 12),
             OutlinedButton(
               key: Key('scan-${entry.id}'),

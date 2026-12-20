@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/screens/distributions_screen.dart';
+import 'package:bms_field/screens/home_screen.dart';
+import 'package:bms_field/screens/queue_screen.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,6 +72,31 @@ void main() {
     );
     expect(session, isNotNull);
     await real(tester);
+  }
+
+  for (final lang in ['en', 'ar']) {
+    testWidgets('home opens tools and even an empty queue in $lang', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() => signInAs(h.db));
+      await tester.pumpWidget(
+        h.app(
+          HomeScreen(session: h.session, services: h.services),
+          lang: lang,
+        ),
+      );
+      await real(tester);
+      expect(find.byKey(const Key('home-summary')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('nav-tools')));
+      await tester.pump();
+      expect(find.byKey(const Key('home-summary')), findsNothing);
+      await tester.tap(find.byKey(const Key('nav-queue')));
+      await real(tester, 10);
+      expect(find.byType(QueueScreen), findsOneWidget);
+    });
   }
 
   Future<int> rows(WidgetTester tester, String table) async =>

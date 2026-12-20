@@ -713,12 +713,17 @@
   "field_family_zakat": "Zakat",
   "field_family_zakatEligible": "Eligible",
   "field_family_zakatNotEligible": "Not eligible",
+  "field_home_lastSync": "List refreshed",
   "field_home_signedInAs": "Signed in as {name}",
   "@field_home_signedInAs": {
     "placeholders": {
       "name": {}
     }
   },
+  "field_home_title": "Home",
+  "field_home_tools": "Tools",
+  "field_home_toolsHelp": "Download a distribution to see available tools. Hub setup requires an assigned Android lead. PIN setup requires an online connection and a downloaded policy.",
+  "field_home_unsent": "Unsent records",
   "field_hub_failed": "This phone could not start the hub. Check the hotspot and connection, and ask the Country Manager to verify the assigned phone and distribution.",
   "field_hub_instructions": "Turn on this Android phone’s Wi-Fi hotspot. Start the hub while online, then have staff download the distribution again and join the hotspot. Keep this phone powered and the app open.",
   "field_hub_start": "Start distribution hub",
