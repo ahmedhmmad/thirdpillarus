@@ -2,8 +2,9 @@ import { z } from 'zod';
 
 /**
  * The intake questions an admin may re-word or make optional, per country (Phase 5a). Only `labelEn`, `labelAr` and `required`
- * are editable. Consent, privacy and wakalah wording is not here. Default labels are today's strings (the public apply form's
- * wording where the staff intake differs), so nothing changes until an admin edits something.
+ * are editable. Consent, privacy and wakalah wording is not here. Defaults are today's strings: the staff intake's as the base,
+ * and `publicDefault` where the public apply form differs, so nothing changes until an admin edits something.
+ * Locked means an admin can't make the question optional where its default is required; it never makes a question required.
  */
 export type FormSection = 'household' | 'members' | 'contact' | 'income' | 'medical';
 export type FormName = 'public' | 'staff';
@@ -17,6 +18,8 @@ export type FormQuestion = {
   labelAr: string;
   required: boolean;
   locked?: LockReason;
+  /** Where the public form differs from staff intake today: its label and required flag (staff values are the base). */
+  publicDefault?: { labelEn?: string; labelAr?: string; required?: boolean };
 };
 
 const DUPLICATE: LockReason = { en: 'Used to find families that are already registered.', ar: 'يُستخدم لاكتشاف الأسر المسجلة مسبقًا.' };
@@ -27,14 +30,18 @@ const ELIGIBILITY: LockReason = { en: 'Used by eligibility rules and reports.', 
 export const FORM_QUESTIONS: ReadonlyArray<FormQuestion> = [
   // household
   // locked: apps/api/src/modules/zakat/assessments.service.ts, packages/shared/src/zakat-resolve.ts (family type decides the guardian rule)
-  { id: 'familyType', section: 'household', forms: ['public', 'staff'], labelEn: 'Which describes your household?', labelAr: 'أي وصف ينطبق على أسرتك؟', required: true, locked: ZAKAT },
+  { id: 'familyType', section: 'household', forms: ['public', 'staff'], labelEn: 'Which describes this family?', labelAr: 'ما الذي يصف هذه الأسرة؟', required: true, locked: ZAKAT,
+    publicDefault: { labelEn: 'Which describes your household?', labelAr: 'أي وصف ينطبق على أسرتك؟' } },
   // locked: plan minimum (Phase 5a global constraints); no code reader found by the grep
-  { id: 'governorate', section: 'household', forms: ['public', 'staff'], labelEn: 'Governorate or city', labelAr: 'المحافظة أو المدينة', required: true, locked: ELIGIBILITY },
-  { id: 'area', section: 'household', forms: ['public', 'staff'], labelEn: 'Area or neighbourhood', labelAr: 'المنطقة أو الحي', required: true },
-  // Apartment/unit number lives in the address details. locked: plan minimum. The public label "(optional)" can't stand once
-  // the field is always required, so the default is the staff wording.
-  { id: 'details', section: 'household', forms: ['public', 'staff'], labelEn: 'Street, building, floor, apartment', labelAr: 'الشارع والمبنى والطابق والشقة', required: true, locked: ELIGIBILITY },
-  { id: 'housing', section: 'household', forms: ['public', 'staff'], labelEn: 'Where does your family live now?', labelAr: 'أين تسكن أسرتك الآن؟', required: true },
+  { id: 'governorate', section: 'household', forms: ['public', 'staff'], labelEn: 'Governorate / city', labelAr: 'المحافظة / المدينة', required: true, locked: ELIGIBILITY,
+    publicDefault: { labelEn: 'Governorate or city', labelAr: 'المحافظة أو المدينة' } },
+  { id: 'area', section: 'household', forms: ['public', 'staff'], labelEn: 'Area / neighbourhood', labelAr: 'المنطقة / الحي', required: true,
+    publicDefault: { labelEn: 'Area or neighbourhood', labelAr: 'المنطقة أو الحي' } },
+  // Apartment/unit number lives in the address details. locked: plan minimum. Optional on the public form today, and stays so.
+  { id: 'details', section: 'household', forms: ['public', 'staff'], labelEn: 'Street, building, floor, apartment', labelAr: 'الشارع والمبنى والطابق والشقة', required: true, locked: ELIGIBILITY,
+    publicDefault: { labelEn: 'Address details (optional)', labelAr: 'تفاصيل العنوان (اختياري)', required: false } },
+  { id: 'housing', section: 'household', forms: ['public', 'staff'], labelEn: 'Current living situation', labelAr: 'وضع السكن الحالي', required: true,
+    publicDefault: { labelEn: 'Where does your family live now?', labelAr: 'أين تسكن أسرتك الآن؟' } },
 
   // members
   // locked: apps/api/src/modules/families/intake.service.ts (findDuplicates, name+dob), apps/api/src/modules/families/digital-id.service.ts
@@ -42,12 +49,15 @@ export const FORM_QUESTIONS: ReadonlyArray<FormQuestion> = [
   // locked: apps/api/src/modules/families/intake.service.ts (name+dob), apps/api/src/modules/zakat/assessments.service.ts (age)
   { id: 'member.dob', section: 'members', forms: ['public', 'staff'], labelEn: 'Date of birth', labelAr: 'تاريخ الميلاد', required: true, locked: DUPLICATE },
   // locked: plan minimum; packages/shared/src/family-units.ts (head and unit type)
-  { id: 'member.gender', section: 'members', forms: ['public', 'staff'], labelEn: 'Gender', labelAr: 'الجنس', required: true, locked: ELIGIBILITY },
-  // locked: apps/api/src/modules/families/intake.service.ts (findDuplicates, id_hmac). The public label "(optional)" can't stand
-  // once the field is always required, so the default is the staff wording.
-  { id: 'member.idNumber', section: 'members', forms: ['public', 'staff'], labelEn: 'National ID / passport no.', labelAr: 'رقم الهوية / جواز السفر', required: true, locked: DUPLICATE },
-  { id: 'member.role', section: 'members', forms: ['public', 'staff'], labelEn: 'Relationship', labelAr: 'صلة القرابة', required: true },
-  { id: 'member.schooling', section: 'members', forms: ['public', 'staff'], labelEn: 'In school?', labelAr: 'هل يدرس؟', required: false },
+  { id: 'member.gender', section: 'members', forms: ['public', 'staff'], labelEn: 'Sex', labelAr: 'الجنس', required: true, locked: ELIGIBILITY,
+    publicDefault: { labelEn: 'Gender' } },
+  // locked: apps/api/src/modules/families/intake.service.ts (findDuplicates, id_hmac). Optional on the public form today, and stays so.
+  { id: 'member.idNumber', section: 'members', forms: ['public', 'staff'], labelEn: 'National ID / passport no.', labelAr: 'رقم الهوية / جواز السفر', required: true, locked: DUPLICATE,
+    publicDefault: { labelEn: 'ID number (optional)', labelAr: 'رقم الهوية (اختياري)', required: false } },
+  { id: 'member.role', section: 'members', forms: ['public', 'staff'], labelEn: 'Relationship to the main applicant', labelAr: 'الصلة بمقدّم الطلب الرئيسي', required: true,
+    publicDefault: { labelEn: 'Relationship', labelAr: 'صلة القرابة' } },
+  { id: 'member.schooling', section: 'members', forms: ['public', 'staff'], labelEn: 'Schooling', labelAr: 'التعليم', required: false,
+    publicDefault: { labelEn: 'In school?', labelAr: 'هل يدرس؟' } },
   { id: 'member.maritalStatus', section: 'members', forms: ['staff'], labelEn: 'Marital status', labelAr: 'الحالة الاجتماعية', required: false },
   // locked: packages/shared/src/zakat-engine.ts (assessAdult)
   { id: 'member.muslim', section: 'members', forms: ['staff'], labelEn: 'Is this person Muslim?', labelAr: 'هل هذا الشخص مسلم؟', required: true, locked: ZAKAT },
@@ -57,10 +67,11 @@ export const FORM_QUESTIONS: ReadonlyArray<FormQuestion> = [
   // contact
   // locked: apps/api/src/modules/families/intake.service.ts (findDuplicates, phone), apps/api/src/modules/families/digital-id.service.ts,
   // apps/worker/src/jobs/send-household-message.ts
-  { id: 'phone', section: 'contact', forms: ['public', 'staff'], labelEn: 'Mobile number', labelAr: 'رقم الجوال', required: true, locked: IDENTITY },
+  { id: 'phone', section: 'contact', forms: ['public', 'staff'], labelEn: 'Phone number', labelAr: 'رقم الهاتف', required: true, locked: IDENTITY,
+    publicDefault: { labelEn: 'Mobile number', labelAr: 'رقم الجوال' } },
   { id: 'email', section: 'contact', forms: ['public'], labelEn: 'Email (optional)', labelAr: 'البريد الإلكتروني (اختياري)', required: false },
 
-  // income
+  // income. The wealth amounts are asked only when the person has income or assets (hasWealth yes): "required" means required when shown.
   // locked: packages/shared/src/zakat-engine.ts (assessAdult: no wealth answer is wealth_missing)
   { id: 'member.hasWealth', section: 'income', forms: ['staff'], labelEn: 'Does this person have any income or assets?', labelAr: 'هل لدى هذا الشخص دخل أو أصول؟', required: true, locked: ZAKAT },
   // locked, conditional: required whenever hasWealth is yes; packages/shared/src/zakat-engine.ts (WealthAnswers)
@@ -118,15 +129,20 @@ export type FormOverrides = z.infer<typeof FormOverridesSchema>;
 
 export type ResolvedQuestion = { labelEn: string; labelAr: string; required: boolean; locked: boolean; conditional?: true };
 
-/** The catalog merged with a country's overrides. Blank labels keep the default; locked questions keep their required flag. */
-export function resolveForm(overrides: FormOverrides): Record<string, ResolvedQuestion> {
+/**
+ * The catalog merged with a country's overrides, for one form. Blank labels keep the default. A locked question whose default
+ * for that form is required stays required; a conditional one is never unconditionally required.
+ */
+export function resolveForm(overrides: FormOverrides, form: FormName): Record<string, ResolvedQuestion> {
   const out: Record<string, ResolvedQuestion> = {};
   for (const q of FORM_QUESTIONS) {
+    const d = form === 'public' ? { ...q, ...q.publicDefault } : q;
     const o = Object.prototype.hasOwnProperty.call(overrides, q.id) ? overrides[q.id] : undefined;
+    const required = q.locked?.conditional ? false : (q.locked && d.required) || (o?.required ?? d.required);
     out[q.id] = {
-      labelEn: o?.labelEn?.trim() || q.labelEn,
-      labelAr: o?.labelAr?.trim() || q.labelAr,
-      required: q.locked ? q.required : (o?.required ?? q.required),
+      labelEn: o?.labelEn?.trim() || d.labelEn,
+      labelAr: o?.labelAr?.trim() || d.labelAr,
+      required,
       locked: !!q.locked,
       ...(q.locked?.conditional ? { conditional: true as const } : {}),
     };

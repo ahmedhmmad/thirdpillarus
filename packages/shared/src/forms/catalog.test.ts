@@ -5,23 +5,43 @@ const byId = (id: string) => FORM_QUESTIONS.find((q) => q.id === id)!;
 
 describe('form question catalog', () => {
   it('blank override keeps the default label', () => {
-    const r = resolveForm({ area: { labelEn: '  ', labelAr: '', required: true } });
+    const r = resolveForm({ area: { labelEn: '  ', labelAr: '', required: true } }, 'staff');
     expect(r.area!.labelEn).toBe(byId('area').labelEn);
     expect(r.area!.labelAr).toBe(byId('area').labelAr);
   });
 
   it('a non-blank override replaces the label', () => {
-    expect(resolveForm({ area: { labelEn: 'Camp' } }).area!.labelEn).toBe('Camp');
+    expect(resolveForm({ area: { labelEn: 'Camp' } }, 'staff').area!.labelEn).toBe('Camp');
   });
 
   it('every field in LOCK_SOURCES is locked in the catalog', () => {
-    expect(LOCK_SOURCES.length).toBeGreaterThan(0);
-    for (const s of LOCK_SOURCES) {
-      expect(byId(s.id), s.id).toBeDefined();
-      expect(byId(s.id).locked, s.id).toBeDefined();
-      expect(LOCKED_IDS.has(s.id)).toBe(true);
-    }
-    expect(LOCKED_IDS.size).toBe(FORM_QUESTIONS.filter((q) => q.locked).length);
+    // The readers the grep found (duplicate checks, zakat, messaging, digital ID, family units) plus the plan minimum.
+    const found = ['familyType', 'governorate', 'details', 'member.name', 'member.dob', 'member.gender', 'member.idNumber', 'member.muslim', 'member.sayyid',
+      'phone', 'member.hasWealth', 'wealth.monthlyIncome', 'wealth.cash', 'wealth.gold', 'wealth.silver', 'wealth.otherAssets', 'wealth.owedToThem',
+      'wealth.debts', 'wealth.rent', 'medical.condition', 'medical.evacuated'];
+    expect(LOCK_SOURCES.map((s) => s.id).sort()).toEqual([...found].sort());
+    for (const id of found) expect(byId(id)?.locked, id).toBeDefined();
+    expect([...LOCKED_IDS].sort()).toEqual([...found].sort());
+  });
+
+  it('public resolve keeps ID optional with today\'s label', () => {
+    const r = resolveForm({}, 'public');
+    expect(r['member.idNumber']).toMatchObject({ labelEn: 'ID number (optional)', labelAr: 'رقم الهوية (اختياري)', required: false, locked: true });
+    expect(r.details).toMatchObject({ labelEn: 'Address details (optional)', required: false });
+    expect(r.email).toMatchObject({ labelEn: 'Email (optional)', required: false });
+    expect(r.phone!.labelEn).toBe('Mobile number');
+  });
+
+  it('staff resolve requires ID', () => {
+    expect(resolveForm({}, 'staff')['member.idNumber']).toMatchObject({ labelEn: 'National ID / passport no.', required: true, locked: true });
+  });
+
+  it('override required:false on staff ID is ignored', () => {
+    expect(resolveForm({ 'member.idNumber': { required: false } }, 'staff')['member.idNumber']!.required).toBe(true);
+  });
+
+  it('a public-optional locked question may be made required by an admin', () => {
+    expect(resolveForm({ 'member.idNumber': { required: true } }, 'public')['member.idNumber']!.required).toBe(true);
   });
 
   it('the plan minimum is locked', () => {
@@ -30,27 +50,27 @@ describe('form question catalog', () => {
   });
 
   it('monthly income is conditional: required when hasIncome is yes, never required otherwise', () => {
-    const r = resolveForm({ 'wealth.monthlyIncome': { required: true } });
+    const r = resolveForm({ 'wealth.monthlyIncome': { required: true } }, 'staff');
     expect(r['wealth.monthlyIncome']).toMatchObject({ required: false, conditional: true, locked: true });
     expect(isRequiredNow(r['wealth.monthlyIncome']!, { hasWealth: 'yes' })).toBe(true);
     expect(isRequiredNow(r['wealth.monthlyIncome']!, { hasWealth: 'no' })).toBe(false);
     expect(isRequiredNow(r['wealth.monthlyIncome']!, { hasWealth: '' })).toBe(false);
-    expect(isRequiredNow(resolveForm({ 'wealth.monthlyIncome': { required: false } })['wealth.monthlyIncome']!, { hasWealth: 'yes' })).toBe(true);
+    expect(isRequiredNow(resolveForm({ 'wealth.monthlyIncome': { required: false } }, 'staff')['wealth.monthlyIncome']!, { hasWealth: 'yes' })).toBe(true);
   });
 
   it('locked question stays required even if override says false', () => {
-    const r = resolveForm({ 'member.idNumber': { required: false }, phone: { required: false } });
+    const r = resolveForm({ 'member.idNumber': { required: false }, phone: { required: false } }, 'staff');
     expect(r['member.idNumber']).toMatchObject({ required: true, locked: true });
     expect(r.phone!.required).toBe(true);
   });
 
   it('an unlocked question follows the override', () => {
-    expect(resolveForm({ area: { required: false } }).area!.required).toBe(false);
-    expect(resolveForm({ email: { required: true } }).email!.required).toBe(true);
+    expect(resolveForm({ area: { required: false } }, 'staff').area!.required).toBe(false);
+    expect(resolveForm({ email: { required: true } }, 'staff').email!.required).toBe(true);
   });
 
   it('unknown override id is ignored', () => {
-    const r = resolveForm({ nope: { labelEn: 'X', required: true } });
+    const r = resolveForm({ nope: { labelEn: 'X', required: true } }, 'staff');
     expect(r.nope).toBeUndefined();
     expect(Object.keys(r).sort()).toEqual(FORM_QUESTIONS.map((q) => q.id).sort());
   });
