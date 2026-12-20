@@ -15,6 +15,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { useMe } from '../auth/me';
 import { MessageDetail, statusNote } from './MessageDetail';
+import { MessageTypes } from './MessageTypes';
 import { TemplatesPage } from './TemplatesPage';
 import { costText, NO_FILTERS, PURPOSES, statusTone, TAB_STATUSES, TABS, useMessages, useReplies, whenText, type Filters, type Tab } from './messages-api';
 import './messages.css';
@@ -25,28 +26,32 @@ export function MessagesPage() {
   const me = useMe().data;
   const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('messages'));
   const at = screenCountry(useWorkspace().value, allowed);
+  const atId = at.kind === 'ok' ? at.country.countryId : '';
+  const canTypes = (me?.countries ?? []).some((c) => c.countryId === atId && c.permissions.includes('messaging_settings'));
   if (at.kind !== 'ok') return <WorkspaceGate className="page msg-page" eyebrow={t('messages.eyebrow')} title={t('messages.title')} kind={at.kind} />;
-  return <Screen key={at.country.countryId} countryId={at.country.countryId} />;
+  return <Screen key={at.country.countryId} countryId={at.country.countryId} canTypes={canTypes} />;
 }
 
-function Screen({ countryId }: { countryId: string }) {
+function Screen({ countryId, canTypes }: { countryId: string; canTypes: boolean }) {
   const { t, i18n } = useTranslation();
   const lang: Lang = i18n.language === 'ar' ? 'ar' : 'en';
   const country = useCountries().data?.items.find((c) => c.id === countryId);
   // A link from Needs review or the dashboard can open a tab: /messages?tab=attention
   const [sp] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(() => TABS.find((k) => k === sp.get('tab')) ?? 'sent');
+  // Message types belongs to whoever may change messaging settings; everyone else sees the other five tabs.
+  const tabs = TABS.filter((k) => k !== 'types' || canTypes);
+  const [tab, setTab] = useState<Tab>(() => tabs.find((k) => k === sp.get('tab')) ?? 'sent');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [open, setOpen] = useState<string | null>(null);
 
   const go = (next: Tab) => { setTab(next); setFilters(NO_FILTERS); setOpen(null); };
   // Arrow keys move between tabs, as the tablist pattern asks; the selected tab is the only one in the tab order.
   const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    const i = TABS.indexOf(tab);
+    const i = tabs.indexOf(tab);
     const next = e.key === 'ArrowRight' ? i + (lang === 'ar' ? -1 : 1) : e.key === 'ArrowLeft' ? i + (lang === 'ar' ? 1 : -1) : null;
     if (next === null) return;
     e.preventDefault();
-    const to = TABS[(next + TABS.length) % TABS.length]!;
+    const to = tabs[(next + tabs.length) % tabs.length]!;
     go(to);
     document.getElementById(`msg-tab-${to}`)?.focus();
   };
@@ -56,7 +61,7 @@ function Screen({ countryId }: { countryId: string }) {
       <PageHeader eyebrow={country ? `${t('messages.eyebrow')} · ${nameFor(country, i18n.language)}` : t('messages.eyebrow')} title={t('messages.title')} />
       <p className="msg-help">{t('messages.intro')}</p>
       <div role="tablist" aria-label={t('messages.tabsLabel')} className="tabs-pills">
-        {TABS.map((k) => (
+        {tabs.map((k) => (
           <button key={k} type="button" role="tab" id={`msg-tab-${k}`} aria-selected={tab === k} aria-controls="msg-panel" tabIndex={tab === k ? 0 : -1} onClick={() => go(k)} onKeyDown={onKey}>
             {t(`messages.tabs.${k}`)}
           </button>
@@ -64,6 +69,7 @@ function Screen({ countryId }: { countryId: string }) {
       </div>
       <div id="msg-panel" role="tabpanel" aria-labelledby={`msg-tab-${tab}`} className="msg-panel">
         {tab === 'templates' ? <TemplatesPage countryId={countryId} />
+          : tab === 'types' ? <MessageTypes countryId={countryId} />
           : tab === 'replies' ? <Replies countryId={countryId} lang={lang} />
           : (
             <>

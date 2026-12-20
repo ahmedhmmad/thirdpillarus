@@ -3184,7 +3184,8 @@
       "queued": "Queued",
       "attention": "Needs attention",
       "replies": "Replies",
-      "templates": "Templates"
+      "templates": "Templates",
+      "types": "Message types"
     },
     "awaiting": "We could not confirm whether this message was sent. Check before resending.",
     "noNumber": "No phone number",
@@ -3277,6 +3278,46 @@
       "not_approved": "Application not approved",
       "additional_document": "Additional document needed",
       "distribution_reminder": "Distribution reminder"
+    },
+    "types": {
+      "help": "Choose which automatic messages this country sends, and when. A message goes only to families who agreed to it, and only when an approved template is mapped.",
+      "names": {
+        "invitation": "Invitation to apply",
+        "application_received": "Application received",
+        "approval_digital_id": "Assistance Application Approval & Digital ID",
+        "distribution_reminder": "Distribution reminder",
+        "waiting_list": "Application on waiting list",
+        "not_approved": "Application not approved",
+        "additional_document": "Additional document needed"
+      },
+      "triggers": {
+        "application_received": "When an application is submitted (family link or staff intake)",
+        "approval_digital_id": "When staff approve an application (the digital ID is created then)",
+        "distribution_reminder": "When a distribution is set to Scheduled",
+        "waiting_list": "When staff add an application to a waiting list",
+        "not_approved": "When staff deny an application",
+        "additional_document": "When a staff member rejects an upload or requests a new document"
+      },
+      "manual": "Manual only. Sent by staff from Beneficiaries, Invite to apply, never automatically.",
+      "timingLabel": "When to send",
+      "repeatLabel": "Also",
+      "send": "send",
+      "timing": {
+        "immediate": "immediately",
+        "one_hour": "1 hour later",
+        "next_morning": "the next morning at 09:00",
+        "d7": "7 days before the distribution",
+        "d3": "3 days before the distribution",
+        "d2": "2 days before the distribution",
+        "d1": "1 day before the distribution"
+      },
+      "repeat": {
+        "none": "no other reminder",
+        "day": "again on the morning of the distribution",
+        "late": "again on the day, and every 3 days during late collection"
+      },
+      "appliesToNew": "Applies to new schedules",
+      "noTemplate": "No approved template is mapped. Map one under Templates."
     },
     "detail": {
       "title": "Message details",
