@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpException, Inject, Param, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpException, Inject, Param, Post, Put, Req, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { ApiBody, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { uuidSchema } from '@bms/shared';
@@ -11,15 +11,10 @@ import { IntakeService } from './intake.service';
 
 /**
  * The per-user limit of staff intake (120 a minute, rate-limit.service.ts). Keyed by user, never by address: a flood on the public form,
- * or another case worker's busy day, never blocks this one. The service lives in the public module, so it is looked up, not imported.
+ * or another case worker's busy day, never blocks this one. The service lives in the public module (importing it would make a module
+ * cycle), so each controller looks it up once at startup and the app refuses to start without it: the limit never fails open.
  */
-async function staffLimit(refs: ModuleRef, ctx: RequestCtx): Promise<void> {
-  let limits: RateLimitService;
-  try {
-    limits = refs.get(RateLimitService, { strict: false });
-  } catch {
-    return; // an app without the public module has no counters
-  }
+async function staffLimit(limits: RateLimitService, ctx: RequestCtx): Promise<void> {
   const wait = await limits.hit('staff_intake', ctx.userId);
   if (wait > 0) {
     throw new HttpException({
@@ -45,10 +40,22 @@ class SubmitDoc {
   @ApiPropertyOptional({ type: Number, nullable: true, description: 'The published form version the form was filled in with (400 form_version_unknown when this location has no such version)' }) formVersion?: number | null;
 }
 
+/** The rate-limit service, from the public module; throws at startup when it is missing. */
+function limitsFrom(refs: ModuleRef): RateLimitService {
+  const limits = refs.get(RateLimitService, { strict: false }) as RateLimitService | undefined;
+  if (!limits) throw new Error('RateLimitService is missing: staff intake cannot start without its per-user limit');
+  return limits;
+}
+
 /** The country comes from x-country-id (checked by the permission guard). */
 @Controller('api/intake/drafts')
-export class IntakeController {
+export class IntakeController implements OnModuleInit {
+  private limits!: RateLimitService;
   constructor(@Inject(IntakeService) private readonly intake: IntakeService, @Inject(ModuleRef) private readonly refs: ModuleRef) {}
+
+  onModuleInit(): void {
+    this.limits = limitsFrom(this.refs);
+  }
 
   @Post()
   @Permission('intake', 'country')
@@ -69,7 +76,7 @@ export class IntakeController {
   @Idempotent()
   @ApiBody({ type: SubmitDoc })
   async submit(@Param('id', uuidParam) id: string, @Body(new ZodPipe(SubmitSchema)) body: z.output<typeof SubmitSchema>, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
-    await staffLimit(this.refs, req.ctx);
+    await staffLimit(this.limits, req.ctx);
     return this.intake.submit(req.ctx, countryId, id, body.confirmDuplicates === true, { formVersion: body.formVersion ?? null });
   }
 }
@@ -79,13 +86,18 @@ export class IntakeController {
  * uses the public form's address limit, so a flood on the public form cannot block case workers. {version: null, overrides: {}}: none published.
  */
 @Controller('api/intake/form')
-export class IntakeFormController {
+export class IntakeFormController implements OnModuleInit {
+  private limits!: RateLimitService;
   constructor(@Inject(IntakeService) private readonly intake: IntakeService, @Inject(ModuleRef) private readonly refs: ModuleRef) {}
+
+  onModuleInit(): void {
+    this.limits = limitsFrom(this.refs);
+  }
 
   @Get()
   @Permission('intake', 'country')
   async get(@Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
-    await staffLimit(this.refs, req.ctx);
+    await staffLimit(this.limits, req.ctx);
     return this.intake.publishedForm(req.ctx, countryId);
   }
 }
