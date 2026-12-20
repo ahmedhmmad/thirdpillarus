@@ -143,6 +143,7 @@ describe('form settings (versioned per location)', () => {
     await h.del(`${base(gz)}/draft`, a).expect(200);
     expect(await state(gz)).toEqual([]);
     expect((await h.get(base(gz), a).expect(200)).body.draft).toBeNull();
+    expect((await h.admin<{ n: number }>(`select count(*)::int n from audit_log where kind = 'business' and action = 'form_draft_discarded'`))[0]!.n).toBeGreaterThan(0);
   });
 
   it('every write is audited', async () => {
