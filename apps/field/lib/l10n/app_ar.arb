@@ -467,7 +467,7 @@
     }
   },
   "errors_program_not_found": "هذا البرنامج غير موجود. أعد تحميل قائمة البرامج؛ واطلب من مسؤول النظام التحقق إن كان يجب أن يظهر.",
-  "errors_queue_owner_only": "هذه التسليمات المحفوظة تخص {ownerName}، فلا يرسلها إلا هو أو {needsRole} في هذه الدولة. اطلب من {ownerName} تسجيل الدخول وإرسالها، أو اطلب من {needsRole} ذلك.",
+  "errors_queue_owner_only": "هذه التسليمات تخص {ownerName}. يجب أن يسجّل {ownerName} الدخول على الهاتف الأصلي لإرسالها. عند تعذّر الدخول اطلب المساعدة من {needsRole}.",
   "@errors_queue_owner_only": {
     "placeholders": {
       "ownerName": {},
@@ -799,7 +799,7 @@
   "field_queue_lostHelp": "حذف هذا الهاتف بيانات التوزيع قبل إرسال هذا العنصر، لأن التوزيع مضى عليه أكثر من 14 يومًا أو أُغلقت دولته. لم يستلمه الخادم قط. أبلغ مدير الدولة ليُسجَّل التسليم من جديد.",
   "field_queue_lostTitle": "حُذفت قبل إرسالها",
   "field_queue_offlineNote": "تعذّر على الهاتف الوصول إلى الخادم. سيعيد المحاولة تلقائيًا، أو اضغط أرسل الآن.",
-  "field_queue_ownerWaiting": "هناك {n} عمليات تسليم لدى {name} بانتظار الإرسال. على {name} أو على مدير الدولة في {country} تسجيل الدخول لإرسالها.",
+  "field_queue_ownerWaiting": "هناك {n} عمليات تسليم لدى {name} بانتظار الإرسال. على {name} تسجيل الدخول على هذا الهاتف لإرسال سجلات {country}.",
   "@field_queue_ownerWaiting": {
     "placeholders": {
       "n": {},
@@ -807,7 +807,7 @@
       "country": {}
     }
   },
-  "field_queue_ownerWaitingOne": "هناك تسليم واحد لدى {name} بانتظار الإرسال. على {name} أو على مدير الدولة في {country} تسجيل الدخول لإرساله.",
+  "field_queue_ownerWaitingOne": "هناك تسليم واحد لدى {name} بانتظار الإرسال. على {name} تسجيل الدخول على هذا الهاتف لإرسال سجلات {country}.",
   "@field_queue_ownerWaitingOne": {
     "placeholders": {
       "name": {},

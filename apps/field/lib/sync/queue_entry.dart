@@ -42,7 +42,7 @@ class QueueEntry {
   String? get deviceTime => _body?['deviceTime'] as String?;
   String? get denialResult => isDenial ? (_body?['result'] as String?) : null;
 
-  /// Display only: who made it, and the country a Country Manager must be of to send it for them.
+  /// Display only: who made it, and the country of the handover.
   String? get ownerName =>
       (payload['ownerName'] ?? payload['staffName']) as String?;
   String? get countryId => payload['countryId'] as String?;
@@ -82,13 +82,15 @@ class QueueEntry {
     };
   }
 
-  /// Call 10: the staff member's own queue, or one that a Country Manager of the handover's country sends for them. A
-  /// row that does not say its country (made before the phone wrote it) can only be sent by its owner.
-  bool mayBeSentBy(Session s) =>
-      ownerUserId == s.userId ||
-      (countryId != null &&
-          countryId!.isNotEmpty &&
-          s.leadCountryIds.contains(countryId));
+  /// The only cross-user path is a signed scanner relay on the registered hub.
+  /// The API verifies the relay, device, origin and distribution assignment.
+  bool mayBeSentBy(Session s) {
+    if (!payload.containsKey('relay')) return ownerUserId == s.userId;
+    return countryId != null &&
+        countryId!.isNotEmpty &&
+        s.leadCountryIds.contains(countryId) &&
+        toSyncItem()?['type'] == 'hub_collection';
+  }
 
   Map<String, dynamic> get _result {
     final j = row.resultJson;

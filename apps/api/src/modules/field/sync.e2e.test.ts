@@ -305,15 +305,15 @@ describe('field sync', () => {
       expect(row.clockGap).toBe(true);
     });
 
-    it('a deactivated staff member: a Country Manager sends the queue and the handover is accepted, flagged and keeps the staff member', async () => {
+    it('a manager cannot use ordinary sync for a deactivated staff member', async () => {
       const p = await phone([[gz, 'case_worker']]);
       const d = await setup();
       await h.admin(`update users set deactivated_at = now() where id = $1`, [p.u.id]);
       const manager = await phone([[gz, 'country_manager']]);
       const item = await handover(p, d, 0);
       const r = await send(manager, [item], randomUUID(), p.device);
-      expect(r.body.items).toEqual([{ id: item.collection.id, status: 'accepted', flags: ['needs_review'] }]);
-      expect(await rows(item.collection.id)).toMatchObject([{ staff_user_id: p.u.id }]);
+      expect(r.status).toBe(403);
+      expect(await rows(item.collection.id)).toHaveLength(0);
     });
 
     it('a handover after the collection window closed is saved and flagged', async () => {
@@ -386,25 +386,25 @@ describe('field sync', () => {
       expect(r.body.error).toBe('device_not_registered');
       expect(JSON.stringify(r.body)).not.toMatch(/User \d+/);
       expect(await rows(item.collection.id)).toHaveLength(0);
-      // a Country Manager of the country may, and the events keep the original staff member
       const manager = await phone([[gz, 'country_manager']]);
-      const ok = await send(manager, [item], randomUUID(), owner.device);
-      expect(ok.body.items).toEqual([{ id: item.collection.id, status: 'accepted' }]);
-      expect(await rows(item.collection.id)).toMatchObject([{ staff_user_id: owner.u.id }]);
-      // the events keep the original staff member; who sent the queue is on the batch
-      expect((await events(item.collection.id))[0]).toMatchObject({ created_by: owner.u.id });
-      expect((await h.admin(`select user_id from sync_batches where id = $1`, [(await h.admin<{ batch_id: string }>(`select batch_id from collection_events where id = $1`, [item.collection.id]))[0]!.batch_id]))[0]).toMatchObject({ user_id: manager.u.id });
+      const denied = await send(manager, [item], randomUUID(), owner.device);
+      expect(denied.status).toBe(403);
+      expect(denied.body.error).toBe('device_not_registered');
+      expect(await rows(item.collection.id)).toHaveLength(0);
+      const mismatched = await send(manager, [item]);
+      expect(mismatched.body.items[0].status).toBe('rejected');
+      expect(await rows(item.collection.id)).toHaveLength(0);
     });
 
-    it('a Country Manager may send the queue of an owner who holds no distributions permission in the country, but is told why not', async () => {
+    it('a manager cannot discover the device owner through sync', async () => {
       const owner = await phone([[gz, 'view_only']]);
       const manager = await phone([[gz, 'country_manager']]);
       const d = await setup();
       const item = await handover(owner, d, 0);
       const r = await send(manager, [item], randomUUID(), owner.device);
-      expect(r.status).toBe(201);
-      expect(r.body.items[0]).toMatchObject({ id: item.collection.id, status: 'rejected', error: 'queue_owner_only', params: { needsRole: 'Country Manager' } });
-      expect(r.body.items[0].params.ownerName).toMatch(/^User \d+$/);
+      expect(r.status).toBe(403);
+      expect(r.body.error).toBe('device_not_registered');
+      expect(r.body.params?.ownerName).toBeUndefined();
       expect(await rows(item.collection.id)).toHaveLength(0);
     });
 
@@ -421,6 +421,17 @@ describe('field sync', () => {
       const r = await set(h.withOrigin(h.http().post('/api/field/sync'))).send({ batchId: randomUUID(), deviceId: owner.device, items: [item] });
       expect(r.status).toBe(403);
       expect(r.body.error).toBe('device_not_registered');
+    });
+
+    it('a session for a second phone cannot submit the first phone queue even for the same user', async () => {
+      const owner = await phone([[gz, 'case_worker']]);
+      const token = await h.loginField(owner.u, deviceId());
+      const item = await handover(owner, await setup(), 0);
+      const r = await h.withOrigin(h.http().post('/api/field/sync'))
+        .set('Authorization', 'Bearer ' + token).set('X-Device-Id', owner.device).set('X-App-Version', VERSION)
+        .send({ batchId: randomUUID(), deviceId: owner.device, items: [item] });
+      expect(r.status).toBe(403);
+      expect(await rows(item.collection.id)).toHaveLength(0);
     });
 
     it('an unknown phone is refused for the whole batch', async () => {

@@ -14,6 +14,7 @@ export type AuthedRequest = {
   params?: Record<string, string>;
   ctx?: RequestCtx;
   sessionToken?: string;
+  sessionDeviceId?: string | null;
   /** True when the session came from `Authorization: Bearer` (the field app), which needs no CSRF token. */
   bearer?: boolean;
 };
@@ -43,6 +44,7 @@ export class SessionGuard implements CanActivate {
       throw new FieldError('device_revoked', 'This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. Ask a Country Manager or System Admin to restore access or give you another phone.');
     }
     req.sessionToken = token;
+    req.sessionDeviceId = session.deviceId;
     req.bearer = !cookieToken;
     req.ctx = { userId: session.userId, countryIds: session.countryIds, requestId: randomUUID() };
     return true;

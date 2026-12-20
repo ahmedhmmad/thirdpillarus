@@ -5,6 +5,7 @@ import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { FieldClientGuard, FieldMode } from './field-client.guard';
 import { field } from './field.openapi';
+import { FieldError } from './field.errors';
 import { SyncEnvelopeSchema, SyncService, type SyncEnvelope } from './sync.service';
 
 /**
@@ -17,12 +18,15 @@ import { SyncEnvelopeSchema, SyncService, type SyncEnvelope } from './sync.servi
 export class SyncController {
   constructor(@Inject(SyncService) private readonly sync: SyncService) {}
 
-  @Post('field/sync') @Authenticated() @FieldMode('passthrough')
+  @Post('field/sync') @Authenticated() @FieldMode('queue')
   @field({
     implemented: true, body: SyncBatchSchema, ok: SyncResultSchema, status: 201,
     refusals: { 403: 'device_not_registered (the phone of the batch is unknown); queue_owner_only, held_trust_online_only, receipt_required and the 3b refusals per item, in the result' },
   })
-  post(@Body(new ZodPipe(SyncEnvelopeSchema)) body: SyncEnvelope, @Req() req: { ctx: RequestCtx }): Promise<SyncResult> {
+  post(@Body(new ZodPipe(SyncEnvelopeSchema)) body: SyncEnvelope, @Req() req: { ctx: RequestCtx; device?: { id: string } }): Promise<SyncResult> {
+    if (body.deviceId !== req.device?.id) {
+      throw new FieldError('device_not_registered', 'Send these saved items from the phone that recorded them. Sign in on that phone first.');
+    }
     return this.sync.sync(req.ctx, body);
   }
 }

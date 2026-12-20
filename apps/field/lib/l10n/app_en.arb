@@ -467,7 +467,7 @@
     }
   },
   "errors_program_not_found": "This program does not exist. Reload the program list; ask a System Admin if it should be there.",
-  "errors_queue_owner_only": "These saved handovers belong to {ownerName}, so only they, or a {needsRole} of this country, can send them. Ask {ownerName} to sign in and send, or ask a {needsRole}.",
+  "errors_queue_owner_only": "These records belong to {ownerName}. Ask {ownerName} to sign in on the original phone to send them. For sign-in help, contact a {needsRole}.",
   "@errors_queue_owner_only": {
     "placeholders": {
       "ownerName": {},
@@ -799,7 +799,7 @@
   "field_queue_lostHelp": "This phone deleted the distribution’s data before this could be sent, because the distribution is more than 14 days old or its country was locked. The server never received it. Tell a Country Manager so the handover can be recorded again.",
   "field_queue_lostTitle": "Deleted before they were sent",
   "field_queue_offlineNote": "The phone could not reach the server. It tries again by itself, or press Send now.",
-  "field_queue_ownerWaiting": "{n} handovers by {name} are waiting. {name} or a Country Manager of {country} must sign in to send them.",
+  "field_queue_ownerWaiting": "{n} handovers by {name} are waiting. {name} must sign in on this phone to send them for {country}.",
   "@field_queue_ownerWaiting": {
     "placeholders": {
       "n": {},
@@ -807,7 +807,7 @@
       "country": {}
     }
   },
-  "field_queue_ownerWaitingOne": "1 handover by {name} is waiting. {name} or a Country Manager of {country} must sign in to send it.",
+  "field_queue_ownerWaitingOne": "1 handover by {name} is waiting. {name} must sign in on this phone to send it for {country}.",
   "@field_queue_ownerWaitingOne": {
     "placeholders": {
       "name": {},

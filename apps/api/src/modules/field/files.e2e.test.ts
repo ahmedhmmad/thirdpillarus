@@ -169,7 +169,7 @@ describe('field files', () => {
     expect((await fileRow(c, 'thumbprint')).uploaded_at).not.toBeNull();
   });
 
-  it('only the staff member who made the handover, or a Country Manager of the country, may send its files', async () => {
+  it('only the recording staff member may send receipt files', async () => {
     const owner = await phone([[gz, 'case_worker']]);
     const other = await phone([[gz, 'case_worker']]);
     const lead = await phone([[gz, 'country_manager']]);
@@ -178,7 +178,7 @@ describe('field files', () => {
     const refused = await other.post('/api/field/files/presign', declare(c, 'signature', PNG));
     expect(refused.status).toBe(403);
     expect(refused.body).toMatchObject({ error: 'queue_owner_only', params: { needsRole: 'Country Manager' } });
-    expect((await lead.post('/api/field/files/presign', declare(c, 'signature', PNG))).status).toBe(201);
+    expect((await lead.post('/api/field/files/presign', declare(c, 'signature', PNG))).status).toBe(403);
     const nobody = await phone([[gz, 'view_only']]);
     expect((await nobody.post('/api/field/files/presign', declare(c, 'signature', PNG))).body.error).toBe('permission_denied');
   });

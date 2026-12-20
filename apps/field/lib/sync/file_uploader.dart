@@ -38,8 +38,7 @@ class UploadResult {
 /// question "does the server hold the handover?": success means it does (upload it); 409 `file_not_expected` means it does
 /// not (the row and the bytes are deleted); 409 `file_already_uploaded` means it does and has the file (done).
 ///
-/// Whose files: the signed-in user's own, or those of a country where the user is a Country Manager (the server's
-/// `queue_owner_only`). Another user's rows are neither uploaded nor resolved.
+/// Receipt bytes stay with the recording user on the original phone.
 class FileUploader implements UploadRun {
   FileUploader({
     required this.db,
@@ -93,10 +92,7 @@ class FileUploader implements UploadRun {
     var refused = 0;
     var network = false;
     for (final row in rows) {
-      final mine =
-          row.ownerUserId == user.userId ||
-          (row.countryId.isNotEmpty &&
-              user.leadCountryIds.contains(row.countryId));
+      final mine = row.ownerUserId == user.userId;
       if (!mine || !await _settled(row)) continue;
       final step = await _one(row);
       if (step == _Step.uploaded) uploaded++;

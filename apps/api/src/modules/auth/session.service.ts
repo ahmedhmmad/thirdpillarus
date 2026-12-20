@@ -19,6 +19,7 @@ export interface AuthedSession {
   countryIds: string[];
   /** The session was opened by a phone that is now revoked or ordered wiped: it may reach only the field routes. */
   deviceBlocked: boolean;
+  deviceId: string | null;
 }
 
 export const sha256Hex = (v: string): string => createHash('sha256').update(v).digest('hex');
@@ -152,7 +153,7 @@ export class SessionService {
                               where id = ${row.id} and ended_at is null`.execute(this.db);
     if (!touched.numAffectedRows) return null;
     const deviceBlocked = row.device_id ? (await sql<{ b: boolean }>`select app.device_blocked(${row.device_id}::uuid) as b`.execute(this.db)).rows[0]!.b : false;
-    return { sessionId: row.id, userId: row.user_id, countryIds: cached.countryIds, deviceBlocked };
+    return { sessionId: row.id, userId: row.user_id, countryIds: cached.countryIds, deviceBlocked, deviceId: row.device_id };
   }
 
   async end(token: string): Promise<void> {

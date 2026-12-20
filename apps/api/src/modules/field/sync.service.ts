@@ -16,9 +16,6 @@ import type { FieldSettings } from '../../config';
 import { publicKeyFromSeed } from './signing';
 import { verifyHubToken } from './hub-token';
 
-/** The role named in a refusal, as in the 3b review (what the person to ask is called). */
-const MANAGER = 'Country Manager';
-
 /**
  * One handover as the phone sends it. Lenient on `identityChecked` (the service refuses with its own clear code, as on the web) and on
  * `deviceId` (the batch names the phone), so that one item that cannot be accepted never makes the whole batch fail validation.
@@ -44,7 +41,7 @@ export const SyncEnvelopeSchema = z.object({
 });
 export type SyncEnvelope = z.output<typeof SyncEnvelopeSchema>;
 
-interface DeviceFacts { ownerId: string; ownerName: string; revoked: boolean; ownerDeactivated: boolean }
+interface DeviceFacts { ownerId: string; revoked: boolean; ownerDeactivated: boolean }
 interface DistFacts { countryId: string; locked: boolean; pulledAt: Date | null; mayRecord: boolean; lead: boolean; ownerMayRecord: boolean }
 type ItemResult = SyncResult['items'][number];
 
@@ -65,10 +62,10 @@ export class SyncService {
    */
   async sync(ctx: RequestCtx, body: SyncEnvelope): Promise<SyncResult> {
     const device = await withTx(ctx, async (tx): Promise<DeviceFacts | null> => {
-      const r = (await sql<{ owner_id: string; owner_name: string; revoked: boolean; owner_deactivated: boolean }>`select * from app.field_sync_device(${body.deviceId}::uuid)`.execute(tx)).rows[0];
-      return r ? { ownerId: r.owner_id, ownerName: r.owner_name, revoked: r.revoked, ownerDeactivated: r.owner_deactivated } : null;
+      const r = (await sql<{ owner_id: string; revoked: boolean; owner_deactivated: boolean }>`select * from app.field_sync_device(${body.deviceId}::uuid)`.execute(tx)).rows[0];
+      return r ? { ownerId: r.owner_id, revoked: r.revoked, ownerDeactivated: r.owner_deactivated } : null;
     });
-    if (!device) throw new FieldError('device_not_registered', 'This phone is not registered for field work, so its saved handovers cannot be sent from here. Sign in on the phone while it is online, so it can be registered, then send again.');
+    if (!device || device.ownerId !== ctx.userId) throw new FieldError('device_not_registered', 'This phone is not registered for field work, so its saved handovers cannot be sent from here. Sign in on the phone while it is online, so it can be registered, then send again.');
 
     await withTx(ctx, async (tx) => {
       await sql`insert into sync_batches (id, device_id, item_count) values (${body.batchId}::uuid, ${body.deviceId}::uuid, ${body.items.length}) on conflict (id) do nothing`.execute(tx);
@@ -91,15 +88,13 @@ export class SyncService {
     }
     const item = parsed.data;
     try {
-      const d = await this.facts(ctx, dists, batch.deviceId, device.ownerId, item.distributionId);
+      const d = await this.facts(ctx, dists, batch.deviceId, item.distributionId);
       if (!d) {
         return { id, status: 'rejected', error: 'distribution_not_found', params: {} };
       }
       if (!d.mayRecord) return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions' } };
-      // The staff member's own queue, or a Country Manager of the country (for a staff member who cannot sign in again), and then only
-      // when the owner themselves holds the distributions permission in this country: nobody is credited with a country they do not work in.
-      if (ctx.userId !== device.ownerId && !(d.lead && d.ownerMayRecord)) {
-        throw new FieldError('queue_owner_only', `These saved handovers belong to ${device.ownerName}, so only they, or a ${MANAGER} of this country, can send them. Ask ${device.ownerName} to sign in and send, or ask a ${MANAGER}.`, { ownerName: device.ownerName, needsRole: MANAGER });
+      if (item.type === 'collection' && item.collection.deviceId && item.collection.deviceId !== batch.deviceId) {
+        return { id, status: 'rejected', error: 'device_not_registered', params: {} };
       }
       if (item.type === 'scan_denial') return await this.denial(ctx, device, d, item.distributionId, item.denial);
 
@@ -160,7 +155,7 @@ export class SyncService {
   }
 
   /** What the sender may do in the distribution's country, and what the phone last knew. Null when the distribution is not in the sender's countries. */
-  private async facts(ctx: RequestCtx, cache: Map<string, DistFacts | null>, deviceId: string, ownerId: string, distributionId: string): Promise<DistFacts | null> {
+  private async facts(ctx: RequestCtx, cache: Map<string, DistFacts | null>, deviceId: string, distributionId: string): Promise<DistFacts | null> {
     if (cache.has(distributionId)) return cache.get(distributionId)!;
     const row = await withTx(ctx, async (tx) => (await sql<{ country_id: string; locked: boolean; pulled: Date | null }>`
       select d.country_id, c.locked_at is not null as locked,
@@ -172,7 +167,6 @@ export class SyncService {
         countryId: row.country_id, locked: row.locked, pulledAt: row.pulled,
         mayRecord: await this.perms.can(ctx.userId, row.country_id, 'distributions'),
         lead: await this.perms.can(ctx.userId, row.country_id, 'approve_overrides'),
-        ownerMayRecord: await this.perms.can(ownerId, row.country_id, 'distributions'),
       }
       : null;
     cache.set(distributionId, facts);

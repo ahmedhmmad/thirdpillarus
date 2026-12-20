@@ -251,19 +251,20 @@ void main() {
       expect((await fileRow(h.db, b.id)).status, FileStatus.ready);
     });
 
-    test('a Country Manager of the handover\'s country uploads them; of another country does not', () async {
+    test('a manager cannot send another staff receipt in any country', () async {
       final f = await ready(owner: 'u2');
       await signInAs(h.db, id: 'u9', leads: ['c-other']);
       await up.flush();
       expect(h.requests, isEmpty);
       await signInAs(h.db, id: 'u9', leads: ['c1']);
       final r = await up.flush();
-      expect(r.uploaded, 1);
-      expect((await fileRow(h.db, f.id)).status, FileStatus.uploaded);
+      expect(r.uploaded, 0);
+      expect(h.requests, isEmpty);
+      expect((await fileRow(h.db, f.id)).status, FileStatus.ready);
     });
 
-    test('a refusal as another user blocks the file and says why', () async {
-      final f = await ready(owner: 'u2');
+    test('a server refusal blocks the file and says why', () async {
+      final f = await ready(owner: 'u9');
       await signInAs(h.db, id: 'u9', leads: ['c1']);
       presignAnswer = (r) => refusal(403, 'queue_owner_only', {
         'ownerName': 'Sami',
@@ -311,7 +312,7 @@ void main() {
     test(
       'does not stop the next ones, and is not asked again on the next flush',
       () async {
-        final stuck = await ready(owner: 'u2', collection: uuid(1));
+        final stuck = await ready(owner: 'u9', collection: uuid(1));
         await signInAs(h.db, id: 'u9', leads: ['c1']);
         final good = await ready(
           owner: 'u9',
@@ -344,7 +345,7 @@ void main() {
     test(
       'is asked again after unblock (sign-in, Send now) or a resend',
       () async {
-        final stuck = await ready(owner: 'u2');
+        final stuck = await ready(owner: 'u9');
         await signInAs(h.db, id: 'u9', leads: ['c1']);
         var refuse = true;
         presignAnswer = (r) => refuse

@@ -190,7 +190,7 @@ void main() {
       await show(tester, user: 'u9', name: 'Lena');
       expect(
         find.text(
-          '2 handovers by Sami K. are waiting. Sami K. or a Country Manager of GZ must sign in to send them.',
+          '2 handovers by Sami K. are waiting. Sami K. must sign in on this phone to send them for GZ.',
         ),
         findsOneWidget,
       );
@@ -201,19 +201,19 @@ void main() {
   );
 
   testWidgets(
-    'a Country Manager of that country sends them, and there is no notice',
+    'a manager sees the owner notice and cannot send',
     (tester) async {
       await tester.runAsync(() async {
         await queueHandover(h.db, n: 1, owner: 'u2', ownerName: 'Sami K.');
       });
       await show(tester, user: 'u9', name: 'Lena', leads: ['c1']);
-      expect(find.textContaining('must sign in to send them'), findsNothing);
+      expect(find.textContaining('must sign in on this phone'), findsOneWidget);
       await tester.tap(find.byKey(const Key('send-now')));
       await settle(tester);
-      expect(syncs, hasLength(1));
+      expect(syncs, isEmpty);
       expect(
         (await tester.runAsync(() => h.db.queueFor('u2')))!.single.status,
-        QueueStatus.sent,
+        QueueStatus.waiting,
       );
     },
   );

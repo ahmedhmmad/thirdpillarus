@@ -262,7 +262,7 @@ void main() {
     );
   });
 
-  test('a Country Manager of that country sends them; one of another country does not', () async {
+  test('a manager cannot send another staff queue in any country', () async {
     await queueHandover(h.db, n: 1, owner: 'u2', ownerName: 'Sami K.');
     await signInAs(h.db, id: 'u9', name: 'Other', leads: ['c-other']);
     await sender.flush();
@@ -270,8 +270,8 @@ void main() {
 
     await signInAs(h.db, id: 'u9', name: 'Lead', leads: ['c-other', 'c1']);
     await sender.flush();
-    expect(syncs, hasLength(1));
-    expect((await h.db.queueFor('u2')).single.status, QueueStatus.sent);
+    expect(syncs, isEmpty);
+    expect((await h.db.queueFor('u2')).single.status, QueueStatus.waiting);
   });
 
   test('nothing is sent while the phone knows it is offline, or when nobody is signed in', () async {

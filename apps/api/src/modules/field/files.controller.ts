@@ -17,22 +17,22 @@ import { FilesService } from './files.service';
 export class FilesController {
   constructor(@Inject(FilesService) private readonly files: FilesService) {}
 
-  @Post('field/files/presign') @Authenticated() @FieldMode('passthrough')
+  @Post('field/files/presign') @Authenticated() @FieldMode('queue')
   @field({
     implemented: true, body: FilePresignSchema, ok: z.object({ url: z.string(), expiresAt: z.string() }), status: 201,
     refusals: {
       403: 'queue_owner_only (the handover was made by someone else), device_not_registered', 409: 'file_not_expected (the handover did not declare this file), file_mismatch (the hash, size or type differs from the declaration), file_already_uploaded (the file is final; nothing more to send)',
     },
   })
-  presign(@Body(new ZodPipe(FilePresignSchema)) body: FilePresignInput, @Req() req: { ctx: RequestCtx }): Promise<{ url: string; expiresAt: string }> {
-    return this.files.presign(req.ctx, body);
+  presign(@Body(new ZodPipe(FilePresignSchema)) body: FilePresignInput, @Req() req: { ctx: RequestCtx; device: { id: string } }): Promise<{ url: string; expiresAt: string }> {
+    return this.files.presign(req.ctx, req.device.id, body);
   }
 
-  @Post('field/files/complete') @Authenticated() @HttpCode(200) @FieldMode('passthrough')
+  @Post('field/files/complete') @Authenticated() @HttpCode(200) @FieldMode('queue')
   @field({
     implemented: true, body: FileCompleteSchema, refusals: { 403: 'queue_owner_only, device_not_registered', 409: 'file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start' },
   })
-  complete(@Body(new ZodPipe(FileCompleteSchema)) body: FileCompleteInput, @Req() req: { ctx: RequestCtx }): Promise<{ ok: true }> {
-    return this.files.complete(req.ctx, body);
+  complete(@Body(new ZodPipe(FileCompleteSchema)) body: FileCompleteInput, @Req() req: { ctx: RequestCtx; device: { id: string } }): Promise<{ ok: true }> {
+    return this.files.complete(req.ctx, req.device.id, body);
   }
 }
