@@ -219,6 +219,58 @@ describe('reconcile-messages job', () => {
     expect(await budget()).toEqual({ reserved: '5000', spent: '3000' });
   });
 
+  describe('staff free-text replies with an unclear result', () => {
+    const TEXT = 'Sunday at 10';
+    const reply = async (f: Fam, o: { claimedAgo: number; est?: number }) =>
+      (await admin<{ id: string }>(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id,
+                                      claimed_at, est_cost_micros, updated_at, body)
+         values ($1,'whatsapp','household','free_text','{}'::jsonb,'awaiting_investigation',null,$2,'ar','phone',$3,$4,$5,$6,$7,$6,$8) returning id`,
+        [`reply:${randomUUID()}`, gz, f.phone, f.hh, f.person, mins(o.claimedAgo), o.est ?? null, TEXT]))[0]!.id;
+    const remoteText = (sid: string, f: Fam, body: string, agoMin: number) =>
+      twilio.messages.set(sid, { sid, status: 'sent', price: null, priceUnit: null, errorCode: null, dateCreated: new Date(Date.now() - agoMin * 60_000), to: f.e164, from: WA_FROM, body });
+
+    it('one Twilio message from the sender with no Content SID and the same text: attached', async () => {
+      const f = await family();
+      const id = await reply(f, { claimedAgo: 12 });
+      remoteText('SM' + 'a1'.repeat(16), f, TEXT, 12);
+      remoteText('SM' + 'a2'.repeat(16), f, 'another text', 12);
+      remote('SM' + 'a3'.repeat(16), f, { status: 'sent', agoMin: 12 }); // a template message: not this reply
+      expect(await reconcile()).toMatchObject({ attached: 1, ambiguous: 0 });
+      expect(await row(id)).toMatchObject({ status: 'sent', provider_id: 'SM' + 'a1'.repeat(16) });
+    });
+
+    it('none past the window: failed never_sent and the reservation goes back', async () => {
+      const f = await family();
+      const id = await reply(f, { claimedAgo: 45, est: 3000 });
+      await admin(`insert into messaging_budget_months (country_id, month, reserved_micros) values ($1, date_trunc('month', now())::date, 3000)`, [gz]);
+      expect(await reconcile()).toMatchObject({ neverSent: 1 });
+      expect(await row(id)).toMatchObject({ status: 'failed', last_error: 'never_sent' });
+      expect(await budget()).toEqual({ reserved: '0', spent: '0' });
+    });
+
+    it('two candidates: ambiguous with a Needs review item', async () => {
+      const f = await family();
+      const id = await reply(f, { claimedAgo: 12 });
+      remoteText('SM' + 'b1'.repeat(16), f, TEXT, 12);
+      remoteText('SM' + 'b2'.repeat(16), f, TEXT, 11);
+      expect(await reconcile()).toMatchObject({ ambiguous: 1 });
+      expect(await row(id)).toMatchObject({ status: 'awaiting_investigation', last_error: 'ambiguous_candidates' });
+      expect(await reviewItems(f.hh)).toBe(1);
+    });
+  });
+
+  it('a template row behind more than a batch of rows that are skipped is still reconciled', async () => {
+    const f = await family();
+    // 120 older rows of a type with no template mapping: skipped (no_mapping) on every run
+    for (let i = 0; i < 120; i++) await message(f, { status: 'awaiting_investigation', claimedAgo: 300 + i });
+    await admin(`update outbox_messages set purpose = 'not_approved', template = 'not_approved' where status = 'awaiting_investigation'`);
+    const g = await family();
+    const id = await message(g, { status: 'awaiting_investigation', claimedAgo: 45 });
+    await reconcile();
+    expect(await row(id)).toMatchObject({ status: 'failed', last_error: 'never_sent' });
+  });
+
   it('one row Twilio cannot answer for does not stop the others, and the log carries no number or SID', async () => {
     const f = await family();
     const lost = await message(f, { status: 'sent', sid: 'SM' + '0'.repeat(32), sentAgo: 40 }); // Twilio knows nothing of it

@@ -194,14 +194,14 @@ export class FetchTwilio implements TwilioPort {
     };
   }
 
-  async listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string }>> {
+  async listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string; body?: string }>> {
     const addr = (v: string): string => (q.channel === 'whatsapp' && !v.startsWith('whatsapp:') ? `whatsapp:${v}` : v);
     // Twilio filters by sent date at day granularity, so ask for the days around the window and cut exactly here.
     const day = (d: Date): string => d.toISOString().slice(0, 10);
     const params = new URLSearchParams({ To: addr(q.to), From: addr(q.from), 'DateSent>': day(new Date(q.after.getTime() - 86_400_000)), 'DateSent<': day(new Date(q.before.getTime() + 86_400_000)), PageSize: '100' });
     const rows = await this.list(c, `${API}/Accounts/${encodeURIComponent(c.accountSid)}/Messages.json?${params}`, 'messages', 'https://api.twilio.com');
     return rows
-      .map((r) => ({ sid: str(r.sid) ?? '', status: str(r.status) ?? 'unknown', dateCreated: new Date(str(r.date_created) ?? NaN), ...(str(r.content_sid) ? { contentSid: str(r.content_sid)! } : {}) }))
+      .map((r) => ({ sid: str(r.sid) ?? '', status: str(r.status) ?? 'unknown', dateCreated: new Date(str(r.date_created) ?? NaN), ...(str(r.content_sid) ? { contentSid: str(r.content_sid)! } : {}), ...(str(r.body) !== null ? { body: str(r.body)! } : {}) }))
       .filter((m) => m.sid && m.dateCreated >= q.after && m.dateCreated <= q.before);
   }
 }

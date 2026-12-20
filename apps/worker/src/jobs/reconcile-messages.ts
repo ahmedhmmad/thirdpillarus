@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import { settle, type ActiveConfig, type TwilioCreds, type TwilioPort } from '@bms/messaging';
-import { chooseTemplate } from '../messaging/render';
+import { chooseSender, chooseTemplate } from '../messaging/render';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDb = Kysely<any>;
@@ -26,6 +26,8 @@ export const PRICE_WAIT_HOURS = 24;
 /** The marker on a row more than one Twilio message could belong to: it stays for staff and is not looked at again. */
 export const AMBIGUOUS = 'ambiguous_candidates';
 const BATCH = 100;
+/** Pages of awaiting rows read per run, so skipped rows are paged past without the scan running away. */
+const MAX_PAGES = 10;
 
 /**
  * Job `messaging.reconcile`, every 10 minutes (design 5.3, 12.8). Three jobs on family WhatsApp and SMS rows:
@@ -71,49 +73,69 @@ export async function reconcileMessages(deps: ReconcileDeps): Promise<ReconcileR
   }
 
   // 2. no SID, outcome unknown
-  const lost = (await sql<{ id: string; channel: 'whatsapp' | 'sms'; purpose: string; country_id: string; language: 'ar' | 'en'; phone_number_id: string; at: Date }>`
-    select id, channel, purpose, country_id, language, phone_number_id, coalesce(claimed_at, updated_at) as at from outbox_messages
-    where recipient_kind = 'household' and channel in ('whatsapp', 'sms') and status = 'awaiting_investigation' and provider_id is null
-      and last_error is distinct from ${AMBIGUOUS}
-    order by coalesce(claimed_at, updated_at) limit ${BATCH}`.execute(deps.db)).rows;
-  for (const r of lost) {
-    await guard('lookup', async () => {
-      const d = (await sql<{ address: string | null }>`select address from app.outbox_delivery(${r.id}::uuid)`.execute(deps.db)).rows[0];
-      const choice = await chooseTemplate(deps.db, { countryId: r.country_id, purpose: r.purpose, language: r.language, channel: r.channel });
-      if (!d?.address || !choice.ok) {
-        deps.log({ metric: 'messaging_reconcile_skipped', reason: choice.ok || !d?.address ? 'no_address' : choice.reason }); // the sender or template changed since: staff decide
-        return;
-      }
-      const after = new Date(r.at.getTime() - CLAIM_WINDOW_MINUTES * 60_000);
-      const before = new Date(r.at.getTime() + CLAIM_WINDOW_MINUTES * 60_000);
-      const listed = await deps.twilio.listMessages(creds, { to: d.address, from: choice.from, after, before, channel: r.channel });
-      // our own: same Content SID when Twilio says which, and not already the SID of another row
-      const taken = listed.length === 0 ? new Set<string>() : new Set((await sql<{ provider_id: string }>`
-        select provider_id from outbox_messages where provider_id = any(${listed.map((m) => m.sid)}::text[])`.execute(deps.db)).rows.map((x) => x.provider_id));
-      const matches = listed.filter((m) => (m.contentSid === undefined || m.contentSid === choice.contentSid) && !taken.has(m.sid));
-      // another row of the same number, channel and time that could just as well be the owner of that message
-      const rivals = (await sql<{ n: number }>`
-        select count(*)::int as n from outbox_messages
-        where id <> ${r.id}::uuid and phone_number_id = ${r.phone_number_id}::uuid and channel = ${r.channel} and provider_id is null
-          and status in ('processing', 'awaiting_investigation') and coalesce(claimed_at, updated_at) between ${after}::timestamptz and ${before}::timestamptz`.execute(deps.db)).rows[0]!.n;
-
-      if (matches.length === 1 && rivals === 0) {
-        const m = matches[0]!;
-        await applyStatus(deps.db, r.id, m.sid, m.status, null);
-        result.attached += 1;
-      } else if (matches.length > 1 || (matches.length === 1 && rivals > 0)) {
-        await sql`update outbox_messages set last_error = ${AMBIGUOUS}, updated_at = now() where id = ${r.id}::uuid and status = 'awaiting_investigation' and provider_id is null`.execute(deps.db);
-        await sql`select app.open_message_review_item(${r.id}::uuid)`.execute(deps.db);
-        result.ambiguous += 1;
-      } else if (now().getTime() - r.at.getTime() > NEVER_SENT_MINUTES * 60_000) {
-        const failed = await sql`update outbox_messages set status = 'failed', last_error = 'never_sent', updated_at = now()
-          where id = ${r.id}::uuid and status = 'awaiting_investigation' and provider_id is null returning id`.execute(deps.db);
-        if (failed.rows.length) {
-          await settle(deps.db, r.id, null, { at: r.at, log: deps.log }); // nothing was charged: the reservation goes back
-          result.neverSent += 1;
+  // Rows that are skipped (sender or template changed since) stay where they are, so the scan pages past them: they never hold back the
+  // rows behind them. At most BATCH rows are looked up in Twilio per run, and at most MAX_PAGES pages are read.
+  type Lost = { id: string; channel: 'whatsapp' | 'sms'; purpose: string | null; template: string; body: string | null; country_id: string; language: 'ar' | 'en'; phone_number_id: string; at: Date; at_text: string };
+  let looked = 0;
+  let cursor: { at: string; id: string } | null = null;
+  for (let page = 0; page < MAX_PAGES && looked < BATCH; page++) {
+    const lost: Lost[] = (await sql<Lost>`
+      select id, channel, purpose, template, body, country_id, language, phone_number_id, coalesce(claimed_at, updated_at) as at,
+             coalesce(claimed_at, updated_at)::text as at_text from outbox_messages
+      where recipient_kind = 'household' and channel in ('whatsapp', 'sms') and status = 'awaiting_investigation' and provider_id is null
+        and last_error is distinct from ${AMBIGUOUS}
+        and (${cursor === null}::boolean or (coalesce(claimed_at, updated_at), id) > (${cursor?.at ?? null}::timestamptz, ${cursor?.id ?? null}::uuid))
+      order by coalesce(claimed_at, updated_at), id limit ${BATCH}`.execute(deps.db)).rows;
+    if (lost.length === 0) break;
+    const last: Lost = lost[lost.length - 1]!;
+    cursor = { at: last.at_text, id: last.id };
+    for (const r of lost) {
+      if (looked >= BATCH) break;
+      await guard('lookup', async () => {
+        const d = (await sql<{ address: string | null }>`select address from app.outbox_delivery(${r.id}::uuid)`.execute(deps.db)).rows[0];
+        // a staff free-text reply (no purpose) went from the country's sender with no template: matched on its text instead
+        const freeText = r.template === 'free_text' && r.body !== null;
+        const choice: { ok: true; from: string; contentSid?: string } | { ok: false; reason: string } = freeText || !r.purpose
+          ? await chooseSender(deps.db, { countryId: r.country_id, channel: r.channel })
+          : await chooseTemplate(deps.db, { countryId: r.country_id, purpose: r.purpose, language: r.language, channel: r.channel });
+        if (!d?.address || !choice.ok) {
+          deps.log({ metric: 'messaging_reconcile_skipped', reason: choice.ok || !d?.address ? 'no_address' : choice.reason }); // the sender or template changed since: staff decide
+          return;
         }
-      }
-    });
+        looked += 1;
+        const after = new Date(r.at.getTime() - CLAIM_WINDOW_MINUTES * 60_000);
+        const before = new Date(r.at.getTime() + CLAIM_WINDOW_MINUTES * 60_000);
+        const listed = await deps.twilio.listMessages(creds, { to: d.address, from: choice.from, after, before, channel: r.channel });
+        // our own: same Content SID when Twilio says which, and not already the SID of another row
+        const taken = listed.length === 0 ? new Set<string>() : new Set((await sql<{ provider_id: string }>`
+          select provider_id from outbox_messages where provider_id = any(${listed.map((m) => m.sid)}::text[])`.execute(deps.db)).rows.map((x) => x.provider_id));
+        const matches = listed.filter((m) => !taken.has(m.sid) && (freeText
+          ? m.contentSid === undefined && m.body === r.body
+          : m.contentSid === undefined || m.contentSid === choice.contentSid));
+        // another row of the same number, channel and time that could just as well be the owner of that message
+        const rivals = (await sql<{ n: number }>`
+          select count(*)::int as n from outbox_messages
+          where id <> ${r.id}::uuid and phone_number_id = ${r.phone_number_id}::uuid and channel = ${r.channel} and provider_id is null
+            and status in ('processing', 'awaiting_investigation') and coalesce(claimed_at, updated_at) between ${after}::timestamptz and ${before}::timestamptz`.execute(deps.db)).rows[0]!.n;
+  
+        if (matches.length === 1 && rivals === 0) {
+          const m = matches[0]!;
+          await applyStatus(deps.db, r.id, m.sid, m.status, null);
+          result.attached += 1;
+        } else if (matches.length > 1 || (matches.length === 1 && rivals > 0)) {
+          await sql`update outbox_messages set last_error = ${AMBIGUOUS}, updated_at = now() where id = ${r.id}::uuid and status = 'awaiting_investigation' and provider_id is null`.execute(deps.db);
+          await sql`select app.open_message_review_item(${r.id}::uuid)`.execute(deps.db);
+          result.ambiguous += 1;
+        } else if (now().getTime() - r.at.getTime() > NEVER_SENT_MINUTES * 60_000) {
+          const failed = await sql`update outbox_messages set status = 'failed', last_error = 'never_sent', updated_at = now()
+            where id = ${r.id}::uuid and status = 'awaiting_investigation' and provider_id is null returning id`.execute(deps.db);
+          if (failed.rows.length) {
+            await settle(deps.db, r.id, null, { at: r.at, log: deps.log }); // nothing was charged: the reservation goes back
+            result.neverSent += 1;
+          }
+        }
+      });
+    }
   }
 
   // 3. final, still reserved
