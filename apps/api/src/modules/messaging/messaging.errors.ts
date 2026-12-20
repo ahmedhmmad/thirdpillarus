@@ -58,6 +58,7 @@ export const MESSAGING_ERRORS = {
   repeat_not_allowed: { status: 422, params: [] },
   reply_window_closed: { status: 422, params: [] },
   number_opted_out: { status: 422, params: [] },
+  inbound_media_not_found: { status: 404, params: [] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type MessagingErrorCode = keyof typeof MESSAGING_ERRORS;

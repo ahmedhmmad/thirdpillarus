@@ -25,6 +25,11 @@ export class FakeTwilio implements TwilioPort {
   /** Every send; a free text has its `body`, no `contentSid` and empty `variables`. */
   readonly sent: Array<{ sid: string; from: string; to: string; contentSid?: string; variables: Record<string, string>; body?: string; statusCallback: string; channel: 'whatsapp' | 'sms' }> = [];
   readonly messages = new Map<string, FakeMessage>();
+  /** Reply attachments Twilio holds, by media URL; a delete removes one and is recorded. */
+  readonly media = new Map<string, { body: Buffer; contentType: string }>();
+  readonly mediaDeleted: string[] = [];
+  /** When set, deleting media fails with this error. */
+  mediaDeleteError: Error | null = null;
 
   /** Make `endpoint` answer `status` (default 403) to every API key check. */
   refuse(endpoint: TwilioEndpoint, status = 403): this {
@@ -104,5 +109,17 @@ export class FakeTwilio implements TwilioPort {
     return Promise.resolve([...this.messages.values()]
       .filter((m) => m.to === q.to && m.from === q.from && m.dateCreated >= q.after && m.dateCreated <= q.before)
       .map((m) => ({ sid: m.sid, status: m.status, dateCreated: m.dateCreated, ...(m.contentSid ? { contentSid: m.contentSid } : {}), ...(m.body !== undefined ? { body: m.body } : {}) })));
+  }
+
+  fetchMedia(_c: TwilioCreds, url: string): Promise<{ body: Buffer; contentType: string | null }> {
+    const m = this.media.get(url);
+    return m ? Promise.resolve({ body: m.body, contentType: m.contentType }) : Promise.reject(new Error(`no media ${url}`));
+  }
+
+  deleteMedia(_c: TwilioCreds, url: string): Promise<void> {
+    if (this.mediaDeleteError) return Promise.reject(this.mediaDeleteError);
+    this.media.delete(url);
+    this.mediaDeleted.push(url);
+    return Promise.resolve();
   }
 }

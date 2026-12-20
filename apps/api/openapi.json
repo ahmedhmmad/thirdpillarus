@@ -12717,6 +12717,17 @@
         }
       }
     },
+    "/api/inbound-media/{id}/url": {
+      "get": {
+        "operationId": "InboundMediaController_url",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/messages/{id}/resend": {
       "post": {
         "operationId": "MessageActionsController_resend",

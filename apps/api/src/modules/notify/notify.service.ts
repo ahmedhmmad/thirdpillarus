@@ -2,8 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { CompiledQuery, sql, type Kysely } from 'kysely';
 import { PgBoss } from 'pg-boss';
 import {
-  CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, STAFF_EMAIL_TEMPLATES, STAFF_EMAIL_VARS, ZAKAT_RECHECK_QUEUE,
-  pendingRateSweepKey, type ConsentMigrationJob, type ImportCommitJob, type PendingRateSweepJob, type StaffEmailTemplate, type StaffEmailVars, type ZakatRecheckJob,
+  CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, IMPORT_COMMIT_QUEUE, INBOUND_MEDIA_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, STAFF_EMAIL_TEMPLATES, STAFF_EMAIL_VARS, ZAKAT_RECHECK_QUEUE,
+  pendingRateSweepKey, type ConsentMigrationJob, type ImportCommitJob, type InboundMediaJob, type PendingRateSweepJob, type StaffEmailTemplate, type StaffEmailVars, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 
@@ -91,6 +91,12 @@ export class NotifyService {
   async queueHouseholdSend(tx: Kysely<DB>, outboxId: string): Promise<void> {
     const jobId = await this.boss.send(SEND_HOUSEHOLD_QUEUE, { outboxId }, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
     if (!jobId) throw new Error('pg-boss did not accept the household message job');
+  }
+
+  /** Queues the copy of a reply's attachments to S3 in the caller's transaction, so the job exists exactly when the inbound row does. */
+  async queueInboundMedia(tx: Kysely<DB>, job: InboundMediaJob): Promise<void> {
+    const jobId = await this.boss.send(INBOUND_MEDIA_QUEUE, job, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS });
+    if (!jobId) throw new Error('pg-boss did not accept the inbound media job');
   }
 
   /** Queues the send of one family email outbox row in the caller's transaction (the `email.send` job: the worker tells a family row from a staff one). */

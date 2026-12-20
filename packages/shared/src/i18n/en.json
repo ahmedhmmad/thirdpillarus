@@ -2055,7 +2055,8 @@
     "template_not_mapped": "Choose a template for {purpose} under Senders and templates before switching it on.",
     "repeat_not_allowed": "Only the distribution reminder can be sent again.",
     "reply_window_closed": "The family's last message on this number was more than 24 hours ago. Only an approved template can be sent now.",
-    "number_opted_out": "This number replied STOP. It can't be messaged until it sends START."
+    "number_opted_out": "This number replied STOP. It can't be messaged until it sends START.",
+    "inbound_media_not_found": "This attachment is not kept. Ask the family to send it again as a picture, PDF or voice note."
   },
   "distributions": {
     "overrideReasons": {
@@ -3132,6 +3133,8 @@
       "none": "No message has been queued for this family yet.",
       "reply": "Reply from the family",
       "emptyReply": "(no text)",
+      "mediaOpen": "Open attachment",
+      "mediaRefused": "Attachment not kept (type not allowed)",
       "staffReply": "Reply from staff",
       "replyLabel": "Reply to the family",
       "hoursLeft": "{hours} h left to answer in your own words",

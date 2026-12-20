@@ -36,7 +36,10 @@ export interface ThreadItem {
   purpose: MessagePurpose | null; status: string | null; suppressReason: string | null; digitalIdId: string | null; sentAt: string | null; body: string | null;
   /** A staff free-text reply (no purpose): the page labels it "Reply from staff". Its text is not shown either. */
   freeText: boolean;
+  /** A reply's attachments (Task 8): a kept one opens through GET /api/inbound-media/:id/url; a refused one only says so. */
+  media?: ThreadMedia[];
 }
+export type ThreadMedia = { id: string; contentType: string } | { refused: true; contentType: string };
 export interface ThreadPage { items: ThreadItem[]; nextCursor: string | null }
 const THREAD_PAGE = 50;
 
@@ -285,18 +288,21 @@ export class DigitalIdService {
     const rows = (await sql<{
       key: string; dir: 'out' | 'in'; at: string; person_id: string | null; channel: Channel; purpose: MessagePurpose | null; status: string | null;
       suppress_reason: string | null; link_ref: string | null; sent_at: Date | null; body: string | null; free_text: boolean;
+      media: Array<{ id: string; contentType: string; refused: boolean }> | null;
     }>`
       select t.key, t.dir, to_char(t.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at, t.person_id, t.channel, t.purpose, t.status,
-             t.suppress_reason, t.link_ref, t.sent_at, t.body, t.free_text
+             t.suppress_reason, t.link_ref, t.sent_at, t.body, t.free_text,
+             (select json_agg(json_build_object('id', x.id::text, 'contentType', x.content_type, 'refused', x.refused is not null) order by x.n)
+              from inbound_media x where x.inbound_id = t.inbound_id) as media
       from (
         -- a staff reply that failed at send time shows why (its window closed) in place of a suppress reason
         select 'o:' || o.id::text as key, 'out' as dir, o.created_at as at, o.person_id, o.channel, o.purpose, o.status,
                case when o.template = 'free_text' and o.status = 'failed' then o.last_error else o.suppress_reason end as suppress_reason,
-               o.vars ->> 'linkRef' as link_ref, o.sent_at, null::text as body, o.template = 'free_text' as free_text
+               o.vars ->> 'linkRef' as link_ref, o.sent_at, null::text as body, o.template = 'free_text' as free_text, null::bigint as inbound_id
         from outbox_messages o
         where o.household_id = ${householdId}::uuid and o.country_id = ${countryId}::uuid and o.recipient_kind = 'household'
         union all
-        select 'i:' || lpad(m.id::text, 19, '0'), 'in', m.received_at, m.person_id, m.channel, null, null, null, null, null, m.body, false
+        select 'i:' || lpad(m.id::text, 19, '0'), 'in', m.received_at, m.person_id, m.channel, null, null, null, null, null, m.body, false, m.id
         from inbound_messages m
         where m.household_id = ${householdId}::uuid and m.country_id = ${countryId}::uuid
       ) t
@@ -309,6 +315,7 @@ export class DigitalIdService {
       items: page.map((r) => ({
         id: r.key, direction: r.dir, at: r.at, personId: r.person_id, channel: r.channel, purpose: r.purpose, status: r.status, suppressReason: r.suppress_reason,
         digitalIdId: r.link_ref?.startsWith('digital:') ? r.link_ref.slice(8) : null, sentAt: r.sent_at ? r.sent_at.toISOString() : null, body: r.body, freeText: r.free_text,
+        ...(r.media ? { media: r.media.map((x): ThreadMedia => (x.refused ? { refused: true, contentType: x.contentType } : { id: x.id, contentType: x.contentType })) } : {}),
       })),
       nextCursor: rows.length > THREAD_PAGE && last ? encodeThreadCursor(last.at, last.key) : null,
     };

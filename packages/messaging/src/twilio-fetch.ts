@@ -50,7 +50,7 @@ function whatsappState(approval: unknown): TemplateWhatsappState {
 export class FetchTwilio implements TwilioPort {
   constructor(private readonly doFetch: typeof fetch = fetch) {}
 
-  private async call(url: string, user: string, secret: string, init: { method?: 'GET' | 'POST'; form?: URLSearchParams } = {}): Promise<{ status: number; json: () => Promise<Json> }> {
+  private async call(url: string, user: string, secret: string, init: { method?: 'GET' | 'POST' | 'DELETE'; form?: URLSearchParams } = {}): Promise<{ status: number; json: () => Promise<Json> }> {
     const res = await this.doFetch(url, {
       method: init.method ?? 'GET',
       headers: {
@@ -203,5 +203,30 @@ export class FetchTwilio implements TwilioPort {
     return rows
       .map((r) => ({ sid: str(r.sid) ?? '', status: str(r.status) ?? 'unknown', dateCreated: new Date(str(r.date_created) ?? NaN), ...(str(r.content_sid) ? { contentSid: str(r.content_sid)! } : {}), ...(str(r.body) !== null ? { body: str(r.body)! } : {}) }))
       .filter((m) => m.sid && m.dateCreated >= q.after && m.dateCreated <= q.before);
+  }
+
+  /** The URL comes from the webhook: only Twilio's own API host gets the API key. */
+  private mediaUrl(url: string): string {
+    if (!/^https:\/\/api\.twilio\.com\/2010-04-01\//.test(url)) throw new Error('not a Twilio media URL');
+    return url;
+  }
+
+  async fetchMedia(c: TwilioCreds, url: string): Promise<{ body: Buffer; contentType: string | null }> {
+    // Twilio answers with a redirect to the file; fetch drops the Authorization header when the redirect leaves Twilio's host.
+    const res = await this.doFetch(this.mediaUrl(url), {
+      headers: { Authorization: `Basic ${Buffer.from(`${c.apiKeySid}:${c.apiKeySecret}`).toString('base64')}` },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (res.status < 200 || res.status >= 300) {
+      await res.body?.cancel();
+      throw new TwilioHttpError(res.status, url);
+    }
+    return { body: Buffer.from(await res.arrayBuffer()), contentType: res.headers.get('content-type') };
+  }
+
+  async deleteMedia(c: TwilioCreds, url: string): Promise<void> {
+    const r = await this.call(this.mediaUrl(url), c.apiKeySid, c.apiKeySecret, { method: 'DELETE' });
+    if (r.status === 404 || (r.status >= 200 && r.status < 300)) return;
+    throw new TwilioHttpError(r.status, url);
   }
 }

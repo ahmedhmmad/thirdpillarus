@@ -42,6 +42,16 @@ export function MessagingBlock({ reach, householdId, countryId }: { reach: House
       setLoading(false);
     }
   };
+  // The presigned URL is asked for on click (it lives five minutes), so the profile stays at its calls on load.
+  const openMedia = async (id: string) => {
+    setError(null);
+    try {
+      const r = await api<{ url: string }>(`/api/inbound-media/${encodeURIComponent(id)}/url`, { headers: { 'x-country-id': countryId }, cache: 'no-store' });
+      window.open(r.url, '_blank', 'noopener,noreferrer');
+    } catch (e) {
+      setError(e);
+    }
+  };
   const lang = i18n.language;
   const named = new Map(reach.persons.map((p) => [p.id, p]));
   const people = reach.persons.filter((p) => p.contacts.length > 0);
@@ -80,7 +90,10 @@ export function MessagingBlock({ reach, householdId, countryId }: { reach: House
                 <li key={m.id} className="reach-reply">
                   <span className="reach-bubble">
                     <span className="hh-label">{t('reach.messages.reply')}</span>
-                    <span className="reach-bubble-text" dir="auto">{m.body || t('reach.messages.emptyReply')}</span>
+                    <span className="reach-bubble-text" dir="auto">{m.body || (m.media?.length ? null : t('reach.messages.emptyReply'))}</span>
+                    {m.media?.map((x, i) => ('refused' in x
+                      ? <span key={i} className="hh-meta">{t('reach.messages.mediaRefused')}</span>
+                      : <button key={x.id} type="button" className="neutral" onClick={() => void openMedia(x.id)}>{t('reach.messages.mediaOpen')}</button>))}
                     <span className="hh-meta">{meta}</span>
                   </span>
                   {m === latestIn ? <ReplyBox item={m} householdId={householdId} countryId={countryId} quiet={reach.quietHoursNow} /> : null}

@@ -72,6 +72,9 @@ export const SEND_HOUSEHOLD_QUEUE = 'send-household-message';
 export const MESSAGING_DISPATCH_QUEUE = 'messaging.dispatch';
 export const MESSAGING_RECONCILE_QUEUE = 'messaging.reconcile';
 export const MESSAGING_FALLBACK_QUEUE = 'messaging.fallback';
+/** Phase 4c: copies the attachments of one family reply to S3, then deletes them from Twilio (payload: the SID and the webhook's media URLs). */
+export const INBOUND_MEDIA_QUEUE = 'messaging.inbound-media';
+export type InboundMediaJob = { sid: string; media: Array<{ url: string; contentType: string }> };
 
 /** Phase 4b: runs an authorized legacy consent migration batch (the payload carries only the batch id). */
 export const CONSENT_MIGRATION_QUEUE = 'consent.migration';

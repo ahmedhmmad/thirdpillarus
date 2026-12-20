@@ -2,13 +2,14 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
-  type ConsentMigrationJob, type ImportCommitJob, type PendingRateSweepJob, type ZakatRecheckJob,
+  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INBOUND_MEDIA_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  type ConsentMigrationJob, type ImportCommitJob, type InboundMediaJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { ActiveConfig, TwilioPort } from '@bms/messaging';
 import { jsonAlert, type AlertHook, type EmailSender } from './email-ports';
 import { exportAuditDay, type ObjectStore } from './jobs/audit-export';
 import { fallbackCheck } from './jobs/fallback-check';
+import { copyInboundMedia } from './jobs/inbound-media';
 import { runFieldPackagePurge } from './jobs/field-package-purge';
 import { runConsentMigration } from './jobs/consent-migration';
 import { commitImport, markImportFailed } from './jobs/import-commit';
@@ -82,6 +83,8 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   // Looking for what Twilio holds (every 10 min) and the SMS fallback (every 15 min): a run that fails is simply run again at the next tick.
   await boss.createQueue(MESSAGING_RECONCILE_QUEUE, { retryLimit: 0, expireInSeconds: 540, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(MESSAGING_FALLBACK_QUEUE, { retryLimit: 0, expireInSeconds: 840, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  // Reply attachments: a throw (S3 or Twilio down) retries; what is already recorded is skipped, so a retry only finishes the deletes.
+  await boss.createQueue(INBOUND_MEDIA_QUEUE, { retryLimit: 5, retryDelay: 60, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FAILED_WATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   const c = new pg.Client({ connectionString });
   await c.connect();
@@ -258,6 +261,13 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
     await boss.work(MESSAGING_SYNC_QUEUE, async () => {
       await runMessagingSync({ db: deps.db, config: messaging.config, twilio: messaging.twilio, log });
     });
+    // Media is read from and deleted in Twilio with the same client as the sync (never the send fake): the attachments are really there.
+    if (deps.files) {
+      const store = deps.files;
+      await boss.work<InboundMediaJob>(INBOUND_MEDIA_QUEUE, async (batch) => {
+        for (const job of batch) await copyInboundMedia({ db: deps.db, config: messaging.config, twilio: messaging.twilio, store, log }, job.data);
+      });
+    }
     if (messaging.sender) {
       const twilio = messaging.sender;
       await boss.work<{ outboxId: string }>(SEND_HOUSEHOLD_QUEUE, async (batch) => {

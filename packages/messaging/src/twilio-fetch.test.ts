@@ -121,6 +121,32 @@ describe('FetchTwilio sending and lookup', () => {
     const { tw } = stub([['Messages.json', 429]]);
     await expect(tw.send(creds, { from: '+1', to: '+2', contentSid: 'HX1', variables: {}, statusCallback: 'u', channel: 'sms' })).rejects.toMatchObject({ status: 429 });
   });
+  it('fetchMedia GETs a Twilio media URL with the API key and returns its bytes and type; deleteMedia DELETEs it, a 404 counts as gone', async () => {
+    const url = `https://api.twilio.com/2010-04-01/Accounts/${creds.accountSid}/Messages/MM1/Media/ME1`;
+    const { tw, calls } = stub([['Media/ME404', 404]]);
+    const got = await tw.fetchMedia(creds, url);
+    expect(got.body.toString()).toBe('{}');
+    expect(got.contentType).toMatch(/^text\/plain/);
+    expect(calls[0]!.init.headers).toMatchObject({ Authorization: `Basic ${Buffer.from(`${creds.apiKeySid}:${creds.apiKeySecret}`).toString('base64')}` });
+    await tw.deleteMedia(creds, url);
+    expect(calls[1]).toMatchObject({ url, init: { method: 'DELETE' } });
+    await expect(tw.deleteMedia(creds, url.replace('ME1', 'ME404'))).resolves.toBeUndefined();
+  });
+  it('media calls refuse a URL that is not Twilio\'s API (the URL comes from the webhook) and throw on a refusal', async () => {
+    const { tw, calls } = stub([['Media/ME5', 503]]);
+    await expect(tw.fetchMedia(creds, 'https://evil.example/Media/ME1')).rejects.toThrow(/not a Twilio media URL/);
+    await expect(tw.deleteMedia(creds, 'http://api.twilio.com/2010-04-01/x')).rejects.toThrow(/not a Twilio media URL/);
+    expect(calls).toHaveLength(0);
+    await expect(tw.fetchMedia(creds, 'https://api.twilio.com/2010-04-01/Accounts/AC/Messages/MM/Media/ME5')).rejects.toMatchObject({ status: 503 });
+  });
+  it('the fake serves media it holds, counts deletes and can fail them', async () => {
+    const fake = new FakeTwilio();
+    fake.media.set('https://api.twilio.com/m/1', { body: Buffer.from('x'), contentType: 'image/jpeg' });
+    expect(await fake.fetchMedia(creds, 'https://api.twilio.com/m/1')).toEqual({ body: Buffer.from('x'), contentType: 'image/jpeg' });
+    await fake.deleteMedia(creds, 'https://api.twilio.com/m/1');
+    expect(fake.mediaDeleted).toEqual(['https://api.twilio.com/m/1']);
+    expect(fake.media.size).toBe(0);
+  });
   it('fetchMessage maps price, unit and error code', async () => {
     const { tw } = stub([], { 'Messages/SM1.json': { sid: 'SM1', status: 'delivered', price: '-0.0050', price_unit: 'USD', error_code: null } });
     expect(await tw.fetchMessage(creds, 'SM1')).toEqual({ sid: 'SM1', status: 'delivered', price: '-0.0050', priceUnit: 'USD', errorCode: null });
