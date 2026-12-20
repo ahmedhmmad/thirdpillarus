@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:bms_field/api/errors.dart';
 import 'package:bms_field/data/db.dart';
+import 'package:bms_field/handover/attachments.dart';
 import 'package:bms_field/handover/confirm.dart';
 import 'package:bms_field/handover/handover_request.dart';
 import 'package:bms_field/handover/receipt.dart';
@@ -405,6 +406,32 @@ void main() {
     expect(facts.collectedStation, 'Hall A');
     expect(facts.collectedBy, 'Amina R.');
   });
+
+  test(
+    'camera attachments stay encrypted on disk and bound to their path',
+    () async {
+      h.offline = true;
+      final raw = Uint8List.fromList(List.generate(100, (i) => i));
+      final out = await confirm.run(
+        await request('r2'),
+        signature(),
+        document: raw,
+        familyPhoto: raw,
+      );
+      expect(out, isA<HandoverSaved>());
+      final rows = await h.db.select(h.db.files).get();
+      expect(rows, hasLength(4));
+      for (final row in rows.where((r) => isAttachment(r.kind))) {
+        final bytes = await File('${dir.path}/${row.path}').readAsBytes();
+        expect(bytes, isNot(orderedEquals(raw)));
+        expect(await openAttachment(h.db, row.path, bytes), orderedEquals(raw));
+        await expectLater(
+          openAttachment(h.db, '${row.path}x', bytes),
+          throwsA(anything),
+        );
+      }
+    },
+  );
 
   test(
     'review-capable held trust retains one queued offline record and receipt',

@@ -24,13 +24,16 @@ class DistributionInfo {
     this.fundingSource = 'pool',
     this.lateUntil,
     this.heldReview = false,
+    this.attachments = false,
   });
 
   factory DistributionInfo.fromHeader(
     Map<String, dynamic> h, {
     bool heldReview = false,
+    bool attachments = false,
   }) => DistributionInfo(
     heldReview: heldReview,
+    attachments: attachments,
     id: h['id'] as String,
     title: h['title'] as String? ?? '',
     refCode: h['refCode'] as String? ?? '',
@@ -61,6 +64,7 @@ class DistributionInfo {
 
   /// `pool` or `held_trust` (the package header's `fundingSource`).
   final bool heldReview;
+  final bool attachments;
   bool get requiresConnection => heldTrust && !heldReview;
   final String fundingSource;
   bool get heldTrust => fundingSource == 'held_trust';
@@ -91,6 +95,7 @@ class DistributionInfo {
         ? null
         : DistributionInfo.fromHeader(
             jsonDecode(row.headerJson) as Map<String, dynamic>,
+            attachments: jsonDecode(row.manifestJson)['attachments'] == true,
             heldReview: jsonDecode(row.manifestJson)['heldReview'] == true,
           );
   }

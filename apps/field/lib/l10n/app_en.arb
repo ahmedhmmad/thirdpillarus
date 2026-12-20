@@ -872,6 +872,8 @@
   "field_queue_unknownFamily": "Family not on this phone",
   "field_queue_unknownOwner": "another user",
   "field_queue_waitingTitle": "Waiting to be sent",
+  "field_receipt_addDocument": "Document photo (optional)",
+  "field_receipt_addFamilyPhoto": "Family photo (optional)",
   "field_receipt_cancel": "Cancel",
   "field_receipt_cashNeedsReceipt": "Cash needs a receipt. Take a signature or a thumbprint photo, or tick the paper sheet, then save.",
   "field_receipt_clear": "Clear",

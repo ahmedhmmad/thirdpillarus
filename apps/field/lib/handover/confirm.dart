@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'attachments.dart';
+
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
@@ -125,6 +127,8 @@ class Confirm {
   Future<ConfirmOutcome> run(
     HandoverRequest request,
     Receipt? receipt, {
+    Uint8List? document,
+    Uint8List? familyPhoto,
     String? collectionId,
     Future<String?> Function()? approve,
   }) async {
@@ -132,7 +136,10 @@ class Confirm {
     inFlight.add(id);
     final ConfirmOutcome outcome;
     try {
-      outcome = await _run(request, receipt, id, approve);
+      outcome = await _run(request, receipt, id, approve, [
+        if (document != null) ReceiptFile('document', document),
+        if (familyPhoto != null) ReceiptFile('family_photo', familyPhoto),
+      ]);
     } finally {
       inFlight.remove(id);
     }
@@ -145,10 +152,11 @@ class Confirm {
     Receipt? receipt,
     String id,
     Future<String?> Function()? approve,
+    List<ReceiptFile> attachments,
   ) async {
     final cash = request.recipient.items.any((i) => i.kind == 'cash');
     if (cash && receipt == null) return const ReceiptRequired();
-    final files = receipt?.files ?? const <ReceiptFile>[];
+    final files = [...?receipt?.files, ...attachments];
     for (final f in files) {
       if (f.bytes.isEmpty || f.bytes.length > maxReceiptFileBytes) {
         return const ReceiptFileInvalid();
@@ -427,7 +435,10 @@ class Confirm {
       );
       final file = File(p.join(root.path, rel));
       await file.parent.create(recursive: true);
-      await file.writeAsBytes(f.bytes, flush: true);
+      await file.writeAsBytes(
+        isAttachment(f.kind) ? await sealAttachment(db, rel, f.bytes) : f.bytes,
+        flush: true,
+      );
       out.add(
         _Stored(
           kind: f.kind,

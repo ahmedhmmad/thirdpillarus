@@ -18,6 +18,14 @@ Uint8List jpeg(int w, int h, {bool noise = false}) {
 }
 
 void main() {
+  test('removes camera metadata after orientation correction', () {
+    final source = img.Image(width: 120, height: 80);
+    source.exif.imageIfd.orientation = 6;
+    source.exif.imageIfd.make = 'TestCamera';
+    final out = img.decodeJpg(shrinkJpeg(img.encodeJpg(source)))!;
+    expect(out.width, 80);
+    expect(out.exif.imageIfd.make, isNull);
+  });
   test('a landscape photo is shrunk to 1600 px on its longest side and stays a JPEG', () {
     final out = shrinkJpeg(jpeg(3200, 2000));
     expect(out.sublist(0, 2), [0xFF, 0xD8]);

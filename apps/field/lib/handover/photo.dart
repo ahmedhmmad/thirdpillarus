@@ -100,6 +100,13 @@ Uint8List shrinkJpeg(Uint8List original) {
         ? img.copyResize(picture, width: receiptPhotoLongestSide)
         : img.copyResize(picture, height: receiptPhotoLongestSide);
   }
+  // Only pixels cross into the new JPEG, after baking camera orientation.
+  picture = img.Image.fromBytes(
+    width: picture.width,
+    height: picture.height,
+    bytes: picture.getBytes(order: img.ChannelOrder.rgb).buffer,
+    order: img.ChannelOrder.rgb,
+  );
   for (var quality = receiptPhotoQuality; quality >= 40; quality -= 10) {
     final bytes = img.encodeJpg(picture, quality: quality);
     if (bytes.length <= maxReceiptFileBytes) return bytes;

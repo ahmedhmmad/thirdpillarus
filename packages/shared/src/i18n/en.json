@@ -4140,6 +4140,8 @@
       "retakePhoto": "Take another photo",
       "photoWaiting": "Opens the camera on a phone",
       "photoAttached": "Photo attached",
+      "addFamilyPhoto": "Family photo (optional)",
+      "addDocument": "Document photo (optional)",
       "photoFailed": "The photo could not be taken or prepared. Try again, or use the signature or the paper sheet instead.",
       "photoTooLarge": "The photo is still larger than 2 MB after shrinking it. Take it again, closer to the thumbprint or ID.",
       "paperCheck": "The recipient signed the printed sign sheet. The scanned sheet must be attached before this distribution can be closed.",

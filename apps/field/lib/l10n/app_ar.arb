@@ -872,6 +872,8 @@
   "field_queue_unknownFamily": "الأسرة غير موجودة على هذا الهاتف",
   "field_queue_unknownOwner": "مستخدم آخر",
   "field_queue_waitingTitle": "بانتظار الإرسال",
+  "field_receipt_addDocument": "صورة مستند (اختياري)",
+  "field_receipt_addFamilyPhoto": "صورة الأسرة (اختياري)",
   "field_receipt_cancel": "إلغاء",
   "field_receipt_cashNeedsReceipt": "تسليم النقد يحتاج إلى إيصال. التقط توقيعًا أو صورة بصمة، أو ضع علامة على الورقة، ثم احفظ.",
   "field_receipt_clear": "مسح",

@@ -185,6 +185,23 @@ void main() {
     expect(saveButton(tester).onPressed, isNull);
   });
 
+  testWidgets('a supporting document cannot substitute for a cash receipt', (
+    tester,
+  ) async {
+    await h.db.customStatement('update distributions set manifest_json = ?', [
+      '{"attachments":true}',
+    ]);
+    h.photoCamera.next = tinyPng;
+    await show(tester, size: const Size(400, 1500));
+    await tester.tap(find.byKey(const Key('capture-document')));
+    await tester.pumpAndSettle();
+    expect(h.resizer.shrunk, hasLength(1));
+    expect(saveButton(tester).onPressed, isNull);
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.delete_outline), findsNothing);
+  });
+
   testWidgets(
     'a thumbprint photo is shrunk by the resizer and uploaded as the receipt',
     (tester) async {

@@ -270,7 +270,7 @@ bool _validMetadata(Map<String, dynamic> body) {
   }
   if (!body.containsKey('files')) return true;
   final files = body['files'];
-  if (files is! List || files.length > 3) return false;
+  if (files is! List || files.length > 5) return false;
   return files.every((file) {
     if (file is! Map) return false;
     final size = file['size'];
@@ -280,6 +280,8 @@ bool _validMetadata(Map<String, dynamic> body) {
         const {
           'signature',
           'signature_strokes',
+          'family_photo',
+          'document',
           'thumbprint',
         }.contains(file['kind']) &&
         _hash.hasMatch('${file['sha256']}');

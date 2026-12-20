@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../api/client.dart';
 import '../api/errors.dart';
 import '../data/db.dart';
+import '../handover/attachments.dart';
 import '../handover/receipt.dart';
 import 'queue_sender.dart';
 
@@ -169,8 +170,11 @@ class FileUploader implements UploadRun {
       final file = await _file(row);
       final Uint8List bytes;
       try {
-        bytes = await file.readAsBytes();
-      } on FileSystemException {
+        final stored = await file.readAsBytes();
+        bytes = isAttachment(row.kind)
+            ? await openAttachment(db, row.path, stored)
+            : stored;
+      } on Object {
         await _set(row.id, FileStatus.rejected, error: 'file_lost');
         return _Step.refused;
       }

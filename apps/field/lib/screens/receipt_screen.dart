@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api/errors.dart';
 import '../app.dart';
 import '../format.dart';
+import '../data/db.dart';
 import '../handover/confirm.dart';
 import '../handover/handover_request.dart';
 import '../handover/photo.dart';
@@ -53,6 +54,18 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   final _pad = SignaturePadController();
   _Tab _tab = _Tab.signature;
   Uint8List? _photo;
+  final _attachments = <String, Uint8List>{};
+  String get _scope => [
+    _req.ownerUserId,
+    _req.countryId,
+    _req.distributionId,
+    _req.collectedByPersonId,
+  ].join('/');
+  static const _pendingShot = 'camera.pending';
+  Future<void> _clearShot() => (_s.db.delete(
+    _s.db.meta,
+  )..where((m) => m.key.equals(_pendingShot))).go().then((_) {});
+
   bool _photoBusy = false;
   String? _photoError;
   bool _paper = false;
@@ -84,11 +97,21 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   /// Android may end the app while the camera is open; the photo then arrives after the restart.
   Future<void> _recoverPhoto() async {
     try {
+      final pending = await (_s.db.select(
+        _s.db.meta,
+      )..where((m) => m.key.equals(_pendingShot))).getSingleOrNull();
       final raw = await _s.photoCamera.recoverLostPhoto();
+      if (pending != null) await _clearShot();
+      if (pending != null && !pending.value.startsWith('$_scope/')) return;
+      final kind = pending?.value.split('/').last ?? 'thumbprint';
       if (raw == null) return;
       final jpeg = await _s.resizer.shrink(raw);
       if (!mounted) return;
       setState(() {
+        if (kind != 'thumbprint') {
+          _attachments[kind] = jpeg;
+          return;
+        }
         _photo = jpeg;
         _tab = _Tab.thumbprint;
       });
@@ -116,27 +139,44 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     _Tab.paper => _paper,
   };
 
-  bool get _canSave => !_busy && (!_cash || _hasReceipt);
+  bool get _canSave => !_busy && !_photoBusy && (!_cash || _hasReceipt);
 
-  Future<void> _takePhoto() async {
+  Future<void> _takePhoto([String kind = 'thumbprint']) async {
     setState(() {
       _photoBusy = true;
       _photoError = null;
     });
     final t = AppLocalizations.of(context);
     try {
+      await _s.db
+          .into(_s.db.meta)
+          .insertOnConflictUpdate(
+            MetaCompanion.insert(key: _pendingShot, value: '$_scope/$kind'),
+          );
       final raw = await _s.photoCamera.takePhoto();
+      await _clearShot();
       if (raw == null) return;
       final jpeg = await _s.resizer.shrink(raw);
       if (!mounted) return;
       _retryId = null;
-      setState(() => _photo = jpeg);
+      setState(() {
+        if (kind == 'thumbprint') {
+          _photo = jpeg;
+        } else {
+          _attachments[kind] = jpeg;
+        }
+      });
     } on ReceiptPhotoTooLarge {
       if (mounted) setState(() => _photoError = t.field_receipt_photoTooLarge);
     } on Object {
       if (mounted) setState(() => _photoError = t.field_receipt_photoFailed);
     } finally {
-      if (mounted) setState(() => _photoBusy = false);
+      if (mounted) {
+        setState(() {
+          _photoBusy = false;
+          if (kind != 'thumbprint') _message = _photoError;
+        });
+      }
     }
   }
 
@@ -164,6 +204,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       final out = await _s.confirm.run(
         _req,
         receipt,
+        document: _attachments['document'],
+        familyPhoto: _attachments['family_photo'],
         collectionId: _retryId,
         approve: () async => mounted
             ? approveSupervisor(
@@ -677,6 +719,42 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
         key: const Key('receipt-rule'),
         style: const TextStyle(fontSize: 12, color: AppColors.slate2),
       ),
+      if (_dist?.attachments == true)
+        for (final kind in ['family_photo', 'document'])
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: Key('capture-$kind'),
+                  onPressed: _busy || _photoBusy
+                      ? null
+                      : () => _takePhoto(kind),
+                  icon: Icon(
+                    _attachments.containsKey(kind)
+                        ? Icons.check_circle
+                        : Icons.add_a_photo_outlined,
+                  ),
+                  label: Text(
+                    kind == 'document'
+                        ? t.field_receipt_addDocument
+                        : t.field_receipt_addFamilyPhoto,
+                  ),
+                ),
+              ),
+              if (_attachments.containsKey(kind))
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context)
+                      .deleteButtonTooltip,
+                  onPressed: _busy || _photoBusy
+                      ? null
+                      : () {
+                          _attachments.remove(kind);
+                          _changed();
+                        },
+                  icon: const Icon(Icons.delete_outline),
+                ),
+            ],
+          ),
       if (_message != null) ...[
         const SizedBox(height: 10),
         _notice(_message!, key: const Key('receipt-message')),
