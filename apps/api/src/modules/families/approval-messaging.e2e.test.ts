@@ -198,7 +198,7 @@ describe('approval gives the digital ID', () => {
     await h.get(`/api/households/${f.householdId}/reach`, egMgr).set('x-country-id', eg).expect(404);
   });
 
-  it('rejection or waiting list sends nothing in 4b', async () => {
+  it('rejection or waiting list sends nothing while their message types are off (the 4c default)', async () => {
     const a = await pending();
     await decide(mgr, a.itemId, { decision: 'deny', reason: 'criteria' }).expect(201);
     const b = await pending();

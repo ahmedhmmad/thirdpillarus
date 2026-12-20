@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  CountryReachSettingsSchema, MESSAGE_TIMINGS, PURPOSE_CONSENT, purposeDefaultEnabled, purposeDefaultTiming,
+  CountryReachSettingsSchema, MESSAGE_TIMINGS, nextMorning, PURPOSE_CONSENT, purposeDefaultEnabled, purposeDefaultTiming,
   type Channel, type MessagePurpose, type MessageTiming, type MessagingTestMessageInput, type TypeTiming,
 } from '@bms/shared';
-import { nextLocalTime, quietUntil } from '@bms/messaging';
+import { quietUntil } from '@bms/messaging';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { NotifyService } from '../notify/notify.service';
@@ -47,7 +47,6 @@ export interface InvitationMessage {
 
 type PhoneChannel = 'whatsapp' | 'sms';
 const PHONE_CHANNELS: readonly PhoneChannel[] = ['whatsapp', 'sms'];
-const NEXT_MORNING = '09:00';
 
 interface Schedule { notBefore: Date | null; hold: 'paused' | null }
 
@@ -241,6 +240,11 @@ export class OutboxService {
     return Number(r.numAffectedRows ?? 0);
   }
 
+  /** Whether the country sends this message type at all (its saved switch, else the code default). */
+  async typeEnabled(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose): Promise<boolean> {
+    return (await this.typeSetting(tx, countryId, purpose)).enabled;
+  }
+
   // ---- shared steps
 
   private async byKey(tx: Kysely<DB>, key: string): Promise<QueueResult | null> {
@@ -310,7 +314,7 @@ export class OutboxService {
     const now = this.now();
     let at = now;
     if (timing === 'one_hour') at = new Date(now.getTime() + 3_600_000);
-    else if (timing === 'next_morning') at = nextLocalTime(now, c.time_zone, NEXT_MORNING);
+    else if (timing === 'next_morning') at = nextMorning(now, c.time_zone);
     if (quiet) at = quietUntil(at, c.time_zone, reach.quietStart, reach.quietEnd) ?? at;
     return { notBefore: at.getTime() === now.getTime() ? null : at, hold: g?.global_paused !== false || reach.messagingPaused ? 'paused' : null };
   }

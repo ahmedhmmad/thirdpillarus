@@ -66,16 +66,22 @@ export class DigitalIdService {
 
   /** The head who holds the default card, and (when the country allows spouse cards) each living spouse, in the order the card holders are chosen. */
   private async holders(tx: Kysely<DB>, countryId: string, householdId: string, spouseCards: boolean): Promise<Array<{ personId: string; role: 'head' | 'spouse' }>> {
-    const head = (await sql<{ id: string }>`select id from persons where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid
-      and role_in_household = 'head' and not deceased order by id::text limit 1`.execute(tx)).rows[0];
+    const head = await this.livingHead(tx, countryId, householdId);
     if (!head) return [];
-    const out: Array<{ personId: string; role: 'head' | 'spouse' }> = [{ personId: head.id, role: 'head' }];
+    const out: Array<{ personId: string; role: 'head' | 'spouse' }> = [{ personId: head, role: 'head' }];
     if (spouseCards) {
       const spouses = (await sql<{ id: string }>`select id from persons where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid
         and role_in_household = 'spouse' and not deceased order by created_at, id`.execute(tx)).rows;
       for (const s of spouses) out.push({ personId: s.id, role: 'spouse' });
     }
     return out;
+  }
+
+  /** The household's living head: the default card holder, and who gets the waiting list / not approved messages. */
+  async livingHead(tx: Kysely<DB>, countryId: string, householdId: string): Promise<string | null> {
+    const head = (await sql<{ id: string }>`select id from persons where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid
+      and role_in_household = 'head' and not deceased order by id::text limit 1`.execute(tx)).rows[0];
+    return head?.id ?? null;
   }
 
   /** Queues the approval message of one digital ID for its holder: the phone message, and the family email where the country allows it. */

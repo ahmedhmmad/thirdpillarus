@@ -1,10 +1,14 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import type { Page, PageQuery, ReviewDecisionInput, ReviewKind, ReviewListQuery, SafeguardingInput, ZakatOutcome, ZakatReviewInput } from '@bms/shared';
+import {
+  decisionKey, decisionPrefix,
+  type Page, type PageQuery, type ReviewDecisionInput, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type ZakatOutcome, type ZakatReviewInput,
+} from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { MessagingError } from '../messaging/messaging.errors';
+import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
 import { DigitalIdService, type ApprovalDigitalId } from './digital-id.service';
@@ -56,6 +60,7 @@ export class ReviewService {
   constructor(
     @Inject(ZakatService) private readonly zakat: ZakatService,
     @Inject(DigitalIdService) private readonly digitalIds: DigitalIdService,
+    @Inject(OutboxService) private readonly outbox: OutboxService,
   ) {}
 
   /** Opens a review item inside the caller's transaction, or reuses the open one that already covers it (Tasks 7, 9, 11 and 12 use it). */
@@ -178,7 +183,7 @@ export class ReviewService {
 
   /**
    * Approving also issues each card holder's digital ID and queues the approval message (design 5.2), in this same transaction: a failure
-   * of either rolls the approval back. Waiting list and denial send nothing in 4b. `digitalId` is null for those, and says when no ID
+   * of either rolls the approval back. Waiting list and denial queue their own message to the living head (4c). `digitalId` is null for those, and says when no ID
    * could be issued (`needsHolder`: no living head) or the country has it switched off.
    */
   async decide(ctx: RequestCtx, countryId: string, id: string, input: ReviewDecisionInput): Promise<{ id: string; status: 'done'; household: { id: string; status: string; refCode: string | null }; digitalId: ApprovalDigitalId | null }> {
@@ -219,8 +224,10 @@ export class ReviewService {
       }
       // What undo checks against: the status and code this decision set.
       const decision = { ...input, result: { householdStatus: status, refCode } };
-      await sql`
-        update review_items set status = 'done', decision = ${JSON.stringify(decision)}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
+      const no = (await sql<{ n: number }>`
+        update review_items set status = 'done', decision = ${JSON.stringify(decision)}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now(),
+          decision_count = decision_count + 1 where id = ${id}::uuid returning decision_count as n`.execute(tx)).rows[0]!.n;
+      if (input.decision !== 'approve') await this.decisionMessage(tx, countryId, hh.id, id, no, input.decision === 'deny' ? 'not_approved' : 'waiting_list');
       return { id, status: 'done', household: { id: hh.id, status, refCode }, digitalId };
     });
   }
@@ -252,9 +259,23 @@ export class ReviewService {
       // the digital IDs the approval issued go with it; a message of theirs still waiting is refused by the worker (the link is revoked)
       await this.digitalIds.revokeOnUndo(tx, hh.id);
       await sql`update households set status = 'pending_review', ref_code = null, approved_at = null, approved_by = null where id = ${hh.id}::uuid`.execute(tx);
-      await sql`update review_items set status = 'open', decision = null, decided_by = null, decided_at = null where id = ${id}::uuid`.execute(tx);
+      // The undo is counted too, so the next decision's message key is new (call 2). A message already sent stays as it is.
+      await sql`update review_items set status = 'open', decision = null, decided_by = null, decided_at = null, decision_count = decision_count + 1 where id = ${id}::uuid`.execute(tx);
+      await this.outbox.cancelUnsent(tx, decisionPrefix(id), 'decision_undone');
       return { id, status: 'open', household: { id: hh.id, status: 'pending_review' } };
     });
+  }
+
+  /** The waiting list / not approved message, to the living head, when the type is on. With no head the decision still goes through and staff get a message problem. */
+  private async decisionMessage(tx: Kysely<DB>, countryId: string, householdId: string, itemId: string, no: number, purpose: 'not_approved' | 'waiting_list'): Promise<void> {
+    // A type that is off writes nothing (4c types start off), so a country that never turned it on sees no new rows.
+    if (!(await this.outbox.typeEnabled(tx, countryId, purpose))) return;
+    const head = await this.digitalIds.livingHead(tx, countryId, householdId);
+    if (!head) {
+      await openReviewItem(tx, 'message_problem', { countryId, householdId });
+      return;
+    }
+    await this.outbox.queueHouseholdMessage(tx, { purpose, householdId, personId: head, trigger: itemId, idempotencyKey: decisionKey(itemId, no, purpose) });
   }
 
   async safeguarding(ctx: RequestCtx, countryId: string, id: string, input: SafeguardingInput): Promise<{ id: string; status: 'done' }> {
