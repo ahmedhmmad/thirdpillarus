@@ -321,7 +321,14 @@ Future<void> _handOver(
   await _tap(tester, find.byKey(const Key('identity-check')));
   await _tap(tester, find.byKey(const Key('confirm')));
   await _sign(tester);
-  await tester.ensureVisible(find.byKey(const Key('save-receipt')));
+  final save = find.byKey(const Key('save-receipt'));
+  await tester.ensureVisible(save);
+  // The camera may still be recovering an interrupted capture from disk.
+  await _until(
+    tester,
+    () => tester.widget<FilledButton>(save).onPressed != null,
+    what: 'receipt ready to save',
+  );
   await tester.runAsync(() async {
     await tester.tap(find.byKey(const Key('save-receipt')));
     await Future<void>.delayed(const Duration(milliseconds: 300));
