@@ -32,10 +32,14 @@ describe('field schemas', () => {
     expect(CollectionInputSchema.safeParse(collection).success).toBe(true);
     expect(CollectionInputSchema.safeParse({ ...noDevice, mode: 'online' }).success).toBe(true);
   });
-  it('collection files: up to 3, each at most 2 MB', () => {
+  it('collection files: up to five different kinds, each at most 2 MB', () => {
     const f = { kind: 'signature', sha256: hex, size: 2_097_152 };
     expect(CollectionInputSchema.safeParse({ ...collection, receipt: 'signature', files: [f] }).success).toBe(true);
     expect(CollectionInputSchema.safeParse({ ...collection, files: [{ ...f, size: 2_097_153 }] }).success).toBe(false);
+    const files = ['signature','signature_strokes','thumbprint','family_photo','document'].map(kind => ({ ...f, kind }));
+    expect(CollectionInputSchema.safeParse({ ...collection, files }).success).toBe(true);
+    expect(CollectionInputSchema.safeParse({ ...collection, files: [...files, f] }).success).toBe(false);
+    expect(CollectionInputSchema.safeParse({ ...collection, files: [f, f] }).success).toBe(false);
     expect(CollectionInputSchema.safeParse({ ...collection, files: [f, f, f, f] }).success).toBe(false);
   });
   it('a batch is 1..100 items', () => {

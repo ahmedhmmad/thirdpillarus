@@ -271,6 +271,7 @@ bool _validMetadata(Map<String, dynamic> body) {
   if (!body.containsKey('files')) return true;
   final files = body['files'];
   if (files is! List || files.length > 5) return false;
+  final kinds = <String>{};
   return files.every((file) {
     if (file is! Map) return false;
     final size = file['size'];
@@ -284,6 +285,7 @@ bool _validMetadata(Map<String, dynamic> body) {
           'document',
           'thumbprint',
         }.contains(file['kind']) &&
+        kinds.add(file['kind'] as String) &&
         _hash.hasMatch('${file['sha256']}');
   });
 }

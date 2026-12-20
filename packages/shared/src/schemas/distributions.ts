@@ -214,7 +214,8 @@ export const CollectionInputObject = z.object({
   identityChecked: z.literal(true, { errorMap: () => ({ message: 'identity_not_checked: confirm the person matches the record first' }) }),
   otherStationReason: optText(500),
   receipt: z.enum(RECEIPT_KINDS).optional(),
-  files: z.array(z.object({ kind: z.enum(COLLECTION_FILE_KINDS), sha256: hex64Schema, size: z.number().int().min(1).max(MAX_COLLECTION_FILE_BYTES) })).max(5).optional(),
+  files: z.array(z.object({ kind: z.enum(COLLECTION_FILE_KINDS), sha256: hex64Schema, size: z.number().int().min(1).max(MAX_COLLECTION_FILE_BYTES) })).max(5)
+    .refine(files => new Set(files.map(f => f.kind)).size === files.length, 'a file kind may only be declared once').optional(),
   tokenHash: hex64Schema.optional(),
   eligibilityId: uuidSchema.optional(),
   deviceId: uuidSchema.optional(),
