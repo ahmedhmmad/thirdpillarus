@@ -7,21 +7,27 @@ import { api } from '../../api/client';
 export interface IntakeFormSettings { version: number | null; overrides: FormOverrides }
 const NONE: IntakeFormSettings = { version: null, overrides: {} };
 
+/** The pinned version and whether it is in: submit waits for `ready`; `failed` offers `retry`. */
+export interface PublishedForm { settings: IntakeFormSettings; state: 'loading' | 'ready' | 'failed'; retry: () => void }
+
 /**
  * Reads the active country's published version once, when the entry opens, and keeps it for the whole entry: no refetch on re-render,
  * step change or save, so a version published meanwhile never changes the form under the case worker. A signed-in staff route
- * (not the public form's, so its address limit never applies). If it cannot be read, the form is today's form and sends no version.
+ * (not the public form's, so its address limit never applies). Until it is in, nothing is submitted; a failed read is retried on request.
  */
-export function usePublishedForm(countryId: string): IntakeFormSettings {
+export function usePublishedForm(countryId: string): PublishedForm {
   const [pinned, setPinned] = useState<IntakeFormSettings>(NONE);
+  const [state, setState] = useState<PublishedForm['state']>('loading');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
+    setState('loading');
     api<IntakeFormSettings>('/api/intake/form', { headers: { 'x-country-id': countryId } })
-      .then((f) => { if (live) setPinned(f); })
-      .catch(() => undefined);
+      .then((f) => { if (live) { setPinned(f); setState('ready'); } })
+      .catch(() => { if (live) setState('failed'); });
     return () => { live = false; };
-  }, [countryId]);
-  return pinned;
+  }, [countryId, attempt]);
+  return { settings: pinned, state, retry: () => setAttempt((n) => n + 1) };
 }
 
 /** The staff form of a version, or undefined for today's form (no version published). */

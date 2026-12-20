@@ -49,7 +49,8 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const currency = row?.currency ?? 'USD';
   const includeMedical = country.permissions.includes('medical');
   // the active country's published form version: its labels and required flags, and its number on the submit (none: today's form)
-  const formSettings = usePublishedForm(country.countryId);
+  const published = usePublishedForm(country.countryId);
+  const formSettings = published.settings;
   const resolved = useMemo(() => resolvedOf(formSettings), [formSettings]);
 
   const [form, setForm] = useState<IntakeForm>(initialForm);
@@ -119,11 +120,13 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const uniqueSummary = [...new Set(summary)];
 
   // ---- submit ----
-  const canSubmit = consentComplete(form) && !submitting && !done;
+  // never submitted without the version the entry opened on
+  const canSubmit = consentComplete(form) && !submitting && !done && published.state === 'ready';
   const submit = async (confirmDuplicates: boolean) => {
     setAttempted(true);
     setFailure(null);
     setServerProblems([]);
+    if (published.state !== 'ready') return;
     if (validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical, resolved }).length > 0) return;
     setSubmitting(true);
     try {
@@ -318,6 +321,12 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
             </div>
           )}
           {failureMessage && <Notice kind="error">{failureMessage}</Notice>}
+          {published.state === 'failed' && (
+            <div role="alert" className="notice error" data-testid="form-version-failed">
+              <p>{t('intake.formVersion.failed')}</p>
+              <button type="button" onClick={published.retry}>{t('intake.formVersion.retry')}</button>
+            </div>
+          )}
           <div className="in-actions">
             <Link to="/beneficiaries" className="in-cancel">{t('common.cancel')}</Link>
             <button type="submit" className="primary large" disabled={!canSubmit}>{t('intake.submit')}</button>

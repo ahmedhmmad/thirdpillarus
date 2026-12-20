@@ -39,6 +39,7 @@ function setup(opts: Opts = {}) {
     'GET /api/zakat/settings': () => ({ status: 403, body: { message: 'Forbidden' } }),
     'GET /api/rates/for': () => ({ status: 403, body: { message: 'Forbidden' } }),
     'GET /api/document-types': () => ({ status: 403, body: { message: 'Forbidden' } }),
+    'GET /api/intake/form': () => ({ body: { version: null, overrides: {} } }),
     'POST /api/intake/drafts': () => ({ status: 201, body: { id: 'd1' } }),
     'PUT /api/intake/drafts/d1': () => ({ body: { id: 'd1' } }),
     'POST /api/intake/drafts/d1/submit': () => ({ status: 201, body: { householdIds: ['h1'] } }),
@@ -287,6 +288,27 @@ describe('the published form settings', () => {
     expect(within(problems).getAllByText('Required')).toHaveLength(1);
     expect(screen.getByLabelText('Area / neighbourhood').getAttribute('aria-invalid')).not.toBe('true');
     expect(screen.getByLabelText('Street, building, floor, apartment').getAttribute('aria-invalid')).toBe('true');
+  });
+});
+
+describe('the form version must be in before a submit', () => {
+  it('submit stays disabled until the version loads; a failed load shows an error with a retry, and nothing is submitted', async () => {
+    let fail = true;
+    const { calls } = setup({ routes: { 'GET /api/intake/form': () => (fail ? { status: 503, body: {} } : { body: { version: 6, overrides: {} } }) } });
+    await fillSingleMother();
+    const failed = await screen.findByTestId('form-version-failed');
+    expect(within(failed).getByText('The form settings could not be loaded. Retry before submitting.')).toBeTruthy();
+    const submit = screen.getByRole('button', { name: 'Submit intake' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(submit);
+    expect(calls.some((c) => c.path.endsWith('/submit'))).toBe(false);
+    fail = false;
+    fireEvent.click(within(failed).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    expect(screen.queryByTestId('form-version-failed')).toBeNull();
+    fireEvent.click(submit);
+    await screen.findByText(/family unit/);
+    expect(calls.find((c) => c.path.endsWith('/submit'))!.body).toEqual({ formVersion: 6 });
   });
 });
 

@@ -613,6 +613,10 @@
       "ack": "Tick the privacy notice and the wakalah to continue.",
       "fix": "Fix these before submitting:"
     },
+    "formVersion": {
+      "failed": "The form settings could not be loaded. Retry before submitting.",
+      "retry": "Retry"
+    },
     "api": {
       "consentMissing": "Consent is missing for: {names}",
       "alreadySubmitted": "This intake was already submitted.",
