@@ -109,6 +109,22 @@ const flaggedEvent = (id: string, flags: string[]) => ({
   createdBy: 'someone-else', person: { id: MONEY_PERSON.id, nameAr: LONG_AR_NAME, nameEn: LONG_AR_NAME }, householdRefCode: 'TP-EG-00418', program: { id: PROG, nameAr: 'غذاء', nameEn: 'Food' },
 });
 
+// A family's reply: the "New reply" card links to the household's Communications tab and can be marked handled.
+forEachLook('review-reply', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const reply = item('b2222222-2222-4222-8222-222222222222', { kind: 'reply', household: { ...item('x').household, status: 'active' } });
+  await mockApi(page, withLang(me, lang), { 'GET /api/review': { items: [reply], nextCursor: null } });
+  await page.goto('/review');
+  const card = page.getByTestId('review-item');
+  await expect(card).toHaveAttribute('data-kind', 'reply');
+  await expect(card.locator('.badge.compact')).toHaveText(T.review.kinds.reply);
+  await expect(card.getByRole('link', { name: T.review.readReply })).toHaveAttribute('href', /tab=reach/);
+  await expect(card.getByRole('button', { name: T.review.markHandled })).toHaveCSS('background-color', NAVY);
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.rv-item h3, .rv-item .badge, .rv-actions a, .rv-actions button');
+  await snap(page, `review-reply-${lang}-${vp}`, { fullPage: true });
+});
+
 forEachLook('review-money', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
   await mockApi(page, withLang(moneyMe, lang), {

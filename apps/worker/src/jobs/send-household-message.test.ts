@@ -178,6 +178,20 @@ describe('send-household-message job', () => {
       expect(twilio.sent).toHaveLength(0);
     });
 
+    it('a 4c type switched off after queuing is suppressed type_disabled; with no setting row it is off by default (call 5)', async () => {
+      const f = await family();
+      await admin(`insert into messaging_type_settings (country_id, purpose, enabled, timing) values ($1,'waiting_list',true,'immediate')`, [gz]);
+      const a = await queued(f, { purpose: 'waiting_list' });
+      await admin(`update messaging_type_settings set enabled = false where country_id = $1 and purpose = 'waiting_list'`, [gz]);
+      expect(await send(a)).toBe('suppressed');
+      expect((await state(a)).suppress_reason).toBe('type_disabled');
+      await admin(`delete from messaging_type_settings`);
+      const b = await queued(f, { purpose: 'not_approved' });
+      expect(await send(b)).toBe('suppressed');
+      expect((await state(b)).suppress_reason).toBe('type_disabled');
+      expect(twilio.sent).toHaveLength(0);
+    });
+
     it('quiet hours hold the row until 07:00 local and it is not counted as an attempt', async () => {
       const id = await queued(await family());
       nowAt = new Date('2026-12-17T20:30:00Z'); // 22:30 in Gaza
@@ -351,6 +365,79 @@ describe('send-household-message job', () => {
     });
   });
 
+  describe('staff free-text replies (Phase 4c, Task 7)', () => {
+    /** The family wrote `agoMin` minutes before nowAt; a free-text row answering it is queued. */
+    const reply = async (f: Awaited<ReturnType<typeof family>>, o: { agoMin?: number; channel?: 'whatsapp' | 'sms'; body?: string } = {}) => {
+      const channel = o.channel ?? 'whatsapp';
+      await admin(`insert into inbound_messages (sid, country_id, channel, from_e164, body, household_id, person_id, received_at) values ($1,$2,$3,$4,'Hi',$5,$6,$7)`,
+        [`SMft${randomUUID()}`, gz, channel, f.e164, f.hh, f.person, new Date(nowAt.getTime() - (o.agoMin ?? 60) * 60_000)]);
+      return (await admin<{ id: string }>(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id, body)
+         values ($1,$2,'household','free_text','{}'::jsonb,'queued',null,$3,'ar','phone',$4,$5,$6,$7) returning id`,
+        [`reply:${randomUUID()}`, channel, gz, f.phone, f.hh, f.person, o.body ?? 'نعم، التوزيع يوم الأحد']))[0]!.id;
+    };
+
+    it('within 24 hours the worker sends Body with no ContentSid, from the country sender of the channel', async () => {
+      const f = await family();
+      const id = await reply(f, { channel: 'sms' });
+      expect(await send(id)).toBe('accepted');
+      expect(twilio.sent).toEqual([expect.objectContaining({ from: '+970590000002', to: f.e164, body: 'نعم، التوزيع يوم الأحد', channel: 'sms', variables: {} })]);
+      expect(twilio.sent[0]!.contentSid).toBeUndefined();
+      // the log carries no text
+      expect(JSON.stringify(logs)).not.toContain('التوزيع');
+    });
+
+    it('queued at 23 h 59 min but first attempted after 24 h: failed reply_window_closed, nothing sent', async () => {
+      const f = await family();
+      const id = await reply(f, { agoMin: 24 * 60 - 1 });
+      nowAt = new Date(nowAt.getTime() + 2 * 60_000);
+      expect(await send(id)).toBe('failed');
+      expect(await state(id)).toMatchObject({ status: 'failed', last_error: 'reply_window_closed' });
+      expect(twilio.sent).toHaveLength(0);
+    });
+
+    it('not held by quiet hours, not stopped by the type switch or the 24-hour same-template guard', async () => {
+      const f = await family();
+      await admin(`insert into messaging_type_settings (country_id, purpose, enabled) values ($1,'application_received',false)`, [gz]);
+      nowAt = new Date('2026-12-17T20:30:00Z'); // 22:30 in Gaza
+      const a = await reply(f);
+      const b = await reply(f);
+      expect(await send(a)).toBe('accepted');
+      expect(await send(b)).toBe('accepted');
+      expect(twilio.sent).toHaveLength(2);
+    });
+
+    it('a number that replied STOP is not sent to; the global pause holds it like any message', async () => {
+      const f = await family();
+      const id = await reply(f);
+      await admin(`update messaging_config set global_paused = true where id = 1`);
+      config = cfg({ globalPaused: true });
+      expect(await send(id)).toBe('held');
+      config = cfg();
+      await admin(`update messaging_config set global_paused = false where id = 1`);
+      await admin(`insert into messaging_consents (country_id, person_id, phone_number_id, status, purposes, channels, source) values ($1,$2,$3,'withdrawn','{application_updates}','{whatsapp,sms}','stop_reply')`, [gz, f.person, f.phone]);
+      await admin(`update outbox_messages set not_before = null where id = $1`, [id]);
+      expect(await send(id)).toBe('suppressed');
+      expect(await state(id)).toMatchObject({ suppress_reason: 'no_consent' });
+      expect(twilio.sent).toHaveLength(0);
+    });
+
+    it('700 Arabic characters on SMS reserve 11 segments', async () => {
+      await admin(`insert into messaging_prices (country_id, channel, est_micros) values ($1,'sms',40)`, [gz]);
+      const id = await reply(await family(), { channel: 'sms', body: 'ب'.repeat(700) });
+      expect(await send(id)).toBe('accepted');
+      expect(await state(id)).toMatchObject({ est_cost_micros: '440' });
+      expect(await budgetRow()).toMatchObject({ reserved: '440' });
+    });
+
+    it('the staging allowlist still refuses other numbers', async () => {
+      const id = await reply(await family());
+      expect(await send(id, { allowedRecipients: new Set(['+201080093146']) })).toBe('suppressed');
+      expect(await state(id)).toMatchObject({ suppress_reason: 'recipient_not_allowed' });
+      expect(twilio.sent).toHaveLength(0);
+    });
+  });
+
   describe('links by reference (R13)', () => {
     it('a revoked digital ID at send time is suppressed link_revoked and nothing reaches Twilio', async () => {
       const f = await family();
@@ -453,6 +540,127 @@ describe('send-household-message job', () => {
       expect(await send(b)).toBe('suppressed');
       expect((await state(b)).suppress_reason).toBe('duplicate_recent');
       expect(twilio.sent).toHaveLength(0);
+    });
+  });
+
+  describe('distribution reminders (4c task 5)', () => {
+    let program: string;
+    let loc: string;
+    beforeAll(async () => {
+      program = (await admin<{ id: string }>(`insert into programs (code, name_ar, name_en) values ('RMND','y','Reminders') returning id`))[0]!.id;
+      loc = (await admin<{ id: string }>(`insert into locations (country_id, name, address, map_url) values ($1,'Rimal Hall','S1','https://maps.google.com/?q=1') returning id`, [gz]))[0]!.id;
+      await admin(`insert into messaging_mappings (country_id, purpose, language, content_sid) values ($1,'distribution_reminder','ar','HXok')`, [gz]);
+    });
+    beforeEach(async () => {
+      await admin(`insert into messaging_type_settings (country_id, purpose, enabled, timing) values ($1,'distribution_reminder',true,'d2')`, [gz]);
+    });
+    /** A scheduled distribution on 19 Dec 2026 (now is 17 Dec, 12:00 Gaza), one waiting recipient, and a reminder row for `day`. */
+    const setup = async (o: { day?: string; version?: number; status?: string; lateUntil?: string | null } = {}) => {
+      const f = await family();
+      await admin(`insert into messaging_consents (country_id, person_id, phone_number_id, status, purposes, channels, source) values ($1,$2,$3,'granted','{distribution_reminders}','{whatsapp,sms}','staff_recorded')`, [gz, f.person, f.phone]);
+      const d = (await admin<{ id: string }>(`insert into distributions (country_id, ref_code, program_id, title, date, late_until, location_id, fund_rule, currency, status)
+        values ($1,$2,$3,'Winter','2026-12-19',$4,$5,'zakat_and_sadaqah','USD','pending') returning id`, [gz, `R-${randomUUID().slice(0, 8)}`, program, o.lateUntil ?? null, loc]))[0]!.id;
+      const r = (await admin<{ id: string }>(`insert into distribution_recipients (country_id, distribution_id, household_id) values ($1,$2,$3) returning id`, [gz, d, f.hh]))[0]!.id;
+      await admin(`update distributions set status = 'scheduled' where id = $1`, [d]);
+      const row = (day: string, version = 1) => admin<{ id: string }>(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id)
+         values ($1,'whatsapp','household','distribution_reminder',$2::jsonb,'queued','distribution_reminder',$3,'ar','phone',$4,$5,$6) returning id`,
+        [`remind:${d}:v${version}:${r}:${day}`, JSON.stringify({ distributionId: d, recipientId: r, scheduleVersion: String(version), reminderDate: day }), gz, f.phone, f.hh, f.person]).then((x) => x[0]!.id);
+      return { f, d, r, row, id: await row(o.day ?? '2026-12-17', o.version ?? 1) };
+    };
+    const problems = async (hh: string) => (await admin(`select 1 from review_items where household_id = $1 and kind = 'message_problem'`, [hh])).length;
+
+    it('a needed reminder goes out with the localized date and the place, and its internal fields are never sent', async () => {
+      const s = await setup();
+      expect(await send(s.id)).toBe('accepted');
+      expect(twilio.sent[0]!.variables).toEqual({ firstName: 'أمل', refCode: expect.any(String), link: '', orgShortName: 'الركيزة الثالثة', date: '19 ديسمبر 2026', place: 'Rimal Hall' });
+    });
+
+    it('collected, removed, a distribution no longer scheduled, or an old version -> reminder_not_needed', async () => {
+      const a = await setup();
+      await admin(`update distribution_recipients set status = 'absent' where id = $1`, [a.r]);
+      const b = await setup();
+      await admin(`update distribution_recipients set status = 'removed' where id = $1`, [b.r]);
+      const c = await setup();
+      await admin(`update distributions set status = 'cancelled' where id = $1`, [c.d]);
+      const old = await setup();
+      await admin(`update distributions set schedule_version = 2 where id = $1`, [old.d]);
+      for (const s of [a, b, c, old]) {
+        expect(await send(s.id)).toBe('suppressed');
+        expect(await state(s.id)).toMatchObject({ status: 'suppressed', suppress_reason: 'reminder_not_needed' });
+      }
+      expect(twilio.sent).toHaveLength(0);
+    });
+
+    it('a late-collection repeat after the last collection date is not needed', async () => {
+      const s = await setup({ day: '2026-12-22', lateUntil: '2026-12-21' });
+      nowAt = new Date('2026-12-22T08:00:00Z');
+      expect(await send(s.id)).toBe('suppressed');
+      expect(await state(s.id)).toMatchObject({ suppress_reason: 'reminder_not_needed' });
+    });
+
+    it('still unsent at 21:00 on its date -> reminder_expired', async () => {
+      const s = await setup();
+      nowAt = new Date('2026-12-17T19:00:00Z'); // 21:00 in Gaza
+      expect(await send(s.id)).toBe('suppressed');
+      expect(await state(s.id)).toMatchObject({ suppress_reason: 'reminder_expired' });
+      expect(twilio.sent).toHaveLength(0);
+    });
+
+    it('the d1 reminder and the one on the day, under 24 hours apart, are both sent', async () => {
+      const s = await setup({ day: '2026-12-18' });
+      nowAt = new Date('2026-12-18T16:00:00Z');
+      expect(await send(s.id)).toBe('accepted');
+      const day = await s.row('2026-12-19');
+      nowAt = new Date('2026-12-19T07:00:00Z');
+      expect(await send(day)).toBe('accepted');
+      expect(twilio.sent).toHaveLength(2);
+    });
+
+    it('two reminders of one distribution for the same date to one number (two children sharing it) send once', async () => {
+      const s = await setup();
+      const r2 = randomUUID(); // the second child's recipient row: only its key differs here
+      const twin = (await admin<{ id: string }>(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id)
+         values ($1,'whatsapp','household','distribution_reminder',$2::jsonb,'queued','distribution_reminder',$3,'ar','phone',$4,$5,$6) returning id`,
+        [`remind:${s.d}:v1:${r2}:2026-12-17`, JSON.stringify({ distributionId: s.d, recipientId: s.r, scheduleVersion: '1', reminderDate: '2026-12-17' }), gz, s.f.phone, s.f.hh, s.f.person]))[0]!.id;
+      expect(await send(s.id)).toBe('accepted');
+      expect(await send(twin)).toBe('suppressed');
+      expect(await state(twin)).toMatchObject({ suppress_reason: 'duplicate_recent' });
+    });
+
+    it('a failed d2 reminder opens message_problem; a failure on the distribution day does not', async () => {
+      twilio.send = () => Promise.reject(new TwilioHttpError(400, 'https://api.twilio.com/x'));
+      const early = await setup();
+      expect(await send(early.id)).toBe('failed');
+      expect(await problems(early.f.hh)).toBe(1);
+      const onDay = await setup({ day: '2026-12-19' });
+      nowAt = new Date('2026-12-19T08:00:00Z');
+      expect(await send(onDay.id)).toBe('failed');
+      expect(await problems(onDay.f.hh)).toBe(0);
+    });
+
+    it('a reminder for a recipient and date already sent under another version is not sent again', async () => {
+      const s = await setup();
+      await admin(`update outbox_messages set status = 'sent', sent_at = now() - interval '2 days' where id = $1`, [s.id]);
+      await admin(`update distributions set schedule_version = 2 where id = $1`, [s.d]);
+      const again = await s.row('2026-12-17', 2);
+      expect(await send(again)).toBe('suppressed');
+      expect(await state(again)).toMatchObject({ suppress_reason: 'duplicate_recent' });
+      expect(twilio.sent).toHaveLength(0);
+    });
+
+    it('a reminder already sent for that day is sent again when it announced another date or place', async () => {
+      const s = await setup();
+      await admin(`update outbox_messages set status = 'sent', sent_at = now() - interval '2 days', vars = vars || '{"distributionDate":"2026-12-20"}'::jsonb where id = $1`, [s.id]);
+      await admin(`update distributions set schedule_version = 2 where id = $1`, [s.d]);
+      const corrected = (await admin<{ id: string }>(`update outbox_messages set vars = vars || '{"distributionDate":"2026-12-19"}'::jsonb where id = $1 returning id`, [await s.row('2026-12-17', 2)]))[0]!.id;
+      expect(await send(corrected)).toBe('accepted');
+    });
+
+    it('internal reminder fields are refused on any other purpose (database allowlist)', async () => {
+      const f = await family();
+      await expect(queued(f, { vars: { reminderDate: '2026-12-17' } })).rejects.toThrow(/household_vars_allowlist/);
     });
   });
 

@@ -116,6 +116,7 @@ export class AllocationService {
       const noSheet = !(await sql`select 1 from signed_sheets where distribution_id = ${id}::uuid and removed_at is null`.execute(tx)).rows.length;
       await sql`update distributions set status = 'closed', closed_at = now(), closed_by = ${ctx.userId}::uuid, closed_without_sheet = ${noSheet},
         files_missing = ${missing.length > 0 ? JSON.stringify(missing) : null}::jsonb where id = ${id}::uuid`.execute(tx);
+      await this.distributions.rescheduleReminders(tx, id); // closed: no reminder still waiting goes out
       await sql`select app.audit_business('distribution_closed', ${input.reason ?? null}, ${JSON.stringify({
         distributionId: id, countryId, runNo: d.allocation_run, families: plan.groups.length, events: rows.length, closedWithoutSheet: noSheet, filesMissing: missing.length,
       })}::jsonb)`.execute(tx);
@@ -149,6 +150,7 @@ export class AllocationService {
       }
       await sql`update distributions set status = 'scheduled', allocation_run = allocation_run + 1, reopened_at = now(), closed_at = null, closed_by = null,
         closed_without_sheet = false, files_missing = null, late_until = ${lateUntil}::date where id = ${id}::uuid`.execute(tx);
+      await this.distributions.rescheduleReminders(tx, id); // scheduled again: late-collection reminders for those still waiting
       await sql`select app.audit_business('distribution_reopened', ${input.reason}, ${JSON.stringify({ distributionId: id, countryId, fromRun: d.allocation_run, toRun: d.allocation_run + 1, oldLateUntil: t.late_until, newLateUntil: lateUntil })}::jsonb)`.execute(tx);
       return this.distributions.load(tx, countryId, id);
     });

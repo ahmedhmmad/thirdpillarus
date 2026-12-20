@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
-  type PermissionReport, type SenderRecord, type TemplateRecord, type TemplateWhatsappState, type TwilioCreds, type TwilioEndpoint, type TwilioPort,
+  type MediaFetch, type PermissionReport, type SendMessage, type SenderRecord, type TemplateRecord, type TemplateWhatsappState, type TwilioCreds, type TwilioEndpoint, type TwilioPort,
 } from './twilio-port';
 
 const API = 'https://api.twilio.com/2010-04-01';
@@ -50,7 +50,7 @@ function whatsappState(approval: unknown): TemplateWhatsappState {
 export class FetchTwilio implements TwilioPort {
   constructor(private readonly doFetch: typeof fetch = fetch) {}
 
-  private async call(url: string, user: string, secret: string, init: { method?: 'GET' | 'POST'; form?: URLSearchParams } = {}): Promise<{ status: number; json: () => Promise<Json> }> {
+  private async call(url: string, user: string, secret: string, init: { method?: 'GET' | 'POST' | 'DELETE'; form?: URLSearchParams } = {}): Promise<{ status: number; json: () => Promise<Json> }> {
     const res = await this.doFetch(url, {
       method: init.method ?? 'GET',
       headers: {
@@ -168,12 +168,13 @@ export class FetchTwilio implements TwilioPort {
     return out;
   }
 
-  async send(c: TwilioCreds, m: { from: string; to: string; contentSid: string; variables: Record<string, string>; statusCallback: string; channel: 'whatsapp' | 'sms' }): Promise<{ sid: string; status: string }> {
+  async send(c: TwilioCreds, m: SendMessage): Promise<{ sid: string; status: string }> {
     const addr = (v: string): string => (m.channel === 'whatsapp' && !v.startsWith('whatsapp:') ? `whatsapp:${v}` : v);
+    // A free text goes as Body (WhatsApp takes it only inside the 24-hour window); a template as ContentSid and its variables.
     // A messaging service sender (MG...) goes in MessagingServiceSid; anything else is a From address.
-    const form = new URLSearchParams({
-      To: addr(m.to), ContentSid: m.contentSid, ContentVariables: JSON.stringify(m.variables), StatusCallback: m.statusCallback,
-    });
+    const form = new URLSearchParams(m.body !== undefined
+      ? { To: addr(m.to), Body: m.body, StatusCallback: m.statusCallback }
+      : { To: addr(m.to), ContentSid: m.contentSid, ContentVariables: JSON.stringify(m.variables), StatusCallback: m.statusCallback });
     form.set(/^MG[0-9a-f]{32}$/i.test(m.from) ? 'MessagingServiceSid' : 'From', /^MG[0-9a-f]{32}$/i.test(m.from) ? m.from : addr(m.from));
     const url = `${API}/Accounts/${encodeURIComponent(c.accountSid)}/Messages.json`;
     const r = await this.call(url, c.apiKeySid, c.apiKeySecret, { method: 'POST', form });
@@ -193,14 +194,60 @@ export class FetchTwilio implements TwilioPort {
     };
   }
 
-  async listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string }>> {
+  async listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string; body?: string }>> {
     const addr = (v: string): string => (q.channel === 'whatsapp' && !v.startsWith('whatsapp:') ? `whatsapp:${v}` : v);
     // Twilio filters by sent date at day granularity, so ask for the days around the window and cut exactly here.
     const day = (d: Date): string => d.toISOString().slice(0, 10);
     const params = new URLSearchParams({ To: addr(q.to), From: addr(q.from), 'DateSent>': day(new Date(q.after.getTime() - 86_400_000)), 'DateSent<': day(new Date(q.before.getTime() + 86_400_000)), PageSize: '100' });
     const rows = await this.list(c, `${API}/Accounts/${encodeURIComponent(c.accountSid)}/Messages.json?${params}`, 'messages', 'https://api.twilio.com');
     return rows
-      .map((r) => ({ sid: str(r.sid) ?? '', status: str(r.status) ?? 'unknown', dateCreated: new Date(str(r.date_created) ?? NaN), ...(str(r.content_sid) ? { contentSid: str(r.content_sid)! } : {}) }))
+      .map((r) => ({ sid: str(r.sid) ?? '', status: str(r.status) ?? 'unknown', dateCreated: new Date(str(r.date_created) ?? NaN), ...(str(r.content_sid) ? { contentSid: str(r.content_sid)! } : {}), ...(str(r.body) !== null ? { body: str(r.body)! } : {}) }))
       .filter((m) => m.sid && m.dateCreated >= q.after && m.dateCreated <= q.before);
+  }
+
+  /** The URL comes from the webhook: only Twilio's own API host gets the API key. */
+  private mediaUrl(url: string): string {
+    if (!/^https:\/\/api\.twilio\.com\/2010-04-01\//.test(url)) throw new Error('not a Twilio media URL');
+    return url;
+  }
+
+  async fetchMedia(c: TwilioCreds, url: string, maxBytes: number): Promise<MediaFetch> {
+    // Twilio answers with a redirect to the file; fetch drops the Authorization header when the redirect leaves Twilio's host.
+    const res = await this.doFetch(this.mediaUrl(url), {
+      headers: { Authorization: `Basic ${Buffer.from(`${c.apiKeySid}:${c.apiKeySecret}`).toString('base64')}` },
+      signal: AbortSignal.timeout(30_000),
+    });
+    // The media URL names the account and message: errors say only 'media', so it never reaches job output or logs.
+    if (res.status < 200 || res.status >= 300) {
+      await res.body?.cancel();
+      throw new TwilioHttpError(res.status, 'media');
+    }
+    // Never more than the limit in memory: a declared size over it is refused unread, an undeclared one is cut as it passes.
+    if (Number(res.headers.get('content-length') ?? 0) > maxBytes) {
+      await res.body?.cancel();
+      return { tooLarge: true };
+    }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    if (res.body) {
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > maxBytes) {
+          await reader.cancel();
+          return { tooLarge: true };
+        }
+        chunks.push(value);
+      }
+    }
+    return { body: Buffer.concat(chunks), contentType: res.headers.get('content-type') };
+  }
+
+  async deleteMedia(c: TwilioCreds, url: string): Promise<void> {
+    const r = await this.call(this.mediaUrl(url), c.apiKeySid, c.apiKeySecret, { method: 'DELETE' });
+    if (r.status === 404 || (r.status >= 200 && r.status < 300)) return;
+    throw new TwilioHttpError(r.status, 'media');
   }
 }

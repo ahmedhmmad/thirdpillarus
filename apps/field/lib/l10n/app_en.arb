@@ -247,6 +247,7 @@
       "householdRef": {}
     }
   },
+  "errors_household_country_mismatch": "The household is not in the selected country. Choose a household of this country.",
   "errors_household_in_distribution": "The household {householdRef} is already in this distribution. Find them in the list instead.",
   "@errors_household_in_distribution": {
     "placeholders": {
@@ -261,6 +262,8 @@
   },
   "errors_household_not_found": "A household in the request is not in this country. Check the reference codes, or ask a Country Manager if the family should be listed.",
   "errors_identity_not_checked": "Confirm that the person matches the record (photo or ID) before recording the collection.",
+  "errors_inbound_media_not_found": "This attachment is not kept. Ask the family to send it again as a picture, PDF or voice note.",
+  "errors_inbound_not_assignable": "This reply was not found, is already linked to a household, or comes from a number nobody knows (a System Admin assigns those). Reload the replies.",
   "errors_insufficient_balance": "The zakat held for {names} is less than the item amount. Lower the amount, leave them out, or ask Finance to check the held balance.",
   "@errors_insufficient_balance": {
     "placeholders": {
@@ -376,6 +379,7 @@
     }
   },
   "errors_nothing_to_run": "This dry run has nobody to grant, so there is nothing to run. Review the dry-run categories or change the cutoff or scope.",
+  "errors_number_opted_out": "This number replied STOP. It can't be messaged until it sends START.",
   "errors_offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch.",
   "errors_override_needs_lead": "A second collection needs a Country Manager. Ask someone with the {needsPermission} permission to override it.",
   "@errors_override_needs_lead": {
@@ -453,6 +457,7 @@
     }
   },
   "errors_person_not_found": "A person in the request is not in this country. This distribution lists people, so send person ids; check them with a Country Manager.",
+  "errors_person_not_in_household": "The person is not a living member of this household. Choose a member of the household.",
   "errors_production_not_authorized": "The legacy consent migration is switched off in production. It runs only after the platform owner (whoever can write the AWS setting /bms/consent-migration-authorized) sets it to true, at a System Admin’s request and after the dry run was reviewed. Nothing was changed.",
   "errors_program_country": "The program {programName} does not run in {countryName}. Choose another program, or ask a System Admin to attach it to this country.",
   "@errors_program_country": {
@@ -497,6 +502,9 @@
       "until": {}
     }
   },
+  "errors_repeat_not_allowed": "Only the distribution reminder can be sent again.",
+  "errors_reply_not_open": "This reply was already marked as handled. Reload the list to see its current state.",
+  "errors_reply_window_closed": "The family's last message on this number was more than 24 hours ago. Only an approved template can be sent now.",
   "errors_reversal_open": "This aid already has an open reversal request, so the decision cannot reverse it again. Ask a Country Manager to approve or reject that request first, or choose Keep as recorded.",
   "errors_rollback_invalid": "This earlier set of credentials is no longer accepted by Twilio ({problems}), so it was not restored and the current settings are unchanged. Enter new credentials instead.",
   "@errors_rollback_invalid": {
@@ -542,6 +550,12 @@
       "problem": {}
     }
   },
+  "errors_template_not_mapped": "Choose a template for {purpose} under Senders and templates before switching it on.",
+  "@errors_template_not_mapped": {
+    "placeholders": {
+      "purpose": {}
+    }
+  },
   "errors_test_message_unusable": "A test message cannot be sent for this country and message type ({reason}). Open the mappings above, give the type an approved template, then try again.",
   "@errors_test_message_unusable": {
     "placeholders": {
@@ -549,6 +563,12 @@
     }
   },
   "errors_time_zone_invalid": "The time zone for the report is not recognised. Reload the page, or ask the system administrator if it keeps happening.",
+  "errors_timing_not_allowed": "This message can only be sent: {allowed}.",
+  "@errors_timing_not_allowed": {
+    "placeholders": {
+      "allowed": {}
+    }
+  },
   "errors_token_reissue_closed": "The distribution {distributionRef} is closed, so no new tokens can be issued. Ask a Country Manager to reopen it first.",
   "@errors_token_reissue_closed": {
     "placeholders": {

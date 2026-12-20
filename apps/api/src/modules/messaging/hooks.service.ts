@@ -3,6 +3,7 @@ import { sql, type Kysely } from 'kysely';
 import { validateTwilioSignature, type SecretStore } from '@bms/messaging';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { registerLogSecrets } from '../../platform/log';
+import { NotifyService } from '../notify/notify.service';
 import { ConsentService } from './consent.service';
 import { SECRET_STORE } from './config.service';
 
@@ -26,6 +27,18 @@ export type InboundKind = 'stop' | 'start' | 'other';
 export function classifyInbound(body: string): InboundKind {
   const w = fold(body);
   return STOP_SET.has(w) ? 'stop' : START_SET.has(w) ? 'start' : 'other';
+}
+
+/** The webhook's attachments (`NumMedia`, `MediaUrl<n>`, `MediaContentType<n>`; at most 10). The worker fetches only Twilio API URLs. */
+export function inboundMedia(params: Record<string, unknown>): Array<{ url: string; contentType: string }> {
+  const count = Math.min(Number(typeof params.NumMedia === 'string' ? params.NumMedia : 0) || 0, 10);
+  const out: Array<{ url: string; contentType: string }> = [];
+  for (let i = 0; i < count; i++) {
+    const url = params[`MediaUrl${i}`];
+    const contentType = params[`MediaContentType${i}`];
+    if (typeof url === 'string' && url.length <= 500) out.push({ url, contentType: typeof contentType === 'string' ? contentType.slice(0, 100) : '' });
+  }
+  return out;
 }
 
 export type StatusOutcome = 'applied' | 'ignored_order' | 'duplicate' | 'ignored_status' | 'unknown_message' | 'not_applicable' | 'sid_mismatch' | 'ignored';
@@ -52,6 +65,7 @@ export class HooksService {
     @Inject(SECRET_STORE) private readonly store: SecretStore,
     @Inject(MESSAGING_BASE_URL) private readonly baseUrl: string,
     @Inject(ConsentService) private readonly consent: ConsentService,
+    @Inject(NotifyService) private readonly notify: NotifyService,
   ) {}
 
   /** True when `signature` is Twilio's signature of `<base URL><path and query>` and `params` under the active token (or the previous one, in its grace). */
@@ -129,7 +143,12 @@ export class HooksService {
     if (!E164.test(e164) || !sid || sid.length > 64) return 'ignored';
     const kind = classifyInbound(body);
     if (kind === 'other') {
-      await sql`select app.store_inbound_message(${sid}, ${e164}, ${channel}, ${body})`.execute(this.db);
+      const media = inboundMedia(params);
+      // The attachments' copy job commits with the inbound row; a webhook Twilio repeats stores no new row and queues nothing.
+      await this.db.transaction().execute(async (tx) => {
+        const r = await sql<{ n: number }>`select app.store_inbound_message(${sid}, ${e164}, ${channel}, ${body}) as n`.execute(tx);
+        if (media.length > 0 && r.rows[0]!.n > 0) await this.notify.queueInboundMedia(tx, { sid, media });
+      });
       return { kind, persons: 0 };
     }
     return this.db.transaction().execute(async (tx) => {

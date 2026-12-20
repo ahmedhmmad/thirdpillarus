@@ -12,7 +12,7 @@ export const figures = (over: { applications?: Record<string, number>; assistanc
     activeFamilies: 1176, activeAdults: 1284, dependents: 3417, ageUnknown: over.ageUnknown ?? 0, applicationsPending: 9,
     attention: {
       openReview: { application: 9, missing_documents: 4, safeguarding_visit: 2, zakat_review: 3 },
-      assistanceNeedsReview: 2, duplicates: 1, pendingRateEvents: 3, reversalRequests: 1, distributionsWithoutSheet: 2,
+      assistanceNeedsReview: 2, duplicates: 1, pendingRateEvents: 3, reversalRequests: 1, distributionsWithoutSheet: 2, messageProblems: 1,
       ...over.attention,
     },
   },

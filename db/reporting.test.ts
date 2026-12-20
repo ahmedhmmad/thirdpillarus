@@ -106,6 +106,8 @@ describe('reporting (0044)', () => {
     await item('application', ids.hhD, '2026-11-03T10:00:00Z', '2026-11-03T10:00:00Z', { decision: 'deny' });
     await item('application', ids.hhB, '2026-11-04T10:00:00Z', null, null);
     await item('zakat_review', ids.hhA, '2026-11-05T10:00:00Z', '2026-11-07T10:00:00Z', { auto: 'superseded' }, ids.pA1);
+    await item('message_problem', ids.hhA, '2026-11-08T10:00:00Z', null, null);
+    await item('message_problem', ids.hhD, '2026-11-08T10:00:00Z', '2026-11-09T10:00:00Z', { decision: 'called' });
   });
   afterAll(() => db?.stop());
 
@@ -196,6 +198,8 @@ describe('reporting (0044)', () => {
       expect(c.applicationsPending).toBe(1);
       expect(c.attention.openReview).toEqual({ application: 1, missing_documents: 0, safeguarding_visit: 0, zakat_review: 0 });
       expect(c.attention.pendingRateEvents).toBe(1);
+      // only the household with an open message problem counts; the decided one does not
+      expect(c.attention.messageProblems).toBe(1);
     });
 
     it('applications use the country-local date; the average is in whole seconds; the zakat auto-settle is not counted', async () => {

@@ -1,17 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import type {
-  DocumentArea,
+import {
+  documentKey, documentPrefix,
+  type DocumentArea,
   DocumentTypeCreateInput,
   DocumentTypePatchInput,
-  MissingDocumentInput,
-  Page,
-  UploadDocumentInput,
+  type MissingDocumentInput,
+  type Page,
+  type UploadDocumentInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { OutboxService } from '../messaging/outbox.service';
 import { openReviewItem } from './review-items';
 import { FILE_STORE, PRESIGN_SECONDS, type FileStore } from './file-store';
 
@@ -56,7 +58,10 @@ export const holdsMedical = (ctx: RequestCtx, countryId: string): boolean => ctx
 
 @Injectable()
 export class DocumentsService {
-  constructor(@Inject(FILE_STORE) private readonly files: FileStore) {}
+  constructor(
+    @Inject(FILE_STORE) private readonly files: FileStore,
+    @Inject(OutboxService) private readonly outbox: OutboxService,
+  ) {}
 
   // ---- document types (global reference data)
 
@@ -175,8 +180,8 @@ export class DocumentsService {
   /** Confirms an upload inside the caller's transaction (signed sheets confirm and attach in one call). Works for every owner kind. */
   async confirmInTx(tx: Kysely<DB>, countryId: string, id: string): Promise<{ documentId: string; status: string; sha256: string; size: number }> {
     // RLS hides a medical document from a caller without `medical`: the same 404 as an unknown id.
-    const r = await sql<{ id: string; household_id: string | null; status: string; s3_key: string | null; size_bytes: string | null; sha256: string | null; content_type: string | null }>`
-      select id, household_id, status, s3_key, size_bytes::text, sha256, content_type from documents where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
+    const r = await sql<{ id: string; person_id: string | null; household_id: string | null; status: string; s3_key: string | null; size_bytes: string | null; sha256: string | null; content_type: string | null }>`
+      select id, person_id, household_id, status, s3_key, size_bytes::text, sha256, content_type from documents where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
     const d = r.rows[0];
     if (!d) throw new NotFoundException('document not found');
     if (d.status === 'uploaded') return { documentId: d.id, status: 'uploaded', sha256: d.sha256!, size: Number(d.size_bytes) };
@@ -187,6 +192,8 @@ export class DocumentsService {
     if (head.contentType !== undefined && head.contentType !== d.content_type) throw new ConflictException({ error: 'content_type_mismatch' });
     await sql`update documents set status = 'uploaded', sha256 = ${head.sha256}, uploaded_at = now() where id = ${id}::uuid`.execute(tx);
     if (d.household_id) await this.closeMissingDocumentsItem(tx, d.household_id);
+    // The document is here, so an "additional document" message still waiting is no longer true (one already sent stays).
+    if (d.person_id) await this.outbox.cancelUnsent(tx, documentPrefix(id), 'document_resolved');
     return { documentId: d.id, status: 'uploaded', sha256: head.sha256, size: head.size };
   }
 
@@ -240,6 +247,18 @@ export class DocumentsService {
   protected async afterMarkedMissing(tx: Kysely<DB>, doc: { documentId: string; personId: string; householdId: string; countryId: string; documentTypeId: string; area: DocumentArea }): Promise<void> {
     if (doc.area !== 'general') return;
     await openReviewItem(tx, 'missing_documents', { countryId: doc.countryId, householdId: doc.householdId });
+    // The message names no document. Off by default (4c): then nothing is written.
+    if (!(await this.outbox.typeEnabled(tx, doc.countryId, 'additional_document'))) return;
+    // missingNo = earlier messages for this slot + 1 (the slot row is locked by the update/insert above). A message still waiting covers a re-mark.
+    const prefix = documentPrefix(doc.documentId);
+    const prior = (await sql<{ n: number; waiting: number }>`
+      select count(*)::int n, (count(*) filter (where status = 'queued'))::int waiting from outbox_messages
+      where left(idempotency_key, length(${prefix})) = ${prefix}`.execute(tx)).rows[0]!;
+    if (prior.waiting > 0) return;
+    await this.outbox.queueHouseholdMessage(tx, {
+      purpose: 'additional_document', householdId: doc.householdId, personId: doc.personId, trigger: doc.documentId,
+      idempotencyKey: documentKey(doc.documentId, prior.n + 1),
+    });
   }
 
   /** When the last missing or requested slot of a household is filled, its open `missing_documents` item is done (decided by the uploader). */

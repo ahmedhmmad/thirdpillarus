@@ -959,7 +959,8 @@
       "safeguarding_visit": "Safeguarding visit",
       "missing_documents": "Missing documents",
       "zakat_review": "Zakat review",
-      "message_problem": "Message problem"
+      "message_problem": "Message problem",
+      "reply": "New reply"
     },
     "scope": "Show",
     "allCountry": "Everything in this country",
@@ -972,6 +973,7 @@
     "openRecord": "Open record",
     "openMessages": "Open messages",
     "markHandled": "Mark handled",
+    "readReply": "Read the reply",
     "person": "Person",
     "zakatNow": "Current zakat standing",
     "approve": "Approve",
@@ -1927,6 +1929,7 @@
     "quiet_hours_invalid": "The quiet hours start and end at the same time, so there would be no time to send in. Choose different times: an end earlier than the start means the quiet time runs overnight. Only a System Admin can change country settings.",
     "country_setting_invalid": "The setting {setting} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.",
     "message_problem_not_open": "This message problem was already marked as handled. Reload the list to see its current state.",
+    "reply_not_open": "This reply was already marked as handled. Reload the list to see its current state.",
     "too_many_rows": "A batch holds at most {max} people. Split the list into smaller batches and send them one after the other.",
     "applications_off": "Applications are switched off for this country, so invitations cannot be sent. A Country Manager can switch applications on in the country settings.",
     "invitation_missing_name": "The invitation needs the person’s name. Enter it and try again.",
@@ -2047,7 +2050,16 @@
     "distribution_not_downloadable": "This distribution is {status}, so it cannot be downloaded for offline use. Choose a distribution that is pending or scheduled.",
     "receipt_required": "Cash handovers need a receipt: a signature, a thumbprint, or the paper sheet. Choose how the family confirmed receipt, then save again.",
     "sync_item_invalid": "The server could not read this saved item ({problem}), so it was not saved. Update the app and send again; if it keeps happening, ask a Country Manager to report it.",
-    "offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch."
+    "offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch.",
+    "timing_not_allowed": "This message can only be sent: {allowed}.",
+    "template_not_mapped": "Choose a template for {purpose} under Senders and templates before switching it on.",
+    "repeat_not_allowed": "Only the distribution reminder can be sent again.",
+    "reply_window_closed": "The family's last message on this number was more than 24 hours ago. Only an approved template can be sent now.",
+    "number_opted_out": "This number replied STOP. It can't be messaged until it sends START.",
+    "inbound_media_not_found": "This attachment is not kept. Ask the family to send it again as a picture, PDF or voice note.",
+    "inbound_not_assignable": "This reply was not found, is already linked to a household, or comes from a number nobody knows (a System Admin assigns those). Reload the replies.",
+    "household_country_mismatch": "The household is not in the selected country. Choose a household of this country.",
+    "person_not_in_household": "The person is not a living member of this household. Choose a member of the household."
   },
   "distributions": {
     "overrideReasons": {
@@ -2783,7 +2795,11 @@
     "purposes": {
       "invitation": "Invitation",
       "application_received": "Application received",
-      "approval_digital_id": "Approval and digital ID"
+      "approval_digital_id": "Approval and digital ID",
+      "waiting_list": "Waiting list",
+      "not_approved": "Application not approved",
+      "additional_document": "Additional document needed",
+      "distribution_reminder": "Distribution reminder"
     },
     "channels": {
       "whatsapp": "WhatsApp",
@@ -3102,16 +3118,34 @@
       "recipient_not_allowed": "not on the staging test list",
       "invitation_closed": "invitation closed",
       "duplicate_recent": "the same message went out in the last 24 hours",
-      "link_revoked": "the link was revoked"
+      "link_revoked": "the link was revoked",
+      "decision_undone": "the decision was undone",
+      "distribution_changed": "the distribution changed",
+      "document_resolved": "the document is no longer needed",
+      "reminder_not_needed": "the reminder was no longer needed",
+      "reminder_expired": "the reminder day passed",
+      "reply_window_closed": "the family's 24 hours had passed"
     },
     "messages": {
       "title": "Messages",
-      "help": "Where messages to this family go, and every automatic message sent to them. Numbers are partly hidden and message texts are never shown.",
+      "help": "Where messages to this family go, every automatic message sent to them and every reply they sent. Numbers are partly hidden; the texts of automatic messages are not shown.",
       "noContacts": "No phone number or email is on file for this family.",
       "phone": "Mobile / WhatsApp",
       "email": "Email",
       "history": "Message history",
-      "none": "No message has been queued for this family yet."
+      "none": "No message has been queued for this family yet.",
+      "reply": "Reply from the family",
+      "emptyReply": "(no text)",
+      "mediaOpen": "Open attachment",
+      "mediaRefused": "Attachment not kept (type not allowed)",
+      "mediaTooLarge": "Attachment not kept (larger than 10 MB)",
+      "staffReply": "Reply from staff",
+      "replyLabel": "Reply to the family",
+      "hoursLeft": "{hours} h left to answer in your own words",
+      "segments": "{count} SMS parts",
+      "quietWarning": "It is quiet hours (21:00–07:00) here. Your reply goes now, but the family may be resting.",
+      "send": "Send reply",
+      "sent": "Reply queued. It shows in the history below."
     },
     "consent": {
       "title": "Privacy and messages",
@@ -3172,7 +3206,8 @@
       "queued": "Queued",
       "attention": "Needs attention",
       "replies": "Replies",
-      "templates": "Templates"
+      "templates": "Templates",
+      "types": "Message types"
     },
     "awaiting": "We could not confirm whether this message was sent. Check before resending.",
     "noNumber": "No phone number",
@@ -3230,7 +3265,12 @@
       "recipient_not_allowed": "This number is not on the staging test list, so nothing was sent.",
       "invitation_closed": "The invitation was already closed, so nothing was sent.",
       "duplicate_recent": "The same message went to this family in the last 24 hours, so it was not sent again.",
-      "link_revoked": "The link in this message was revoked, so it was not sent. Send a new link instead."
+      "link_revoked": "The link in this message was revoked, so it was not sent. Send a new link instead.",
+      "decision_undone": "The decision was undone before the message went, so it was not sent.",
+      "distribution_changed": "The distribution changed before the message went, so it was not sent.",
+      "document_resolved": "The document was no longer needed, so the message was not sent.",
+      "reminder_not_needed": "The family no longer needed this reminder (the distribution changed, or they collected or left the list).",
+      "reminder_expired": "The reminder could not go out on its day, so it was not sent late."
     },
     "hold": {
       "paused": "Waiting: sending is paused.",
@@ -3261,6 +3301,46 @@
       "additional_document": "Additional document needed",
       "distribution_reminder": "Distribution reminder"
     },
+    "types": {
+      "help": "Choose which automatic messages this country sends, and when. A message goes only to families who agreed to it, and only when an approved template is mapped.",
+      "names": {
+        "invitation": "Invitation to apply",
+        "application_received": "Application received",
+        "approval_digital_id": "Assistance Application Approval & Digital ID",
+        "distribution_reminder": "Distribution reminder",
+        "waiting_list": "Application on waiting list",
+        "not_approved": "Application not approved",
+        "additional_document": "Additional document needed"
+      },
+      "triggers": {
+        "application_received": "When an application is submitted (family link or staff intake)",
+        "approval_digital_id": "When staff approve an application (the digital ID is created then)",
+        "distribution_reminder": "When a distribution is set to Scheduled",
+        "waiting_list": "When staff add an application to a waiting list",
+        "not_approved": "When staff deny an application",
+        "additional_document": "When a staff member rejects an upload or requests a new document"
+      },
+      "manual": "Manual only. Sent by staff from Beneficiaries, Invite to apply, never automatically.",
+      "timingLabel": "When to send",
+      "repeatLabel": "Also",
+      "send": "send",
+      "timing": {
+        "immediate": "immediately",
+        "one_hour": "1 hour later",
+        "next_morning": "the next morning at 09:00",
+        "d7": "7 days before the distribution",
+        "d3": "3 days before the distribution",
+        "d2": "2 days before the distribution",
+        "d1": "1 day before the distribution"
+      },
+      "repeat": {
+        "none": "no other reminder",
+        "day": "again on the morning of the distribution",
+        "late": "again on the day, and every 3 days during late collection"
+      },
+      "appliesToNew": "Applies to new schedules",
+      "noTemplate": "No approved template is mapped. Map one under Templates."
+    },
     "detail": {
       "title": "Message details",
       "open": "Details",
@@ -3287,6 +3367,22 @@
       "notFinal": "This message can be sent again once it is delivered, has failed or was stopped. Until then, sending it again could reach the family twice.",
       "queued": "Queued. The new message appears in the list as soon as it is sent.",
       "suppressed": "It was not queued. {reason}"
+    },
+    "assign": {
+      "title": "Replies to assign",
+      "help": "These replies come from a number shared by several families, or from a number nobody knows, so they are not on any family's thread. Choose the family that sent each one.",
+      "open": "Assign",
+      "search": "Find the family",
+      "searchHint": "Name, phone, reference code or ID number",
+      "household": "Family",
+      "choose": "Choose a family",
+      "noMatch": "No family matches.",
+      "earlier": "Earlier replies from this number",
+      "earlierShared": "This number belongs to several families: tick only the replies this family sent.",
+      "earlierUnknown": "This number is not on file: its earlier replies are ticked. Untick any this family did not send.",
+      "submit": "Assign to this family",
+      "cancel": "Cancel",
+      "done": "Linked {{count}} replies to the family."
     },
     "replies": {
       "help": "Replies from families (other than STOP and START). Nobody answers them automatically: call or message the family if they need a response.",
@@ -3590,7 +3686,8 @@
       "duplicates": "Possible duplicate entries",
       "pendingRateEvents": "Events pending a rate",
       "reversalRequests": "Reversal requests",
-      "distributionsWithoutSheet": "Closed distributions without a signed sheet"
+      "distributionsWithoutSheet": "Closed distributions without a signed sheet",
+      "messageProblems": "Call needed – messages off"
     },
     "late": "Late",
     "waiting": "Waiting {n} days",

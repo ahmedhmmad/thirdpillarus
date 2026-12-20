@@ -43,7 +43,7 @@ export class ReviewController {
   @Get('review')
   @AnyPermission(['beneficiaries', 'zakat_review'], 'country')
   @ApiQuery({ name: 'view', required: false, enum: ['open', 'done'], description: 'open (default): oldest first; done: newest first' })
-  @ApiQuery({ name: 'kind', required: false, enum: ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review', 'message_problem'] })
+  @ApiQuery({ name: 'kind', required: false, enum: ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review', 'message_problem', 'reply'] })
   @ApiQuery({ name: 'mine', required: false, description: "'true': assigned to me or on a household I am case worker of" })
   @ApiQuery({ name: 'since', required: false, description: 'ISO timestamp' })
   @ApiQuery({ name: 'cursor', required: false })
@@ -74,6 +74,15 @@ export class ReviewController {
   @ApiBody({ schema: obj({ note: str }) })
   messageProblemHandled(@Param('id', uuidParam) id: string, @Body(new ZodPipe(z.object({ note: z.string().trim().max(500).optional() }))) body: { note?: string }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.review.messageProblemHandled(req.ctx, countryId.toLowerCase(), id, body.note);
+  }
+
+  /** A family's reply read and dealt with. Needs `beneficiaries`: the reply is read on the household profile. */
+  @Post('review/:id/reply/handled')
+  @Permission('beneficiaries', 'country')
+  @Idempotent()
+  @ApiBody({ schema: obj({ note: str }) })
+  replyHandled(@Param('id', uuidParam) id: string, @Body(new ZodPipe(z.object({ note: z.string().trim().max(500).optional() }))) body: { note?: string }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.replyHandled(req.ctx, countryId.toLowerCase(), id, body.note);
   }
 
   @Post('review/:id/zakat')

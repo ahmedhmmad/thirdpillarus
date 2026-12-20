@@ -52,6 +52,16 @@ export const MESSAGING_ERRORS = {
   quiet_hours_invalid: { status: 422, params: [] },
   country_setting_invalid: { status: 422, params: ['setting'] },
   message_problem_not_open: { status: 409, params: [] },
+  reply_not_open: { status: 409, params: [] },
+  timing_not_allowed: { status: 422, params: ['allowed'] },
+  template_not_mapped: { status: 422, params: ['purpose'] },
+  repeat_not_allowed: { status: 422, params: [] },
+  reply_window_closed: { status: 422, params: [] },
+  number_opted_out: { status: 422, params: [] },
+  inbound_media_not_found: { status: 404, params: [] },
+  inbound_not_assignable: { status: 404, params: [] },
+  household_country_mismatch: { status: 422, params: [] },
+  person_not_in_household: { status: 422, params: [] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type MessagingErrorCode = keyof typeof MESSAGING_ERRORS;

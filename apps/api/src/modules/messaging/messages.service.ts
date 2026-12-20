@@ -70,7 +70,13 @@ export interface ReplyRow {
   receivedAt: string;
   /** The number matches no family: only System Admins see these. */
   unknownNumber: boolean;
+  /** Not linked to a household (a number shared by households, or an unknown number): staff may assign it (Task 9). */
+  assignable: boolean;
+  /** The earlier replies from the same number that are still not linked, newest first (for an unknown number: those on this page). */
+  earlierIds: string[];
 }
+
+export interface AssignInput { householdId: string; personId?: string | null; alsoInboundIds?: string[] }
 
 export interface TemplateRow {
   contentSid: string;
@@ -169,19 +175,56 @@ export class MessagesService {
   /** The families' replies that are not STOP or START, newest first. Rows from unknown numbers (no country) only for a System Admin. */
   replies(ctx: RequestCtx, countryId: string, admin: boolean, q: PageQuery): Promise<Page<ReplyRow>> {
     const before = decodeIdCursor(q.cursor);
+    type R = { id: string; channel: 'whatsapp' | 'sms'; from_e164: string; body: string | null; received_at: Date; country_id: string | null; linked: boolean; earlier: string[] | null };
     return withTx(ctx, async (tx: Kysely<DB>) => {
-      const own = (await sql<{ id: string; channel: 'whatsapp' | 'sms'; from_e164: string; body: string | null; received_at: Date; country_id: string | null }>`
-        select id::text, channel, from_e164, body, received_at, country_id from inbound_messages
-        where country_id = ${countryId}::uuid and (${before}::bigint is null or id < ${before}::bigint) order by id desc limit ${q.limit + 1}`.execute(tx)).rows;
-      const unknown = admin
+      const own = (await sql<R>`
+        select m.id::text, m.channel, m.from_e164, m.body, m.received_at, m.country_id, (m.household_id is not null) as linked,
+          case when m.household_id is null then array(select e.id::text from inbound_messages e
+            where e.country_id = m.country_id and e.from_e164 = m.from_e164 and e.household_id is null and e.id < m.id order by e.id desc limit 50) end as earlier
+        from inbound_messages m
+        where m.country_id = ${countryId}::uuid and (${before}::bigint is null or m.id < ${before}::bigint) order by m.id desc limit ${q.limit + 1}`.execute(tx)).rows;
+      const unknownRows = admin
         ? (await sql<{ id: string; channel: 'whatsapp' | 'sms'; from_e164: string; body: string | null; received_at: Date }>`
-            select id::text, channel, from_e164, body, received_at from app.unknown_inbound_messages(${before}::bigint, ${q.limit + 1})`.execute(tx)).rows.map((r) => ({ ...r, country_id: null }))
+            select id::text, channel, from_e164, body, received_at from app.unknown_inbound_messages(${before}::bigint, ${q.limit + 1})`.execute(tx)).rows
         : [];
+      // An unknown number's rows are never linked (assigning gives them a country); its earlier rows are those on this page.
+      const unknown: R[] = unknownRows.map((r) => ({
+        ...r, country_id: null, linked: false,
+        earlier: unknownRows.filter((e) => e.from_e164 === r.from_e164 && BigInt(e.id) < BigInt(r.id)).map((e) => e.id),
+      }));
       const merged = [...own, ...unknown].sort((a, b) => Number(BigInt(b.id) - BigInt(a.id)) || 0).slice(0, q.limit + 1);
       const items: ReplyRow[] = merged.slice(0, q.limit).map((r) => ({
         id: r.id, maskedPhone: maskPhone(r.from_e164), channel: r.channel, body: r.body, receivedAt: r.received_at.toISOString(), unknownNumber: r.country_id === null,
+        assignable: !r.linked, earlierIds: r.earlier ?? [],
       }));
       return { items, nextCursor: merged.length > q.limit && items.length ? Buffer.from(items[items.length - 1]!.id).toString('base64url') : null };
+    });
+  }
+
+  /**
+   * Links a reply that is not linked (a shared or an unknown number), plus the earlier ones named in `alsoInboundIds`, to a household of the
+   * country (plan call 8); sets the country on them and their media, opens the "New reply" item and audits `inbound_assigned`.
+   * app.assign_inbound (0078) checks the caller and the rows itself: a row with no country is for a System Admin only.
+   * Without a person, the household's living head is the person (as the webhook links a number of several members).
+   */
+  assign(ctx: RequestCtx, countryId: string, id: string, input: AssignInput): Promise<{ linked: number }> {
+    return withTx(ctx, async (tx) => {
+      const hh = (await sql<{ id: string }>`select id from households where id = ${input.householdId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+      if (!hh) throw new MessagingError('household_country_mismatch', 'The household is not in the selected country. Choose a household of this country.');
+      let personId = input.personId ?? null;
+      if (personId) {
+        const p = (await sql`select 1 from persons where id = ${personId}::uuid and household_id = ${hh.id}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+        if (!p) throw new MessagingError('person_not_in_household', 'The person is not a member of this household. Choose a member of the household.');
+      } else {
+        personId = (await sql<{ id: string }>`select id from persons where household_id = ${hh.id}::uuid and country_id = ${countryId}::uuid and not deceased
+          order by (role_in_household = 'head') desc, created_at, id limit 1`.execute(tx)).rows[0]?.id ?? null;
+        if (!personId) throw new MessagingError('person_not_in_household', 'The household has no living member to link the reply to.');
+      }
+      const ids = [id, ...(input.alsoInboundIds ?? []).filter((x) => x !== id)];
+      const linked = (await sql<{ n: number }>`select app.assign_inbound(${ids}::bigint[], ${countryId}::uuid, ${hh.id}::uuid, ${personId}::uuid) as n`.execute(tx)).rows[0]!.n;
+      if (linked === 0) throw new MessagingError('inbound_not_assignable', 'This reply was not found, is already linked to a household, or needs a System Admin (a number nobody knows).');
+      await sql`select app.audit_business('inbound_assigned', null, ${JSON.stringify({ inboundId: id, householdId: hh.id, personId, countryId, linked })}::jsonb)`.execute(tx);
+      return { linked };
     });
   }
 

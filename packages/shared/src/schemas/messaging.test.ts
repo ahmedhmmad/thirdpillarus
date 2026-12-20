@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CountryReachSettingsSchema } from './countries';
 import { CHANNELS, CONSENT_PURPOSES } from './consent';
 import { HOLDER_ROLES, TOKEN_KINDS } from './distributions';
-import { MESSAGE_PURPOSES, PHASE_4B_PURPOSES, PURPOSE_CONSENT } from './messaging';
+import { MESSAGE_PURPOSES, MessageTypeSettingSchema, PURPOSE_CONSENT, purposeDefaultEnabled, purposeTimings, REMINDER_REPEATS, REMINDER_TIMINGS } from './messaging';
 
 describe('Phase 4b shared constants', () => {
   it('have the exact values the database and later tasks rely on', () => {
     expect([...MESSAGE_PURPOSES]).toEqual(['invitation', 'application_received', 'approval_digital_id', 'waiting_list', 'not_approved', 'additional_document', 'distribution_reminder']);
-    expect([...PHASE_4B_PURPOSES]).toEqual(['invitation', 'application_received', 'approval_digital_id']);
     expect([...CONSENT_PURPOSES]).toEqual(['invitation', 'application_updates', 'digital_id', 'assistance_notifications', 'distribution_reminders']);
     expect([...CHANNELS]).toEqual(['whatsapp', 'sms', 'email']);
     expect([...TOKEN_KINDS]).toEqual(['family', 'distribution', 'digital']);
@@ -19,6 +18,27 @@ describe('Phase 4b shared constants', () => {
     expect(PURPOSE_CONSENT.invitation).toEqual(['invitation']);
     expect(PURPOSE_CONSENT.distribution_reminder).toEqual(['distribution_reminders']);
     for (const p of ['application_received', 'waiting_list', 'not_approved', 'additional_document'] as const) expect(PURPOSE_CONSENT[p]).toEqual(['application_updates']);
+  });
+});
+
+describe('message types (Phase 4c)', () => {
+  it('timings and repeats have the exact values', () => {
+    expect([...REMINDER_TIMINGS]).toEqual(['immediate', 'd7', 'd3', 'd2', 'd1']);
+    expect([...REMINDER_REPEATS]).toEqual(['none', 'day', 'late']);
+  });
+  it('purposeTimings are the mockup options, the default first', () => {
+    expect(purposeTimings('not_approved')).toEqual(['next_morning', 'immediate']);
+    expect(purposeTimings('distribution_reminder')).toEqual(REMINDER_TIMINGS);
+    expect(purposeTimings('application_received')).toEqual(['immediate', 'one_hour']);
+  });
+  it('the four 4c purposes start off; the 4b ones on (call 1)', () => {
+    expect(MESSAGE_PURPOSES.filter(purposeDefaultEnabled)).toEqual(['invitation', 'application_received', 'approval_digital_id']);
+  });
+  it("the schema allows only the purpose's timings, and repeat only on the reminder", () => {
+    expect(MessageTypeSettingSchema.safeParse({ purpose: 'waiting_list', enabled: true, timing: 'next_morning' }).success).toBe(true);
+    expect(MessageTypeSettingSchema.safeParse({ purpose: 'waiting_list', enabled: true, timing: 'd7' }).success).toBe(false);
+    expect(MessageTypeSettingSchema.safeParse({ purpose: 'waiting_list', enabled: true, timing: 'immediate', repeat: 'none' }).success).toBe(false);
+    expect(MessageTypeSettingSchema.safeParse({ purpose: 'distribution_reminder', enabled: true, timing: 'd3', repeat: 'late' }).success).toBe(true);
   });
 });
 

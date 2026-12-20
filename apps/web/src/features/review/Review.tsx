@@ -121,8 +121,9 @@ function ReviewQueue({ country }: { country: { countryId: string } }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['review'] }),
   });
 
+  // A message problem or a family's reply marked as dealt with: the same body, one route per kind.
   const handled = useMutation({
-    mutationFn: (id: string) => api(`/api/review/${id}/message-problem/handled`, { method: 'POST', json: {}, headers: { 'x-country-id': countryId, 'Idempotency-Key': crypto.randomUUID() } }),
+    mutationFn: ({ id, kind }: { id: string; kind: 'message_problem' | 'reply' }) => api(`/api/review/${id}/${kind === 'reply' ? 'reply' : 'message-problem'}/handled`, { method: 'POST', json: {}, headers: { 'x-country-id': countryId, 'Idempotency-Key': crypto.randomUUID() } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['review'] }),
   });
 
@@ -131,11 +132,11 @@ function ReviewQueue({ country }: { country: { countryId: string } }) {
   const resultKey = (i: QueueItem): string | null => {
     if (!i.decision) return null;
     if (i.kind === 'application') return `review.result.${i.decision.decision ?? 'approve'}`;
-    if (i.kind === 'message_problem') return 'review.result.handled';
+    if (i.kind === 'message_problem' || i.kind === 'reply') return 'review.result.handled';
     return i.kind === 'safeguarding_visit' ? 'review.result.visit' : i.kind === 'zakat_review' ? 'review.result.zakat' : null;
   };
 
-  const kindTone = { application: 'info', safeguarding_visit: 'warn', missing_documents: 'neutral', zakat_review: 'tag', message_problem: 'warn' } as const;
+  const kindTone = { application: 'info', safeguarding_visit: 'warn', missing_documents: 'neutral', zakat_review: 'tag', message_problem: 'warn', reply: 'info' } as const;
   const pill = (on: boolean) => ({ className: 'pill', 'aria-pressed': on, type: 'button' as const });
 
   return (
@@ -194,7 +195,13 @@ function ReviewQueue({ country }: { country: { countryId: string } }) {
                 {i.status === 'open' && i.kind === 'message_problem' && can(me, country.countryId, 'messages') && (
                   <>
                     <Link className="rv-open" to="/messages?tab=attention">{t('review.openMessages')}</Link>
-                    <button type="button" className="primary compact" disabled={handled.isPending} onClick={() => handled.mutate(i.id)}>{t('review.markHandled')}</button>
+                    <button type="button" className="primary compact" disabled={handled.isPending} onClick={() => handled.mutate({ id: i.id, kind: 'message_problem' })}>{t('review.markHandled')}</button>
+                  </>
+                )}
+                {i.status === 'open' && i.kind === 'reply' && can(me, country.countryId, 'beneficiaries') && (
+                  <>
+                    <Link className="rv-open" to={`/beneficiaries/${i.household.id}?country=${country.countryId}&tab=reach`}>{t('review.readReply')}</Link>
+                    <button type="button" className="primary compact" disabled={handled.isPending} onClick={() => handled.mutate({ id: i.id, kind: 'reply' })}>{t('review.markHandled')}</button>
                   </>
                 )}
                 {canUndo(i, me?.id) && isApprover && <button type="button" className="quiet" disabled={undo.isPending} onClick={() => undo.mutate(i.id)}>{t('review.undo')}</button>}

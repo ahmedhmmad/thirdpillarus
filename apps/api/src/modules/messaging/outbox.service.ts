@@ -1,8 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import { CountryReachSettingsSchema, PURPOSE_CONSENT, type Channel, type MessagePurpose, type MessageTiming, type MessagingTestMessageInput } from '@bms/shared';
-import { nextLocalTime, quietUntil } from '@bms/messaging';
+import {
+  CountryReachSettingsSchema, MESSAGE_TIMINGS, nextMorning, PURPOSE_CONSENT, purposeDefaultEnabled, purposeDefaultTiming, smsSegments,
+  type Channel, type MessagePurpose, type MessageTiming, type MessagingTestMessageInput, type TypeTiming,
+} from '@bms/shared';
+import { quietUntil } from '@bms/messaging';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { NotifyService } from '../notify/notify.service';
@@ -13,7 +16,12 @@ import { MessagingError } from './messaging.errors';
 /** Why a family message was not sent. `global_paused` and `country_paused` are kept for the Messages log: a pause HOLDS the row (`hold_reason = 'paused'`), it never suppresses one. */
 export type SuppressReason =
   | 'no_consent' | 'no_contact' | 'type_disabled' | 'country_paused' | 'global_paused' | 'no_mapping' | 'template_not_approved' | 'budget_exhausted'
-  | 'invitation_closed' | 'duplicate_recent' | 'recipient_not_allowed';
+  | 'invitation_closed' | 'duplicate_recent' | 'recipient_not_allowed'
+  // Phase 4c: the trigger was undone or changed before the message went, the reminder is no longer needed, or its day passed
+  | 'decision_undone' | 'distribution_changed' | 'document_resolved' | 'reminder_not_needed' | 'reminder_expired';
+
+/** Why queued messages are cancelled (OutboxService.cancelUnsent). */
+export type CancelReason = 'decision_undone' | 'distribution_changed' | 'document_resolved';
 
 export interface QueueResult { outboxId: string; status: 'queued' | 'suppressed'; reason?: SuppressReason }
 
@@ -29,6 +37,12 @@ export interface HouseholdMessage {
   trigger: string;
   /** The one variable the caller owns: a reference to the token behind the link the family opens (`digital:<digital id>`). Never the link itself: the worker unseals the token when it sends. */
   linkRef?: string;
+  /** A reminder's own send moment (09:00 local on its date) in place of the type's timing; quiet hours still apply. Null: now. */
+  notBefore?: Date | null;
+  /** Internal fields the worker checks at send time (a reminder's distribution, recipient, version and date): never rendered. */
+  vars?: Record<string, string>;
+  /** False: the caller decides whether a template problem opens the household's message problem (a reminder, call 6). */
+  openProblem?: boolean;
 }
 
 export interface InvitationMessage {
@@ -39,7 +53,8 @@ export interface InvitationMessage {
 
 type PhoneChannel = 'whatsapp' | 'sms';
 const PHONE_CHANNELS: readonly PhoneChannel[] = ['whatsapp', 'sms'];
-const NEXT_MORNING = '09:00';
+/** A staff free text may answer the family this long after its last message (WhatsApp's customer service window). */
+const REPLY_WINDOW_MS = 24 * 3_600_000;
 
 interface Schedule { notBefore: Date | null; hold: 'paused' | null }
 
@@ -88,7 +103,7 @@ export class OutboxService {
       where p.id = ${m.personId}::uuid and p.household_id = ${m.householdId}::uuid`.execute(tx)).rows[0];
     if (!p) throw new MessagingError('consent_person_not_found', 'Person not found in the selected country');
     const language = m.language ?? p.preferred_language;
-    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: (m.linkRef ? { linkRef: m.linkRef } : {}) as Record<string, string> };
+    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: { ...m.vars, ...(m.linkRef ? { linkRef: m.linkRef } : {}) } as Record<string, string> };
 
     const phoneChannels = (m.channel ? [m.channel] : [...PHONE_CHANNELS]).filter((c): c is PhoneChannel => c === 'whatsapp' || c === 'sms');
     const contacts = (await sql<{ id: string }>`
@@ -113,10 +128,10 @@ export class OutboxService {
     }
     if (!chosen) return this.insert(tx, m.idempotencyKey, { ...base, ...first, phoneNumberId: contacts[0]!, suppress: 'no_consent' });
 
-    const plan = await this.plan(tx, p.country_id, m.purpose, language, chosen.channel);
+    const plan = await this.plan(tx, p.country_id, m.purpose, language, chosen.channel, m.notBefore);
     if (plan.suppress) {
       const r = await this.insert(tx, m.idempotencyKey, { ...base, channel: chosen.channel, phoneNumberId: chosen.phoneNumberId, notBefore: null, hold: null, suppress: plan.suppress });
-      if (plan.suppress === 'template_not_approved') await this.openReviewItem(tx, p.country_id, m.householdId, m.personId);
+      if (plan.suppress === 'template_not_approved' && m.openProblem !== false) await this.openReviewItem(tx, p.country_id, m.householdId, m.personId);
       return r;
     }
     return this.insert(tx, m.idempotencyKey, { ...base, channel: chosen.channel, phoneNumberId: chosen.phoneNumberId, notBefore: plan.schedule.notBefore, hold: plan.schedule.hold, suppress: null });
@@ -152,9 +167,9 @@ export class OutboxService {
 
     const language = m.language ?? p.preferred_language;
     const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: (m.linkRef ? { linkRef: m.linkRef } : {}) as Record<string, string>, channel: 'email' as Channel, phoneNumberId: null, email: address };
-    const type = (await sql<{ enabled: boolean; timing: MessageTiming }>`select enabled, timing from messaging_type_settings where country_id = ${p.country_id}::uuid and purpose = ${m.purpose}`.execute(tx)).rows[0];
-    if (type && !type.enabled) return this.insert(tx, m.idempotencyKey, { ...base, notBefore: null, hold: null, suppress: 'type_disabled' });
-    const s = await this.schedule(tx, p.country_id, type?.timing ?? 'immediate', true);
+    const type = await this.typeSetting(tx, p.country_id, m.purpose);
+    if (!type.enabled) return this.insert(tx, m.idempotencyKey, { ...base, notBefore: null, hold: null, suppress: 'type_disabled' });
+    const s = await this.schedule(tx, p.country_id, type.timing, true);
     return this.insert(tx, m.idempotencyKey, { ...base, notBefore: s.notBefore, hold: s.hold, suppress: null });
   }
 
@@ -222,6 +237,78 @@ export class OutboxService {
     });
   }
 
+  /**
+   * A staff free-text answer to one of the family's replies (Task 7). It goes to the number and on the channel of that reply, from the
+   * country's sender for the channel, as a `free_text` row with no purpose. It may go only inside 24 hours of the family's last message from
+   * that number (WhatsApp's service window; the worker checks again when it sends). Like staff's "send again" it is manual: no type switch,
+   * no 24-hour same-template guard, and quiet hours only warn; STOP, the pauses, the budget and the staging allowlist still apply.
+   * Runs in the caller's transaction; the household must already be checked to be in `countryId`. Audited without the text.
+   */
+  async queueReply(tx: Kysely<DB>, r: { countryId: string; householdId: string; inboundId: string; body: string }): Promise<{ outboxId: string; quietHoursWarning: boolean; segments: number }> {
+    const inbound = (await sql<{ channel: 'whatsapp' | 'sms'; from_e164: string; person_id: string | null; phone_id: string | null; language: 'ar' | 'en' }>`
+      select m.channel, m.from_e164, m.person_id, pn.id as phone_id, h.preferred_language as language
+      from inbound_messages m
+      join households h on h.id = m.household_id and h.country_id = m.country_id
+      left join phone_numbers pn on pn.e164 = m.from_e164
+      where m.id = ${r.inboundId}::bigint and m.household_id = ${r.householdId}::uuid and m.country_id = ${r.countryId}::uuid`.execute(tx)).rows[0];
+    if (!inbound?.phone_id || (inbound.channel !== 'whatsapp' && inbound.channel !== 'sms')) {
+      throw new MessagingError('message_not_found', 'That reply is not on this household\'s thread. Reload the profile and answer a reply shown there.');
+    }
+    const now = this.now();
+    const last = (await sql<{ at: Date | null }>`select max(received_at) as at from inbound_messages
+      where country_id = ${r.countryId}::uuid and from_e164 = ${inbound.from_e164} and household_id is not null`.execute(tx)).rows[0]?.at ?? null;
+    if (!last || now.getTime() - last.getTime() > REPLY_WINDOW_MS) {
+      throw new MessagingError('reply_window_closed', 'The family\'s last message on this number was more than 24 hours ago. Only an approved template can be sent now.');
+    }
+    const stopped = (await sql<{ s: boolean }>`select app.messaging_number_stopped(${inbound.phone_id}::uuid, ${inbound.channel}) as s`.execute(tx)).rows[0];
+    if (stopped?.s === true) throw new MessagingError('number_opted_out', 'This number replied STOP. It can\'t be messaged until it sends START.');
+
+    const { hold } = await this.schedule(tx, r.countryId, 'immediate', false);
+    const key = `reply:${r.inboundId}:${createHash('sha256').update(r.body).digest('hex')}`;
+    const ins = await sql<{ id: string }>`
+      insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind,
+                                   phone_number_id, household_id, person_id, hold_reason, body)
+      values (${key}, ${inbound.channel}, 'household', 'free_text', '{}'::jsonb, 'queued', null, ${r.countryId}::uuid, ${inbound.language}, 'phone',
+              ${inbound.phone_id}::uuid, ${r.householdId}::uuid, ${inbound.person_id}::uuid, ${hold}, ${r.body})
+      on conflict (idempotency_key) do nothing
+      returning id`.execute(tx);
+    if (ins.rows.length === 0) {
+      // the same text to the same reply again (a double click): the first one stands
+      const first = (await sql<{ id: string }>`select id from outbox_messages where idempotency_key = ${key}`.execute(tx)).rows[0]!;
+      const cc = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${r.countryId}::uuid`.execute(tx)).rows[0]!;
+      return { outboxId: first.id, quietHoursWarning: this.quietNow(cc.time_zone, cc.settings), segments: inbound.channel === 'sms' ? smsSegments(r.body) : 1 };
+    }
+    const outboxId = ins.rows[0]!.id;
+    await sql`select app.audit_business('reply_sent', null, ${JSON.stringify({ outboxId, householdId: r.householdId, channel: inbound.channel, length: r.body.length })}::jsonb)`.execute(tx);
+    if (!hold) await this.notify.queueHouseholdSend(tx, outboxId);
+
+    const c = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${r.countryId}::uuid`.execute(tx)).rows[0]!;
+    return { outboxId, quietHoursWarning: this.quietNow(c.time_zone, c.settings), segments: inbound.channel === 'sms' ? smsSegments(r.body) : 1 };
+  }
+
+  /** Whether it is quiet hours now in this country (its time zone and quiet hours setting). */
+  quietNow(timeZone: string, settings: unknown): boolean {
+    const s = CountryReachSettingsSchema.safeParse(settings);
+    const reach = s.success ? s.data : CountryReachSettingsSchema.parse({});
+    return quietUntil(this.now(), timeZone, reach.quietStart, reach.quietEnd) !== null;
+  }
+
+  /**
+   * Cancels the messages under a key prefix (call 2) that have not been claimed yet: only `queued` rows. The worker's claim
+   * (`queued` -> `processing` in one update) and this update exclude each other, so a message is either cancelled or sent, never both.
+   * Returns how many were cancelled.
+   */
+  async cancelUnsent(tx: Kysely<DB>, prefix: string, reason: CancelReason): Promise<number> {
+    const r = await sql`update outbox_messages set status = 'suppressed', suppress_reason = ${reason}, hold_reason = null, updated_at = now()
+      where status = 'queued' and left(idempotency_key, length(${prefix})) = ${prefix}`.execute(tx);
+    return Number(r.numAffectedRows ?? 0);
+  }
+
+  /** Whether the country sends this message type at all (its saved switch, else the code default). */
+  async typeEnabled(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose): Promise<boolean> {
+    return (await this.typeSetting(tx, countryId, purpose)).enabled;
+  }
+
   // ---- shared steps
 
   private async byKey(tx: Kysely<DB>, key: string): Promise<QueueResult | null> {
@@ -253,13 +340,23 @@ export class OutboxService {
   }
 
   /** Every check that can say "never" for this country, purpose, language and channel; when none does, the schedule (timing, quiet hours, pause). */
-  private async plan(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose, language: 'ar' | 'en', channel: PhoneChannel):
+  private async plan(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose, language: 'ar' | 'en', channel: PhoneChannel, from?: Date | null):
     Promise<{ suppress: SuppressReason; schedule?: undefined } | { suppress?: undefined; schedule: Schedule }> {
-    const type = (await sql<{ enabled: boolean; timing: MessageTiming }>`select enabled, timing from messaging_type_settings where country_id = ${countryId}::uuid and purpose = ${purpose}`.execute(tx)).rows[0];
-    if (type && !type.enabled) return { suppress: 'type_disabled' };
+    const type = await this.typeSetting(tx, countryId, purpose);
+    if (!type.enabled) return { suppress: 'type_disabled' };
     const problem = await this.mappingProblem(tx, countryId, purpose, language, channel);
     if (problem) return { suppress: problem };
-    return { schedule: await this.schedule(tx, countryId, type?.timing ?? 'immediate', true) };
+    return { schedule: await this.schedule(tx, countryId, type.timing, true, from) };
+  }
+
+  /**
+   * The type's switch and its send timing: the saved row, else the code defaults (call 1: the 4c types start off). A reminder's
+   * "days before" timing places its date (the reminder planner), not the send moment, so here it is sent as soon as it is due.
+   */
+  private async typeSetting(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose): Promise<{ enabled: boolean; timing: MessageTiming }> {
+    const row = (await sql<{ enabled: boolean; timing: TypeTiming }>`select enabled, timing from messaging_type_settings where country_id = ${countryId}::uuid and purpose = ${purpose}`.execute(tx)).rows[0];
+    const timing = row?.timing ?? purposeDefaultTiming(purpose);
+    return { enabled: row ? row.enabled : purposeDefaultEnabled(purpose), timing: (MESSAGE_TIMINGS as readonly string[]).includes(timing) ? timing as MessageTiming : 'immediate' };
   }
 
   private async mappingProblem(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose, language: 'ar' | 'en', channel: PhoneChannel): Promise<'no_mapping' | 'template_not_approved' | null> {
@@ -273,15 +370,16 @@ export class OutboxService {
   }
 
   /** When the message may go: the type's timing, then past quiet hours (country time zone); held while either pause is on. */
-  private async schedule(tx: Kysely<DB>, countryId: string, timing: MessageTiming, quiet: boolean): Promise<Schedule> {
+  private async schedule(tx: Kysely<DB>, countryId: string, timing: MessageTiming, quiet: boolean, from?: Date | null): Promise<Schedule> {
     const c = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
     const g = (await sql<{ global_paused: boolean }>`select global_paused from messaging_config where id = 1`.execute(tx)).rows[0];
     const s = CountryReachSettingsSchema.safeParse(c.settings);
     const reach = s.success ? s.data : CountryReachSettingsSchema.parse({});
     const now = this.now();
     let at = now;
-    if (timing === 'one_hour') at = new Date(now.getTime() + 3_600_000);
-    else if (timing === 'next_morning') at = nextLocalTime(now, c.time_zone, NEXT_MORNING);
+    if (from !== undefined) at = from && from.getTime() > now.getTime() ? from : now; // the caller's own moment replaces the timing
+    else if (timing === 'one_hour') at = new Date(now.getTime() + 3_600_000);
+    else if (timing === 'next_morning') at = nextMorning(now, c.time_zone);
     if (quiet) at = quietUntil(at, c.time_zone, reach.quietStart, reach.quietEnd) ?? at;
     return { notBefore: at.getTime() === now.getTime() ? null : at, hold: g?.global_paused !== false || reach.messagingPaused ? 'paused' : null };
   }

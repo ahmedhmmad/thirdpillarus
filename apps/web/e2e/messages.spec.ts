@@ -5,7 +5,7 @@ import { adminMe, caseWorkerMe, GZ, mockApi } from './helpers';
 import { expectContrast } from './visual/a11y';
 import { expectNoClippedText, expectNoPageOverflow, FIXED_NOW, snap, withLang, type Lang } from './visual/visual';
 
-const manager = { ...adminMe, name_en: 'Manager', countries: [{ countryId: GZ, code: 'GZ', roles: ['country_manager'], permissions: ['dashboard', 'messages'] }] };
+const manager = { ...adminMe, name_en: 'Manager', countries: [{ countryId: GZ, code: 'GZ', roles: ['country_manager'], permissions: ['dashboard', 'messages', 'messaging_settings'] }] };
 const T = en.messages;
 
 const m = (id: string, over: Record<string, unknown> = {}) => ({
@@ -33,8 +33,23 @@ const TEMPLATES = [
   { contentSid: 'HXc', name: 'received_en', language: 'en', variables: [], whatsappState: 'rejected', usedFor: [] },
 ];
 const REPLIES = [
-  { id: '9', maskedPhone: '+970 59 ••• 4412', channel: 'whatsapp', body: 'شكرا لكم', receivedAt: '2026-12-11T09:00:00.000Z', unknownNumber: false },
-  { id: '8', maskedPhone: '+970 59 ••• 6620', channel: 'sms', body: 'Who is this?', receivedAt: '2026-12-10T09:00:00.000Z', unknownNumber: true },
+  { id: '9', maskedPhone: '+970 59 ••• 4412', channel: 'whatsapp', body: 'شكرا لكم', receivedAt: '2026-12-11T09:00:00.000Z', unknownNumber: false, assignable: true, earlierIds: ['7'] },
+  { id: '8', maskedPhone: '+970 59 ••• 6620', channel: 'sms', body: 'Who is this?', receivedAt: '2026-12-10T09:00:00.000Z', unknownNumber: true, assignable: true, earlierIds: [] },
+  { id: '7', maskedPhone: '+970 59 ••• 4412', channel: 'whatsapp', body: 'متى التوزيع القادم؟', receivedAt: '2026-12-09T09:00:00.000Z', unknownNumber: false, assignable: true, earlierIds: [] },
+  { id: '6', maskedPhone: '+970 56 ••• 2297', channel: 'sms', body: 'Received, thank you', receivedAt: '2026-12-08T09:00:00.000Z', unknownNumber: false, assignable: false, earlierIds: [] },
+];
+const HOUSEHOLDS = [
+  { id: 'hh1', refCode: 'TP-GZ-00418', head: { nameAr: 'سارة علي', nameEn: 'Sara Ali' }, familyType: null, dependents: 3, programs: [], zakat: null, status: 'active', approvedAt: null },
+  { id: 'hh2', refCode: 'TP-GZ-00502', head: { nameAr: 'منى حسن', nameEn: 'Mona Hassan' }, familyType: null, dependents: 2, programs: [], zakat: null, status: 'active', approvedAt: null },
+];
+const TYPES = [
+  { purpose: 'invitation', enabled: true, timing: 'immediate', templateMapped: true },
+  { purpose: 'application_received', enabled: true, timing: 'immediate', templateMapped: true },
+  { purpose: 'approval_digital_id', enabled: true, timing: 'next_morning', templateMapped: true },
+  { purpose: 'distribution_reminder', enabled: false, timing: 'd2', repeat: 'day', templateMapped: true },
+  { purpose: 'waiting_list', enabled: false, timing: 'immediate', templateMapped: false },
+  { purpose: 'not_approved', enabled: false, timing: 'next_morning', templateMapped: true },
+  { purpose: 'additional_document', enabled: false, timing: 'immediate', templateMapped: true },
 ];
 const byTab = (r: Request) => {
   const tab = new URL(r.url()).searchParams.get('tab');
@@ -44,6 +59,8 @@ const routes = {
   'GET /api/messages': byTab,
   'GET /api/messages/replies': { items: REPLIES, nextCursor: null },
   'GET /api/messaging/templates': TEMPLATES,
+  'GET /api/messaging/types': TYPES,
+  'GET /api/households': { items: HOUSEHOLDS, nextCursor: null },
   ...Object.fromEntries([...SENT, ...ATTENTION].map((row) => [`GET /api/messages/${row.id}`, detailOf(row)])),
 };
 
@@ -120,6 +137,20 @@ for (const lang of ['en', 'ar'] as const satisfies readonly Lang[]) {
       await expect(page.locator('.msg-table tbody tr')).toHaveCount(3);
       await check();
       await snap(page, `messages-templates-${lang}-1280`, { fullPage: true });
+      await page.getByRole('tab', { name: L.messages.tabs.types }).click();
+      await expect(page.locator('.msg-type')).toHaveCount(7);
+      await check();
+      await snap(page, `messages-types-${lang}-1280`, { fullPage: true });
+      // Replies to assign (Task 9): a shared number's earlier reply is offered unticked
+      await page.getByRole('tab', { name: L.messages.tabs.replies }).click();
+      const assign = page.locator('.msg-assign');
+      await expect(assign.locator('tbody > tr')).toHaveCount(3);
+      await assign.getByRole('button', { name: L.messages.assign.open }).first().click();
+      await assign.getByLabel(L.messages.assign.search).fill('TP-GZ');
+      await assign.getByLabel(L.messages.assign.household, { exact: true }).selectOption('hh1');
+      await expect(assign.getByRole('checkbox')).not.toBeChecked();
+      await check();
+      await snap(page, `messages-replies-${lang}-1280`, { fullPage: true });
     });
   });
 }

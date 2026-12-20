@@ -1901,7 +1901,8 @@
                 "safeguarding_visit",
                 "missing_documents",
                 "zakat_review",
-                "message_problem"
+                "message_problem",
+                "reply"
               ],
               "type": "string"
             }
@@ -2113,6 +2114,43 @@
         }
       }
     },
+    "/api/review/{id}/reply/handled": {
+      "post": {
+        "operationId": "ReviewController_replyHandled",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/review/{id}/zakat": {
       "post": {
         "operationId": "ReviewController_zakatReview",
@@ -2248,6 +2286,69 @@
         "parameters": [],
         "responses": {
           "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/thread": {
+      "get": {
+        "operationId": "DigitalIdController_thread",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/replies": {
+      "post": {
+        "operationId": "DigitalIdController_reply",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "inboundId": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "inboundId",
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
             "description": ""
           }
         }
@@ -12256,7 +12357,11 @@
                     "enum": [
                       "invitation",
                       "application_received",
-                      "approval_digital_id"
+                      "approval_digital_id",
+                      "waiting_list",
+                      "not_approved",
+                      "additional_document",
+                      "distribution_reminder"
                     ]
                   },
                   "channel": {
@@ -12612,6 +12717,17 @@
         }
       }
     },
+    "/api/inbound-media/{id}/url": {
+      "get": {
+        "operationId": "InboundMediaController_url",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/messages/{id}/resend": {
       "post": {
         "operationId": "MessageActionsController_resend",
@@ -12809,6 +12925,49 @@
         }
       }
     },
+    "/api/messaging/inbound/{id}/household": {
+      "put": {
+        "operationId": "MessagesController_assign",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "householdId": {
+                    "type": "string"
+                  },
+                  "personId": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "alsoInboundIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "countryId",
+                  "householdId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/messaging/templates": {
       "get": {
         "operationId": "MessagesController_templates",
@@ -12827,6 +12986,82 @@
         "responses": {
           "200": {
             "description": "`items`: kind (template_not_approved, sender_missing, awaiting_investigation, consent_exception, budget_warning), key, action, actionAllowed, params. `moreMessages`: more awaiting-investigation messages exist than listed."
+          }
+        }
+      }
+    },
+    "/api/messaging/types": {
+      "get": {
+        "operationId": "TypesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "operationId": "TypesController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "invitation",
+                      "application_received",
+                      "approval_digital_id",
+                      "waiting_list",
+                      "not_approved",
+                      "additional_document",
+                      "distribution_reminder"
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "timing": {
+                    "type": "string",
+                    "enum": [
+                      "immediate",
+                      "one_hour",
+                      "next_morning",
+                      "d7",
+                      "d3",
+                      "d2",
+                      "d1"
+                    ]
+                  },
+                  "repeat": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "day",
+                      "late"
+                    ]
+                  }
+                },
+                "required": [
+                  "countryId",
+                  "purpose",
+                  "enabled",
+                  "timing"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
           }
         }
       }
