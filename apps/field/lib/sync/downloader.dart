@@ -304,10 +304,15 @@ class Downloader {
     final supervisors = <String, String>{};
     final hubApprovals = <Map<String, String>>[];
     Map<String, String>? hub;
+    String? assistanceProgramId;
     Map<String, bool>? policy;
     for (final c in chunkRows) {
       try {
         final chunk = jsonDecode(utf8.decode(c.body)) as Map<String, dynamic>;
+        if (chunk.containsKey('assistanceProgramId')) {
+          if (c.index != 0) throw const FormatException();
+          assistanceProgramId = chunk['assistanceProgramId'] as String;
+        }
         if (chunk.containsKey('fieldPolicy')) {
           if (c.index != 0) throw const FormatException();
           final value = chunk['fieldPolicy'] as Map;
@@ -426,6 +431,7 @@ class Downloader {
               if (hubStaff.isNotEmpty) 'hubStaff': hubStaff,
               'hub': ?hub,
               'fieldPolicy': ?policy,
+              'assistanceProgramId': ?assistanceProgramId,
             }),
           ),
         ),

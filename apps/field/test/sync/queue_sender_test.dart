@@ -59,6 +59,46 @@ void main() {
     await h.close();
   });
 
+  test('offline assistance retains its amount and UUID on retry without a collection', () async {
+    final item = {
+      'id': uuid(7),
+      'recipientId': uuid(4),
+      'event': {
+        'money': {'amount': '12.500', 'currency': 'JOD'},
+      },
+    };
+    await h.db.enqueue(
+      ownerUserId: 'u1',
+      payloadJson: jsonEncode({
+        'type': 'assistance',
+        'distributionId': uuid(3),
+        'assistance': item,
+        'countryId': 'c1',
+      }),
+    );
+    h.handler = (r) async {
+      syncs.add(r);
+      if (syncs.length == 1) return http.Response('busy', 503);
+      return http.Response(
+        jsonEncode({
+          'items': [
+            {'id': uuid(7), 'status': 'replay'},
+          ],
+        }),
+        201,
+      );
+    };
+    await sender.flush();
+    await sender.flush();
+    expect(syncs, hasLength(2));
+    for (final request in syncs) {
+      expect(body(request)['items'], [
+        {'type': 'assistance', 'distributionId': uuid(3), 'assistance': item},
+      ]);
+    }
+    expect((await h.db.queueFor('u1')).single.status, QueueStatus.sent);
+  });
+
   for (final owner in ['u1', 'u2']) {
     test(
       'recovery sends only the original owner and ends without a local session ($owner)',

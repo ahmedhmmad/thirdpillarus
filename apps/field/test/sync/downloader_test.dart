@@ -63,6 +63,7 @@ void main() {
         'fingerprint': 'a' * 64,
       };
       first['hub'] = hub;
+      first['assistanceProgramId'] = '00000000-0000-4000-8000-000000000009';
       first['supervisors'] = [
         {'id': 'lead', 'name': 'Manager'},
       ];
@@ -75,6 +76,7 @@ void main() {
       final row = await db.select(db.distributions).getSingle();
       expect(jsonDecode(row.manifestJson)['hubStaff'], {'worker': 'Worker'});
       expect(jsonDecode(row.manifestJson)['hub'], hub);
+      expect(jsonDecode(row.manifestJson)['assistanceProgramId'], first['assistanceProgramId']);
       expect(jsonDecode(row.manifestJson)['supervisors'], {'lead': 'Manager'});
       expect(jsonDecode(row.manifestJson)['hubApprovals'], [
         {'deviceId': 'scanner', 'supervisorId': 'lead'},

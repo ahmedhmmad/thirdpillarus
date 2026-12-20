@@ -321,10 +321,12 @@ class _QueueScreenState extends State<QueueScreen> {
   Widget _card(AppLocalizations t, _Row r) {
     final theme = Theme.of(context);
     final e = r.entry;
-    final kind = e.isDenial
+    final kind = e.isAssistance
+        ? t.field_assistanceLog_title
+        : e.isDenial
         ? t.field_queue_kindDenial
         : t.field_queue_kindCollection;
-    final who = e.isCollection
+    final who = e.isCollection || e.isAssistance
         ? (r.family ?? t.field_queue_unknownFamily)
         : (e.denialResult ?? '');
     final time = formatClock(e.deviceTime);
@@ -427,7 +429,14 @@ class _QueueScreenState extends State<QueueScreen> {
             Semantics(
               liveRegion: true,
               child: Text(
-                _reason(t, e.error ?? 'rejected', e.params),
+                e.isAssistance
+                    ? const {
+                            'possible_duplicate',
+                            'field_assistance_conflict',
+                          }.contains(e.error)
+                          ? t.field_assistanceLog_conflict
+                          : t.field_assistanceLog_rejected
+                    : _reason(t, e.error ?? 'rejected', e.params),
                 key: Key('queue-reason-${e.id}'),
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: AppColors.dangerFg,

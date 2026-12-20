@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../widgets/marks.dart';
 import '../widgets/mode_banner.dart';
 import '../widgets/person_photo.dart';
+import 'assistance_screen.dart';
 
 const denyReasonCodes = [
   'outside_area',
@@ -91,6 +92,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
 
   AppServices get _s => widget.services;
   RecipientView get _r => widget.recipient;
+  late final _program = assistanceProgram(_s.db, widget.dist.id);
 
   @override
   void dispose() {
@@ -647,6 +649,34 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 ),
               ),
             _confirmButton(t),
+            if (!widget.dist.heldTrust && _r.people.isNotEmpty)
+              FutureBuilder<String?>(
+                future: _program,
+                builder: (context, state) {
+                  final program = state.data;
+                  if (program == null) return const SizedBox.shrink();
+                  return TextButton.icon(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed: _busy
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => AssistanceScreen(
+                                services: _s,
+                                session: widget.session,
+                                dist: widget.dist,
+                                recipient: _r,
+                                programId: program,
+                              ),
+                            ),
+                          ),
+                    icon: const Icon(Icons.note_add_outlined),
+                    label: Text(t.field_assistanceLog_title),
+                  );
+                },
+              ),
             if (_heldOffline)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

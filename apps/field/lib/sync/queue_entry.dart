@@ -29,10 +29,16 @@ class QueueEntry {
   String? get type => payload['type'] as String?;
   bool get isCollection => type == 'collection';
   bool get isDenial => type == 'scan_denial';
+  bool get isAssistance => type == 'assistance';
   String? get distributionId => payload['distributionId'] as String?;
 
   Map<String, dynamic>? get _body {
-    final b = payload[isCollection ? 'collection' : 'denial'];
+    final b =
+        payload[isCollection
+            ? 'collection'
+            : isAssistance
+            ? 'assistance'
+            : 'denial'];
     return b is Map<String, dynamic> ? b : null;
   }
 
@@ -78,7 +84,12 @@ class QueueEntry {
     return {
       'type': type,
       'distributionId': dist,
-      if (isCollection) 'collection': body else 'denial': body,
+      if (isCollection)
+        'collection': body
+      else if (isAssistance)
+        'assistance': body
+      else
+        'denial': body,
     };
   }
 
