@@ -8,7 +8,6 @@ import 'package:path/path.dart' as p;
 
 import '../api/client.dart';
 import '../api/errors.dart';
-import '../auth/session.dart';
 import '../data/db.dart';
 import '../handover/receipt.dart';
 import 'queue_sender.dart';
@@ -44,6 +43,7 @@ class FileUploader implements UploadRun {
     required this.db,
     required this.api,
     required this.filesDir,
+    this.recovery,
     this.onReachable,
     DateTime Function()? clock,
     Set<String>? inFlight,
@@ -61,6 +61,7 @@ class FileUploader implements UploadRun {
   final Duration graceMargin;
 
   final AppDatabase db;
+  final ({String owner, String token, Set<String> ids})? recovery;
   final ApiClient api;
   final Future<Directory> Function() filesDir;
   final void Function(bool reachable)? onReachable;
@@ -75,9 +76,9 @@ class FileUploader implements UploadRun {
       _current ??= _run().whenComplete(() => _current = null);
 
   Future<UploadResult> _run() async {
-    final s = await db.currentSession();
-    if (s == null) return const UploadResult();
-    final user = Session.fromRow(s);
+    final scope = recovery;
+    final owner = scope?.owner ?? (await db.currentSession())?.userId;
+    if (owner == null) return const UploadResult();
     final rows =
         await (db.select(db.files)
               ..where(
@@ -92,7 +93,9 @@ class FileUploader implements UploadRun {
     var refused = 0;
     var network = false;
     for (final row in rows) {
-      final mine = row.ownerUserId == user.userId;
+      final mine =
+          row.ownerUserId == owner &&
+          (scope == null || scope.ids.contains(row.collectionId));
       if (!mine || !await _settled(row)) continue;
       final step = await _one(row);
       if (step == _Step.uploaded) uploaded++;
@@ -115,6 +118,13 @@ class FileUploader implements UploadRun {
   Future<void> unblock({String? collectionId}) async {
     final q = db.update(db.files)
       ..where((t) => t.status.equalsValue(FileStatus.blocked));
+    final scope = recovery;
+    if (scope != null) {
+      q.where(
+        (t) =>
+            t.ownerUserId.equals(scope.owner) & t.collectionId.isIn(scope.ids),
+      );
+    }
     if (collectionId != null) {
       q.where((t) => t.collectionId.equals(collectionId));
     }
@@ -168,6 +178,7 @@ class FileUploader implements UploadRun {
       try {
         final presigned = await api.post(
           '/api/field/files/presign',
+          bearer: recovery?.token,
           body: {
             'collectionId': row.collectionId,
             'kind': row.kind,
@@ -191,6 +202,7 @@ class FileUploader implements UploadRun {
         );
         await api.post(
           '/api/field/files/complete',
+          bearer: recovery?.token,
           body: {'collectionId': row.collectionId, 'kind': row.kind},
           headers: headers,
           timeout: ApiClient.backgroundTimeout,

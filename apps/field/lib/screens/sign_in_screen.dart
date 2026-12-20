@@ -8,7 +8,14 @@ import '../theme.dart';
 /// The web Login screen for a phone: its navy brand pane becomes a band across the top and its cream form pane sits
 /// below (the mockup shows no phone sign-in; this is the gap the rulings list).
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.onSignIn});
+  const SignInScreen({
+    super.key,
+    required this.onSignIn,
+    this.hasPending,
+    this.onRecover,
+  });
+  final Future<bool> Function()? hasPending;
+  final Future<bool> Function()? onRecover;
 
   /// Runs the sign-in. Throws what [SignIn.run] throws; this screen turns each into words.
   final Future<void> Function() onSignIn;
@@ -20,6 +27,37 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen> {
   bool _busy = false;
   Object? _error;
+  late Future<bool>? _pending = widget.hasPending?.call();
+
+  Future<void> _recover() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var success = false;
+    try {
+      success = await widget.onRecover!();
+    } on SignInCancelled {
+      return;
+    } on Object {
+      // Never display a server response or a beneficiary record in recovery.
+    } finally {
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _pending = widget.hasPending?.call();
+        });
+    }
+    if (!mounted) return;
+    final t = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success ? t.field_signin_recovered : t.field_signin_recoveryFailed,
+        ),
+      ),
+    );
+  }
 
   Future<void> _run() async {
     setState(() {
@@ -148,6 +186,20 @@ class _SignInScreenState extends State<SignInScreen> {
                             : t.field_signin_button,
                       ),
                     ),
+                    if (widget.onRecover != null)
+                      FutureBuilder<bool>(
+                        future: _pending,
+                        builder: (_, state) => state.data == true
+                            ? TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48),
+                                ),
+                                onPressed: _busy ? null : _recover,
+                                icon: const Icon(Icons.cloud_upload_outlined),
+                                label: Text(t.field_signin_recover),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                   ],
                 ),
               ),

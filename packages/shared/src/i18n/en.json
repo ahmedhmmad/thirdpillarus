@@ -3800,6 +3800,9 @@
       "unavailable": "This phone has no screen lock set up. Set a PIN, pattern or fingerprint in the phone settings, then open the app again."
     },
     "signin": {
+      "recover": "Sign in to send my queue only",
+      "recovered": "Saved records sent. You are signed out.",
+      "recoveryFailed": "Some records could not be sent. Connect to the internet and sign in as the person who saved them on this phone. If this continues, contact a Country Manager.",
       "eyebrow": "Staff only",
       "title": "Sign in to the field app",
       "button": "Sign in",

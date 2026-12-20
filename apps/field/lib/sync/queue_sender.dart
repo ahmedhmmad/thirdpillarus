@@ -50,6 +50,7 @@ class QueueSender {
     required this.api,
     DateTime Function()? clock,
     this.files,
+    this.recovery,
     bool Function()? isOnline,
     Timer Function(Duration, void Function())? schedule,
     this.onReachable,
@@ -79,6 +80,7 @@ class QueueSender {
 
   /// Runs after each send, so files of handovers just accepted go up in the same round.
   final UploadRun? files;
+  final ({String owner, String token, Set<String> ids})? recovery;
 
   /// Told whether the server answered (true) or could not be reached (false).
   final void Function(bool reachable)? onReachable;
@@ -168,11 +170,12 @@ class QueueSender {
   }
 
   Future<FlushResult> _once({bool force = false}) async {
-    await rejectUnreadable();
+    final scope = recovery;
+    if (scope == null) await rejectUnreadable();
     if (!force && !_isOnline()) return const FlushResult();
-    final session = await db.currentSession();
-    if (session == null) return const FlushResult();
-    final user = Session.fromRow(session);
+    final session = scope == null ? await db.currentSession() : null;
+    if (session == null && scope == null) return const FlushResult();
+    final user = session == null ? null : Session.fromRow(session);
 
     final waiting = [
       for (final r
@@ -182,11 +185,17 @@ class QueueSender {
               .get())
         QueueEntry.fromRow(r),
     ];
-    final mine = [
-      for (final e in waiting)
-        if (e.mayBeSentBy(user)) e,
-    ];
-    final heldBack = waiting.where((e) => !e.mayBeSentBy(user)).length;
+    final mine = waiting
+        .where(
+          (e) => scope == null
+              ? e.mayBeSentBy(user!)
+              : e.ownerUserId == scope.owner &&
+                    !e.payload.containsKey('relay') &&
+                    scope.ids.contains(e.itemId) &&
+                    e.toSyncItem() != null,
+        )
+        .toList();
+    final heldBack = waiting.length - mine.length;
 
     final batches = <({String id, List<QueueEntry> items})>[];
     final retry = _retry;
@@ -219,6 +228,7 @@ class QueueSender {
       try {
         final body = await api.post(
           '/api/field/sync',
+          bearer: scope?.token,
           body: {
             'batchId': batch.id,
             'deviceId': deviceId,

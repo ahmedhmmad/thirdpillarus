@@ -5,6 +5,7 @@ import 'package:bms_field/api/client.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/sync/file_uploader.dart';
 import 'package:bms_field/sync/queue_sender.dart';
+import 'package:bms_field/sync/queue_recovery.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -57,6 +58,40 @@ void main() {
     sender.dispose();
     await h.close();
   });
+
+  for (final owner in ['u1', 'u2']) {
+    test(
+      'recovery sends only the original owner and ends without a local session ($owner)',
+      () async {
+        await queueHandover(h.db, n: 1);
+        await h.db.clearSession();
+        final paths = <String>[];
+        h.handler = (r) async {
+          paths.add(r.url.path);
+          if (r.url.path == '/api/auth/queue-exchange') {
+            expect(body(r)['itemIds'], [uuid(1)]);
+            return http.Response(
+              jsonEncode({'userId': owner, 'token': 'test-only'}),
+              201,
+            );
+          }
+          expect(r.headers['Authorization'], 'Bearer test-only');
+          if (r.url.path == '/api/field/sync') return syncResponse(r, null);
+          return http.Response('{}', 201);
+        };
+        final recovery = QueueRecovery(h.db, h.api, () async => h.filesRoot);
+        expect(await recovery.hasPending(), isTrue);
+        expect(await recovery.send('fixture'), owner == 'u1');
+        expect(paths, [
+          '/api/auth/queue-exchange',
+          if (owner == 'u1') '/api/field/sync',
+          '/api/auth/logout',
+        ]);
+        expect(await h.db.currentSession(), isNull);
+        expect(await recovery.hasPending(), owner != 'u1');
+      },
+    );
+  }
 
   test('a row that holds nothing the server could read is rejected with a reason, so it cannot keep the queue from being empty', () async {
     final bad = await h.db.enqueue(payloadJson: 'not json', ownerUserId: 'u1');

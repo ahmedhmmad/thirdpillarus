@@ -36,6 +36,7 @@ import 'sync/hub_identity.dart';
 import 'sync/hub_receiver.dart';
 import 'scan/distribution_info.dart';
 import 'sync/queue_sender.dart';
+import 'sync/queue_recovery.dart';
 import 'theme.dart';
 
 /// What the running app is made of, built once at start (main.dart) or by a test.
@@ -606,7 +607,12 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     }
     final session = _session;
     if (session == null || !_mayOpen(session)) {
-      return SignInScreen(onSignIn: _signIn);
+      final recovery = QueueRecovery(_s.db, _s.api, _s.filesDir);
+      return SignInScreen(
+        onSignIn: _signIn,
+        hasPending: recovery.hasPending,
+        onRecover: () async => recovery.send(await _s.signIn.oauth.idToken()),
+      );
     }
     return HomeScreen(session: session, services: _s);
   }

@@ -122,7 +122,7 @@ class SignIn {
     return null;
   }
 
-  /// Countries where this user holds `approve_overrides` (a Country Manager): they may send saved handovers of others.
+  /// Countries where this user holds `approve_overrides` (a Country Manager): they may host a distribution hub.
   static List<String> _leadCountries(Map<String, dynamic> me) {
     final countries = me['countries'];
     if (countries is! List) return const [];
