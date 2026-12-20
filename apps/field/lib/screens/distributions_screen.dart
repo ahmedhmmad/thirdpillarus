@@ -421,7 +421,19 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(item.$2, size: 21),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: i == _tab
+                                        ? AppColors.infoBg
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Icon(item.$2, size: 21),
+                                ),
                                 Text(
                                   item.$3,
                                   textAlign: TextAlign.center,
@@ -514,7 +526,32 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                     const SizedBox(height: 12),
                   ],
                   if (tools) ...[
-                    _Banner(text: t.field_home_toolsHelp),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.infoBg,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.info_outline,
+                            color: AppColors.infoFg,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              t.field_home_toolsHelp,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: AppColors.infoFg,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 12),
                   ],
                   if (!widget.navigation && _queued > 0) ...[
