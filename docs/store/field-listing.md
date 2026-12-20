@@ -36,3 +36,21 @@ The organization uses your account, device identifier and assigned country to co
 - Proposed rating answers for this staff workflow are no gambling, simulated violence, sexual content, advertising, public chat or purchases. Disclose camera capture and staff file uploads. Verify the final questionnaire against the release binary.
 - Check the data declarations for account and device IDs, names, household information, images, signatures, activity, server logs, authentication providers and diagnostics. Verify retention, deletion, optional collection, transfers and the SDK inventory with the operator.
 - Capture each supported phone size from the final build in both languages using synthetic records only. Include home, downloaded list, scan and queue. Exclude live codes, staff identities and production endpoints. Inspect at full size before attaching.
+
+### Preview drafts
+
+The [preview directory](previews/) contains Home and Tools in both languages, with fictitious schedules and no live accounts. These are Flutter widget renders. The tablet layout uses the phone controls across a wider screen. Check safe areas, status bars and device-specific controls on the actual targets before submission.
+
+From `apps/field`, run `flutter test --dart-define=FIELD_STORE_PREVIEWS=true test/screens/dashboard_test.dart` to regenerate the drafts. The fixtures use 1080 x 1920 for Android and 1320 x 2868 and 2064 x 2752 for the iOS device classes. Recheck the [Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) and [Google Play asset guidance](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en) before submitting.
+
+### Data safety review
+
+| Workflow | Proposed classification and purpose | Verify before submission |
+| --- | --- | --- |
+| Organization sign-in | Staff account identifiers, name and email for account access and attribution | Identity provider disclosures, retention, account deletion and recovery process |
+| Phone registration | Random device ID, model, platform, OS and app version for access control and compatibility | Server access logs, retention and whether any vendor receives identifiers |
+| Lists and collections | Household and collector identifiers, eligibility, timestamps, activity and recorded values for assigned work | Limit access to assigned staff. Verify treatment of sensitive and financial information in each jurisdiction. |
+| Receipts | Signature image and strokes or thumbprint photo when selected. Optional family photo and document photo. | Confirm consent process, local retention, role-based access and deletion. Distinguish photos from device unlock, which uses the operating system. |
+| Hub and recovery | Scoped records, staff and device IDs, checksums and approval metadata for duplicate control and retry | Check the local transfer, server transfer, removal after settlement and revocation on actual devices. |
+
+The app manifest proposes linked app functionality data without tracking. Confirm with the operator that there are no advertising uses, cross-app tracking, analytics recipients or undeclared processors. Reconcile [Apple's privacy manifest guidance](https://developer.apple.com/documentation/bundleresources/describing-data-use-in-privacy-manifests) with the archive privacy report, including SDKs and required-reason API usage. Keep the disclosure worksheet in draft until the operator confirms the complete service-side data flow. The manifest alone cannot establish the server's handling of data.
