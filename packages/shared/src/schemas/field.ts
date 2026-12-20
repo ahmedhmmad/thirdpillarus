@@ -134,6 +134,7 @@ export const PackageManifestSchema = z.object({
 export type PackageManifest = z.output<typeof PackageManifestSchema>;
 
 export const PackageChunkSchema = z.object({
+  heldReview: z.literal(true).optional(),
   assistanceProgramId: uuidSchema.optional(),
   index: z.number().int().min(0), recipients: z.array(FieldRecipientSchema),
   hubApprovals: z.array(z.object({ deviceId: uuidSchema, supervisorId: uuidSchema })).optional(),

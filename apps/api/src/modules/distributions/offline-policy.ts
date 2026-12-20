@@ -53,6 +53,8 @@ export class ReviewTrail {
 
   missingApproval(): void { this.flagged = true; }
 
+  holdJournal(): void { this.flagged = true; }
+
   instead(code: ReviewableRefusal, refusal: () => Error): void {
     if (this.off && REVIEWABLE.has(code)) {
       this.flagged = true;

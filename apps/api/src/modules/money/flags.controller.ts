@@ -66,6 +66,11 @@ type FlaggedQuery = PageQuery & { cursor?: string; flag?: EventFlag };
  * Country Managers (approve_overrides) see and resolve every flag; Finance (ledger_record_spend) sees pending_rate and
  * held-trust rows. pending_rate is resolved only by the sweep after Finance confirms a rate.
  */
+const heldDecision = z.object({
+  decision: z.enum(['approve', 'post', 'reject']),
+  reason: z.string().trim().min(1).max(1000),
+}).strict();
+
 @Controller('api')
 export class FlagsController {
   constructor(
@@ -82,6 +87,16 @@ export class FlagsController {
   async list(@Query(new ZodPipe(FlaggedQuerySchema)) q: FlaggedQuery, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     const country = countryId.toLowerCase();
     return this.flags.list(req.ctx, country, await this.powers(req.ctx.userId, country), q);
+  }
+
+  @Post('assistance-events/:id/held-review')
+  @AnyPermission(['approve_overrides', 'ledger_record_spend'], 'country')
+  @Idempotent()
+  async heldReview(@Param('id', new ZodPipe(uuidSchema)) id: string,
+    @Body(new ZodPipe(heldDecision)) body: z.output<typeof heldDecision>,
+    @Headers('x-country-id') c: string, @Req() req: {ctx: RequestCtx}) {
+    const country = c.toLowerCase();
+    return this.flags.decideHeld(req.ctx, country, id, body, await this.powers(req.ctx.userId, country));
   }
 
   @Post('assistance-events/:id/resolve')

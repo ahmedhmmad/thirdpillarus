@@ -222,6 +222,7 @@ export class AssistanceService {
     needsReview?: boolean;
     /** A zakat event whose eligibility the server could not confirm (offline only): saved without an eligibility id, flagged for review. */
     unverifiedZakat?: boolean;
+    holdJournal?: boolean;
   }): Promise<AssistanceEventView> {
     const kind = AID_KIND_MAP[input.item.kind];
     const money = Money.parse(input.item.money.amount, input.item.money.currency);
@@ -233,7 +234,8 @@ export class AssistanceService {
     const failed = c.blocking.find((b) => ZAKAT_CODES.has(b));
     // Only a missing eligibility may be saved unverified (offline, pool funds); a wakalah problem never is.
     const unverified = input.unverifiedZakat === true && input.needsReview === true && input.fundingSource === 'pool' && failed === 'not_eligible';
-    if (failed && !unverified) throw new MoneyCheckError(failed, MESSAGES[failed] ?? failed);
+    const holdJournal = input.holdJournal && input.needsReview && input.fundingSource === 'held_trust';
+    if (failed && !unverified && !holdJournal) throw new MoneyCheckError(failed, MESSAGES[failed] ?? failed);
     if (input.duplicate === true && !input.duplicateReason) throw new Error('a duplicate collection event needs its reason');
 
     let rateId: string | null = null;
@@ -268,7 +270,10 @@ export class AssistanceService {
         'distribution', ${input.distributionId}::uuid, ${input.collectionId}::uuid, ${input.item.id}::uuid)
       returning id`.execute(tx);
     const eventId = ins.rows[0]!.id;
-    if (input.fundingSource === 'held_trust') {
+    if (holdJournal) {
+      await sql`insert into field_held_journals(event_id,country_id)
+        values (${eventId}::uuid,${input.countryId}::uuid)`.execute(tx);
+    } else if (input.fundingSource === 'held_trust') {
       if (!c.wakalah) throw new MoneyCheckError('no_wakalah', MESSAGES.no_wakalah ?? 'no_wakalah');
       await this.ledger.post(tx, ctx, {
         kind: 'spend', personId: input.personId, eventId, scope: c.wakalah.scope, ...(rateId ? { rateId } : {}),

@@ -1,4 +1,8 @@
-import { ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { Money } from '@bms/shared';
+import { checkEvent } from './assistance.checks';
+import { LedgerService } from './ledger.service';
+import { mapLedgerError } from './money.errors';
 import { sql, type Kysely } from 'kysely';
 import { type EventFlag, type Page, type PageQuery, type ResolveFlagInput } from '@bms/shared';
 import type { DB } from '../../platform/db';
@@ -63,7 +67,59 @@ function mapResolveError(e: unknown, flag: EventFlag): unknown {
 
 @Injectable()
 export class FlagsService {
-  constructor(@Inject(AssistanceService) private readonly assistance: AssistanceService) {}
+  constructor(@Inject(AssistanceService) private readonly assistance: AssistanceService,
+    @Inject(LedgerService) private readonly ledger: LedgerService) {}
+
+  async decideHeld(ctx: RequestCtx, country: string, id: string,
+    input: { decision: 'approve' | 'post' | 'reject'; reason: string }, can: FlagPowers) {
+    const manager = input.decision === 'approve';
+    if (manager ? !can.manager : !can.finance) throw new ForbiddenException();
+    try {
+      return await withTx(ctx, async tx => {
+        const held = (await sql<{state: string; manager_id: string | null}>`
+          select state,manager_id from field_held_journals where country_id=${country}::uuid and event_id=${id}::uuid
+          for update`.execute(tx)).rows[0];
+        if (!held) throw notFound();
+        if (held.state !== (manager ? 'held' : 'approved')) throw new ConflictException({error:'held_review_state'});
+        const e = (await sql<EventRow & {rate_id: string | null; wakalah_id: string | null; eligibility_id: string | null}>`
+          select ${eventCols}, e.rate_id, e.wakalah_id, e.eligibility_id from assistance_events e
+          where e.id=${id}::uuid and e.country_id=${country}::uuid and e.flag_needs_review and e.status='recorded'`.execute(tx)).rows[0];
+        if (!e || e.journal_id) throw new ConflictException({error:'held_review_state'});
+        if (e.created_by === ctx.userId || held.manager_id === ctx.userId) throw ownEntry();
+        if (manager) {
+          await sql`update field_held_journals set state='approved', manager_id=${ctx.userId}::uuid,
+            manager_reason=${input.reason} where event_id=${id}::uuid`.execute(tx);
+        } else {
+          let journal: string | null = null;
+          if (input.decision === 'post') {
+            const check = await checkEvent(tx, {
+              countryId:country, personId:e.person_id, collectedByPersonId:e.collected_by_person_id, programId:e.program_id,
+              type:e.type, method:e.method, fund:'zakat', fundingSource:'held_trust', eventDate:e.event_date,
+            }, e.event_date);
+            if (e.flag_duplicate || !check.found || check.blocking.length || !check.wakalah ||
+                check.wakalah.id !== e.wakalah_id || !e.eligibility_id || check.eligibilityId !== e.eligibility_id) {
+              throw new ConflictException({error:'held_review_checks'});
+            }
+            const money = Money.fromMinor(BigInt(e.amount_minor),e.currency);
+            journal = (await this.ledger.post(tx,ctx,{
+              kind:'spend', personId:e.person_id, eventId:id, scope:check.wakalah.scope,
+              ...(e.rate_id ? {rateId:e.rate_id} : {}),
+              lines:[{kind:'held',money:money.negate()},{kind:'zakat_paid_out',money}],
+            })).journalId;
+          }
+          await sql`update field_held_journals set state=${journal ? 'posted' : 'rejected'},
+            finance_id=${ctx.userId}::uuid, finance_reason=${input.reason}, journal_id=${journal}::uuid
+            where event_id=${id}::uuid`.execute(tx);
+          // A rejected spend remains visible for an event correction. Never
+          // clear its review flag or silently change the original fund.
+          if (journal) await sql`select app.resolve_event_flag(${id}::uuid,'needs_review',${input.reason})`.execute(tx);
+        }
+        await sql`select app.audit_business('field_held_decision','Held journal decision',
+          jsonb_build_object('eventId',${id}::uuid,'decision',${input.decision}::text))`.execute(tx);
+        return this.assistance.view(tx,id);
+      });
+    } catch (error) { throw mapLedgerError(error); }
+  }
 
   /**
    * Flagged events of the country, oldest first (keyset on created_at, id). Country Managers see every flag; Finance sees

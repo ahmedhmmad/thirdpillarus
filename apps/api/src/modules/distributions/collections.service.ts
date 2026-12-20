@@ -197,7 +197,9 @@ export class CollectionsService {
     if (d.status === 'cancelled') throw new DistributionError('distribution_cancelled', 'This distribution was cancelled, so nothing can be collected. Create a new distribution instead.');
     if (d.status === 'closed') throw new DistributionError('distribution_closed', CLOSED_MESSAGE, { needsPermission: 'approve_overrides' });
 
-    assertOfflineAllowed(off, d.funding_source);
+    const holdJournal = !!off && input.mode === 'offline' && d.funding_source === 'held_trust';
+    if (!holdJournal) assertOfflineAllowed(off, d.funding_source);
+    if (holdJournal) review.holdJournal();
     await assertReceipt(tx, off, distributionId, input.receipt);
     if (input.identityChecked !== true) {
       throw new DistributionError('identity_not_checked', 'Confirm that the person at the table matches the record (photo or ID) before recording the collection; nothing was saved.');
@@ -334,7 +336,7 @@ export class CollectionsService {
       fund = 'zakat';
       unverifiedZakat = true;
     }
-    if (heldTrust) {
+    if (heldTrust && !holdJournal) {
       if (zakat === 'no_wakalah' || zakat === 'wakalah_scope') {
         throw new DistributionError('no_wakalah_for_distribution', `${who} has no wakalah in force on the distribution date that covers this aid, so held zakat cannot be spent and nothing was recorded. Record a wakalah on their page first.`, { names: who });
       }
@@ -380,6 +382,7 @@ export class CollectionsService {
           countryId, collectionId: input.id, distributionId, personId: beneficiary, collectedByPersonId: input.collectedByPersonId, programId: d.program_id,
           item, eventDate: d.date, fund, fundingSource: heldTrust ? 'held_trust' : 'pool',
           ...(duplicate ? { duplicate: true, duplicateReason } : {}),
+          ...(holdJournal ? { holdJournal: true } : {}),
           ...(review.needed ? { needsReview: true } : {}), ...(unverifiedZakat ? { unverifiedZakat: true } : {}),
         }));
       }

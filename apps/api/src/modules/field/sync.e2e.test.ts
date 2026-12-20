@@ -326,13 +326,55 @@ describe('field sync', () => {
     });
   });
 
-  it('a held-trust distribution is online only: an offline handover is rejected', async () => {
+  it('holds offline trust events until separate manager and Finance decisions and never posts a rejected or repeated spend', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup({ funding: 'held_trust', fundRule: 'zakat_only' });
+    const person = d.recs[0]!.head;
+    await h.admin('insert into distribution_staff (distribution_id,user_id) values ($1,$2)', [d.id,p.u.id]);
+    const manager = await h.login(await h.newUser([[gz,'country_manager']]));
+    const finance = await h.login(await h.newUser([[gz,'finance']]));
+    const assessment = (await h.admin<{id:string}>("insert into zakat_assessments (country_id,person_id,answers,outcome,reasons,change_reason_kind) values ($1,$2,'{}','eligible','{x}','intake') returning id",[gz,person]))[0]!;
+    await h.admin("insert into zakat_eligibility_determinations (country_id,person_id,status,valid_from,assessment_id) values ($1,$2,'eligible','2020-01-01',$3)",[gz,person,assessment.id]);
+    await h.admin("insert into wakalah_authorizations (country_id,person_id,signed_by_person_id,on_behalf_of_minor,scopes,wording_version,consent_method,staff_user_id,valid_from) values ($1,$2,$2,false,'{orphan}','v1','signature',gen_random_uuid(),'2020-01-01')",[gz,person]);
+    await h.admin("insert into rates (rate_date,currency,usd_per_unit,source,status) values ($1,'ILS',0.27,'manual','confirmed')",[today]);
+    const receipt = await h.post('/api/ledger/receipts',finance,{personId:person,money:{amount:'200.00',currency:'ILS'},donorRef:'D-123',receivedOn:today,scope:'orphan'})
+      .set('x-country-id',gz).set('Idempotency-Key',randomUUID());
+    expect(receipt.body.error).toBeUndefined();
+    const balance = async () => (await h.admin<{b:string}>("select balance_minor::text as b from ledger_accounts where kind='held' and person_id=$1",[person]))[0]!.b;
+    const item = await handover(p,d,0);
+    const first = await send(p,[item]);
+    expect(first.body.items).toEqual([{id:item.collection.id,status:'accepted',flags:['needs_review']}]);
+    expect((await send(p,[item])).body.items[0].status).toBe('replay');
+    const id = (await events(item.collection.id))[0]!.id;
+    const decide = (event: string, who: typeof manager, decision: string) =>
+      h.post('/api/assistance-events/' + event + '/held-review',who,{decision,reason:'Original records checked'})
+        .set('x-country-id',gz).set('Idempotency-Key',randomUUID());
+    expect(await balance()).toBe('20000');
+    await decide(id,finance,'post').expect(409);
+    await decide(id,manager,'approve').expect(201);
+    expect(await balance()).toBe('20000');
+    await decide(id,manager,'post').expect(403);
+    await decide(id,finance,'post').expect(201);
+    await decide(id,finance,'post').expect(409);
+    expect(await balance()).toBe('10000');
+    expect((await events(item.collection.id))[0]!.flag_needs_review).toBe(false);
+    const duplicate = await handover(p,d,0);
+    expect((await send(p,[duplicate])).body.items[0].status).toBe('duplicate');
+    const second = (await events(duplicate.collection.id))[0]!.id;
+    await decide(second,manager,'approve').expect(201);
+    await decide(second,finance,'reject').expect(201);
+    await decide(second,finance,'post').expect(409);
+    expect(await balance()).toBe('10000');
+    expect(await h.admin("select id from ledger_journals where event_id=$1",[second])).toHaveLength(0);
+  });
+
+  it('unassigned staff cannot submit an offline trust handover', async () => {
     const p = await phone([[gz, 'case_worker']]);
     const d = await setup({ funding: 'held_trust', fundRule: 'zakat_only' });
     const item = await handover(p, d, 0);
     const r = await send(p, [item]);
     expect(r.status).toBe(201);
-    expect(r.body.items).toEqual([{ id: item.collection.id, status: 'rejected', error: 'held_trust_online_only', params: {} }]);
+    expect(r.body.items).toEqual([{ id: item.collection.id, status: 'rejected', error: 'staff_not_assigned', params: expect.any(Object) }]);
     expect(await rows(item.collection.id)).toHaveLength(0);
   });
 
