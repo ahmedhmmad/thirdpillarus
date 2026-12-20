@@ -574,6 +574,7 @@
       "activatedAt": {}
     }
   },
+  "field_appName": "Third Pillar Field",
   "field_assistanceLog_amount": "Amount",
   "field_assistanceLog_bank_transfer": "Bank transfer",
   "field_assistanceLog_category": "Category",

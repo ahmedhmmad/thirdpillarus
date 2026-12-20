@@ -3783,6 +3783,7 @@
     "scopeEach": "Period of each country (see the table above)"
   },
   "field": {
+    "appName": "Third Pillar Field",
     "pin": {
       "setup": "Supervisor PIN",
       "issue": "Issue my PIN",

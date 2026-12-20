@@ -397,7 +397,7 @@ class BmsFieldApp extends StatelessWidget {
   Widget _material(Locale? locale) {
     final services = this.services;
     return MaterialApp(
-      onGenerateTitle: (context) => AppLocalizations.of(context).app_name,
+      onGenerateTitle: (context) => AppLocalizations.of(context).field_appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       locale: locale,

@@ -2,31 +2,29 @@
 
 This is an operator checklist. No submission or deployment has been made. The Android debug APK is for controlled evaluation only.
 
+Only staging evaluation is authorized. The first planned distribution is an internal Android APK. The reported staging schema stops at 0069, before the Field migrations 0090–0097. Confirm server compatibility before testing connected workflows. Keep signing on hold until the owner names a backup custodian and authorizes signing. An unused key already exists. Do not generate a replacement. Preserve any debug installation with unsent work.
+
 ## Before signing
 
 1. Confirm an approved revision that includes the country, queue and sign-in fixes, and check API, migrations and mobile package compatibility. Require green CI and the completed [device matrix](../plans/2026-12-20-field-device-test-results.md). Test upgrades with a populated offline queue. Preserve pending work across the upgrade.
 2. Confirm the app identity `us.thirdpillar.field`, localized display names, icons, support address and privacy URL. Review the [listing drafts](../store/field-listing.md). Confirm current store SDK, screenshot and disclosure requirements in the chosen channel.
-3. The local candidate uses `1.0.0+3` in `apps/field/pubspec.yaml` to follow the evaluation build numbered 2. Confirm the next build number against the actual distribution history before signing. Match `Env.appVersion` to the part before the plus. Increment N for every upload and bump the public version for each rollout.
+3. The staging candidate uses `1.0.0+4` in `apps/field/pubspec.yaml`. Confirm the next build number against the actual distribution history before signing. Match `Env.appVersion` to the part before the plus. Increment N for every upload and bump the public version for each rollout.
 4. Use Flutter 3.47 and the project lockfile. From `apps/field` run `flutter pub get`, `dart run build_runner build`, `flutter gen-l10n`, `flutter analyze` and `flutter test`. Review both language goldens. Supply an operator-controlled file with the API origin, sign-in domain, public client ID and package verification public key. Exclude credentials and private keys from all client builds.
 
 5. From `apps/field`, run `dart tool/check_release.dart /secure/field-client.json` before either platform build. Stop on failure. Include exactly `API_BASE_URL` (HTTPS origin without trailing slash), `COGNITO_DOMAIN` (hostname or HTTPS origin), `COGNITO_CLIENT_ID` and `FIELD_SIGNING_PUBLIC_KEY` (base64 of 32 raw bytes). This offline check verifies structure only. Independently compare all four values with the approved production settings.
 
 ## Android
 
-The operator creates the upload key once on a trusted signing host. Use an absolute path outside the checkout and enter passwords interactively. Store an encrypted backup and record who can restore it.
-
-```sh
-keytool -genkeypair -keystore /secure/field-upload.jks -storetype JKS -alias field-upload -keyalg RSA -keysize 3072 -validity 10000
-```
+After explicit approval, confirm the signing identity with the owner. Have the designated custodian verify recovery from an encrypted backup before the first internal distribution. Keep the keystore outside the checkout.
 
 Place the absolute keystore path and matching values under `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in the ignored `android/key.properties`. On Windows use forward slashes for paths. Restrict access to the signing user. Do not print this file or include it in a build archive.
 
 ```sh
-flutter build appbundle --release --dart-define-from-file=/secure/field-client.json
-jarsigner -verify build/app/outputs/bundle/release/app-release.aab
+flutter build apk --release --dart-define-from-file=/secure/field-client.json
+apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Check signing identity against the approved upload certificate, compute SHA-256 and archive the checksum and shrinker mapping with the exact revision. Install the optimized build through the approved testing track. Exercise authentication redirects, SQLite, scanner, Wi-Fi hub, PINs, pending uploads and wipe. Investigate any shrinker errors before rollout.
+Check signing identity against the approved signing certificate, compute SHA-256 and archive the checksum and shrinker mapping with the exact revision. Install the optimized APK on a dedicated internal test device. Exercise authentication redirects, SQLite, scanner, Wi-Fi hub, PINs, pending uploads and wipe. Investigate any shrinker errors before rollout.
 
 ## iOS
 

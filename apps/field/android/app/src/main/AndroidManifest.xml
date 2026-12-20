@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
-        android:label="Third Pillar Field"
+        android:label="@string/field_app_name"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:allowBackup="false"

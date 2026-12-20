@@ -1,6 +1,6 @@
 # Third Pillar Field listing drafts
 
-For internal review only. Confirm the Arabic display name, distribution channel, support email, support URL and privacy URL before submission.
+The first planned distribution is an internal Android APK. The approved display names are Third Pillar Field and الركيزة الثالثة. Support and privacy contacts remain pending. These drafts are for internal review only.
 
 ## English
 

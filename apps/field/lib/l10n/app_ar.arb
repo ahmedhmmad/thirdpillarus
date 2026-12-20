@@ -574,6 +574,7 @@
       "activatedAt": {}
     }
   },
+  "field_appName": "الركيزة الثالثة",
   "field_assistanceLog_amount": "المبلغ",
   "field_assistanceLog_bank_transfer": "تحويل بنكي",
   "field_assistanceLog_category": "الفئة",
