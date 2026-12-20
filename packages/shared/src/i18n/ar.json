@@ -3685,7 +3685,8 @@
       "duplicates": "إدخالات مكررة محتملة",
       "pendingRateEvents": "عمليات بانتظار سعر الصرف",
       "reversalRequests": "طلبات عكس",
-      "distributionsWithoutSheet": "توزيعات مغلقة بلا كشف موقّع"
+      "distributionsWithoutSheet": "توزيعات مغلقة بلا كشف موقّع",
+      "messageProblems": "يلزم اتصال – الرسائل متوقفة"
     },
     "late": "متأخر",
     "waiting": "بالانتظار منذ {n} أيام",

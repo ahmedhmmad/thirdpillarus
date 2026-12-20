@@ -265,7 +265,7 @@ test('without partners the Manage partners link is not shown', async ({ page }) 
 });
 
 test('needs attention totals the rows, hides rows at 0 and links to the queue', async ({ page }) => {
-  await open(page, twoCountryMe, dashboard({ figures: figures({ attention: { openReview: { application: 9, missing_documents: 0, safeguarding_visit: 2, zakat_review: 0 }, assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 2 } }) }));
+  await open(page, twoCountryMe, dashboard({ figures: figures({ attention: { openReview: { application: 9, missing_documents: 0, safeguarding_visit: 2, zakat_review: 0 }, assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 2, messageProblems: 0 } }) }));
   const r = page.getByRole('region', { name: T.dashboard.attention.title });
   await expect(r.getByRole('heading', { level: 2 })).toHaveText('13 items waiting');
   await expect(r.locator('.dash-attn-row')).toHaveCount(3);
@@ -273,11 +273,19 @@ test('needs attention totals the rows, hides rows at 0 and links to the queue', 
   await expect(r.getByRole('link', { name: new RegExp(T.dashboard.attention.safeguarding_visit) })).toHaveAttribute('href', '/review?kind=safeguarding_visit');
   await expect(r.getByRole('link', { name: new RegExp(T.dashboard.attention.distributionsWithoutSheet) })).toHaveAttribute('href', '/distributions?filter=without_sheet');
   await expect(r.getByText(T.dashboard.attention.missing_documents)).toHaveCount(0);
+  await expect(r.getByText(T.dashboard.attention.messageProblems)).toHaveCount(0);
   await expect(r.getByRole('link', { name: T.dashboard.openQueue })).toHaveAttribute('href', '/review');
 });
 
+test('needs attention shows Call needed - messages off with its count and links to that kind', async ({ page }) => {
+  await open(page, twoCountryMe, dashboard({ figures: figures({ attention: { openReview: { application: 0, missing_documents: 0, safeguarding_visit: 0, zakat_review: 0 }, assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 0, messageProblems: 3 } }) }));
+  const r = page.getByRole('region', { name: T.dashboard.attention.title });
+  await expect(r.getByRole('heading', { level: 2 })).toHaveText('3 items waiting');
+  await expect(r.getByRole('link', { name: new RegExp(T.dashboard.attention.messageProblems) })).toHaveAttribute('href', '/review?kind=message_problem');
+});
+
 test('needs attention with nothing waiting says so', async ({ page }) => {
-  const zero = { openReview: { application: 0, missing_documents: 0, safeguarding_visit: 0, zakat_review: 0 }, assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 0 };
+  const zero = { openReview: { application: 0, missing_documents: 0, safeguarding_visit: 0, zakat_review: 0 }, assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 0, messageProblems: 0 };
   await open(page, twoCountryMe, dashboard({ figures: figures({ attention: zero }) }));
   await expect(page.getByRole('region', { name: T.dashboard.attention.title }).getByRole('heading', { level: 2 })).toHaveText('0 items waiting');
   await expect(page.locator('.dash-attn-row')).toHaveCount(0);

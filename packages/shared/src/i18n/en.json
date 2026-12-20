@@ -3685,7 +3685,8 @@
       "duplicates": "Possible duplicate entries",
       "pendingRateEvents": "Events pending a rate",
       "reversalRequests": "Reversal requests",
-      "distributionsWithoutSheet": "Closed distributions without a signed sheet"
+      "distributionsWithoutSheet": "Closed distributions without a signed sheet",
+      "messageProblems": "Call needed – messages off"
     },
     "late": "Late",
     "waiting": "Waiting {n} days",

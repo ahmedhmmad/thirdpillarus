@@ -67,6 +67,8 @@ export const DashboardFiguresSchema = z.object({
     attention: z.object({
       openReview: z.object({ application: count, missing_documents: count, safeguarding_visit: count, zakat_review: count }).strict(),
       assistanceNeedsReview: count, duplicates: count, pendingRateEvents: count, reversalRequests: count, distributionsWithoutSheet: count,
+      // default: snapshots stored before migration 0074 lack it until their next refresh
+      messageProblems: count.default(0),
     }).strict(),
   }).strict(),
   period: z.object({
