@@ -1,4 +1,5 @@
-import { Body, Controller, Inject, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Inject, Post, Req, UseGuards } from '@nestjs/common';
+import { QueueAccess } from '../auth/session.guard';
 import { SyncBatchSchema, SyncResultSchema, type SyncResult } from '@bms/shared';
 import { Authenticated } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
@@ -18,15 +19,23 @@ import { SyncEnvelopeSchema, SyncService, type SyncEnvelope } from './sync.servi
 export class SyncController {
   constructor(@Inject(SyncService) private readonly sync: SyncService) {}
 
-  @Post('field/sync') @Authenticated() @FieldMode('queue')
+  @Post('field/sync') @Authenticated() @FieldMode('queue') @QueueAccess('sync')
   @field({
     implemented: true, body: SyncBatchSchema, ok: SyncResultSchema, status: 201,
     refusals: { 403: 'device_not_registered (the phone of the batch is unknown); queue_owner_only, held_trust_online_only, receipt_required and the 3b refusals per item, in the result' },
   })
-  post(@Body(new ZodPipe(SyncEnvelopeSchema)) body: SyncEnvelope, @Req() req: { ctx: RequestCtx; device?: { id: string } }): Promise<SyncResult> {
+  async post(@Body(new ZodPipe(SyncEnvelopeSchema)) body: SyncEnvelope, @Req() req: { ctx: RequestCtx; device?: { id: string }; queueItems?: string[] }): Promise<SyncResult> {
     if (body.deviceId !== req.device?.id) {
       throw new FieldError('device_not_registered', 'Send these saved items from the phone that recorded them. Sign in on that phone first.');
     }
-    return this.sync.sync(req.ctx, body);
+    const scope = req.queueItems;
+    if (scope && body.items.some(i => i.type === 'hub_collection' ||
+      !scope.includes((i.type === 'collection' ? i.collection : i.denial)!.id))) throw new ForbiddenException();
+    const result = await this.sync.sync(req.ctx, body);
+    if (scope) {
+      // Refusals can normally include a name or location. A recovery session sees no such detail.
+      for (const item of result.items) if (item.status === 'rejected') item.params = {};
+    }
+    return result;
   }
 }

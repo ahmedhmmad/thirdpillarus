@@ -1,5 +1,7 @@
 import { Body, Controller, HttpCode, Inject, Post, Req, Res, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { ApiBody, ApiCreatedResponse, ApiTags } from '@nestjs/swagger';
+import { z } from 'zod';
+import { QueueAccess } from './session.guard';
 import { ExchangeSchema, type ExchangeInput } from '@bms/shared';
 import { toSchema } from '../distributions/distributions.openapi';
 import { Authenticated, Public } from '../../platform/permission';
@@ -10,6 +12,11 @@ import type { AuthedRequest } from './session.guard';
 import { csrfFor, SessionService } from './session.service';
 
 type Res = { append(name: string, value: string): void };
+const QueueExchange = z.object({
+  idToken: z.string().min(1).max(16384),
+  deviceId: z.string().uuid(),
+  itemIds: z.array(z.string().uuid()).min(1).max(1000),
+}).strict();
 
 const domain = cookieDomainFromEnv();
 const cookie = (name: string, value: string, httpOnly: boolean, maxAge?: number): string =>
@@ -42,7 +49,15 @@ export class AuthController {
     return { userId: r.userId };
   }
 
-  @Post('logout')
+  @Post('queue-exchange') @Public()
+  @ApiBody({ schema: toSchema(QueueExchange) })
+  async queueExchange(@Body(new ZodPipe(QueueExchange)) body: z.infer<typeof QueueExchange>) {
+    const result = await this.sessions.openQueue(body.idToken, body.deviceId, [...new Set(body.itemIds)]);
+    if (!result) throw new ForbiddenException();
+    return result;
+  }
+
+  @Post('logout') @QueueAccess('logout')
   @HttpCode(201)
   @Authenticated()
   @ApiCreatedResponse({ schema: { type: 'object', properties: { ok: { type: 'boolean' } } } })

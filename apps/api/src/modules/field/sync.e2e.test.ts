@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SyncResultSchema } from '@bms/shared';
-import { startHarness } from '../../../test/harness';
+import { FIELD_CLIENT, startHarness } from '../../../test/harness';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 const VERSION = '1.0.0';
@@ -373,6 +373,37 @@ describe('field sync', () => {
     const food = await setup({ items: [['food_parcel', 3000]] });
     const ok = await handover(p, food, 0, { receipt: undefined });
     expect((await send(p, [ok])).body.items[0].status).toBe('accepted');
+  });
+
+  it('limits a deactivated owner to declared queue items on their original phone and audits the session', async () => {
+    const owner = await phone([[gz, 'case_worker']]);
+    const other = await phone([[gz, 'case_worker']]);
+    const item = await handover(owner, await setup(), 0);
+    const id = item.collection.id;
+    const idToken = await h.sign({ sub: owner.u.sub }, FIELD_CLIENT);
+    const exchange = (device = owner.device) => h.withOrigin(h.http().post('/api/auth/queue-exchange'))
+      .send({ idToken, deviceId: device, itemIds: [id] });
+    await h.admin('update users set deactivated_at = now() where id = $1', [owner.u.id]);
+    expect((await exchange(other.device)).status).toBe(403);
+    const result = await exchange();
+    expect(result.status).toBe(201);
+    expect(Object.keys(result.body).sort()).toEqual(['token', 'userId']);
+    const auth = (req: ReturnType<typeof h.withOrigin>) => req.set('Authorization', 'Bearer ' + result.body.token)
+      .set('X-Device-Id', owner.device).set('X-App-Version', VERSION);
+    for (const path of ['/api/me', '/api/field/distributions', '/api/field/config']) {
+      expect((await auth(h.withOrigin(h.http().get(path)))).status).toBe(403);
+    }
+    const upload = (value: object) => auth(h.withOrigin(h.http().post('/api/field/sync')))
+      .send({ batchId: randomUUID(), deviceId: owner.device, items: [value] });
+    expect((await upload({ ...item, collection: { ...item.collection, id: randomUUID() } })).status).toBe(403);
+    const sent = await upload(item);
+    expect(sent.body.items).toEqual([{ id, status: 'accepted', flags: ['needs_review'] }]);
+    expect((await events(id))[0]).toMatchObject({ created_by: owner.u.id, flag_needs_review: true });
+    await auth(h.withOrigin(h.http().post('/api/auth/logout'))).send({});
+    expect((await upload(item)).status).toBe(401);
+    expect(await h.admin('select 1 from field_queue_audit where user_id=$1 and device_id=$2', [owner.u.id, owner.device])).toHaveLength(1);
+    await h.admin("update devices set revoked_at=now(), revoked_by=$2, revoke_reason='lost' where id=$1", [owner.device, issuer]);
+    expect((await exchange()).status).toBe(403);
   });
 
   describe('who may send', () => {

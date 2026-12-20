@@ -9,7 +9,7 @@ import { FieldError } from './field.errors';
 export const FIELD_MODE_KEY = 'bms:field-mode';
 /**
  * `register`: the phone is not registered yet (only the app version is checked).
- * `passthrough`: sync, file and wipe-confirmation routes; a revoked, wiping or outdated phone must still reach them, so the state is
+ * `queue` binds sync and files to the session device. Like `passthrough` for wipe confirmation, a revoked, wiping or outdated phone must still reach them, so the state is
  * left on `req.device` for the handler. Everything else refuses those phones.
  */
 export const FieldMode = (mode: 'register' | 'queue' | 'passthrough') => SetMetadata(FIELD_MODE_KEY, mode);

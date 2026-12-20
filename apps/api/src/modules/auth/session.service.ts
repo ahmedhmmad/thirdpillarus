@@ -20,6 +20,7 @@ export interface AuthedSession {
   /** The session was opened by a phone that is now revoked or ordered wiped: it may reach only the field routes. */
   deviceBlocked: boolean;
   deviceId: string | null;
+  queueItems?: string[];
 }
 
 export const sha256Hex = (v: string): string => createHash('sha256').update(v).digest('hex');
@@ -98,6 +99,28 @@ export class SessionService {
     return { kind: 'ok', userId, token };
   }
 
+  /** Previously bound field accounts only. Never bind an invite or create a device here. */
+  async openQueue(idToken: string, deviceId: string, items: string[]): Promise<{ userId: string; token: string } | null> {
+    if (!this.fieldClientId) return null;
+    const claims = await this.verifier.verify(idToken).catch(() => null);
+    if (!claims || claims.aud !== this.fieldClientId) return null;
+    const user = (await sql<{ id: string }>`select id from users where cognito_sub = ${claims.sub}`.execute(this.db)).rows[0];
+    if (!user) return null;
+    const token = randomBytes(32).toString('base64url');
+    const now = this.clock.now();
+    return withTxOn(this.db, { userId: user.id, countryIds: [], requestId: randomUUID() }, async (tx) => {
+      const device = (await sql`select 1 from app.touch_device(${deviceId}::uuid, ${user.id}::uuid, null)
+        where not revoked and not wipe`.execute(tx)).rows[0];
+      if (!device) return null;
+      const sessionId = randomUUID();
+      await sql`insert into sessions (id, token_hash, user_id, created_at, last_seen_at, device_id, queue_items)
+        values (${sessionId}::uuid, ${sha256Hex(token)}, ${user.id}::uuid, ${now}, ${now}, ${deviceId}::uuid, ${items}::uuid[])`.execute(tx);
+      await sql`insert into field_queue_audit (session_id, user_id, device_id, opened_at, item_count)
+        values (${sessionId}::uuid, ${user.id}::uuid, ${deviceId}::uuid, ${now}, ${items.length})`.execute(tx);
+      return { userId: user.id, token };
+    });
+  }
+
   private async resolveUser(claims: { sub: string; email?: unknown; email_verified?: unknown }): Promise<string | null> {
     const bySub = await sql<{ id: string; deactivated_at: Date | null }>`
       select id, deactivated_at from users where cognito_sub = ${claims.sub}`.execute(this.db);
@@ -125,8 +148,8 @@ export class SessionService {
   /** Validate a session token: idle timeout (sliding), absolute 12 h lifetime from creation, periodic deactivation/lock re-check. */
   async authenticate(token: string): Promise<AuthedSession | null> {
     const hash = sha256Hex(token);
-    const found = await sql<{ id: string; user_id: string; created_at: Date; last_seen_at: Date; deactivated_at: Date | null; device_id: string | null }>`
-      select s.id, s.user_id, s.created_at, s.last_seen_at, s.device_id, u.deactivated_at
+    const found = await sql<{ id: string; user_id: string; created_at: Date; last_seen_at: Date; deactivated_at: Date | null; device_id: string | null; queue_items: string[] | null }>`
+      select s.id, s.user_id, s.created_at, s.last_seen_at, s.device_id, s.queue_items, u.deactivated_at
       from sessions s join users u on u.id = s.user_id
       where s.token_hash = ${hash} and s.ended_at is null`.execute(this.db);
     const row = found.rows[0];
@@ -135,6 +158,16 @@ export class SessionService {
     if (now.getTime() - row.created_at.getTime() > ABSOLUTE_LIFETIME_MS || now.getTime() - row.last_seen_at.getTime() > IDLE_TIMEOUT_MS) {
       await this.endById(row.id, now);
       return null;
+    }
+    if (row.queue_items !== null) {
+      if (!row.device_id || now.getTime() - row.created_at.getTime() >= 10 * 60_000 ||
+          (await sql<{ blocked: boolean }>`select app.device_blocked(${row.device_id}::uuid) as blocked`.execute(this.db)).rows[0]?.blocked) {
+        await this.endById(row.id, now);
+        return null;
+      }
+      const countries = await sql<{ ids: string[] }>`select app.user_country_ids(${row.user_id}::uuid) as ids`.execute(this.db);
+      return { sessionId: row.id, userId: row.user_id, countryIds: countries.rows[0]!.ids,
+        deviceId: row.device_id, deviceBlocked: false, queueItems: row.queue_items };
     }
     let cached = this.checked.get(row.id);
     if (!cached || now.getTime() - cached.at >= RECHECK_MS) {
