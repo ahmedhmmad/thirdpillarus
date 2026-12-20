@@ -160,7 +160,7 @@ The layout follows the mockup:
 - `GET /api/programs/:id/members?status=active|waiting_list|completed|ended` (`beneficiaries` permission, rows limited to the caller's countries by RLS). Returns `{ program: { id, nameEn, nameAr, activeCount }, rows: { householdId, familyId, name, covers: number, status, enrolledOn, lastAidOn: string|null, caseWorker: string|null }[] }`. Here `lastAidOn` is the latest assistance date for this program, and `covers` is the number of people in the household.
 - `GET /api/programs/:id/members.csv?status=` (`export` permission). Same rows, with headers in the caller's language, BOM and CRLF, and the export audited.
 
-- [ ] Failing tests: `lists active members with last aid`; `status filter`; `other country's households not returned`; `csv starts with BOM, CRLF, escapes "a, b" and has no phone column`; `csv prefixes ' to cells starting with = + - @`; `csv without export → 403`.
+- [ ] Failing tests: `lists active members with last aid`; `status filter`; `other country's households not returned`; `csv starts with BOM, CRLF, escapes "a, b" and has no phone column`; `csv prefixes ' to cells starting with = + - @, tab or CR`; `csv without export → 403`.
 - [ ] Implement. Reuse the CSV escape helper from the ledger statement; move it to a shared util if it's private. The tests pass.
 - [ ] Commit `feat(programs): members list and csv`.
 
