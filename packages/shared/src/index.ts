@@ -15,3 +15,4 @@ export * from './reporting';
 export * from './messaging/keys';
 export * from './messaging/next-morning';
 export * from './messaging/segments';
+export * from './forms/catalog';
