@@ -5,9 +5,10 @@
  * Its own small stylesheet (the staff styles and public.css are not loaded on this page). Tokens only; logical properties, so the same
  * rules serve Arabic (right to left, Noto Naskh Arabic) and English. Built for 320 to 430 px.
  */
-body { margin: 0; background: var(--c-cream); color: var(--c-ink); font-family: 'Source Sans 3', system-ui, sans-serif; line-height: 1.45; }
-:root[lang='ar'] body { font-family: 'Noto Naskh Arabic', Tahoma, 'Source Sans 3', Arial, sans-serif; }
-#root { min-block-size: 100vh; }
+/* Page-level rules are scoped to html.apl-page (apply.html), so the staff screen that previews these steps does not take them. */
+html.apl-page body { margin: 0; background: var(--c-cream); color: var(--c-ink); font-family: 'Source Sans 3', system-ui, sans-serif; line-height: 1.45; }
+html.apl-page[lang='ar'] body { font-family: 'Noto Naskh Arabic', Tahoma, 'Source Sans 3', Arial, sans-serif; }
+html.apl-page #root { min-block-size: 100vh; }
 
 .apl { box-sizing: border-box; max-inline-size: 480px; margin-inline: auto; min-block-size: 100vh; display: flex; flex-direction: column; background: var(--c-cream); }
 .apl *, .apl *::before, .apl *::after { box-sizing: border-box; min-inline-size: 0; }

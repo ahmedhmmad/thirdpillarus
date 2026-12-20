@@ -168,3 +168,10 @@ describe('the Needs review Messaging tab', () => {
     expect(keys(viewTabs(caseWorkerMe as Me))).not.toContain('nav.reviewMessaging');
   });
 });
+
+describe('the intake form tab', () => {
+  it('Intake form is an Admin tab for form_editor holders only', () => {
+    expect(keys(adminTabs(withPerms(['form_editor'])))).toEqual(['nav.countries', 'nav.formSettings']);
+    expect(keys(adminTabs(caseWorkerMe as Me))).not.toContain('nav.formSettings');
+  });
+});
