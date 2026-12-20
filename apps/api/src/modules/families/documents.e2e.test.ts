@@ -292,30 +292,40 @@ describe('document types, documents and restricted medical records', () => {
       expect(still!.active).toBe(true);
     });
 
-    it('a System Admin creates, renames, deactivates, remaps and deletes a type, all audited', async () => {
+    it('a System Admin creates, renames, deactivates and remaps a type, all audited', async () => {
       const c = await h.post('/api/document-types', admin, { nameAr: 'فاتورة كهرباء', nameEn: 'Utility bill', area: 'general' }).expect(201);
       expect(c.body).toMatchObject({ nameEn: 'Utility bill', area: 'general', active: true, defaultFor: [] });
       const id = c.body.id as string;
       await h.post('/api/document-types', admin, { nameAr: 'x', nameEn: 'UTILITY BILL', area: 'general' }).expect(409);
       await h.post('/api/document-types', admin, { nameAr: 'x', nameEn: 'X', area: 'other' }).expect(422);
       const p = await h.patch(`/api/document-types/${id}`, admin, { nameEn: 'Utility bill (copy)', active: false, defaultFor: ['lease'] }).expect(200);
-      expect(p.body).toMatchObject({ nameEn: 'Utility bill (copy)', active: false, defaultFor: ['lease'] });
-      expect((await h.get('/api/document-types', admin)).body.items.find((i: { nameEn: string }) => i.nameEn === 'Lease Agreement').defaultFor).toEqual([]);
+      expect(p.body).toMatchObject({ nameEn: 'Utility bill (copy)', active: false, defaultFor: [] }); // switching off wins over a default in the same request
+      expect((await h.get('/api/document-types', admin)).body.items.find((i: { nameEn: string }) => i.nameEn === 'Lease Agreement').defaultFor).toEqual(['lease']); // the request switched the type off, so its default was not taken
       await h.patch(`/api/document-types/${id}`, admin, { area: 'medical' }).expect(422); // the area never changes
       await h.patch(`/api/document-types/${id}`, admin, {}).expect(422);
       await h.patch(`/api/document-types/${medicalType}`, admin, { defaultFor: ['visa'] }).expect(422);
       const audits = await h.admin<{ n: string }>(`select count(*)::text n from audit_log where table_name = 'document_types' and row_id = $1`, [id]);
       expect(Number(audits[0]!.n)).toBeGreaterThanOrEqual(2);
-      await h.del(`/api/document-types/${id}`, admin).expect(200);
-      await h.del(`/api/document-types/${id}`, admin).expect(404);
     });
 
-    it('a type that documents use cannot be deleted (409), it can be deactivated', async () => {
+    it('DELETE returns 400 document_type_delete_disabled, saying to switch the type off instead', async () => {
       const t = await typeId('Guardianship Document');
-      await seedDoc({ type: t, area: 'general', key: `docs/${gz}/in-use` });
-      const res = await h.del(`/api/document-types/${t}`, admin).expect(409);
-      expect(res.body.error).toBe('in_use');
-      await h.patch(`/api/document-types/${t}`, admin, { active: false }).expect(200);
+      const res = await h.del(`/api/document-types/${t}`, admin).expect(400);
+      expect(res.body.error).toBe('document_type_delete_disabled');
+      expect(res.body.message).toMatch(/switch .*off/i);
+      const [still] = await h.admin<{ n: string }>(`select count(*)::text n from document_types where id = $1`, [t]);
+      expect(still!.n).toBe('1');
+    });
+
+    it('deactivating a type removes it from upload_field_defaults', async () => {
+      const t = await typeId('Lease Agreement');
+      await h.patch(`/api/document-types/${t}`, admin, { defaultFor: ['lease'] }).expect(200);
+      const res = await h.patch(`/api/document-types/${t}`, admin, { active: false }).expect(200);
+      expect(res.body).toMatchObject({ active: false, defaultFor: [] });
+      const rows = await h.admin<{ field: string }>(`select field from upload_field_defaults where document_type_id = $1`, [t]);
+      expect(rows).toEqual([]);
+      await h.patch(`/api/document-types/${t}`, admin, { active: true }).expect(200); // switching back on does not restore it
+      expect((await h.admin(`select 1 from upload_field_defaults where document_type_id = $1`, [t]))).toHaveLength(0);
     });
   });
 

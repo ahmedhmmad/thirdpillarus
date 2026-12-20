@@ -108,7 +108,10 @@ export class DocumentsService {
         if (pgCode(e) === '23505') throw new ConflictException({ error: 'duplicate_name' });
         throw e;
       }
-      if (input.defaultFor) {
+      if (input.active === false) {
+        // A type that is switched off is never an upload default; switching it back on does not restore the fields.
+        await sql`delete from upload_field_defaults where document_type_id = ${id}::uuid`.execute(tx);
+      } else if (input.defaultFor) {
         const fields = input.defaultFor;
         await sql`update upload_field_defaults set document_type_id = null where document_type_id = ${id}::uuid and not (field = any (${fields}::text[]))`.execute(tx);
         for (const f of fields) {
@@ -117,19 +120,6 @@ export class DocumentsService {
         }
       }
       return (await this.typeRows(tx, id))[0]!;
-    });
-  }
-
-  async deleteType(ctx: RequestCtx, id: string): Promise<{ id: string }> {
-    return withTx(ctx, async (tx) => {
-      try {
-        const r = await sql`delete from document_types where id = ${id}::uuid`.execute(tx);
-        if (r.numAffectedRows === 0n) throw new NotFoundException('document type not found');
-      } catch (e) {
-        if (pgCode(e) === '23503') throw new ConflictException({ error: 'in_use', message: 'Documents use this type; deactivate it instead' });
-        throw e;
-      }
-      return { id };
     });
   }
 

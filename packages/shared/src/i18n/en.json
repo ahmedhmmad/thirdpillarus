@@ -14,6 +14,7 @@
     "countries": "Countries",
     "programs": "Programs",
     "rates": "Rates",
+    "documentTypes": "Document types",
     "audit": "Audit log",
     "signOut": "Sign out",
     "intake": "New intake",
@@ -1877,6 +1878,8 @@
     }
   },
   "errors": {
+    "duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",
+    "document_type_delete_disabled": "Document types are never deleted, because documents may already use them. Switch the type off instead.",
     "permission_denied": "You do not have the {missingPermission} permission in this country. Ask a Country Manager or System Admin to grant it.",
     "config_changed": "{byName} changed the messaging settings at {at}, after you opened this page, so your change was not saved. Reload the page to see the current settings, then make your change again.",
     "credentials_incomplete": "The settings cannot be saved yet because these are missing: {fields}. Enter them and save again. Nothing was changed.",
@@ -2517,6 +2520,34 @@
         "footer": "Third Pillar · after signing, scan this sheet and attach it to the distribution in the system"
       }
     }
+  },
+  "documentTypes": {
+    "title": "Document types",
+    "eyebrow": "Admin & settings",
+    "back": "Back",
+    "intro": "The kinds of documents staff can upload for a family. Switching a type off hides it from the upload lists. Types are never deleted.",
+    "new": "Add a type",
+    "newTitle": "Add a document type",
+    "editTitle": "Edit document type",
+    "nameEn": "Name (English)",
+    "nameAr": "Name (Arabic)",
+    "area": "Area",
+    "areaGeneral": "General",
+    "areaMedical": "Medical",
+    "areaNote": "The area is chosen once and cannot be changed later, because it decides who can see the documents.",
+    "active": "Active",
+    "inactive": "Inactive",
+    "edit": "Edit",
+    "save": "Save",
+    "add": "Add type",
+    "none": "There are no document types yet.",
+    "switchLabel": "{name}: active",
+    "confirmTitle": "Switch this type off?",
+    "confirmText": "Its default upload fields will be removed and are not restored if you switch it back on. Documents families already uploaded are not affected.",
+    "confirmYes": "Switch off",
+    "confirmNo": "Keep it on",
+    "bothNames": "Enter the name in both English and Arabic. Both are required.",
+    "readOnly": "You can see the document types but not change them. Ask a System Admin to make the change."
   },
   "locations": {
     "eyebrow": "{country} · distributions",
@@ -3436,7 +3467,8 @@
     "users": "Users (System Admin)",
     "zakat_review": "Zakat review (Sharia reviewer or Country Manager)",
     "assistance_log": "Log assistance (Case Worker or Country Manager)",
-    "partners": "Partners (System Admin or Country Manager)",
+    "partners": "Partners (System Admin or Country Manager)"
+,
     "invitations": "Invitations",
     "messaging_settings": "Messaging settings",
     "consent_migration": "Consent migration"

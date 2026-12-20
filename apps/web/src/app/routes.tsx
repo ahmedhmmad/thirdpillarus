@@ -44,6 +44,7 @@ const ScanDistribution = lazy(() => import('../features/distributions/ScanDistri
 const PrintSheet = lazy(() => import('../features/distributions/PrintSheet').then((m) => ({ default: m.PrintSheet })));
 const IdCardPrint = lazy(() => import('../features/beneficiaries/IdCardPrint').then((m) => ({ default: m.IdCardPrint })));
 const TokenBatchPrint = lazy(() => import('../features/beneficiaries/TokenBatchPrint').then((m) => ({ default: m.TokenBatchPrint })));
+const DocumentTypes = lazy(() => import('../features/document-types/DocumentTypes').then((m) => ({ default: m.DocumentTypes })));
 const Partners = lazy(() => import('../features/partners/Partners').then((m) => ({ default: m.Partners })));
 const Ledger = lazy(() => import('../features/ledger/Ledger').then((m) => ({ default: m.Ledger })));
 const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((m) => ({ default: m.LedgerPerson })));
@@ -124,6 +125,7 @@ export const routes: RouteObject[] = [
           { path: '/distributions/:id/tokens/print', element: <RequirePermission permission="distributions" title="tokens.title" naming><Suspense fallback={<Loading />}><TokenBatchPrint /></Suspense></RequirePermission> },
           { path: '/households/:id/id-card', element: <RequirePermission permission={['records_edit', 'distributions']} title="idCard.title" naming><Suspense fallback={<Loading />}><IdCardPrint /></Suspense></RequirePermission> },
           { path: '/partners', handle: ADMIN, element: <RequirePermission permission="partners" title="partners.title" naming><Suspense fallback={<Loading />}><Partners /></Suspense></RequirePermission> },
+          { path: '/document-types', handle: ADMIN, element: <RequirePermission permission="document_types" title="documentTypes.title"><Suspense fallback={<Loading />}><DocumentTypes /></Suspense></RequirePermission> },
           { path: '/zakat-settings', handle: ADMIN, element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
           { path: '/users', handle: ADMIN, element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
           { path: '/countries', handle: ADMIN, element: <Countries /> },

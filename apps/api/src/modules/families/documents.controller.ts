@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Inject, Param, Patch, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, Inject, Param, Patch, Post, Req } from '@nestjs/common';
 import { ApiBody } from '@nestjs/swagger';
 import {
   DOCUMENT_AREAS,
@@ -53,8 +53,8 @@ export class DocumentsController {
 
   @Delete('document-types/:id')
   @Permission('document_types', 'global')
-  deleteType(@Param('id', uuidParam) id: string, @Req() req: { ctx: RequestCtx }) {
-    return this.documents.deleteType(req.ctx, id);
+  deleteType() {
+    throw new BadRequestException({ error: 'document_type_delete_disabled', message: 'Document types are never deleted, because documents may use them. Switch the type off instead.' });
   }
 
   @Post('persons/:id/documents')
