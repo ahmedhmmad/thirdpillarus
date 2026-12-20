@@ -56,6 +56,10 @@ export function validateForm(f: IntakeForm, ctx: { phoneCode: string | undefined
   const r = makeValidatedIntakeSchema(ctx.phoneCode, ctx.resolved, withId).safeParse(payload);
   if (!r.success) for (const i of r.error.issues) out.push({ path: i.path, key: issueKey(i.path, i.message) });
   const members = [...f.adults, ...f.children];
+  // monthly income is conditional: required when the person has income or assets, never when they answered No
+  members.forEach((p, idx) => {
+    if (p.hasWealth === 'yes' && p.wealth.monthlyIncome.trim() === '') out.push({ path: ['units', 0, 'members', idx, 'wealth', 'monthlyIncome'], key: 'intake.err.required' });
+  });
   members.forEach((p, idx) => {
     if (idState(p.idNumber) === 'invalid') out.push({ path: ['units', 0, 'members', idx, 'idNumber'], key: 'intake.err.idRange' });
   });

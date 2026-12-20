@@ -422,6 +422,16 @@ describe('payload and validation', () => {
     return f;
   };
 
+  it('monthly income: answer No → can be left empty; answer Yes → required', () => {
+    const income = (hasWealth: 'yes' | 'no') => {
+      const f = base();
+      f.adults[0] = { ...f.adults[0]!, hasWealth, wealth: { ...f.adults[0]!.wealth, monthlyIncome: '' } };
+      return validateForm(f, { phoneCode: '+970', currency: 'USD', includeMedical: false }).filter((p) => p.path.join('.') === 'units.0.members.0.wealth.monthlyIncome');
+    };
+    expect(income('no')).toEqual([]);
+    expect(income('yes')).toEqual([{ path: ['units', 0, 'members', 0, 'wealth', 'monthlyIncome'], key: 'intake.err.required' }]);
+  });
+
   it('sends Latin digits for names of numbers, phones and amounts', () => {
     const f = base();
     f.adults[0]!.phone = '٠٥٩٩١٢٣٤٥٦';
