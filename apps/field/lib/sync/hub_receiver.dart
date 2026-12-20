@@ -86,6 +86,7 @@ class HubReceiver {
         return null;
       }
       fingerprint = hub['fingerprint'] as String;
+      if (await db.hubRetired(distributionId, fingerprint)) return null;
       final roster = manifest is Map ? manifest['hubStaff'] : null;
       final assigned = roster is Map ? roster[staffId] : null;
       if (assigned is! String || assigned.trim().isEmpty) return null;

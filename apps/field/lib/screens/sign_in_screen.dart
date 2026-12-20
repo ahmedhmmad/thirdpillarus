@@ -42,11 +42,12 @@ class _SignInScreenState extends State<SignInScreen> {
     } on Object {
       // Never display a server response or a beneficiary record in recovery.
     } finally {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _busy = false;
           _pending = widget.hasPending?.call();
         });
+      }
     }
     if (!mounted) return;
     final t = AppLocalizations.of(context);

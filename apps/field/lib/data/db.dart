@@ -147,6 +147,24 @@ class AppDatabase extends _$AppDatabase {
 
   // Meta
 
+  /// A released certificate must not be usable again after process death or
+  /// a package refresh that races the release acknowledgement.
+  Future<bool> hubRetired(String distribution, String fingerprint) async =>
+      await (select(meta)..where(
+            (t) => t.key.equals('retired_hub_${distribution}_$fingerprint'),
+          ))
+          .getSingleOrNull() !=
+      null;
+
+  Future<void> retireHub(String distribution, String fingerprint) async {
+    await into(meta).insertOnConflictUpdate(
+      MetaCompanion.insert(
+        key: 'retired_hub_${distribution}_$fingerprint',
+        value: '1',
+      ),
+    );
+  }
+
   static const _lastUserKey = 'last_user_id';
 
   /// Who was signed in last on this phone, or null when nobody was (or the phone was wiped).

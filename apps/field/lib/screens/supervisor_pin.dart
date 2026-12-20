@@ -201,8 +201,9 @@ Future<String?> approveSupervisor(
   BuildContext context,
   AppServices services,
   String country,
-  String distribution,
-) async {
+  String distribution, {
+  Future<void> Function(String supervisor, String pin)? onApproved,
+}) async {
   final active = await DistributionInfo.activePackage(
     services.db,
     distribution,
@@ -227,6 +228,7 @@ Future<String?> approveSupervisor(
   );
   switch (await SupervisorPins().check(scope, pin)) {
     case PinResult.accepted:
+      await onApproved?.call(supervisor, pin);
       return supervisor;
     case PinResult.locked:
       throw const ApiError(code: 'pin_locked', status: 423);

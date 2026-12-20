@@ -3787,6 +3787,11 @@
       "failed": "PIN setup did not finish. Check the internet connection and contact the Country Manager."
     },
     "hub": {
+      "transfer": "Transfer hub",
+      "releaseHelp": "Pause scanning on all phones and connect to the internet. This phone will stop hosting, send its records and retire its certificate. It cannot host this distribution again. Keep this phone online until release is confirmed.",
+      "backupHelp": "First release the previous hub and connect to the internet. Start this phone’s hotspot. An enrolled supervisor must approve the transfer with their PIN. After the new hub starts, every scanner must download the list again.",
+      "transferred": "Hub registration updated. Wait for the new hub to start, then download the distribution again on all scanners.",
+      "transferFailed": "Transfer could not be confirmed. Pause scanning. Ask the lead to check the original queue and release, then refresh the list and retry online with an enrolled supervisor.",
       "start": "Start distribution hub",
       "stop": "Stop distribution hub",
       "instructions": "Turn on this Android phone’s Wi-Fi hotspot. Start the hub while online, then have staff download the distribution again and join the hotspot. Keep this phone powered and the app open.",

@@ -53,7 +53,15 @@ class HubClient {
         return unavailable;
       }
       // Local handovers require the same scoped, unexpired staff credential.
-      if (hub['deviceId'] == device) return null;
+      if (hub['deviceId'] == device) {
+        if (await db.hubRetired(
+          request.distributionId,
+          hub['fingerprint'] as String,
+        )) {
+          return unavailable;
+        }
+        return null;
+      }
       final gateway = await _channel.invokeMethod<String>('gateway');
       if (gateway == null) return unavailable;
       return await sendToHub(

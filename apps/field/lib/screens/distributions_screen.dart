@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -8,6 +9,8 @@ import '../app.dart';
 import '../auth/session.dart';
 import '../data/db.dart';
 import '../l10n/app_localizations.dart';
+import '../scan/distribution_info.dart';
+import '../sync/queue_entry.dart';
 import '../sync/distribution_list.dart';
 import '../sync/downloader.dart';
 import '../theme.dart';
@@ -147,6 +150,117 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
       _loadError = error;
       _loaded = true;
     });
+  }
+
+  Future<void> _transfer(DistributionEntry entry) async {
+    final country = _country;
+    if (country == null || !_online || _active.containsKey(entry.id)) return;
+    final t = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final route = '/api/field/distributions/${entry.id}/supervisor-pin';
+    final headers = {'x-country-id': country};
+    setState(() => _active[entry.id] = (0, 0));
+    var start = false;
+    try {
+      final active = await DistributionInfo.activePackage(_s.db, entry.id);
+      if (active == null) throw const _HubFailed();
+      final hub = jsonDecode(active.manifestJson)['hub'] as Map;
+      final previous = hub['fingerprint'] as String;
+      final release = hub['deviceId'] == await _s.api.deviceId();
+      if (!mounted || country != _country) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(t.field_hub_transfer),
+          content: SingleChildScrollView(
+            child: Text(
+              release ? t.field_hub_releaseHelp : t.field_hub_backupHelp,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(t.common_cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(t.field_hub_transfer),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || country != _country || confirmed != true) return;
+      if (release) {
+        if (_s.sync.distribution == entry.id) await _s.sync.stopHosting();
+        await _s.flushQueue(force: true);
+        await _s.db.transaction(() async {
+          final rows = await _s.db.select(_s.db.queueItems).get();
+          if (rows.any(
+            (r) =>
+                r.status != QueueStatus.sent &&
+                QueueEntry.fromRow(r).distributionId == entry.id,
+          )) {
+            throw const _HubFailed();
+          }
+          await _s.db.retireHub(entry.id, previous);
+        });
+        await _s.api.post(
+          '$route/release',
+          headers: headers,
+          body: {'fingerprint': previous},
+        );
+      } else {
+        final identity = await _s.hubIdentities.prepare(entry.id);
+        if (await _s.db.hubRetired(entry.id, identity.fingerprint)) {
+          throw const _HubFailed();
+        }
+        if (!mounted || country != _country) return;
+        final approved = await approveSupervisor(
+          context,
+          _s,
+          country,
+          entry.id,
+          onApproved: (supervisor, pin) async {
+            if (!mounted || country != _country) throw const _HubFailed();
+            await _s.api.post(
+              '$route/takeover',
+              headers: headers,
+              body: {
+                'previous': previous,
+                'fingerprint': identity.fingerprint,
+                'supervisorId': supervisor,
+                'pin': pin,
+              },
+            );
+          },
+        );
+        if (approved == null) return;
+        start = true;
+      }
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(t.field_hub_transferred)),
+        );
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              error is ApiError &&
+                      ['pin_locked', 'pin_missing'].contains(error.code)
+                  ? _downloadError(t, error)
+                  : t.field_hub_transferFailed,
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _active.remove(entry.id));
+    }
+    if (mounted && start && country == _country) {
+      await _download(entry, hosting: true);
+    }
   }
 
   Future<void> _toggleHub(DistributionEntry entry) async {
@@ -486,6 +600,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: _EntryCard(
+            onTransfer: _online && e.hasFieldPolicy ? () => _transfer(e) : null,
             toolsOnly: widget.navigation && _tab == 3,
             entry: e,
             progress: _active[e.id],
@@ -642,6 +757,7 @@ class _HubFailed implements Exception {
 
 class _EntryCard extends StatelessWidget {
   const _EntryCard({
+    required this.onTransfer,
     required this.toolsOnly,
     required this.entry,
     required this.progress,
@@ -664,6 +780,7 @@ class _EntryCard extends StatelessWidget {
   final VoidCallback onDownload;
   final VoidCallback onScan;
   final VoidCallback? onHub;
+  final VoidCallback? onTransfer;
   final VoidCallback? onPin;
   final bool hosting;
 
@@ -804,6 +921,27 @@ class _EntryCard extends StatelessWidget {
                 hosting ? Icons.wifi_tethering_off : Icons.wifi_tethering,
               ),
               label: Text(hosting ? t.field_hub_stop : t.field_hub_start),
+            ),
+          if (toolsOnly &&
+              onHub != null &&
+              onTransfer != null &&
+              state == DownloadState.ready)
+            TextButton.icon(
+              onPressed: busy ? null : onTransfer,
+              style: TextButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              icon: const Icon(Icons.swap_horiz),
+              label: Text(t.field_hub_transfer),
+            ),
+          if (toolsOnly && state == DownloadState.ready && canDownload)
+            OutlinedButton.icon(
+              onPressed: busy ? null : onDownload,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              icon: const Icon(Icons.refresh),
+              label: Text(t.field_dist_action_again),
             ),
           if (!toolsOnly && state == DownloadState.ready) ...[
             const SizedBox(height: 12),
