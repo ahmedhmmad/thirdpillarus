@@ -28,7 +28,7 @@ describe('country messaging settings', () => {
       applicationsOpen: false, applicationsPausedMessage: { ar: '', en: '' }, invitationExpiryDays: 30,
       quietStart: '21:00', quietEnd: '07:00', fallbackHours: 6, familyEmailAllowed: false, digitalIdOnApproval: true, spouseCards: false,
       idDisplay: { photo: false, coveredMembers: true, programs: true, distributionDates: true, distributionLocations: true, beneficiarySince: true },
-      messagingPaused: true, monthlyBudgetUsd: null, warnPercent: 80, hourlyCap: 200, helpline: '',
+      messagingPaused: false, monthlyBudgetUsd: null, warnPercent: 80, hourlyCap: 200, helpline: '',
     });
   });
   it('keeps other keys and rejects bad values', () => {
