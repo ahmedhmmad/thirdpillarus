@@ -8,6 +8,7 @@ import '../api/errors.dart';
 import '../app.dart';
 import '../auth/session.dart';
 import '../data/db.dart';
+import '../env.dart';
 import '../l10n/app_localizations.dart';
 import '../scan/distribution_info.dart';
 import '../sync/queue_entry.dart';
@@ -106,6 +107,77 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     _s.puller.revision.removeListener(_load);
     _s.queue.revision.removeListener(_countQueue);
     super.dispose();
+  }
+
+  Future<void> _account() async {
+    final t = AppLocalizations.of(context);
+    final current = Localizations.localeOf(context).languageCode;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              t.field_home_account,
+              style: Theme.of(sheet).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              widget.session.name,
+              style: Theme.of(sheet).textTheme.titleMedium,
+            ),
+            if (widget.session.countryCode != null)
+              Text(widget.session.countryCode!),
+            const Divider(height: 32),
+            Text(
+              t.field_home_language,
+              style: Theme.of(sheet).textTheme.titleMedium,
+            ),
+            for (final code in ['en', 'ar'])
+              ListTile(
+                key: Key('language-$code'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  code == 'ar' ? t.field_home_arabic : t.field_home_english,
+                ),
+                selected: code == current,
+                trailing: code == current ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(sheet, code),
+              ),
+            const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.lock_outline),
+              title: Text(t.field_home_lockNow),
+              onTap: () => Navigator.pop(sheet, 'lock'),
+            ),
+            Text(
+              t.field_home_version(Env.appVersion),
+              style: Theme.of(sheet).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'lock') {
+      _s.lock.lock();
+      return;
+    }
+    try {
+      await _s.chooseLanguage(choice);
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(t.field_home_languageError)));
+      }
+    }
   }
 
   Future<void> _load() async {
@@ -486,12 +558,25 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                 key: ValueKey(_tab),
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Text(
-                    t.field_home_signedInAs(widget.session.name),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.slate2,
+                  if (widget.navigation)
+                    TextButton.icon(
+                      key: const Key('open-account'),
+                      onPressed: _account,
+                      style: TextButton.styleFrom(
+                        alignment: AlignmentDirectional.centerStart,
+                        minimumSize: const Size(48, 48),
+                        padding: EdgeInsets.zero,
+                      ),
+                      icon: const Icon(Icons.account_circle_outlined),
+                      label: Text(t.field_home_signedInAs(widget.session.name)),
+                    )
+                  else
+                    Text(
+                      t.field_home_signedInAs(widget.session.name),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.slate2,
+                      ),
                     ),
-                  ),
                   const SizedBox(height: 8),
                   _ModeChip(online: _online),
                   const SizedBox(height: 12),
@@ -637,6 +722,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: _EntryCard(
+            details: widget.navigation,
             onTransfer: _online && e.hasFieldPolicy ? () => _transfer(e) : null,
             toolsOnly: widget.navigation && _tab == 3,
             entry: e,
@@ -792,7 +878,9 @@ class _HubFailed implements Exception {
 }
 
 class _EntryCard extends StatelessWidget {
+  final bool details;
   const _EntryCard({
+    required this.details,
     required this.onTransfer,
     required this.toolsOnly,
     required this.entry,
@@ -824,6 +912,13 @@ class _EntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final address =
+        (entry.header['location'] as Map?)?['address'] as String? ?? '';
+    final stations = [
+      for (final station in (entry.header['stations'] as List? ?? const []))
+        if (station is Map && station['name'] is String)
+          station['name'] as String,
+    ];
     final busy = progress != null;
     final state = busy ? DownloadState.downloading : entry.state;
     final done = busy ? progress!.$1 : entry.done;
@@ -937,6 +1032,34 @@ class _EntryCard extends StatelessWidget {
               ),
             ),
           ],
+          if (details &&
+              (stations.isNotEmpty ||
+                  address.isNotEmpty ||
+                  entry.lateUntil != null))
+            Material(
+              type: MaterialType.transparency,
+              child: ExpansionTile(
+                key: const Key('distribution-details'),
+                tilePadding: EdgeInsets.zero,
+                title: Text(t.field_home_details),
+                expandedAlignment: AlignmentDirectional.centerStart,
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                childrenPadding: const EdgeInsets.only(bottom: 12),
+                children: [
+                  if (address.isNotEmpty) Text(address),
+                  if (entry.lateUntil != null)
+                    Text(t.field_home_lastDay(entry.lateUntil!)),
+                  if (stations.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      t.field_home_stations,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    for (final station in stations) Text(station),
+                  ],
+                ],
+              ),
+            ),
           if (onPin != null)
             TextButton.icon(
               onPressed: busy ? null : onPin,

@@ -38,7 +38,7 @@ Future<AppServices> _start() async {
     token: () async => (await db.currentSession())?.token,
     signals: signals,
   );
-  return AppServices(
+  final services = AppServices(
     db: db,
     lock: AppLock(LocalAuthAuthenticator()),
     keys: keys,
@@ -54,6 +54,8 @@ Future<AppServices> _start() async {
       appVersion: Env.appVersion,
     ),
   );
+  await services.restoreLanguage();
+  return services;
 }
 
 class _StartFailed extends StatelessWidget {

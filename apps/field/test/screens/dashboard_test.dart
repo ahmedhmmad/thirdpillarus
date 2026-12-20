@@ -2,6 +2,7 @@ import 'dart:convert' show jsonEncode, utf8;
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:bms_field/env.dart';
 import 'package:bms_field/screens/home_screen.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/foundation.dart'
@@ -42,6 +43,54 @@ void main() {
   }
 
   for (final lang in ['en', 'ar']) {
+    testWidgets('account, language and distribution details in $lang', (
+      tester,
+    ) async {
+      h.handler = (_) async => http.Response(
+        jsonEncode({
+          'items': [
+            {
+              'id': '11000000-0000-4000-8000-000000000020',
+              'date': '2026-12-20',
+              'title': 'Morning',
+              'status': 'scheduled',
+              'lateUntil': '2026-12-23',
+              'location': {'name': 'Hall', 'address': 'Test street'},
+              'stations': [
+                {'id': 'test', 'name': 'Desk B'},
+              ],
+            },
+          ],
+        }),
+        200,
+        headers: json,
+      );
+      await tester.runAsync(() => signInAs(h.db));
+      await tester.pumpWidget(
+        h.app(
+          HomeScreen(session: h.session, services: h.services),
+          lang: lang,
+        ),
+      );
+      await real(tester, 10);
+      await tester.tap(find.byKey(const Key('open-account')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(Env.appVersion), findsOneWidget);
+      final next = lang == 'ar' ? 'en' : 'ar';
+      await tester.tap(find.byKey(Key('language-$next')));
+      await real(tester, 5);
+      await tester.pumpAndSettle();
+      expect(h.services.language.value?.languageCode, next);
+      h.services.language.value = null;
+      await tester.runAsync(h.services.restoreLanguage);
+      expect(h.services.language.value?.languageCode, next);
+      await tester.tap(find.byKey(const Key('distribution-details')));
+      await tester.pumpAndSettle();
+      expect(find.text('Desk B'), findsOneWidget);
+      expect(find.text('Test street'), findsOneWidget);
+      expect(find.textContaining('2026-12-23'), findsOneWidget);
+    });
+
     if (const bool.fromEnvironment('FIELD_STORE_PREVIEWS')) {
       for (final (platform, width, height, ratio) in [
         (TargetPlatform.android, 1080, 1920, 3.0),

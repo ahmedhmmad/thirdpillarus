@@ -88,6 +88,26 @@ class AppServices {
   }
 
   final AppDatabase db;
+  final language = ValueNotifier<Locale?>(null);
+  Future<void> restoreLanguage() async {
+    final saved = await (db.select(
+      db.meta,
+    )..where((m) => m.key.equals('ui.language'))).getSingleOrNull();
+    if (saved != null && const {'ar', 'en'}.contains(saved.value)) {
+      language.value = Locale(saved.value);
+    }
+  }
+
+  Future<void> chooseLanguage(String code) async {
+    if (!const {'ar', 'en'}.contains(code)) return;
+    await db
+        .into(db.meta)
+        .insertOnConflictUpdate(
+          MetaCompanion.insert(key: 'ui.language', value: code),
+        );
+    language.value = Locale(code);
+  }
+
   final AppLock lock;
   final ApiClient api;
   final ApiSignals signals;
@@ -366,6 +386,15 @@ class BmsFieldApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final services = this.services;
+    if (services == null || locale != null) return _material(locale);
+    return ValueListenableBuilder<Locale?>(
+      valueListenable: services.language,
+      builder: (_, selected, _) => _material(selected),
+    );
+  }
+
+  Widget _material(Locale? locale) {
     final services = this.services;
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).app_name,
