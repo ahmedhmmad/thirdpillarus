@@ -137,6 +137,7 @@ class HubReceiver {
       }
       final dist = DistributionInfo.fromHeader(
         jsonDecode(active.headerJson) as Map<String, dynamic>,
+        heldReview: jsonDecode(active.manifestJson)['heldReview'] == true,
       );
       final hash = collection['method'] == 'scan'
           ? collection['tokenHash']

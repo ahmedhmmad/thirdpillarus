@@ -16,7 +16,7 @@ const enSentence =
 const arSentence =
     'لا يوجد اتصال. يُدفع هذا التوزيع من الزكاة المحتجزة ويحتاج إلى اتصال بالإنترنت. حاول مرة أخرى.';
 
-/// Plan call 2: a held-trust distribution never falls back to offline.
+/// Legacy packages need a connection. New packages explicitly support held review.
 void main() {
   setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
 
@@ -63,6 +63,20 @@ void main() {
     });
     await tester.pumpAndSettle();
   }
+
+  testWidgets('signed review capability allows an offline trust scan', (
+    tester,
+  ) async {
+    await setUpHarness(funding: 'held_trust');
+    await h.db.customStatement('update distributions set manifest_json = ?', [
+      '{"heldReview":true}',
+    ]);
+    h.offline = true;
+    await showScan(tester);
+    await slowScan(tester);
+    expect(find.byKey(const Key('result-card')), findsOneWidget);
+    expect(find.text(enSentence), findsNothing);
+  });
 
   for (final lang in ['en', 'ar']) {
     testWidgets(

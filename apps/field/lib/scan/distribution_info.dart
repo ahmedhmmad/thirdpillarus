@@ -23,29 +23,33 @@ class DistributionInfo {
     required this.locationName,
     this.fundingSource = 'pool',
     this.lateUntil,
+    this.heldReview = false,
   });
 
-  factory DistributionInfo.fromHeader(Map<String, dynamic> h) =>
-      DistributionInfo(
-        id: h['id'] as String,
-        title: h['title'] as String? ?? '',
-        refCode: h['refCode'] as String? ?? '',
-        status: h['status'] as String? ?? 'closed',
-        unit: h['unit'] as String? ?? 'household',
-        fundRule: h['fundRule'] as String? ?? 'zakat_and_sadaqah',
-        currency: h['currency'] as String? ?? '',
-        fundingSource: h['fundingSource'] as String? ?? 'pool',
-        date: h['date'] as String? ?? '',
-        lateUntil: h['lateUntil'] as String?,
-        locationName: (h['location'] as Map?)?['name'] as String? ?? '',
-        stations: [
-          for (final s in (h['stations'] as List? ?? const []))
-            StationInfo(
-              id: (s as Map)['id'] as String,
-              name: s['name'] as String? ?? '',
-            ),
-        ],
-      );
+  factory DistributionInfo.fromHeader(
+    Map<String, dynamic> h, {
+    bool heldReview = false,
+  }) => DistributionInfo(
+    heldReview: heldReview,
+    id: h['id'] as String,
+    title: h['title'] as String? ?? '',
+    refCode: h['refCode'] as String? ?? '',
+    status: h['status'] as String? ?? 'closed',
+    unit: h['unit'] as String? ?? 'household',
+    fundRule: h['fundRule'] as String? ?? 'zakat_and_sadaqah',
+    currency: h['currency'] as String? ?? '',
+    fundingSource: h['fundingSource'] as String? ?? 'pool',
+    date: h['date'] as String? ?? '',
+    lateUntil: h['lateUntil'] as String?,
+    locationName: (h['location'] as Map?)?['name'] as String? ?? '',
+    stations: [
+      for (final s in (h['stations'] as List? ?? const []))
+        StationInfo(
+          id: (s as Map)['id'] as String,
+          name: s['name'] as String? ?? '',
+        ),
+    ],
+  );
 
   final String id;
   final String title;
@@ -55,7 +59,9 @@ class DistributionInfo {
   final String fundRule;
   final String currency;
 
-  /// `pool` or `held_trust` (the package header's `fundingSource`). Held trust is online-only (plan call 2).
+  /// `pool` or `held_trust` (the package header's `fundingSource`).
+  final bool heldReview;
+  bool get requiresConnection => heldTrust && !heldReview;
   final String fundingSource;
   bool get heldTrust => fundingSource == 'held_trust';
   final String date;
@@ -85,6 +91,7 @@ class DistributionInfo {
         ? null
         : DistributionInfo.fromHeader(
             jsonDecode(row.headerJson) as Map<String, dynamic>,
+            heldReview: jsonDecode(row.manifestJson)['heldReview'] == true,
           );
   }
 

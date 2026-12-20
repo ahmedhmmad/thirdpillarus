@@ -121,18 +121,21 @@ void main() {
     },
   );
 
-  test('matching host device alone cannot authorize a local handover', () async {
-    final r = await request('r1');
-    await h.db.customStatement('update distributions set manifest_json = ?', [
-      jsonEncode({
-        'hub': {'deviceId': 'device', 'fingerprint': 'a' * 64},
-        'fieldPolicy': {'hubRequired': true},
-      }),
-    ]);
-    final client = HubClient(h.db, '', DateTime.now);
-    final answer = await client.send(r, {'deviceId': 'device'});
-    expect(answer?['status'], 'unavailable');
-  });
+  test(
+    'matching host device alone cannot authorize a local handover',
+    () async {
+      final r = await request('r1');
+      await h.db.customStatement('update distributions set manifest_json = ?', [
+        jsonEncode({
+          'hub': {'deviceId': 'device', 'fingerprint': 'a' * 64},
+          'fieldPolicy': {'hubRequired': true},
+        }),
+      ]);
+      final client = HubClient(h.db, '', DateTime.now);
+      final answer = await client.send(r, {'deviceId': 'device'});
+      expect(answer?['status'], 'unavailable');
+    },
+  );
 
   final png = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]);
 
@@ -403,7 +406,24 @@ void main() {
     expect(facts.collectedBy, 'Amina R.');
   });
 
-  test('a held-trust distribution never falls back: with no answer it says so, keeps the screen and queues nothing', () async {
+  test(
+    'review-capable held trust retains one queued offline record and receipt',
+    () async {
+      h.offline = true;
+      await h.db.customStatement('update distributions set manifest_json = ?', [
+        '{"heldReview":true}',
+      ]);
+      final out = await confirm.run(
+        await request('r2', heldTrust: true),
+        signature(),
+      );
+      expect(out, isA<HandoverSaved>());
+      expect((await h.db.queueFor('u1')).single.status, QueueStatus.waiting);
+      expect(await h.db.select(h.db.files).get(), isNotEmpty);
+    },
+  );
+
+  test('a legacy held-trust distribution never falls back: with no answer it says so, keeps the screen and queues nothing', () async {
     h.api.timeout = const Duration(milliseconds: 40);
     h.handler = (r) async {
       await Future<void>.delayed(const Duration(milliseconds: 150));

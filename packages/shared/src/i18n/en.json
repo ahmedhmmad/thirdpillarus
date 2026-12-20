@@ -3938,6 +3938,7 @@
     },
     "scan": {
       "eyebrow": "Scanning for",
+      "heldReview": "Offline handovers need manager and finance review before the balance changes.",
       "heldTrustOnline": "No connection. This distribution pays from held zakat and needs a connection. Try again.",
       "progress": "{count} of {total} collected",
       "pointCamera": "Point the camera at the QR code on the card",

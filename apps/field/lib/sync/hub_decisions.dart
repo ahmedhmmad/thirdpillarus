@@ -26,7 +26,7 @@ Future<HubDecision> decideHubCollection(
 }) => db.transaction(() async {
   final distribution = await DistributionInfo.load(db, distributionId);
   if (distribution == null ||
-      distribution.heldTrust ||
+      distribution.requiresConnection ||
       !const {'pending', 'scheduled'}.contains(distribution.status)) {
     return const HubDecision(HubStatus.unavailable);
   }

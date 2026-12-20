@@ -318,7 +318,9 @@ class Confirm {
     ApiError? error,
     Future<String?> Function()? approve,
   ) async {
-    if (request.heldTrust) {
+    if (request.heldTrust &&
+        (await DistributionInfo.load(db, request.distributionId))?.heldReview !=
+            true) {
       // Not discarded: the server may have written this UUID after the phone stopped waiting, and its declared files
       // would then be needed. They stay on disk and as unconfirmed rows until a definite answer (a retry with the same
       // UUID, a refusal, or the uploader's presign saying file_not_expected).

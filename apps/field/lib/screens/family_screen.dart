@@ -120,7 +120,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
   }
 
   bool get _heldOffline =>
-      widget.dist.heldTrust && _s.connection.online != true;
+      widget.dist.requiresConnection && _s.connection.online != true;
 
   bool get _canConfirm =>
       !_heldOffline &&
@@ -184,6 +184,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
         otherStationReason: _otherStation ? _reason.text.trim() : null,
         tokenHash: widget.tokenHash,
         heldTrust: widget.dist.heldTrust,
+        heldReview: widget.dist.heldReview,
       ),
     );
     if (!mounted) return;
@@ -649,6 +650,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 ),
               ),
             _confirmButton(t),
+            if (widget.dist.heldTrust &&
+                widget.dist.heldReview &&
+                _s.connection.online != true)
+              Text(t.field_scan_heldReview),
             if (!widget.dist.heldTrust && _r.people.isNotEmpty)
               FutureBuilder<String?>(
                 future: _program,

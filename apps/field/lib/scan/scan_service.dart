@@ -110,18 +110,18 @@ class ScanService {
       return await _fromOnline(dist, body, hash);
     } on ApiUnreachable {
       onReachable?.call(false);
-      if (dist.heldTrust) throw const HeldTrustOffline();
+      if (dist.requiresConnection) throw const HeldTrustOffline();
     } on TypeError {
       // An answer that is not a scan result (a proxy page, a newer server): the phone's own list decides, except on a
       // held-trust distribution, which never falls back.
-      if (dist.heldTrust) throw const HeldTrustOffline();
+      if (dist.requiresConnection) throw const HeldTrustOffline();
     } on ApiError catch (e) {
       // A server that failed (5xx), a session that ended (401) or an app the server wants updated (426) gave no answer
       // about this token: the person at the table must not be stopped, so the phone's own list decides, except on a
       // held-trust distribution, which keeps its own sentence. Every other refusal is real and is shown.
       if (e.status < 500 && e.status != 401 && e.status != 426) rethrow;
       if (e.status >= 500) onReachable?.call(false);
-      if (dist.heldTrust) throw const HeldTrustOffline();
+      if (dist.requiresConnection) throw const HeldTrustOffline();
     }
     return _local(dist, hash, stationId);
   }

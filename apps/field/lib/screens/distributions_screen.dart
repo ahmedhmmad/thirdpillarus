@@ -612,7 +612,6 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
             onHub:
                 Theme.of(context).platform == TargetPlatform.android &&
                     widget.session.leadCountryIds.contains(_country) &&
-                    e.header['fundingSource'] != 'held_trust' &&
                     const {'pending', 'scheduled'}.contains(e.status) &&
                     (_s.sync.distribution == null ||
                         _s.sync.distribution == e.id)
