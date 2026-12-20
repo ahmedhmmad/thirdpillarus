@@ -38,6 +38,7 @@ export function viewTabs(me: Me | undefined): Tab[] {
   const tabs: Tab[] = [];
   const beneficiaries = hasPermission(me, 'beneficiaries');
   if (beneficiaries) tabs.push({ to: '/beneficiaries', labelKey: 'nav.allBeneficiaries' });
+  if (beneficiaries) tabs.push({ to: '/beneficiaries/by-program', labelKey: 'nav.byProgram' });
   if (beneficiaries || hasPermission(me, 'zakat_review')) {
     tabs.push({ to: '/review', labelKey: 'nav.review' });
     tabs.push({ to: '/review?view=done', labelKey: 'nav.reviewDone' });

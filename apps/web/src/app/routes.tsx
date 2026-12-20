@@ -20,6 +20,7 @@ export interface RouteHandle { section: Section }
 const Intake = lazy(() => import('../features/intake/Intake').then((m) => ({ default: m.Intake })));
 
 const Beneficiaries = lazy(() => import('../features/beneficiaries/Beneficiaries').then((m) => ({ default: m.Beneficiaries })));
+const ByProgram = lazy(() => import('../features/beneficiaries/ByProgram').then((m) => ({ default: m.ByProgram })));
 const Household = lazy(() => import('../features/beneficiaries/Household').then((m) => ({ default: m.Household })));
 
 // Zakat settings are for the two locked roles only; the page stays out of the starting bundle.
@@ -108,6 +109,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/', element: <Landing /> },
           { path: '/beneficiaries', handle: BENEFICIARIES, element: <RequirePermission permission="beneficiaries" title="beneficiaries.title"><Suspense fallback={<Loading />}><Beneficiaries /></Suspense></RequirePermission> },
+          { path: '/beneficiaries/by-program', handle: BENEFICIARIES, element: <RequirePermission permission="beneficiaries" title="byProgram.title"><Suspense fallback={<Loading />}><ByProgram /></Suspense></RequirePermission> },
           { path: '/beneficiaries/:id', element: <RequirePermission permission="records" title="beneficiaries.household"><Suspense fallback={<Loading />}><Household /></Suspense></RequirePermission> },
           { path: '/review', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Review /></Suspense> },
           { path: '/invitations', handle: BENEFICIARIES, element: <RequirePermission permission="invitations" title="invitations.title" naming><Suspense fallback={<Loading />}><InvitationsPage /></Suspense></RequirePermission> },

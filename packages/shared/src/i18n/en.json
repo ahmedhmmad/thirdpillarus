@@ -27,6 +27,7 @@
     "adminLabel": "Admin and settings",
     "viewsLabel": "Beneficiary views",
     "allBeneficiaries": "All beneficiaries",
+    "byProgram": "By program",
     "reviewDone": "Completed reviews",
     "invitations": "Invitations",
     "logAssistance": "Log assistance",
@@ -654,6 +655,20 @@
       "validUntilPast": "The end date is in the past",
       "scopes": "Choose at least one scope"
     }
+  },
+  "byProgram": {
+    "title": "By program",
+    "eyebrow": "Records",
+    "pick": "Program",
+    "activeCount": "{count} active",
+    "statusLabel": "Enrollment status",
+    "all": "All",
+    "status": {"active": "Active", "waiting_list": "Pending", "completed": "Completed", "ended": "Cancelled"},
+    "col": {"name": "Name", "familyId": "Family ID", "covers": "Covers", "status": "Status", "enrolled": "Enrolled", "lastAid": "Last aid", "caseWorker": "Case worker"},
+    "empty": "No families are enrolled in this program with this status.",
+    "noPrograms": "No programs are offered in this country yet.",
+    "csv": "Download CSV",
+    "csvFailed": "The CSV could not be downloaded. Try again."
   },
   "beneficiaries": {
     "title": "Beneficiaries",

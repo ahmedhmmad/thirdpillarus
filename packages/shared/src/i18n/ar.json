@@ -27,6 +27,7 @@
     "adminLabel": "الإدارة والإعدادات",
     "viewsLabel": "عرض المستفيدين",
     "allBeneficiaries": "كل المستفيدين",
+    "byProgram": "حسب البرنامج",
     "reviewDone": "المراجعات المكتملة",
     "invitations": "الدعوات",
     "logAssistance": "تسجيل مساعدة",
@@ -654,6 +655,20 @@
       "validUntilPast": "تاريخ الانتهاء في الماضي",
       "scopes": "اختر نطاقًا واحدًا على الأقل"
     }
+  },
+  "byProgram": {
+    "title": "حسب البرنامج",
+    "eyebrow": "السجلات",
+    "pick": "البرنامج",
+    "activeCount": "{count} نشط",
+    "statusLabel": "حالة التسجيل",
+    "all": "الكل",
+    "status": {"active": "نشط", "waiting_list": "قيد الانتظار", "completed": "مكتمل", "ended": "ملغى"},
+    "col": {"name": "الاسم", "familyId": "رقم الأسرة", "covers": "عدد الأفراد", "status": "الحالة", "enrolled": "تاريخ التسجيل", "lastAid": "آخر مساعدة", "caseWorker": "مسؤول الحالة"},
+    "empty": "لا توجد أسر مسجلة في هذا البرنامج بهذه الحالة.",
+    "noPrograms": "لا توجد برامج متاحة في هذا البلد بعد.",
+    "csv": "تنزيل ملف CSV",
+    "csvFailed": "تعذر تنزيل ملف CSV. حاول مرة أخرى."
   },
   "beneficiaries": {
     "title": "المستفيدون",
