@@ -155,14 +155,34 @@ describe('distribution reminders (4c task 5)', () => {
     expect((await h.admin<{ v: number }>(`select schedule_version v from distributions where id = $1`, [d.id]))[0]!.v).toBe(1);
   });
 
-  it('a place change after a reminder went out does not queue that date again', async () => {
+  const sentOn = (d: string, day: string) => h.admin(`update outbox_messages set status = 'sent' where left(idempotency_key, length($1)) = $1 and status = 'queued' and vars->>'reminderDate' = $2`, [`remind:${d}:`, day]);
+  const liveDays = async (d: string) => (await live(d)).map((x) => [x.vars.reminderDate, x.vars.distributionDate]);
+
+  it('the date moves after a reminder went out: that day gets a corrected reminder', async () => {
     const d = await dist();
-    const f = await family();
-    await add(d.id, [f.householdId]);
-    await h.admin(`update outbox_messages set status = 'sent' where left(idempotency_key, length($1)) = $1 and vars->>'reminderDate' = '2099-03-08'`, [`remind:${d.id}:`]);
+    await add(d.id, [(await family()).householdId]);
+    await sentOn(d.id, '2099-03-08');
+    await patch(d.id, { date: '2099-03-08' });
+    expect(await liveDays(d.id)).toEqual([['2099-03-06', '2099-03-08'], ['2099-03-08', '2099-03-08']]);
+  });
+
+  it('the place changes after a reminder went out: that day gets a corrected reminder', async () => {
+    const d = await dist();
+    await add(d.id, [(await family()).householdId]);
+    await sentOn(d.id, '2099-03-08');
     const other = (await inC(h.post('/api/locations', manager, { name: 'Other Hall', address: 'Side St', mapUrl: 'https://maps.google.com/?q=3,4' })).expect(201)).body.id;
     await patch(d.id, { locationId: other });
-    expect((await live(d.id)).map((x) => [x.vars.scheduleVersion, x.vars.reminderDate])).toEqual([['2', '2099-03-10']]);
+    const l = await live(d.id);
+    expect(l.map((x) => [x.vars.reminderDate, x.vars.locationId])).toEqual([['2099-03-08', other], ['2099-03-10', other]]);
+  });
+
+  it('the date moves away and back to what was already said: nothing is re-sent', async () => {
+    const d = await dist();
+    await add(d.id, [(await family()).householdId]);
+    await sentOn(d.id, '2099-03-08');
+    await patch(d.id, { date: '2099-03-20' });
+    await patch(d.id, { date: '2099-03-10' });
+    expect(await liveDays(d.id)).toEqual([['2099-03-10', '2099-03-10']]);
   });
 
   it('type off (the 4c default) -> no rows, and scheduling succeeds', async () => {

@@ -1,5 +1,5 @@
--- Phase 4c, Task 5: distribution reminders. A reminder row carries four internal fields in `vars` (its distribution, recipient,
--- schedule version and local date), so the worker can check at send time that it is still needed without parsing the key. They are
+-- Phase 4c, Task 5: distribution reminders. A reminder row carries six internal fields in `vars` (its distribution, recipient,
+-- schedule version, local date, and the distribution date and place it announces), so the worker can check at send time that it is still needed without parsing the key. They are
 -- allowed on distribution_reminder rows only and are never sent to Twilio (the worker renders the allowlist alone).
 -- app.reminder_state gives the worker what it checks and renders, for ONE row. Recovery: forward fix only (add-only; the check is a superset).
 
@@ -8,7 +8,7 @@ alter table outbox_messages add constraint household_vars_allowlist check (
   recipient_kind <> 'household'
   or (jsonb_typeof(vars) = 'object'
       and (vars - array['firstName', 'refCode', 'linkRef', 'orgShortName']
-                - (case when purpose = 'distribution_reminder' then array['distributionId', 'recipientId', 'scheduleVersion', 'reminderDate'] else array[]::text[] end)) = '{}'::jsonb
+                - (case when purpose = 'distribution_reminder' then array['distributionId', 'recipientId', 'scheduleVersion', 'reminderDate', 'distributionDate', 'locationId'] else array[]::text[] end)) = '{}'::jsonb
       and (not (vars ? 'linkRef') or vars ->> 'linkRef' ~ '^(digital|invitation):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'))
 );
 

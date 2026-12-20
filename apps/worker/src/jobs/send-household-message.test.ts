@@ -577,6 +577,14 @@ describe('send-household-message job', () => {
       expect(twilio.sent).toHaveLength(0);
     });
 
+    it('a reminder already sent for that day is sent again when it announced another date or place', async () => {
+      const s = await setup();
+      await admin(`update outbox_messages set status = 'sent', sent_at = now() - interval '2 days', vars = vars || '{"distributionDate":"2026-12-20"}'::jsonb where id = $1`, [s.id]);
+      await admin(`update distributions set schedule_version = 2 where id = $1`, [s.d]);
+      const corrected = (await admin<{ id: string }>(`update outbox_messages set vars = vars || '{"distributionDate":"2026-12-19"}'::jsonb where id = $1 returning id`, [await s.row('2026-12-17', 2)]))[0]!.id;
+      expect(await send(corrected)).toBe('accepted');
+    });
+
     it('internal reminder fields are refused on any other purpose (database allowlist)', async () => {
       const f = await family();
       await expect(queued(f, { vars: { reminderDate: '2026-12-17' } })).rejects.toThrow(/household_vars_allowlist/);

@@ -10,7 +10,7 @@ export const STORED_VARIABLES = ['firstName', 'refCode', 'linkRef', 'orgShortNam
 export type AllowedVariable = (typeof ALLOWED_VARIABLES)[number];
 /** A distribution reminder also says when and where (Task 5). Its row stores these internal fields (migration 0076): checked, never sent. */
 export const REMINDER_VARIABLES = ['date', 'place'] as const;
-export const REMINDER_STORED = ['distributionId', 'recipientId', 'scheduleVersion', 'reminderDate'] as const;
+export const REMINDER_STORED = ['distributionId', 'recipientId', 'scheduleVersion', 'reminderDate', 'distributionDate', 'locationId'] as const;
 export type ReminderVariable = (typeof REMINDER_VARIABLES)[number];
 
 /** The distribution date written out in the row's language, with Latin digits ("20 December 2026", "20 ديسمبر 2026"). */

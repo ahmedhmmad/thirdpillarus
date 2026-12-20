@@ -35,8 +35,8 @@ export function reminderDates(d: { date: string; lateUntil: string | null }, tim
  */
 export async function queueReminders(tx: Kysely<DB>, outbox: OutboxService, distributionId: string, recipientIds?: string[]): Promise<void> {
   const now = outbox.now();
-  const d = (await sql<{ status: string; country_id: string; date: string; late_until: string | null; version: number; time_zone: string; today: string; late_evening: boolean }>`
-    select d.status, d.country_id, to_char(d.date, 'YYYY-MM-DD') as date, to_char(d.late_until, 'YYYY-MM-DD') as late_until, d.schedule_version as version, c.time_zone,
+  const d = (await sql<{ status: string; country_id: string; date: string; late_until: string | null; location_id: string; version: number; time_zone: string; today: string; late_evening: boolean }>`
+    select d.status, d.country_id, to_char(d.date, 'YYYY-MM-DD') as date, to_char(d.late_until, 'YYYY-MM-DD') as late_until, d.location_id, d.schedule_version as version, c.time_zone,
            to_char((${now}::timestamptz at time zone c.time_zone)::date, 'YYYY-MM-DD') as today,
            (${now}::timestamptz at time zone c.time_zone)::time >= time '21:00' as late_evening
     from distributions d join countries c on c.id = d.country_id where d.id = ${distributionId}::uuid`.execute(tx)).rows[0];
@@ -65,7 +65,7 @@ export async function queueReminders(tx: Kysely<DB>, outbox: OutboxService, dist
 
   const beforeDay = dates.some((x) => x < d.date);
   const sent = new Set((await sql<{ k: string }>`
-    select (vars ->> 'recipientId') || ':' || (vars ->> 'reminderDate') as k from outbox_messages
+    select concat_ws(':', vars ->> 'recipientId', vars ->> 'reminderDate', vars ->> 'distributionDate', vars ->> 'locationId') as k from outbox_messages
     where left(idempotency_key, length(${reminderPrefix(distributionId)})) = ${reminderPrefix(distributionId)}
       and status in ('processing', 'accepted', 'sent', 'delivered', 'read', 'awaiting_investigation')`.execute(tx)).rows.map((x) => x.k));
   for (const r of recipients) {
@@ -74,13 +74,14 @@ export async function queueReminders(tx: Kysely<DB>, outbox: OutboxService, dist
       continue;
     }
     for (const day of dates) {
-      if (sent.has(`${r.id}:${day}`)) continue; // told already under an earlier version: never twice for one date
+      // the same day's reminder saying the same thing (date and place) already went out under an earlier version: never twice
+      if (sent.has(`${r.id}:${day}:${d.date}:${d.location_id}`)) continue;
       const at = starts.get(day)!;
       const res = await outbox.queueHouseholdMessage(tx, {
         purpose: 'distribution_reminder', householdId: r.household_id, personId: r.person_id, trigger: distributionId,
         idempotencyKey: reminderKey(distributionId, d.version, r.id, day),
         notBefore: at.getTime() > now.getTime() ? at : null, openProblem: false,
-        vars: { distributionId, recipientId: r.id, scheduleVersion: String(d.version), reminderDate: day },
+        vars: { distributionId, recipientId: r.id, scheduleVersion: String(d.version), reminderDate: day, distributionDate: d.date, locationId: d.location_id },
         ...(r.link ? { linkRef: `digital:${r.link}` } : {}),
       });
       if (res.status === 'suppressed' && day < d.date && PROBLEMS.has(res.reason ?? '')) {
@@ -100,12 +101,4 @@ export async function rescheduleReminders(tx: Kysely<DB>, outbox: OutboxService,
   await sql`update distributions set schedule_version = schedule_version + 1 where id = ${distributionId}::uuid`.execute(tx);
   await outbox.cancelUnsent(tx, reminderPrefix(distributionId), 'distribution_changed');
   await queueReminders(tx, outbox, distributionId);
-}
-
-/** A recipient back on the list: its reminders cancelled at removal (current version) are queued again; the dispatcher sends them when due. */
-export async function restoreRecipientReminders(tx: Kysely<DB>, distributionId: string, recipientId: string): Promise<void> {
-  const v = (await sql<{ v: number }>`select schedule_version as v from distributions where id = ${distributionId}::uuid`.execute(tx)).rows[0]!.v;
-  const prefix = `${reminderPrefix(distributionId)}v${v}:${recipientId}:`;
-  await sql`update outbox_messages set status = 'queued', suppress_reason = null, updated_at = now()
-    where status = 'suppressed' and suppress_reason = 'distribution_changed' and left(idempotency_key, length(${prefix})) = ${prefix}`.execute(tx);
 }

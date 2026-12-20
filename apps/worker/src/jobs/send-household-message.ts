@@ -140,11 +140,13 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   if (row.purpose === 'distribution_reminder') {
     if (!reminder?.needed) return suppress('reminder_not_needed');
     if (reminder.expired) return suppress('reminder_expired');
-    // one reminder per recipient and date, whatever version queued it (a changed place or late date must not tell the family twice)
+    // one reminder per recipient and date, whatever version queued it (a changed late date must not tell the family twice)
     const told = (await sql<{ n: number }>`select count(*)::int as n from outbox_messages o join outbox_messages me on me.id = ${row.id}::uuid
       where o.id <> me.id and o.purpose = 'distribution_reminder' and o.status in ('accepted', 'sent', 'delivered', 'read')
         and o.vars ->> 'distributionId' = me.vars ->> 'distributionId' and o.vars ->> 'recipientId' = me.vars ->> 'recipientId'
-        and o.vars ->> 'reminderDate' = me.vars ->> 'reminderDate'`.execute(db)).rows[0]!.n;
+        and o.vars ->> 'reminderDate' = me.vars ->> 'reminderDate'
+        -- only when it said the same thing: a moved date or place sends a corrected reminder
+        and o.vars ->> 'distributionDate' is not distinct from me.vars ->> 'distributionDate' and o.vars ->> 'locationId' is not distinct from me.vars ->> 'locationId'`.execute(db)).rows[0]!.n;
     if (told > 0) return suppress('duplicate_recent');
   }
   const choice = await chooseTemplate(db, { countryId: row.country_id, purpose: row.purpose, language: row.language, channel: row.channel });
