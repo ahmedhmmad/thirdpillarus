@@ -969,6 +969,142 @@
         }
       }
     },
+    "/api/programs/{id}/members": {
+      "get": {
+        "operationId": "ProgramsController_members",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar for Arabic names; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "waiting_list",
+                "completed",
+                "ended"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ProgramMembersViewSchema: the households of x-country-id enrolled in the program, by name"
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/members.csv": {
+      "get": {
+        "operationId": "ProgramsController_membersCsv",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar for Arabic headers and labels; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "waiting_list",
+                "completed",
+                "ended"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The members as CSV: UTF-8 with a BOM, CRLF lines, no phone or ID numbers; sent as an attachment. Audited.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}": {
+      "get": {
+        "operationId": "FormSettingsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}/draft": {
+      "put": {
+        "operationId": "FormSettingsController_saveDraft",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "operationId": "FormSettingsController_discardDraft",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}/publish": {
+      "post": {
+        "operationId": "FormSettingsController_publish",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}/restore/{version}": {
+      "post": {
+        "operationId": "FormSettingsController_restore",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/audit": {
       "get": {
         "operationId": "AuditController_list",
@@ -1482,6 +1618,17 @@
         },
         "responses": {
           "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/intake/form": {
+      "get": {
+        "operationId": "IntakeFormController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
             "description": ""
           }
         }
