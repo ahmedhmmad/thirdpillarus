@@ -206,6 +206,35 @@ describe('field offline package', () => {
     expect(await endpoint(outsider)).toBeUndefined();
   });
 
+  it('changes hub only after release and a fresh enrolled supervisor approval', async () => {
+    const lead = await phone([[gz, 'country_manager']]);
+    const backup = await phone([[gz, 'country_manager']]);
+    const worker = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    const base = `/api/field/distributions/${d.id}`;
+    const route = base + '/supervisor-pin';
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2), ($1,$3), ($1,$4)', [d.id, lead.u.id, backup.u.id, worker.u.id]);
+    const old = '1'.repeat(64);
+    const next = '2'.repeat(64);
+    expect((await lead.post(base + '/package', { hubFingerprint: old })).status).toBe(201);
+    const issue = await lead.post(route);
+    const credential = { supervisorId: lead.u.id, pin: issue.body.pin };
+    const change = { ...credential, previous: old, fingerprint: next };
+    const transfer = route + '/takeover';
+    expect((await backup.post(route + '/enroll', credential)).status).toBe(200);
+    expect((await backup.post(transfer, change)).status).toBe(403);
+    expect((await backup.post(route + '/release', { fingerprint: old })).status).toBe(403);
+    expect((await lead.post(route + '/release', { fingerprint: old })).status).toBe(200);
+    expect((await worker.post(transfer, change)).status).toBe(403);
+    const wrong = credential.pin === '000000' ? '000001' : '000000';
+    expect((await backup.post(transfer, { ...change, pin: wrong })).status).toBe(403);
+    expect((await backup.post(transfer, change)).status).toBe(200);
+    expect((await backup.post(transfer, change)).status).toBe(403);
+    const pack = PackageManifestSchema.parse((await download(worker, d.id)).body);
+    const { texts } = await fetchAll(worker, pack);
+    expect(JSON.parse(texts[0]!).hub).toEqual({ deviceId: backup.device, fingerprint: next });
+  });
+
   it('includes a signed staff roster only for an assigned lead', async () => {
     const lead = await phone([[gz, 'country_manager']]);
     const worker = await phone([[gz, 'case_worker']]);

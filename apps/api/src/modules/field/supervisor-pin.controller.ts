@@ -14,6 +14,9 @@ import { FieldError } from './field.errors';
 const derive = promisify(scrypt);
 const id = new ZodPipe(uuidSchema);
 const enrollment = z.object({ supervisorId: uuidSchema, pin: z.string().regex(/^[0-9]{6}$/) });
+const fingerprint = z.string().regex(/^[0-9a-f]{64}$/);
+const release = z.object({ fingerprint }).strict();
+const takeover = enrollment.extend({ previous: fingerprint, fingerprint }).strict();
 type Phone = FieldRequest & { ctx: RequestCtx };
 const denied = () => new FieldError('pin_denied', 'Check the distribution assignment and ask the supervisor to verify the PIN.');
 
@@ -62,6 +65,65 @@ export class SupervisorPinController {
       await sql`select app.audit_business('field_pin_issued','Distribution supervisor PIN issued',jsonb_build_object('distributionId',${dist}::uuid))`.execute(tx);
     });
     return { pin };
+  }
+
+  @Post('release') @HttpCode(200) @Permission('approve_overrides', 'country')
+  async releaseHub(@Param('distributionId', id) dist: string, @Headers('x-country-id') c: string, @Req() req: Phone,
+    @Body(new ZodPipe(release)) body: z.output<typeof release>) {
+    const country = c.toLowerCase();
+    const device = req.device!.id;
+    if (!req.bearer || req.sessionDeviceId !== device) throw denied();
+    await this.assigned(req.ctx, country, dist, req.ctx.userId);
+    await withTx(req.ctx, async tx => {
+      const changed = await sql`update field_hubs set released_at = coalesce(released_at, now())
+        where distribution_id = ${dist}::uuid and country_id = ${country}::uuid and device_id = ${device}::uuid
+          and user_id = ${req.ctx.userId}::uuid and fingerprint = ${body.fingerprint}
+        returning distribution_id`.execute(tx);
+      if (!changed.rows.length) throw denied();
+      await sql`select app.audit_business('field_hub_release','Distribution hub released',
+        jsonb_build_object('distributionId',${dist}::uuid,'deviceId',${device}::uuid))`.execute(tx);
+    });
+    return { ok: true };
+  }
+
+  @Post('takeover') @HttpCode(200) @Permission('approve_overrides', 'country') @Header('Cache-Control','no-store')
+  async replaceHub(@Param('distributionId', id) dist: string, @Headers('x-country-id') c: string, @Req() req: Phone,
+    @Body(new ZodPipe(takeover)) body: z.output<typeof takeover>) {
+    const country = c.toLowerCase();
+    const device = req.device!.id;
+    const { previous, fingerprint: next, supervisorId, pin } = body;
+    if (!req.bearer || req.sessionDeviceId !== device || previous === next) throw denied();
+    await this.assigned(req.ctx, country, dist, supervisorId);
+    const outcome = await withTx(req.ctx, async tx => {
+      const host = (await sql<{device_id: string}>`select device_id from field_hubs
+        where distribution_id = ${dist}::uuid and country_id = ${country}::uuid and fingerprint = ${previous}
+          and released_at is not null and device_id <> ${device}::uuid
+          and exists (select 1 from devices where id = ${device}::uuid and user_id = ${req.ctx.userId}::uuid
+            and platform = 'android' and revoked_at is null and wipe_requested_at is null)
+        for update`.execute(tx)).rows[0];
+      if (!host) return 'denied';
+      const row = (await sql<{failures: number; salt: Buffer; verifier: Buffer}>`
+        select e.failures, p.salt, p.verifier from field_pin_enrollments e
+        join field_supervisor_pins p using (distribution_id, supervisor_id)
+        where e.distribution_id = ${dist}::uuid and p.country_id = ${country}::uuid
+          and e.supervisor_id = ${supervisorId}::uuid and e.device_id = ${device}::uuid and e.enrolled_at is not null
+        for update of e`.execute(tx)).rows[0];
+      if (!row) return 'denied';
+      if (row.failures >= 5) return 'locked';
+      const valid = timingSafeEqual(await derive(pin, row.salt, 32) as Buffer, row.verifier);
+      await sql`update field_pin_enrollments set failures = ${valid ? 0 : row.failures + 1}
+        where distribution_id = ${dist}::uuid and device_id = ${device}::uuid and supervisor_id = ${supervisorId}::uuid`.execute(tx);
+      if (!valid) return row.failures === 4 ? 'locked' : 'denied';
+      await sql`update field_hubs set user_id = ${req.ctx.userId}::uuid, device_id = ${device}::uuid,
+        fingerprint = ${next}, registered_at = now(), released_at = null where distribution_id = ${dist}::uuid`.execute(tx);
+      await sql`select app.audit_business('field_hub_takeover','Supervisor approved distribution hub transfer',
+        jsonb_build_object('distributionId',${dist}::uuid,'supervisorId',${supervisorId}::uuid,
+          'previousDeviceId',${host.device_id}::uuid,'deviceId',${device}::uuid))`.execute(tx);
+      return 'ok';
+    });
+    if (outcome === 'locked') throw new FieldError('pin_locked', 'Five attempts failed on this phone.');
+    if (outcome !== 'ok') throw denied();
+    return { ok: true };
   }
 
   @Post('enroll') @HttpCode(200) @Permission('distributions','country') @Header('Cache-Control','no-store')
