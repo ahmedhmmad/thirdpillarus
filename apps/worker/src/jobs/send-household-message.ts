@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import { recipientNumber } from '../recipient-allowlist';
-import { CountryReachSettingsSchema, PURPOSE_CONSENT, type MessagePurpose } from '@bms/shared';
+import { CountryReachSettingsSchema, PURPOSE_CONSENT, purposeDefaultEnabled, type MessagePurpose } from '@bms/shared';
 import { TwilioHttpError, hasConsent, quietUntil, reserve, settle, type ActiveConfig, type TwilioPort } from '@bms/messaging';
 import type { LinkResolver } from '../messaging/link';
 import { buildVariables, chooseTemplate, ORG_SHORT_NAME, TEST_VARIABLES } from '../messaging/render';
@@ -117,7 +117,8 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   // 2. the type (the test message is the admin's own choice) and the template and sender for this country
   if (!test) {
     const type = (await sql<{ enabled: boolean }>`select enabled from messaging_type_settings where country_id = ${row.country_id}::uuid and purpose = ${row.purpose}`.execute(db)).rows[0];
-    if (type && !type.enabled) return suppress('type_disabled');
+    // no row: the code default (the 4c types start off, call 1); a type switched off after queuing is caught here (call 5)
+    if (!(type ? type.enabled : purposeDefaultEnabled(row.purpose))) return suppress('type_disabled');
   }
   const choice = await chooseTemplate(db, { countryId: row.country_id, purpose: row.purpose, language: row.language, channel: row.channel });
   if (!choice.ok) return suppress(choice.reason);

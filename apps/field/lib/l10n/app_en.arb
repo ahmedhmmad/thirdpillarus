@@ -497,6 +497,7 @@
       "until": {}
     }
   },
+  "errors_repeat_not_allowed": "Only the distribution reminder can be sent again.",
   "errors_reversal_open": "This aid already has an open reversal request, so the decision cannot reverse it again. Ask a Country Manager to approve or reject that request first, or choose Keep as recorded.",
   "errors_rollback_invalid": "This earlier set of credentials is no longer accepted by Twilio ({problems}), so it was not restored and the current settings are unchanged. Enter new credentials instead.",
   "@errors_rollback_invalid": {
@@ -542,6 +543,12 @@
       "problem": {}
     }
   },
+  "errors_template_not_mapped": "Choose a template for {purpose} under Senders and templates before switching it on.",
+  "@errors_template_not_mapped": {
+    "placeholders": {
+      "purpose": {}
+    }
+  },
   "errors_test_message_unusable": "A test message cannot be sent for this country and message type ({reason}). Open the mappings above, give the type an approved template, then try again.",
   "@errors_test_message_unusable": {
     "placeholders": {
@@ -549,6 +556,12 @@
     }
   },
   "errors_time_zone_invalid": "The time zone for the report is not recognised. Reload the page, or ask the system administrator if it keeps happening.",
+  "errors_timing_not_allowed": "This message can only be sent: {allowed}.",
+  "@errors_timing_not_allowed": {
+    "placeholders": {
+      "allowed": {}
+    }
+  },
   "errors_token_reissue_closed": "The distribution {distributionRef} is closed, so no new tokens can be issued. Ask a Country Manager to reopen it first.",
   "@errors_token_reissue_closed": {
     "placeholders": {

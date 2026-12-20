@@ -12256,7 +12256,11 @@
                     "enum": [
                       "invitation",
                       "application_received",
-                      "approval_digital_id"
+                      "approval_digital_id",
+                      "waiting_list",
+                      "not_approved",
+                      "additional_document",
+                      "distribution_reminder"
                     ]
                   },
                   "channel": {
@@ -12827,6 +12831,82 @@
         "responses": {
           "200": {
             "description": "`items`: kind (template_not_approved, sender_missing, awaiting_investigation, consent_exception, budget_warning), key, action, actionAllowed, params. `moreMessages`: more awaiting-investigation messages exist than listed."
+          }
+        }
+      }
+    },
+    "/api/messaging/types": {
+      "get": {
+        "operationId": "TypesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "operationId": "TypesController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "invitation",
+                      "application_received",
+                      "approval_digital_id",
+                      "waiting_list",
+                      "not_approved",
+                      "additional_document",
+                      "distribution_reminder"
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "timing": {
+                    "type": "string",
+                    "enum": [
+                      "immediate",
+                      "one_hour",
+                      "next_morning",
+                      "d7",
+                      "d3",
+                      "d2",
+                      "d1"
+                    ]
+                  },
+                  "repeat": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "day",
+                      "late"
+                    ]
+                  }
+                },
+                "required": [
+                  "countryId",
+                  "purpose",
+                  "enabled",
+                  "timing"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
           }
         }
       }

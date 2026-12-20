@@ -1,11 +1,10 @@
 import { z } from 'zod';
 import type { ConsentPurpose } from './consent';
 
-/** Every message type (design 5.2). Phase 4b builds the first three; the rest are Phase 4c. */
+/** Every message type (design 5.2). Phase 4b built the first three; Phase 4c the rest. */
 export const MESSAGE_PURPOSES = [
   'invitation', 'application_received', 'approval_digital_id', 'waiting_list', 'not_approved', 'additional_document', 'distribution_reminder',
 ] as const;
-export const PHASE_4B_PURPOSES = ['invitation', 'application_received', 'approval_digital_id'] as const;
 export type MessagePurpose = (typeof MESSAGE_PURPOSES)[number];
 
 /** The consent a message needs: every listed purpose must be in force for the person, contact point and channel. */
@@ -32,6 +31,48 @@ export type MessageTiming = (typeof MESSAGE_TIMINGS)[number];
 
 export const MessagePurposeSchema = z.enum(MESSAGE_PURPOSES);
 export const MessageTimingSchema = z.enum(MESSAGE_TIMINGS);
+
+/** A distribution reminder's timing: immediately, or this many days before the distribution. */
+export const REMINDER_TIMINGS = ['immediate', 'd7', 'd3', 'd2', 'd1'] as const;
+/** What else the reminder does: nothing, again on the morning of the distribution, or then every 3 days during late collection. */
+export const REMINDER_REPEATS = ['none', 'day', 'late'] as const;
+export type ReminderRepeat = (typeof REMINDER_REPEATS)[number];
+/** Every value `messaging_type_settings.timing` takes. */
+export const TYPE_TIMINGS = [...MESSAGE_TIMINGS, 'd7', 'd3', 'd2', 'd1'] as const;
+export type TypeTiming = (typeof TYPE_TIMINGS)[number];
+
+/** The timings each type offers (the mockup's message types panel), its default first. Invitation is not in the panel: it keeps 4b's three. */
+const PURPOSE_TIMINGS: Record<MessagePurpose, readonly TypeTiming[]> = {
+  invitation: MESSAGE_TIMINGS,
+  application_received: ['immediate', 'one_hour'],
+  approval_digital_id: ['immediate', 'one_hour', 'next_morning'],
+  waiting_list: ['immediate', 'next_morning'],
+  not_approved: ['next_morning', 'immediate'],
+  additional_document: ['immediate', 'next_morning'],
+  distribution_reminder: REMINDER_TIMINGS,
+};
+export const purposeTimings = (p: MessagePurpose): readonly TypeTiming[] => PURPOSE_TIMINGS[p];
+/** The timing a country uses until it saves one. */
+export const purposeDefaultTiming = (p: MessagePurpose): TypeTiming => PURPOSE_TIMINGS[p][0]!;
+/** Call 1: the four 4c types start off, so a deploy never sends a message nobody chose; the 4b types keep sending as before. */
+export const purposeDefaultEnabled = (p: MessagePurpose): boolean => p === 'invitation' || p === 'application_received' || p === 'approval_digital_id';
+
+/** One type's settings as the API takes them; the purpose rules are checked by the service, so each refusal carries its own code. */
+export const MessageTypeSettingInputSchema = z.object({
+  countryId: z.string().uuid(),
+  purpose: MessagePurposeSchema,
+  enabled: z.boolean(),
+  timing: z.enum(TYPE_TIMINGS),
+  repeat: z.enum(REMINDER_REPEATS).optional(),
+});
+export type MessageTypeSettingInput = z.infer<typeof MessageTypeSettingInputSchema>;
+
+/** A type's settings: the timing is one the purpose offers, and only the reminder has a repeat. */
+export const MessageTypeSettingSchema = MessageTypeSettingInputSchema.omit({ countryId: true }).superRefine((v, ctx) => {
+  if (!purposeTimings(v.purpose).includes(v.timing)) ctx.addIssue({ code: 'custom', path: ['timing'], message: `Allowed: ${purposeTimings(v.purpose).join(', ')}` });
+  if (v.repeat !== undefined && v.purpose !== 'distribution_reminder') ctx.addIssue({ code: 'custom', path: ['repeat'], message: 'Only the distribution reminder repeats' });
+});
+export type MessageTypeSetting = z.infer<typeof MessageTypeSettingSchema>;
 
 
 // ---- the System Admin settings API (design 5.1)
@@ -69,7 +110,7 @@ export type MessagingMappingsInput = z.infer<typeof MessagingMappingsSchema>;
 export const MessagingTestMessageSchema = z.object({
   number: z.string().trim().regex(/^\+[1-9]\d{6,14}$/, 'Must be an E.164 number such as +970590000000'),
   countryId: z.string().uuid(),
-  purpose: z.enum(PHASE_4B_PURPOSES),
+  purpose: MessagePurposeSchema,
   channel: z.enum(['whatsapp', 'sms']),
   confirm: z.boolean().optional(),
 });

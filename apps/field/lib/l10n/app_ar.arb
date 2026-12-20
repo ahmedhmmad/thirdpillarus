@@ -497,6 +497,7 @@
       "until": {}
     }
   },
+  "errors_repeat_not_allowed": "تذكير التوزيع وحده يمكن إرساله مرة أخرى.",
   "errors_reversal_open": "لهذه المساعدة طلب عكس مفتوح بالفعل، لذلك لا يمكن للقرار عكسها مرة أخرى. اطلب من مدير الدولة الموافقة على ذلك الطلب أو رفضه أولاً، أو اختر الإبقاء كما سُجّل.",
   "errors_rollback_invalid": "لم تعد Twilio تقبل مجموعة البيانات السابقة هذه ({problems})، لذلك لم تُستعد وبقيت الإعدادات الحالية كما هي. أدخل بيانات جديدة بدلاً منها.",
   "@errors_rollback_invalid": {
@@ -542,6 +543,12 @@
       "problem": {}
     }
   },
+  "errors_template_not_mapped": "اختر قالبًا لـ {purpose} في المرسلين والقوالب قبل تشغيلها.",
+  "@errors_template_not_mapped": {
+    "placeholders": {
+      "purpose": {}
+    }
+  },
   "errors_test_message_unusable": "لا يمكن إرسال رسالة اختبار لهذا البلد ولهذا النوع من الرسائل ({reason}). افتح الربط أعلاه وأعطِ هذا النوع قالبًا معتمدًا ثم حاول مرة أخرى.",
   "@errors_test_message_unusable": {
     "placeholders": {
@@ -549,6 +556,12 @@
     }
   },
   "errors_time_zone_invalid": "المنطقة الزمنية للتقرير غير معروفة. أعد تحميل الصفحة، أو أبلغ مدير النظام إذا تكرر ذلك.",
+  "errors_timing_not_allowed": "لا يمكن إرسال هذه الرسالة إلا: {allowed}.",
+  "@errors_timing_not_allowed": {
+    "placeholders": {
+      "allowed": {}
+    }
+  },
   "errors_token_reissue_closed": "التوزيع {distributionRef} مغلق فلا يمكن إصدار رموز جديدة. اطلب من مدير الدولة إعادة فتحه أولًا.",
   "@errors_token_reissue_closed": {
     "placeholders": {

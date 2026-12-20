@@ -2047,7 +2047,10 @@
     "distribution_not_downloadable": "This distribution is {status}, so it cannot be downloaded for offline use. Choose a distribution that is pending or scheduled.",
     "receipt_required": "Cash handovers need a receipt: a signature, a thumbprint, or the paper sheet. Choose how the family confirmed receipt, then save again.",
     "sync_item_invalid": "The server could not read this saved item ({problem}), so it was not saved. Update the app and send again; if it keeps happening, ask a Country Manager to report it.",
-    "offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch."
+    "offline_mode_not_here": "This request records an online handover, so it cannot carry an offline mode. Handovers made offline are sent from the field app, which sends them in its own batch.",
+    "timing_not_allowed": "This message can only be sent: {allowed}.",
+    "template_not_mapped": "Choose a template for {purpose} under Senders and templates before switching it on.",
+    "repeat_not_allowed": "Only the distribution reminder can be sent again."
   },
   "distributions": {
     "overrideReasons": {
@@ -2783,7 +2786,11 @@
     "purposes": {
       "invitation": "Invitation",
       "application_received": "Application received",
-      "approval_digital_id": "Approval and digital ID"
+      "approval_digital_id": "Approval and digital ID",
+      "waiting_list": "Waiting list",
+      "not_approved": "Application not approved",
+      "additional_document": "Additional document needed",
+      "distribution_reminder": "Distribution reminder"
     },
     "channels": {
       "whatsapp": "WhatsApp",
@@ -3102,7 +3109,12 @@
       "recipient_not_allowed": "not on the staging test list",
       "invitation_closed": "invitation closed",
       "duplicate_recent": "the same message went out in the last 24 hours",
-      "link_revoked": "the link was revoked"
+      "link_revoked": "the link was revoked",
+      "decision_undone": "the decision was undone",
+      "distribution_changed": "the distribution changed",
+      "document_resolved": "the document is no longer needed",
+      "reminder_not_needed": "the reminder was no longer needed",
+      "reminder_expired": "the reminder day passed"
     },
     "messages": {
       "title": "Messages",
@@ -3230,7 +3242,12 @@
       "recipient_not_allowed": "This number is not on the staging test list, so nothing was sent.",
       "invitation_closed": "The invitation was already closed, so nothing was sent.",
       "duplicate_recent": "The same message went to this family in the last 24 hours, so it was not sent again.",
-      "link_revoked": "The link in this message was revoked, so it was not sent. Send a new link instead."
+      "link_revoked": "The link in this message was revoked, so it was not sent. Send a new link instead.",
+      "decision_undone": "The decision was undone before the message went, so it was not sent.",
+      "distribution_changed": "The distribution changed before the message went, so it was not sent.",
+      "document_resolved": "The document was no longer needed, so the message was not sent.",
+      "reminder_not_needed": "The family no longer needed this reminder (the distribution changed, or they collected or left the list).",
+      "reminder_expired": "The reminder could not go out on its day, so it was not sent late."
     },
     "hold": {
       "paused": "Waiting: sending is paused.",

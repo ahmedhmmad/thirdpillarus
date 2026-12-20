@@ -2596,6 +2596,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/messaging/types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TypesController_list"];
+        put: operations["TypesController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invitations": {
         parameters: {
             query?: never;
@@ -9345,7 +9361,7 @@ export interface operations {
                     number: string;
                     countryId: string;
                     /** @enum {string} */
-                    purpose: "invitation" | "application_received" | "approval_digital_id";
+                    purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder";
                     /** @enum {string} */
                     channel: "whatsapp" | "sms";
                     confirm?: boolean;
@@ -9734,6 +9750,53 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description `items`: kind (template_not_approved, sender_missing, awaiting_investigation, consent_exception, budget_warning), key, action, actionAllowed, params. `moreMessages`: more awaiting-investigation messages exist than listed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TypesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TypesController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    countryId: string;
+                    /** @enum {string} */
+                    purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder";
+                    enabled: boolean;
+                    /** @enum {string} */
+                    timing: "immediate" | "one_hour" | "next_morning" | "d7" | "d3" | "d2" | "d1";
+                    /** @enum {string} */
+                    repeat?: "none" | "day" | "late";
+                };
+            };
+        };
+        responses: {
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -198,6 +198,7 @@ String? errorTextFor(
     'reopen_date_invalid' => t.errors_reopen_date_invalid(p('minDate')),
     'reopen_needs_lead' => t.errors_reopen_needs_lead(p('needsPermission')),
     'reopen_needs_new_date' => t.errors_reopen_needs_new_date(p('until')),
+    'repeat_not_allowed' => t.errors_repeat_not_allowed,
     'reversal_open' => t.errors_reversal_open,
     'rollback_invalid' => t.errors_rollback_invalid(p('problems')),
     'scan_rate_limited' => t.errors_scan_rate_limited(p('limit')),
@@ -215,8 +216,10 @@ String? errorTextFor(
     ),
     'sync_failed' => t.errors_sync_failed(p('detail')),
     'sync_item_invalid' => t.errors_sync_item_invalid(p('problem')),
+    'template_not_mapped' => t.errors_template_not_mapped(p('purpose')),
     'test_message_unusable' => t.errors_test_message_unusable(p('reason')),
     'time_zone_invalid' => t.errors_time_zone_invalid,
+    'timing_not_allowed' => t.errors_timing_not_allowed(p('allowed')),
     'token_reissue_closed' => t.errors_token_reissue_closed(
       p('distributionRef'),
     ),

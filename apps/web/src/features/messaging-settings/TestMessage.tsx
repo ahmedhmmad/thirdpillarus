@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
-import { PHASE_4B_PURPOSES } from '@bms/shared';
+import { MESSAGE_PURPOSES } from '@bms/shared';
 import { api } from '../../api/client';
 import { Field, Notice } from '../../ui/Field';
 import { NumberInput } from '../../ui/inputs';
@@ -41,7 +41,7 @@ export function TestMessageDialog({ data, countryName, initialCountryId, onClose
   const [step, setStep] = useState<'form' | 'confirm'>('form');
   const [number, setNumber] = useState('');
   const [countryId, setCountryId] = useState(initialCountryId);
-  const [purpose, setPurpose] = useState<string>(PHASE_4B_PURPOSES[0]);
+  const [purpose, setPurpose] = useState<string>(MESSAGE_PURPOSES[0]);
   const [channel, setChannel] = useState<string>('whatsapp');
   const valid = e164(number);
   const country = data.countries.find((c) => c.countryId === countryId);
@@ -66,7 +66,7 @@ export function TestMessageDialog({ data, countryName, initialCountryId, onClose
               {(i, a) => <select id={i} {...a} value={countryId} onChange={(e) => setCountryId(e.target.value)}>{data.countries.map((c) => <option key={c.countryId} value={c.countryId}>{countryName(c)}</option>)}</select>}
             </Field>
             <Field id="ms-test-purpose" label={t('messaging.testMessage.purpose')}>
-              {(i, a) => <select id={i} {...a} value={purpose} onChange={(e) => setPurpose(e.target.value)}>{PHASE_4B_PURPOSES.map((p) => <option key={p} value={p}>{t(`messaging.purposes.${p}`)}</option>)}</select>}
+              {(i, a) => <select id={i} {...a} value={purpose} onChange={(e) => setPurpose(e.target.value)}>{MESSAGE_PURPOSES.map((p) => <option key={p} value={p}>{t(`messaging.purposes.${p}`)}</option>)}</select>}
             </Field>
             <Field id="ms-test-channel" label={t('messaging.testMessage.channel')}>
               {(i, a) => <select id={i} {...a} value={channel} onChange={(e) => setChannel(e.target.value)}>{CHANNELS.map((c) => <option key={c} value={c}>{t(`messaging.channels.${c}`)}</option>)}</select>}

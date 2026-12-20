@@ -1,5 +1,5 @@
 import { sql, type Kysely } from 'kysely';
-import { CountryReachSettingsSchema, EMAIL_SUBJECTS, PURPOSE_CONSENT, STAFF_EMAIL_TEMPLATES, type MessagePurpose, type StaffEmailTemplate } from '@bms/shared';
+import { CountryReachSettingsSchema, EMAIL_SUBJECTS, PURPOSE_CONSENT, purposeDefaultEnabled, STAFF_EMAIL_TEMPLATES, type MessagePurpose, type StaffEmailTemplate } from '@bms/shared';
 import { hasConsent, quietUntil } from '@bms/messaging';
 import type { AlertHook, EmailSender } from '../email-ports';
 import type { LinkResolver } from '../messaging/link';
@@ -117,7 +117,7 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
   const country = (await sql<{ settings: unknown }>`select settings from countries where id = ${row.country_id}::uuid`.execute(db)).rows[0];
   if (!CountryReachSettingsSchema.parse(country?.settings ?? {}).familyEmailAllowed) return suppress('no_contact');
   const type = (await sql<{ enabled: boolean }>`select enabled from messaging_type_settings where country_id = ${row.country_id}::uuid and purpose = ${row.purpose}`.execute(db)).rows[0];
-  if (type && !type.enabled) return suppress('type_disabled');
+  if (!(type ? type.enabled : purposeDefaultEnabled(row.purpose as MessagePurpose))) return suppress('type_disabled');
 
   // the same kill switches and quiet hours as WhatsApp and SMS: a held row goes back to the queue and the dispatch job releases it
   const reach = CountryReachSettingsSchema.parse(country?.settings ?? {});

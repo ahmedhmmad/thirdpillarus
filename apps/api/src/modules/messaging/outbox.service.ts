@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import { CountryReachSettingsSchema, PURPOSE_CONSENT, type Channel, type MessagePurpose, type MessageTiming, type MessagingTestMessageInput } from '@bms/shared';
+import {
+  CountryReachSettingsSchema, MESSAGE_TIMINGS, PURPOSE_CONSENT, purposeDefaultEnabled, purposeDefaultTiming,
+  type Channel, type MessagePurpose, type MessageTiming, type MessagingTestMessageInput, type TypeTiming,
+} from '@bms/shared';
 import { nextLocalTime, quietUntil } from '@bms/messaging';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
@@ -13,7 +16,12 @@ import { MessagingError } from './messaging.errors';
 /** Why a family message was not sent. `global_paused` and `country_paused` are kept for the Messages log: a pause HOLDS the row (`hold_reason = 'paused'`), it never suppresses one. */
 export type SuppressReason =
   | 'no_consent' | 'no_contact' | 'type_disabled' | 'country_paused' | 'global_paused' | 'no_mapping' | 'template_not_approved' | 'budget_exhausted'
-  | 'invitation_closed' | 'duplicate_recent' | 'recipient_not_allowed';
+  | 'invitation_closed' | 'duplicate_recent' | 'recipient_not_allowed'
+  // Phase 4c: the trigger was undone or changed before the message went, the reminder is no longer needed, or its day passed
+  | 'decision_undone' | 'distribution_changed' | 'document_resolved' | 'reminder_not_needed' | 'reminder_expired';
+
+/** Why queued messages are cancelled (OutboxService.cancelUnsent). */
+export type CancelReason = 'decision_undone' | 'distribution_changed' | 'document_resolved';
 
 export interface QueueResult { outboxId: string; status: 'queued' | 'suppressed'; reason?: SuppressReason }
 
@@ -152,9 +160,9 @@ export class OutboxService {
 
     const language = m.language ?? p.preferred_language;
     const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: (m.linkRef ? { linkRef: m.linkRef } : {}) as Record<string, string>, channel: 'email' as Channel, phoneNumberId: null, email: address };
-    const type = (await sql<{ enabled: boolean; timing: MessageTiming }>`select enabled, timing from messaging_type_settings where country_id = ${p.country_id}::uuid and purpose = ${m.purpose}`.execute(tx)).rows[0];
-    if (type && !type.enabled) return this.insert(tx, m.idempotencyKey, { ...base, notBefore: null, hold: null, suppress: 'type_disabled' });
-    const s = await this.schedule(tx, p.country_id, type?.timing ?? 'immediate', true);
+    const type = await this.typeSetting(tx, p.country_id, m.purpose);
+    if (!type.enabled) return this.insert(tx, m.idempotencyKey, { ...base, notBefore: null, hold: null, suppress: 'type_disabled' });
+    const s = await this.schedule(tx, p.country_id, type.timing, true);
     return this.insert(tx, m.idempotencyKey, { ...base, notBefore: s.notBefore, hold: s.hold, suppress: null });
   }
 
@@ -222,6 +230,17 @@ export class OutboxService {
     });
   }
 
+  /**
+   * Cancels the messages under a key prefix (call 2) that have not been claimed yet: only `queued` rows. The worker's claim
+   * (`queued` -> `processing` in one update) and this update exclude each other, so a message is either cancelled or sent, never both.
+   * Returns how many were cancelled.
+   */
+  async cancelUnsent(tx: Kysely<DB>, prefix: string, reason: CancelReason): Promise<number> {
+    const r = await sql`update outbox_messages set status = 'suppressed', suppress_reason = ${reason}, hold_reason = null, updated_at = now()
+      where status = 'queued' and left(idempotency_key, length(${prefix})) = ${prefix}`.execute(tx);
+    return Number(r.numAffectedRows ?? 0);
+  }
+
   // ---- shared steps
 
   private async byKey(tx: Kysely<DB>, key: string): Promise<QueueResult | null> {
@@ -255,11 +274,21 @@ export class OutboxService {
   /** Every check that can say "never" for this country, purpose, language and channel; when none does, the schedule (timing, quiet hours, pause). */
   private async plan(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose, language: 'ar' | 'en', channel: PhoneChannel):
     Promise<{ suppress: SuppressReason; schedule?: undefined } | { suppress?: undefined; schedule: Schedule }> {
-    const type = (await sql<{ enabled: boolean; timing: MessageTiming }>`select enabled, timing from messaging_type_settings where country_id = ${countryId}::uuid and purpose = ${purpose}`.execute(tx)).rows[0];
-    if (type && !type.enabled) return { suppress: 'type_disabled' };
+    const type = await this.typeSetting(tx, countryId, purpose);
+    if (!type.enabled) return { suppress: 'type_disabled' };
     const problem = await this.mappingProblem(tx, countryId, purpose, language, channel);
     if (problem) return { suppress: problem };
-    return { schedule: await this.schedule(tx, countryId, type?.timing ?? 'immediate', true) };
+    return { schedule: await this.schedule(tx, countryId, type.timing, true) };
+  }
+
+  /**
+   * The type's switch and its send timing: the saved row, else the code defaults (call 1: the 4c types start off). A reminder's
+   * "days before" timing places its date (the reminder planner), not the send moment, so here it is sent as soon as it is due.
+   */
+  private async typeSetting(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose): Promise<{ enabled: boolean; timing: MessageTiming }> {
+    const row = (await sql<{ enabled: boolean; timing: TypeTiming }>`select enabled, timing from messaging_type_settings where country_id = ${countryId}::uuid and purpose = ${purpose}`.execute(tx)).rows[0];
+    const timing = row?.timing ?? purposeDefaultTiming(purpose);
+    return { enabled: row ? row.enabled : purposeDefaultEnabled(purpose), timing: (MESSAGE_TIMINGS as readonly string[]).includes(timing) ? timing as MessageTiming : 'immediate' };
   }
 
   private async mappingProblem(tx: Kysely<DB>, countryId: string, purpose: MessagePurpose, language: 'ar' | 'en', channel: PhoneChannel): Promise<'no_mapping' | 'template_not_approved' | null> {

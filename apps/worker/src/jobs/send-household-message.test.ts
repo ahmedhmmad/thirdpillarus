@@ -178,6 +178,20 @@ describe('send-household-message job', () => {
       expect(twilio.sent).toHaveLength(0);
     });
 
+    it('a 4c type switched off after queuing is suppressed type_disabled; with no setting row it is off by default (call 5)', async () => {
+      const f = await family();
+      await admin(`insert into messaging_type_settings (country_id, purpose, enabled, timing) values ($1,'waiting_list',true,'immediate')`, [gz]);
+      const a = await queued(f, { purpose: 'waiting_list' });
+      await admin(`update messaging_type_settings set enabled = false where country_id = $1 and purpose = 'waiting_list'`, [gz]);
+      expect(await send(a)).toBe('suppressed');
+      expect((await state(a)).suppress_reason).toBe('type_disabled');
+      await admin(`delete from messaging_type_settings`);
+      const b = await queued(f, { purpose: 'not_approved' });
+      expect(await send(b)).toBe('suppressed');
+      expect((await state(b)).suppress_reason).toBe('type_disabled');
+      expect(twilio.sent).toHaveLength(0);
+    });
+
     it('quiet hours hold the row until 07:00 local and it is not counted as an attempt', async () => {
       const id = await queued(await family());
       nowAt = new Date('2026-12-17T20:30:00Z'); // 22:30 in Gaza

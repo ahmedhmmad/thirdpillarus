@@ -94,6 +94,9 @@ describe('family message outbox', () => {
     await h.admin(`insert into messaging_type_settings (country_id, purpose, enabled) values ($1,'application_received',false)`, [gz]);
     expect(await queue(p)).toMatchObject({ status: 'suppressed', reason: 'type_disabled' });
     await h.admin(`delete from messaging_type_settings`);
+    // a 4c type is off until switched on (call 1)
+    expect(await queue(p, { purpose: 'waiting_list' })).toMatchObject({ status: 'suppressed', reason: 'type_disabled' });
+    await h.admin(`insert into messaging_type_settings (country_id, purpose, enabled) values ($1,'waiting_list',true)`, [gz]);
     expect(await queue(p, { purpose: 'waiting_list' })).toMatchObject({ status: 'suppressed', reason: 'no_mapping' });
   });
 
