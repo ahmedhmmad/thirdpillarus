@@ -4,7 +4,8 @@ import { z } from 'zod';
  * The intake questions an admin may re-word or make optional, per country (Phase 5a). Only `labelEn`, `labelAr` and `required`
  * are editable. Consent, privacy and wakalah wording is not here. Defaults are today's strings: the staff intake's as the base,
  * and `publicDefault` where the public apply form differs, so nothing changes until an admin edits something.
- * Locked means an admin can't make the question optional where its default is required; it never makes a question required.
+ * Staff defaults equal what makeValidatedIntakeSchema enforces today; public defaults equal the apply form's checks.
+ * Locked means only that an admin can't make the question optional where its default is required.
  */
 export type FormSection = 'household' | 'members' | 'contact' | 'income' | 'medical';
 export type FormName = 'public' | 'staff';
@@ -38,8 +39,8 @@ export const FORM_QUESTIONS: ReadonlyArray<FormQuestion> = [
   { id: 'area', section: 'household', forms: ['public', 'staff'], labelEn: 'Area / neighbourhood', labelAr: 'المنطقة / الحي', required: true,
     publicDefault: { labelEn: 'Area or neighbourhood', labelAr: 'المنطقة أو الحي' } },
   // Apartment/unit number lives in the address details. locked: plan minimum. Optional on the public form today, and stays so.
-  { id: 'details', section: 'household', forms: ['public', 'staff'], labelEn: 'Street, building, floor, apartment', labelAr: 'الشارع والمبنى والطابق والشقة', required: true, locked: ELIGIBILITY,
-    publicDefault: { labelEn: 'Address details (optional)', labelAr: 'تفاصيل العنوان (اختياري)', required: false } },
+  { id: 'details', section: 'household', forms: ['public', 'staff'], labelEn: 'Street, building, floor, apartment', labelAr: 'الشارع والمبنى والطابق والشقة', required: false, locked: ELIGIBILITY,
+    publicDefault: { labelEn: 'Address details (optional)', labelAr: 'تفاصيل العنوان (اختياري)' } },
   { id: 'housing', section: 'household', forms: ['public', 'staff'], labelEn: 'Current living situation', labelAr: 'وضع السكن الحالي', required: true,
     publicDefault: { labelEn: 'Where does your family live now?', labelAr: 'أين تسكن أسرتك الآن؟' } },
 
@@ -52,8 +53,8 @@ export const FORM_QUESTIONS: ReadonlyArray<FormQuestion> = [
   { id: 'member.gender', section: 'members', forms: ['public', 'staff'], labelEn: 'Sex', labelAr: 'الجنس', required: true, locked: ELIGIBILITY,
     publicDefault: { labelEn: 'Gender' } },
   // locked: apps/api/src/modules/families/intake.service.ts (findDuplicates, id_hmac). Optional on the public form today, and stays so.
-  { id: 'member.idNumber', section: 'members', forms: ['public', 'staff'], labelEn: 'National ID / passport no.', labelAr: 'رقم الهوية / جواز السفر', required: true, locked: DUPLICATE,
-    publicDefault: { labelEn: 'ID number (optional)', labelAr: 'رقم الهوية (اختياري)', required: false } },
+  { id: 'member.idNumber', section: 'members', forms: ['public', 'staff'], labelEn: 'National ID / passport no.', labelAr: 'رقم الهوية / جواز السفر', required: false, locked: DUPLICATE,
+    publicDefault: { labelEn: 'ID number (optional)', labelAr: 'رقم الهوية (اختياري)' } },
   { id: 'member.role', section: 'members', forms: ['public', 'staff'], labelEn: 'Relationship to the main applicant', labelAr: 'الصلة بمقدّم الطلب الرئيسي', required: true,
     publicDefault: { labelEn: 'Relationship', labelAr: 'صلة القرابة' } },
   { id: 'member.schooling', section: 'members', forms: ['public', 'staff'], labelEn: 'Schooling', labelAr: 'التعليم', required: false,
@@ -67,13 +68,13 @@ export const FORM_QUESTIONS: ReadonlyArray<FormQuestion> = [
   // contact
   // locked: apps/api/src/modules/families/intake.service.ts (findDuplicates, phone), apps/api/src/modules/families/digital-id.service.ts,
   // apps/worker/src/jobs/send-household-message.ts
-  { id: 'phone', section: 'contact', forms: ['public', 'staff'], labelEn: 'Phone number', labelAr: 'رقم الهاتف', required: true, locked: IDENTITY,
-    publicDefault: { labelEn: 'Mobile number', labelAr: 'رقم الجوال' } },
+  { id: 'phone', section: 'contact', forms: ['public', 'staff'], labelEn: 'Phone number', labelAr: 'رقم الهاتف', required: false, locked: IDENTITY,
+    publicDefault: { labelEn: 'Mobile number', labelAr: 'رقم الجوال', required: true } },
   { id: 'email', section: 'contact', forms: ['public'], labelEn: 'Email (optional)', labelAr: 'البريد الإلكتروني (اختياري)', required: false },
 
   // income. The wealth amounts are asked only when the person has income or assets (hasWealth yes): "required" means required when shown.
   // locked: packages/shared/src/zakat-engine.ts (assessAdult: no wealth answer is wealth_missing)
-  { id: 'member.hasWealth', section: 'income', forms: ['staff'], labelEn: 'Does this person have any income or assets?', labelAr: 'هل لدى هذا الشخص دخل أو أصول؟', required: true, locked: ZAKAT },
+  { id: 'member.hasWealth', section: 'income', forms: ['staff'], labelEn: 'Does this person have any income or assets?', labelAr: 'هل لدى هذا الشخص دخل أو أصول؟', required: false, locked: ZAKAT },
   // locked, conditional: required whenever hasWealth is yes; packages/shared/src/zakat-engine.ts (WealthAnswers)
   { id: 'wealth.monthlyIncome', section: 'income', forms: ['staff'], labelEn: 'Monthly income', labelAr: 'الدخل الشهري', required: false,
     locked: { en: 'Required whenever the family has income or assets. Used to assess zakat.', ar: 'مطلوب كلما كان لدى الأسرة دخل أو أصول. يُستخدم لتقييم الزكاة.', conditional: true } },
@@ -89,7 +90,7 @@ export const FORM_QUESTIONS: ReadonlyArray<FormQuestion> = [
 
   // medical
   // locked: plan minimum; medical_needs.conditions read by apps/api/src/modules/families/documents.service.ts
-  { id: 'medical.condition', section: 'medical', forms: ['staff'], labelEn: 'Condition / diagnosis', labelAr: 'الحالة / التشخيص', required: true, locked: ELIGIBILITY },
+  { id: 'medical.condition', section: 'medical', forms: ['staff'], labelEn: 'Condition / diagnosis', labelAr: 'الحالة / التشخيص', required: false, locked: ELIGIBILITY },
   { id: 'medical.urgency', section: 'medical', forms: ['staff'], labelEn: 'Urgency', labelAr: 'درجة الاستعجال', required: true },
   // locked: plan minimum; medical_needs.evacuated read by apps/api/src/modules/families/documents.service.ts.
   // No form asks it yet (no current string: new label).

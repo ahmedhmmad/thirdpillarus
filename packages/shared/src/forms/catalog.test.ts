@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { makeValidatedIntakeSchema, type IntakeInput } from '../schemas/families';
 import { FORM_QUESTIONS, FormOverridesSchema, LOCK_SOURCES, LOCKED_IDS, isRequiredNow, resolveForm } from './catalog';
 
 const byId = (id: string) => FORM_QUESTIONS.find((q) => q.id === id)!;
@@ -32,12 +33,14 @@ describe('form question catalog', () => {
     expect(r.phone!.labelEn).toBe('Mobile number');
   });
 
-  it('staff resolve requires ID', () => {
-    expect(resolveForm({}, 'staff')['member.idNumber']).toMatchObject({ labelEn: 'National ID / passport no.', required: true, locked: true });
+  it('staff resolve keeps ID optional as today, and an admin may make it required', () => {
+    expect(resolveForm({}, 'staff')['member.idNumber']).toMatchObject({ labelEn: 'National ID / passport no.', required: false, locked: true });
+    expect(resolveForm({ 'member.idNumber': { required: true } }, 'staff')['member.idNumber']!.required).toBe(true);
   });
 
-  it('override required:false on staff ID is ignored', () => {
-    expect(resolveForm({ 'member.idNumber': { required: false } }, 'staff')['member.idNumber']!.required).toBe(true);
+  it('override required:false on a default-required locked question is ignored', () => {
+    expect(resolveForm({ 'member.dob': { required: false } }, 'staff')['member.dob']!.required).toBe(true);
+    expect(resolveForm({ phone: { required: false } }, 'public').phone!.required).toBe(true);
   });
 
   it('a public-optional locked question may be made required by an admin', () => {
@@ -59,9 +62,9 @@ describe('form question catalog', () => {
   });
 
   it('locked question stays required even if override says false', () => {
-    const r = resolveForm({ 'member.idNumber': { required: false }, phone: { required: false } }, 'staff');
-    expect(r['member.idNumber']).toMatchObject({ required: true, locked: true });
-    expect(r.phone!.required).toBe(true);
+    const r = resolveForm({ 'member.name': { required: false }, familyType: { required: false } }, 'staff');
+    expect(r['member.name']).toMatchObject({ required: true, locked: true });
+    expect(r.familyType!.required).toBe(true);
   });
 
   it('an unlocked question follows the override', () => {
@@ -79,7 +82,6 @@ describe('form question catalog', () => {
     for (const q of FORM_QUESTIONS.filter((x) => x.locked)) {
       expect(q.locked!.en.trim(), q.id).not.toBe('');
       expect(q.locked!.ar.trim(), q.id).not.toBe('');
-      expect(q.required, q.id).toBe(!q.locked!.conditional);
     }
   });
 
@@ -93,4 +95,52 @@ describe('form question catalog', () => {
     expect(FormOverridesSchema.safeParse({ area: { options: [] } }).success).toBe(false);
     expect(FormOverridesSchema.safeParse({ area: { labelEn: 'x'.repeat(201) } }).success).toBe(false);
   });
+});
+
+describe('staff defaults match today\'s staff intake schema', () => {
+  type Member = IntakeInput['units'][number]['members'][number];
+  const head = { key: 'h', nameEn: 'Head', dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head', maritalStatus: 'married', phone: '0599123456', idNumber: '123456789' } as Member;
+  const wife = { key: 'w', nameEn: 'Wife', dob: '1984-02-02', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'spouse', maritalStatus: 'married' } as Member;
+  const kid = { key: 'k', nameEn: 'Kid', dob: '2015-03-03', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'child' } as Member;
+  const base = (): Record<string, unknown> => ({
+    familyType: 'two_parents',
+    units: [{ key: 'u1', headKey: 'h', members: [{ ...head }, wife, kid] }],
+    address: { governorate: 'Gaza', area: 'Rimal', details: 'Building 4, apt 2' },
+    housing: 'renting',
+    children: [],
+    missingDocuments: [],
+    preferredLanguage: 'ar',
+    consent: { privacyNoticeVersion: 'v1', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true, perPerson: ['h', 'w', 'k'].map((personKey) => ({ personKey, agreed: true, messaging: { whatsapp: false, sms: false, email: false } })) },
+  });
+  const schema = makeValidatedIntakeSchema('+970');
+  const headOf = (v: Record<string, unknown>) => (v.units as Array<{ members: Record<string, unknown>[] }>)[0]!.members[0]!;
+  const without: Record<string, (v: Record<string, unknown>) => void> = {
+    familyType: (v) => delete v.familyType,
+    governorate: (v) => delete (v.address as Record<string, unknown>).governorate,
+    area: (v) => delete (v.address as Record<string, unknown>).area,
+    details: (v) => delete (v.address as Record<string, unknown>).details,
+    housing: (v) => delete v.housing,
+    'member.name': (v) => delete headOf(v).nameEn,
+    'member.dob': (v) => delete headOf(v).dob,
+    'member.gender': (v) => delete headOf(v).gender,
+    'member.idNumber': (v) => delete headOf(v).idNumber,
+    'member.role': (v) => delete headOf(v).roleInHousehold,
+    'member.muslim': (v) => delete headOf(v).muslim,
+    'member.sayyid': (v) => delete headOf(v).sayyid,
+    'member.hasWealth': (v) => delete headOf(v).wealth,
+    phone: (v) => delete headOf(v).phone,
+  };
+
+  it('the full payload is valid', () => {
+    expect(schema.safeParse(base()).success).toBe(true);
+  });
+
+  for (const [id, drop] of Object.entries(without)) {
+    it(`${id}: staff default required equals the schema`, () => {
+      const v = base();
+      drop(v);
+      const schemaRequires = !schema.safeParse(v).success;
+      expect(resolveForm({}, 'staff')[id]!.required).toBe(schemaRequires);
+    });
+  }
 });
