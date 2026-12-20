@@ -210,7 +210,7 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
     if (e instanceof TwilioHttpError && e.status >= 400 && e.status < 500) {
       // Twilio refused it (bad number, sender not allowed, ...): nothing was sent and a retry would be refused the same way.
       await settle(db, row.id, null, { at: row.claimed_at });
-      return fail(`twilio_${e.status}`);
+      return fail(e.code ? `twilio_${e.status}_${e.code}` : `twilio_${e.status}`);
     }
     // A timeout, a dropped connection or a 5xx other than 503: Twilio may have created the message. Never resend; the reservation stays until staff resolve it.
     await sql`update outbox_messages set status = 'awaiting_investigation', last_error = 'unknown_outcome', updated_at = now() where id = ${row.id}::uuid and status = 'processing'`.execute(db);

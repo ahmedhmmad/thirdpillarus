@@ -26,8 +26,9 @@ export function validateTwilioSignature(authToken: string, url: string, params: 
 
 /** Twilio answered with a non-2xx status. The body is never kept (it can echo request values). */
 export class TwilioHttpError extends Error {
-  constructor(readonly status: number, readonly url: string) {
-    super(`Twilio answered ${status} for ${url.split('?')[0]}`);
+  /** code: Twilio's own error number from the reply (e.g. 21408), when it gave one. */
+  constructor(readonly status: number, readonly url: string, readonly code: number | null = null) {
+    super(`Twilio answered ${status}${code ? ` (${code})` : ''} for ${url.split('?')[0]}`);
     this.name = 'TwilioHttpError';
   }
 }
@@ -176,7 +177,10 @@ export class FetchTwilio implements TwilioPort {
     form.set(/^MG[0-9a-f]{32}$/i.test(m.from) ? 'MessagingServiceSid' : 'From', /^MG[0-9a-f]{32}$/i.test(m.from) ? m.from : addr(m.from));
     const url = `${API}/Accounts/${encodeURIComponent(c.accountSid)}/Messages.json`;
     const r = await this.call(url, c.apiKeySid, c.apiKeySecret, { method: 'POST', form });
-    if (r.status < 200 || r.status >= 300) throw new TwilioHttpError(r.status, url);
+    if (r.status < 200 || r.status >= 300) {
+      const body = (await r.json().catch(() => ({}))) as Json;
+      throw new TwilioHttpError(r.status, url, typeof body.code === 'number' ? body.code : null);
+    }
     const b = await r.json();
     return { sid: str(b.sid) ?? '', status: str(b.status) ?? 'queued' };
   }

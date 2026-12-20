@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { twilioSignature, validateTwilioSignature } from './twilio-fetch';
 import type { PermissionReport, SenderRecord, TemplateRecord, TwilioCreds, TwilioEndpoint, TwilioPort } from './twilio-port';
 
@@ -85,7 +86,8 @@ export class FakeTwilio implements TwilioPort {
   }
 
   send(_c: TwilioCreds, m: { from: string; to: string; contentSid: string; variables: Record<string, string>; statusCallback: string; channel: 'whatsapp' | 'sms' }): Promise<{ sid: string; status: string }> {
-    const sid = `SM${String(this.sent.length + 1).padStart(32, '0')}`;
+    // random, so a restarted worker never repeats an SID already stored
+    const sid = `SM${randomUUID().replace(/-/g, '')}`;
     this.sent.push({ sid, ...m });
     this.messages.set(sid, { sid, status: 'queued', price: null, priceUnit: null, errorCode: null, dateCreated: new Date(), to: m.to, from: m.from, contentSid: m.contentSid });
     return Promise.resolve({ sid, status: 'queued' });
