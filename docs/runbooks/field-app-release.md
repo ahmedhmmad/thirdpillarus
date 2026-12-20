@@ -1,0 +1,39 @@
+# Field app release runbook
+
+This is an operator checklist. No submission or deployment has been made. The Android debug APK is for controlled evaluation only.
+
+## Before signing
+
+1. Confirm an approved revision that includes the country, queue and sign-in fixes, and check API, migrations and mobile package compatibility. Require green CI and the completed [device matrix](../plans/2026-12-20-field-device-test-results.md). Test upgrades with a populated offline queue. Preserve pending work across the upgrade.
+2. Confirm the app identity `us.thirdpillar.field`, localized display names, icons, support address and privacy URL. Review the [listing drafts](../store/field-listing.md). Confirm current store SDK, screenshot and disclosure requirements in the chosen channel.
+3. Keep the development build at its existing version until the first production candidate. For that candidate use `1.0.0+N` in `apps/field/pubspec.yaml`, where N exceeds all earlier distributed build numbers. Match `Env.appVersion` to the part before the plus. Increment N for every upload and bump the public version for each rollout.
+4. Use Flutter 3.47 and the project lockfile. From `apps/field` run `flutter pub get`, `dart run build_runner build`, `flutter gen-l10n`, `flutter analyze` and `flutter test`. Review both language goldens. Supply an operator-controlled file with the API origin, sign-in domain, public client ID and package verification public key. Exclude credentials and private keys from all client builds.
+
+## Android
+
+The operator creates the upload key once on a trusted signing host. Use an absolute path outside the checkout and enter passwords interactively. Store an encrypted backup and record who can restore it.
+
+```sh
+keytool -genkeypair -keystore /secure/field-upload.jks -storetype JKS -alias field-upload -keyalg RSA -keysize 3072 -validity 10000
+```
+
+Place the absolute keystore path and matching values under `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in the ignored `android/key.properties`. On Windows use forward slashes for paths. Restrict access to the signing user. Do not print this file or include it in a build archive.
+
+```sh
+flutter build appbundle --release --dart-define-from-file=/secure/field-client.json
+jarsigner -verify build/app/outputs/bundle/release/app-release.aab
+```
+
+Check signing identity against the approved upload certificate, compute SHA-256 and archive the checksum and shrinker mapping with the exact revision. Install the optimized build through the approved testing track. Exercise authentication redirects, SQLite, scanner, Wi-Fi hub, PINs, pending uploads and wipe. Investigate any shrinker errors before rollout.
+
+## iOS
+
+On macOS open the Runner workspace, select the approved team and provisioning profile, verify the bundle identifier and iOS 15 minimum, and run RunnerTests. Check that the SQLCipher native library is linked and that an encrypted database cannot be reopened without its key. Verify localized permissions and app-switcher protection. Run the simulator and iPhone matrix. Build with `flutter build ipa --release --dart-define-from-file=/secure/field-client.json`. Validate the archive in Organizer and record its checksum. Review the app and SDK privacy manifests and encryption declarations. Include SQLCipher, TLS, package signatures and PIN hashing in the export review. Obtain the operator's compliance determination before answering store questions.
+
+## Distribution and recovery
+
+Recommend managed private distribution for organization-owned devices. Managed Google Play and Apple Business Manager custom apps can limit availability to approved organizations. A public listing offers broad discovery and still needs staff authentication. Closed Play testing and TestFlight suit a pilot with invited staff. Confirm enrollment, device management, expiry and support arrangements with the owner first.
+
+After owner approval the operator uploads the verified artifact to the selected channel, completes disclosures and attaches reviewed synthetic screenshots. Start with a small staff group. Check sign-in, stale-package handling, duplicate decisions, receipt completion and pending queue counts before expanding by country. Stop expansion on any unreconciled handover.
+
+Only after staff can install the update and pending queues have a recovery path should an authorized operator raise `/bms/field-app-min-version`. Follow [first deployment](first-deploy.md) to refresh the API environment and verify behavior with an older test client. Record the previous value. To recover, halt rollout, restore the previous minimum and refresh the API environment. Ship the last compatible code with a higher build number after testing any schema changes. Do not uninstall, clear storage or discard unsent work to roll back.
