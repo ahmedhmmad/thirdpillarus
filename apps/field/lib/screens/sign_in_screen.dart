@@ -11,9 +11,11 @@ class SignInScreen extends StatefulWidget {
   const SignInScreen({
     super.key,
     required this.onSignIn,
+    this.onLanguage,
     this.hasPending,
     this.onRecover,
   });
+  final Future<void> Function(String)? onLanguage;
   final Future<bool> Function()? hasPending;
   final Future<bool> Function()? onRecover;
 
@@ -187,6 +189,28 @@ class _SignInScreenState extends State<SignInScreen> {
                             : t.field_signin_button,
                       ),
                     ),
+                    if (widget.onLanguage != null)
+                      TextButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                setState(() => _busy = true);
+                                try {
+                                  await widget.onLanguage!(
+                                    arabic ? 'en' : 'ar',
+                                  );
+                                } catch (e) {
+                                  if (mounted) setState(() => _error = e);
+                                } finally {
+                                  if (mounted) setState(() => _busy = false);
+                                }
+                              },
+                        icon: const Icon(Icons.language),
+                        label: Text(
+                          arabic ? t.field_home_english : t.field_home_arabic,
+                          style: const TextStyle(fontFamily: AppFonts.arabic),
+                        ),
+                      ),
                     if (widget.onRecover != null)
                       FutureBuilder<bool>(
                         future: _pending,

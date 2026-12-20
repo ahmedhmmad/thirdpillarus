@@ -23,15 +23,19 @@ class DistributionInfo {
     required this.locationName,
     this.fundingSource = 'pool',
     this.lateUntil,
+    this.countryId,
     this.heldReview = false,
     this.attachments = false,
   });
 
+  final String? countryId;
   factory DistributionInfo.fromHeader(
     Map<String, dynamic> h, {
+    String? countryId,
     bool heldReview = false,
     bool attachments = false,
   }) => DistributionInfo(
+    countryId: countryId,
     heldReview: heldReview,
     attachments: attachments,
     id: h['id'] as String,
@@ -96,6 +100,7 @@ class DistributionInfo {
         : DistributionInfo.fromHeader(
             jsonDecode(row.headerJson) as Map<String, dynamic>,
             attachments: jsonDecode(row.manifestJson)['attachments'] == true,
+            countryId: row.countryId,
             heldReview: jsonDecode(row.manifestJson)['heldReview'] == true,
           );
   }

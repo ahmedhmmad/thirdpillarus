@@ -98,8 +98,17 @@ void main() {
 
     server.cutAfter = null;
     server.requested.clear();
+    server.headersSeen.clear();
     final seen = <(int, int)>[];
-    await run(onProgress: (d, t) => seen.add((d, t)));
+    // The user switched countries while the download was interrupted.
+    await downloader.download(
+      distId,
+      countryId: 'c2',
+      header: header,
+      onProgress: (d, t) => seen.add((d, t)),
+    );
+    expect(server.headersSeen, isNotEmpty);
+    expect(server.headersSeen.every((h) => h['x-country-id'] == 'c1'), isTrue);
 
     expect(server.requested, [7, 8, 9]);
     expect(
@@ -114,6 +123,7 @@ void main() {
     expect(await count('token_hashes'), 20);
     expect(await count('people'), 20);
     final row = await db.select(db.distributions).getSingle();
+    expect(row.countryId, 'c1');
     expect(row.activatedAt, isNotNull);
     expect(await count('chunks'), 0, reason: 'unpacked chunks are not kept');
   });
@@ -307,7 +317,9 @@ void main() {
       expect((await row()).completedAt, isNull, reason: 'still offline');
 
       server.completeOffline = false;
-      await downloader.completePending('c1');
+      server.headersSeen.clear();
+      await downloader.completePending('c2');
+      expect(server.headersSeen.single['x-country-id'], 'c1');
       expect(server.completes, 1);
       expect((await row()).completedAt, isNotNull);
 

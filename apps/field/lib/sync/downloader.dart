@@ -88,6 +88,7 @@ class Downloader {
     final (row, manifest) =
         (hubFingerprint == null ? await _resume(distributionId) : null) ??
         await _fresh(distributionId, headers, header, hubFingerprint);
+    headers['x-country-id'] = row.countryId ?? countryId;
 
     try {
       onProgress?.call(
@@ -162,7 +163,7 @@ class Downloader {
       final m = PackageManifest.tryParse(jsonDecode(row.manifestJson));
       if (m == null) continue;
       await _tryComplete(row.packageId, m.packageId, {
-        'x-country-id': countryId,
+        'x-country-id': row.countryId ?? countryId,
       });
       if (_unreachable) break;
     }
@@ -215,6 +216,7 @@ class Downloader {
         .insert(
           DistributionsCompanion.insert(
             packageId: manifest.packageId,
+            countryId: Value(headers['x-country-id']!),
             headerJson: jsonEncode(header),
             manifestJson: jsonEncode(manifest.toJson()),
           ),

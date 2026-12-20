@@ -170,7 +170,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
       context,
       HandoverRequest(
         distributionId: widget.dist.id,
-        countryId: widget.session.countryId ?? '',
+        countryId: widget.dist.countryId ?? widget.session.countryId ?? '',
         countryCode: widget.session.countryCode,
         recipient: _r,
         collectedByPersonId: c.id,
@@ -208,7 +208,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
       await _s.api.post(
         '/api/distributions/${widget.dist.id}/marks',
         body: {'recipientId': _r.id, 'status': status, 'reason': ?reason},
-        headers: {'x-country-id': widget.session.countryId ?? ''},
+        headers: {
+          'x-country-id':
+              widget.dist.countryId ?? widget.session.countryId ?? '',
+        },
       );
       _s.connection.report(true);
       if (!mounted) return;

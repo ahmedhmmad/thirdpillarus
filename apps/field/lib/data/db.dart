@@ -29,7 +29,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -69,6 +69,9 @@ class AppDatabase extends _$AppDatabase {
         // lists), and the session keeps the countries a person may choose between.
         await m.createTable(meta);
         await m.addColumn(sessions, sessions.countriesJson);
+      }
+      if (from < 8) {
+        await m.addColumn(distributions, distributions.countryId);
       }
     },
   );

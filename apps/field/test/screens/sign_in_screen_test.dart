@@ -36,6 +36,38 @@ void phone(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('change language before authentication in both directions', (
+    tester,
+  ) async {
+    phone(tester);
+    final locale = ValueNotifier(const Locale('en'));
+    addTearDown(locale.dispose);
+    await show(
+      tester,
+      ValueListenableBuilder<Locale>(
+        valueListenable: locale,
+        builder: (_, value, child) => MaterialApp(
+          locale: value,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SignInScreen(
+            onSignIn: () async => fail('unexpected authentication'),
+            onLanguage: (code) async {
+              locale.value = Locale(code);
+            },
+          ),
+        ),
+      ),
+    );
+    for (final direction in [TextDirection.rtl, TextDirection.ltr]) {
+      final button = find.byIcon(Icons.language);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(Directionality.of(tester.element(button)), direction);
+    }
+  });
+
   for (final lang in ['en', 'ar']) {
     testWidgets('sign-in screen golden, $lang, 360 px wide', (tester) async {
       phone(tester);

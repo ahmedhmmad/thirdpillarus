@@ -131,7 +131,10 @@ class QueueSender {
       _dirty = true;
       return running;
     }
-    return _current = _run().whenComplete(() => _current = null);
+    return _current = _run().whenComplete(() {
+      _forced = false;
+      _current = null;
+    });
   }
 
   Future<FlushResult> _run() async {

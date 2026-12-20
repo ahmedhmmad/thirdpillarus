@@ -6,8 +6,10 @@ This is an operator checklist. No submission or deployment has been made. The An
 
 1. Confirm an approved revision that includes the country, queue and sign-in fixes, and check API, migrations and mobile package compatibility. Require green CI and the completed [device matrix](../plans/2026-12-20-field-device-test-results.md). Test upgrades with a populated offline queue. Preserve pending work across the upgrade.
 2. Confirm the app identity `us.thirdpillar.field`, localized display names, icons, support address and privacy URL. Review the [listing drafts](../store/field-listing.md). Confirm current store SDK, screenshot and disclosure requirements in the chosen channel.
-3. The local candidate uses `1.0.0+2` in `apps/field/pubspec.yaml` to follow the development build numbered 1. Confirm the next build number against the actual distribution history before signing. Match `Env.appVersion` to the part before the plus. Increment N for every upload and bump the public version for each rollout.
+3. The local candidate uses `1.0.0+3` in `apps/field/pubspec.yaml` to follow the evaluation build numbered 2. Confirm the next build number against the actual distribution history before signing. Match `Env.appVersion` to the part before the plus. Increment N for every upload and bump the public version for each rollout.
 4. Use Flutter 3.47 and the project lockfile. From `apps/field` run `flutter pub get`, `dart run build_runner build`, `flutter gen-l10n`, `flutter analyze` and `flutter test`. Review both language goldens. Supply an operator-controlled file with the API origin, sign-in domain, public client ID and package verification public key. Exclude credentials and private keys from all client builds.
+
+5. From `apps/field`, run `dart tool/check_release.dart /secure/field-client.json` before either platform build. Stop on failure. Include exactly `API_BASE_URL` (HTTPS origin without trailing slash), `COGNITO_DOMAIN` (hostname or HTTPS origin), `COGNITO_CLIENT_ID` and `FIELD_SIGNING_PUBLIC_KEY` (base64 of 32 raw bytes). This offline check verifies structure only. Independently compare all four values with the approved production settings.
 
 ## Android
 

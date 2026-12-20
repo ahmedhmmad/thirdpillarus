@@ -639,8 +639,11 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
       final recovery = QueueRecovery(_s.db, _s.api, _s.filesDir);
       return SignInScreen(
         onSignIn: _signIn,
+        onLanguage: _s.chooseLanguage,
         hasPending: recovery.hasPending,
-        onRecover: () async => recovery.send(await _s.signIn.oauth.idToken()),
+        onRecover: () async => recovery.send(
+          await _s.signIn.oauth.idToken().timeout(const Duration(minutes: 5)),
+        ),
       );
     }
     return HomeScreen(session: session, services: _s);
