@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { sql } from 'kysely';
-import { startTestDb, type TestDb } from '@bms/test-db';
+import { bootstrapMasterRoles, startTestDb, type TestDb } from '@bms/test-db';
 import { migrate } from './migrate';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,6 +27,13 @@ describe('migrations', () => {
   });
   afterAll(async () => {
     await db.stop();
+  });
+
+  it('without the master-created role app_medical_facts, 0081 stops with the runbook message and changes nothing', async () => {
+    await expect(migrate(db.url)).rejects.toThrow(/0081_tags_rules\.sql.*app_medical_facts is missing.*db-bootstrap\.sql.*medical-facts-role\.md/s);
+    expect(await query(db.url, `select 1 from schema_migrations where name = '0081_tags_rules.sql'`)).toEqual([]);
+    expect(await query(db.url, `select to_regclass('public.tags') t`)).toEqual([{ t: null }]);
+    await bootstrapMasterRoles(db.url);
   });
 
   it('migrate is idempotent: second run applies 0 new files', async () => {
@@ -162,6 +169,7 @@ describe('migrations', () => {
       for (const r of ['app_owner', 'app_migrator', 'app_api', 'app_worker', 'app_hooks', 'app_public']) {
         await query(other.url, `create role ${r} nologin`);
       }
+      await bootstrapMasterRoles(other.url);
       await expect(migrate(other.url)).resolves.toBeUndefined();
       const bypass = await query(other.url, `select rolname from pg_roles where rolname like 'app\\_%' and rolbypassrls`);
       expect(bypass).toEqual([]);

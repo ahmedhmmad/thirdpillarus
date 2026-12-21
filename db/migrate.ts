@@ -9,7 +9,7 @@ const defaultDir = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
 /**
  * Apply db/migrations/*.sql in filename order, once each. Applied files are
  * recorded with a sha256; if an applied file has since changed we refuse to run.
- * 0001_roles.sql and any later *_roles.sql run as the connecting user (they create roles); every other
+ * 0001_roles.sql runs as the connecting user (it creates the roles); every later
  * file runs under SET ROLE app_owner so app_owner owns all objects.
  */
 export async function migrate(url: string, dir: string = defaultDir): Promise<void> {
@@ -45,7 +45,7 @@ export async function migrate(url: string, dir: string = defaultDir): Promise<vo
     for (const m of pending) {
       try {
         await client.query('begin');
-        if (!m.name.endsWith('_roles.sql')) await client.query('set local role app_owner');
+        if (m.name !== '0001_roles.sql') await client.query('set local role app_owner');
         await client.query(m.text);
         await client.query('reset role');
         await client.query('insert into schema_migrations (name, sha256) values ($1, $2)', [m.name, m.hash]);
