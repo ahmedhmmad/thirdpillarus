@@ -22,6 +22,7 @@ import { ConsentService } from '../messaging/consent.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { HomeMatchesService } from './home-matches.service';
 import { openReviewItem } from './review-items';
 import { holdsMedical } from './documents.service';
 
@@ -80,6 +81,7 @@ export class IntakeService {
     @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
     @Inject(ZakatService) private readonly zakat: ZakatService,
     @Inject(WakalahService) private readonly wakalah: WakalahService,
+    @Inject(HomeMatchesService) private readonly homeMatches: HomeMatchesService,
     @Inject(ConsentService) private readonly consent: ConsentService,
     @Inject(OutboxService) private readonly outbox: OutboxService,
   ) {}
@@ -161,6 +163,8 @@ export class IntakeService {
       const created = await this.createUnits(tx, countryId, ctx.userId, input, planned, sealed, opts);
       await this.afterUnitsCreated(tx, ctx, countryId, created);
       await this.recordMedical(tx, ctx, countryId, created);
+      // possible same home: the new households against the others of the country (Phase 5b Task 7)
+      await this.homeMatches.checkHouseholds(tx, countryId, created.units.map((u) => u.householdId));
 
       const householdIds = created.units.map((u) => u.householdId);
       if (!opts.deferReceived) await this.queueApplicationReceived(tx, householdIds);

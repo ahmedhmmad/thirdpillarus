@@ -19,6 +19,7 @@ import { runRatesFeed } from './jobs/rates-feed';
 import type { LinkResolver } from './messaging/link';
 import { runInvitationExpiry } from './jobs/invitation-expiry';
 import { runPublicDraftExpiry } from './jobs/public-draft-expiry';
+import { HOME_MATCH_NIGHTLY_QUEUE, runHomeMatchNightly } from './jobs/home-match-nightly';
 import { reconcileMessages } from './jobs/reconcile-messages';
 import { runReportPdf, type PdfFileStore, type ReportPdfJob } from './jobs/report-pdf';
 import { runReportRefresh } from './jobs/report-refresh';
@@ -76,6 +77,7 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(REPORT_SWEEP_QUEUE, { retryLimit: 1, retryDelay: 30, expireInSeconds: 240, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FIELD_PACKAGE_PURGE_QUEUE, { retryLimit: 1, retryDelay: 60, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(PUBLIC_DRAFT_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(HOME_MATCH_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(INVITATION_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(RATES_FEED_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(MESSAGING_SYNC_QUEUE, { retryLimit: 2, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
@@ -255,6 +257,11 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.schedule(PUBLIC_DRAFT_EXPIRY_QUEUE, '15 3 * * *', null, { tz: 'UTC' });
   await boss.work(PUBLIC_DRAFT_EXPIRY_QUEUE, async () => {
     await runPublicDraftExpiry(deps.db, log);
+  });
+  // Daily at 03:25 UTC: possible same home, every household's address against the others of its country.
+  await boss.schedule(HOME_MATCH_NIGHTLY_QUEUE, '25 3 * * *', null, { tz: 'UTC' });
+  await boss.work(HOME_MATCH_NIGHTLY_QUEUE, async () => {
+    await runHomeMatchNightly(deps.db, log);
   });
   // Daily at 03:20 UTC: invitations past their expiry date.
   await boss.schedule(INVITATION_EXPIRY_QUEUE, '20 3 * * *', null, { tz: 'UTC' });

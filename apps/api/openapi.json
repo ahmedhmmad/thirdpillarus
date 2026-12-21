@@ -2744,6 +2744,43 @@
         }
       }
     },
+    "/api/home-matches": {
+      "get": {
+        "operationId": "HomeMatchesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/home-matches/{id}/{action}": {
+      "post": {
+        "operationId": "HomeMatchesController_act",
+        "parameters": [
+          {
+            "name": "action",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "link",
+                "visit",
+                "dismiss",
+                "undo"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/ledger/holders": {
       "get": {
         "operationId": "LedgerController_holders",

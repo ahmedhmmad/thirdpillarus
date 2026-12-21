@@ -1,7 +1,7 @@
 import type { FamilyType, IntakeInput, RoleInHousehold } from './schemas/families';
 
 export type UnitMember = IntakeInput['units'][number]['members'][number];
-export type LinkReason = 'split_at_intake' | 'married_child' | 'parents' | 'in_laws' | 'relative';
+export type LinkReason = 'split_at_intake' | 'married_child' | 'parents' | 'in_laws' | 'relative' | 'same_home';
 
 export interface PlannedUnit {
   /** 'main' for the family the form is about, 'split' for every unit linked to it. */
