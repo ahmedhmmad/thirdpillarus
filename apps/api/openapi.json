@@ -14339,11 +14339,16 @@
           "oneOff": {
             "type": "boolean",
             "description": "true: a one-time program; false: monthly"
+          },
+          "chooseChildren": {
+            "type": "boolean",
+            "description": "Program fit: on Confirm, choose which orphan children to put forward"
+          },
+          "extraCashDetails": {
+            "type": "boolean",
+            "description": "Program fit: on Confirm, ask what the cash is for and the amount requested"
           }
-        },
-        "required": [
-          "oneOff"
-        ]
+        }
       },
       "ProgramDoc": {
         "type": "object",
@@ -14366,6 +14371,12 @@
           },
           "oneOff": {
             "type": "boolean"
+          },
+          "chooseChildren": {
+            "type": "boolean"
+          },
+          "extraCashDetails": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -14374,7 +14385,9 @@
           "nameAr",
           "nameEn",
           "active",
-          "oneOff"
+          "oneOff",
+          "chooseChildren",
+          "extraCashDetails"
         ]
       },
       "AttachDoc": {

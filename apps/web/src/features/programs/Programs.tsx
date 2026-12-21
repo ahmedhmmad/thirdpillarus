@@ -16,7 +16,7 @@ import { ProgramRules } from './ProgramRules';
 import './programs.css';
 
 interface PartnerRef { id: string; name: string; status: string; programIds: string[] }
-interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff?: boolean; countryIds?: string[] }
+interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff?: boolean; chooseChildren?: boolean; extraCashDetails?: boolean; countryIds?: string[] }
 
 /** A refused program write (create, switch frequency, attach): its own text by the API's error code, never its English message. */
 export const programError = (e: unknown, action: 'create' | 'patch' | 'attach'): { key: string; vars: Record<string, string> } => {
@@ -66,7 +66,8 @@ export function Programs() {
   });
   // One time or monthly (plan call 4): System Admin flips existing programs here.
   const frequency = useMutation({
-    mutationFn: (p: { id: string; oneOff: boolean }) => api(`/api/programs/${p.id}`, { method: 'PATCH', json: { oneOff: p.oneOff } }),
+    // also the program fit settings (choose children, extra cash details); the API audits every change
+    mutationFn: ({ id, ...change }: { id: string; oneOff?: boolean; chooseChildren?: boolean; extraCashDetails?: boolean }) => api(`/api/programs/${id}`, { method: 'PATCH', json: change }),
     onSuccess: refresh,
   });
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(); };
@@ -91,7 +92,7 @@ export function Programs() {
           {link.isError && <Notice kind="error">{t(programError(link.error, 'attach').key, programError(link.error, 'attach').vars)}</Notice>}
           <TableWrap>
             <table className="table pg-table">
-              <thead><tr><th>{t('programs.code')}</th><th>{t('users.name')}</th><th>{t('programs.countries')}</th><th>{t('programs.frequency')}</th><th>{t('programs.fundedBy')}</th><th>{t('users.status')}</th><th>{t('programs.attach')}</th></tr></thead>
+              <thead><tr><th>{t('programs.code')}</th><th>{t('users.name')}</th><th>{t('programs.countries')}</th><th>{t('programs.frequency')}</th><th>{t('programs.fitSettings')}</th><th>{t('programs.fundedBy')}</th><th>{t('users.status')}</th><th>{t('programs.attach')}</th></tr></thead>
               <tbody>
                 {programs.data.items.map((p) => (
                   <tr key={p.id}>
@@ -111,6 +112,15 @@ export function Programs() {
                           onChange={(e) => frequency.mutate({ id: p.id, oneOff: e.target.checked })} />
                         <span>{t(p.oneOff ? 'programs.oneOff' : 'programs.monthly')}</span>
                       </label>
+                    </td>
+                    <td>
+                      {(['chooseChildren', 'extraCashDetails'] as const).map((k) => (
+                        <label key={k} className="pg-check pg-freq" title={t(`programs.${k}Help`)}>
+                          <input type="checkbox" aria-label={`${t(`programs.${k}`)} – ${nameFor(p, i18n.language)}`} checked={p[k] ?? false} disabled={frequency.isPending}
+                            onChange={(e) => frequency.mutate({ id: p.id, [k]: e.target.checked })} />
+                          <span>{t(`programs.${k}`)}</span>
+                        </label>
+                      ))}
                     </td>
                     <td>
                       <div className="pg-funders" role="group" aria-label={t('programs.fundedGroup', { name: nameFor(p, i18n.language) })}>

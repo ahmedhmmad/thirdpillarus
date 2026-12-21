@@ -3260,7 +3260,11 @@ export interface components {
         };
         PatchProgramDoc: {
             /** @description true: a one-time program; false: monthly */
-            oneOff: boolean;
+            oneOff?: boolean;
+            /** @description Program fit: on Confirm, choose which orphan children to put forward */
+            chooseChildren?: boolean;
+            /** @description Program fit: on Confirm, ask what the cash is for and the amount requested */
+            extraCashDetails?: boolean;
         };
         ProgramDoc: {
             /** Format: uuid */
@@ -3270,6 +3274,8 @@ export interface components {
             nameEn: string;
             active: boolean;
             oneOff: boolean;
+            chooseChildren: boolean;
+            extraCashDetails: boolean;
         };
         AttachDoc: {
             /** Format: uuid */

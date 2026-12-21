@@ -19,8 +19,10 @@ describe('program fit', () => {
   const submit = (hh: string, s: Session = worker) => inGz(h.post(`/api/households/${hh}/program-fit/submit`, s, {}));
 
   /** A program active in Gaza with these household rules (null: no rules row). */
-  const program = async (rules: object[] | null, code = `p_${randomUUID().slice(0, 8)}`) => {
-    const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en) values ($1, $2, $3) returning id`, [code, `ب ${code}`, `P ${code}`]);
+  const program = async (rules: object[] | null, settings: { chooseChildren?: boolean; extraCashDetails?: boolean } = {}) => {
+    const code = `p_${randomUUID().slice(0, 8)}`;
+    const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, choose_children, extra_cash_details) values ($1, $2, $3, $4, $5) returning id`,
+      [code, `ب ${code}`, `P ${code}`, settings.chooseChildren ?? false, settings.extraCashDetails ?? false]);
     await h.admin(`insert into program_countries (program_id, country_id) values ($1, $2)`, [p!.id, gz]);
     if (rules) await h.admin(`insert into program_rules (program_id, rules) values ($1, $2::jsonb)`, [p!.id, JSON.stringify(rules)]);
     return p!.id;
@@ -102,7 +104,7 @@ describe('program fit', () => {
   });
 
   it('orphan sponsorship requires choosing at least one child under 18 with the Orphan tag', async () => {
-    const orphanProg = await program(null, 'orphan');
+    const orphanProg = await program(null, { chooseChildren: true });
     const f = await family();
     const kid = await child(f.id, '2016-05-05', true);
     const untagged = await child(f.id, '2017-05-05', false);
@@ -131,7 +133,7 @@ describe('program fit', () => {
   });
 
   it('general cash confirm asks purpose and amount', async () => {
-    const cash = await program(null, 'general_cash');
+    const cash = await program(null, { extraCashDetails: true });
     const f = await family();
     expect((await save(f.id, [{ programId: cash, decision: 'confirm' }]).expect(400)).body.error).toBe('program_fit_cash_details');
     await save(f.id, [{ programId: cash, decision: 'confirm', extra: { purpose: 'Winter clothing' } }]).expect(422);
@@ -181,13 +183,20 @@ describe('program fit', () => {
     expect(await h.admin(`select status from enrollments where household_id = $1`, [plain.id])).toEqual([{ status: 'active' }]);
   });
 
-  it('permissions and nothing chosen', async () => {
+  it('permissions; nothing chosen is sent and approved with no enrolments', async () => {
     const f = await family();
     await getFit(f.id, viewer).expect(200);
     await save(f.id, [], viewer).expect(403);
     await submit(f.id, viewer).expect(403);
     const list = (await getFit(f.id).expect(200)).body.programs as Prog[];
     await save(f.id, rest(list, [])).expect(200);
-    expect((await submit(f.id).expect(400)).body.error).toBe('program_fit_nothing_chosen');
+    // nothing chosen: sending is allowed, and approval adds the family with no enrolments
+    expect((await submit(f.id).expect(200)).body.submittedAt).not.toBeNull();
+    const r = await inGz(h.post(`/api/review/${f.item}/decision`, mgr, { decision: 'approve', programIds: [], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(201);
+    expect(r.body.household.status).toBe('active');
+    expect(await h.admin(`select 1 from enrollments where household_id = $1`, [f.id])).toEqual([]);
+    // without program fit an empty list is still refused
+    const plain = await family();
+    await inGz(h.post(`/api/review/${plain.item}/decision`, mgr, { decision: 'approve', programIds: [], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(422);
   });
 });

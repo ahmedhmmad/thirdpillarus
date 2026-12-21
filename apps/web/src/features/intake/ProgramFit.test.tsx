@@ -85,6 +85,16 @@ describe('Program fit', () => {
     expect(draftProblem({ extras: null }, { decision: 'not_now', reason: '', reasonText: '', purpose: '', amount: '', kids: [] })).toBe('programFit.err.reason');
   });
 
+  it('nothing chosen: a notice says approval adds the family with no enrolments, and sending stays possible', async () => {
+    await screen.findByText('Housing Support');
+    for (const name of ['Orphan Sponsorship', 'Housing Support', 'General Cash Assistance']) {
+      pickIn(name, T.decision.not_now);
+      fireEvent.change(within(card(name)).getByLabelText(T.reason), { target: { value: 'no_funding' } });
+    }
+    expect(screen.getByRole('status').textContent).toBe(T.noneChosen);
+    expect(screen.getByRole('button', { name: T.send }).hasAttribute('disabled')).toBe(false);
+  });
+
   it('+ Add a program the rules didn\'t suggest', async () => {
     await screen.findByText('Housing Support');
     fireEvent.click(screen.getByRole('button', { name: T.add }));
