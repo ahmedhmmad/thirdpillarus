@@ -245,6 +245,7 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
             <span className="pf-summary-eyebrow">{t('programFit.yourDecisions')}</span>
             <span>{t('programFit.counts', { confirm: count('confirm'), wait: count('waitlist'), notNow: count('not_now'), open })}</span>
             <span className="pf-summary-note">{t('programFit.approvalNote')}</span>
+            {programs.length > 0 && open === 0 && count('confirm') + count('waitlist') === 0 && <p className="pf-none" role="status">{t('programFit.noneChosen')}</p>}
             {!closed && (
               <>
                 <button type="button" className="pf-send" disabled={open > 0 || busy !== null} onClick={() => void run('send')}>

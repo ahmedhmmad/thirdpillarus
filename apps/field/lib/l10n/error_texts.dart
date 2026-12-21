@@ -207,7 +207,6 @@ String? errorTextFor(
     'program_fit_closed' => t.errors_program_fit_closed,
     'program_fit_incomplete' => t.errors_program_fit_incomplete(p('programs')),
     'program_fit_not_sent' => t.errors_program_fit_not_sent,
-    'program_fit_nothing_chosen' => t.errors_program_fit_nothing_chosen,
     'program_fit_program_unavailable' =>
       t.errors_program_fit_program_unavailable,
     'program_not_found' => t.errors_program_not_found,

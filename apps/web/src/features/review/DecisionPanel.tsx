@@ -69,6 +69,7 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
   const fit = useQuery({ queryKey: ['program-fit', item.household.id], queryFn: () => api<ProgramFit>(`/api/households/${encodeURIComponent(item.household.id)}/program-fit`, { headers: { 'x-country-id': countryId } }), enabled: mode !== 'deny', retry: false });
   const fitPrograms = fit.data?.submittedAt ? fit.data.programs.filter((p) => p.decision && p.decision.decision !== 'not_now') : [];
   // Fit started but not sent: the API refuses the decision (program_fit_not_sent), so the panel says so and offers no choice.
+  const fitSentEmpty = !!fit.data?.submittedAt && fitPrograms.length === 0;
   const fitNotSent = !!fit.data && !fit.data.submittedAt && fit.data.programs.some((p) => p.decision);
   const [picked, setChosen] = useState<string[]>([]);
   const chosen = fitNotSent ? [] : fitPrograms.length ? fitPrograms.map((p) => p.programId) : picked;
@@ -77,7 +78,7 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
   const [reason, setReason] = useState('');
   const [comment, setComment] = useState('');
   const key = useRef(keyFor()).current;
-  const body = mode === 'deny' ? denyBody(reason, comment) : approveBody(mode, chosen, { date, method }, comment);
+  const body = mode === 'deny' ? denyBody(reason, comment) : approveBody(mode, chosen, { date, method }, comment, fitSentEmpty);
   const done = useDone(onClose);
   const m = useMutation({
     mutationFn: () => api(`/api/review/${item.id}/decision`, { json: body, headers: { 'x-country-id': countryId, 'Idempotency-Key': key(body) } }),
@@ -104,6 +105,8 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
             <legend>{t(fitPrograms.length ? 'programFit.reviewFromFit' : 'review.programs')}</legend>
             {fitNotSent ? (
               <Notice kind="error">{t('review.err.program_fit_not_sent')}</Notice>
+            ) : fitSentEmpty ? (
+              <Notice kind="error">{t('programFit.noneChosen')}</Notice>
             ) : fitPrograms.length ? (
               <>
                 <p className="rv-help">{t('programFit.reviewFromFitHelp')}</p>

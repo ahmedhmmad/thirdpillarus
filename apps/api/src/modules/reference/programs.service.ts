@@ -8,9 +8,9 @@ import { decodeCursor, toPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 
 /** `oneOff`: one-time aid, listed in Log assistance's One-off mode and exempt from the enrollment check (plan call 4). */
-export interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff: boolean; countryIds?: string[] }
-interface Raw { id: string; code: string; name_ar: string; name_en: string; active: boolean; one_off: boolean }
-const toProgram = (r: Raw): ProgramRow => ({ id: r.id, code: r.code, nameAr: r.name_ar, nameEn: r.name_en, active: r.active, oneOff: r.one_off });
+export interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff: boolean; chooseChildren: boolean; extraCashDetails: boolean; countryIds?: string[] }
+interface Raw { id: string; code: string; name_ar: string; name_en: string; active: boolean; one_off: boolean; choose_children: boolean; extra_cash_details: boolean }
+const toProgram = (r: Raw): ProgramRow => ({ id: r.id, code: r.code, nameAr: r.name_ar, nameEn: r.name_en, active: r.active, oneOff: r.one_off, chooseChildren: r.choose_children, extraCashDetails: r.extra_cash_details });
 
 const programNotFound = (programId: string) => new NotFoundException({
   error: 'program_not_found', programId,
@@ -36,7 +36,7 @@ export class ProgramsService {
     const all = (ctx.programsCountryIds?.length ?? 0) > 0;
     const scope = ctx.programReadCountryIds ?? [];
     return withTx(ctx, async (tx) => {
-      const rows = (await sql<Raw>`select id, code, name_ar, name_en, active, one_off from programs p
+      const rows = (await sql<Raw>`select id, code, name_ar, name_en, active, one_off, choose_children, extra_cash_details from programs p
         where (${after}::uuid is null or id > ${after}::uuid)
           and (${all}::boolean or (p.active and exists (select 1 from program_countries pc where pc.program_id = p.id and pc.country_id = any (${scope}::uuid[]))))
         order by id limit ${q.limit + 1}`.execute(tx)).rows;
@@ -56,7 +56,7 @@ export class ProgramsService {
       return await withTx(ctx, async (tx) =>
         toProgram((await sql<Raw>`insert into programs (code, name_ar, name_en, active, one_off, created_by)
           values (${input.code}, ${input.nameAr}, ${input.nameEn}, ${input.active}, ${input.oneOff}, ${ctx.userId})
-          returning id, code, name_ar, name_en, active, one_off`.execute(tx)).rows[0]!));
+          returning id, code, name_ar, name_en, active, one_off, choose_children, extra_cash_details`.execute(tx)).rows[0]!));
     } catch (e) {
       if (pgCode(e) === '23505') {
         throw new ConflictException({
@@ -68,11 +68,13 @@ export class ProgramsService {
     }
   }
 
-  /** Marks a program one-time or monthly (the row audit trigger records the change). */
+  /** Marks a program one-time or monthly, and its program fit settings; a field left out is kept (the row audit trigger records the change). */
   patch(ctx: RequestCtx, programId: string, input: PatchProgramInput): Promise<ProgramRow> {
     return withTx(ctx, async (tx) => {
-      const r = await sql<Raw>`update programs set one_off = ${input.oneOff} where id = ${programId}::uuid
-        returning id, code, name_ar, name_en, active, one_off`.execute(tx);
+      const r = await sql<Raw>`update programs set one_off = coalesce(${input.oneOff ?? null}::boolean, one_off),
+        choose_children = coalesce(${input.chooseChildren ?? null}::boolean, choose_children),
+        extra_cash_details = coalesce(${input.extraCashDetails ?? null}::boolean, extra_cash_details) where id = ${programId}::uuid
+        returning id, code, name_ar, name_en, active, one_off, choose_children, extra_cash_details`.execute(tx);
       if (!r.rows[0]) throw programNotFound(programId);
       return toProgram(r.rows[0]);
     });
@@ -98,7 +100,7 @@ export class ProgramsService {
 
   private async membersIn(tx: Kysely<DB>, programId: string, countryId: string, status: ProgramMemberStatus | undefined, lang: MembersLang): Promise<ProgramMembersView> {
     {
-      const p = (await sql<Raw>`select id, code, name_ar, name_en, active, one_off from programs where id = ${programId}::uuid`.execute(tx)).rows[0];
+      const p = (await sql<Raw>`select id, code, name_ar, name_en, active, one_off, choose_children, extra_cash_details from programs where id = ${programId}::uuid`.execute(tx)).rows[0];
       if (!p) throw programNotFound(programId);
       const active = (await sql<{ n: number }>`select count(distinct household_id)::int as n from enrollments
         where program_id = ${programId}::uuid and country_id = ${countryId}::uuid and status = 'active'`.execute(tx)).rows[0]!.n;

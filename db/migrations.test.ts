@@ -139,6 +139,38 @@ describe('migrations', () => {
     ]);
   });
 
+  it('0088 adds the program fit settings off by default and switches them on once for orphan sponsorship and general cash', async () => {
+    const fresh = await startTestDb();
+    const dir = mkdtempSync(join(tmpdir(), 'mig-'));
+    try {
+      await bootstrapMasterRoles(fresh.url);
+      cpSync(join(here, 'migrations'), dir, { recursive: true, filter: (f) => !/[\\/]0(08[8-9]|09\d|1\d\d)_/.test(f) });
+      await migrate(fresh.url, dir);
+      await query(fresh.url, `insert into programs (code, name_ar, name_en) values
+        ('orph', 'x', 'Orphans'), ('kafala', 'كفالة الأيتام', 'Kafala'), ('os_gz', 'ب', 'Orphan Sponsorship · Gaza'),
+        ('cash', 'x', 'Cash'), ('gc_gz', 'ب', 'General Cash Assistance · Gaza'), ('nq', 'مساعدة نقدية طارئة', 'Emergency'),
+        ('food', 'طرود غذائية', 'Food parcels'), ('orphanage', 'ترميم', 'Orphanage repairs')`);
+      await migrate(fresh.url);
+      const rows = await query<{ code: string; choose_children: boolean; extra_cash_details: boolean }>(fresh.url,
+        `select code, choose_children, extra_cash_details from programs order by code`);
+      expect(rows).toEqual([
+        { code: 'cash', choose_children: false, extra_cash_details: true },
+        { code: 'food', choose_children: false, extra_cash_details: false },
+        { code: 'gc_gz', choose_children: false, extra_cash_details: true },
+        { code: 'kafala', choose_children: true, extra_cash_details: false },
+        { code: 'nq', choose_children: false, extra_cash_details: true },
+        { code: 'orph', choose_children: true, extra_cash_details: false },
+        { code: 'orphanage', choose_children: false, extra_cash_details: false },
+        { code: 'os_gz', choose_children: true, extra_cash_details: false },
+      ]);
+      await query(fresh.url, `insert into programs (code, name_ar, name_en) values ('orphan', 'x', 'Orphan Sponsorship')`);
+      expect(await query(fresh.url, `select choose_children from programs where code = 'orphan'`)).toEqual([{ choose_children: false }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      await fresh.stop();
+    }
+  });
+
   it('Phase 3a money tables force RLS and carry the audit trigger', async () => {
     await migrate(db.url);
     const tables = ['assistance_events', 'event_resolutions', 'ledger_accounts', 'ledger_entries', 'ledger_journals', 'reversal_requests'];

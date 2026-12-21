@@ -9,7 +9,8 @@ export type DenyReason = (typeof DENY_REASONS)[number];
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 
 const MeetingSchema = z.object({ date: IsoDateSchema, method: z.enum(['in_person', 'video']) });
-const programIds = z.array(uuidSchema).min(1);
+/** May be empty only when program fit was sent with no program confirmed or waitlisted; the API checks that. */
+const programIds = z.array(uuidSchema).max(100);
 const comment = z.string().trim().max(2000).optional();
 
 export const ReviewDecisionSchema = z

@@ -218,6 +218,9 @@ export class ReviewService {
         if (fitRows.length && (asked.length !== fit.length || !fit.every((f) => asked.includes(f.program_id)))) {
           throw new BadRequestException({ error: 'program_fit_changed', message: 'The programs sent from program fit changed after this page was opened. Reload and decide again.' });
         }
+        if (!fitRows.length && asked.length === 0) {
+          throw new UnprocessableEntityException({ error: 'validation_failed', issues: [{ path: ['programIds'], message: 'Array must contain at least 1 element(s)' }] });
+        }
         enrolments = fitRows.length
           ? fit.map((f) => ({ programId: f.program_id, status: approve && f.decision === 'confirm' ? 'active' : 'waiting_list' }))
           : asked.map((programId) => ({ programId, status: approve ? 'active' : 'waiting_list' }));

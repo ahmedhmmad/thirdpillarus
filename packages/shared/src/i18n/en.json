@@ -315,7 +315,12 @@
     "fundedGroup": "Partners funding {name}",
     "fundedNone": "No partners · Third Pillar Charity funds this program in full.",
     "fundedSome": "Each distribution from this program lets you set how much each partner covers. Third Pillar Charity covers the rest.",
-    "fundedNoPartners": "No active partners yet. Add one under Admin & settings, Partners."
+    "fundedNoPartners": "No active partners yet. Add one under Admin & settings, Partners.",
+    "fitSettings": "Show program fit questions",
+    "chooseChildren": "Choose children to put forward",
+    "chooseChildrenHelp": "On Confirm in program fit, staff choose which children under 18 with the Orphan tag to put forward.",
+    "extraCashDetails": "Ask for extra cash details",
+    "extraCashDetailsHelp": "On Confirm in program fit, staff record what the cash is for and the amount requested."
   },
   "rates": {
     "title": "Rates",
@@ -1983,7 +1988,6 @@
   },
   "errors": {
     "program_fit_incomplete": "Every suggested program needs a decision before sending for approval. Still open: {programs}. Choose Confirm, Waitlist or Not now for each; the staff member doing the intake can do this.",
-    "program_fit_nothing_chosen": "Confirm or waitlist at least one program before sending for approval. If the family needs none, tell the Country Manager, who can decline the application.",
     "program_fit_cash_details": "Confirming {program} needs what the cash is for and the amount requested. Fill in both, then save.",
     "program_fit_children": "Confirming {program} needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check the father’s status on the profile.",
     "program_fit_program_unavailable": "This program is not active in this country, so it cannot be chosen. Reload the page; a System Admin can switch the program on for this country.",
@@ -4568,6 +4572,7 @@
     "next": "Next: program fit for {name}",
     "nextPlain": "Next: program fit",
     "reviewFromFit": "Programs from program fit",
-    "reviewFromFitHelp": "Sent for approval by intake staff. Approving enrols the confirmed programs and puts the waitlisted ones on the waiting list."
+    "reviewFromFitHelp": "Sent for approval by intake staff. Approving enrols the confirmed programs and puts the waitlisted ones on the waiting list.",
+    "noneChosen": "No program was confirmed or waitlisted, so approving adds the family with no enrolments. Programs can be added later from the family profile."
   }
 }

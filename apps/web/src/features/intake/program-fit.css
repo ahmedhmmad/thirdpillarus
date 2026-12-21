@@ -42,3 +42,4 @@
 .card.pf-side { gap: var(--sp-8); padding: var(--sp-20); color: var(--c-slate); }
 .pf-side-title { font-weight: 700; color: var(--c-navy); }
 .pf-aid { margin: 0; padding-inline-start: var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-4); }
+.pf-none { margin: 0; padding: var(--sp-8) var(--sp-12); border-radius: 8px; background: var(--tone-warn-bg); color: var(--tone-warn-fg); font-weight: 600; }

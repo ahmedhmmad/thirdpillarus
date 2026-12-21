@@ -18,10 +18,11 @@ const OPS: Record<string, [string, string]> = {
 const NO_RULES: FitReason = { textEn: 'No eligibility rules: open to every household', textAr: 'لا توجد قواعد أهلية: متاح لكل أسرة', met: true };
 const BY_HAND: FitReason = { textEn: 'Added by staff; the rules did not suggest it', textAr: 'أضافه الموظف؛ لم تقترحه القواعد', met: true };
 
-interface ProgramRow { id: string; code: string; name_en: string; name_ar: string; rules: Condition[] | null }
+interface ProgramRow { id: string; code: string; name_en: string; name_ar: string; rules: Condition[] | null; choose_children: boolean; extra_cash_details: boolean }
 interface DecisionRow { program_id: string; decision: FitDecision; reason: NotNowReason | null; reason_text: string | null; extra: { purpose?: string; amount?: string }; child_person_ids: string[]; added_by_hand: boolean; submitted_at: Date | null }
 interface Suggestion { program: ProgramRow; strength: FitProgram['strength']; reasons: FitReason[] }
 
+const extrasOf = (p: ProgramRow) => fitExtrasOf({ chooseChildren: p.choose_children, extraCashDetails: p.extra_cash_details });
 const notFound = () => new NotFoundException({
   error: 'household_not_found', message: 'This household is not in your countries. Check the family, or ask a Country Manager if it should be listed.',
 });
@@ -92,7 +93,7 @@ export class ProgramFitService {
         if (!p) {
           throw fitError('program_fit_program_unavailable', 'This program is not active in this country. Reload the page; a System Admin can switch the program on for this country.', { programId: d.programId });
         }
-        const extras = fitExtrasOf(p.code);
+        const extras = extrasOf(p);
         if (d.decision === 'confirm' && extras === 'general_cash' && !d.extra) {
           throw fitError('program_fit_cash_details', 'Confirming General Cash needs what the cash is for and the amount requested. Fill both in, then save.', { program: p.name_en });
         }
@@ -106,7 +107,7 @@ export class ProgramFitService {
       await sql`delete from program_fit_decisions where household_id = ${householdId}::uuid
         and not (program_id = any (${input.decisions.map((d) => d.programId)}::uuid[]))`.execute(tx);
       for (const d of input.decisions) {
-        const extras = fitExtrasOf(programs.get(d.programId)!.code);
+        const extras = extrasOf(programs.get(d.programId)!);
         const extra = d.decision === 'confirm' && extras === 'general_cash' ? d.extra ?? {} : {};
         const kids = d.decision === 'confirm' && extras === 'orphan' ? d.childPersonIds ?? [] : [];
         const reason = d.decision === 'not_now' ? d.reason ?? null : null;
@@ -127,7 +128,7 @@ export class ProgramFitService {
     return this.get(ctx, countryId, householdId);
   }
 
-  /** "Send for approval": every suggested program has a decision, and at least one is confirmed or waitlisted. */
+  /** "Send for approval": every suggested program has a decision. With none confirmed or waitlisted, approval adds the family with no enrolments. */
   async submit(ctx: RequestCtx, countryId: string, householdId: string): Promise<ProgramFit> {
     await withTx(ctx, async (tx) => {
       await this.household(tx, countryId, householdId, true);
@@ -138,9 +139,6 @@ export class ProgramFitService {
         throw fitError('program_fit_incomplete', 'Every suggested program needs a decision (Confirm, Waitlist or Not now) before sending for approval.', {
           programs: open.map((s) => s.program.name_en).join(', '), programsAr: open.map((s) => s.program.name_ar).join('، '),
         });
-      }
-      if (![...decisions.values()].some((d) => d.decision !== 'not_now')) {
-        throw fitError('program_fit_nothing_chosen', 'Confirm or waitlist at least one program before sending for approval. If the family needs none, tell the Country Manager, who can decline the application.');
       }
       await sql`update program_fit_decisions set submitted_at = now() where household_id = ${householdId}::uuid`.execute(tx);
     });
@@ -162,7 +160,7 @@ export class ProgramFitService {
   /** Active programs of the country, and the ones the rules suggest (no condition failed), in name order. */
   private async suggestions(tx: Tx, ctx: RequestCtx, countryId: string, householdId: string): Promise<{ suggested: Suggestion[]; programs: Map<string, ProgramRow> }> {
     const rows = (await sql<ProgramRow>`
-      select p.id, p.code, p.name_en, p.name_ar, r.rules from programs p
+      select p.id, p.code, p.name_en, p.name_ar, r.rules, p.choose_children, p.extra_cash_details from programs p
       join program_countries pc on pc.program_id = p.id and pc.country_id = ${countryId}::uuid
       left join program_rules r on r.program_id = p.id
       where p.active order by p.name_en, p.id`.execute(tx)).rows;
@@ -190,7 +188,7 @@ export class ProgramFitService {
 
   private shape(p: ProgramRow, strength: FitProgram['strength'], reasons: FitReason[], addedByHand: boolean, d: DecisionRow | undefined): FitProgram {
     return {
-      programId: p.id, code: p.code, nameEn: p.name_en, nameAr: p.name_ar, strength, addedByHand, extras: fitExtrasOf(p.code), reasons,
+      programId: p.id, code: p.code, nameEn: p.name_en, nameAr: p.name_ar, strength, addedByHand, extras: extrasOf(p), reasons,
       decision: d ? { decision: d.decision, reason: d.reason, reasonText: d.reason_text, extra: d.extra ?? {}, childPersonIds: d.child_person_ids } : null,
     };
   }

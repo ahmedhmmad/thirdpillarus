@@ -13,8 +13,9 @@ export type Meeting = { date: string; method: 'in_person' | 'video' };
 const text = (s: string) => s.trim();
 
 /** The approve / waiting-list body, or null while a program, the meeting date or its method is missing. */
-export function approveBody(decision: 'approve' | 'waiting_list', programIds: string[], meeting: { date: string; method: string }, comment: string) {
-  if (programIds.length === 0 || !meeting.date || (meeting.method !== 'in_person' && meeting.method !== 'video')) return null;
+/** `emptyOk`: program fit was sent with no program chosen, so the family is added with no enrolments. */
+export function approveBody(decision: 'approve' | 'waiting_list', programIds: string[], meeting: { date: string; method: string }, comment: string, emptyOk = false) {
+  if ((programIds.length === 0 && !emptyOk) || !meeting.date || (meeting.method !== 'in_person' && meeting.method !== 'video')) return null;
   return { decision, programIds, meeting: { date: meeting.date, method: meeting.method } as Meeting, ...(text(comment) ? { comment: text(comment) } : {}) };
 }
 

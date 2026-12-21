@@ -14,18 +14,10 @@ export type FitStrength = 'strong' | 'possible' | 'available';
 /** Programs that ask more on Confirm. */
 export type FitExtras = 'general_cash' | 'orphan' | null;
 
-/**
- * Program codes that ask more on Confirm. No migration seeds programs; these are the codes the existing programs and fixtures use
- * (web e2e fixtures: `general_cash`, `cash`, `orphan`; db tests: `ORPH`). Matched exactly, ignoring case. A new code must be added here.
- */
-export const GENERAL_CASH_CODES: ReadonlyArray<string> = ['general_cash', 'cash'];
-export const ORPHAN_SPONSORSHIP_CODES: ReadonlyArray<string> = ['orphan', 'orph'];
-
-/** Which extra questions a program asks, from its exact code. */
-export function fitExtrasOf(code: string): FitExtras {
-  const c = code.toLowerCase();
-  if (GENERAL_CASH_CODES.includes(c)) return 'general_cash';
-  if (ORPHAN_SPONSORSHIP_CODES.includes(c)) return 'orphan';
+/** What a program asks on Confirm, from its settings (programs.choose_children / extra_cash_details), never from its code. */
+export function fitExtrasOf(p: { chooseChildren: boolean; extraCashDetails: boolean }): FitExtras {
+  if (p.chooseChildren) return 'orphan';
+  if (p.extraCashDetails) return 'general_cash';
   return null;
 }
 

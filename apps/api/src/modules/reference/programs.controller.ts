@@ -20,7 +20,9 @@ class CreateProgramDoc {
   @ApiPropertyOptional({ type: Boolean, default: false, description: 'One-time aid: listed in One-off mode, no enrollment needed' }) oneOff?: boolean;
 }
 class PatchProgramDoc {
-  @ApiProperty({ type: Boolean, description: 'true: a one-time program; false: monthly' }) oneOff!: boolean;
+  @ApiPropertyOptional({ type: Boolean, description: 'true: a one-time program; false: monthly' }) oneOff?: boolean;
+  @ApiPropertyOptional({ type: Boolean, description: 'Program fit: on Confirm, choose which orphan children to put forward' }) chooseChildren?: boolean;
+  @ApiPropertyOptional({ type: Boolean, description: 'Program fit: on Confirm, ask what the cash is for and the amount requested' }) extraCashDetails?: boolean;
 }
 class ProgramDoc {
   @ApiProperty({ type: String, format: 'uuid' }) id!: string;
@@ -29,6 +31,8 @@ class ProgramDoc {
   @ApiProperty({ type: String }) nameEn!: string;
   @ApiProperty({ type: Boolean }) active!: boolean;
   @ApiProperty({ type: Boolean }) oneOff!: boolean;
+  @ApiProperty({ type: Boolean }) chooseChildren!: boolean;
+  @ApiProperty({ type: Boolean }) extraCashDetails!: boolean;
 }
 class AttachDoc {
   @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
