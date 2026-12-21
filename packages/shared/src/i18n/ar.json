@@ -5,7 +5,7 @@
   },
   "nav": {
     "tags": "الوسوم",
-    "home": "الرئيسية",
+    "home": "لوحة المعلومات",
     "beneficiaries": "المستفيدون",
     "distributions": "التوزيعات",
     "settings": "الإعدادات",
@@ -47,6 +47,7 @@
     "logoHome": "الصفحة الرئيسية - الركيزة الثالثة",
     "workspace": "نطاق الدولة",
     "workspaceAllCountries": "كل الدول",
+    "roleAllCountries": "كل الدول",
     "workspaceHint": "عرض المقر · اختر دولة للعمل داخلها",
     "workspaceLocked": "ترى سجلات {country} فقط",
     "pickCountry": "اختر دولة من القائمة الجانبية لعرض هذه الصفحة."

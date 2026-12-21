@@ -28,17 +28,25 @@ function useSection(): Section | undefined {
   return undefined;
 }
 
-/** "Role · Country" for each of the user's countries. */
+/**
+ * "Role · Country" for each of the user's countries. The same roles in every country show once: "Role · all countries"
+ * when the user holds every country, otherwise "Role · Egypt, Gaza".
+ */
 function useRoleLine(me: Me | undefined, lang: Lang): string {
   const { t } = useTranslation();
   const countries = useCountries().data?.items;
-  return (me?.countries ?? [])
-    .map((c) => {
-      const row = countries?.find((x) => x.id === c.countryId);
-      const roles = c.roles.map((r) => t(`roles.${r}`, { defaultValue: r })).join(', ');
-      return `${roles} · ${row ? nameFor(row, lang) : c.code}`;
-    })
-    .join(' / ');
+  const held = me?.countries ?? [];
+  const rolesOf = (c: (typeof held)[number]) => c.roles.map((r) => t(`roles.${r}`, { defaultValue: r })).join(', ');
+  const nameOf = (c: (typeof held)[number]) => {
+    const row = countries?.find((x) => x.id === c.countryId);
+    return row ? nameFor(row, lang) : c.code;
+  };
+  const first = held[0];
+  if (first && held.length > 1 && held.every((c) => rolesOf(c) === rolesOf(first))) {
+    const everyCountry = countries !== undefined && countries.every((x) => held.some((c) => c.countryId === x.id));
+    return `${rolesOf(first)} · ${everyCountry ? t('shell.roleAllCountries') : held.map(nameOf).join(', ')}`;
+  }
+  return held.map((c) => `${rolesOf(c)} · ${nameOf(c)}`).join(' / ');
 }
 
 /** The shell inside the user's country workspace (keyed by user, so another user in this browser starts afresh). */

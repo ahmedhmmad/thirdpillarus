@@ -20,11 +20,12 @@ describe('canPickAll', () => {
 });
 
 describe('resolveWorkspace', () => {
-  it('with nothing stored, starts at the first country', () => {
-    expect(resolveWorkspace(two, null, null)).toBe(EG);
+  it('with nothing stored, starts at All countries for two or more countries, else the one country', () => {
+    expect(resolveWorkspace(two, null, null)).toBe('all');
+    expect(resolveWorkspace(one, null, null)).toBe(GZ);
   });
-  it('a stored id the user does not hold resolves to the first country', () => {
-    expect(resolveWorkspace(two, FOREIGN, null)).toBe(EG);
+  it('a stored id the user does not hold resolves to the default', () => {
+    expect(resolveWorkspace(two, FOREIGN, null)).toBe('all');
     expect(resolveWorkspace(one, EG, null)).toBe(GZ);
   });
   it('a stored id the user holds is kept', () => {

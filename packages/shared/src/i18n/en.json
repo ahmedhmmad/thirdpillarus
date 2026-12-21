@@ -5,7 +5,7 @@
   },
   "nav": {
     "tags": "Tags",
-    "home": "Home",
+    "home": "Dashboard",
     "beneficiaries": "Beneficiaries",
     "distributions": "Distributions",
     "settings": "Settings",
@@ -47,6 +47,7 @@
     "logoHome": "Third Pillar home",
     "workspace": "Country workspace",
     "workspaceAllCountries": "All countries",
+    "roleAllCountries": "all countries",
     "workspaceHint": "HQ view · switch to work inside one country",
     "workspaceLocked": "You only see {country} records",
     "pickCountry": "Choose a country in the sidebar to see this page."
