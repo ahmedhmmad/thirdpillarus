@@ -28,7 +28,9 @@ psql "$MASTER_URL" -v ON_ERROR_STOP=1 -f infra/scripts/medical-facts-role.sql
 ```
 
 `infra/scripts/db-bootstrap.sql` includes the same file, so a full bootstrap run (with its password variables) also works.
-New environments get it from the bootstrap automatically.
+A new environment does not get it automatically: its first migrate (first-deploy.md step 4) runs before the bootstrap and stops
+at 0081. Run this file as the master then and migrate again, as first-deploy.md step 4 describes. The bootstrap (step 5) re-runs
+it harmlessly.
 
 ## Verify
 ```sql
