@@ -15,8 +15,8 @@ export function RequirePermission({ permission, title, children, naming }: { per
       <section className="page">
         <PageHeader title={t(title)} />
         <Notice kind="error">{naming ? t('errors.permission_denied', {
-          missingPermission: needed.map((p) => t(`permissionLabels.${p}`, { defaultValue: p })).join(', '),
-          needsRole: ROLES.filter((r) => needed.some((p) => (ROLE_PERMISSIONS[r] as readonly string[]).includes(p))).map((r) => t(`roles.${r}`)).join(', '),
+          missingPermission: t(`permissionLabels.${needed[0]}`, { defaultValue: needed[0] }),
+          needsRole: ROLES.filter((r) => (ROLE_PERMISSIONS[r] as readonly string[]).includes(needed[0]!)).map((r) => t(`roles.${r}`)).join(', '),
         }) : t('common.forbidden')}</Notice>
       </section>
     );

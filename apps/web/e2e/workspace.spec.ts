@@ -40,7 +40,8 @@ test('a two-country user switches to Gaza: the list reloads under GZ, and the ch
   const seen = await mockApi(page, two(), API);
   await page.goto('/beneficiaries');
   await expect(picker(page).locator('option')).toHaveText(['All countries', 'Egypt', 'Gaza']);
-  await expect(picker(page)).toHaveValue(EG);
+  await expect(picker(page)).toHaveValue('all'); // the HQ default for two or more countries
+  await picker(page).selectOption(EG);
   await expect(page.getByRole('link', { name: 'Egypt family' })).toBeVisible();
   await expect(page.getByText('HQ view · switch to work inside one country')).toBeVisible();
   // The old per-screen select is gone.
@@ -58,7 +59,7 @@ test('a two-country user switches to Gaza: the list reloads under GZ, and the ch
   expect(new Set(sentCountries(seen))).toEqual(new Set([EG, GZ]));
 });
 
-test('a different user in the same browser starts at their own first country', async ({ page }) => {
+test('a different user in the same browser starts at their own default (All countries), not the first user\'s choice', async ({ page }) => {
   await mockApi(page, two(), API);
   await page.goto('/beneficiaries');
   await picker(page).selectOption(GZ);
@@ -66,9 +67,9 @@ test('a different user in the same browser starts at their own first country', a
 
   const seen = await mockApi(page, two(OTHER_ID), API); // registered later, so it wins
   await page.reload();
-  await expect(picker(page)).toHaveValue(EG);
-  await expect(page.getByRole('link', { name: 'Egypt family' })).toBeVisible();
-  expect(sentCountries(seen).every((c) => c === EG)).toBe(true);
+  await expect(picker(page)).toHaveValue('all');
+  await expect(page.getByRole('link', { name: 'Gaza family' })).toHaveCount(0);
+  expect(sentCountries(seen)).not.toContain(GZ);
   expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe(GZ); // the first user's choice is untouched
 });
 
@@ -76,9 +77,12 @@ test('a foreign country id in storage or in ?country= is ignored and never sent'
   const seen = await mockApi(page, two(), API);
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [KEY, FOREIGN]);
   await page.goto(`/beneficiaries?country=${FOREIGN}`);
-  await expect(picker(page)).toHaveValue(EG);
+  await expect(picker(page)).toHaveValue('all');
+  await picker(page).selectOption(EG);
   await expect(page.getByRole('link', { name: 'Egypt family' })).toBeVisible();
   await page.goto(`/review?country=${FOREIGN}`);
+  await expect(picker(page)).toHaveValue('all'); // the foreign id (re-seeded on every load) falls back to the default
+  await picker(page).selectOption(EG);
   await expect(page.getByTestId('review-item')).toBeVisible();
   await page.goto(`/beneficiaries/${H1}?country=${FOREIGN}`);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -99,6 +103,7 @@ test('a household link with a foreign ?country= never sends it and finds the rec
 test('"All countries" on the review queue asks for a country and makes no review call', async ({ page }) => {
   const seen = await mockApi(page, two(), API);
   await page.goto('/review');
+  await picker(page).selectOption(EG);
   await expect(page.getByTestId('review-item')).toBeVisible();
   await picker(page).selectOption('all');
   await expect(page.getByText('Choose a country in the sidebar to see this page.')).toBeVisible();
@@ -114,6 +119,7 @@ test('"All countries" on the review queue asks for a country and makes no review
 test('switching the workspace closes an open review decision panel', async ({ page }) => {
   await mockApi(page, two(), API);
   await page.goto('/review');
+  await picker(page).selectOption(EG);
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Confirm approval' })).toBeVisible();
   await picker(page).selectOption(GZ);

@@ -569,7 +569,7 @@ test('the dialog is keyboard accessible: focus goes in and stays in, Escape clos
 
 test('while the panel is open the rest of the page is inert: a click outside does nothing and focus stays inside', async ({ page }) => {
   const { dialog } = await openExport(page);
-  const link = page.getByRole('link', { name: 'Admin & settings' });
+  const link = page.getByRole('link', { name: 'Settings', exact: true }); // in the sidebar for every user
   const box = (await link.boundingBox())!;
   const url = page.url();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
