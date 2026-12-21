@@ -2,7 +2,7 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INBOUND_MEDIA_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, RATES_FEED_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INBOUND_MEDIA_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, RATES_FEED_QUEUE, REPORT_PDF_QUEUE, RETAG_NIGHTLY_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
   type ConsentMigrationJob, type ImportCommitJob, type InboundMediaJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { ActiveConfig, TwilioPort } from '@bms/messaging';
@@ -23,6 +23,7 @@ import { reconcileMessages } from './jobs/reconcile-messages';
 import { runReportPdf, type PdfFileStore, type ReportPdfJob } from './jobs/report-pdf';
 import { runReportRefresh } from './jobs/report-refresh';
 import { runReportSweep } from './jobs/report-sweep';
+import { runRetagNightly } from './jobs/retag-nightly';
 import { sendEmail } from './jobs/send-email';
 import { dispatchDue, sendHouseholdMessage, sweepStuckProcessing } from './jobs/send-household-message';
 import { markExpiredForReview, recheck } from './jobs/zakat-recheck';
@@ -76,6 +77,7 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(REPORT_SWEEP_QUEUE, { retryLimit: 1, retryDelay: 30, expireInSeconds: 240, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FIELD_PACKAGE_PURGE_QUEUE, { retryLimit: 1, retryDelay: 60, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(PUBLIC_DRAFT_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(RETAG_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(INVITATION_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(RATES_FEED_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(MESSAGING_SYNC_QUEUE, { retryLimit: 2, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
@@ -250,6 +252,11 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.schedule(FIELD_PACKAGE_PURGE_QUEUE, '10 * * * *', null, { tz: 'UTC' });
   await boss.work(FIELD_PACKAGE_PURGE_QUEUE, async () => {
     await runFieldPackagePurge(deps.db, log);
+  });
+  // Daily at 02:00 UTC: automatic tags move with the date (ages, months since evacuation).
+  await boss.schedule(RETAG_NIGHTLY_QUEUE, '0 2 * * *', null, { tz: 'UTC' });
+  await boss.work(RETAG_NIGHTLY_QUEUE, async () => {
+    await runRetagNightly(deps.db, log, now());
   });
   // Daily at 03:15 UTC: public application drafts 7 days past their last save.
   await boss.schedule(PUBLIC_DRAFT_EXPIRY_QUEUE, '15 3 * * *', null, { tz: 'UTC' });

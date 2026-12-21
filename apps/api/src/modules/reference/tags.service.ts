@@ -1,13 +1,14 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  FORM_QUESTIONS, URGENCY_ORDER, evaluate, householdFacts, personFacts, ruleQuestionIds,
+  FORM_QUESTIONS, URGENCY_ORDER, conditionTerms, evaluate, householdFacts, ruleQuestionIds, tagPersonFacts,
   type Condition, type CreateTagInput, type PatchTagInput, type ProgramRules, type QuestionUses, type RuleTestResult, type Tag,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { FormError } from './form-settings.errors';
+import { PARENT_STATUS, readMedicalFacts } from '../families/tagging';
 
 type Tx = Kysely<DB>;
 interface TagRaw { id: string; key: string; name_en: string; name_ar: string; rules: Condition[]; active: boolean; updated_at: string }
@@ -61,22 +62,6 @@ async function refuseOptionalQuestions(tx: Tx, conds: Condition[], scope: 'perso
     { question: label });
 }
 
-const canMedical = (ctx: RequestCtx, countryId: string) => (ctx.medicalCountryIds ?? []).includes(countryId);
-interface MedRow { person_id: string; has_condition: boolean; matched_terms: string[]; evacuated: boolean; evacuated_on: string | null; urgency: string | null }
-/** The condition terms rules ask about ("conditions includes X"): the only condition text the definer compares. */
-const conditionTerms = (rules: Condition[]): string[] =>
-  [...new Set(rules.filter((c) => c.field === 'conditions').flatMap((c) => (Array.isArray(c.value) ? c.value : [c.value])).filter((v): v is string => typeof v === 'string'))];
-/**
- * Medical facts through the single approved definer read (0081): it checks `medical` itself and returns, of `terms`, only those
- * that match. Callers without `medical` in the country get null (unknown).
- */
-async function medicalFacts(tx: Tx, ctx: RequestCtx, householdId: string, countryId: string, terms: string[]): Promise<Map<string, MedRow> | null> {
-  if (!canMedical(ctx, countryId)) return null;
-  const rows = (await sql<MedRow>`select person_id, has_condition, matched_terms, evacuated, evacuated_on::text, urgency
-    from app.rule_medical_facts(${[householdId]}::uuid[], ${terms}::text[])`.execute(tx)).rows;
-  return new Map(rows.map((r) => [r.person_id, r]));
-}
-
 @Injectable()
 export class TagsService {
   list(ctx: RequestCtx): Promise<Tag[]> {
@@ -125,19 +110,11 @@ export class TagsService {
   test(ctx: RequestCtx, personId: string, rules: Condition[]): Promise<RuleTestResult> {
     return withTx(ctx, async (tx) => {
       const p = (await sql<{ id: string; country_id: string; household_id: string; gender: string | null; marital_status: string | null; dob: string | null; role: string; father: string | null; mother: string | null }>`
-        select p.id, p.country_id, p.household_id, p.gender, p.marital_status, p.dob::text, p.role_in_household as role,
-          (select r.status from person_relations r where r.person_id = p.id and r.relation = 'father' order by r.created_at desc limit 1) as father,
-          (select r.status from person_relations r where r.person_id = p.id and r.relation = 'mother' order by r.created_at desc limit 1) as mother
+        select p.id, p.country_id, p.household_id, p.gender, p.marital_status, p.dob::text, p.role_in_household as role, ${PARENT_STATUS}
         from persons p where p.id = ${personId}::uuid`.execute(tx)).rows[0];
       if (!p) throw personNotFound();
-      const med = await medicalFacts(tx, ctx, p.household_id, p.country_id, conditionTerms(rules));
-      const m = med?.get(p.id);
-      const facts = personFacts({
-        id: p.id, gender: p.gender, maritalStatus: p.marital_status, dob: p.dob, role: p.role, fatherStatus: p.father, motherStatus: p.mother,
-        // With `medical`: no medical row means no condition. Without: unknown.
-        conditions: med ? (m?.matched_terms ?? []) : null, hasCondition: med ? (m?.has_condition ?? false) : null, evacuated: med ? (m?.evacuated ?? false) : null,
-        evacuatedOn: m?.evacuated_on ?? null, urgency: m?.urgency ?? null,
-      }, {}, new Date());
+      const med = await readMedicalFacts(tx, ctx, p.household_id, p.country_id, conditionTerms(rules));
+      const facts = tagPersonFacts({ id: p.id, gender: p.gender, maritalStatus: p.marital_status, dob: p.dob, role: p.role, fatherStatus: p.father, motherStatus: p.mother }, med, new Date());
       return evaluate(rules, facts);
     });
   }
@@ -177,12 +154,12 @@ export class TagsService {
       const tagsByPerson: Record<string, string[]> = {};
       for (const t of tagRows) (tagsByPerson[t.person_id] ??= []).push(t.key);
       const enrollments = (await sql<{ programId: string; status: string }>`select program_id as "programId", status from enrollments where household_id = ${householdId}::uuid`.execute(tx)).rows;
-      const med = await medicalFacts(tx, ctx, householdId, h.country_id, []);
+      const med = await readMedicalFacts(tx, ctx, householdId, h.country_id, []);
       const urg = med ? [...med.values()].map((m) => URGENCY_ORDER.indexOf(m.urgency as never)).filter((i) => i >= 0) : [];
       const facts = householdFacts({
         familyType: h.family_type, governorate: h.governorate, housing: h.housing, memberCount: persons.length,
         headId: persons.find((p) => p.role === 'head')?.id ?? null,
-        anyCondition: med ? [...med.values()].some((m) => m.has_condition) : null,
+        anyCondition: med ? [...med.values()].some((m) => m.hasCondition) : null,
         highestUrgency: med && urg.length ? URGENCY_ORDER[Math.max(...urg)]! : null,
       }, tagsByPerson, enrollments);
       return evaluate(rules, facts);

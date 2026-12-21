@@ -17,6 +17,7 @@ import type { DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { retagHousehold } from './tagging';
 import { WakalahService } from '../zakat/wakalah.service';
 import { DocumentsService } from './documents.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
@@ -366,6 +367,7 @@ export class HouseholdsService {
         where id = ${id}::uuid`.execute(tx);
 
       if (has('phone')) await this.setOwnPhone(tx, countryId, id, body.phone ?? null);
+      await retagHousehold(tx, ctx, cur.household_id);
       return { id };
     });
   }
@@ -392,6 +394,7 @@ export class HouseholdsService {
         values (${personId}::uuid, ${countryId}::uuid, ${householdId}::uuid, ${body.roleInHousehold}, ${body.nameAr ?? null}, ${body.nameEn ?? null}, ${body.dob}::date,
                 ${body.gender}, ${body.maritalStatus ?? null}, ${enc}, ${last4}, ${hmac}, ${JSON.stringify(details)}::jsonb)`.execute(tx);
       if (body.phone) await this.setOwnPhone(tx, countryId, personId, body.phone);
+      await retagHousehold(tx, ctx, householdId);
       return { id: personId };
     });
   }
@@ -412,6 +415,7 @@ export class HouseholdsService {
       const adultRole = ['spouse', 'parent', 'sibling', 'other_adult'].includes(next.role_in_household) ? next.role_in_household : 'other_adult';
       for (const o of olds) await sql`update persons set role_in_household = ${adultRole} where id = ${o.id}::uuid`.execute(tx);
       await sql`update persons set role_in_household = 'head' where id = ${next.id}::uuid`.execute(tx);
+      await retagHousehold(tx, ctx, householdId);
       await sql`select app.audit_business('head_change', ${body.reason}, ${JSON.stringify({ householdId, personId: next.id, previousHeadIds: olds.map((o) => o.id), countryId })}::jsonb)`.execute(tx);
       return { headId: next.id };
     });

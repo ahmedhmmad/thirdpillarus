@@ -53,6 +53,8 @@ export const FIELD_PACKAGE_PURGE_QUEUE = 'field.package-purge';
 
 /** Phase 4b: deletes public application drafts 7 days after their last save (daily, no payload). */
 export const PUBLIC_DRAFT_EXPIRY_QUEUE = 'public.draft-expiry';
+/** Phase 5b: recomputes every person's automatic tags (daily 02:00 UTC, no payload). */
+export const RETAG_NIGHTLY_QUEUE = 'tags.retag-nightly';
 /** Daily: invitations past their expiry date are marked expired. */
 export const INVITATION_EXPIRY_QUEUE = 'invitations.expiry';
 /** The daily rates feed (06:30 UTC): proposes FX and metal rates for Finance to confirm. */

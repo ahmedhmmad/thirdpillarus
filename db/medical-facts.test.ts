@@ -51,6 +51,22 @@ describe('rule medical facts', () => {
     expect((await admin<Row>(db.url, `select app.t_peek() n`))[0]!.n).toBe('0');
     expect((await admin<Row>(db.url, `select count(*)::int n from medical_needs`))[0]!.n).toBe(1);
     const owners = await admin<Row>(db.url, `select p.proname from pg_proc p join pg_roles r on r.oid = p.proowner where r.rolname = 'app_medical_facts'`);
-    expect(owners.map((o) => o.proname)).toEqual(['rule_medical_facts']);
+    expect(owners.map((o) => o.proname).sort()).toEqual(['rule_medical_facts', 'worker_medical_facts']);
+  });
+
+  it('the worker reader returns flags and matched rule terms only, never the free text', async () => {
+    const rows = await db.asRole('app_worker').transaction().execute(async (tx) =>
+      (await sql<Row>`select * from app.worker_medical_facts(${[household]}::uuid[], ${['cancer', 'amputee']}::text[])`.execute(tx)).rows);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toEqual({ person_id: expect.any(String), has_condition: true, matched_terms: ['cancer'], evacuated: true, evacuated_on: null, urgency: 'urgent' });
+    expect(JSON.stringify(rows)).not.toMatch(/lung/i);
+  });
+
+  it('only the worker can execute the worker reader', async () => {
+    const roles = await admin<Row>(db.url, `select rolname, has_function_privilege(rolname, 'app.worker_medical_facts(uuid[], text[])', 'execute') ok
+      from pg_roles where rolname in ('app_api', 'app_public', 'app_hooks', 'app_migrator', 'app_owner', 'app_worker') order by rolname`);
+    expect(roles.filter((r) => r.ok).map((r) => r.rolname)).toEqual(['app_worker']);
+    await expect(db.asRole('app_api', [gz]).transaction().execute((tx) =>
+      sql`select * from app.worker_medical_facts(${[household]}::uuid[], '{}'::text[])`.execute(tx))).rejects.toThrow(/permission denied/i);
   });
 });

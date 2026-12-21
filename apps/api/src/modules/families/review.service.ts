@@ -7,6 +7,7 @@ import {
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { retagHousehold } from './tagging';
 import { MessagingError } from '../messaging/messaging.errors';
 import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
@@ -222,6 +223,7 @@ export class ReviewService {
         }
         if (approve) digitalId = await this.digitalIds.issueOnApproval(tx, countryId, hh.id);
       }
+      await retagHousehold(tx, ctx, hh.id);
       // What undo checks against: the status and code this decision set.
       const decision = { ...input, result: { householdStatus: status, refCode } };
       const no = (await sql<{ n: number }>`

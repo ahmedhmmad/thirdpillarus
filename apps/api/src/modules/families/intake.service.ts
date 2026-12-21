@@ -22,6 +22,7 @@ import { ConsentService } from '../messaging/consent.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { retagHousehold } from './tagging';
 import { openReviewItem } from './review-items';
 import { holdsMedical } from './documents.service';
 
@@ -163,6 +164,7 @@ export class IntakeService {
       await this.recordMedical(tx, ctx, countryId, created);
 
       const householdIds = created.units.map((u) => u.householdId);
+      for (const h of householdIds) await retagHousehold(tx, ctx, h);
       if (!opts.deferReceived) await this.queueApplicationReceived(tx, householdIds);
       // RF4: the medical answers now live in medical_needs (behind app.can_medical); the submission keeps no copy.
       await sql`
