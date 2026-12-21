@@ -22,6 +22,8 @@ export const DISTRIBUTION_ERRORS = {
   person_deceased: { status: 422, params: ['names'] },
   staff_not_assigned: { status: 403, params: ['distributionRef'] },
   household_in_distribution: { status: 409, params: ['householdRef'] },
+  // Only families enrolled in the distribution's program are listed (spec §5 program check; one-time programs excepted).
+  not_enrolled_in_program: { status: 422, params: ['names', 'programName'] },
   // Digital IDs (Task 5)
   household_inactive: { status: 422, params: ['householdRef'] },
   token_reissue_closed: { status: 409, params: ['distributionRef'] },

@@ -384,6 +384,13 @@
       "names": {}
     }
   },
+  "errors_not_enrolled_in_program": "{names} غير مسجَّل في برنامج {programName}، فلا يمكن إدراجه. سجِّل الأسرة في البرنامج أولًا (ملاءمة البرامج ثم الموافقة)، أو اختر أسرة أخرى.",
+  "@errors_not_enrolled_in_program": {
+    "placeholders": {
+      "names": {},
+      "programName": {}
+    }
+  },
   "errors_not_marked": "هذا الشخص مسجّل بالحالة {status}، ولا يمكن هنا التراجع إلا عن علامة الرفض أو عدم الحضور. يُصحَّح الاستلام المسجّل بطلب عكس.",
   "@errors_not_marked": {
     "placeholders": {
@@ -412,6 +419,7 @@
       "needsRole": {}
     }
   },
+  "errors_own_intake": "لا يمكنك الموافقة على أسرة سجّلتَها بنفسك. يجب أن يبتّ فيها مدير بلد آخر أو مدير النظام.",
   "errors_package_expired": "مضى على القائمة غير المتصلة في هذا الهاتف أكثر من 24 ساعة. اتصل بالإنترنت ونزّلها من جديد قبل تسليم المساعدات.",
   "errors_package_not_found": "هذا التنزيل غير متاح لهذا الهاتف؛ فقد يخص هاتفاً أو مستخدماً آخر، أو جزءاً غير موجود. نزّل التوزيع من جديد.",
   "errors_package_rate_limited": "نزّل هذا الهاتف هذا التوزيع {max} مرات في الساعة الأخيرة، وهذا أقصى حد مسموح. انتظر ساعة، أو تابع العمل بالقائمة الموجودة على الهاتف.",
@@ -450,9 +458,10 @@
       "maxDays": {}
     }
   },
-  "errors_permission_denied": "ليست لديك صلاحية {missingPermission} في هذا البلد. اطلب من مدير البلد أو مسؤول النظام منحك إياها.",
+  "errors_permission_denied": "لا يقوم بهذا إلا: {needsRole}. ليست لديك صلاحية {missingPermission} في هذا البلد؛ اطلب من مدير النظام إن كنت تحتاجها.",
   "@errors_permission_denied": {
     "placeholders": {
+      "needsRole": {},
       "missingPermission": {}
     }
   },

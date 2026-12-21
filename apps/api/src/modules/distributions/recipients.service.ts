@@ -290,6 +290,20 @@ export class RecipientsService {
     if (!ACTIVE_HOUSEHOLD.has(b.status)) {
       return { error: 'household_inactive', message: `The household ${b.ref ?? ''} is not active, so it cannot receive aid. Ask a case worker to reactivate it, or pick another family.`.replace('  ', ' '), params: { householdRef: b.ref ?? b.name } };
     }
+    // Approved is not enough: the family (or, on a person distribution, that person) must be enrolled in the program,
+    // as for any aid event (spec §5, "the person is enrolled", one-time programs excepted).
+    const prog = (await sql<{ one_off: boolean; name: string; enrolled: boolean }>`
+      select p.one_off, coalesce(p.name_en, p.code) as name,
+        exists (select 1 from enrollments e where e.country_id = ${countryId}::uuid and e.household_id = ${b.householdId}::uuid
+          and e.program_id = p.id and e.status = 'active' and (e.person_id is null or e.person_id = ${b.personId}::uuid or ${b.personId}::uuid is null)) as enrolled
+      from programs p where p.id = ${d.program_id}::uuid`.execute(tx)).rows[0];
+    if (prog && !prog.one_off && !prog.enrolled) {
+      return {
+        error: 'not_enrolled_in_program',
+        message: `${b.name} is not enrolled in ${prog.name}, so they cannot be listed. Enrol the family in the program from their profile (Program fit, then approval), or pick another family.`,
+        params: { names: b.name, programName: prog.name },
+      };
+    }
     if (b.deceased) {
       return { error: 'person_deceased', message: `${b.name} is recorded as deceased, so they cannot be listed. Ask a case worker to correct the record if that is wrong.`, params: { names: b.name } };
     }

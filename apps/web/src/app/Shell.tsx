@@ -12,7 +12,7 @@ import { hasPermission, useMe, type Me } from '../features/auth/me';
 import { IconBox, IconDashboard, IconHeart, IconIntake, IconLedger, IconLock, IconMessage, IconReview, IconPeople, IconPrograms } from '../ui/icons';
 import { NotificationBell } from './NotificationBell';
 import { SectionNav } from './SectionNav';
-import { adminHome, beneficiariesHome, distributionsHome, ledgerHome, logAssistanceHome, messagesHome, moneyReviewHome, type Section } from './nav';
+import { adminHome, adminTabs, beneficiariesHome, distributionsHome, ledgerHome, logAssistanceHome, messagesHome, moneyReviewHome, programsHome, type Section } from './nav';
 import { WorkspaceBox, WorkspaceProvider } from './workspace';
 import { applyDocumentLang, LANG_KEY, switchLanguage } from '../i18n';
 import type { Lang } from '../i18n/format';
@@ -97,6 +97,9 @@ function ShellLayout() {
   const walletHome = ledgerHome(me);
   const distHome = distributionsHome(me);
   const msgHome = messagesHome(me);
+  const progHome = programsHome(me);
+  // "Admin & settings" only for someone with an admin page beyond the Countries list everyone can read (the mockup's Case Worker has none).
+  const showAdmin = adminTabs(me).length > 1;
   // Beneficiaries is current on its whole section, the household page included (it has no tab row of its own).
   const benCurrent = section === 'beneficiaries' || pathname.startsWith('/beneficiaries');
   const userName = (lang === 'ar' && me?.name_ar) || me?.name_en;
@@ -158,16 +161,16 @@ function ShellLayout() {
                 {t('nav.ledger')}
               </NavLink>
             )}
-            {hasPermission(me, 'programs') && (
-              <NavLink to="/programs">
+            {progHome && (
+              <NavLink to={progHome}>
                 <IconPrograms />
                 {t('nav.programs')}
               </NavLink>
             )}
-            <Link to={adminHome(me)} aria-current={section === 'admin' ? 'page' : undefined}>
+            {showAdmin && <Link to={adminHome(me)} aria-current={section === 'admin' ? 'page' : undefined}>
               <IconLock />
               {t('nav.admin')}
-            </Link>
+            </Link>}
           </nav>
           <div className="sidebar-user">
             <div className="sidebar-user-id">

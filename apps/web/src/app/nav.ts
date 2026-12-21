@@ -120,9 +120,14 @@ export function logAssistanceHome(me: Me | undefined): string | null {
   return hasPermission(me, 'assistance_log') ? '/assistance/new' : null;
 }
 
-/** Where "Distributions" leads, or null when the item is hidden (it needs the `distributions` permission). */
+/** Where "Distributions" leads, or null when the item is hidden (it needs `distributions`, or `distributions_view` for System Admin's view-only screens). */
 export function distributionsHome(me: Me | undefined): string | null {
-  return hasPermission(me, 'distributions') ? '/distributions' : null;
+  return hasPermission(me, 'distributions') || hasPermission(me, 'distributions_view') ? '/distributions' : null;
+}
+
+/** Where "Programs" leads, or null when the item is hidden (`programs`, or `programs_view` for Case Worker's view-only page). */
+export function programsHome(me: Me | undefined): string | null {
+  return hasPermission(me, 'programs') || hasPermission(me, 'programs_view') ? '/programs' : null;
 }
 
 /** Where "Messages" leads, or null when the item is hidden (it needs the `messages` permission in some country). */

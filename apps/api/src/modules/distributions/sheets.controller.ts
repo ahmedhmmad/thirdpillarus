@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { ApiBody } from '@nestjs/swagger';
 import { DOCUMENT_CONTENT_TYPES, MAX_DOCUMENT_BYTES, SignedSheetSchema, UploadDocumentSchema, uuidSchema, type SignedSheetInput } from '@bms/shared';
-import { Permission } from '../../platform/permission';
+import { AnyPermission, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { toSchema } from './distributions.openapi';
@@ -22,13 +22,13 @@ export class SheetsController {
   }
 
   @Get('distributions/:id/signed-sheets')
-  @Permission('distributions', 'country')
+  @AnyPermission(['distributions', 'distributions_view'], 'country')
   list(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<SignedSheetView[]> {
     return this.sheets.list(req.ctx, c.toLowerCase(), id);
   }
 
   @Get('distributions/:id/signed-sheets/:documentId/url')
-  @Permission('distributions', 'country')
+  @AnyPermission(['distributions', 'distributions_view'], 'country')
   url(@Param('id', uuidParam) id: string, @Param('documentId', uuidParam) documentId: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<{ url: string; expiresInSeconds: number }> {
     return this.sheets.url(req.ctx, c.toLowerCase(), id, documentId);
   }

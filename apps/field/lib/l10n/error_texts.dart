@@ -162,6 +162,10 @@ String? errorTextFor(
     'not_assigned' => t.errors_not_assigned(p('distributionRef')),
     'not_closed' => t.errors_not_closed,
     'not_eligible_for_fund' => t.errors_not_eligible_for_fund(p('names')),
+    'not_enrolled_in_program' => t.errors_not_enrolled_in_program(
+      p('names'),
+      p('programName'),
+    ),
     'not_marked' => t.errors_not_marked(p('status')),
     'not_scheduled' => t.errors_not_scheduled,
     'not_started' => t.errors_not_started(p('date')),
@@ -170,6 +174,7 @@ String? errorTextFor(
     'offline_mode_not_here' => t.errors_offline_mode_not_here,
     'override_needs_lead' => t.errors_override_needs_lead(p('needsPermission')),
     'own_entry' => t.errors_own_entry(p('needsRole')),
+    'own_intake' => t.errors_own_intake,
     'package_expired' => t.errors_package_expired,
     'package_not_found' => t.errors_package_not_found,
     'package_rate_limited' => t.errors_package_rate_limited(p('max')),
@@ -185,7 +190,10 @@ String? errorTextFor(
     'pdf_unavailable' => t.errors_pdf_unavailable,
     'pending_rate_events' => t.errors_pending_rate_events(p('count')),
     'period_invalid' => t.errors_period_invalid(p('maxDays')),
-    'permission_denied' => t.errors_permission_denied(p('missingPermission')),
+    'permission_denied' => t.errors_permission_denied(
+      p('needsRole'),
+      p('missingPermission'),
+    ),
     'permission_needed' => t.errors_permission_needed(
       p('needsPermission'),
       p('countryName'),

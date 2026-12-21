@@ -178,7 +178,7 @@ export class ReviewService {
       select id, status, ref_code, created_by, approved_by from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid ${lock ? sql`for update` : sql``}`.execute(tx);
     const row = h.rows[0];
     if (!row) throw new NotFoundException('household not found');
-    if (checkOwn && row.created_by === ctx.userId) throw new ForbiddenException({ error: 'own_intake', message: 'You cannot decide an application you created' });
+    if (checkOwn && row.created_by === ctx.userId) throw new ForbiddenException({ error: 'own_intake', message: 'You cannot approve a family you registered yourself. Another Country Manager or System Admin must decide it.' });
     return row;
   }
 
