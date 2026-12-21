@@ -129,7 +129,7 @@ export class ProgramFitService {
   }
 
   /** "Send for approval": every suggested program has a decision. With none confirmed or waitlisted, approval adds the family with no enrolments. */
-  async submit(ctx: RequestCtx, countryId: string, householdId: string): Promise<ProgramFit> {
+  async submit(ctx: RequestCtx, countryId: string, householdId: string, lang: 'ar' | 'en' = 'en'): Promise<ProgramFit> {
     await withTx(ctx, async (tx) => {
       await this.household(tx, countryId, householdId, true);
       const { suggested } = await this.suggestions(tx, ctx, countryId, householdId);
@@ -137,7 +137,7 @@ export class ProgramFitService {
       const open = suggested.filter((s) => !decisions.has(s.program.id));
       if (open.length) {
         throw fitError('program_fit_incomplete', 'Every suggested program needs a decision (Confirm, Waitlist or Not now) before sending for approval.', {
-          programs: open.map((s) => s.program.name_en).join(', '), programsAr: open.map((s) => s.program.name_ar).join('، '),
+          programs: open.map((s) => (lang === 'ar' ? s.program.name_ar : s.program.name_en)).join(lang === 'ar' ? '، ' : ', '),
         });
       }
       await sql`update program_fit_decisions set submitted_at = now() where household_id = ${householdId}::uuid`.execute(tx);

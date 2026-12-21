@@ -4,6 +4,7 @@ import { FIT_DECISIONS, NOT_NOW_REASONS, SaveProgramFitSchema, uuidSchema, type 
 import { AnyPermission, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
+import { statementLang } from '../money/ledger.controller';
 import { ProgramFitService } from './program-fit.service';
 
 const uuidParam = new ZodPipe(uuidSchema);
@@ -47,7 +48,12 @@ export class ProgramFitController {
   @Post('households/:id/program-fit/submit')
   @HttpCode(200)
   @Permission('intake', 'country')
-  submit(@Param('id', uuidParam) id: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
-    return this.fit.submit(req.ctx, countryId, id);
+  submit(
+    @Param('id', uuidParam) id: string,
+    @Headers('x-country-id') countryId: string,
+    @Headers('accept-language') acceptLanguage: string | undefined,
+    @Req() req: { ctx: RequestCtx },
+  ) {
+    return this.fit.submit(req.ctx, countryId, id, statementLang(acceptLanguage));
   }
 }

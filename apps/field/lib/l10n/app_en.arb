@@ -502,8 +502,7 @@
   "errors_program_fit_incomplete": "Every suggested program needs a decision before sending for approval. Still open: {programs}. Choose Confirm, Waitlist or Not now for each; the staff member doing the intake can do this.",
   "@errors_program_fit_incomplete": {
     "placeholders": {
-      "programs": {},
-      "programsAr": {}
+      "programs": {}
     }
   },
   "errors_program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
