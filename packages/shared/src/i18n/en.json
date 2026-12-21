@@ -4316,5 +4316,28 @@
       "doneOnline": "Saved to the family’s assistance history. The receipt files are uploaded when the phone is online.",
       "doneOffline": "Saved on this phone. The handover and its receipt files are sent when the phone is online."
     }
+  },
+  "outsideAid": {
+    "tab": "Outside aid",
+    "title": "Aid from other organisations",
+    "none": "No outside aid recorded for this family.",
+    "add": "Add outside aid",
+    "edit": "Edit",
+    "remove": "Remove",
+    "save": "Save",
+    "cancel": "Cancel",
+    "organisation": "Organisation",
+    "aidType": "Type of aid",
+    "amount": "Amount",
+    "amountOptional": "Amount (optional)",
+    "currency": "Currency",
+    "fromDate": "From",
+    "toDate": "To",
+    "toDateOptional": "To (optional)",
+    "ongoing": "Ongoing",
+    "note": "Note",
+    "err": {
+      "dates": "The end date is before the start date. Correct the dates and save again; staff who can edit this family’s records can do this."
+    }
   }
 }
