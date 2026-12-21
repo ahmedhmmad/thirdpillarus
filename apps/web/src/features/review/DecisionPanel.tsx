@@ -68,8 +68,10 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
   // Program fit sent for approval: its confirmed and waitlisted programs are what approval enrols (the API reads them itself).
   const fit = useQuery({ queryKey: ['program-fit', item.household.id], queryFn: () => api<ProgramFit>(`/api/households/${encodeURIComponent(item.household.id)}/program-fit`, { headers: { 'x-country-id': countryId } }), enabled: mode !== 'deny', retry: false });
   const fitPrograms = fit.data?.submittedAt ? fit.data.programs.filter((p) => p.decision && p.decision.decision !== 'not_now') : [];
+  // Fit started but not sent: the API refuses the decision (program_fit_not_sent), so the panel says so and offers no choice.
+  const fitNotSent = !!fit.data && !fit.data.submittedAt && fit.data.programs.some((p) => p.decision);
   const [picked, setChosen] = useState<string[]>([]);
-  const chosen = fitPrograms.length ? fitPrograms.map((p) => p.programId) : picked;
+  const chosen = fitNotSent ? [] : fitPrograms.length ? fitPrograms.map((p) => p.programId) : picked;
   const [date, setDate] = useState('');
   const [method, setMethod] = useState('');
   const [reason, setReason] = useState('');
@@ -100,7 +102,9 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
         <>
           <fieldset>
             <legend>{t(fitPrograms.length ? 'programFit.reviewFromFit' : 'review.programs')}</legend>
-            {fitPrograms.length ? (
+            {fitNotSent ? (
+              <Notice kind="error">{t('review.err.program_fit_not_sent')}</Notice>
+            ) : fitPrograms.length ? (
               <>
                 <p className="rv-help">{t('programFit.reviewFromFitHelp')}</p>
                 <ul>{fitPrograms.map((p) => <li key={p.programId}><span dir="auto">{nameFor(p, lang)}</span> · {t(`programFit.decision.${p.decision!.decision}`)}</li>)}</ul>

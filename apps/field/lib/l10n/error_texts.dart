@@ -202,9 +202,11 @@ String? errorTextFor(
     'program_fit_cash_details' => t.errors_program_fit_cash_details(
       p('program'),
     ),
+    'program_fit_changed' => t.errors_program_fit_changed,
     'program_fit_children' => t.errors_program_fit_children(p('program')),
     'program_fit_closed' => t.errors_program_fit_closed,
     'program_fit_incomplete' => t.errors_program_fit_incomplete(p('programs')),
+    'program_fit_not_sent' => t.errors_program_fit_not_sent,
     'program_fit_nothing_chosen' => t.errors_program_fit_nothing_chosen,
     'program_fit_program_unavailable' =>
       t.errors_program_fit_program_unavailable,

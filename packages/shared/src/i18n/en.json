@@ -1189,6 +1189,8 @@
       "handled": "Handled"
     },
     "err": {
+      "program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
+      "program_fit_changed": "The programs sent from program fit changed after you opened this page, so nothing was decided. Reload the page and decide again.",
       "safeguarding_pending": "The safeguarding visit has not been recorded yet. Record it before approving.",
       "own_intake": "You cannot decide an application you created yourself. Another approver must decide it.",
       "already_decided": "This item was already decided by someone else. Reload the list.",
@@ -1986,6 +1988,8 @@
     "program_fit_children": "Confirming {program} needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check the father’s status on the profile.",
     "program_fit_program_unavailable": "This program is not active in this country, so it cannot be chosen. Reload the page; a System Admin can switch the program on for this country.",
     "program_fit_closed": "Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.",
+    "program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
+    "program_fit_changed": "The programs sent from program fit changed after you opened this page, so nothing was decided. Reload the page and decide again.",
     "medical_forbidden": "Changing medical answers needs the medical permission in this country. Ask a Country Manager or System Admin to grant it.",
     "medical_need_not_found": "This person has no medical needs on file, so there is no evacuation answer to change. Medical needs are added at intake.",
     "duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",

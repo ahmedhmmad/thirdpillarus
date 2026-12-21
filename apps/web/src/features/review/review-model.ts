@@ -52,6 +52,7 @@ export function keyFor() {
 const CODES = new Set([
   'safeguarding_pending', 'own_intake', 'already_decided', 'changed_since', 'stale_assessment', 'no_settings', 'not_pending_review', 'program_unavailable',
   'visit_in_future', 'not_decider', 'undo_window_closed', 'not_decided', 'wrong_kind',
+  'program_fit_not_sent', 'program_fit_changed',
 ]);
 
 /** The i18n key for a review failure. Never the server's English text. */

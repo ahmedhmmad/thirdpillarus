@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
   decisionKey, decisionPrefix,
@@ -205,14 +205,22 @@ export class ReviewService {
         const open = await sql`select 1 from review_items where household_id = ${hh.id}::uuid and kind = 'safeguarding_visit' and status = 'open'`.execute(tx);
         if (open.rows.length > 0) throw new ReviewError('safeguarding_pending', 'The safeguarding visit is not done yet');
         const approve = input.decision === 'approve';
-        // Program fit (ruling C11): once sent for approval, its confirmed and waitlisted programs are the lists, whatever the body names.
-        // Approve enrols confirmed ones active and waitlisted ones on the waiting list; a household waiting list puts every one on it.
-        const fit = (await sql<{ program_id: string; decision: string }>`
-          select program_id, decision from program_fit_decisions
-          where household_id = ${hh.id}::uuid and submitted_at is not null and decision in ('confirm', 'waitlist') order by program_id`.execute(tx)).rows;
-        enrolments = fit.length
+        // Program fit (ruling C11): when the household has fit rows they must be sent, and the body must name exactly the sent
+        // confirmed and waitlisted programs. Approve enrols confirmed ones active and waitlisted ones on the waiting list; a household
+        // waiting list puts every one on it. A household with no fit rows keeps the body-only path.
+        const fitRows = (await sql<{ program_id: string; decision: string; submitted_at: Date | null }>`
+          select program_id, decision, submitted_at from program_fit_decisions where household_id = ${hh.id}::uuid order by program_id`.execute(tx)).rows;
+        const asked = [...new Set(input.programIds)];
+        if (fitRows.length && fitRows.some((r) => !r.submitted_at)) {
+          throw new BadRequestException({ error: 'program_fit_not_sent', message: 'Intake staff must finish program fit and send it for approval before the application can be decided.' });
+        }
+        const fit = fitRows.filter((r) => r.decision !== 'not_now');
+        if (fitRows.length && (asked.length !== fit.length || !fit.every((f) => asked.includes(f.program_id)))) {
+          throw new BadRequestException({ error: 'program_fit_changed', message: 'The programs sent from program fit changed after this page was opened. Reload and decide again.' });
+        }
+        enrolments = fitRows.length
           ? fit.map((f) => ({ programId: f.program_id, status: approve && f.decision === 'confirm' ? 'active' : 'waiting_list' }))
-          : [...new Set(input.programIds)].map((programId) => ({ programId, status: approve ? 'active' : 'waiting_list' }));
+          : asked.map((programId) => ({ programId, status: approve ? 'active' : 'waiting_list' }));
         const programIds = enrolments.map((e) => e.programId);
         const ok = await sql<{ id: string }>`
           select p.id from programs p join program_countries pc on pc.program_id = p.id and pc.country_id = ${countryId}::uuid

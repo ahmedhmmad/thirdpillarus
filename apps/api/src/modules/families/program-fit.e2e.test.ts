@@ -102,7 +102,7 @@ describe('program fit', () => {
   });
 
   it('orphan sponsorship requires choosing at least one child under 18 with the Orphan tag', async () => {
-    const orphanProg = await program(null, `orphan_${randomUUID().slice(0, 6)}`);
+    const orphanProg = await program(null, 'orphan');
     const f = await family();
     const kid = await child(f.id, '2016-05-05', true);
     const untagged = await child(f.id, '2017-05-05', false);
@@ -131,7 +131,7 @@ describe('program fit', () => {
   });
 
   it('general cash confirm asks purpose and amount', async () => {
-    const cash = await program(null, `general_cash_${randomUUID().slice(0, 6)}`);
+    const cash = await program(null, 'general_cash');
     const f = await family();
     expect((await save(f.id, [{ programId: cash, decision: 'confirm' }]).expect(400)).body.error).toBe('program_fit_cash_details');
     await save(f.id, [{ programId: cash, decision: 'confirm', extra: { purpose: 'Winter clothing' } }]).expect(422);
@@ -149,8 +149,11 @@ describe('program fit', () => {
     const list = (await getFit(f.id).expect(200)).body.programs as Prog[];
     await save(f.id, [{ programId: a, decision: 'confirm' }, { programId: b, decision: 'waitlist' }, ...rest(list, [a, b])]).expect(200);
     await submit(f.id).expect(200);
-    // the body's programs are replaced by the fit lists
-    const res = await inGz(h.post(`/api/review/${f.item}/decision`, mgr, { decision: 'approve', programIds: [c], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(201);
+    // a body that names other programs than the sent fit is refused, never overridden
+    const changed = await inGz(h.post(`/api/review/${f.item}/decision`, mgr, { decision: 'approve', programIds: [a, c], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(400);
+    expect(changed.body.error).toBe('program_fit_changed');
+    expect(await h.admin(`select 1 from enrollments where household_id = $1`, [f.id])).toEqual([]);
+    const res = await inGz(h.post(`/api/review/${f.item}/decision`, mgr, { decision: 'approve', programIds: [b, a], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(201);
     expect(res.body.household.status).toBe('active');
     const enr = await h.admin<{ program_id: string; status: string }>(`select program_id, status from enrollments where household_id = $1 order by status`, [f.id]);
     expect(enr).toEqual([{ program_id: a, status: 'active' }, { program_id: b, status: 'waiting_list' }]);
@@ -159,9 +162,23 @@ describe('program fit', () => {
     await inGz(h.post(`/api/review/${f.item}/undo`, mgr, {})).expect(201);
     expect(await h.admin(`select 1 from enrollments where household_id = $1`, [f.id])).toEqual([]);
     // the household waiting list puts every chosen program on the waiting list
-    await inGz(h.post(`/api/review/${f.item}/decision`, mgr, { decision: 'waiting_list', programIds: [a], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(201);
+    await inGz(h.post(`/api/review/${f.item}/decision`, mgr, { decision: 'waiting_list', programIds: [a, b], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(201);
     const wl = await h.admin<{ status: string }>(`select status from enrollments where household_id = $1`, [f.id]);
     expect(wl.map((r) => r.status)).toEqual(['waiting_list', 'waiting_list']);
+  });
+
+  it('decide refuses while fit is started but not sent; a family with no fit keeps the body path', async () => {
+    const a = await program(null);
+    const f = await family();
+    const list = (await getFit(f.id).expect(200)).body.programs as Prog[];
+    await save(f.id, [{ programId: a, decision: 'confirm' }, ...rest(list, [a])]).expect(200);
+    const r = await inGz(h.post(`/api/review/${f.item}/decision`, mgr, { decision: 'approve', programIds: [a], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(400);
+    expect(r.body.error).toBe('program_fit_not_sent');
+    await submit(f.id).expect(200);
+    await inGz(h.post(`/api/review/${f.item}/decision`, mgr, { decision: 'approve', programIds: [a], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(201);
+    const plain = await family();
+    await inGz(h.post(`/api/review/${plain.item}/decision`, mgr, { decision: 'approve', programIds: [a], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(201);
+    expect(await h.admin(`select status from enrollments where household_id = $1`, [plain.id])).toEqual([{ status: 'active' }]);
   });
 
   it('permissions and nothing chosen', async () => {
