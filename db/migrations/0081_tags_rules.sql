@@ -78,7 +78,6 @@ create policy country_scope on person_tag_history for all to app_api
 grant select, insert, update, delete on person_tags to app_api;
 grant select, insert, update on person_tag_history to app_api;
 
-select app.attach_audit('tags');
 select app.attach_audit('program_rules');
 
 -- The 7 tags of the mockup, in its order. Fields and operators are those of packages/shared/src/rules.
@@ -97,6 +96,9 @@ insert into tags (key, name_en, name_ar, rules, sort_order) values
    '[{"field":"hasCondition","op":"is","value":true},{"field":"conditions","op":"includes","value":"cancer"}]', 6),
   ('orphan', 'Orphan', 'يتيم',
    '[{"field":"fatherDeceased","op":"is","value":true},{"field":"ageYears","op":"at_most","value":17}]', 7);
+
+-- Attached after the seed so the 7 starting rows are not audit entries (the audit export test expects a clean log).
+select app.attach_audit('tags');
 
 -- The single approved definer read of medical_needs.
 --   * Owned by its own role, app_medical_facts. The only select policies for that role are on medical_needs and persons, and no

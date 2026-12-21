@@ -29,6 +29,7 @@
     "viewsLabel": "Beneficiary views",
     "allBeneficiaries": "All beneficiaries",
     "byProgram": "By program",
+    "homeMatches": "Possible same home",
     "reviewDone": "Completed reviews",
     "invitations": "Invitations",
     "logAssistance": "Log assistance",
@@ -678,6 +679,45 @@
       "witnesses": "Verbal consent needs two witness names",
       "validUntilPast": "The end date is in the past",
       "scopes": "Choose at least one scope"
+    }
+  },
+  "homeMatches": {
+    "title": "Possible same home",
+    "eyebrow": "Records · staff review",
+    "lede": "The system compares the addresses families gave at intake. Check each possible match, by phone or a visit if needed, then link them as one home or mark them as different.",
+    "privacy": "Only staff in this country see this list. Families never see or search other families, and linking a home doesn't share any family's details with another.",
+    "totals": "Totals",
+    "kpi": { "waiting": "Waiting for review", "linkedThisMonth": "Linked this month", "familiesSharing": "Families who say they share a home" },
+    "empty": "No possible matches to review. The system checks addresses every night and when an intake is saved.",
+    "cardTitle": { "same": "Same place and unit", "similarUnit": "Same place, similar unit number", "similarName": "Similar place name, same unit" },
+    "strength": { "high": "High match", "medium": "Medium match" },
+    "noName": "No head recorded",
+    "people": "{n} people",
+    "registered": "registered {date}",
+    "caseWorker": "case worker {name}",
+    "nobody": "no case worker yet",
+    "shares": { "none": "said no other families", "related": "said another family shares, related", "unrelated": "said another family shares, not related", "unknown": "not asked about sharing" },
+    "reason": {
+      "same_area": "Same area and governorate",
+      "same_name": "Same building, shelter or camp name",
+      "same_units": "Same unit numbers (building, floor, flat, tent or classroom)",
+      "unit_digits_swapped": "A unit number differs only by digit order (possible typing mistake)",
+      "unit_one_edit": "A unit number differs by one character (possible typing mistake)",
+      "name_similar": "The place names are spelled almost the same",
+      "both_share": "Both families said another family shares the home"
+    },
+    "action": { "link": "Same home: link", "visit": "Needs a visit", "dismiss": "Not the same home", "undo": "Undo" },
+    "result": {
+      "linked": "Linked as one home",
+      "visit": "Visit requested · assigned to {name}",
+      "dismissed": "Marked as different homes · suggested again only if an address changes"
+    },
+    "err": {
+      "alreadyDecided": "This pair was already decided by someone else. The list has been refreshed: use Undo first if it needs changing.",
+      "nothingToUndo": "There is nothing to undo: this pair is still waiting for review.",
+      "notFound": "This pair is not in your country's list any more. It may have been removed; refresh the page.",
+      "forbidden": "You need the Beneficiaries permission in this country to review same-home matches. Ask your Country Manager to give it to you.",
+      "generic": "The change could not be saved. Try again; if it keeps failing, tell your System Admin."
     }
   },
   "byProgram": {
