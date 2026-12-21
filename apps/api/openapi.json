@@ -2863,6 +2863,47 @@
         }
       }
     },
+    "/api/households/{id}/program-fit": {
+      "get": {
+        "operationId": "ProgramFitController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "operationId": "ProgramFitController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProgramFitDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/program-fit/submit": {
+      "post": {
+        "operationId": "ProgramFitController_submit",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/ledger/holders": {
       "get": {
         "operationId": "LedgerController_holders",
@@ -14527,6 +14568,89 @@
           "organisation",
           "aidType",
           "fromDate"
+        ]
+      },
+      "FitExtraDoc": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "description": "What the cash is for"
+          },
+          "amount": {
+            "type": "string",
+            "example": "150.00",
+            "description": "Amount requested, in local currency"
+          }
+        },
+        "required": [
+          "purpose",
+          "amount"
+        ]
+      },
+      "FitDecisionDoc": {
+        "type": "object",
+        "properties": {
+          "programId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "confirm",
+              "waitlist",
+              "not_now"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "criteria",
+              "family_declined",
+              "other_organisation",
+              "no_funding",
+              "other"
+            ],
+            "description": "Required for not_now"
+          },
+          "reasonText": {
+            "type": "string",
+            "description": "Required when the reason is other"
+          },
+          "extra": {
+            "description": "General Cash on confirm, else 400 program_fit_cash_details",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FitExtraDoc"
+              }
+            ]
+          },
+          "childPersonIds": {
+            "description": "Orphan Sponsorship on confirm: children under 18 with the Orphan tag, else 400 program_fit_children",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "programId",
+          "decision"
+        ]
+      },
+      "SaveProgramFitDoc": {
+        "type": "object",
+        "properties": {
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FitDecisionDoc"
+            }
+          }
+        },
+        "required": [
+          "decisions"
         ]
       }
     }

@@ -166,6 +166,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
     return (
       <div className="card">
         <Notice kind="ok">{t('intake.submitted', { count: done.length })}</Notice>
+        {done.map((h) => <Link key={h} className="primary" to={`/intake/program-fit/${encodeURIComponent(h)}`}>{t('programFit.nextPlain')}</Link>)}
         <Link to="/beneficiaries">{t('nav.beneficiaries')}</Link>
       </div>
     );

@@ -1,14 +1,14 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  FORM_QUESTIONS, URGENCY_ORDER, conditionTerms, evaluate, householdFacts, ruleQuestionIds, tagPersonFacts,
+  FORM_QUESTIONS, conditionTerms, evaluate, ruleQuestionIds, tagPersonFacts,
   type Condition, type CreateTagInput, type PatchTagInput, type ProgramRules, type QuestionUses, type RuleTestResult, type Tag,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { FormError } from './form-settings.errors';
-import { PARENT_STATUS, readMedicalFacts } from '../families/tagging';
+import { PARENT_STATUS, householdRuleFacts, readMedicalFacts } from '../families/tagging';
 
 type Tx = Kysely<DB>;
 interface TagRaw { id: string; key: string; name_en: string; name_ar: string; rules: Condition[]; active: boolean; updated_at: string; count: number }
@@ -148,23 +148,9 @@ export class TagsService {
   testProgramRules(ctx: RequestCtx, programId: string, householdId: string, rules: Condition[]): Promise<RuleTestResult> {
     return withTx(ctx, async (tx) => {
       if (!(await sql`select 1 from programs where id = ${programId}::uuid`.execute(tx)).rows[0]) throw programNotFound(programId);
-      const h = (await sql<{ country_id: string; family_type: string | null; governorate: string | null; housing: string | null }>`
-        select country_id, family_type, address ->> 'governorate' as governorate, housing ->> 'type' as housing from households where id = ${householdId}::uuid`.execute(tx)).rows[0];
-      if (!h) throw householdNotFound();
-      const persons = (await sql<{ id: string; role: string }>`select id, role_in_household as role from persons where household_id = ${householdId}::uuid and not deceased order by created_at, id`.execute(tx)).rows;
-      const tagRows = (await sql<{ person_id: string; key: string }>`
-        select pt.person_id, t.key from person_tags pt join tags t on t.id = pt.tag_id join persons p on p.id = pt.person_id where p.household_id = ${householdId}::uuid`.execute(tx)).rows;
-      const tagsByPerson: Record<string, string[]> = {};
-      for (const t of tagRows) (tagsByPerson[t.person_id] ??= []).push(t.key);
-      const enrollments = (await sql<{ programId: string; status: string }>`select program_id as "programId", status from enrollments where household_id = ${householdId}::uuid`.execute(tx)).rows;
-      const med = await readMedicalFacts(tx, ctx, householdId, h.country_id, []);
-      const urg = med ? [...med.values()].map((m) => URGENCY_ORDER.indexOf(m.urgency as never)).filter((i) => i >= 0) : [];
-      const facts = householdFacts({
-        familyType: h.family_type, governorate: h.governorate, housing: h.housing, memberCount: persons.length,
-        headId: persons.find((p) => p.role === 'head')?.id ?? null,
-        anyCondition: med ? [...med.values()].some((m) => m.hasCondition) : null,
-        highestUrgency: med && urg.length ? URGENCY_ORDER[Math.max(...urg)]! : null,
-      }, tagsByPerson, enrollments);
+      const loaded = await householdRuleFacts(tx, ctx, householdId);
+      if (!loaded) throw householdNotFound();
+      const { facts } = loaded;
       return evaluate(rules, facts);
     });
   }

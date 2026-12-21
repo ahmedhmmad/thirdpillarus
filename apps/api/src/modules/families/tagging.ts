@@ -1,5 +1,5 @@
 import { sql, type Kysely } from 'kysely';
-import { conditionTerms, nextTags, tagPersonFacts, type Condition, type MedicalFacts, type TagDef } from '@bms/shared';
+import { URGENCY_ORDER, conditionTerms, householdFacts, nextTags, tagPersonFacts, type Condition, type MedicalFacts, type TagDef } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import type { RequestCtx } from '../../platform/tx';
 
@@ -15,6 +15,31 @@ export async function readMedicalFacts(tx: Tx, ctx: RequestCtx, householdId: str
     select person_id, has_condition, matched_terms, evacuated, evacuated_on::text, urgency
     from app.rule_medical_facts(${[householdId]}::uuid[], ${terms}::text[])`.execute(tx)).rows;
   return new Map(rows.map((r) => [r.person_id, { hasCondition: r.has_condition, matchedTerms: r.matched_terms, evacuated: r.evacuated, evacuatedOn: r.evacuated_on, urgency: r.urgency }]));
+}
+
+/**
+ * The facts program rules read about one household (living members only). Medical facts are unknown (null) unless the caller holds
+ * `medical` in its country. Null when the household is not visible to the caller.
+ */
+export async function householdRuleFacts(tx: Tx, ctx: RequestCtx, householdId: string): Promise<{ countryId: string; facts: Record<string, unknown> } | null> {
+  const h = (await sql<{ country_id: string; family_type: string | null; governorate: string | null; housing: string | null }>`
+    select country_id, family_type, address ->> 'governorate' as governorate, housing ->> 'type' as housing from households where id = ${householdId}::uuid`.execute(tx)).rows[0];
+  if (!h) return null;
+  const persons = (await sql<{ id: string; role: string }>`select id, role_in_household as role from persons where household_id = ${householdId}::uuid and not deceased order by created_at, id`.execute(tx)).rows;
+  const tagRows = (await sql<{ person_id: string; key: string }>`
+    select pt.person_id, t.key from person_tags pt join tags t on t.id = pt.tag_id join persons p on p.id = pt.person_id where p.household_id = ${householdId}::uuid`.execute(tx)).rows;
+  const tagsByPerson: Record<string, string[]> = {};
+  for (const t of tagRows) (tagsByPerson[t.person_id] ??= []).push(t.key);
+  const enrollments = (await sql<{ programId: string; status: string }>`select program_id as "programId", status from enrollments where household_id = ${householdId}::uuid`.execute(tx)).rows;
+  const med = await readMedicalFacts(tx, ctx, householdId, h.country_id, []);
+  const urg = med ? [...med.values()].map((m) => URGENCY_ORDER.indexOf(m.urgency as never)).filter((i) => i >= 0) : [];
+  const facts = householdFacts({
+    familyType: h.family_type, governorate: h.governorate, housing: h.housing, memberCount: persons.length,
+    headId: persons.find((p) => p.role === 'head')?.id ?? null,
+    anyCondition: med ? [...med.values()].some((m) => m.hasCondition) : null,
+    highestUrgency: med && urg.length ? URGENCY_ORDER[Math.max(...urg)]! : null,
+  }, tagsByPerson, enrollments);
+  return { countryId: h.country_id, facts };
 }
 
 /** The latest father / mother status of a person (person_relations). */

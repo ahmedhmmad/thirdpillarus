@@ -1980,6 +1980,12 @@
     }
   },
   "errors": {
+    "program_fit_incomplete": "Every suggested program needs a decision before sending for approval. Still open: {programs}. Choose Confirm, Waitlist or Not now for each; the staff member doing the intake can do this.",
+    "program_fit_nothing_chosen": "Confirm or waitlist at least one program before sending for approval. If the family needs none, tell the Country Manager, who can decline the application.",
+    "program_fit_cash_details": "Confirming {program} needs what the cash is for and the amount requested. Fill in both, then save.",
+    "program_fit_children": "Confirming {program} needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check the father’s status on the profile.",
+    "program_fit_program_unavailable": "This program is not active in this country, so it cannot be chosen. Reload the page; a System Admin can switch the program on for this country.",
+    "program_fit_closed": "Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.",
     "medical_forbidden": "Changing medical answers needs the medical permission in this country. Ask a Country Manager or System Admin to grant it.",
     "medical_need_not_found": "This person has no medical needs on file, so there is no evacuation answer to change. Medical needs are added at intake.",
     "duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",
@@ -4489,5 +4495,75 @@
     "family": "Family",
     "chooseFamily": "Choose a family",
     "noFamilies": "No families found"
+  },
+  "programFit": {
+    "eyebrow": "Step 2 of 3 · after intake",
+    "title": "Program fit",
+    "lede": "Suggestions come from the eligibility rules; you decide. Everything the programs need was asked at intake, so the family is not contacted again.",
+    "back": "← Back to the family",
+    "snapshot": "Household snapshot",
+    "members": "{count} people",
+    "strength": {
+      "strong": "Strong",
+      "possible": "Possible",
+      "available": "Available"
+    },
+    "reasonMet": "Met",
+    "reasonUnknown": "Needs checking",
+    "decisionFor": "Decision for {name}",
+    "decision": {
+      "confirm": "Confirm",
+      "waitlist": "Waitlist",
+      "not_now": "Not now"
+    },
+    "reason": "Reason",
+    "chooseReason": "Choose a reason",
+    "reasons": {
+      "criteria": "Does not meet the criteria after checking",
+      "family_declined": "Family did not want it",
+      "other_organisation": "Already supported by another organization",
+      "no_funding": "No funding available",
+      "other": "Other"
+    },
+    "reasonText": "Say why",
+    "cashTitle": "General Cash – extra details",
+    "cashPurpose": "What is the cash needed for?",
+    "cashPurposePh": "e.g. winter clothing",
+    "cashAmount": "Amount requested (local currency)",
+    "orphanTitle": "Children under 18 with the Orphan tag.",
+    "kidsQuestion": "Which children to put forward for sponsorship?",
+    "kidLabel": "{name}, {age}",
+    "noKids": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile, or choose Waitlist or Not now.",
+    "add": "+ Add a program the rules didn’t suggest",
+    "addChoose": "Program to add",
+    "addConfirm": "Add",
+    "addCancel": "Cancel",
+    "noOthers": "Every active program is already listed.",
+    "yourDecisions": "Your decisions",
+    "counts": "{confirm} confirmed · {wait} waitlisted · {notNow} not now · {open} open",
+    "approvalNote": "The country admin approves the intake and the confirmed programs together. Waitlisted programs are re-checked when places open.",
+    "send": "Send for approval",
+    "decideFirst": "Decide on every program first",
+    "sending": "Sending…",
+    "save": "Save decisions",
+    "saving": "Saving…",
+    "saved": "Decisions saved.",
+    "sent": "Sent for approval. The Country Manager approves the intake and the confirmed programs together.",
+    "closed": "This application has been decided, so program fit can no longer change.",
+    "whereTitle": "Where suggestions come from",
+    "whereBody": "Each program’s rules are set by HQ in Eligibility rules. The household is re-checked at every yearly review, for example when a child turns 18.",
+    "outsideAid": "Outside aid reported",
+    "noOutsideAid": "No outside aid recorded for this family.",
+    "err": {
+      "reason": "Choose a reason for Not now.",
+      "reasonText": "Say why the reason is Other.",
+      "cash": "Fill in what the cash is for and the amount requested.",
+      "amount": "Enter the amount as a number, for example 150 or 150.50.",
+      "kids": "Choose at least one child to put forward."
+    },
+    "next": "Next: program fit for {name}",
+    "nextPlain": "Next: program fit",
+    "reviewFromFit": "Programs from program fit",
+    "reviewFromFitHelp": "Sent for approval by intake staff. Approving enrols the confirmed programs and puts the waitlisted ones on the waiting list."
   }
 }

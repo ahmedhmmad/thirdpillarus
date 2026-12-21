@@ -1,0 +1,234 @@
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { sql, type Kysely } from 'kysely';
+import {
+  HOUSEHOLD_FIELDS, evaluate, fitExtrasOf,
+  type Condition, type FitDecision, type FitProgram, type FitReason, type NotNowReason, type ProgramFit, type SaveProgramFitInput,
+} from '@bms/shared';
+import type { DB } from '../../platform/db';
+import { withTx, type RequestCtx } from '../../platform/tx';
+import { OutsideAidService } from './outside-aid.service';
+import { householdRuleFacts } from './tagging';
+
+type Tx = Kysely<DB>;
+
+const OPS: Record<string, [string, string]> = {
+  is: ['is', 'هو'], includes: ['includes', 'يشمل'], does_not_include: ['does not include', 'لا يشمل'],
+  is_one_of: ['is one of', 'أحد'], at_most: ['is at most', 'على الأكثر'], more_than: ['is more than', 'أكثر من'],
+};
+const NO_RULES: FitReason = { textEn: 'No eligibility rules: open to every household', textAr: 'لا توجد قواعد أهلية: متاح لكل أسرة', met: true };
+const BY_HAND: FitReason = { textEn: 'Added by staff; the rules did not suggest it', textAr: 'أضافه الموظف؛ لم تقترحه القواعد', met: true };
+
+interface ProgramRow { id: string; code: string; name_en: string; name_ar: string; rules: Condition[] | null }
+interface DecisionRow { program_id: string; decision: FitDecision; reason: NotNowReason | null; reason_text: string | null; extra: { purpose?: string; amount?: string }; child_person_ids: string[]; added_by_hand: boolean; submitted_at: Date | null }
+interface Suggestion { program: ProgramRow; strength: FitProgram['strength']; reasons: FitReason[] }
+
+const notFound = () => new NotFoundException({
+  error: 'household_not_found', message: 'This household is not in your countries. Check the family, or ask a Country Manager if it should be listed.',
+});
+const fitError = (error: string, message: string, params?: Record<string, unknown>) => new BadRequestException({ error, message, ...(params ? { params } : {}) });
+
+/**
+ * Program fit: suggestions are computed on read from program_rules and never stored, and they never enrol anyone (ruling C11).
+ * Strong = every condition met; Possible = none failed and at least one unknown (a ?); Available = no rules, or added by hand.
+ * A program whose rules fail is not suggested; staff may still add it by hand. Decisions are saved per program; "Send for
+ * approval" (submit) needs a decision on every suggested program, and the approval then enrols the confirmed and waitlisted ones.
+ */
+@Injectable()
+export class ProgramFitService {
+  constructor(@Inject(OutsideAidService) private readonly aid: OutsideAidService) {}
+
+  async get(ctx: RequestCtx, countryId: string, householdId: string): Promise<ProgramFit> {
+    const fit = await withTx(ctx, async (tx) => {
+      const hh = await this.household(tx, countryId, householdId, false);
+      const { suggested, programs } = await this.suggestions(tx, ctx, countryId, householdId);
+      const decisions = await this.decisions(tx, householdId);
+      const names = await this.tagNames(tx);
+      const snap = (await sql<{ family_type: string | null; governorate: string | null; housing: string | null; members: number }>`
+        select family_type, address ->> 'governorate' as governorate, housing ->> 'type' as housing,
+          (select count(*)::int from persons p where p.household_id = h.id and not p.deceased) as members
+        from households h where h.id = ${householdId}::uuid`.execute(tx)).rows[0]!;
+      const tagKeys = (await sql<{ key: string }>`
+        select distinct t.key, t.sort_order from person_tags pt join tags t on t.id = pt.tag_id join persons p on p.id = pt.person_id
+        where p.household_id = ${householdId}::uuid and not p.deceased order by t.sort_order`.execute(tx)).rows.map((r) => r.key);
+
+      const list: FitProgram[] = [];
+      const listed = new Set<string>();
+      for (const s of suggested) {
+        listed.add(s.program.id);
+        list.push(this.shape(s.program, s.strength, s.reasons, false, decisions.get(s.program.id)));
+      }
+      for (const d of decisions.values()) {
+        if (listed.has(d.program_id)) continue;
+        const p = programs.get(d.program_id);
+        if (!p) continue;
+        listed.add(p.id);
+        list.push(this.shape(p, 'available', [BY_HAND], true, d));
+      }
+      const submitted = [...decisions.values()].find((d) => d.submitted_at)?.submitted_at ?? null;
+      return {
+        householdId, householdStatus: hh.status, submittedAt: submitted ? submitted.toISOString() : null,
+        snapshot: {
+          familyType: snap.family_type, memberCount: snap.members, governorate: snap.governorate, housing: snap.housing,
+          tags: tagKeys.map((key) => ({ key, nameEn: names.get(key)?.[0] ?? key, nameAr: names.get(key)?.[1] ?? key })),
+        },
+        programs: list,
+        others: [...programs.values()].filter((p) => !listed.has(p.id)).map((p) => ({ programId: p.id, nameEn: p.name_en, nameAr: p.name_ar })),
+        orphanChildren: (await this.orphanChildren(tx, householdId)).map((c) => ({ personId: c.id, nameEn: c.name_en, nameAr: c.name_ar, ageYears: c.age })),
+      };
+    });
+    const outsideAid = (await this.aid.list(ctx, countryId, householdId)).items;
+    return { ...fit, outsideAid };
+  }
+
+  /** Replaces the household's decisions with the list sent (a program left out is open again). Any change takes back "Send for approval". */
+  async save(ctx: RequestCtx, countryId: string, householdId: string, input: SaveProgramFitInput): Promise<ProgramFit> {
+    await withTx(ctx, async (tx) => {
+      await this.household(tx, countryId, householdId, true);
+      const { suggested, programs } = await this.suggestions(tx, ctx, countryId, householdId);
+      const suggestedIds = new Set(suggested.map((s) => s.program.id));
+      const orphans = new Set((await this.orphanChildren(tx, householdId)).map((c) => c.id));
+      for (const d of input.decisions) {
+        const p = programs.get(d.programId);
+        if (!p) {
+          throw fitError('program_fit_program_unavailable', 'This program is not active in this country. Reload the page; a System Admin can switch the program on for this country.', { programId: d.programId });
+        }
+        const extras = fitExtrasOf(p.code);
+        if (d.decision === 'confirm' && extras === 'general_cash' && !d.extra) {
+          throw fitError('program_fit_cash_details', 'Confirming General Cash needs what the cash is for and the amount requested. Fill both in, then save.', { program: p.name_en });
+        }
+        if (d.decision === 'confirm' && extras === 'orphan') {
+          const kids = d.childPersonIds ?? [];
+          if (kids.length === 0 || kids.some((k) => !orphans.has(k))) {
+            throw fitError('program_fit_children', 'Confirming Orphan Sponsorship needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check their father\'s status on the profile.', { program: p.name_en });
+          }
+        }
+      }
+      await sql`delete from program_fit_decisions where household_id = ${householdId}::uuid
+        and not (program_id = any (${input.decisions.map((d) => d.programId)}::uuid[]))`.execute(tx);
+      for (const d of input.decisions) {
+        const extras = fitExtrasOf(programs.get(d.programId)!.code);
+        const extra = d.decision === 'confirm' && extras === 'general_cash' ? d.extra ?? {} : {};
+        const kids = d.decision === 'confirm' && extras === 'orphan' ? d.childPersonIds ?? [] : [];
+        const reason = d.decision === 'not_now' ? d.reason ?? null : null;
+        const reasonText = reason === 'other' ? d.reasonText || null : null;
+        await sql`
+          insert into program_fit_decisions (household_id, program_id, country_id, decision, reason, reason_text, extra, child_person_ids, added_by_hand)
+          values (${householdId}::uuid, ${d.programId}::uuid, ${countryId}::uuid, ${d.decision}, ${reason}, ${reasonText}, ${JSON.stringify(extra)}::jsonb,
+            ${kids}::uuid[], ${!suggestedIds.has(d.programId)})
+          on conflict (household_id, program_id) do update set decision = excluded.decision, reason = excluded.reason, reason_text = excluded.reason_text,
+            extra = excluded.extra, child_person_ids = excluded.child_person_ids, added_by_hand = excluded.added_by_hand,
+            decided_by = app.setting_uuid('app.user_id'), decided_at = now()
+          where (program_fit_decisions.decision, program_fit_decisions.reason, program_fit_decisions.reason_text, program_fit_decisions.extra,
+                 program_fit_decisions.child_person_ids, program_fit_decisions.added_by_hand)
+            is distinct from (excluded.decision, excluded.reason, excluded.reason_text, excluded.extra, excluded.child_person_ids, excluded.added_by_hand)`.execute(tx);
+      }
+      await sql`update program_fit_decisions set submitted_at = null where household_id = ${householdId}::uuid and submitted_at is not null`.execute(tx);
+    });
+    return this.get(ctx, countryId, householdId);
+  }
+
+  /** "Send for approval": every suggested program has a decision, and at least one is confirmed or waitlisted. */
+  async submit(ctx: RequestCtx, countryId: string, householdId: string): Promise<ProgramFit> {
+    await withTx(ctx, async (tx) => {
+      await this.household(tx, countryId, householdId, true);
+      const { suggested } = await this.suggestions(tx, ctx, countryId, householdId);
+      const decisions = await this.decisions(tx, householdId);
+      const open = suggested.filter((s) => !decisions.has(s.program.id));
+      if (open.length) {
+        throw fitError('program_fit_incomplete', 'Every suggested program needs a decision (Confirm, Waitlist or Not now) before sending for approval.', {
+          programs: open.map((s) => s.program.name_en).join(', '), programsAr: open.map((s) => s.program.name_ar).join('، '),
+        });
+      }
+      if (![...decisions.values()].some((d) => d.decision !== 'not_now')) {
+        throw fitError('program_fit_nothing_chosen', 'Confirm or waitlist at least one program before sending for approval. If the family needs none, tell the Country Manager, who can decline the application.');
+      }
+      await sql`update program_fit_decisions set submitted_at = now() where household_id = ${householdId}::uuid`.execute(tx);
+    });
+    return this.get(ctx, countryId, householdId);
+  }
+
+  // ---- helpers
+
+  private async household(tx: Tx, countryId: string, householdId: string, forWrite: boolean): Promise<{ status: string }> {
+    const h = (await sql<{ status: string }>`
+      select status from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid ${forWrite ? sql`for update` : sql``}`.execute(tx)).rows[0];
+    if (!h) throw notFound();
+    if (forWrite && h.status !== 'pending_review') {
+      throw new ConflictException({ error: 'program_fit_closed', params: { status: h.status }, message: 'Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.' });
+    }
+    return h;
+  }
+
+  /** Active programs of the country, and the ones the rules suggest (no condition failed), in name order. */
+  private async suggestions(tx: Tx, ctx: RequestCtx, countryId: string, householdId: string): Promise<{ suggested: Suggestion[]; programs: Map<string, ProgramRow> }> {
+    const rows = (await sql<ProgramRow>`
+      select p.id, p.code, p.name_en, p.name_ar, r.rules from programs p
+      join program_countries pc on pc.program_id = p.id and pc.country_id = ${countryId}::uuid
+      left join program_rules r on r.program_id = p.id
+      where p.active order by p.name_en, p.id`.execute(tx)).rows;
+    const programs = new Map(rows.map((r) => [r.id, r]));
+    const loaded = await householdRuleFacts(tx, ctx, householdId);
+    if (!loaded) throw notFound();
+    const labels = await this.valueLabels(tx);
+    const suggested: Suggestion[] = [];
+    for (const p of rows) {
+      const rules = p.rules ?? [];
+      if (rules.length === 0) {
+        suggested.push({ program: p, strength: 'available', reasons: [NO_RULES] });
+        continue;
+      }
+      const r = evaluate(rules, loaded.facts);
+      if (r.results.some((x) => x.met === false)) continue;
+      suggested.push({
+        program: p,
+        strength: r.ok ? 'strong' : 'possible',
+        reasons: r.results.map((x) => ({ ...this.text(x.cond, labels), met: x.met as true | 'unknown' })),
+      });
+    }
+    return { suggested, programs };
+  }
+
+  private shape(p: ProgramRow, strength: FitProgram['strength'], reasons: FitReason[], addedByHand: boolean, d: DecisionRow | undefined): FitProgram {
+    return {
+      programId: p.id, code: p.code, nameEn: p.name_en, nameAr: p.name_ar, strength, addedByHand, extras: fitExtrasOf(p.code), reasons,
+      decision: d ? { decision: d.decision, reason: d.reason, reasonText: d.reason_text, extra: d.extra ?? {}, childPersonIds: d.child_person_ids } : null,
+    };
+  }
+
+  private async decisions(tx: Tx, householdId: string): Promise<Map<string, DecisionRow>> {
+    const rows = (await sql<DecisionRow>`
+      select program_id, decision, reason, reason_text, extra, child_person_ids::text[] as child_person_ids, added_by_hand, submitted_at
+      from program_fit_decisions where household_id = ${householdId}::uuid`.execute(tx)).rows;
+    return new Map(rows.map((r) => [r.program_id, r]));
+  }
+
+  private async orphanChildren(tx: Tx, householdId: string) {
+    return (await sql<{ id: string; name_en: string | null; name_ar: string | null; age: number }>`
+      select p.id, p.name_en, p.name_ar, date_part('year', age((now() at time zone 'utc')::date, p.dob))::int as age
+      from persons p where p.household_id = ${householdId}::uuid and not p.deceased and p.dob is not null
+        and p.dob > ((now() at time zone 'utc')::date - interval '18 years')
+        and exists (select 1 from person_tags pt join tags t on t.id = pt.tag_id where pt.person_id = p.id and t.key = 'orphan')
+      order by p.dob, p.id`.execute(tx)).rows;
+  }
+
+  private async tagNames(tx: Tx): Promise<Map<string, [string, string]>> {
+    const rows = (await sql<{ key: string; name_en: string; name_ar: string }>`select key, name_en, name_ar from tags`.execute(tx)).rows;
+    return new Map(rows.map((r) => [r.key, [r.name_en, r.name_ar]]));
+  }
+
+  /** Words for rule values: tag keys and program ids read as their names. */
+  private async valueLabels(tx: Tx): Promise<Map<string, [string, string]>> {
+    const tags = await this.tagNames(tx);
+    const progs = (await sql<{ id: string; name_en: string; name_ar: string }>`select id, name_en, name_ar from programs`.execute(tx)).rows;
+    for (const p of progs) tags.set(p.id, [p.name_en, p.name_ar]);
+    return tags;
+  }
+
+  private text(c: Condition, labels: Map<string, [string, string]>): { textEn: string; textAr: string } {
+    const f = HOUSEHOLD_FIELDS.find((x) => x.id === c.field);
+    const op = OPS[c.op] ?? [c.op, c.op];
+    const one = (v: unknown, i: 0 | 1): string => (typeof v === 'boolean' ? (v ? ['yes', 'نعم'][i]! : ['no', 'لا'][i]!) : labels.get(String(v))?.[i] ?? String(v));
+    const val = (i: 0 | 1) => (Array.isArray(c.value) ? c.value.map((v) => one(v, i)).join(i ? '، ' : ', ') : one(c.value, i));
+    return { textEn: `${f?.labelEn ?? c.field} ${op[0]} ${val(0)}`, textAr: `${f?.labelAr ?? c.field} ${op[1]} ${val(1)}` };
+  }
+}

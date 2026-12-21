@@ -1332,6 +1332,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/households/{id}/program-fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramFitController_get"];
+        put: operations["ProgramFitController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/program-fit/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProgramFitController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ledger/holders": {
         parameters: {
             query?: never;
@@ -3316,6 +3348,35 @@ export interface components {
              */
             toDate?: string | null;
             note?: string | null;
+        };
+        FitExtraDoc: {
+            /** @description What the cash is for */
+            purpose: string;
+            /**
+             * @description Amount requested, in local currency
+             * @example 150.00
+             */
+            amount: string;
+        };
+        FitDecisionDoc: {
+            /** Format: uuid */
+            programId: string;
+            /** @enum {string} */
+            decision: "confirm" | "waitlist" | "not_now";
+            /**
+             * @description Required for not_now
+             * @enum {string}
+             */
+            reason?: "criteria" | "family_declined" | "other_organisation" | "no_funding" | "other";
+            /** @description Required when the reason is other */
+            reasonText?: string;
+            /** @description General Cash on confirm, else 400 program_fit_cash_details */
+            extra?: components["schemas"]["FitExtraDoc"];
+            /** @description Orphan Sponsorship on confirm: children under 18 with the Orphan tag, else 400 program_fit_children */
+            childPersonIds?: string[];
+        };
+        SaveProgramFitDoc: {
+            decisions: components["schemas"]["FitDecisionDoc"][];
         };
     };
     responses: never;
@@ -5569,6 +5630,61 @@ export interface operations {
         requestBody?: never;
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramFitController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramFitController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProgramFitDoc"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramFitController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

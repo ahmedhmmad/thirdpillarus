@@ -18,6 +18,7 @@ export interface RouteHandle { section: Section }
 
 // The intake form (and the zod schemas and zakat engine it pulls in) stays out of the starting bundle.
 const Intake = lazy(() => import('../features/intake/Intake').then((m) => ({ default: m.Intake })));
+const ProgramFit = lazy(() => import('../features/intake/ProgramFit').then((m) => ({ default: m.ProgramFit })));
 
 const Beneficiaries = lazy(() => import('../features/beneficiaries/Beneficiaries').then((m) => ({ default: m.Beneficiaries })));
 const HomeMatches = lazy(() => import('../features/home-matches/HomeMatches').then((m) => ({ default: m.HomeMatches })));
@@ -118,6 +119,7 @@ export const routes: RouteObject[] = [
           { path: '/invitations', handle: BENEFICIARIES, element: <RequirePermission permission="invitations" title="invitations.title" naming><Suspense fallback={<Loading />}><InvitationsPage /></Suspense></RequirePermission> },
           { path: '/import', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Import /></Suspense> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
+          { path: '/intake/program-fit/:id', element: <RequirePermission permission="intake" title="programFit.title"><Suspense fallback={<Loading />}><ProgramFit /></Suspense></RequirePermission> },
           { path: '/assistance/new', element: <RequirePermission permission="assistance_log" title="assistance.title"><Suspense fallback={<Loading />}><LogAssistance /></Suspense></RequirePermission> },
           { path: '/ledger', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><Ledger /></Suspense></RequirePermission> },
           { path: '/ledger/:personId', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><LedgerPerson /></Suspense></RequirePermission> },
