@@ -10,17 +10,29 @@ You are finishing the **Third Pillar BMS field app** (`apps/field`, Flutter pack
 - **Your folder is `F:\tp-field` only.** It is a full clone of the repo, on branch `feat/3c-followups`. Never read or write:
   - `F:\ThirdpillarUS` (the owner's folder; it holds untracked files git cannot restore);
   - `F:\tp4b` (Phase 4b, the other agent);
-  - `F:\tp3c-fu` (old worktree, no longer used).
+  - `F:\tp3c-fu` (removed; see below).
 
   Cloud alternative: clone `https://github.com/ahmedhmmad/thirdpillarus` and check out `feat/3c-followups`.
 - **Git:** push only branches you created (`feat/3c-followups` and the ones named below). Never push to `main` or `feat/phase-4b-reach`. Never force-push a branch you did not create. Never merge a PR.
 - **Podman is shared with the other agent's tests** (one 2 GiB VM):
   - never restart, stop, reset or reconfigure the Podman machine;
   - never remove containers or images you did not start;
-  - run DB/API tests only when the owner says the machine is free. If a DB test can't connect, stop and ask; don't fix Podman yourself.
+  - run DB/API tests only when the owner says the machine is free. If a DB test can't connect, first check `TESTCONTAINERS_HOST_OVERRIDE` (see below); if that doesn't fix it, stop and ask. Don't fix Podman yourself.
 - **Flutter:** never change the Flutter SDK version or run `flutter upgrade`. Keep the caches on D:, as below.
 - **No AWS:** you have no AWS access and must not use any AWS profile or the AWS CLI. Ask the owner for any staging check.
 - **No secrets:** never read or copy any credentials file outside your folder (`.aws`, `.ssh`, `.config/gh`, keystores).
+
+## If you are resuming (folder moved on 2026-12-18)
+- `F:\tp3c-fu` no longer exists. Continue in **`F:\tp-field`**.
+- Your uncommitted 3c follow-up work from `F:\tp3c-fu` was moved here unchanged. It is 17 modified files:
+  - country id per package: `db.dart`, `tables.dart`, `downloader.dart`, `changes_puller.dart`, `distribution_info.dart`, `family_screen.dart`, `scan_screen.dart`;
+  - `QueueSender._forced`: `queue_sender.dart`;
+  - their tests, and `infra/test/render-env.test.ts`.
+- Before continuing:
+  1. `git status` and `git diff`: review your moved work.
+  2. Run the field tests: `export PUB_CACHE=D:/flutter-cache/pub GRADLE_USER_HOME=D:/flutter-cache/gradle; D:/flutter/bin/flutter test` in `apps/field`.
+  3. Commit the follow-ups in small commits, then continue with the brief.
+- A spare copy of that work is at `F:\tp3c-fu-wip-backup.patch`. If your files are missing, `git apply F:\tp3c-fu-wip-backup.patch` in `F:\tp-field` restores them. Do not delete that file; the owner will.
 
 ## Where you are (state on 2026-12-18)
 - **GitHub state:**
@@ -29,7 +41,11 @@ You are finishing the **Third Pillar BMS field app** (`apps/field`, Flutter pack
   - Phase 4b is on `feat/phase-4b-reach` (pushed as a backup, still being built; not merged). Read only; never push to it.
 - **Staging:** 3c is deployed. The field config endpoint is `https://app.thirdpillar.us/api/field/config` (it needs sign-in), and `/bms/field-app-min-version` = `0.0.0`. You have no AWS access and need none; ask the owner for any staging check.
 - **Tests on this machine:**
-  - DB/API tests need Podman (see the isolation rules). If localhost cannot reach containers, `TESTCONTAINERS_HOST_OVERRIDE` must be the Podman machine's WSL IP; ask the owner for it.
+  - DB/API tests need Podman (see the isolation rules). Podman runs in WSL, so containers are **not** reachable on localhost: a PostgreSQL "connection refused" means this setting is missing, not that Podman is broken. In every shell that runs DB/API tests, set it first:
+    - Git Bash: `export TESTCONTAINERS_HOST_OVERRIDE=172.24.112.80`
+    - PowerShell: `$env:TESTCONTAINERS_HOST_OVERRIDE = "172.24.112.80"`
+    - Run vitest with `--maxWorkers=2`.
+    - If connections are still refused, read the current address (read-only, allowed): `podman machine ssh -- ip -4 addr show eth0`, and use that IP. Only if that also fails, stop and ask the owner.
   - Use `npx -y pnpm@9` for the JS side.
 - **Before each PR:** pull `main` (`git fetch && git rebase origin/main`), push your branch, then open the PR. Never merge it.
 

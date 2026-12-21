@@ -3,7 +3,31 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+void createV7Packages(void Function(String) execute) {
+  execute(
+    'CREATE TABLE distributions (package_id TEXT PRIMARY KEY, header_json TEXT NOT NULL, manifest_json TEXT NOT NULL, activated_at INTEGER, completed_at INTEGER, last_pulled_at INTEGER, cursor TEXT)',
+  );
+}
+
 void main() {
+  test('version 7 preserves packages without guessing their country', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) {
+          createV7Packages(raw.execute);
+          raw.execute(
+            "INSERT INTO distributions (package_id,header_json,manifest_json) VALUES ('p','{}','{}')",
+          );
+          raw.execute('PRAGMA user_version = 7');
+        },
+      ),
+    );
+    addTearDown(db.close);
+    final row = await db.select(db.distributions).getSingle();
+    expect(row.packageId, 'p');
+    expect(row.countryId, isNull);
+  });
+
   setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
 
   test('version 1 data survives the upgrade, and a person or token can then sit in two recipients', () async {
@@ -93,6 +117,7 @@ void main() {
           raw.execute(
             "INSERT INTO files (collection_id, kind, path, sha256, size, status) VALUES ('c1', 'signature', 'receipts/c1/signature.png', '${'a' * 64}', 10, 'ready')",
           );
+          createV7Packages(raw.execute);
           raw.execute('PRAGMA user_version = 3');
         },
       ),
@@ -128,6 +153,7 @@ void main() {
           raw.execute(
             "INSERT INTO session VALUES ('u1', 'Sami', 'tok', NULL, 'c1')",
           );
+          createV7Packages(raw.execute);
           raw.execute('PRAGMA user_version = 4');
         },
       ),
@@ -161,6 +187,7 @@ void main() {
           raw.execute(
             "INSERT INTO files (collection_id, kind, path, sha256, size, status, owner_user_id) VALUES ('c1', 'signature', 'receipts/c1/signature.png', '${'a' * 64}', 10, 'uploaded', 'u1')",
           );
+          createV7Packages(raw.execute);
           raw.execute('PRAGMA user_version = 5');
         },
       ),
@@ -183,6 +210,7 @@ void main() {
           raw.execute(
             "INSERT INTO session (user_id, name, token, country_id) VALUES ('u1', 'Sami', 'tok', 'c1')",
           );
+          createV7Packages(raw.execute);
           raw.execute('PRAGMA user_version = 6');
         },
       ),
