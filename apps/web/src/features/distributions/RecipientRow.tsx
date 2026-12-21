@@ -154,7 +154,7 @@ export function RecipientRow({ row, dist, countryId, lang, tz, perms, onChanged 
           </div>
         </div>
       )}
-      {row.status === 'waiting' && dist.stations.length > 1 && (perms.collecting || dist.status === 'pending') && (
+      {row.status === 'waiting' && dist.stations.length > 1 && !perms.readOnly && (perms.collecting || dist.status === 'pending') && (
         <label className="dd-collector">
           <span className="label">{t('distributions.detail.row.station')}</span>
           <select value={row.stationId} disabled={busy} onChange={(e) => move.mutate(e.target.value)}>

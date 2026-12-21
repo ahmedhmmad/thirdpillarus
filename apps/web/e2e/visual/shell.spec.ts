@@ -143,8 +143,8 @@ forEachLook('shell', async ({ page, lang, vp }) => {
     'GET /api/review': { items: [], nextCursor: null },
   });
   await page.goto('/beneficiaries');
-  await expect(mainNav(page, T).getByRole('link')).toHaveText([T.nav.home, T.nav.beneficiaries, T.nav.admin]);
-  await expect(mainNav(page, T).getByRole('link', { name: T.nav.admin, exact: true })).toHaveAttribute('href', '/countries');
+  // No "Admin & settings": its only page would be the Countries list (roles decision 2026-12-21).
+  await expect(mainNav(page, T).getByRole('link')).toHaveText([T.nav.home, T.nav.beneficiaries]);
   await expect(mainNav(page, T).getByRole('link', { name: T.nav.beneficiaries, exact: true })).toHaveAttribute('aria-current', 'page');
   const views = page.getByRole('navigation', { name: T.nav.viewsLabel, exact: true });
   await expect(views.getByRole('link')).toHaveText([T.nav.allBeneficiaries, T.nav.byProgram, T.nav.homeMatches, T.nav.review, T.nav.reviewDone]);

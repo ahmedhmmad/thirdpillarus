@@ -12,8 +12,8 @@ import { isOpen, type DistView, type RecipientData } from './detail-model';
  * Stations (a mockup gap, plan call 9): every distribution has a default station; more are added here until it closes, and
  * a waiting family is moved to another one from its row. The count is of the recipients loaded on this page.
  */
-export function StationsPanel({ dist, rows, countryId, lang, onChanged }: {
-  dist: DistView; rows: RecipientData[]; countryId: string; lang: Lang; onChanged: () => void;
+export function StationsPanel({ dist, rows, countryId, lang, onChanged, readOnly = false }: {
+  dist: DistView; rows: RecipientData[]; countryId: string; lang: Lang; onChanged: () => void; readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState('');
@@ -21,7 +21,7 @@ export function StationsPanel({ dist, rows, countryId, lang, onChanged }: {
     mutationFn: () => api(`/api/distributions/${dist.id}/stations`, { headers: { 'x-country-id': countryId }, json: { name: name.trim() } }),
     onSuccess: () => { setName(''); onChanged(); },
   });
-  const editable = isOpen(dist);
+  const editable = isOpen(dist) && !readOnly;
   return (
     <section className="card dd-card" aria-labelledby="dd-h-stations">
       <div className="dd-card-head">

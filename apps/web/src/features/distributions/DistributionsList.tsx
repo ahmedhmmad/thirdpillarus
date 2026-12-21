@@ -43,13 +43,14 @@ class SheetProblem extends Error {
 export function DistributionsList() {
   const { t } = useTranslation();
   const me = useMe().data;
-  const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('distributions'));
+  const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('distributions') || c.permissions.includes('distributions_view'));
   const at = screenCountry(useWorkspace().value, allowed);
   if (at.kind !== 'ok') return <WorkspaceGate className="page dl-page" title={t('distributions.list.title')} kind={at.kind} />;
-  return <ListScreen key={at.country.countryId} countryId={at.country.countryId} />;
+  // View only (System Admin): no new, locations, attach or print controls.
+  return <ListScreen key={at.country.countryId} countryId={at.country.countryId} readOnly={!at.country.permissions.includes('distributions')} />;
 }
 
-function ListScreen({ countryId }: { countryId: string }) {
+function ListScreen({ countryId, readOnly }: { countryId: string; readOnly: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const qc = useQueryClient();
@@ -104,7 +105,7 @@ function ListScreen({ countryId }: { countryId: string }) {
       <PageHeader
         eyebrow={t('distributions.list.eyebrow', { country: country ? nameFor(country, i18n.language) : '' })}
         title={t('distributions.list.title')}
-        actions={(
+        actions={readOnly ? undefined : (
           <>
             <Link to="/locations" className="dl-btn-outline">{t('distributions.list.locations')}</Link>
             <Link to="/distributions/new" className="dl-btn-primary"><IconPlus />{t('distributions.list.new')}</Link>
@@ -165,7 +166,7 @@ function ListScreen({ countryId }: { countryId: string }) {
                             <Badge tone="success">{'✓ '}{t('distributions.list.complete')}</Badge>
                             <div className="dl-sub">{t(attached[r.id] ? 'distributions.list.attachedNow' : 'distributions.list.sheetOnFile')}</div>
                           </>
-                        ) : (
+                        ) : readOnly ? <span className="dl-sub">{t('distributions.list.noSheetYet')}</span> : (
                           <>
                             <div className="dl-sheet-actions">
                               <label className={`dl-attach${missing ? ' alert' : ''}`}>

@@ -6,15 +6,17 @@ export interface Choice { value: string; label: string }
 export type Met = boolean | 'unknown' | undefined;
 
 /** The condition builder of Tags.dc.html and EligibilityRules.dc.html: field, comparison, value, a test result and Remove. */
-export function RuleEditor({ scope, idPrefix, conds, onChange, results, tagChoices, programChoices }: {
+export function RuleEditor({ scope, idPrefix, conds, onChange, results, tagChoices, programChoices, readOnly = false }: {
   scope: Scope; idPrefix: string; conds: Condition[]; onChange: (next: Condition[]) => void; results?: Met[] | undefined;
   tagChoices: Choice[]; programChoices: Choice[];
+  /** View only (Case Worker's programs_view): the conditions are shown, nothing can be added, changed or removed. */
+  readOnly?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
   const set = (i: number, c: Condition) => onChange(conds.map((x, j) => (j === i ? c : x)));
   return (
-    <>
+    <fieldset className="re-set" disabled={readOnly}>
       {conds.map((c, i) => {
         const f = fieldOf(scope, c.field);
         const picker = pickerOf(c.field);
@@ -50,12 +52,12 @@ export function RuleEditor({ scope, idPrefix, conds, onChange, results, tagChoic
                 onChange={(e) => set(i, { ...c, value: e.target.value })} />
             )}
             {met !== undefined && <span className="re-met" data-met={String(met)}>{t(met === 'unknown' ? 'ruleEditor.unknown' : met ? 'ruleEditor.met' : 'ruleEditor.notMet')}</span>}
-            <button type="button" className="re-remove" aria-label={t('ruleEditor.removeLabel', { n: i + 1 })} onClick={() => onChange(conds.filter((_, j) => j !== i))}>{t('ruleEditor.remove')}</button>
+            {!readOnly && <button type="button" className="re-remove" aria-label={t('ruleEditor.removeLabel', { n: i + 1 })} onClick={() => onChange(conds.filter((_, j) => j !== i))}>{t('ruleEditor.remove')}</button>}
           </div>
         );
       })}
-      <button type="button" className="neutral re-add" onClick={() => onChange([...conds, blankCondition(scope)])}>{t('ruleEditor.add')}</button>
-    </>
+      {!readOnly && <button type="button" className="neutral re-add" onClick={() => onChange([...conds, blankCondition(scope)])}>{t('ruleEditor.add')}</button>}
+    </fieldset>
   );
 }
 

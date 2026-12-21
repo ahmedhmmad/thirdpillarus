@@ -14265,7 +14265,9 @@
               "partners",
               "invitations",
               "messaging_settings",
-              "consent_migration"
+              "consent_migration",
+              "distributions_view",
+              "programs_view"
             ]
           },
           "effect": {

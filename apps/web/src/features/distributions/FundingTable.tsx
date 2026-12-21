@@ -19,11 +19,11 @@ interface Draft { partnerId: string; name: string; budget: string; fund: 'zakat'
  * partner's budget pays for whole families in the order they collect; Third Pillar covers the rest and has no budget. Budgets
  * are edited here until the distribution closes and saved together (the API replaces the set).
  */
-export function FundingTable({ dist, summary, countryId, lang, onSaved }: {
-  dist: DistView; summary: FundingSummaryData; countryId: string; lang: Lang; onSaved: () => void;
+export function FundingTable({ dist, summary, countryId, lang, onSaved, readOnly = false }: {
+  dist: DistView; summary: FundingSummaryData; countryId: string; lang: Lang; onSaved: () => void; readOnly?: boolean;
 }) {
   const { t } = useTranslation();
-  const editable = isOpen(dist);
+  const editable = isOpen(dist) && !readOnly;
   const fromSummary = (): Draft[] => summary.funders.filter((f) => f.partnerId !== null)
     .map((f) => ({ partnerId: f.partnerId!, name: f.name ?? '', budget: f.budget?.amount ?? '0', fund: f.fund ?? 'sadaqah' }));
   const [rows, setRows] = useState<Draft[]>(fromSummary);

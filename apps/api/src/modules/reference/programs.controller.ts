@@ -50,7 +50,7 @@ export class ProgramsController {
    * `ledger_record_spend` and `beneficiaries` holders (By program) (only the active programs of their countries; Log assistance lists these).
    */
   @Get()
-  @AnyPermission(['programs', 'approve_applications', 'assistance_log', 'ledger_record_spend', 'beneficiaries'], 'global')
+  @AnyPermission(['programs', 'approve_applications', 'assistance_log', 'ledger_record_spend', 'beneficiaries', 'programs_view'], 'global')
   @ApiQuery({ name: 'cursor', required: false })
   @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
   list(@Query(pageQueryPipe) q: PageQuery & { cursor?: string }, @Req() req: { ctx: RequestCtx }): Promise<Page<ProgramRow>> {
@@ -91,7 +91,7 @@ export class ProgramsController {
 
   /** The program's suggestion rules (global; they never enroll anyone). `updatedAt` null: none saved yet. */
   @Get(':id/rules')
-  @Permission('programs', 'global')
+  @AnyPermission(['programs', 'programs_view'], 'global')
   @ApiResponse({ status: 404, description: 'program_not_found (programId)' })
   getRules(@Param('id', new ZodPipe(uuidSchema)) id: string, @Req() req: { ctx: RequestCtx }): Promise<ProgramRules> {
     return this.rules.getProgramRules(req.ctx, id);

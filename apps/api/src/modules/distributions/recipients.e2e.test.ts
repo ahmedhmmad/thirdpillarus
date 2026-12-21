@@ -69,6 +69,22 @@ describe('distribution recipients', () => {
     expect((await inC(h.get(`/api/distributions/${d.id}`, worker)).expect(200)).body).toMatchObject({ recipientsTotal: 2, recipientsCollected: 0 });
   });
 
+  it('lists only approved families enrolled in the program: not enrolled or not approved is refused by id', async () => {
+    const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, one_off) values ($1,'شهري','Monthly',false) returning id`, [`M-${randomUUID().slice(0, 8)}`]);
+    await h.admin(`insert into program_countries (program_id, country_id) values ($1,$2)`, [p!.id, gz]);
+    const d = await dist({ programId: p!.id });
+    const enrolled = await household('Enrolled', false), outside = await household('Outside', false), pending = await household('Pending', false);
+    for (const x of [enrolled, pending]) {
+      await h.admin(`insert into enrollments (country_id, household_id, program_id, status, started_on) values ($1,$2,$3,'active','2026-01-05')`, [gz, x.hh, p!.id]);
+    }
+    await h.admin(`update households set status = 'pending_review' where id = $1`, [pending.hh]);
+    const res = await add(d.id, [enrolled.hh, outside.hh, pending.hh]).expect(201);
+    expect(res.body.added).toBe(1);
+    const why = Object.fromEntries(res.body.refused.map((r: { id: string; error: string }) => [r.id, r.error]));
+    expect(why).toEqual({ [outside.hh]: 'not_enrolled_in_program', [pending.hh]: 'household_inactive' });
+    expect(res.body.refused.find((r: { id: string }) => r.id === outside.hh).params).toMatchObject({ names: 'Outside', programName: 'Monthly' });
+  });
+
   it('under Zakat & Sadaqah the same household is added and its row shows sadaqah', async () => {
     const d = await dist();
     const c = await household('Carmel', false);

@@ -102,6 +102,27 @@ export class PermissionsService {
     }));
   }
 
+  /**
+   * The role a permitted action is done under, for the audit log (`app.acting_role`): the first of the user's roles that
+   * confers one of `perms` in the country (any country for a global route). Country roles come before System Admin, so a
+   * user who is System Admin and a Gaza Case Worker doing intake in Gaza acts as `case_worker`. `override` when only a
+   * per-person grant confers it; null when nothing does.
+   */
+  async actingRole(userId: string, countryId: string | null, perms: PermissionName[]): Promise<string | null> {
+    const g = await this.load(userId);
+    const countries = countryId ? [countryId] : [...new Set([...g.roles.keys(), ...(g.admin ? await this.countries() : [])])];
+    const confers = (r: Role, p: PermissionName) => ROLE_PERMISSIONS[r].includes(p) && (!LOCKED[p] || LOCKED[p]!.includes(r));
+    for (const c of countries) {
+      const roles: Role[] = [...(g.roles.get(c) ?? [])].filter((r) => r !== 'system_admin');
+      if (g.admin) roles.push('system_admin');
+      for (const r of roles) {
+        if (perms.some((p) => confers(r, p) && g.overrides.get(c)?.get(p) !== 'revoke')) return r;
+      }
+    }
+    for (const c of countries) if (perms.some((p) => PermissionsService.decide(g, c, p))) return 'override';
+    return null;
+  }
+
   async countriesWith(userId: string, p: PermissionName): Promise<string[]> {
     const g = await this.load(userId);
     const candidates = g.admin ? await this.countries() : [...g.roles.keys()];

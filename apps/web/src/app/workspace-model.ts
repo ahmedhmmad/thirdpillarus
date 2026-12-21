@@ -13,12 +13,13 @@ const holds = (me: Me, id: string | null): id is string => Boolean(id) && me.cou
 
 /**
  * The workspace to use. A linked `?country=` the user holds wins; then a stored id the user holds, or a stored 'all'
- * when the user may pick it; otherwise the user's first country. A country the user does not hold is never returned.
+ * when the user may pick it; otherwise "All countries" (the HQ default) for a user with two or more countries, else
+ * their one country. A country the user does not hold is never returned.
  */
 export function resolveWorkspace(me: Me, stored: string | null, linked: string | null): WorkspaceValue {
   if (holds(me, linked)) return linked;
   if (holds(me, stored)) return stored;
-  if (stored === 'all' && canPickAll(me)) return 'all';
+  if (canPickAll(me)) return 'all';
   return me.countries[0]?.countryId ?? 'all';
 }
 

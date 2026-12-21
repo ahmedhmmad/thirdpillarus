@@ -11,6 +11,8 @@ export const PERMISSIONS = [
   'partners',
   // Added in Phase 4b: invitations; Twilio messaging settings and the legacy consent migration (System Admin only, locked).
   'invitations', 'messaging_settings', 'consent_migration',
+  // Added 2026-12-21 (roles decision): read-only distributions for System Admin, the read-only Programs page for Case Worker.
+  'distributions_view', 'programs_view',
 ] as const;
 export type PermissionName = (typeof PERMISSIONS)[number];
 
@@ -20,9 +22,10 @@ export const ROLES = [
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_PERMISSIONS: Record<Role, PermissionName[]> = {
-  // Global admin: settings and users, but NOT rates or ledger.
+  // Global admin: sets the system up and watches. No rates or ledger, and no family or money work (no intake,
+  // records_edit, assistance_log or distributions): separation of duties for zakat funds. Distributions are read-only.
   system_admin: [
-    'dashboard', 'beneficiaries', 'records', 'records_edit', 'locations', 'messages', 'export', 'audit', 'form_editor',
+    'dashboard', 'beneficiaries', 'records', 'distributions_view', 'locations', 'messages', 'export', 'audit', 'form_editor',
     'country_settings', 'programs', 'tags', 'document_types', 'zakat_settings', 'users',
     'approve_applications', 'approve_overrides', 'partners', 'invitations', 'messaging_settings', 'consent_migration',
   ],
@@ -31,7 +34,7 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionName[]> = {
     'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides', 'assistance_log', 'partners', 'invitations',
   ],
   finance: ['dashboard', 'rates', 'ledger_record_spend', 'ledger_payout_revoke'],
-  case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'zakat_assessment', 'distributions', 'assistance_log', 'invitations'],
+  case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'zakat_assessment', 'distributions', 'assistance_log', 'invitations', 'programs_view'],
   intake_only: ['intake', 'invitations'],
   view_only: ['dashboard', 'beneficiaries', 'records'],
   sharia_reviewer: ['zakat_settings', 'zakat_review'],

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { ApiBody } from '@nestjs/swagger';
 import { CloseSchema, ReopenSchema, uuidSchema, type CloseInput, type ReopenInput } from '@bms/shared';
-import { Permission } from '../../platform/permission';
+import { AnyPermission, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { PermissionsService } from '../identity/permissions.service';
@@ -41,7 +41,7 @@ export class CloseController {
   }
 
   @Get('distributions/:id/funding-summary')
-  @Permission('distributions', 'country')
+  @AnyPermission(['distributions', 'distributions_view'], 'country')
   fundingSummary(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<FundingSummary> {
     return this.allocation.summary(req.ctx, c.toLowerCase(), id);
   }

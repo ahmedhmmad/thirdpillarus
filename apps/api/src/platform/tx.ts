@@ -15,6 +15,8 @@ export type RequestCtx = {
   programsCountryIds?: string[];
   /** Countries (within countryIds) where the user holds `approve_applications`, `assistance_log` or `ledger_record_spend`: read-only program readers (active programs of these countries). */
   programReadCountryIds?: string[];
+  /** The role this request acts under (PermissionGuard), written to every audit row as `acting_role`. */
+  actingRole?: string;
 };
 
 /**
@@ -27,7 +29,8 @@ export async function withTxOn<T>(db: Kysely<DB>, ctx: RequestCtx, fn: (tx: Kyse
     await sql`select set_config('app.user_id', ${ctx.userId}, true),
                      set_config('app.request_id', ${ctx.requestId}, true),
                      set_config('app.country_ids', ${ctx.countryIds.join(',')}, true),
-                     set_config('app.medical_country_ids', ${(ctx.medicalCountryIds ?? []).filter((c) => ctx.countryIds.includes(c)).join(',')}, true)`.execute(tx);
+                     set_config('app.medical_country_ids', ${(ctx.medicalCountryIds ?? []).filter((c) => ctx.countryIds.includes(c)).join(',')}, true),
+                     set_config('app.acting_role', ${ctx.actingRole ?? ''}, true)`.execute(tx);
     return fn(tx);
   });
 }

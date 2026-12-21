@@ -149,6 +149,7 @@ describe('review queue', () => {
       const [app] = (await itemsOf(ids[0]!)).filter((i) => i.kind === 'application');
       const res = await approve(both, app!.id).expect(403);
       expect(res.body.error).toBe('own_intake');
+      expect(res.body.message).toContain('Another Country Manager or System Admin must decide it'); // says who can
       expect(await hh(ids[0]!)).toMatchObject({ status: 'pending_review', ref_code: null });
       expect((await h.admin(`select 1 from households where id = $1 and created_by = $2`, [ids[0], bothId])).length).toBe(1);
       // deny and waiting list are the same decision: also refused

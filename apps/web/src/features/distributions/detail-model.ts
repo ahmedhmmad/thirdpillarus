@@ -23,6 +23,8 @@ export interface RecipientData {
 export type ActionKind = 'receive' | 'deny' | 'absent' | 'late' | 'undo' | 'request_reversal';
 export interface Action { kind: ActionKind }
 export interface RecipientPerms {
+  /** View only (System Admin's distributions_view): no marks and no station moves. */
+  readOnly?: boolean;
   /** The distribution is scheduled (a pending, closed or cancelled one takes no marks). */
   collecting: boolean;
   /** Today is after the main day, so a collection is a late one. */

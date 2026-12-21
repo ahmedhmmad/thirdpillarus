@@ -384,6 +384,13 @@
       "names": {}
     }
   },
+  "errors_not_enrolled_in_program": "{names} is not enrolled in {programName}, so they cannot be listed. Enrol the family in the program first (Program fit, then approval), or pick another family.",
+  "@errors_not_enrolled_in_program": {
+    "placeholders": {
+      "names": {},
+      "programName": {}
+    }
+  },
   "errors_not_marked": "This person is marked {status}, and only a denied or not-present mark can be undone here. A collection that was recorded is corrected by a reversal request.",
   "@errors_not_marked": {
     "placeholders": {
@@ -412,6 +419,7 @@
       "needsRole": {}
     }
   },
+  "errors_own_intake": "You cannot approve a family you registered yourself. Another Country Manager or System Admin must decide it.",
   "errors_package_expired": "The offline list on this phone is more than 24 hours old. Connect to the internet and download it again before handing out aid.",
   "errors_package_not_found": "This download is not available to this phone. It may belong to another phone or user, or be a part that does not exist. Download the distribution again.",
   "errors_package_rate_limited": "This phone has already downloaded this distribution {max} times in the last hour, which is the most allowed. Wait an hour, or keep working from the list already on the phone.",
@@ -450,9 +458,10 @@
       "maxDays": {}
     }
   },
-  "errors_permission_denied": "You do not have the {missingPermission} permission in this country. Ask a Country Manager or System Admin to grant it.",
+  "errors_permission_denied": "Only {needsRole} can do this. You do not have the {missingPermission} permission in this country; ask a System Admin if you need it.",
   "@errors_permission_denied": {
     "placeholders": {
+      "needsRole": {},
       "missingPermission": {}
     }
   },

@@ -150,7 +150,7 @@ export function Chevron({ back }: { back?: boolean }) {
 export function IconMessage() {
   return (
     <Icon>
-      <path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
     </Icon>
   );
 }

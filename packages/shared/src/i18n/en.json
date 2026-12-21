@@ -5,7 +5,7 @@
   },
   "nav": {
     "tags": "Tags",
-    "home": "Home",
+    "home": "Dashboard",
     "beneficiaries": "Beneficiaries",
     "distributions": "Distributions",
     "settings": "Settings",
@@ -47,6 +47,7 @@
     "logoHome": "Third Pillar home",
     "workspace": "Country workspace",
     "workspaceAllCountries": "All countries",
+    "roleAllCountries": "all countries",
     "workspaceHint": "HQ view · switch to work inside one country",
     "workspaceLocked": "You only see {country} records",
     "pickCountry": "Choose a country in the sidebar to see this page."
@@ -269,6 +270,7 @@
     "rules": {
       "title": "Rules to suggest families in programs",
       "intro": "A family is suggested when all of these are true. Tags and current program enrolments can be used here. With no conditions, staff add families by hand.",
+      "introViewOnly": "The conditions a family must meet to be suggested for this program. View only.",
       "program": "Program",
       "none": "No rule: families are only added by staff.",
       "editTags": "Edit how tags are assigned",
@@ -287,6 +289,7 @@
     "title": "Programs",
     "code": "Code",
     "nameEn": "Name (English)",
+    "viewOnly": "View only. Only a System Admin can change programs or their rules.",
     "nameAr": "Name (Arabic)",
     "create": "Create a program",
     "createButton": "Create program",
@@ -2000,7 +2003,7 @@
     "medical_need_not_found": "This person has no medical needs on file, so there is no evacuation answer to change. Medical needs are added at intake.",
     "duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",
     "document_type_delete_disabled": "Document types are never deleted, because documents may already use them. Switch the type off instead.",
-    "permission_denied": "You do not have the {missingPermission} permission in this country. Ask a Country Manager or System Admin to grant it.",
+    "permission_denied": "Only {needsRole} can do this. You do not have the {missingPermission} permission in this country; ask a System Admin if you need it.",
     "config_changed": "{byName} changed the messaging settings at {at}, after you opened this page, so your change was not saved. Reload the page to see the current settings, then make your change again.",
     "credentials_incomplete": "The settings cannot be saved yet because these are missing: {fields}. Enter them and save again. Nothing was changed.",
     "credentials_invalid": "Twilio did not accept these credentials, so nothing was saved and the current settings are unchanged. Twilio refused: {endpoints}. Check the API key and its permissions in the Twilio console, then try again.",
@@ -2103,6 +2106,8 @@
     "distribution_closed": "This distribution is closed, so it cannot be changed. Ask someone with the {needsPermission} permission to reopen it.",
     "staff_not_assigned": "You are not assigned to the distribution {distributionRef}. Ask a Country Manager to add you to its staff.",
     "household_in_distribution": "The household {householdRef} is already in this distribution. Find them in the list instead.",
+    "own_intake": "You cannot approve a family you registered yourself. Another Country Manager or System Admin must decide it.",
+    "not_enrolled_in_program": "{names} is not enrolled in {programName}, so they cannot be listed. Enrol the family in the program first (Program fit, then approval), or pick another family.",
     "household_inactive": "The household {householdRef} is not active, so it cannot have a card. Activate the record first.",
     "token_reissue_closed": "The distribution {distributionRef} is closed, so no new tokens can be issued. Ask a Country Manager to reopen it first.",
     "holder_invalid": "The card holder must be the living head of household or spouse of the household {householdRef}. Pick one of them.",
@@ -2249,6 +2254,7 @@
       "complete": "Complete",
       "sheetOnFile": "Signed sheet on file",
       "attachedNow": "Attached by you · today",
+      "noSheetYet": "No signed list yet",
       "attach": "Attach signed sheet",
       "attaching": "Attaching...",
       "print": "Print sheet",
@@ -2429,6 +2435,7 @@
     "detail": {
       "title": "Distribution",
       "back": "← All distributions",
+      "viewOnly": "View only: System Admin can look but not change, mark or close a distribution.",
       "edit": "Edit details",
       "scan": "Open scan screen",
       "eyebrow": {
@@ -3661,7 +3668,9 @@
 ,
     "invitations": "Invitations",
     "messaging_settings": "Messaging settings",
-    "consent_migration": "Consent migration"
+    "consent_migration": "Consent migration",
+    "distributions_view": "View distributions (System Admin)",
+    "programs_view": "View programs (Case Worker)"
   },
   "scan": {
     "eyebrow": "Scanning for",
