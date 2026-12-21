@@ -3809,6 +3809,17 @@
     }
   },
   "dashboard": {
+    "byTag": {
+      "title": "By tag",
+      "note": "People with each tag right now. A person can have more than one tag, so the numbers can add up to more than the people.",
+      "none": "No one has a tag yet."
+    },
+    "outsideAid": {
+      "title": "Outside aid reported",
+      "note": "Aid families report receiving from other charities. Not counted in Third Pillar's totals.",
+      "households": "Families with outside aid running now",
+      "entries": "Outside aid entries running now"
+    },
     "reach": {
       "title": "Messaging and public applications",
       "messagesSent": "Messages sent",
@@ -3894,6 +3905,7 @@
     "pendingRate": "{n} events pending a rate, not included in USD totals",
     "attention": {
       "title": "Needs attention",
+      "possibleSameHome": "Possible same home",
       "application": "Applications to review",
       "missing_documents": "Missing documents",
       "safeguarding_visit": "Safeguarding visits",

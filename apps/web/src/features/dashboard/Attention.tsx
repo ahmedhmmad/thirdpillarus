@@ -6,9 +6,12 @@ import { attentionRows } from './dashboard-model';
 import { ScopeLabel } from './ScopeLabel';
 
 /** Needs your attention (the navy card): one line per kind of waiting item, only those above zero. The headline is their sum. */
-export function Attention({ attention, lang }: { attention: DashboardFigures['current']['attention']; lang: Lang }) {
+export function Attention({ attention, lang, sameHome = 0 }: { attention: DashboardFigures['current']['attention']; lang: Lang; sameHome?: number }) {
   const { t } = useTranslation();
-  const { rows, total } = attentionRows(attention);
+  const base = attentionRows(attention);
+  // Possible same home (5b) is read live, so it is added here and counted in the heading.
+  const rows: Array<{ key: string; count: number; to: string }> = sameHome > 0 ? [...base.rows, { key: 'possibleSameHome', count: sameHome, to: '/home-matches' }] : base.rows;
+  const total = base.total + (sameHome > 0 ? sameHome : 0);
   return (
     <section aria-label={t('dashboard.attention.title')} className="dash-attention">
       <span className="dash-attention-eyebrow">{t('dashboard.attention.title')}</span>

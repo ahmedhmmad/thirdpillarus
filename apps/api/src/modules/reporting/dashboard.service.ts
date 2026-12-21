@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import {
-  DashboardQuerySchema, DashboardResponseSchema, ReachDashboardSchema, RecentSchema, SnapshotFiguresSchema, MAX_PERIOD_DAYS,
+  DashboardQuerySchema, DashboardResponseSchema, InsightsDashboardSchema, ReachDashboardSchema, RecentSchema, SnapshotFiguresSchema, MAX_PERIOD_DAYS,
   combineFigures, periodRange, refinePeriod, stripDistinct, todayIn,
-  type DashboardResponse, type Period, type ReachDashboard, type ReachFigures, type Recent, type SnapshotFigures,
+  type DashboardResponse, type InsightsDashboard, type InsightsFigures, type Period, type ReachDashboard, type ReachFigures, type Recent, type SnapshotFigures,
 } from '@bms/shared';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
@@ -198,6 +198,52 @@ export class DashboardService {
       invitationsSent: sum('invitationsSent'), invitationsSubmitted: sum('invitationsSubmitted'), publicApplicationsAwaiting: sum('publicApplicationsAwaiting'),
     };
     return ReachDashboardSchema.parse({ month, countries: per, combined });
+  }
+
+  /**
+   * The "By tag", "Outside aid reported" and "Possible same home" blocks, read live and only for countries the user holds `dashboard` in.
+   * Tags are visible to staff, so counting people per tag is allowed; the counts come from person_tags only, never from medical answers.
+   * Outside aid counts entries running today (no end date, or an end date not yet passed); same-home counts reviews still open.
+   */
+  async insights(ctx: RequestCtx, raw: Record<string, unknown>, lang: Lang): Promise<InsightsDashboard> {
+    const ids = parseCountryIds(raw.countryIds);
+    if (duplicates(ids)) throw new ReportingError('countries_duplicate', 'The same country was chosen more than once. Choose each country only once.');
+    const parsed = DashboardQuerySchema.pick({ countryIds: true }).parse({ countryIds: ids });
+    const countries = await this.countryRows(ctx, parsed.countryIds, lang);
+    await this.requireEvery(ctx, parsed.countryIds, countries, 'dashboard');
+    const { tags, aid, homes } = await withTx(ctx, async (tx) => {
+      const t = await sql<{ country_id: string; key: string; name: string; people: number }>`
+        select pt.country_id, t.key, case when ${lang} = 'ar' then t.name_ar else t.name_en end as name, count(*)::int as people
+        from person_tags pt join tags t on t.id = pt.tag_id join persons p on p.id = pt.person_id and p.country_id = pt.country_id
+        where pt.country_id = any (${parsed.countryIds}::uuid[]) and t.active and not coalesce(p.deceased, false)
+        group by pt.country_id, t.key, t.name_ar, t.name_en, t.sort_order order by t.sort_order, t.key`.execute(tx);
+      const a = await sql<{ country_id: string; households: number; entries: number }>`
+        select o.country_id, count(distinct o.household_id)::int as households, count(*)::int as entries
+        from outside_aid_entries o
+        join countries c on c.id = o.country_id
+        where o.country_id = any (${parsed.countryIds}::uuid[])
+          and o.from_date <= (now() at time zone c.time_zone)::date and (o.to_date is null or o.to_date >= (now() at time zone c.time_zone)::date)
+        group by o.country_id`.execute(tx);
+      const m = await sql<{ country_id: string; open: number; high: number }>`
+        select country_id, count(*)::int as open, (count(*) filter (where strength = 'high'))::int as high
+        from home_match_reviews where country_id = any (${parsed.countryIds}::uuid[]) and status = 'open' group by country_id`.execute(tx);
+      return { tags: t.rows, aid: new Map(a.rows.map((x) => [x.country_id, x])), homes: new Map(m.rows.map((x) => [x.country_id, x])) };
+    });
+    const figures = (id: string): InsightsFigures => ({
+      byTag: tags.filter((r) => r.country_id === id).map((r) => ({ key: r.key, name: r.name, people: r.people })),
+      outsideAid: { households: aid.get(id)?.households ?? 0, entries: aid.get(id)?.entries ?? 0 },
+      possibleSameHome: { open: homes.get(id)?.open ?? 0, high: homes.get(id)?.high ?? 0 },
+    });
+    const per = parsed.countryIds.map((id) => ({ countryId: id, code: countries.get(id)!.code, name: countries.get(id)!.name, figures: figures(id) }));
+    const byTag = new Map<string, { key: string; name: string; people: number }>();
+    for (const c of per) for (const r of c.figures.byTag) byTag.set(r.key, { ...r, people: (byTag.get(r.key)?.people ?? 0) + r.people });
+    const sum = (f: (x: InsightsFigures) => number) => per.reduce((a, c) => a + f(c.figures), 0);
+    const combined: InsightsFigures = {
+      byTag: [...byTag.values()],
+      outsideAid: { households: sum((x) => x.outsideAid.households), entries: sum((x) => x.outsideAid.entries) },
+      possibleSameHome: { open: sum((x) => x.possibleSameHome.open), high: sum((x) => x.possibleSameHome.high) },
+    };
+    return InsightsDashboardSchema.parse({ countries: per, combined });
   }
 
   /** The two lists with names. Each is read through the owning module and only for the countries where its permission is held. */

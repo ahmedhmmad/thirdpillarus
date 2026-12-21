@@ -1,4 +1,4 @@
-import { DashboardResponseSchema, ReachDashboardSchema, RecentSchema, type DashboardResponse, type Period, type ReachDashboard, type Recent } from '@bms/shared';
+import { DashboardResponseSchema, InsightsDashboardSchema, ReachDashboardSchema, RecentSchema, type DashboardResponse, type InsightsDashboard, type Period, type ReachDashboard, type Recent } from '@bms/shared';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +17,7 @@ import { AssistanceByProgram } from './AssistanceByProgram';
 import { Attention } from './Attention';
 import { asOfText, holders, periodProblem, rangeInfo, readPeriod, STANDARD_PERIODS, writePeriod, type DraftPeriod } from './dashboard-model';
 import { ExportDialog } from './ExportDialog';
+import { ByTag, OutsideAid } from './InsightsBlocks';
 import { KeyFigures } from './KeyFigures';
 import { PartnersTable } from './PartnersTable';
 import { PeopleServed } from './PeopleServed';
@@ -48,8 +49,8 @@ export function usePeriod(): { period: DraftPeriod; setPeriod: (p: DraftPeriod) 
 interface Scope { id: string; name: string }
 
 /** The figures of the chosen countries and period, and what they show. Reused by the rest of the dashboard (Task 6). */
-export function DashboardView({ data, period, busy, onPick, recent, canManagePartners, reach }: {
-  data: DashboardResponse; period: DraftPeriod; busy?: boolean; onPick: (p: Period) => void; recent?: Recent; canManagePartners?: boolean; reach?: ReachDashboard;
+export function DashboardView({ data, period, busy, onPick, recent, canManagePartners, reach, insights }: {
+  data: DashboardResponse; period: DraftPeriod; busy?: boolean; onPick: (p: Period) => void; recent?: Recent; canManagePartners?: boolean; reach?: ReachDashboard; insights?: InsightsDashboard;
 }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
@@ -77,10 +78,12 @@ export function DashboardView({ data, period, busy, onPick, recent, canManagePar
       <Applications figures={f} lang={lang} period={period} periodText={periodText} countriesText={countriesText} onPick={onPick} />
       <PartnersTable partners={f.allTime.partners} lang={lang} canManage={Boolean(canManagePartners)} />
       <PeopleServed reach={f.period.reach} lang={lang} periodText={periodText} />
+      {insights && <ByTag rows={insights.combined.byTag} lang={lang} />}
       <AssistanceByProgram figures={f} countries={data.countries} lang={lang} periodText={periodText} countriesText={countriesText} />
+      {insights && <OutsideAid aid={insights.combined.outsideAid} lang={lang} />}
       <div className="dash-split">
         {recent?.events && <RecentEvents events={recent.events} lang={lang} />}
-        <Attention attention={f.current.attention} lang={lang} />
+        <Attention attention={f.current.attention} lang={lang} sameHome={insights?.combined.possibleSameHome.open} />
       </div>
       {recent?.pendingApplications && <PendingApplications rows={recent.pendingApplications} total={f.current.applicationsPending} lang={lang} />}
     </div>
@@ -173,6 +176,20 @@ export function Dashboard() {
       return parsed.data;
     },
   });
+  // The 5b blocks (By tag, Outside aid reported, Possible same home): extra like the tiles above, so a failed read shows nothing.
+  const insightsQuery = useQuery({
+    queryKey: ['dashboard-insights', ids],
+    enabled: ready,
+    retry: false,
+    queryFn: async () => {
+      const qs = new URLSearchParams();
+      for (const id of ids) qs.append('countryIds', id);
+      const raw = await api<unknown>(`/api/dashboard/insights?${qs}`, { headers: { 'x-country-id': ids[0]! } });
+      const parsed = InsightsDashboardSchema.safeParse(raw);
+      if (!parsed.success) throw new Error('insights response shape');
+      return parsed.data;
+    },
+  });
   const recentError = recentQuery.isError ? (recentQuery.error instanceof ApiError ? apiErrorText(recentQuery.error, t) : t('dashboard.recentFailed')) : null;
   // Export needs the `export` permission in the countries listed. The panel offers the chosen countries that hold it.
   const exportIds = new Set(countriesWith(me, 'export').map((c) => c.countryId));
@@ -250,7 +267,7 @@ export function Dashboard() {
       {ready && query.isPending && <p aria-busy="true">{t('common.loading')}</p>}
       {query.isError && !isCountryLocked(query.error) && <Notice kind="error">{query.error instanceof ApiError ? apiErrorText(query.error, t) : t('dashboard.loadFailed')}</Notice>}
       {recentError && !problem && !isCountryLocked(recentQuery.error) && <Notice kind="error">{recentError}</Notice>}
-      {shown && !problem && <DashboardView data={shown} period={period} busy={query.isPlaceholderData} onPick={pick} recent={recentQuery.data} canManagePartners={canManagePartners} reach={reachQuery.data} />}
+      {shown && !problem && <DashboardView data={shown} period={period} busy={query.isPlaceholderData} onPick={pick} recent={recentQuery.data} canManagePartners={canManagePartners} reach={reachQuery.data} insights={insightsQuery.data} />}
     </section>
   );
 }

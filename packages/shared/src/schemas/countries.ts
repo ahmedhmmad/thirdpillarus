@@ -72,3 +72,20 @@ export const ReachDashboardSchema = z.object({
   combined: ReachFiguresSchema,
 }).strict();
 export type ReachDashboard = z.output<typeof ReachDashboardSchema>;
+
+/**
+ * One country's 5b dashboard blocks, read live: people per tag (tags are visible to staff; no medical answer is ever read here),
+ * the families with outside aid running today, and the pairs of families flagged as possibly sharing a home and still open.
+ */
+export const InsightsFiguresSchema = z.object({
+  byTag: z.array(z.object({ key: z.string(), name: z.string(), people: z.number().int().min(0) }).strict()),
+  outsideAid: z.object({ households: z.number().int().min(0), entries: z.number().int().min(0) }).strict(),
+  possibleSameHome: z.object({ open: z.number().int().min(0), high: z.number().int().min(0) }).strict(),
+}).strict();
+export type InsightsFigures = z.output<typeof InsightsFiguresSchema>;
+
+export const InsightsDashboardSchema = z.object({
+  countries: z.array(z.object({ countryId: z.string(), code: z.string(), name: z.string(), figures: InsightsFiguresSchema }).strict()),
+  combined: InsightsFiguresSchema,
+}).strict();
+export type InsightsDashboard = z.output<typeof InsightsDashboardSchema>;
