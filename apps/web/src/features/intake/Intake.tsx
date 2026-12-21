@@ -22,6 +22,7 @@ import {
   type FormPatch, type IntakeForm, type PersonForm,
 } from './model';
 import { Err, PersonFields } from './PersonFields';
+import { FormSettingsContext, resolvedOf, usePublishedForm } from './formSettings';
 import { useIntakeDraft } from './useIntakeDraft';
 import { classifyApiError, validateForm, type ApiFailure, type DuplicateMatch, type Problem } from './validate';
 import { adultBadge, childBadge, useZakatInputs } from './zakat';
@@ -47,6 +48,10 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const row = countries?.find((c) => c.id === country.countryId);
   const currency = row?.currency ?? 'USD';
   const includeMedical = country.permissions.includes('medical');
+  // the active country's published form version: its labels and required flags, and its number on the submit (none: today's form)
+  const published = usePublishedForm(country.countryId);
+  const formSettings = published.settings;
+  const resolved = useMemo(() => resolvedOf(formSettings), [formSettings]);
 
   const [form, setForm] = useState<IntakeForm>(initialForm);
   const [touched, setTouched] = useState(false);
@@ -90,8 +95,8 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   // ---- problems ----
   const [serverProblems, setServerProblems] = useState<Problem[]>([]);
   const clientProblems = useMemo(
-    () => (attempted ? validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical }) : []),
-    [attempted, form, row?.phoneCode, currency, includeMedical],
+    () => (attempted ? validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical, resolved }) : []),
+    [attempted, form, row?.phoneCode, currency, includeMedical, resolved],
   );
   const idServer: Problem[] = failure?.kind === 'id' && failure.memberKey
     ? [{ path: ['units', 0, 'members', people.findIndex((p) => p.key === failure.memberKey), 'idNumber'], key: 'intake.err.idRange' }]
@@ -109,25 +114,28 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   };
   const summary = problems.map((p) => {
     const idx = p.path[0] === 'units' && p.path[2] === 'members' ? Number(p.path[3]) : -1;
-    const who = idx >= 0 && people[idx] ? `${labelOf(people[idx]!.key)}: ` : '';
+    const medKey = p.path[0] === 'medical' && p.path[1] === 'persons' ? Object.keys(form.medical)[Number(p.path[2])] : undefined;
+    const who = idx >= 0 && people[idx] ? `${labelOf(people[idx]!.key)}: ` : medKey ? `${labelOf(medKey)}: ` : '';
     return `${who}${t(p.key)}`;
   });
   const uniqueSummary = [...new Set(summary)];
 
   // ---- submit ----
-  const canSubmit = consentComplete(form) && !submitting && !done;
+  // never submitted without the version the entry opened on
+  const canSubmit = consentComplete(form) && !submitting && !done && published.state === 'ready';
   const submit = async (confirmDuplicates: boolean) => {
     setAttempted(true);
     setFailure(null);
     setServerProblems([]);
-    if (validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical }).length > 0) return;
+    if (published.state !== 'ready') return;
+    if (validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical, resolved }).length > 0) return;
     setSubmitting(true);
     try {
       const id = await draft.flush();
       if (!id) return;
       const r = await api<{ householdIds: string[] }>(`/api/intake/drafts/${id}/submit`, {
         headers: { 'x-country-id': country.countryId, 'Idempotency-Key': uuid() },
-        json: confirmDuplicates ? { confirmDuplicates: true } : {},
+        json: { ...(confirmDuplicates ? { confirmDuplicates: true } : {}), ...(formSettings.version !== null ? { formVersion: formSettings.version } : {}) },
       });
       setDuplicates(null);
       setDone(r.householdIds);
@@ -158,12 +166,13 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
     return (
       <div className="card">
         <Notice kind="ok">{t('intake.submitted', { count: done.length })}</Notice>
+        {done.map((h) => <Link key={h} className="primary" to={`/intake/program-fit/${encodeURIComponent(h)}`}>{t('programFit.nextPlain')}</Link>)}
         <Link to="/beneficiaries">{t('nav.beneficiaries')}</Link>
       </div>
     );
   }
 
-  return (
+  const body = (
     <form className="intake" noValidate onSubmit={(e) => { e.preventDefault(); void submit(false); }}>
       <p className="in-meta" aria-live="polite" data-testid="draft-status" data-state={draft.status}>
         {t('intake.draft.note')} {draft.status !== 'idle' && `· ${t(`intake.draft.${draft.status}`)}`}
@@ -226,7 +235,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 
       {type !== '' && includeMedical && (
         <Section n={sec()} title={t('intake.s.medical')}>
-          <Medical form={form} people={labelled} onChange={(fn) => update((f) => ({ medical: fn(f.medical) }))} />
+          <Medical form={form} people={labelled} errors={errors} onChange={(fn) => update((f) => ({ medical: fn(f.medical) }))} />
         </Section>
       )}
 
@@ -253,6 +262,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
             labelOf={labelOf}
             indexOf={(k) => people.findIndex((p) => p.key === k)}
             isMinor={(k) => form.children.some((c) => c.key === k && c.dob !== '' && ageOn(c.dob, new Date()) < 18)}
+            hasPhone={(k) => (people.find((p) => p.key === k)?.phone ?? '').trim() !== ''}
             errors={errors}
             onChange={update}
           />
@@ -313,6 +323,12 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
             </div>
           )}
           {failureMessage && <Notice kind="error">{failureMessage}</Notice>}
+          {published.state === 'failed' && (
+            <div role="alert" className="notice error" data-testid="form-version-failed">
+              <p>{t('intake.formVersion.failed')}</p>
+              <button type="button" onClick={published.retry}>{t('intake.formVersion.retry')}</button>
+            </div>
+          )}
           <div className="in-actions">
             <Link to="/beneficiaries" className="in-cancel">{t('common.cancel')}</Link>
             <button type="submit" className="primary large" disabled={!canSubmit}>{t('intake.submit')}</button>
@@ -321,6 +337,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
       )}
     </form>
   );
+  return <FormSettingsContext.Provider value={formSettings}>{body}</FormSettingsContext.Provider>;
 }
 
 export function Intake() {

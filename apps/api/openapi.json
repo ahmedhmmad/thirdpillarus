@@ -616,6 +616,134 @@
         }
       }
     },
+    "/api/users/{id}/sign-in-status": {
+      "get": {
+        "operationId": "UsersController_signInStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "applicable",
+                    "firstSignInPending"
+                  ],
+                  "properties": {
+                    "applicable": {
+                      "type": "boolean"
+                    },
+                    "firstSignInPending": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{id}/resend-invite": {
+      "post": {
+        "operationId": "UsersController_resendInvite",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{id}/reset-password": {
+      "post": {
+        "operationId": "UsersController_resetPassword",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/users/{id}/deactivate": {
       "post": {
         "operationId": "UsersController_deactivate",
@@ -837,6 +965,288 @@
         "responses": {
           "201": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/rules": {
+      "get": {
+        "operationId": "ProgramsController_getRules",
+        "parameters": [],
+        "responses": {
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      },
+      "put": {
+        "operationId": "ProgramsController_putRules",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "ProgramRulesBodySchema: {rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "403": {
+            "description": "rule_medical_forbidden"
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/rules/test": {
+      "post": {
+        "operationId": "ProgramsController_testRules",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "TestProgramRulesSchema: {householdId, rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "404": {
+            "description": "program_not_found or household_not_found"
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/members": {
+      "get": {
+        "operationId": "ProgramsController_members",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar for Arabic names; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "waiting_list",
+                "completed",
+                "ended"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ProgramMembersViewSchema: the households of x-country-id enrolled in the program, by name"
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/members.csv": {
+      "get": {
+        "operationId": "ProgramsController_membersCsv",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar for Arabic headers and labels; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "waiting_list",
+                "completed",
+                "ended"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The members as CSV: UTF-8 with a BOM, CRLF lines, no phone or ID numbers; sent as an attachment. Audited.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}": {
+      "get": {
+        "operationId": "FormSettingsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}/draft": {
+      "put": {
+        "operationId": "FormSettingsController_saveDraft",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "operationId": "FormSettingsController_discardDraft",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}/publish": {
+      "post": {
+        "operationId": "FormSettingsController_publish",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}/restore/{version}": {
+      "post": {
+        "operationId": "FormSettingsController_restore",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/tags": {
+      "get": {
+        "operationId": "TagsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "TagSchema[]: every tag, in display order"
+          }
+        }
+      },
+      "post": {
+        "operationId": "TagsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "CreateTagSchema: {key, nameEn, nameAr, rules, active?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "403": {
+            "description": "rule_medical_forbidden"
+          },
+          "409": {
+            "description": "tag_key_exists (key)"
+          }
+        }
+      }
+    },
+    "/api/tags/test": {
+      "post": {
+        "operationId": "TagsController_test",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "TestTagSchema: {personId, rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "404": {
+            "description": "rule_person_not_found"
+          }
+        }
+      }
+    },
+    "/api/tags/{id}": {
+      "patch": {
+        "operationId": "TagsController_patch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "PatchTagSchema: {nameEn?, nameAr?, rules?, active?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "403": {
+            "description": "rule_medical_forbidden"
+          },
+          "404": {
+            "description": "tag_not_found"
           }
         }
       }
@@ -1359,6 +1769,17 @@
         }
       }
     },
+    "/api/intake/form": {
+      "get": {
+        "operationId": "IntakeFormController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/households": {
       "get": {
         "operationId": "HouseholdsController_list",
@@ -1438,6 +1859,28 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PersonDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/evacuation": {
+      "patch": {
+        "operationId": "HouseholdsController_patchEvacuation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "EvacuationUpdateSchema: {evacuated, evacuatedOn?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
               }
             }
           }
@@ -1772,7 +2215,9 @@
                 "application",
                 "safeguarding_visit",
                 "missing_documents",
-                "zakat_review"
+                "zakat_review",
+                "message_problem",
+                "reply"
               ],
               "type": "string"
             }
@@ -1947,6 +2392,80 @@
         }
       }
     },
+    "/api/review/{id}/message-problem/handled": {
+      "post": {
+        "operationId": "ReviewController_messageProblemHandled",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/reply/handled": {
+      "post": {
+        "operationId": "ReviewController_replyHandled",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/review/{id}/zakat": {
       "post": {
         "operationId": "ReviewController_zakatReview",
@@ -2068,6 +2587,324 @@
     "/api/imports/{id}": {
       "get": {
         "operationId": "ImportController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/reach": {
+      "get": {
+        "operationId": "DigitalIdController_reach",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/thread": {
+      "get": {
+        "operationId": "DigitalIdController_thread",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/replies": {
+      "post": {
+        "operationId": "DigitalIdController_reply",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "inboundId": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "inboundId",
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/digital-id/resend": {
+      "post": {
+        "operationId": "DigitalIdController_resend",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "holderPersonId": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/digital-id/revoke": {
+      "post": {
+        "operationId": "DigitalIdController_revoke",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "holderPersonId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/digital-id/reissue": {
+      "post": {
+        "operationId": "DigitalIdController_reissue",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "holderPersonId": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/outside-aid": {
+      "get": {
+        "operationId": "OutsideAidController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "OutsideAidController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideAidDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/outside-aid/{entryId}": {
+      "patch": {
+        "operationId": "OutsideAidController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideAidDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "operationId": "OutsideAidController_remove",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/home-matches": {
+      "get": {
+        "operationId": "HomeMatchesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/home-matches/{id}/{action}": {
+      "post": {
+        "operationId": "HomeMatchesController_act",
+        "parameters": [
+          {
+            "name": "action",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "link",
+                "visit",
+                "dismiss",
+                "undo"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/program-fit": {
+      "get": {
+        "operationId": "ProgramFitController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "operationId": "ProgramFitController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProgramFitDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/program-fit/submit": {
+      "post": {
+        "operationId": "ProgramFitController_submit",
         "parameters": [],
         "responses": {
           "200": {
@@ -7767,6 +8604,22 @@
       "post": {
         "operationId": "TokensController_issueFamily",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "holderPersonId": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": ""
@@ -7786,6 +8639,9 @@
                 "type": "object",
                 "properties": {
                   "reason": {
+                    "type": "string"
+                  },
+                  "holderPersonId": {
                     "type": "string"
                   }
                 },
@@ -8361,6 +9217,30 @@
                         "photoDocumentId": {
                           "type": "string"
                         },
+                        "holder": {
+                          "type": "object",
+                          "required": [
+                            "personId",
+                            "name",
+                            "role"
+                          ],
+                          "properties": {
+                            "personId": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": [
+                                "head",
+                                "spouse",
+                                "representative"
+                              ]
+                            }
+                          }
+                        },
                         "collector": {
                           "type": "object",
                           "required": [
@@ -8393,6 +9273,9 @@
                           "type": "string"
                         },
                         "staffName": {
+                          "type": "string"
+                        },
+                        "collectedByName": {
                           "type": "string"
                         }
                       }
@@ -9755,6 +10638,132 @@
         }
       }
     },
+    "/api/dashboard/messaging": {
+      "get": {
+        "operationId": "DashboardController_messaging",
+        "parameters": [
+          {
+            "name": "countryIds",
+            "required": true,
+            "in": "query",
+            "description": "One or more country ids: repeat the parameter or separate them with commas. Each must be one the user holds the permission in.",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReachDashboardSchema: this month's messages sent and failed, spend (USD), invitations sent and submitted, and public applications awaiting review, per country and combined."
+          },
+          "403": {
+            "description": "permission_needed (needsPermission, countryName)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "countries_duplicate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/insights": {
+      "get": {
+        "operationId": "DashboardController_insights",
+        "parameters": [
+          {
+            "name": "countryIds",
+            "required": true,
+            "in": "query",
+            "description": "One or more country ids: repeat the parameter or separate them with commas. Each must be one the user holds the permission in.",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "InsightsDashboardSchema: people per tag, families with outside aid running today, and open possible-same-home pairs, per country and combined. Never any medical answer."
+          },
+          "403": {
+            "description": "permission_needed (needsPermission, countryName)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "countries_duplicate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/dashboard/recent": {
       "get": {
         "operationId": "DashboardController_recent",
@@ -10924,7 +11933,8 @@
                                   "type": "string",
                                   "enum": [
                                     "family",
-                                    "distribution"
+                                    "distribution",
+                                    "digital"
                                   ]
                                 },
                                 "revoked": {
@@ -10932,6 +11942,30 @@
                                 },
                                 "distributionId": {
                                   "type": "string"
+                                },
+                                "holder": {
+                                  "type": "object",
+                                  "properties": {
+                                    "personId": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "role": {
+                                      "type": "string",
+                                      "enum": [
+                                        "head",
+                                        "spouse",
+                                        "representative"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "personId",
+                                    "name",
+                                    "role"
+                                  ]
                                 }
                               },
                               "required": [
@@ -11632,6 +12666,1284 @@
           }
         }
       }
+    },
+    "/api/messaging/settings": {
+      "get": {
+        "operationId": "SettingsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/credentials": {
+      "put": {
+        "operationId": "SettingsController_saveCredentials",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accountSid": {},
+                  "apiKeySid": {},
+                  "apiKeySecret": {
+                    "type": "string"
+                  },
+                  "authToken": {
+                    "type": "string"
+                  },
+                  "turnstileSiteKey": {
+                    "type": "string"
+                  },
+                  "turnstileSecret": {
+                    "type": "string"
+                  },
+                  "expectedConfigVersion": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "expectedConfigVersion"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/test-connection": {
+      "post": {
+        "operationId": "SettingsController_testConnection",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/sync": {
+      "post": {
+        "operationId": "SettingsController_runSync",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/mappings": {
+      "put": {
+        "operationId": "SettingsController_saveMappings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "whatsappSenderSid": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "smsSenderSid": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "mappings": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "purpose": {
+                          "type": "string",
+                          "enum": [
+                            "invitation",
+                            "application_received",
+                            "approval_digital_id",
+                            "waiting_list",
+                            "not_approved",
+                            "additional_document",
+                            "distribution_reminder"
+                          ]
+                        },
+                        "language": {
+                          "type": "string",
+                          "enum": [
+                            "ar",
+                            "en"
+                          ]
+                        },
+                        "contentSid": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "purpose",
+                        "language",
+                        "contentSid"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "countryId",
+                  "whatsappSenderSid",
+                  "smsSenderSid",
+                  "mappings"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/rollback": {
+      "post": {
+        "operationId": "SettingsController_rollback",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "historyId": {
+                    "type": "string"
+                  },
+                  "expectedConfigVersion": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "historyId",
+                  "expectedConfigVersion"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/test-message": {
+      "post": {
+        "operationId": "SettingsController_testMessage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "string"
+                  },
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "invitation",
+                      "application_received",
+                      "approval_digital_id",
+                      "waiting_list",
+                      "not_approved",
+                      "additional_document",
+                      "distribution_reminder"
+                    ]
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "whatsapp",
+                      "sms"
+                    ]
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "number",
+                  "countryId",
+                  "purpose",
+                  "channel"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/settings/paused": {
+      "put": {
+        "operationId": "SettingsController_paused",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paused": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "paused"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/messaging-consent": {
+      "get": {
+        "operationId": "ConsentController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "ConsentController_record",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contact": {},
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "granted",
+                      "withdrawn"
+                    ]
+                  },
+                  "purposes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "invitation",
+                        "application_updates",
+                        "digital_id",
+                        "assistance_notifications",
+                        "distribution_reminders"
+                      ]
+                    }
+                  },
+                  "channels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "whatsapp",
+                        "sms",
+                        "email"
+                      ]
+                    }
+                  },
+                  "wordingVersion": {
+                    "type": "string"
+                  },
+                  "consentedOn": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "contact",
+                  "status",
+                  "purposes",
+                  "channels"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/consent-migration/dry-run": {
+      "post": {
+        "operationId": "ConsentMigrationController_dryRun",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "cutoff": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "reference": {
+                        "type": "string"
+                      },
+                      "date": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "description"
+                    ]
+                  },
+                  "purposes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "application_updates",
+                        "digital_id",
+                        "assistance_notifications",
+                        "distribution_reminders"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "cutoff"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/consent-migration/dry-runs/{id}/list": {
+      "get": {
+        "operationId": "ConsentMigrationController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/consent-migration/run": {
+      "post": {
+        "operationId": "ConsentMigrationController_run",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dryRunId": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "dryRunId",
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/consent-migration/batches": {
+      "get": {
+        "operationId": "ConsentMigrationController_batches",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/consent-migration/batches/{id}/undo": {
+      "post": {
+        "operationId": "ConsentMigrationController_undo",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/consent-exceptions": {
+      "get": {
+        "operationId": "ConsentExceptionsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "ConsentExceptionsController_resolve",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "exceptionId": {
+                    "type": "string"
+                  },
+                  "arrangement": {
+                    "type": "string",
+                    "enum": [
+                      "shared_family_phone",
+                      "neighbour_phone",
+                      "relative_phone",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "decisions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "personId": {
+                          "type": "string"
+                        },
+                        "grant": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "personId",
+                        "grant"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "exceptionId",
+                  "arrangement"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/inbound-media/{id}/url": {
+      "get": {
+        "operationId": "InboundMediaController_url",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messages/{id}/resend": {
+      "post": {
+        "operationId": "MessageActionsController_resend",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "actionId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "actionId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messages/{id}/send-other-channel": {
+      "post": {
+        "operationId": "MessageActionsController_sendOtherChannel",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "whatsapp",
+                      "sms"
+                    ]
+                  }
+                },
+                "required": [
+                  "channel"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messages": {
+      "get": {
+        "operationId": "MessagesController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD, UTC, inclusive",
+            "schema": {}
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD, UTC, inclusive",
+            "schema": {}
+          },
+          {
+            "name": "countryId",
+            "required": false,
+            "in": "query",
+            "description": "Must be the x-country-id country, when sent",
+            "schema": {}
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "whatsapp",
+                "sms",
+                "email"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "purpose",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "queued",
+                "processing",
+                "accepted",
+                "sent",
+                "delivered",
+                "read",
+                "failed",
+                "undelivered",
+                "suppressed",
+                "awaiting_investigation"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "tab",
+            "required": false,
+            "in": "query",
+            "description": "sent: accepted to read; queued: queued and processing; attention: failed, undelivered, suppressed, awaiting_investigation",
+            "schema": {
+              "enum": [
+                "sent",
+                "queued",
+                "attention"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messages/replies": {
+      "get": {
+        "operationId": "MessagesController_replies",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messages/{id}": {
+      "get": {
+        "operationId": "MessagesController_detail",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/inbound/{id}/household": {
+      "put": {
+        "operationId": "MessagesController_assign",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "householdId": {
+                    "type": "string"
+                  },
+                  "personId": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "alsoInboundIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "countryId",
+                  "householdId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messaging/templates": {
+      "get": {
+        "operationId": "MessagesController_templates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/messaging": {
+      "get": {
+        "operationId": "MessagingReviewController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "`items`: kind (template_not_approved, sender_missing, awaiting_investigation, consent_exception, budget_warning), key, action, actionAllowed, params. `moreMessages`: more awaiting-investigation messages exist than listed."
+          }
+        }
+      }
+    },
+    "/api/messaging/types": {
+      "get": {
+        "operationId": "TypesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "operationId": "TypesController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "invitation",
+                      "application_received",
+                      "approval_digital_id",
+                      "waiting_list",
+                      "not_approved",
+                      "additional_document",
+                      "distribution_reminder"
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "timing": {
+                    "type": "string",
+                    "enum": [
+                      "immediate",
+                      "one_hour",
+                      "next_morning",
+                      "d7",
+                      "d3",
+                      "d2",
+                      "d1"
+                    ]
+                  },
+                  "repeat": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "day",
+                      "late"
+                    ]
+                  }
+                },
+                "required": [
+                  "countryId",
+                  "purpose",
+                  "enabled",
+                  "timing"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/invitations": {
+      "get": {
+        "operationId": "InvitationsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, phone or email",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "queued",
+                "sent",
+                "delivered",
+                "failed",
+                "opened",
+                "started",
+                "submitted",
+                "expired",
+                "cancelled"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "InvitationsController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "ar",
+                      "en"
+                    ]
+                  },
+                  "consentLevel": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "invitation_only"
+                    ]
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "whatsapp",
+                      "sms"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "language",
+                  "consentLevel"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/invitations/counts": {
+      "get": {
+        "operationId": "InvitationsController_counts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/invitations/check": {
+      "post": {
+        "operationId": "InvitationsController_check",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "phone": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "language": {
+                          "type": "string",
+                          "enum": [
+                            "ar",
+                            "en"
+                          ]
+                        },
+                        "consentLevel": {
+                          "type": "string",
+                          "enum": [
+                            "full",
+                            "invitation_only"
+                          ]
+                        },
+                        "channel": {
+                          "type": "string",
+                          "enum": [
+                            "whatsapp",
+                            "sms"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "language",
+                        "consentLevel"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "rows"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/invitations/bulk": {
+      "post": {
+        "operationId": "InvitationsController_bulk",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "phone": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "language": {
+                          "type": "string",
+                          "enum": [
+                            "ar",
+                            "en"
+                          ]
+                        },
+                        "consentLevel": {
+                          "type": "string",
+                          "enum": [
+                            "full",
+                            "invitation_only"
+                          ]
+                        },
+                        "channel": {
+                          "type": "string",
+                          "enum": [
+                            "whatsapp",
+                            "sms"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "language",
+                        "consentLevel"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "rows"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/invitations/{id}/resend": {
+      "post": {
+        "operationId": "InvitationsController_resend",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phone": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "consentLevel": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "invitation_only"
+                    ]
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/invitations/{id}/cancel": {
+      "post": {
+        "operationId": "InvitationsController_cancel",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/invitations/{id}/link": {
+      "post": {
+        "operationId": "InvitationsController_link",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "info": {
@@ -11897,13 +14209,12 @@
           },
           "reason": {
             "type": "string",
-            "description": "Recorded in the business audit log"
+            "description": "Optional; recorded in the business audit log"
           }
         },
         "required": [
           "countryId",
-          "role",
-          "reason"
+          "role"
         ]
       },
       "ReasonDoc": {
@@ -11911,12 +14222,9 @@
         "properties": {
           "reason": {
             "type": "string",
-            "description": "Recorded in the business audit log"
+            "description": "Optional; recorded in the business audit log"
           }
-        },
-        "required": [
-          "reason"
-        ]
+        }
       },
       "OverrideDoc": {
         "type": "object",
@@ -11954,7 +14262,10 @@
               "users",
               "zakat_review",
               "assistance_log",
-              "partners"
+              "partners",
+              "invitations",
+              "messaging_settings",
+              "consent_migration"
             ]
           },
           "effect": {
@@ -11971,8 +14282,7 @@
         "required": [
           "countryId",
           "permission",
-          "effect",
-          "reason"
+          "effect"
         ]
       },
       "SettingsDoc": {
@@ -11985,12 +14295,11 @@
           },
           "reason": {
             "type": "string",
-            "description": "Recorded in the business audit log"
+            "description": "Optional; recorded in the business audit log"
           }
         },
         "required": [
-          "settings",
-          "reason"
+          "settings"
         ]
       },
       "LockDoc": {
@@ -12039,11 +14348,16 @@
           "oneOff": {
             "type": "boolean",
             "description": "true: a one-time program; false: monthly"
+          },
+          "chooseChildren": {
+            "type": "boolean",
+            "description": "Program fit: on Confirm, choose which orphan children to put forward"
+          },
+          "extraCashDetails": {
+            "type": "boolean",
+            "description": "Program fit: on Confirm, ask what the cash is for and the amount requested"
           }
-        },
-        "required": [
-          "oneOff"
-        ]
+        }
       },
       "ProgramDoc": {
         "type": "object",
@@ -12066,6 +14380,12 @@
           },
           "oneOff": {
             "type": "boolean"
+          },
+          "chooseChildren": {
+            "type": "boolean"
+          },
+          "extraCashDetails": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -12074,7 +14394,9 @@
           "nameAr",
           "nameEn",
           "active",
-          "oneOff"
+          "oneOff",
+          "chooseChildren",
+          "extraCashDetails"
         ]
       },
       "AttachDoc": {
@@ -12118,6 +14440,11 @@
           "confirmDuplicates": {
             "type": "boolean",
             "description": "Submit although 409 possible_duplicate listed matches"
+          },
+          "formVersion": {
+            "type": "number",
+            "nullable": true,
+            "description": "The published form version the form was filled in with (400 form_version_unknown when this location has no such version)"
           }
         }
       },
@@ -12279,6 +14606,136 @@
         },
         "required": [
           "body"
+        ]
+      },
+      "OutsideAidDoc": {
+        "type": "object",
+        "properties": {
+          "organisation": {
+            "type": "string"
+          },
+          "aidType": {
+            "type": "string",
+            "description": "What kind of aid, in the staff member's words"
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "example": "150.00",
+            "description": "Given together with currency"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "EGP",
+              "ILS",
+              "JOD"
+            ],
+            "nullable": true
+          },
+          "fromDate": {
+            "type": "string",
+            "example": "2026-01-31"
+          },
+          "toDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-06-30",
+            "description": "Not before fromDate, else 400 outside_aid_dates"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "organisation",
+          "aidType",
+          "fromDate"
+        ]
+      },
+      "FitExtraDoc": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "description": "What the cash is for"
+          },
+          "amount": {
+            "type": "string",
+            "example": "150.00",
+            "description": "Amount requested, in local currency"
+          }
+        },
+        "required": [
+          "purpose",
+          "amount"
+        ]
+      },
+      "FitDecisionDoc": {
+        "type": "object",
+        "properties": {
+          "programId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "confirm",
+              "waitlist",
+              "not_now"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "criteria",
+              "family_declined",
+              "other_organisation",
+              "no_funding",
+              "other"
+            ],
+            "description": "Required for not_now"
+          },
+          "reasonText": {
+            "type": "string",
+            "description": "Required when the reason is other"
+          },
+          "extra": {
+            "description": "General Cash on confirm, else 400 program_fit_cash_details",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FitExtraDoc"
+              }
+            ]
+          },
+          "childPersonIds": {
+            "description": "Orphan Sponsorship on confirm: children under 18 with the Orphan tag, else 400 program_fit_children",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "programId",
+          "decision"
+        ]
+      },
+      "SaveProgramFitDoc": {
+        "type": "object",
+        "properties": {
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FitDecisionDoc"
+            }
+          }
+        },
+        "required": [
+          "decisions"
         ]
       }
     }

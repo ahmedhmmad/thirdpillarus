@@ -22,8 +22,14 @@ select format('alter role bms_migrator password %L', :'migrator_pw') \gexec
 select format('alter role bms_boss password %L', :'boss_pw') \gexec
 
 grant app_api to bms_api;
+-- Phase 4b: the API's public pool (/id, /apply) runs `set role app_public`. SET only, no INHERIT: staff requests
+-- never gain app_public's privileges, and public requests run with app_public's narrow grants alone.
+grant app_public to bms_api with inherit false, set true;
 grant app_worker to bms_worker;
 grant app_migrator to bms_migrator;
+
+-- Phase 5b: the owner of the one approved medical reader (docs/runbooks/medical-facts-role.md).
+\ir medical-facts-role.sql
 
 -- The first migration runs as the master, so the master owns the tracking table. Every later run is bms_migrator
 -- (member of app_owner via app_migrator), which must read and insert into it.

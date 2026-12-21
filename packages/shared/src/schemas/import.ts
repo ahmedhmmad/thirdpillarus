@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const IMPORT_FIELDS = [
-  'householdKey', 'isHead', 'nameAr', 'nameEn', 'dob', 'gender', 'phone', 'idNumber', 'relation', 'programCodes', 'status',
+  'householdKey', 'isHead', 'nameAr', 'nameEn', 'dob', 'gender', 'phone', 'idNumber', 'relation', 'programCodes', 'status', 'messagingConsent',
 ] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
 export const IMPORT_STATUSES = ['current', 'applicant'] as const;

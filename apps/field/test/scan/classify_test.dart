@@ -165,6 +165,26 @@ void main() {
       expect(r.recipientId, 'r1');
     });
 
+    test('a digital ID classifies exactly like a family card', () async {
+      final hdig = hashToken('tp1.digital');
+      await db
+          .into(db.tokenHashes)
+          .insert(
+            TokenHashesCompanion.insert(
+              hash: hdig,
+              recipientId: 'r1',
+              kind: 'digital',
+              distributionId: dist,
+            ),
+          );
+      expect((await scan(hdig)).result, 'on_list');
+      await (db.update(db.tokenHashes)..where((t) => t.hash.equals(hdig)))
+          .write(const TokenHashesCompanion(revoked: Value(true)));
+      expect((await scan(hdig)).result, 'revoked');
+      // the family card of the same household still works
+      expect((await scan(h)).result, 'on_list');
+    });
+
     test('an unknown hash is unknown', () async {
       expect((await scan(hashToken('nope'))).result, 'unknown_token');
     });

@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { REVIEW_KINDS } from '@bms/shared';
 import { api } from '../../api/client';
+import { apiErrorText } from '../../api/error-text';
 import { type Page } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
@@ -20,8 +21,9 @@ import { ZakatStatus } from '../beneficiaries/zakat';
 import { ApplicationPanel, SafeguardingPanel, ZakatPanel, type QueueItem } from './DecisionPanel';
 import './review.css';
 import { DistributionItems } from './DistributionItems';
+import { MessagingItems } from './MessagingItems';
 import { MoneyItems } from './MoneyItems';
-import { canReviewQueue, canSeeDistributions, canSeeMoney, canUndo, reviewErrorKey } from './review-model';
+import { canReviewQueue, canSeeDistributions, canSeeMessaging, canSeeMoney, canUndo, reviewErrorKey } from './review-model';
 
 type Mode = 'approve' | 'waiting_list' | 'deny' | 'visit' | 'zakat';
 const can = (me: Me | undefined, countryId: string, p: string) => Boolean(me?.countries.find((c) => c.countryId === countryId)?.permissions.includes(p));
@@ -38,6 +40,7 @@ export function Review() {
   const perms = at.country.permissions;
   // The Distributions view needs approve_overrides; without it the link is not shown and the address falls through to the queue.
   if (canSeeDistributions(perms) && sp.get('view') === 'distributions') return <DistributionsView key={at.country.countryId} countryId={at.country.countryId} />;
+  if (canSeeMessaging(perms) && sp.get('view') === 'messaging') return <MessagingView key={at.country.countryId} countryId={at.country.countryId} perms={perms} />;
   if (canSeeMoney(perms) && (sp.get('view') === 'money' || !canReviewQueue(perms))) return <MoneyView key={at.country.countryId} countryId={at.country.countryId} perms={perms} />;
   return <ReviewQueue key={at.country.countryId} country={at.country} />;
 }
@@ -49,6 +52,16 @@ function MoneyView({ countryId, perms }: { countryId: string; perms: readonly st
     <section className="rv-page">
       <PageHeader title={t('review.title')} />
       <MoneyItems countryId={countryId} userId={me?.id} perms={perms} lang={(i18n.language === 'ar' ? 'ar' : 'en') as Lang} />
+    </section>
+  );
+}
+
+function MessagingView({ countryId, perms }: { countryId: string; perms: readonly string[] }) {
+  const { t } = useTranslation();
+  return (
+    <section className="rv-page">
+      <PageHeader title={t('review.title')} />
+      <MessagingItems countryId={countryId} perms={perms} />
     </section>
   );
 }
@@ -108,15 +121,22 @@ function ReviewQueue({ country }: { country: { countryId: string } }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['review'] }),
   });
 
+  // A message problem or a family's reply marked as dealt with: the same body, one route per kind.
+  const handled = useMutation({
+    mutationFn: ({ id, kind }: { id: string; kind: 'message_problem' | 'reply' }) => api(`/api/review/${id}/${kind === 'reply' ? 'reply' : 'message-problem'}/handled`, { method: 'POST', json: {}, headers: { 'x-country-id': countryId, 'Idempotency-Key': crypto.randomUUID() } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['review'] }),
+  });
+
   const day = (iso: string) => new Intl.DateTimeFormat(localeFor(lang), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(iso));
   const close = () => setPanel(null);
   const resultKey = (i: QueueItem): string | null => {
     if (!i.decision) return null;
     if (i.kind === 'application') return `review.result.${i.decision.decision ?? 'approve'}`;
+    if (i.kind === 'message_problem' || i.kind === 'reply') return 'review.result.handled';
     return i.kind === 'safeguarding_visit' ? 'review.result.visit' : i.kind === 'zakat_review' ? 'review.result.zakat' : null;
   };
 
-  const kindTone = { application: 'info', safeguarding_visit: 'warn', missing_documents: 'neutral', zakat_review: 'tag' } as const;
+  const kindTone = { application: 'info', safeguarding_visit: 'warn', missing_documents: 'neutral', zakat_review: 'tag', message_problem: 'warn', reply: 'info' } as const;
   const pill = (on: boolean) => ({ className: 'pill', 'aria-pressed': on, type: 'button' as const });
 
   return (
@@ -139,6 +159,7 @@ function ReviewQueue({ country }: { country: { countryId: string } }) {
       </ul>
 
       {list.isError && <Notice kind="error">{t(reviewErrorKey(list.error))}</Notice>}
+      {handled.isError && <Notice kind="error">{apiErrorText(handled.error, t)}</Notice>}
       {undo.isError && <Notice kind="error">{t(reviewErrorKey(undo.error))}</Notice>}
       {list.isPending && !list.isError && <p>{t('common.loading')}</p>}
       {list.data && items.length === 0 && <EmptyState>{t('review.empty')}</EmptyState>}
@@ -171,6 +192,18 @@ function ReviewQueue({ country }: { country: { countryId: string } }) {
                 )}
                 {i.status === 'open' && i.kind === 'safeguarding_visit' && isApprover && <button type="button" className="primary compact" onClick={() => setPanel({ id: i.id, mode: 'visit' })}>{t('review.recordVisit')}</button>}
                 {i.status === 'open' && i.kind === 'zakat_review' && can(me, country.countryId, 'zakat_review') && <button type="button" className="primary compact" onClick={() => setPanel({ id: i.id, mode: 'zakat' })}>{t('review.decideZakat')}</button>}
+                {i.status === 'open' && i.kind === 'message_problem' && can(me, country.countryId, 'messages') && (
+                  <>
+                    <Link className="rv-open" to="/messages?tab=attention">{t('review.openMessages')}</Link>
+                    <button type="button" className="primary compact" disabled={handled.isPending} onClick={() => handled.mutate({ id: i.id, kind: 'message_problem' })}>{t('review.markHandled')}</button>
+                  </>
+                )}
+                {i.status === 'open' && i.kind === 'reply' && can(me, country.countryId, 'beneficiaries') && (
+                  <>
+                    <Link className="rv-open" to={`/beneficiaries/${i.household.id}?country=${country.countryId}&tab=reach`}>{t('review.readReply')}</Link>
+                    <button type="button" className="primary compact" disabled={handled.isPending} onClick={() => handled.mutate({ id: i.id, kind: 'reply' })}>{t('review.markHandled')}</button>
+                  </>
+                )}
                 {canUndo(i, me?.id) && isApprover && <button type="button" className="quiet" disabled={undo.isPending} onClick={() => undo.mutate(i.id)}>{t('review.undo')}</button>}
                 {hasPermission(me, 'records') && <Link className="rv-open" to={`/beneficiaries/${i.household.id}?country=${country.countryId}`}>{t('review.openRecord')}</Link>}
               </div>

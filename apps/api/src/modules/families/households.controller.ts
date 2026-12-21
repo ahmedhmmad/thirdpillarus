@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBody, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
-import { AddNoteSchema, ChangeHeadSchema, HouseholdListQuerySchema, PageQuerySchema, uuidSchema, type AddNoteInput, type ChangeHeadInput, type HouseholdListQuery, type PageQuery } from '@bms/shared';
+import { AddNoteSchema, ChangeHeadSchema, EvacuationUpdateSchema, HouseholdListQuerySchema, PageQuerySchema, uuidSchema, type AddNoteInput, type ChangeHeadInput, type EvacuationUpdate, type HouseholdListQuery, type PageQuery } from '@bms/shared';
 import { z } from 'zod';
 import { Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
@@ -67,6 +67,14 @@ export class HouseholdsController {
   @ApiBody({ type: PersonDoc })
   patchPerson(@Param('id', uuidParam) id: string, @Body(looseBody) body: Record<string, unknown>, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.households.patchPerson(req.ctx, countryId, id, body);
+  }
+
+  /** Evacuation answers only (evacuated, and the date when Yes). Needs `medical` and `records_edit` in the country; retags the family. */
+  @Patch('persons/:id/evacuation')
+  @Permission('records_edit', 'country')
+  @ApiBody({ description: 'EvacuationUpdateSchema: {evacuated, evacuatedOn?}' })
+  patchEvacuation(@Param('id', uuidParam) id: string, @Body(new ZodPipe(EvacuationUpdateSchema)) body: EvacuationUpdate, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.households.patchEvacuation(req.ctx, countryId, id, body);
   }
 
   @Post('households/:id/members')

@@ -14,7 +14,7 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    changes the identity stack together with the API or web (for example optional two-step sign-in), follow the deploy
    order in "Optional two-step sign-in (2026-12-14)" below: identity first, then API, then web.
    The host AMI is pinned in the committed `infra/cdk.context.json` (a new AMI would otherwise replace the host on any infra deploy). A new account (prod) gets its entry on its first `cdk synth`/`deploy`: commit that change. To move to a newer AMI deliberately (OS patches, about quarterly), `npx cdk context --reset <key>` and deploy: this replaces the host, so update the `INSTANCE_ID` environment variable afterwards.
-2. The `bms-<env>-deploy` stack creates the GitHub OIDC deploy role (`bms-<env>-github-deploy`) and prints the stack outputs the pipeline needs. Deploy it with `-c githubRepo=ahmedhmmad@9095455/thirdpillarus@1491001273` (the SHA-1 repo; never the archived `thirdpillarus-sha256-old`). The repo uses GitHub immutable OIDC subjects (`gh api repos/<owner>/<repo>/actions/oidc/customization/sub` shows the prefix), so trust is `repo:<owner>@<owner id>/<repo>@<repo id>:environment:<env>` and a renamed or re-created repo cannot take the role over; if staging and prod share an account, pass `-c githubOidcProviderArn=<arn>` to the second one). In GitHub Settings > Environments create `staging` and `prod`, and **require reviewers on `prod`** (it is also the only gate on the role, since the trust condition is the environment name). Set environment variables from the stack outputs: `AWS_DEPLOY_ROLE_ARN` (DeployRoleArn), `INSTANCE_ID`, `WEB_BUCKET`, `DISTRIBUTION_ID`, and `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REGION` (identity stack outputs). The role is scoped to this environment's ECR repos, `ssm:SendCommand` on this instance and AWS-RunShellScript, the web bucket and one distribution. Prod can be dispatched manually only from `main`.
+2. The `bms-<env>-deploy` stack creates the GitHub OIDC deploy role (`bms-<env>-github-deploy`) and prints the stack outputs the pipeline needs. Deploy it with `-c githubRepo=ahmedhmmad@9095455/thirdpillarus@1491001273` (the SHA-1 repo; never the archived `thirdpillarus-sha256-old`). The repo uses GitHub immutable OIDC subjects (`gh api repos/<owner>/<repo>/actions/oidc/customization/sub` shows the prefix), so trust is `repo:<owner>@<owner id>/<repo>@<repo id>:environment:<env>` and a renamed or re-created repo cannot take the role over; if staging and prod share an account, pass `-c githubOidcProviderArn=<arn>` to the second one). In GitHub Settings > Environments create `staging` and `prod`, and **require reviewers on `prod`** (it is also the only gate on the role, since the trust condition is the environment name). Set environment variables from the stack outputs: `AWS_DEPLOY_ROLE_ARN` (DeployRoleArn), `INSTANCE_ID`, `DB_INSTANCE_ID` (DbInstanceId; prod deploys snapshot this database before migrating), `WEB_BUCKET`, `DISTRIBUTION_ID`, and `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REGION` (identity stack outputs). The role is scoped to this environment's ECR repos, `ssm:SendCommand` on this instance and AWS-RunShellScript, the web bucket and one distribution. Deploys run by hand only (no tag deploy). Prod can be dispatched only from `main`, and waits for the `prod` reviewer's approval.
 3. `infra/scripts/seed-params.sh`, then set `/bms/db/host`, `/bms/cognito/*`, `/bms/audit-bucket` (data stack output `AuditBucketName`), `/bms/app-base-url` (`https://` + the app or CloudFront domain), `/bms/email-from`, `/bms/origin-protocol` (`https`), `/bms/origin-domain`, `/bms/origin-tls/{cert,key}`.
    `/bms/id-number-key-id` and `/bms/files-bucket` (Phase 2) are **not** set by hand: the data stack creates them from
    its ID-number KMS key and its files bucket. An environment deployed before Phase 2 gets them by redeploying
@@ -24,6 +24,11 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    always fully verified against the RDS CA bundle in the repo, so the client must use the **RDS endpoint name**, not
    `localhost`: add `127.0.0.1 <rds endpoint>` to your hosts file for the session, then
    `DATABASE_URL="postgres://bms_master:<pw>@<rds endpoint>:15432/bms?sslmode=verify-full&sslrootcert=infra/certs/rds-global-bundle.pem" pnpm tsx db/run-migrate.ts`.
+   **It stops at `0081_tags_rules.sql`** with "Role app_medical_facts is missing..." (0001-0080 are applied; 0081 changes nothing).
+   Then, still as the master over the same tunnel, run
+   `psql "host=<rds endpoint> hostaddr=127.0.0.1 port=15432 dbname=bms user=bms_master" -v ON_ERROR_STOP=1 -f infra/scripts/medical-facts-role.sql`
+   (with the TLS settings of step 5) and run the same `db/run-migrate.ts` command again: it applies 0081 onward. Do this
+   before step 5, while the master still owns `schema_migrations`; see docs/runbooks/medical-facts-role.md.
 5. Run `db-bootstrap.sql` as the master with `psql -v` passwords from SSM (see its header), with
    `PGSSLMODE=verify-full PGSSLROOTCERT=infra/certs/rds-global-bundle.pem` and
    `host=<rds endpoint> hostaddr=127.0.0.1 port=15432` (libpq verifies the name, connects to the tunnel). Idempotent.
@@ -323,3 +328,16 @@ Essentials, so there is no plan change. Fonts cannot be set in managed login (ac
   only. Whether to accept this or replace managed login with our own sign-in screens is an open product decision.
 - Deployed to staging on 2026-12-13: the domain is on managed login v2 and the branding is attached; the page shows the
   logo, the cream page and the navy button. No Google or Microsoft sign-in is configured on the staging pool.
+
+### Public pages (Phase 4b): the database role grant
+
+The API's public pool runs `set role app_public`. An environment bootstrapped before 4b must get the new bootstrap line
+once, as the RDS master (over the same SSM port-forward as step 4; verify-full TLS):
+`grant app_public to bms_api with inherit false, set true;`. Without it every `/api/public/*` call answers
+`internal_error` ("permission denied to set role"). Check with
+`select pg_has_role('bms_api','app_public','SET'), pg_has_role('bms_api','app_public','USAGE');` → `true, false`.
+Staging: done 2026-12-19. Production: pending, before its first 4b deploy.
+
+### Public pages (Phase 4b): the rate-counter key
+
+The public digital ID counts requests in `rate_counters` under keys that are HMAC-SHA256 of the address or token with a server-side key, so a leaked table does not reveal addresses. Before the first 4b deploy to an environment (operator, once): `openssl rand -base64 32`, then `aws ssm put-parameter --name /bms/public-rate-key --type SecureString --value <the value>` (never paste it into chat or logs). `infra/scripts/render-env.sh` renders it as `PUBLIC_RATE_KEY` into the API env file only; in production the API refuses to start without it (at least 32 characters). Rotating it restarts every counter window, which is harmless.

@@ -2,18 +2,31 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, JOB_RETENTION_SECONDS, PENDING_RATE_SWEEP_QUEUE, REPORT_PDF_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
-  type ImportCommitJob, type PendingRateSweepJob, type ZakatRecheckJob,
+  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INBOUND_MEDIA_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, RATES_FEED_QUEUE, REPORT_PDF_QUEUE, RETAG_NIGHTLY_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  type ConsentMigrationJob, type ImportCommitJob, type InboundMediaJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
+import type { ActiveConfig, TwilioPort } from '@bms/messaging';
 import { jsonAlert, type AlertHook, type EmailSender } from './email-ports';
 import { exportAuditDay, type ObjectStore } from './jobs/audit-export';
+import { fallbackCheck } from './jobs/fallback-check';
+import { copyInboundMedia } from './jobs/inbound-media';
 import { runFieldPackagePurge } from './jobs/field-package-purge';
+import { runConsentMigration } from './jobs/consent-migration';
 import { commitImport, markImportFailed } from './jobs/import-commit';
+import { runMessagingSync } from './jobs/messaging-sync';
 import { runPendingRateSweep } from './jobs/pending-rate-sweep';
+import { runRatesFeed } from './jobs/rates-feed';
+import type { LinkResolver } from './messaging/link';
+import { runInvitationExpiry } from './jobs/invitation-expiry';
+import { runPublicDraftExpiry } from './jobs/public-draft-expiry';
+import { HOME_MATCH_NIGHTLY_QUEUE, runHomeMatchNightly } from './jobs/home-match-nightly';
+import { reconcileMessages } from './jobs/reconcile-messages';
 import { runReportPdf, type PdfFileStore, type ReportPdfJob } from './jobs/report-pdf';
 import { runReportRefresh } from './jobs/report-refresh';
 import { runReportSweep } from './jobs/report-sweep';
+import { runRetagNightly } from './jobs/retag-nightly';
 import { sendEmail } from './jobs/send-email';
+import { dispatchDue, sendHouseholdMessage, sweepStuckProcessing } from './jobs/send-household-message';
 import { markExpiredForReview, recheck } from './jobs/zakat-recheck';
 import { renderPdf } from './pdf/render-pdf';
 
@@ -52,6 +65,8 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(AUDIT_EXPORT_QUEUE, { retryLimit: 3, retryDelay: 300, expireInSeconds: 900, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(ZAKAT_RECHECK_QUEUE, { retryLimit: 3, retryDelay: 300, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(IMPORT_COMMIT_QUEUE, { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  // one authorized legacy consent migration batch; the function is idempotent, so a retry adds nothing
+  await boss.createQueue(CONSENT_MIGRATION_QUEUE, { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   // stately: at most one waiting sweep per currency (singleton key), so a burst of rate confirmations queues one sweep.
   await boss.createQueue(PENDING_RATE_SWEEP_QUEUE, {
     policy: 'stately', retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 900, deleteAfterSeconds: JOB_RETENTION_SECONDS,
@@ -62,6 +77,20 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(REPORT_PDF_QUEUE, { ...REPORT_PDF_QUEUE_OPTIONS });
   await boss.createQueue(REPORT_SWEEP_QUEUE, { retryLimit: 1, retryDelay: 30, expireInSeconds: 240, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FIELD_PACKAGE_PURGE_QUEUE, { retryLimit: 1, retryDelay: 60, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(PUBLIC_DRAFT_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(RETAG_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(HOME_MATCH_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(INVITATION_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(RATES_FEED_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(MESSAGING_SYNC_QUEUE, { retryLimit: 2, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  // One family message per job. pg-boss retries only a job that throws, and the handler throws only for a refusal Twilio says created nothing (429, 503): retry 3 times, 60 s apart, doubling.
+  await boss.createQueue(SEND_HOUSEHOLD_QUEUE, { retryLimit: 3, retryDelay: 60, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(MESSAGING_DISPATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  // Looking for what Twilio holds (every 10 min) and the SMS fallback (every 15 min): a run that fails is simply run again at the next tick.
+  await boss.createQueue(MESSAGING_RECONCILE_QUEUE, { retryLimit: 0, expireInSeconds: 540, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(MESSAGING_FALLBACK_QUEUE, { retryLimit: 0, expireInSeconds: 840, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  // Reply attachments: a throw (S3 or Twilio down) retries; what is already recorded is skipped, so a retry only finishes the deletes.
+  await boss.createQueue(INBOUND_MEDIA_QUEUE, { retryLimit: 5, retryDelay: 60, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(FAILED_WATCH_QUEUE, { retryLimit: 1, expireInSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   const c = new pg.Client({ connectionString });
   await c.connect();
@@ -89,6 +118,23 @@ export interface WorkerDeps {
   /** The files bucket the PDF exports are written to. Without it the PDF queue is not worked (tests that do not need it). */
   files?: PdfFileStore;
   alert: AlertHook;
+  /** The active Twilio set and the client. Without it the daily messaging sync is neither scheduled nor worked (tests that do not need it). */
+  messaging?: {
+    config: { current(): Promise<ActiveConfig> };
+    twilio: TwilioPort;
+    /** The port family messages are SENT through. The fake unless TWILIO_MODE=live (main.ts); without it the send queue is not worked and nothing is ever sent. */
+    sender?: TwilioPort;
+    /** Staging: the only numbers messages may go to (main.ts, MESSAGING_ALLOWED_RECIPIENTS). */
+    allowedRecipients?: ReadonlySet<string> | null;
+  };
+  /** The public URL of the app: links in staff emails and Twilio's status callback. */
+  baseUrl?: string;
+  /** Unseals the token behind a message's `linkRef` (needs ID_NUMBER_KEY_ID); absent, a message with a link waits. */
+  links?: LinkResolver;
+  /** Open Exchange Rates app id for the daily rates feed (OXR_APP_ID). Absent: the feed logs rates_feed.off. */
+  oxrAppId?: string;
+  /** The fetch the rates feed uses (tests inject one). */
+  fetch?: typeof fetch;
   now?: () => Date;
 }
 
@@ -177,6 +223,9 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
       }
     }
   });
+  await boss.work<ConsentMigrationJob>(CONSENT_MIGRATION_QUEUE, async (batch) => {
+    for (const job of batch) await runConsentMigration({ db: deps.db }, job.data.batchId);
+  });
   // Daily at 02:30 UTC over every currency; the API also queues a sweep per currency when Finance confirms rates.
   await boss.schedule(PENDING_RATE_SWEEP_QUEUE, '30 2 * * *', { currency: null } satisfies PendingRateSweepJob, { tz: 'UTC', singletonKey: pendingRateSweepKey(null) });
   await boss.work<PendingRateSweepJob>(PENDING_RATE_SWEEP_QUEUE, async (batch) => {
@@ -206,6 +255,77 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.work(FIELD_PACKAGE_PURGE_QUEUE, async () => {
     await runFieldPackagePurge(deps.db, log);
   });
+  // Daily at 02:00 UTC: automatic tags move with the date (ages, months since evacuation).
+  await boss.schedule(RETAG_NIGHTLY_QUEUE, '0 2 * * *', null, { tz: 'UTC' });
+  await boss.work(RETAG_NIGHTLY_QUEUE, async () => {
+    await runRetagNightly(deps.db, log, now());
+  });
+  // Daily at 03:15 UTC: public application drafts 7 days past their last save.
+  await boss.schedule(PUBLIC_DRAFT_EXPIRY_QUEUE, '15 3 * * *', null, { tz: 'UTC' });
+  await boss.work(PUBLIC_DRAFT_EXPIRY_QUEUE, async () => {
+    await runPublicDraftExpiry(deps.db, log);
+  });
+  // Daily at 03:25 UTC: possible same home, every household's address against the others of its country.
+  await boss.schedule(HOME_MATCH_NIGHTLY_QUEUE, '25 3 * * *', null, { tz: 'UTC' });
+  await boss.work(HOME_MATCH_NIGHTLY_QUEUE, async () => {
+    await runHomeMatchNightly(deps.db, log);
+  });
+  // Daily at 03:20 UTC: invitations past their expiry date.
+  await boss.schedule(INVITATION_EXPIRY_QUEUE, '20 3 * * *', null, { tz: 'UTC' });
+  await boss.work(INVITATION_EXPIRY_QUEUE, async () => {
+    await runInvitationExpiry(deps.db, log);
+  });
+  // Daily at 06:30 UTC: propose the day's FX and metal rates (Finance confirms). Without OXR_APP_ID the run only logs rates_feed.off.
+  await boss.schedule(RATES_FEED_QUEUE, '30 6 * * *', null, { tz: 'UTC' });
+  await boss.work(RATES_FEED_QUEUE, async () => {
+    await runRatesFeed({ db: deps.db, appId: deps.oxrAppId, fetch: deps.fetch ?? fetch, log });
+  });
+  if (deps.messaging) {
+    const messaging = deps.messaging;
+    await boss.schedule(MESSAGING_SYNC_QUEUE, '45 3 * * *', null, { tz: 'UTC' });
+    await boss.work(MESSAGING_SYNC_QUEUE, async () => {
+      await runMessagingSync({ db: deps.db, config: messaging.config, twilio: messaging.twilio, log });
+    });
+    // Media is read from and deleted in Twilio with the same client as the sync (never the send fake): the attachments are really there.
+    if (deps.files) {
+      const store = deps.files;
+      await boss.work<InboundMediaJob>(INBOUND_MEDIA_QUEUE, async (batch) => {
+        for (const job of batch) await copyInboundMedia({ db: deps.db, config: messaging.config, twilio: messaging.twilio, store, log }, job.data);
+      });
+    }
+    if (messaging.sender) {
+      const twilio = messaging.sender;
+      await boss.work<{ outboxId: string }>(SEND_HOUSEHOLD_QUEUE, async (batch) => {
+        for (const job of batch) {
+          await sendHouseholdMessage({ db: deps.db, config: messaging.config, twilio, baseUrl: need(deps.baseUrl), log, now, links: deps.links, allowedRecipients: messaging.allowedRecipients }, job.data.outboxId);
+        }
+      });
+      // Every minute: rows that waited (quiet hours, hourly cap, pause) are handed to the send queue when they are due, and a row stuck without a SID is set aside.
+      await boss.schedule(MESSAGING_DISPATCH_QUEUE, '* * * * *', null, { tz: 'UTC' });
+      await boss.work(MESSAGING_DISPATCH_QUEUE, async () => {
+        await sweepStuckProcessing(deps.db, log);
+        await dispatchDue(deps.db, async (outboxId) => {
+          await boss.send(SEND_HOUSEHOLD_QUEUE, { outboxId }, { singletonKey: outboxId, singletonSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+        }, 200, async (outboxId) => {
+          await boss.send(EMAIL_SEND_QUEUE, { outboxId }, { singletonKey: outboxId, singletonSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+        });
+      });
+      // The same port the messages went out through, so the SIDs it knows are the ones looked up.
+      await boss.schedule(MESSAGING_RECONCILE_QUEUE, '*/10 * * * *', null, { tz: 'UTC' });
+      await boss.work(MESSAGING_RECONCILE_QUEUE, async () => {
+        await reconcileMessages({ db: deps.db, config: messaging.config, twilio, log, now });
+      });
+      await boss.schedule(MESSAGING_FALLBACK_QUEUE, '*/15 * * * *', null, { tz: 'UTC' });
+      await boss.work(MESSAGING_FALLBACK_QUEUE, async () => {
+        await fallbackCheck({
+          db: deps.db, config: messaging.config, twilio, log,
+          enqueue: async (outboxId) => {
+            await boss.send(SEND_HOUSEHOLD_QUEUE, { outboxId }, { singletonKey: outboxId, singletonSeconds: 120, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+          },
+        });
+      });
+    }
+  }
   await boss.schedule(FAILED_WATCH_QUEUE, '*/5 * * * *', null, { tz: 'UTC' });
   await boss.work(FAILED_WATCH_QUEUE, async () => {
     await watchFailedJobs(boss, deps.db, deps.alert);

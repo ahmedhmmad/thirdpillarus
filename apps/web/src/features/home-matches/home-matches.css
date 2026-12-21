@@ -1,0 +1,26 @@
+/* Possible same home (HomeMatches.dc.html): totals, then one card per pair; an open pair has the navy outline. */
+.hm-page { display: flex; flex-direction: column; gap: var(--sp-16); }
+.hm-lede { margin: 0; color: var(--c-slate); max-inline-size: 60rem; }
+.hm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13.1rem, 100%), 1fr)); gap: var(--sp-16); }
+.card.hm-kpi { gap: var(--sp-6); padding: var(--sp-20); }
+.hm-kpi-label { font-size: var(--fs-control); font-weight: 600; color: var(--c-slate); }
+.hm-kpi-value { font-family: var(--font-latin-head); font-size: var(--fs-kpi); font-weight: var(--fw-display); line-height: var(--lh-head); color: var(--c-navy); }
+:root[lang='ar'] .hm-kpi-value { font-family: var(--font-arabic), var(--font-latin-head); }
+.hm-list { display: flex; flex-direction: column; gap: var(--sp-16); }
+.card.hm-card { gap: var(--sp-12); padding: var(--sp-20); border: 2px solid var(--c-navy); }
+.card.hm-card.hm-done { border: 1px solid var(--c-line); }
+.hm-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); flex-wrap: wrap; }
+.hm-card-title { margin: 0; font-size: var(--fs-control); font-weight: 700; color: var(--c-ink); }
+.hm-fams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: var(--sp-12); }
+.hm-fam { background: var(--c-tile); border: 1px solid var(--c-tile-line); border-radius: 8px; padding: var(--sp-12); display: flex; flex-direction: column; gap: var(--sp-4); }
+.hm-fam p { margin: 0; overflow-wrap: anywhere; }
+.hm-fam-name { font-weight: 700; color: var(--c-navy); }
+.hm-ref, .hm-meta { font-size: var(--fs-meta); color: var(--c-slate-2); font-weight: 400; }
+.hm-addr { color: var(--c-ink); }
+.hm-reasons { margin: 0; padding-inline-start: var(--sp-20); color: var(--c-ink-2); display: flex; flex-direction: column; gap: var(--sp-4); }
+.hm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.hm-result { padding: var(--sp-4) var(--sp-12); border-radius: 999px; font-size: var(--fs-meta); font-weight: 700; }
+.hm-result-linked { background: var(--tone-solid-bg); color: var(--tone-solid-fg); }
+.hm-result-visit { background: var(--tone-warn-bg); color: var(--tone-warn-fg); }
+.hm-result-dismissed { background: var(--tone-neutral-bg); color: var(--tone-neutral-fg); }
+.hm-privacy { margin: 0; padding: var(--sp-12) var(--sp-16); border-radius: 8px; background: var(--tone-info-bg); color: var(--tone-info-fg); }

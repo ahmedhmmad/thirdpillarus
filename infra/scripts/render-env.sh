@@ -68,7 +68,20 @@ if [[ -n "$FIELD_ONLINE_TIMEOUT_MS" && ! "$FIELD_ONLINE_TIMEOUT_MS" =~ ^0*[1-9][
   echo "/bms/field-online-timeout-ms must be a positive whole number of milliseconds" >&2
   exit 2
 fi
-for v in DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION; do single_line "$v" "${!v}"; done
+# Key of the public pages' rate counters (SecureString; openssl rand -base64 32). Optional here: the API refuses to start in production without it.
+PUBLIC_RATE_KEY="$(opt /bms/public-rate-key)"
+# alias/bms-<env>-messaging, written by the compute stack. Optional: without it the API still boots (and the worker skips the daily sync) and saving Twilio settings says the secret store is unavailable.
+MESSAGING_KEY_ALIAS="$(opt /bms/messaging-key-alias)"
+# Family messages go through real Twilio only when /bms/twilio-mode is exactly "live"; unset or "fake" sends nothing (the worker's default).
+TWILIO_MODE="$(opt /bms/twilio-mode)"
+case "$TWILIO_MODE" in ''|fake|live) ;; *) echo "/bms/twilio-mode must be live or fake (got: $TWILIO_MODE)" >&2; exit 2 ;; esac
+# Staging: comma-separated E.164 numbers, the only ones any message may go to (the worker refuses to start on a malformed entry).
+ALLOWED_RECIPIENTS="$(opt /bms/messaging-allowed-recipients)"
+[[ -z "$ALLOWED_RECIPIENTS" || "$ALLOWED_RECIPIENTS" =~ ^[+0-9,\ ]+$ ]] || { echo "/bms/messaging-allowed-recipients must be E.164 numbers separated by commas" >&2; exit 2; }
+# Open Exchange Rates app id (SecureString) for the worker's daily rates feed. Optional: without it the feed logs rates_feed.off and proposes nothing.
+OXR_APP_ID="$(opt /bms/oxr-app-id)"
+[[ -z "$OXR_APP_ID" || "$OXR_APP_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo "/bms/oxr-app-id must be letters and digits only" >&2; exit 2; }
+for v in OXR_APP_ID TWILIO_MODE ALLOWED_RECIPIENTS DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION FIELD_ONLINE_TIMEOUT_MS PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
 if [ "$ORIGIN_PROTOCOL" = https ]; then
   TLS_CERT="$(get /bms/origin-tls/cert)"
   TLS_KEY="$(get /bms/origin-tls/key)"
@@ -79,10 +92,12 @@ fi
   echo "DATABASE_URL=postgres://bms_api:${API_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
   echo "ID_HMAC_KEY=$ID_HMAC_KEY"
   echo "ID_NUMBER_KEY_ID=$ID_NUMBER_KEY_ID"
+  [ -z "$MESSAGING_KEY_ALIAS" ] || echo "MESSAGING_KEY_ALIAS=$MESSAGING_KEY_ALIAS"
   echo "FILES_BUCKET=$FILES_BUCKET"
   [ -z "$FIELD_SIGNING_KEY" ] || echo "FIELD_SIGNING_KEY=$FIELD_SIGNING_KEY"
   [ -z "$FIELD_APP_MIN_VERSION" ] || echo "FIELD_APP_MIN_VERSION=$FIELD_APP_MIN_VERSION"
   [ -z "$FIELD_ONLINE_TIMEOUT_MS" ] || echo "FIELD_ONLINE_TIMEOUT_MS=$FIELD_ONLINE_TIMEOUT_MS"
+  [ -z "$PUBLIC_RATE_KEY" ] || echo "PUBLIC_RATE_KEY=$PUBLIC_RATE_KEY"
   echo "COGNITO_USER_POOL_ID=$POOL_ID"
   echo "COGNITO_CLIENT_ID=$CLIENT_ID"
   [ -z "$FIELD_CLIENT_ID" ] || echo "COGNITO_FIELD_CLIENT_ID=$FIELD_CLIENT_ID"
@@ -94,8 +109,14 @@ fi
 {
   echo "DATABASE_URL=postgres://bms_worker:${WORKER_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
   echo "BOSS_DATABASE_URL=postgres://bms_boss:${BOSS_PW_ENC}@${DB_HOST}:5432/bms?${DB_TLS}"
+  # The worker unseals the token behind a message's link when it sends (never the HMAC key: it does not seal or match ID numbers).
+  echo "ID_NUMBER_KEY_ID=$ID_NUMBER_KEY_ID"
+  [ -z "$MESSAGING_KEY_ALIAS" ] || echo "MESSAGING_KEY_ALIAS=$MESSAGING_KEY_ALIAS"
   echo "APP_BASE_URL=$APP_BASE_URL"
   echo "SES_FROM=$SES_FROM"
+  [ -z "$TWILIO_MODE" ] || echo "TWILIO_MODE=$TWILIO_MODE"
+  [ -z "$ALLOWED_RECIPIENTS" ] || echo "MESSAGING_ALLOWED_RECIPIENTS=$ALLOWED_RECIPIENTS"
+  [ -z "$OXR_APP_ID" ] || echo "OXR_APP_ID=$OXR_APP_ID"
   echo "AUDIT_BUCKET=$AUDIT_BUCKET"
   echo "FILES_BUCKET=$FILES_BUCKET"
   echo "AWS_REGION=$REGION"

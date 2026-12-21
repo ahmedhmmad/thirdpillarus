@@ -1,9 +1,8 @@
 name: Deploy
-# Tag v* deploys to prod. workflow_dispatch deploys the selected ref to staging (or prod, if chosen).
+# Run by hand only. Staging: any branch. Prod: main only, and GitHub waits for the owner's approval (required
+# reviewers on the `prod` environment) before any prod job runs. Prod takes a database snapshot before migrating.
 # First-deploy-only steps (seed params, db-bootstrap) are NOT here: see docs/runbooks/first-deploy.md.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       environment:
@@ -17,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ github.event.inputs.environment || 'prod' }}
+  group: deploy-${{ github.event.inputs.environment }}
   cancel-in-progress: false
 
 env:
@@ -34,16 +33,11 @@ jobs:
         env:
           INPUT_ENV: ${{ github.event.inputs.environment }}
         run: |
-          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
-            env_name=prod
-            tag="${GITHUB_REF_NAME}"
-          else
-            env_name="${INPUT_ENV}"
-            tag="sha-${GITHUB_SHA::12}"
-            # prod deploys come from release tags or main only, never an arbitrary branch
-            if [ "$env_name" = "prod" ] && [ "${GITHUB_REF}" != "refs/heads/main" ]; then
-              echo "prod can only be dispatched from main" >&2; exit 1
-            fi
+          env_name="${INPUT_ENV}"
+          tag="sha-${GITHUB_SHA::12}"
+          # prod deploys come from main only (approved work), never a feature branch
+          if [ "$env_name" = "prod" ] && [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "prod can only be dispatched from main" >&2; exit 1
           fi
           [[ "$env_name" =~ ^(prod|staging)$ ]] || { echo "bad environment" >&2; exit 1; }
           [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad tag" >&2; exit 1; }
@@ -114,12 +108,21 @@ jobs:
       ENV_NAME: ${{ needs.plan.outputs.env }}
       TAG: ${{ needs.plan.outputs.tag }}
       INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+      DB_INSTANCE_ID: ${{ vars.DB_INSTANCE_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
+      # Prod only: a manual snapshot to restore from if a migration goes wrong. Kept until deleted by hand.
+      - name: Snapshot the database before migrating (prod)
+        if: needs.plan.outputs.env == 'prod'
+        run: |
+          snap="bms-prod-pre-migrate-${TAG}-${GITHUB_RUN_ID}"
+          aws rds create-db-snapshot --db-instance-identifier "$DB_INSTANCE_ID" --db-snapshot-identifier "$snap" >/dev/null
+          aws rds wait db-snapshot-available --db-snapshot-identifier "$snap"
+          echo "snapshot $snap is available"
       - name: Run migrations (SSM Run Command, as bms_migrator)
         run: infra/scripts/ssm-run.sh "$INSTANCE_ID" migrate
       # Rollback lives in deploy.sh (single path): if the new tag is unhealthy it restores the tag that was running

@@ -128,11 +128,12 @@ describe('digital ids', () => {
     expect(replay.items).toEqual([]);
   });
 
-  it('a second live family row for one household fails in the database', async () => {
+  it('a second live family row for one household and holder fails in the database', async () => {
     const hh = await household();
     await family(hh).expect(201);
     await expect(h.admin(
-      `insert into digital_ids (country_id, household_id, kind, token_hash, issued_by) values ($1,$2,'family',decode($3,'hex'),(select id from users limit 1))`,
+      `insert into digital_ids (country_id, household_id, kind, token_hash, issued_by, holder_person_id, holder_role)
+       select $1, $2, 'family', decode($3,'hex'), (select id from users limit 1), id, 'head' from persons where household_id = $2 and role_in_household = 'head'`,
       [gz, hh, sha('x')])).rejects.toMatchObject({ code: '23505' });
   });
 

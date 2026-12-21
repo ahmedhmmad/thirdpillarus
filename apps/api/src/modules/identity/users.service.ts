@@ -64,7 +64,7 @@ export class UsersService {
     return withTx(ctx, async (tx) => {
       const rows = (await sql<RawUser>`
         select id, email, name_en, name_ar, locale, deactivated_at, created_at from users
-        where (${after}::uuid is null or id > ${after}::uuid) order by id limit ${q.limit + 1}`.execute(tx)).rows;
+        where not is_system and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${q.limit + 1}`.execute(tx)).rows;
       const page = toPage(rows.map((r) => ({ ...toUser(r) })), q);
       if (page.items.length) {
         const roles = await sql<{ user_id: string; country_id: string; role: string }>`
@@ -193,7 +193,7 @@ export class UsersService {
         throw e;
       });
       if (ins.rows.length) {
-        await sql`select app.audit_business('role_change', ${input.reason},
+        await sql`select app.audit_business('role_change', ${input.reason ?? null},
           ${JSON.stringify({ action: 'grant', userId, countryId: input.countryId, role: input.role })}::jsonb)`.execute(tx);
       }
       return { ok: true } as const;
@@ -210,13 +210,13 @@ export class UsersService {
   }
 
   /** Inserts system_admin for every row of countries the user lacks, one audit row per row inserted. */
-  private async grantSystemAdminEverywhere(tx: Kysely<DB>, ctx: RequestCtx, userId: string, reason: string): Promise<number> {
+  private async grantSystemAdminEverywhere(tx: Kysely<DB>, ctx: RequestCtx, userId: string, reason: string | undefined): Promise<number> {
     const ins = await sql<{ country_id: string }>`
       insert into user_country_roles (user_id, country_id, role, created_by)
       select ${userId}::uuid, c.id, 'system_admin', ${ctx.userId}::uuid from countries c
       on conflict (user_id, country_id, role) do nothing returning country_id`.execute(tx);
     for (const { country_id: countryId } of ins.rows) {
-      await sql`select app.audit_business('role_change', ${reason},
+      await sql`select app.audit_business('role_change', ${reason ?? null},
         ${JSON.stringify({ action: 'grant', userId, countryId, role: 'system_admin', via: 'all-countries' })}::jsonb)`.execute(tx);
     }
     return ins.rows.length;
@@ -232,7 +232,7 @@ export class UsersService {
       const del = await sql`delete from user_country_roles
         where user_id = ${userId} and country_id = ${countryId} and role = ${role} returning id`.execute(tx);
       if (!del.rows.length) throw new NotFoundException('role not found');
-      await sql`select app.audit_business('role_change', ${input.reason},
+      await sql`select app.audit_business('role_change', ${input.reason ?? null},
         ${JSON.stringify({ action: 'revoke', userId, countryId, role })}::jsonb)`.execute(tx);
       return { ok: true } as const;
     });
@@ -255,7 +255,7 @@ export class UsersService {
         insert into user_permission_overrides (user_id, country_id, permission, effect, created_by)
         values (${userId}, ${input.countryId}, ${input.permission}, ${input.effect}, ${ctx.userId})
         on conflict (user_id, country_id, permission) do update set effect = excluded.effect`.execute(tx);
-      await sql`select app.audit_business('role_change', ${input.reason},
+      await sql`select app.audit_business('role_change', ${input.reason ?? null},
         ${JSON.stringify({ action: 'override', userId, countryId: input.countryId, permission: input.permission, effect: input.effect })}::jsonb)`.execute(tx);
       return { ok: true } as const;
     });
@@ -272,7 +272,7 @@ export class UsersService {
       if (after < before && after < MIN_SYSTEM_ADMINS) throw new ConflictException(ADMIN_FLOOR_MSG);
       await sql`update users set deactivated_at = now() where id = ${userId}`.execute(tx);
       await sql`update sessions set ended_at = now() where user_id = ${userId} and ended_at is null`.execute(tx);
-      await sql`select app.audit_business('user_deactivation', ${input.reason}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
+      await sql`select app.audit_business('user_deactivation', ${input.reason ?? null}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
       return { ok: true } as const;
     });
   }
@@ -295,7 +295,7 @@ export class UsersService {
    * Admin reset of a person's two-step sign-in so they can enrol again. Reads the user, calls the identity provider,
    * and only then audits: if the provider refuses or fails, nothing is audited. A deactivated user may still be reset.
    */
-  resetMfa(ctx: RequestCtx, userId: string, input: { reason: string }): Promise<{ ok: true }> {
+  resetMfa(ctx: RequestCtx, userId: string, input: { reason?: string }): Promise<{ ok: true }> {
     return withTx(ctx, async (tx) => {
       const ref = await identityRefOf(tx, userId);
       if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
@@ -310,7 +310,97 @@ export class UsersService {
         }
         throw this.idpUnavailable(e);
       }
-      await sql`select app.audit_business('mfa_reset', ${input.reason}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
+      await sql`select app.audit_business('mfa_reset', ${input.reason ?? null}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
+      return { ok: true } as const;
+    });
+  }
+
+  /**
+   * Whether the person still has to make their first sign-in (Cognito FORCE_CHANGE_PASSWORD), so the web shows Resend
+   * invite or Reset password. applicable is false when there is no native Cognito user (federated sign-in or none).
+   */
+  async signInStatus(ctx: RequestCtx, userId: string): Promise<{ applicable: boolean; firstSignInPending: boolean }> {
+    const ref = await withTx(ctx, (tx) => identityRefOf(tx, userId));
+    if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+    try {
+      const st = await this.idp.getAccountState(ref);
+      return { applicable: st !== null, firstSignInPending: st?.status === 'FORCE_CHANGE_PASSWORD' };
+    } catch (e) {
+      throw this.idpUnavailable(e);
+    }
+  }
+
+  /**
+   * Resend invite: only while the person has never signed in. Cognito generates the new temporary password and emails
+   * its own invitation; the password never reaches this service. Audited after the provider call succeeds.
+   */
+  resendInvite(ctx: RequestCtx, userId: string, input: { reason?: string }): Promise<{ ok: true }> {
+    return this.credentialAction(ctx, userId, input, 'invite_resend', async (ref, status) => {
+      if (status !== 'FORCE_CHANGE_PASSWORD') {
+        throw new ConflictException({
+          error: 'invite_already_accepted',
+          message: 'This person has already signed in, so there is no invitation to resend. Use Reset password instead.',
+        });
+      }
+      await this.idp.resendInvite(ref);
+    });
+  }
+
+  /**
+   * Reset password: for a person who has signed in. Cognito emails a code, the person chooses a new password at their next
+   * sign-in, and their refresh tokens are revoked. Not for your own account (use Account settings).
+   */
+  resetPassword(ctx: RequestCtx, userId: string, input: { reason?: string }): Promise<{ ok: true }> {
+    if (userId === ctx.userId) {
+      throw new ConflictException({
+        error: 'cannot_reset_own_password',
+        message: 'You cannot reset your own password here. Change it under Account settings.',
+      });
+    }
+    return this.credentialAction(ctx, userId, input, 'password_reset', async (ref, status) => {
+      if (status === 'FORCE_CHANGE_PASSWORD') {
+        throw new ConflictException({
+          error: 'sign_in_pending',
+          message: 'This person has not signed in yet, so there is no password to reset. Use Resend invite instead.',
+        });
+      }
+      await this.idp.resetPassword(ref);
+    });
+  }
+
+  /** Shared by resend-invite and reset-password: user must exist and be active, have a native identity; audit only after the provider succeeded. */
+  private credentialAction(
+    ctx: RequestCtx, userId: string, input: { reason?: string }, action: 'invite_resend' | 'password_reset',
+    act: (ref: IdentityRef, status: string) => Promise<void>,
+  ): Promise<{ ok: true }> {
+    return withTx(ctx, async (tx) => {
+      const ref = await identityRefOf(tx, userId);
+      if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      const sys = await sql`select 1 from users where id = ${userId}::uuid and is_system`.execute(tx);
+      if (sys.rows.length) {
+        throw new NotFoundException({ error: 'user_not_found', message: 'This is the system user: it has no sign-in, so no invitation or password reset applies.' });
+      }
+      const dis = await sql`select 1 from users where id = ${userId}::uuid and deactivated_at is not null`.execute(tx);
+      if (dis.rows.length) {
+        throw new ConflictException({
+          error: 'user_deactivated',
+          message: 'This user is deactivated. Only a System Admin can reactivate them, and only then can this be done.',
+        });
+      }
+      try {
+        const st = await this.idp.getAccountState(ref);
+        if (!st) {
+          throw new ConflictException({
+            error: 'mfa_not_applicable',
+            message: 'This user has no password sign-in here (for example Google or Microsoft), so their password is managed by that account.',
+          });
+        }
+        await act(ref, st.status);
+      } catch (e) {
+        if (e instanceof ConflictException) throw e;
+        throw this.idpUnavailable(e);
+      }
+      await sql`select app.audit_business(${action}, ${input.reason ?? null}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
       return { ok: true } as const;
     });
   }

@@ -133,11 +133,13 @@ Map<String, Object?> tokenJson(
   String kind = 'family',
   bool revoked = false,
   String? distributionId,
+  Map<String, Object?>? holder,
 }) => {
   'hash': hashToken(token),
   'kind': kind,
   'revoked': revoked,
   'distributionId': ?distributionId,
+  'holder': ?holder,
 };
 
 /// A thumbprint camera that hands back what the test gives it (null: the person backed out), and a resizer that

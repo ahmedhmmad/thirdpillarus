@@ -11,9 +11,39 @@ export const CreateProgramSchema = z.object({
 });
 export type CreateProgramInput = z.output<typeof CreateProgramSchema>;
 
-/** PATCH /api/programs/:id: System Admin marks a program one-time or monthly. */
-export const PatchProgramSchema = z.object({ oneOff: z.boolean() });
+/**
+ * PATCH /api/programs/:id: System Admin marks a program one-time or monthly, and sets what program fit asks on Confirm:
+ * `chooseChildren` (which orphan children to put forward) and `extraCashDetails` (purpose and amount requested).
+ */
+export const PatchProgramSchema = z.object({ oneOff: z.boolean(), chooseChildren: z.boolean(), extraCashDetails: z.boolean() }).partial()
+  .refine((v) => Object.keys(v).length > 0, { message: 'nothing to change' });
 export type PatchProgramInput = z.output<typeof PatchProgramSchema>;
 
 export const AttachProgramCountrySchema = z.object({ countryId: uuidSchema });
 export type AttachProgramCountryInput = z.output<typeof AttachProgramCountrySchema>;
+
+export const PROGRAM_MEMBER_STATUSES = ['active', 'waiting_list', 'completed', 'ended'] as const;
+export type ProgramMemberStatus = (typeof PROGRAM_MEMBER_STATUSES)[number];
+
+/** GET /api/programs/:id/members and members.csv: optionally only one enrollment status. */
+export const ProgramMembersQuerySchema = z.object({ status: z.enum(PROGRAM_MEMBER_STATUSES).optional() });
+export type ProgramMembersQuery = z.output<typeof ProgramMembersQuerySchema>;
+
+/** One enrolled household. `covers` is the number of people in the household; `lastAidOn` the latest aid given under this program. */
+export const ProgramMemberSchema = z.object({
+  householdId: uuidSchema,
+  familyId: z.string().nullable(),
+  name: z.string(),
+  covers: z.number().int(),
+  status: z.enum(PROGRAM_MEMBER_STATUSES),
+  enrolledOn: z.string(),
+  lastAidOn: z.string().nullable(),
+  caseWorker: z.string().nullable(),
+});
+export type ProgramMember = z.output<typeof ProgramMemberSchema>;
+
+export const ProgramMembersViewSchema = z.object({
+  program: z.object({ id: uuidSchema, nameEn: z.string(), nameAr: z.string(), activeCount: z.number().int() }),
+  rows: z.array(ProgramMemberSchema),
+});
+export type ProgramMembersView = z.output<typeof ProgramMembersViewSchema>;

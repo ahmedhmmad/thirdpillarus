@@ -1,9 +1,25 @@
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { Wait } from 'testcontainers';
 import { CompiledQuery, Kysely, PostgresDialect } from 'kysely';
+import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { migrate } from '../../../db/migrate';
 import { applyContainerDefaults, RUN_LABEL } from './container-env';
+
+/**
+ * What the master account runs once per environment before Phase 5b (infra/scripts/medical-facts-role.sql), so tests mirror
+ * staging and prod. app_owner is created first (as 0001 would) because the grant names it.
+ */
+export async function bootstrapMasterRoles(url: string): Promise<void> {
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  try {
+    await c.query(`do $$ begin if not exists (select 1 from pg_roles where rolname = 'app_owner') then create role app_owner nologin nobypassrls; end if; end $$`);
+    await c.query(readFileSync(new URL('../../../infra/scripts/medical-facts-role.sql', import.meta.url), 'utf8'));
+  } finally {
+    await c.end();
+  }
+}
 
 export type DbRole = 'app_api' | 'app_worker' | 'app_hooks' | 'app_public' | 'app_migrator';
 
@@ -29,7 +45,7 @@ export async function startTestDb(): Promise<TestDb> {
 
   return {
     url,
-    migrate: () => migrate(url),
+    migrate: async () => { await bootstrapMasterRoles(url); await migrate(url); },
     asRole(role, countryIds = [], userId = '') {
       const pool = new pg.Pool({ connectionString: url, max: 1 });
       // An idle pooled client gets 57P01 when stop() shuts the container down; without a listener the

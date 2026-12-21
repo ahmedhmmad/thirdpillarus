@@ -1,14 +1,21 @@
-import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import type { Page, PageQuery, ReviewDecisionInput, ReviewKind, ReviewListQuery, SafeguardingInput, ZakatOutcome, ZakatReviewInput } from '@bms/shared';
+import {
+  decisionKey, decisionPrefix,
+  type Page, type PageQuery, type ReviewDecisionInput, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type ZakatOutcome, type ZakatReviewInput,
+} from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { retagHousehold } from './tagging';
+import { MessagingError } from '../messaging/messaging.errors';
+import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
+import { DigitalIdService, type ApprovalDigitalId } from './digital-id.service';
 import { openReviewItem, type ReviewRefs } from './review-items';
 
-const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents'];
+const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents', 'message_problem', 'reply'];
 
 export interface ReviewItemDto {
   id: string;
@@ -51,7 +58,11 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 @Injectable()
 export class ReviewService {
-  constructor(@Inject(ZakatService) private readonly zakat: ZakatService) {}
+  constructor(
+    @Inject(ZakatService) private readonly zakat: ZakatService,
+    @Inject(DigitalIdService) private readonly digitalIds: DigitalIdService,
+    @Inject(OutboxService) private readonly outbox: OutboxService,
+  ) {}
 
   /** Opens a review item inside the caller's transaction, or reuses the open one that already covers it (Tasks 7, 9, 11 and 12 use it). */
   open(tx: Kysely<DB>, kind: ReviewKind, refs: ReviewRefs): Promise<{ id: string; created: boolean }> {
@@ -171,7 +182,12 @@ export class ReviewService {
     return row;
   }
 
-  async decide(ctx: RequestCtx, countryId: string, id: string, input: ReviewDecisionInput): Promise<{ id: string; status: 'done'; household: { id: string; status: string; refCode: string | null } }> {
+  /**
+   * Approving also issues each card holder's digital ID and queues the approval message (design 5.2), in this same transaction: a failure
+   * of either rolls the approval back. Waiting list and denial queue their own message to the living head (4c). `digitalId` is null for those, and says when no ID
+   * could be issued (`needsHolder`: no living head) or the country has it switched off.
+   */
+  async decide(ctx: RequestCtx, countryId: string, id: string, input: ReviewDecisionInput): Promise<{ id: string; status: 'done'; household: { id: string; status: string; refCode: string | null }; digitalId: ApprovalDigitalId | null }> {
     return withTx(ctx, async (tx) => {
       const item = await this.lockItem(tx, countryId, id, 'application');
       const hh = await this.household(tx, countryId, item.household_id, ctx, true);
@@ -180,18 +196,39 @@ export class ReviewService {
 
       let status: string;
       let refCode: string | null = null;
+      let digitalId: ApprovalDigitalId | null = null;
+      let enrolments: Array<{ programId: string; status: string }> = [];
       if (input.decision === 'deny') {
         status = 'denied';
         await sql`update households set status = 'denied' where id = ${hh.id}::uuid`.execute(tx);
       } else {
         const open = await sql`select 1 from review_items where household_id = ${hh.id}::uuid and kind = 'safeguarding_visit' and status = 'open'`.execute(tx);
         if (open.rows.length > 0) throw new ReviewError('safeguarding_pending', 'The safeguarding visit is not done yet');
-        const programIds = [...new Set(input.programIds)];
+        const approve = input.decision === 'approve';
+        // Program fit (ruling C11): when the household has fit rows they must be sent, and the body must name exactly the sent
+        // confirmed and waitlisted programs. Approve enrols confirmed ones active and waitlisted ones on the waiting list; a household
+        // waiting list puts every one on it. A household with no fit rows keeps the body-only path.
+        const fitRows = (await sql<{ program_id: string; decision: string; submitted_at: Date | null }>`
+          select program_id, decision, submitted_at from program_fit_decisions where household_id = ${hh.id}::uuid order by program_id`.execute(tx)).rows;
+        const asked = [...new Set(input.programIds)];
+        if (fitRows.length && fitRows.some((r) => !r.submitted_at)) {
+          throw new BadRequestException({ error: 'program_fit_not_sent', message: 'Intake staff must finish program fit and send it for approval before the application can be decided.' });
+        }
+        const fit = fitRows.filter((r) => r.decision !== 'not_now');
+        if (fitRows.length && (asked.length !== fit.length || !fit.every((f) => asked.includes(f.program_id)))) {
+          throw new BadRequestException({ error: 'program_fit_changed', message: 'The programs sent from program fit changed after this page was opened. Reload and decide again.' });
+        }
+        if (!fitRows.length && asked.length === 0) {
+          throw new UnprocessableEntityException({ error: 'validation_failed', issues: [{ path: ['programIds'], message: 'Array must contain at least 1 element(s)' }] });
+        }
+        enrolments = fitRows.length
+          ? fit.map((f) => ({ programId: f.program_id, status: approve && f.decision === 'confirm' ? 'active' : 'waiting_list' }))
+          : asked.map((programId) => ({ programId, status: approve ? 'active' : 'waiting_list' }));
+        const programIds = enrolments.map((e) => e.programId);
         const ok = await sql<{ id: string }>`
           select p.id from programs p join program_countries pc on pc.program_id = p.id and pc.country_id = ${countryId}::uuid
           where p.id = any (${programIds}::uuid[]) and p.active`.execute(tx);
         if (ok.rows.length !== programIds.length) throw new ReviewError('program_unavailable', 'Every program must be active in this country');
-        const approve = input.decision === 'approve';
         status = approve ? 'active' : 'waiting_list';
         if (approve) {
           refCode = (await sql<{ c: string }>`select app.next_ref_code(${countryId}::uuid) as c`.execute(tx)).rows[0]!.c;
@@ -199,17 +236,23 @@ export class ReviewService {
         } else {
           await sql`update households set status = 'waiting_list' where id = ${hh.id}::uuid`.execute(tx);
         }
-        for (const programId of programIds) {
+        for (const e of enrolments) {
           await sql`
             insert into enrollments (country_id, household_id, program_id, status, review_item_id)
-            values (${countryId}::uuid, ${hh.id}::uuid, ${programId}::uuid, ${approve ? 'active' : 'waiting_list'}, ${id}::uuid)`.execute(tx);
+            values (${countryId}::uuid, ${hh.id}::uuid, ${e.programId}::uuid, ${e.status}, ${id}::uuid)`.execute(tx);
         }
+        if (approve) digitalId = await this.digitalIds.issueOnApproval(tx, countryId, hh.id);
       }
+      await retagHousehold(tx, ctx, hh.id);
       // What undo checks against: the status and code this decision set.
-      const decision = { ...input, result: { householdStatus: status, refCode } };
-      await sql`
-        update review_items set status = 'done', decision = ${JSON.stringify(decision)}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
-      return { id, status: 'done', household: { id: hh.id, status, refCode } };
+      const decision = input.decision === 'deny'
+        ? { ...input, result: { householdStatus: status, refCode } }
+        : { ...input, programIds: enrolments.map((e) => e.programId), result: { householdStatus: status, refCode, enrolments } };
+      const no = (await sql<{ n: number }>`
+        update review_items set status = 'done', decision = ${JSON.stringify(decision)}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now(),
+          decision_count = decision_count + 1 where id = ${id}::uuid returning decision_count as n`.execute(tx)).rows[0]!.n;
+      if (input.decision !== 'approve') await this.decisionMessage(tx, countryId, hh.id, id, no, input.decision === 'deny' ? 'not_approved' : 'waiting_list');
+      return { id, status: 'done', household: { id: hh.id, status, refCode }, digitalId };
     });
   }
 
@@ -228,19 +271,35 @@ export class ReviewService {
       const result = (item.decision.result ?? {}) as { householdStatus?: string; refCode?: string | null };
       if (hh.status !== result.householdStatus || hh.ref_code !== (result.refCode ?? null)) throw new ConflictException({ error: 'changed_since' });
       const wantStatus = result.householdStatus === 'active' ? 'active' : result.householdStatus === 'waiting_list' ? 'waiting_list' : null;
-      const mine = await sql<{ n: number; changed: number }>`
-        select count(*)::int as n, count(*) filter (where status is distinct from ${wantStatus})::int as changed
-        from enrollments where review_item_id = ${id}::uuid`.execute(tx);
+      // Each enrolment as the decision made it (program fit mixes active and waiting list); older decisions gave every program one status.
+      const decided = item.decision as { programIds?: string[]; result?: { enrolments?: Array<{ programId: string; status: string }> } };
+      const want = new Map((decided.result?.enrolments ?? [...new Set(decided.programIds ?? [])].map((programId) => ({ programId, status: wantStatus }))).map((e) => [e.programId, e.status]));
+      const rows = (await sql<{ program_id: string; status: string }>`select program_id, status from enrollments where review_item_id = ${id}::uuid`.execute(tx)).rows;
       const others = await sql`select 1 from enrollments where household_id = ${hh.id}::uuid and review_item_id is distinct from ${id}::uuid and created_at >= ${item.decided_at}::timestamptz`.execute(tx);
       // The narrowing is deliberate: "changed since" covers the household status/ref_code and the decision's enrollments only, not every later edit to the record.
-      const decided = item.decision as { programIds?: string[] };
-      if (mine.rows[0]!.changed > 0 || others.rows.length > 0 || mine.rows[0]!.n !== new Set(decided.programIds ?? []).size) throw new ConflictException({ error: 'changed_since' });
+      if (rows.some((r) => want.get(r.program_id) !== r.status) || others.rows.length > 0 || rows.length !== want.size) throw new ConflictException({ error: 'changed_since' });
 
       await sql`delete from enrollments where review_item_id = ${id}::uuid`.execute(tx);
+      // the digital IDs the approval issued go with it; a message of theirs still waiting is refused by the worker (the link is revoked)
+      await this.digitalIds.revokeOnUndo(tx, hh.id);
       await sql`update households set status = 'pending_review', ref_code = null, approved_at = null, approved_by = null where id = ${hh.id}::uuid`.execute(tx);
-      await sql`update review_items set status = 'open', decision = null, decided_by = null, decided_at = null where id = ${id}::uuid`.execute(tx);
+      // The undo is counted too, so the next decision's message key is new (call 2). A message already sent stays as it is.
+      await sql`update review_items set status = 'open', decision = null, decided_by = null, decided_at = null, decision_count = decision_count + 1 where id = ${id}::uuid`.execute(tx);
+      await this.outbox.cancelUnsent(tx, decisionPrefix(id), 'decision_undone');
       return { id, status: 'open', household: { id: hh.id, status: 'pending_review' } };
     });
+  }
+
+  /** The waiting list / not approved message, to the living head, when the type is on. With no head the decision still goes through and staff get a message problem. */
+  private async decisionMessage(tx: Kysely<DB>, countryId: string, householdId: string, itemId: string, no: number, purpose: 'not_approved' | 'waiting_list'): Promise<void> {
+    // A type that is off writes nothing (4c types start off), so a country that never turned it on sees no new rows.
+    if (!(await this.outbox.typeEnabled(tx, countryId, purpose))) return;
+    const head = await this.digitalIds.livingHead(tx, countryId, householdId);
+    if (!head) {
+      await openReviewItem(tx, 'message_problem', { countryId, householdId });
+      return;
+    }
+    await this.outbox.queueHouseholdMessage(tx, { purpose, householdId, personId: head, trigger: itemId, idempotencyKey: decisionKey(itemId, no, purpose) });
   }
 
   async safeguarding(ctx: RequestCtx, countryId: string, id: string, input: SafeguardingInput): Promise<{ id: string; status: 'done' }> {
@@ -255,6 +314,30 @@ export class ReviewService {
         await sql`insert into case_notes (country_id, household_id, body) values (${countryId}::uuid, ${item.household_id}::uuid, ${body})`.execute(tx);
       }
       return { id, status: 'done' };
+    });
+  }
+
+  /** Marks a message problem as dealt with (the staff resent, called, or fixed the contact). The household's next problem opens a new item. */
+  messageProblemHandled(ctx: RequestCtx, countryId: string, id: string, note: string | undefined): Promise<{ id: string; status: 'done' }> {
+    return this.markHandled(ctx, countryId, id, 'message_problem', note);
+  }
+
+  /** Marks a family's reply as read and dealt with. The family's next reply opens a new item. */
+  replyHandled(ctx: RequestCtx, countryId: string, id: string, note: string | undefined): Promise<{ id: string; status: 'done' }> {
+    return this.markHandled(ctx, countryId, id, 'reply', note);
+  }
+
+  private async markHandled(ctx: RequestCtx, countryId: string, id: string, kind: 'message_problem' | 'reply', note: string | undefined): Promise<{ id: string; status: 'done' }> {
+    return withTx(ctx, async (tx) => {
+      const item = await this.lockItem(tx, countryId, id, kind);
+      if (item.status !== 'open') {
+        throw kind === 'reply'
+          ? new MessagingError('reply_not_open', 'This reply was already marked as handled. Reload the list to see its current state.')
+          : new MessagingError('message_problem_not_open', 'This message problem was already marked as handled. Reload the list to see its current state.');
+      }
+      await sql`
+        update review_items set status = 'done', decision = ${JSON.stringify({ handled: true, ...(note ? { note } : {}) })}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
+      return { id, status: 'done' as const };
     });
   }
 

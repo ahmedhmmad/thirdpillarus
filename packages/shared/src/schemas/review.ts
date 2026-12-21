@@ -4,12 +4,13 @@ import { reasonSchema, uuidSchema } from './common';
 import { ZAKAT_OUTCOMES } from './zakat';
 
 export const DENY_REASONS = ['criteria', 'duplicate', 'unverified', 'moved', 'other'] as const;
-export const REVIEW_KINDS = ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review'] as const;
+export const REVIEW_KINDS = ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review', 'message_problem', 'reply'] as const;
 export type DenyReason = (typeof DENY_REASONS)[number];
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 
 const MeetingSchema = z.object({ date: IsoDateSchema, method: z.enum(['in_person', 'video']) });
-const programIds = z.array(uuidSchema).min(1);
+/** May be empty only when program fit was sent with no program confirmed or waitlisted; the API checks that. */
+const programIds = z.array(uuidSchema).max(100);
 const comment = z.string().trim().max(2000).optional();
 
 export const ReviewDecisionSchema = z

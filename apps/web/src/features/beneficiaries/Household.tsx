@@ -17,16 +17,22 @@ import type { CurrencyCode } from '@bms/shared';
 import type { Lang } from '../../i18n/format';
 import { canRequestReversal } from '../assistance/money-model';
 import { AssistanceHistory } from './AssistanceHistory';
+import { ConsentBlock } from './ConsentBlock';
+import { DigitalIdBlock } from './DigitalIdBlock';
 import { Documents } from './Documents';
 import { check, EField, errorKey, Problem } from './errors';
 import { Medical } from './Medical';
+import { TagChips, TagsChangedNote } from './TagChips';
+import { MessagingBlock } from './MessagingBlock';
+import { OutsideAid } from './OutsideAid';
 import { PersonEditor, PersonPanel } from './PersonPanel';
+import { useReach } from './reach-api';
 import { nameOf, type Household as HouseholdData } from './types';
 import { Totals } from './Totals';
 import { ZakatStatus } from './zakat';
 import './household.css';
 
-type Tab = 'family' | 'notes' | 'documents' | 'medical' | 'history';
+type Tab = 'family' | 'notes' | 'documents' | 'medical' | 'history' | 'outsideAid' | 'reach';
 
 /**
  * One call. The country is the `country` URL param; a link without it (a notification) tries each country the user may read records in.
@@ -156,7 +162,11 @@ export function Household() {
     queryFn: () => loadHousehold(id, candidates),
     retry: false,
   });
-  const [tab, setTab] = useState<Tab>('family');
+  // The messaging, consent and digital ID blocks: only for staff who may read beneficiaries, and only when the server answers with them.
+  const reachCountry = q.data?.countryId;
+  const reach = useReach(id, reachCountry ?? '', Boolean(reachCountry) && (me?.countries.find((c) => c.countryId === reachCountry)?.permissions ?? []).includes('beneficiaries'));
+  // `?tab=reach`: the "Read the reply" link of Needs review opens the Communications tab.
+  const [tab, setTab] = useState<Tab>(sp.get('tab') === 'reach' ? 'reach' : 'family');
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -189,7 +199,7 @@ export function Household() {
   // A family card is for an active household and for staff who may issue it (the API asks for records_edit or distributions).
   const canCard = (h.status === 'active' || h.status === 'active_imported') && (canEdit || perms.includes('distributions'));
   const subject = sel ?? head ?? h.members[0];
-  const tabs: Tab[] = ['family', 'notes', 'documents', 'history', ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
+  const tabs: Tab[] = ['family', 'notes', 'documents', 'history', 'outsideAid', ...(reach.data ? (['reach'] as const) : []), ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
 
   return (
     <section className="page hh-page">
@@ -215,7 +225,7 @@ export function Household() {
 
       <div role="tablist" className="hh-tabs" aria-label={t('beneficiaries.household')}>
         {tabs.map((k) => (
-          <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls="tabpanel" onClick={() => setTab(k)}>{t(`beneficiaries.tabs.${k}`)}</button>
+          <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls="tabpanel" onClick={() => setTab(k)}>{k === 'outsideAid' ? t('outsideAid.tab') : t(`beneficiaries.tabs.${k}`)}</button>
         ))}
       </div>
       <div role="tabpanel" id="tabpanel" className="hh-panel-body" aria-labelledby={`tab-${tab}`}>
@@ -226,13 +236,14 @@ export function Household() {
                 columns are left out because the panel shows them (masked ID, zakat status, the wakalah records). */}
             <div className="split hh-family">
               <div className="card hh-members">
+                <TagsChangedNote changed={h.tagsChangedSinceEnrolment} />
                 <TableWrap>
                   <table className="table hh-table">
                     <thead>
                       <tr>
                         <th /><th>{t('beneficiaries.col.name')}</th><th>{t('beneficiaries.member.role')}</th><th>{t('intake.person.dob')}</th>
                         {wide && <th>{t('intake.person.idNumber')}</th>}
-                        <th>{t('intake.person.phone')}</th>
+                        <th>{t('beneficiaries.tags.col')}</th><th>{t('intake.person.phone')}</th>
                         {wide && <><th>{t('beneficiaries.col.zakat')}</th><th>{t('beneficiaries.wakalah.title')}</th></>}
                       </tr>
                     </thead>
@@ -244,6 +255,7 @@ export function Household() {
                           <td>{t(`beneficiaries.roles.${m.roleInHousehold}`, { defaultValue: t('beneficiaries.other') })}</td>
                           <td>{m.dob ? <Ltr>{m.dob}</Ltr> : ''}</td>
                           {wide && <td>{m.idLast4 ? <Ltr>{`••••${m.idLast4}`}</Ltr> : ''}</td>}
+                          <td><TagChips tags={m.tags} /></td>
                           <td>{m.phones.map((p) => <div key={p}><Ltr>{p}</Ltr></div>)}</td>
                           {wide && (
                             <>
@@ -283,7 +295,15 @@ export function Household() {
         {tab === 'notes' && <Notes household={h} countryId={countryId} canEdit={canEdit} onChanged={changed} />}
         {tab === 'documents' && <Documents household={h} countryId={countryId} canEdit={canEdit} onChanged={changed} />}
         {tab === 'history' && <AssistanceHistory householdId={h.id} countryId={countryId} lang={(lang === 'ar' ? 'ar' : 'en') as Lang} canRequest={canRequestReversal(perms)} canOpenDistribution={perms.includes('distributions')} />}
-        {tab === 'medical' && h.medicalNeeds !== undefined && <Medical household={h} />}
+        {tab === 'outsideAid' && <OutsideAid householdId={h.id} countryId={countryId} currency={currency} canEdit={canEdit} lang={(lang === 'ar' ? 'ar' : 'en') as Lang} />}
+        {tab === 'reach' && reach.data && (
+          <div className="hh-stack">
+            <DigitalIdBlock reach={reach.data} householdId={h.id} countryId={countryId} canEdit={canEdit} />
+            <MessagingBlock reach={reach.data} householdId={h.id} countryId={countryId} />
+            <ConsentBlock reach={reach.data} />
+          </div>
+        )}
+        {tab === 'medical' && h.medicalNeeds !== undefined && <Medical household={h} countryId={countryId} canEditEvacuation={perms.includes('medical') && canEdit} onChanged={changed} />}
       </div>
     </section>
   );

@@ -51,6 +51,18 @@ export const REPORT_SWEEP_QUEUE = 'reporting.sweep';
 /** Phase 3c: deletes expired offline-package snapshots of the field app (hourly, no payload). */
 export const FIELD_PACKAGE_PURGE_QUEUE = 'field.package-purge';
 
+/** Phase 4b: deletes public application drafts 7 days after their last save (daily, no payload). */
+export const PUBLIC_DRAFT_EXPIRY_QUEUE = 'public.draft-expiry';
+/** Phase 5b: recomputes every person's automatic tags (daily 02:00 UTC, no payload). */
+export const RETAG_NIGHTLY_QUEUE = 'tags.retag-nightly';
+/** Daily: invitations past their expiry date are marked expired. */
+export const INVITATION_EXPIRY_QUEUE = 'invitations.expiry';
+/** The daily rates feed (06:30 UTC): proposes FX and metal rates for Finance to confirm. */
+export const RATES_FEED_QUEUE = 'rates.feed';
+
+/** Phase 4b: reads Twilio senders and templates into the database once a day (no payload; the API also syncs on save and on demand). */
+export const MESSAGING_SYNC_QUEUE = 'messaging.sync';
+
 /** Options of the `reporting.refresh` queue, in one place: the worker and the API both create it, idempotently. Stately: one waiting refresh (singleton key 'all'), a send while one runs queues the follow-up. */
 export const REPORT_REFRESH_QUEUE_OPTIONS = {
   policy: 'stately', retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS,
@@ -58,3 +70,16 @@ export const REPORT_REFRESH_QUEUE_OPTIONS = {
 
 /** Options of the `reporting.pdf` queue (call 16), in one place: the worker and the API both create it, idempotently. */
 export const REPORT_PDF_QUEUE_OPTIONS = { retryLimit: 2, retryDelay: 30, expireInSeconds: 180, deleteAfterSeconds: JOB_RETENTION_SECONDS } as const;
+
+/** Phase 4b: sends one family WhatsApp/SMS from the outbox (payload: the outbox id) and, once a minute, hands the rows that are due to it and settles stuck ones. */
+export const SEND_HOUSEHOLD_QUEUE = 'send-household-message';
+export const MESSAGING_DISPATCH_QUEUE = 'messaging.dispatch';
+export const MESSAGING_RECONCILE_QUEUE = 'messaging.reconcile';
+export const MESSAGING_FALLBACK_QUEUE = 'messaging.fallback';
+/** Phase 4c: copies the attachments of one family reply to S3, then deletes them from Twilio (payload: the SID and the webhook's media URLs). */
+export const INBOUND_MEDIA_QUEUE = 'messaging.inbound-media';
+export type InboundMediaJob = { sid: string; media: Array<{ url: string; contentType: string }> };
+
+/** Phase 4b: runs an authorized legacy consent migration batch (the payload carries only the batch id). */
+export const CONSENT_MIGRATION_QUEUE = 'consent.migration';
+export type ConsentMigrationJob = { batchId: string };

@@ -12,7 +12,9 @@ import { FakeIdentityProvider } from './fake-identity-provider';
 import type { SecretSource } from '../src/platform/origin.guard';
 import { FakeIdNumbers } from '../src/platform/id-number.fake';
 import { MemoryFileStore } from '../src/modules/families/file-store';
+import { FakeSecretStore, FakeTwilio } from '@bms/messaging';
 import { createBoss, startBoss } from '../../worker/src/boss';
+import type { ConsentMigrationEnv } from '../src/modules/messaging/consent-migration.service';
 
 export { FakeIdentityProvider };
 
@@ -33,7 +35,7 @@ export class RecordingMailer implements InviteMailer {
 export interface Session { session: string; csrf: string }
 
 /** Boots the real AppModule against a throwaway Postgres with a fake Cognito JWKS. */
-export async function startHarness() {
+export async function startHarness(extra: { consentMigrationEnv?: ConsentMigrationEnv } = {}) {
   const db: TestDb = await startTestDb();
   await db.migrate();
   // The API only enqueues (rate confirmation and settings versions queue a zakat recheck): the queues must exist, as the worker creates them in production.
@@ -42,6 +44,8 @@ export async function startHarness() {
   const idp = new FakeIdentityProvider();
   const mailer = new RecordingMailer();
   const files = new MemoryFileStore();
+  const secretStore = new FakeSecretStore();
+  const twilio = new FakeTwilio();
   let seq = 0;
 
   const admin = async <T extends pg.QueryResultRow>(text: string, params: unknown[] = []) => {
@@ -58,12 +62,13 @@ export async function startHarness() {
 
   const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
   const jwk: JWK = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
-  const secrets: SecretSource = { get: () => Promise.resolve([SECRET]) };
+  const originSecrets: SecretSource = { get: () => Promise.resolve([SECRET]) };
   const mod = await Test.createTestingModule({
     imports: [
       AppModule.register({
         db: { url: db.url, role: 'app_api', max: 8 },
-        secrets,
+        secrets: originSecrets,
+        messaging: { secretStore, twilio, ...extra },
         idNumbers: new FakeIdNumbers(),
         fileStore: files,
         auth: { userPoolId: POOL, clientId: CLIENT, fieldClientId: FIELD_CLIENT, region: 'eu-west-1', jwks: { keys: [jwk] } as never },
@@ -120,7 +125,7 @@ export async function startHarness() {
     withOrigin(http()[method](path)).set('Cookie', `bms_session=${c.session}; bms_csrf=${c.csrf}`).set('x-csrf-token', c.csrf).send(body);
 
   return {
-    db, app, admin, idp, mailer, files, country, newUser, login, loginField, sign, get, http, withOrigin,
+    db, app, admin, idp, mailer, files, secretStore, twilio, country, newUser, login, loginField, sign, get, http, withOrigin,
     post: (p: string, c: Session, b?: object) => send('post', p, c, b),
     put: (p: string, c: Session, b?: object) => send('put', p, c, b),
     patch: (p: string, c: Session, b?: object) => send('patch', p, c, b),

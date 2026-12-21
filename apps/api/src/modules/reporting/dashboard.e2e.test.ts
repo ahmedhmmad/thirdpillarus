@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
-import { DashboardResponseSchema, RecentSchema } from '@bms/shared';
+import { DashboardResponseSchema, InsightsDashboardSchema, RecentSchema } from '@bms/shared';
 import { startHarness, type Session } from '../../../test/harness';
 import { randomUUID } from 'node:crypto';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
@@ -269,6 +269,160 @@ describe('dashboard reads', () => {
       expect(err).toBeInstanceOf(ReportingError);
       expect((err as ReportingError).getStatus()).toBe(403);
       expect((err as ReportingError).getResponse()).toMatchObject({ error: 'permission_needed', params: { needsPermission: 'dashboard', countryName: 'Egypt' } });
+    });
+  });
+  describe('messaging and public tiles', () => {
+    const tiles = (s: Session, qs: string, country = eg) => h.get(`/api/dashboard/messaging?${qs}`, s).set('x-country-id', country);
+    const month = new Date().toISOString().slice(0, 7) + '-01';
+    let n = 0;
+    /** A household with a head and a phone, and one household message in `status` created this month. */
+    async function message(country: string, status: string): Promise<void> {
+      const hh = (await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [country]))[0]!.id;
+      const person = (await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,'head','Tile Head','1985-01-01','female') returning id`, [country, hh]))[0]!.id;
+      const phone = (await h.admin<{ id: string }>(`insert into phone_numbers (e164) values ($1) returning id`, [`+97059881${String(++n).padStart(4, '0')}`]))[0]!.id;
+      await h.admin(`insert into person_contacts (country_id, person_id, phone_number_id, contact_role) values ($1,$2,$3,'own')`, [country, person, phone]);
+      await h.admin(
+        `insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, phone_number_id, household_id, person_id)
+         values ($1,'whatsapp','household','application_received','{}'::jsonb,$2,'application_received',$3,'ar','phone',$4,$5,$6)`,
+        [`tile:${randomUUID()}`, status, country, phone, hh, person]);
+    }
+    async function invitation(country: string, status: string): Promise<void> {
+      const phone = (await h.admin<{ id: string }>(`insert into phone_numbers (e164) values ($1) returning id`, [`+97059882${String(++n).padStart(4, '0')}`]))[0]!.id;
+      await h.admin(
+        `insert into invitations (country_id, name, phone_number_id, language, token_hash, status, expires_at) values ($1,'Guest',$2,'ar', sha256(gen_random_uuid()::text::bytea), $3, now() + interval '7 days')`,
+        [country, phone, status]);
+    }
+    async function publicApplication(country: string, source: string): Promise<void> {
+      const hh = (await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'pending_review',$2,'ar') returning id`, [country, source]))[0]!.id;
+      await h.admin(`insert into review_items (country_id, kind, household_id) values ($1,'application',$2)`, [country, hh]);
+    }
+
+    beforeAll(async () => {
+      await h.admin(`delete from outbox_messages; delete from invitations; delete from messaging_budget_months`);
+      // Egypt: 3 sent, 2 failed, 1 queued (counted in neither); 2 invitations, 1 submitted; 2 public applications waiting (one is staff-made)
+      for (const st of ['sent', 'delivered', 'accepted', 'failed', 'undelivered', 'queued']) await message(eg, st);
+      await invitation(eg, 'sent');
+      await invitation(eg, 'submitted');
+      await publicApplication(eg, 'public_link');
+      await publicApplication(eg, 'invitation');
+      await publicApplication(eg, 'staff');
+      await h.admin(`insert into messaging_budget_months (country_id, month, spent_micros) values ($1,$2,2500000)`, [eg, month]);
+      // Gaza: 1 sent, 1 invitation, nothing waiting
+      await message(gz, 'read');
+      await invitation(gz, 'sent');
+    });
+
+    it('shows this month\'s messages, spend, invitations and public applications for the chosen country', async () => {
+      const res = await tiles(egManager, `countryIds=${eg}`).expect(200);
+      expect(res.body.countries).toHaveLength(1);
+      expect(res.body.countries[0]).toMatchObject({ code: 'EG', figures: { messagesSent: 3, messagesFailed: 2, spendUsd: 2.5, invitationsSent: 2, invitationsSubmitted: 1, publicApplicationsAwaiting: 2 } });
+      expect(res.body.combined).toEqual(res.body.countries[0].figures);
+      expect(res.body.month).toBe(month.slice(0, 7));
+    });
+
+    it('tiles respect country scope: a country the user holds no dashboard permission in is refused, and combined sums only the chosen ones', async () => {
+      const refused = await tiles(egManager, `countryIds=${eg},${gz}`).expect(403);
+      expect(refused.body).toMatchObject({ error: 'permission_needed', params: { needsPermission: 'dashboard', countryName: 'Gaza' } });
+      const both = await tiles(bothManager, `countryIds=${eg},${gz}`).expect(200);
+      expect(both.body.countries.map((c: { code: string }) => c.code).sort()).toEqual(['EG', 'GZ']);
+      expect(both.body.combined).toMatchObject({ messagesSent: 4, messagesFailed: 2, invitationsSent: 3, publicApplicationsAwaiting: 2 });
+      const gzOnly = await tiles(bothManager, `countryIds=${gz}`, gz).expect(200);
+      expect(gzOnly.body.combined).toMatchObject({ messagesSent: 1, messagesFailed: 0, spendUsd: 0, invitationsSent: 1, invitationsSubmitted: 0, publicApplicationsAwaiting: 0 });
+      // a role without the dashboard permission cannot read them at all
+      const noDash = await h.login(await h.newUser([[eg, 'intake_only']]));
+      await tiles(noDash, `countryIds=${eg}`).expect(403);
+      await tiles(egManager, `countryIds=${eg},${eg}`).expect(422);
+    });
+  });
+
+  describe('tags, outside aid and same-home blocks', () => {
+    const blocks = (s: Session, qs: string, country = eg) => h.get(`/api/dashboard/insights?${qs}`, s).set('x-country-id', country);
+    async function household(country: string, people: number): Promise<{ hh: string; persons: string[] }> {
+      const hh = (await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [country]))[0]!.id;
+      const persons: string[] = [];
+      for (let i = 0; i < people; i++) {
+        persons.push((await h.admin<{ id: string }>(
+          `insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,$3,'Block Person','1990-01-01','female') returning id`,
+          [country, hh, i === 0 ? 'head' : 'spouse']))[0]!.id);
+      }
+      return { hh, persons };
+    }
+    const tag = (person: string, country: string, key: string) =>
+      h.admin(`insert into person_tags (person_id, country_id, tag_id) select $1, $2, id from tags where key = $3`, [person, country, key]);
+    let egA: { hh: string; persons: string[] };
+    let egB: { hh: string; persons: string[] };
+    let gzA: { hh: string; persons: string[] };
+
+    beforeAll(async () => {
+      egA = await household(eg, 2);
+      egB = await household(eg, 1);
+      gzA = await household(gz, 1);
+      await tag(egA.persons[0]!, eg, 'widow');
+      await tag(egA.persons[1]!, eg, 'amputee'); // a medical tag: counted by name only
+      await tag(egB.persons[0]!, eg, 'widow');
+      await tag(gzA.persons[0]!, gz, 'widow');
+      const aid = (hh: string, country: string, from: string, to: string | null) =>
+        h.admin(`insert into outside_aid_entries (country_id, household_id, organisation, aid_type, from_date, to_date) values ($1,$2,'Org','food',$3,$4)`, [country, hh, from, to]);
+      await aid(egA.hh, eg, '2020-01-01', null);
+      await aid(egA.hh, eg, '2020-01-01', '2999-01-01');
+      await aid(egB.hh, eg, '2020-01-01', '2020-06-01'); // ended: not counted
+      await aid(gzA.hh, gz, '2020-01-01', null);
+      const pair = (a: string, b: string, country: string, strength: string, status: string) => {
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        return h.admin(
+          `insert into home_match_reviews (country_id, household_a, household_b, strength, status, address_hash_a, address_hash_b, link_id) values ($1,$2,$3,$4,$5,'x','y',null)`,
+          [country, lo, hi, strength, status]);
+      };
+      await pair(egA.hh, egB.hh, eg, 'high', 'open');
+      const egC = await household(eg, 1);
+      await pair(egA.hh, egC.hh, eg, 'medium', 'open');
+      const egD = await household(eg, 1);
+      await pair(egB.hh, egD.hh, eg, 'high', 'dismissed'); // closed: not counted
+    });
+
+    it('counts people per tag, running outside aid and open same-home pairs for the chosen country', async () => {
+      const res = await blocks(egManager, `countryIds=${eg}`).expect(200);
+      expect(InsightsDashboardSchema.safeParse(res.body).success).toBe(true);
+      const f = res.body.countries[0].figures;
+      expect(f.byTag).toEqual([{ key: 'widow', name: 'Widow', people: 2 }, { key: 'amputee', name: 'Amputee', people: 1 }]);
+      expect(f.outsideAid).toMatchObject({ households: 1, entries: 2 });
+      // last 12 months: only egA's entries run in it (egB's ended in 2020); all time: both, out of every registered household
+      expect(f.outsideAid.year).toEqual({ households: 1, totalHouseholds: expect.any(Number), organisations: 1, people: 2, byType: [{ type: 'food', households: 1 }] });
+      expect(f.outsideAid.all).toEqual({ households: 2, totalHouseholds: expect.any(Number), organisations: 1, people: 3, byType: [{ type: 'food', households: 2 }] });
+      expect(f.outsideAid.year.totalHouseholds).toBeGreaterThanOrEqual(4);
+      expect(f.outsideAid.all.totalHouseholds).toBeGreaterThanOrEqual(f.outsideAid.year.totalHouseholds);
+      expect(JSON.stringify(f.outsideAid)).not.toMatch(/amount|usd|currency/i);
+      expect(f.possibleSameHome).toEqual({ open: 2, high: 1 });
+      expect(res.body.combined).toEqual(f);
+      // only counts and tag names: no condition detail or medical answer can be in the body
+      expect(JSON.stringify(res.body)).not.toMatch(/conditions|urgency|evacuat/i);
+    });
+
+    it('names tags in Arabic when asked, and sums only the chosen countries', async () => {
+      const ar = await blocks(bothManager, `countryIds=${eg},${gz}`).set('accept-language', 'ar').expect(200);
+      expect(ar.body.combined.byTag[0]).toEqual({ key: 'widow', name: 'أرملة', people: 3 });
+      expect(ar.body.combined.outsideAid).toMatchObject({ households: 2, entries: 3 });
+      // the same organisation named in two countries counts once in the combined figure; households and people add up
+      expect(ar.body.combined.outsideAid.all).toMatchObject({ households: 3, organisations: 1, people: 4, byType: [{ type: 'food', households: 3 }] });
+      expect(ar.body.combined.outsideAid.year.totalHouseholds).toBe(ar.body.countries.reduce((a: number, c: { figures: { outsideAid: { year: { totalHouseholds: number } } } }) => a + c.figures.outsideAid.year.totalHouseholds, 0));
+      const gzOnly = await blocks(bothManager, `countryIds=${gz}`, gz).expect(200);
+      expect(gzOnly.body.combined).toMatchObject({ byTag: [{ key: 'widow', name: 'Widow', people: 1 }], outsideAid: { households: 1, entries: 1 }, possibleSameHome: { open: 0, high: 0 } });
+      expect(gzOnly.body.combined.outsideAid.year).toMatchObject({ households: 1, organisations: 1, people: 1 });
+    });
+
+    it('follows the dashboard permission and country scope', async () => {
+      const refused = await blocks(egManager, `countryIds=${eg},${gz}`).expect(403);
+      expect(refused.body).toMatchObject({ error: 'permission_needed', params: { needsPermission: 'dashboard', countryName: 'Gaza' } });
+      await blocks(await h.login(await h.newUser([[eg, 'intake_only']])), `countryIds=${eg}`).expect(403);
+      await blocks(egManager, `countryIds=${eg},${eg}`).expect(422);
+      expect(findUnguardedRoutes(listRoutes(h.app))).toEqual([]);
+    });
+
+    it('lists the combined tags in tag order, whichever country holds them', async () => {
+      const gzB = await household(gz, 1);
+      await tag(gzB.persons[0]!, gz, 'widower'); // sort order 2: between widow (1, both countries) and amputee (3, Egypt only)
+      const res = await blocks(bothManager, `countryIds=${eg},${gz}`).expect(200);
+      expect(res.body.combined.byTag.map((r: { key: string }) => r.key)).toEqual(['widow', 'widower', 'amputee']);
     });
   });
 });

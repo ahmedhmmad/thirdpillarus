@@ -113,6 +113,9 @@
 .dash-number-value { font-family: var(--font-latin-head); font-size: var(--fs-tile); font-weight: var(--fw-display); line-height: var(--lh-head); color: var(--c-navy); }
 :root[lang='ar'] .dash-number-value { font-family: var(--font-arabic), var(--font-latin-head); }
 .dash-number-label { font-size: var(--fs-meta); font-weight: 600; color: var(--c-slate); }
+.dash-number-note { font-size: var(--fs-small); color: var(--c-slate-2); }
+.dash-aid-types { display: flex; flex-direction: column; gap: var(--sp-10); }
+.dash-aid-types .progress { background: var(--c-line-soft); }
 .dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: var(--sp-14); align-items: start; }
 .dash-tile { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-16); border-radius: var(--r-lg); background: var(--c-tile); border: 1px solid var(--c-tile-line); min-inline-size: 0; }
 .dash-tile-title { margin: 0; font-size: var(--fs-body); font-weight: 700; color: var(--c-navy); }

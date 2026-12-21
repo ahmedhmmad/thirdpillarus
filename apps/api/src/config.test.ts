@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldSettingsFromEnv, publicKeyIdFromSeed, TEST_FIELD_SIGNING_KEY } from './config';
+import { fieldSettingsFromEnv, publicKeyIdFromSeed, publicRateKeyFromEnv, TEST_FIELD_SIGNING_KEY, TEST_PUBLIC_RATE_KEY } from './config';
 
 const realKey = Buffer.alloc(32, 9).toString('base64');
 
@@ -32,5 +32,17 @@ describe('field settings', () => {
   it('rejects a bad timeout and a key that is not a 32-byte seed', () => {
     expect(() => fieldSettingsFromEnv({ FIELD_SIGNING_KEY: realKey, FIELD_ONLINE_TIMEOUT_MS: 'soon' })).toThrow(/FIELD_ONLINE_TIMEOUT_MS/);
     expect(() => fieldSettingsFromEnv({ FIELD_SIGNING_KEY: 'abc' })).toThrow(/32 bytes/);
+  });
+});
+
+describe('publicRateKeyFromEnv', () => {
+  it('refuses to start in production without PUBLIC_RATE_KEY, and a short one', () => {
+    expect(() => publicRateKeyFromEnv({ NODE_ENV: 'production' })).toThrow(/PUBLIC_RATE_KEY is required/);
+    expect(() => publicRateKeyFromEnv({})).toThrow(/PUBLIC_RATE_KEY is required/);
+    expect(() => publicRateKeyFromEnv({ PUBLIC_RATE_KEY: 'short' })).toThrow(/at least 32/);
+  });
+  it('falls back to the fixed test key only under NODE_ENV=test, and uses the real one when set', () => {
+    expect(publicRateKeyFromEnv({ NODE_ENV: 'test' })).toBe(TEST_PUBLIC_RATE_KEY);
+    expect(publicRateKeyFromEnv({ NODE_ENV: 'production', PUBLIC_RATE_KEY: 'k'.repeat(40) })).toBe('k'.repeat(40));
   });
 });

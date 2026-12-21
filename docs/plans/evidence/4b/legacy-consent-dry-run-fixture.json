@@ -1,0 +1,56 @@
+{
+  "label": "fixture, not production",
+  "status": 200,
+  "rowCountsBefore": {
+    "c": "5",
+    "e": "0"
+  },
+  "rowCountsAfter": {
+    "c": "5",
+    "e": "0"
+  },
+  "dryRunId": "5099f74c-13bd-47c2-9540-4b57dfff5d4c",
+  "countryId": "ae878e67-57d3-41ab-81c0-9bc89bc58972",
+  "cutoff": "2026-06-01",
+  "scope": {
+    "purposes": [
+      "application_updates",
+      "digital_id",
+      "assistance_notifications"
+    ],
+    "channels": [
+      "whatsapp",
+      "sms"
+    ],
+    "statuses": [
+      "active",
+      "active_imported",
+      "waiting_list"
+    ]
+  },
+  "evidence": {
+    "description": "Fixture: paper registration forms",
+    "reference": "FIXTURE",
+    "date": "2026-06-01"
+  },
+  "hash": "a05a34b23d3ae00fe21bfda0611f19467bdc9f28d877a9a097d60e1787a2999c",
+  "summary": {
+    "totalBeneficiaries": 72,
+    "eligible": 70,
+    "validPhone": 65,
+    "alreadyConsented": 2,
+    "optedOut": 3,
+    "missingPhone": 3,
+    "invalidPhone": 2,
+    "notEligible": 2,
+    "sharedWithinHousehold": 6,
+    "sharedAcrossHouseholds": 4,
+    "sharedAcrossNumbers": 2,
+    "relativeNumber": 2,
+    "ambiguous": 0,
+    "exceptionResolved": 0,
+    "toGrant": 54,
+    "partlyOptedOutTuples": 0
+  },
+  "csv": "category,reference,person,number\nalready_consented,TP-GZ-00127,a35e5d02-3cb6-4919-bec6-9c4e693a44a4,+970 59 ••• 0128\nalready_consented,TP-GZ-00129,68072279-e1f9-4b4e-a565-318f87c55138,+970 59 ••• 0130\ngrant,TP-GZ-00001,f29926ea-44d8-4b0c-ba70-619fc683baf5,+970 59 ••• 0002\ngrant,TP-GZ-00003,86a76a7d-b4d4-448a-a7a4-da726dc5c412,+970 59 ••• 0004\ngrant,TP-GZ-00005,618a61a6-3ee1-4eca-9c07-7d979f67faea,+970 59 ••• 0006\ngrant,TP-GZ-00007,fa9cdbf8-8927-41bd-92be-5b3d215fce12,+970 59 ••• 0008\ngrant,TP-GZ-00009,7f5a2e81-e6db-4406-8a35-3e5326145c01,+970 59 ••• 0010\ninvalid_phone,TP-GZ-00131,f6b80b2b-c74a-493d-8625-5453c89264bb,+970 ••• 20\ninvalid_phone,TP-GZ-00132,ae87a37d-d5d4-4ca8-a5fb-f52549fbffba,+970 ••• 21\nno_phone,TP-GZ-00133,2c955fb7-685e-44b7-a8ab-0969fa130427,\nno_phone,TP-GZ-00134,37a7436b-e038-4536-8a54-0ff67ec03702,\nno_phone,TP-GZ-00135,288f07e3-5094-4f04-94ca-e57f9521211b,\nnot_eligible,TP-GZ-00136,29e28754-91f6-42e1-a1ca-94866702c0cd,+970 59 ••• 0137\nnot_eligible,TP-GZ-00138,51a5a4cc-2321-4f2d-bbb8-55e91937e603,+970 59 ••• 0139\nopted_out,TP-GZ-00121,ac47d0e1-1873-4af5-a506-c691eb482c3a,+970 59 ••• 0122\nopted_out,TP-GZ-00123,28551683-6b85-47c5-8917-cb0bfee2a9da,+970 59 ••• 0124\nopted_out,TP-GZ-00125,8d459b3b-85d1-4b30-9da4-956dd6a2b1f8,+970 59 ••• 0126\nrelative_number,TP-GZ-00117,af3b5db7-1ef7-4231-a71a-2c09daaab731,+970 59 ••• 0118\nrelative_number,TP-GZ-00119,e2cdc3ff-2e65-4d79-a5fd-2066bc179962,+970 59 ••• 0120\nshared_across_households,TP-GZ-00106,20f364c9-9bb5-488d-8f1b-57f773106614,+970 59 ••• 0105\nshared_across_households,TP-GZ-00107,137ddf58-6a64-4917-949c-249f0c8e0514,+970 59 ••• 0105\nshared_across_households,TP-GZ-00109,3045d58b-62eb-435d-b357-81d05e8cd173,+970 59 ••• 0108\nshared_across_households,TP-GZ-00110,c60c2935-0035-4df8-93c3-2e57577d32da,+970 59 ••• 0108\n"
+}

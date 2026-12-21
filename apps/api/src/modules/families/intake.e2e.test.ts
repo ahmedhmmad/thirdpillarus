@@ -111,7 +111,7 @@ describe('staff intake API', () => {
     const medicUser = await h.newUser([[gz, 'case_worker']]);
     await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [medicUser.id, gz]);
     const medic = await h.login(medicUser);
-    const f = { ...form({ husbandId: '400008801' }), medical: { persons: [{ personKey: 'wife', condition: 'Diabetes probe', urgency: 'urgent' }] } };
+    const f = { ...form({ husbandId: '400008801' }), medical: { persons: [{ personKey: 'wife', condition: 'Diabetes probe', urgency: 'urgent', evacuated: false }] } };
     const id = await draftWith(medic, f);
     const res = await submit(medic, id).expect(201);
     const [sub] = await h.admin<{ payload: string }>(`select payload::text as payload from intake_submissions where id = $1`, [id]);
@@ -121,8 +121,50 @@ describe('staff intake API', () => {
     expect(rows).toEqual([expect.objectContaining({ conditions: ['Diabetes probe'], urgency: 'urgent' })]);
   });
 
+  describe('medical evacuation (Phase 5b)', () => {
+    const medicSession = async () => {
+      const u = await h.newUser([[gz, 'case_worker']]);
+      await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [u.id, gz]);
+      return h.login(u);
+    };
+    const withMedical = (idNo: string, person: Record<string, unknown>) => ({ ...form({ husbandId: idNo }), medical: { persons: [{ personKey: 'wife', condition: 'Burns', urgency: 'urgent', ...person }] } });
+    const submitFails = async (medic: Session, payload: object) => {
+      const id = await draftWith(medic, payload);
+      return submit(medic, id).expect(422);
+    };
+
+    it('saves evacuated and the evacuation date into medical_needs', async () => {
+      const medic = await medicSession();
+      const id = await draftWith(medic, withMedical('400008811', { evacuated: true, evacuatedOn: '2026-06-15' }));
+      const res = await submit(medic, id).expect(201);
+      const rows = await h.admin<{ evacuated: boolean; evacuated_on: string }>(
+        `select m.evacuated, m.evacuated_on::text from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1::uuid[])`, [res.body.householdIds]);
+      expect(rows).toEqual([{ evacuated: true, evacuated_on: '2026-06-15' }]);
+    });
+
+    it('evacuated No stores no date', async () => {
+      const medic = await medicSession();
+      const id = await draftWith(medic, withMedical('400008812', { evacuated: false }));
+      const res = await submit(medic, id).expect(201);
+      const rows = await h.admin(`select m.evacuated, m.evacuated_on from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1::uuid[])`, [res.body.householdIds]);
+      expect(rows).toEqual([{ evacuated: false, evacuated_on: null }]);
+    });
+
+    it('refuses evacuated Yes without a date, and never guesses one', async () => {
+      const r = await submitFails(await medicSession(), withMedical('400008813', { evacuated: true }));
+      expect(JSON.stringify(r.body)).toContain('the evacuation date is required when the person was evacuated');
+    });
+
+    it('refuses a missing answer, a date for someone not evacuated, and a future date', async () => {
+      const medic = await medicSession();
+      expect(JSON.stringify((await submitFails(medic, withMedical('400008814', {}))).body)).toContain('required');
+      expect(JSON.stringify((await submitFails(medic, withMedical('400008815', { evacuated: false, evacuatedOn: '2026-01-01' }))).body)).toContain('only for a person who was evacuated');
+      expect(JSON.stringify((await submitFails(medic, withMedical('400008816', { evacuated: true, evacuatedOn: '2999-01-01' }))).body)).toContain('cannot be in the future');
+    });
+  });
+
   it('RF4: drops the Medical section from the draft of a user without medical', async () => {
-    const f = { ...form({ husbandId: '400008802' }), medical: { persons: [{ personKey: 'wife', condition: 'Hidden probe', urgency: 'routine' }] } };
+    const f = { ...form({ husbandId: '400008802' }), medical: { persons: [{ personKey: 'wife', condition: 'Hidden probe', urgency: 'routine', evacuated: false }] } };
     const id = await draftWith(intake, f);
     const [row] = await h.admin<{ payload: string }>(`select payload::text as payload from intake_submissions where id = $1`, [id]);
     expect(row!.payload).not.toContain('Hidden probe');
@@ -152,6 +194,17 @@ describe('staff intake API', () => {
     const f = form();
     f.consent.wakalahAcknowledged = false;
     const id = await draftWith(intake, f);
+    const res = await submit(intake, id).expect(422);
+    expect(res.body.error).toBe('validation_failed');
+  });
+
+  it('a staff draft cannot defer the wakalah: wakalahDeferred is dropped when the draft is stored, so the acknowledgement is still required', async () => {
+    const f = form() as ReturnType<typeof form> & { consent: { wakalahDeferred?: boolean } };
+    f.consent.wakalahAcknowledged = false;
+    f.consent.wakalahDeferred = true;
+    const id = await draftWith(intake, f);
+    const [row] = await h.admin<{ deferred: string | null }>(`select payload #>> '{consent,wakalahDeferred}' as deferred from intake_submissions where id = $1`, [id]);
+    expect(row!.deferred).toBeNull();
     const res = await submit(intake, id).expect(422);
     expect(res.body.error).toBe('validation_failed');
   });
@@ -351,5 +404,76 @@ describe('staff intake API', () => {
       expect(order.indexOf('son')).toBeLessThan(order.indexOf('grandchild'));
       expect(rows.every((r) => r.kind === 'intake')).toBe(true);
     });
+  });
+
+  const formVersion = async (country: string, version: number, status: string, overrides: object = {}) => {
+    if (status === 'published') await h.admin(`update form_versions set status = 'archived' where country_id = $1 and status = 'published'`, [country]);
+    await h.admin(`insert into form_versions (country_id, version, status, overrides, created_by) values ($1, $2, $3, $4, (select id from users where is_system limit 1))
+      on conflict (country_id, version) do update set status = excluded.status, overrides = excluded.overrides`, [country, version, status, JSON.stringify(overrides)]);
+  };
+
+  it('staff intake stores formVersion', async () => {
+    await formVersion(gz, 1, 'published', { housing: { required: false } });
+    const f = form({ husbandId: '400000771' }) as Record<string, unknown>;
+    delete f.housing; // optional in version 1
+    const id = await draftWith(intake, f);
+    const res = await submit(intake, id, { formVersion: 1, confirmDuplicates: true }).expect(201);
+    const rows = await h.admin<{ form_version: number | null }>(`select form_version from households where id = any($1)`, [res.body.householdIds]);
+    expect(rows.map((r) => r.form_version)).toEqual([1, 1]);
+  });
+
+  it('staff intake with another country\'s version → 400 form_version_unknown', async () => {
+    await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+    await formVersion(eg, 7, 'published');
+    const id = await draftWith(intake, form({ husbandId: '400000772' }));
+    const res = await submit(intake, id, { formVersion: 7, confirmDuplicates: true }).expect(400);
+    expect(res.body.error).toBe('form_version_unknown');
+    expect(res.body.message).toMatch(/version/i);
+  });
+  it('staff intake opened on vN is validated against vN and stores vN, even if vN+1 was published in between', async () => {
+    await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+    await formVersion(gz, 1, 'published', { housing: { required: false } });
+    const opened = await inGz(h.get('/api/intake/form', intake)).expect(200);
+    expect(opened.body).toEqual({ version: 1, overrides: { housing: { required: false } } });
+    const f = form({ husbandId: '400000773' }) as Record<string, unknown>;
+    delete f.housing; // optional in v1, the version the entry opened on
+    const id = await draftWith(intake, f);
+    await formVersion(gz, 2, 'published'); // housing required again in v2
+    const res = await submit(intake, id, { formVersion: opened.body.version, confirmDuplicates: true }).expect(201);
+    const rows = await h.admin<{ form_version: number | null }>(`select form_version from households where id = any($1)`, [res.body.householdIds]);
+    expect(rows.every((r) => r.form_version === 1)).toBe(true);
+    // the same answers on v2 are refused: housing is required there
+    const id2 = await draftWith(intake, { ...f, units: form({ husbandId: '400000774' }).units });
+    await submit(intake, id2, { formVersion: 2, confirmDuplicates: true }).expect(422);
+    await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+  });
+
+  it('public form hitting its limit does not block staff intake', async () => {
+    const ip = '198.51.100.77';
+    let status = 200;
+    for (let i = 0; i < 700 && status !== 429; i += 1) {
+      status = (await h.withOrigin(h.http().get('/api/public/form/GZ')).set('x-bms-client-ip', ip)).status;
+    }
+    expect(status).toBe(429);
+    await inGz(h.get('/api/intake/form', intake)).set('x-bms-client-ip', ip).expect(200);
+    const id = await draftWith(intake, form({ husbandId: '400000775' }));
+    await submit(intake, id, { confirmDuplicates: true }).set('x-bms-client-ip', ip).expect(201);
+  });
+  it('one user hitting the staff intake limit does not block another user', async () => {
+    const a = await h.login(await h.newUser([[gz, 'intake_only']]));
+    const b = await h.login(await h.newUser([[gz, 'intake_only']]));
+    let res = await inGz(h.get('/api/intake/form', a));
+    for (let i = 0; i < 200 && res.status !== 429; i += 1) res = await inGz(h.get('/api/intake/form', a));
+    expect(res.status).toBe(429);
+    expect(res.body).toMatchObject({ error: 'staff_intake_rate', message: expect.stringContaining('Wait') });
+    await inGz(h.get('/api/intake/form', b)).expect(200);
+  });
+  it('monthly income: Yes with a blank income is refused, No (no income asked) is accepted', async () => {
+    const zero = { currency: 'USD', cash: '0', gold: '0', silver: '0', otherAssets: '0', owedToThem: '0', debts: '0' };
+    const yes = form({ husbandId: '400000776', husband: { wealth: { ...zero, monthlyIncome: '' } } });
+    const refused = await submit(intake, await draftWith(intake, yes), { confirmDuplicates: true }).expect(422);
+    expect(JSON.stringify(refused.body)).toContain('monthly income is required when the person has income or assets');
+    const no = form({ husbandId: '400000777', husband: { wealth: { ...zero, monthlyIncome: '0' } } });
+    await submit(intake, await draftWith(intake, no), { confirmDuplicates: true }).expect(201);
   });
 });

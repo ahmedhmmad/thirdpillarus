@@ -169,11 +169,11 @@ describe('localTotals', () => {
 describe('attentionRows', () => {
   it('hides rows with 0, sums the rest and links each row', () => {
     const f = figures((x) => {
-      x.current.attention.openReview.application = 9; x.current.attention.openReview.zakat_review = 3; x.current.attention.distributionsWithoutSheet = 2;
+      x.current.attention.openReview.application = 9; x.current.attention.openReview.zakat_review = 3; x.current.attention.distributionsWithoutSheet = 2; x.current.attention.messageProblems = 4;
     });
     const r = attentionRows(f.current.attention);
-    expect(r.total).toBe(14);
-    expect(r.rows.map((x) => x.to)).toEqual(['/review?kind=application', '/review?kind=zakat_review', '/distributions?filter=without_sheet']);
+    expect(r.total).toBe(18);
+    expect(r.rows.map((x) => x.to)).toEqual(['/review?kind=application', '/review?kind=zakat_review', '/distributions?filter=without_sheet', '/review?kind=message_problem']);
   });
   it('is empty at zero', () => {
     expect(attentionRows(figures().current.attention)).toEqual({ rows: [], total: 0 });

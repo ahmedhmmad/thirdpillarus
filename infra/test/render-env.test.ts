@@ -75,7 +75,9 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(read('worker.env')).toContain('SES_FROM=no-reply@example.org\n');
     expect(read('worker.env')).toContain('AUDIT_BUCKET=audit\n');
     expect(read('api.env')).toContain('ID_NUMBER_KEY_ID=arn:aws:kms:us-east-1:111:key/abc\n');
-    expect(read('worker.env')).not.toContain('ID_NUMBER_KEY_ID');
+    // the worker unseals invitation and digital ID tokens when it sends a message (key id only; the HMAC key stays with the API)
+    expect(read('worker.env')).toContain('ID_NUMBER_KEY_ID=arn:aws:kms:us-east-1:111:key/abc\n');
+    expect(read('worker.env')).not.toContain('ID_HMAC_KEY');
     expect(read('api.env')).toContain('FILES_BUCKET=files-bkt\n');
     expect(read('worker.env')).toContain('FILES_BUCKET=files-bkt\n'); // the worker stores PDF exports there
     // Full TLS verification against the baked-in RDS CA, for every Postgres URL.
@@ -84,6 +86,28 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(read('worker.env')).toContain(`DATABASE_URL=postgres://bms_worker:encoded${tls}`);
     expect(read('worker.env')).toContain(`BOSS_DATABASE_URL=postgres://bms_boss:encoded${tls}`);
     for (const f of ['api.env', 'worker.env']) expect(read(f)).not.toMatch(/sslmode=(require|no-verify|disable|prefer)/);
+  });
+
+  it('MESSAGING_KEY_ALIAS goes to the API and the worker, and only when the parameter exists', () => {
+    const withAlias = render({ ...base, '/bms/origin-protocol': 'http', '/bms/messaging-key-alias': 'alias/bms-staging-messaging' });
+    expect(withAlias.r.status).toBe(0);
+    expect(withAlias.read('api.env')).toContain('MESSAGING_KEY_ALIAS=alias/bms-staging-messaging\n');
+    expect(withAlias.read('worker.env')).toContain('MESSAGING_KEY_ALIAS=alias/bms-staging-messaging\n');
+    const without = render({ ...base, '/bms/origin-protocol': 'http' });
+    expect(without.r.status).toBe(0);
+    expect(without.read('api.env')).not.toContain('MESSAGING_KEY_ALIAS');
+    expect(without.read('worker.env')).not.toContain('MESSAGING_KEY_ALIAS');
+  });
+
+  it('OXR_APP_ID goes to the worker only, only when the parameter exists, and must be plain letters and digits', () => {
+    const withId = render({ ...base, '/bms/origin-protocol': 'http', '/bms/oxr-app-id': 'abc123DEF' });
+    expect(withId.r.status).toBe(0);
+    expect(withId.read('worker.env')).toContain('OXR_APP_ID=abc123DEF\n');
+    expect(withId.read('api.env')).not.toContain('OXR_APP_ID');
+    expect(render({ ...base, '/bms/origin-protocol': 'http' }).read('worker.env')).not.toContain('OXR_APP_ID');
+    const bad = render({ ...base, '/bms/origin-protocol': 'http', '/bms/oxr-app-id': 'a b' });
+    expect(bad.r.status).not.toBe(0);
+    expect(bad.r.stderr).not.toContain('a b');
   });
 
   it('https mode: port 443, domain site, certificate files from SSM', () => {
@@ -154,6 +178,17 @@ describe.skipIf(!hasBash)('render-env.sh id-number key id', () => {
     const { r, read } = render({ ...without, '/bms/origin-protocol': 'http' });
     expect(r.status).not.toBe(0);
     expect(read('api.env')).toBeUndefined();
+  });
+});
+
+describe.skipIf(!hasBash)('render-env.sh public rate key', () => {
+  it('passes the key to the API only, and omits it when the parameter is not there', () => {
+    const { r, read } = render({ ...base, '/bms/origin-protocol': 'http', '/bms/public-rate-key': 'RATEKEY' });
+    expect(r.status).toBe(0);
+    expect(read('api.env')).toContain('PUBLIC_RATE_KEY=RATEKEY\n');
+    expect(read('worker.env')).not.toContain('RATEKEY');
+    expect(read('caddy.env')).not.toContain('RATEKEY');
+    expect(render({ ...base, '/bms/origin-protocol': 'http' }).read('api.env')).not.toContain('PUBLIC_RATE_KEY');
   });
 });
 

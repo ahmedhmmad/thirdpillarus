@@ -18,8 +18,11 @@ export interface RouteHandle { section: Section }
 
 // The intake form (and the zod schemas and zakat engine it pulls in) stays out of the starting bundle.
 const Intake = lazy(() => import('../features/intake/Intake').then((m) => ({ default: m.Intake })));
+const ProgramFit = lazy(() => import('../features/intake/ProgramFit').then((m) => ({ default: m.ProgramFit })));
 
 const Beneficiaries = lazy(() => import('../features/beneficiaries/Beneficiaries').then((m) => ({ default: m.Beneficiaries })));
+const HomeMatches = lazy(() => import('../features/home-matches/HomeMatches').then((m) => ({ default: m.HomeMatches })));
+const ByProgram = lazy(() => import('../features/beneficiaries/ByProgram').then((m) => ({ default: m.ByProgram })));
 const Household = lazy(() => import('../features/beneficiaries/Household').then((m) => ({ default: m.Household })));
 
 // Zakat settings are for the two locked roles only; the page stays out of the starting bundle.
@@ -44,11 +47,22 @@ const ScanDistribution = lazy(() => import('../features/distributions/ScanDistri
 const PrintSheet = lazy(() => import('../features/distributions/PrintSheet').then((m) => ({ default: m.PrintSheet })));
 const IdCardPrint = lazy(() => import('../features/beneficiaries/IdCardPrint').then((m) => ({ default: m.IdCardPrint })));
 const TokenBatchPrint = lazy(() => import('../features/beneficiaries/TokenBatchPrint').then((m) => ({ default: m.TokenBatchPrint })));
+const DocumentTypes = lazy(() => import('../features/document-types/DocumentTypes').then((m) => ({ default: m.DocumentTypes })));
 const Partners = lazy(() => import('../features/partners/Partners').then((m) => ({ default: m.Partners })));
 const Ledger = lazy(() => import('../features/ledger/Ledger').then((m) => ({ default: m.Ledger })));
 const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((m) => ({ default: m.LedgerPerson })));
 // The dashboard (Phase 4a) stays out of the starting bundle.
 const Dashboard = lazy(() => import('../features/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })));
+// The Twilio settings page (System Admin, Phase 4b) stays out of the starting bundle.
+const FormSettings = lazy(() => import('../features/form-settings/FormSettings').then((m) => ({ default: m.FormSettings })));
+const Tags = lazy(() => import('../features/tags/Tags').then((m) => ({ default: m.Tags })));
+const TwilioSettings = lazy(() => import('../features/messaging-settings/TwilioSettings').then((m) => ({ default: m.TwilioSettings })));
+// The Messages page (Phase 4b) stays out of the starting bundle.
+const InvitationsPage = lazy(() => import('../features/invitations/InvitationsPage').then((m) => ({ default: m.InvitationsPage })));
+// The legacy consent migration (System Admin) and the consent follow-up items (System Admin, Country Manager) stay out of the starting bundle.
+const ConsentMigrationPage = lazy(() => import('../features/consent-migration/ConsentMigrationPage').then((m) => ({ default: m.ConsentMigrationPage })));
+const ExceptionsPage = lazy(() => import('../features/consent-migration/ExceptionsPage').then((m) => ({ default: m.ExceptionsPage })));
+const MessagesPage = lazy(() => import('../features/messages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
 // Settings (Profile and Security) stays out of the starting bundle; Security pulls in the QR code library on its own.
 const Settings = lazy(() => import('../features/account/Settings').then((m) => ({ default: m.Settings })));
 
@@ -98,10 +112,14 @@ export const routes: RouteObject[] = [
         children: [
           { path: '/', element: <Landing /> },
           { path: '/beneficiaries', handle: BENEFICIARIES, element: <RequirePermission permission="beneficiaries" title="beneficiaries.title"><Suspense fallback={<Loading />}><Beneficiaries /></Suspense></RequirePermission> },
+          { path: '/beneficiaries/by-program', handle: BENEFICIARIES, element: <RequirePermission permission="beneficiaries" title="byProgram.title"><Suspense fallback={<Loading />}><ByProgram /></Suspense></RequirePermission> },
           { path: '/beneficiaries/:id', element: <RequirePermission permission="records" title="beneficiaries.household"><Suspense fallback={<Loading />}><Household /></Suspense></RequirePermission> },
+          { path: '/home-matches', handle: BENEFICIARIES, element: <RequirePermission permission="beneficiaries" title="homeMatches.title"><Suspense fallback={<Loading />}><HomeMatches /></Suspense></RequirePermission> },
           { path: '/review', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Review /></Suspense> },
+          { path: '/invitations', handle: BENEFICIARIES, element: <RequirePermission permission="invitations" title="invitations.title" naming><Suspense fallback={<Loading />}><InvitationsPage /></Suspense></RequirePermission> },
           { path: '/import', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Import /></Suspense> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
+          { path: '/intake/program-fit/:id', element: <RequirePermission permission="intake" title="programFit.title"><Suspense fallback={<Loading />}><ProgramFit /></Suspense></RequirePermission> },
           { path: '/assistance/new', element: <RequirePermission permission="assistance_log" title="assistance.title"><Suspense fallback={<Loading />}><LogAssistance /></Suspense></RequirePermission> },
           { path: '/ledger', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><Ledger /></Suspense></RequirePermission> },
           { path: '/ledger/:personId', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><LedgerPerson /></Suspense></RequirePermission> },
@@ -115,12 +133,19 @@ export const routes: RouteObject[] = [
           { path: '/distributions/:id/tokens/print', element: <RequirePermission permission="distributions" title="tokens.title" naming><Suspense fallback={<Loading />}><TokenBatchPrint /></Suspense></RequirePermission> },
           { path: '/households/:id/id-card', element: <RequirePermission permission={['records_edit', 'distributions']} title="idCard.title" naming><Suspense fallback={<Loading />}><IdCardPrint /></Suspense></RequirePermission> },
           { path: '/partners', handle: ADMIN, element: <RequirePermission permission="partners" title="partners.title" naming><Suspense fallback={<Loading />}><Partners /></Suspense></RequirePermission> },
+          { path: '/document-types', handle: ADMIN, element: <RequirePermission permission="document_types" title="documentTypes.title"><Suspense fallback={<Loading />}><DocumentTypes /></Suspense></RequirePermission> },
+          { path: '/tags', handle: ADMIN, element: <RequirePermission permission="tags" title="tags.title"><Suspense fallback={<Loading />}><Tags /></Suspense></RequirePermission> },
+          { path: '/form-settings', handle: ADMIN, element: <RequirePermission permission="form_editor" title="formSettings.title"><Suspense fallback={<Loading />}><FormSettings /></Suspense></RequirePermission> },
           { path: '/zakat-settings', handle: ADMIN, element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
           { path: '/users', handle: ADMIN, element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
           { path: '/countries', handle: ADMIN, element: <Countries /> },
           { path: '/programs', element: <RequirePermission permission="programs" title="programs.title"><Programs /></RequirePermission> },
           { path: '/rates', handle: ADMIN, element: <Rates /> },
           { path: '/audit', handle: ADMIN, element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
+          { path: '/messages', element: <RequirePermission permission="messages" title="messages.title" naming><Suspense fallback={<Loading />}><MessagesPage /></Suspense></RequirePermission> },
+          { path: '/settings/messaging', handle: ADMIN, element: <RequirePermission permission="messaging_settings" title="messaging.title"><Suspense fallback={<Loading />}><TwilioSettings /></Suspense></RequirePermission> },
+          { path: '/consent-migration', handle: ADMIN, element: <RequirePermission permission="consent_migration" title="consentMigration.title" naming><Suspense fallback={<Loading />}><ConsentMigrationPage /></Suspense></RequirePermission> },
+          { path: '/consent-exceptions', handle: BENEFICIARIES, element: <RequirePermission permission={['consent_migration', 'approve_overrides']} title="consentFollowUp.title" naming><Suspense fallback={<Loading />}><ExceptionsPage /></Suspense></RequirePermission> },
           { path: '/settings', element: <Suspense fallback={<Loading />}><Settings /></Suspense> },
           { path: '/account/two-step', element: <Navigate to="/settings?tab=security" replace /> },
         ],

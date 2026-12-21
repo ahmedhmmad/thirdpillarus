@@ -48,6 +48,7 @@ export class OriginGuard implements CanActivate {
       url: string;
       headers: Record<string, string | string[] | undefined>;
       socket: { remoteAddress?: string };
+      originVerified?: boolean;
     }>();
     // Only the real socket peer counts; X-Forwarded-For is attacker-controlled.
     const path = (req.path ?? req.url).split('?')[0];
@@ -66,7 +67,11 @@ export class OriginGuard implements CanActivate {
       // Evaluate every candidate so timing does not reveal which one matched.
       let ok = false;
       for (const v of values) ok = safeEq(presented, v) || ok;
-      if (ok) return true;
+      if (ok) {
+        // Later code (the public pages' client IP) trusts CloudFront's headers only on a request that got this far.
+        req.originVerified = true;
+        return true;
+      }
     }
     throw new ForbiddenException();
   }

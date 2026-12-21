@@ -1,0 +1,100 @@
+@import '../../../styles/fonts.css';
+@import '../../../styles/tokens.css';
+/*
+ * The public application form (PublicForm.dc.html): navy header, cream page, white cards, a progress bar, big touch targets.
+ * Its own small stylesheet (the staff styles and public.css are not loaded on this page). Tokens only; logical properties, so the same
+ * rules serve Arabic (right to left, Noto Naskh Arabic) and English. Built for 320 to 430 px.
+ */
+/* Page-level rules are scoped to html.apl-page (apply.html), so the staff screen that previews these steps does not take them. */
+html.apl-page body { margin: 0; background: var(--c-cream); color: var(--c-ink); font-family: 'Source Sans 3', system-ui, sans-serif; line-height: 1.45; }
+html.apl-page[lang='ar'] body { font-family: 'Noto Naskh Arabic', Tahoma, 'Source Sans 3', Arial, sans-serif; }
+html.apl-page #root { min-block-size: 100vh; }
+
+.apl { box-sizing: border-box; max-inline-size: 480px; margin-inline: auto; min-block-size: 100vh; display: flex; flex-direction: column; background: var(--c-cream); }
+.apl *, .apl *::before, .apl *::after { box-sizing: border-box; min-inline-size: 0; }
+
+.apl-head { background: var(--c-navy); padding: var(--sp-16) var(--sp-20) var(--sp-24); display: flex; flex-direction: column; align-items: center; gap: var(--sp-10); color: var(--c-cream); }
+.apl-head-bar { align-self: stretch; display: flex; justify-content: flex-end; }
+.apl-lang {
+  min-block-size: 44px; padding-inline: var(--sp-14); border-radius: var(--r-pill); border: 1px solid var(--c-gold);
+  background: transparent; color: var(--c-cream); font: inherit; font-weight: 600; cursor: pointer;
+}
+.apl-logo { block-size: 34px; inline-size: auto; display: block; }
+.apl-title { margin: 0; font-family: var(--font-latin-head); font-weight: 800; font-size: 26px; line-height: 1.2; text-align: center; color: var(--c-cream); }
+:root[lang='ar'] .apl-title { font-family: 'Noto Naskh Arabic', Arial, serif; font-weight: 700; font-size: 26px; }
+.apl-country { margin: 0; font-size: 15px; color: var(--c-gold); text-align: center; font-weight: 600; }
+.apl-intro { margin: 0; font-size: 15px; text-align: center; color: var(--c-on-navy-meta); }
+
+.apl-body { padding: var(--sp-20); display: flex; flex-direction: column; gap: var(--sp-16); flex: 1; }
+.apl-loading { color: var(--c-slate); text-align: center; padding-block: var(--sp-48); margin: 0; }
+
+.apl-progress { display: flex; flex-direction: column; gap: var(--sp-8); }
+.apl-progress-text { display: flex; justify-content: space-between; gap: var(--sp-8); font-size: 13px; font-weight: 600; color: var(--c-slate); }
+.apl-bar { block-size: 8px; border-radius: var(--r-pill); background: var(--c-divider); overflow: hidden; }
+.apl-bar-fill { block-size: 8px; border-radius: var(--r-pill); background: var(--c-navy); }
+.apl-save { margin: 0; font-size: 13px; color: var(--c-slate); }
+.apl-save[data-status='retry'] { color: var(--c-red); font-weight: 600; }
+
+.apl-card { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-xl); padding: var(--sp-18); display: flex; flex-direction: column; gap: var(--sp-14); }
+.apl-card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-8); }
+.apl-h2 { margin: 0; font-family: var(--font-latin-head); font-size: 19px; font-weight: 700; color: var(--c-navy); line-height: 1.3; }
+:root[lang='ar'] .apl-h2 { font-family: 'Noto Naskh Arabic', Arial, serif; font-size: 20px; }
+.apl-h3 { margin: var(--sp-4) 0 0; font-size: 16px; font-weight: 700; color: var(--c-ink-2); }
+.apl-note { margin: 0; font-size: 14px; color: var(--c-slate); }
+.apl-footnote { margin: 0; font-size: 13px; color: var(--c-slate); text-align: center; }
+
+.apl-field, .apl-choice { display: flex; flex-direction: column; gap: var(--sp-6); margin: 0; padding: 0; border: 0; }
+.apl-label { font-size: 14px; font-weight: 600; color: var(--c-ink-2); padding: 0; }
+.apl-field input, .apl-field select {
+  block-size: 48px; padding-inline: var(--sp-12); border: 1px solid var(--c-control-line); border-radius: var(--r-md); background: var(--c-surface);
+  font: inherit; font-weight: 400; color: var(--c-ink); inline-size: 100%;
+}
+.apl-field input[type='date'] { text-align: start; }
+.apl-field [aria-invalid='true'], .apl-choice[data-invalid='true'] { border-color: var(--c-red); }
+.apl-field input:focus-visible, .apl-field select:focus-visible, .apl-radio:focus-within, .apl-check:focus-within, .apl-lang:focus-visible,
+.apl-primary:focus-visible, .apl-secondary:focus-visible, .apl-add:focus-visible, .apl-link:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.apl-lang:focus-visible { outline-color: var(--focus-ring-on-navy); }
+.apl-help { font-size: 13px; color: var(--c-slate); }
+.apl-err { font-size: 14px; font-weight: 600; color: var(--c-red); }
+
+.apl-radio, .apl-check { display: flex; align-items: center; gap: var(--sp-10); min-block-size: 48px; padding: var(--sp-8) var(--sp-12); border: 1px solid var(--c-divider); border-radius: var(--r-md); font-size: 16px; cursor: pointer; background: var(--c-surface); }
+.apl-radio[data-checked='true'] { border-color: var(--c-navy); background: var(--tone-info-soft); font-weight: 600; }
+.apl-radio input, .apl-check input { inline-size: 22px; block-size: 22px; flex: none; accent-color: var(--c-navy); margin: 0; }
+.apl-check { border: 0; padding-inline: 0; align-items: flex-start; font-size: 15px; background: transparent; }
+.apl-check-wrap { display: flex; flex-direction: column; gap: var(--sp-4); }
+.apl-check-wrap[data-invalid='true'] .apl-check { color: var(--c-red); }
+
+.apl-idkept { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-8); background: var(--c-tile); border-radius: var(--r-md); padding: var(--sp-10) var(--sp-12); font-size: 15px; }
+.apl-link { background: none; border: 0; padding: var(--sp-8); min-block-size: 44px; color: var(--c-navy); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.apl-remove { align-self: flex-start; color: var(--c-red); }
+
+.apl-add { min-block-size: 52px; border-radius: var(--r-lg); border: 2px dashed var(--c-navy); background: transparent; color: var(--c-navy); font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; }
+.apl-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-12); }
+.apl-primary, .apl-secondary { min-block-size: 52px; border-radius: var(--r-lg); font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; border: 1px solid var(--c-navy); }
+.apl-primary { background: var(--c-navy); color: var(--c-cream); }
+.apl-primary[disabled] { opacity: 0.55; cursor: default; }
+.apl-secondary { background: var(--c-surface); color: var(--c-navy); }
+.apl-notice .apl-primary { align-self: flex-start; padding-inline: var(--sp-20); }
+
+.apl-banner { margin: 0; padding: var(--sp-12) var(--sp-14); border-radius: var(--r-md); background: var(--tone-danger-bg); color: var(--tone-danger-fg); border: 1px solid var(--tone-danger-line); font-size: 15px; font-weight: 600; }
+
+.apl-dl { margin: 0; display: flex; flex-direction: column; gap: var(--sp-8); }
+.apl-row { display: flex; flex-direction: column; gap: var(--sp-2); background: var(--c-tile); border-radius: var(--r-md); padding: var(--sp-8) var(--sp-12); }
+.apl-row dt { font-size: 13px; color: var(--c-slate); }
+.apl-row dd { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.apl-people { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-8); }
+.apl-people li { display: flex; flex-direction: column; background: var(--c-tile); border-radius: var(--r-md); padding: var(--sp-8) var(--sp-12); overflow-wrap: anywhere; }
+.apl-people span { font-size: 14px; color: var(--c-slate); }
+.apl-turnstile { min-block-size: 0; display: flex; justify-content: center; }
+
+.apl-done p { margin: 0; }
+.apl-refbox { display: flex; flex-direction: column; gap: var(--sp-4); background: var(--tone-tag-bg); border: 2px solid var(--c-accent-gold); border-radius: var(--r-2xl); padding: var(--sp-14) var(--sp-16); }
+.apl-refbox span { font-size: 14px; color: var(--c-ink-2); }
+.apl-refbox strong { font-family: ui-monospace, Menlo, monospace; font-size: 24px; color: var(--c-navy); unicode-bidi: isolate; overflow-wrap: anywhere; }
+
+@media (max-width: 340px) {
+  .apl-body { padding: var(--sp-12); }
+  .apl-head { padding-inline: var(--sp-12); }
+  .apl-card { padding: var(--sp-14); }
+  .apl-title { font-size: 22px; }
+}

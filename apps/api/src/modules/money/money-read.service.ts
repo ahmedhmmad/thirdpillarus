@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
 import { Money, toUsdMinor, type CurrencyCode, type JournalKind, type Page, type PageQuery, type WakalahScope } from '@bms/shared';
 import type { DB } from '../../platform/db';
+import { csvCell, csvDocument } from '../../platform/csv';
 import { decodeKeyCursor, invalidCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { RatesService } from '../rates/rates.service';
@@ -184,13 +185,6 @@ const CSV_ACCOUNT: Record<StatementLang, Record<'held' | 'payout_due', string>> 
   en: { held: 'Held', payout_due: 'Payout due' },
   ar: { held: 'محتجز', payout_due: 'مستحق للصرف' },
 };
-const BOM = String.fromCharCode(0xfeff);
-/** RFC 4180 quoting; free text starting with = + - @ or a control character is prefixed with ' so a spreadsheet never runs it. */
-function csvCell(v: string, text = false): string {
-  const s = text && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 type NamedEventRow = EventRow & {
   program_name_ar: string; program_name_en: string; for_ar: string | null; for_en: string | null; by_ar: string | null; by_en: string | null;
   user_ar: string | null; user_en: string | null; distribution_id: string | null; distribution_title: string | null;
@@ -415,7 +409,7 @@ export class MoneyReadService {
     const lines = [columns.map((x) => csvCell(x)).join(',')];
     // the last three columns are free text: csvCell neutralises a leading = + - @
     for (const r of rows) lines.push(r.map((x, i) => csvCell(x, i >= 7)).join(','));
-    return `${BOM}${lines.join('\r\n')}\r\n`;
+    return csvDocument(lines);
   }
 
   // ----------------------------------------------------------------------------------------------- GET /ledger/counters

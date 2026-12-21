@@ -147,7 +147,7 @@ forEachLook('shell', async ({ page, lang, vp }) => {
   await expect(mainNav(page, T).getByRole('link', { name: T.nav.admin, exact: true })).toHaveAttribute('href', '/countries');
   await expect(mainNav(page, T).getByRole('link', { name: T.nav.beneficiaries, exact: true })).toHaveAttribute('aria-current', 'page');
   const views = page.getByRole('navigation', { name: T.nav.viewsLabel, exact: true });
-  await expect(views.getByRole('link')).toHaveText([T.nav.allBeneficiaries, T.nav.review, T.nav.reviewDone]);
+  await expect(views.getByRole('link')).toHaveText([T.nav.allBeneficiaries, T.nav.byProgram, T.nav.homeMatches, T.nav.review, T.nav.reviewDone]);
   await expect(views.getByRole('link', { name: T.nav.allBeneficiaries, exact: true })).toHaveAttribute('aria-current', 'page');
   await expectLayout(page, vp);
 

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PERMISSIONS, ROLES } from '@bms/shared';
@@ -219,7 +219,7 @@ function AddUser({ countries }: { countries: CountryRow[] }) {
   );
 }
 
-/** Role/override/deactivate actions for one user; every action needs a reason, recorded server-side. */
+/** Role/override/deactivate actions for one user; the reason is optional and recorded server-side when given. */
 function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
@@ -230,10 +230,13 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
   const [ovCountry, setOvCountry] = useState(countries[0]?.id ?? '');
   const [permission, setPermission] = useState<string>(PERMISSIONS[0]);
   const [effect, setEffect] = useState<'grant' | 'revoke'>('grant');
-  const [missing, setMissing] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmAdmin, setConfirmAdmin] = useState(false);
+  const [confirmCred, setConfirmCred] = useState(false);
+  // Whether the person has not signed in yet decides Resend invite or Reset password. Not for a user without a native sign-in.
+  const status = useQuery({ queryKey: ['users', user.id, 'sign-in-status'], queryFn: () => api<{ applicable: boolean; firstSignInPending: boolean }>(`${base}/sign-in-status`) });
+  const pending = status.data?.applicable ? status.data.firstSignInPending : null;
 
   /** Each action may return its own success text; otherwise "Saved." */
   const run = useMutation({
@@ -245,13 +248,16 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
   });
   const guarded = (fn: () => Promise<unknown>) => {
     setDone(null);
-    if (!reason.trim()) return setMissing(true);
-    setMissing(false);
     run.mutate(fn);
   };
   const makeSystemAdmin = async () => {
     const r = await api<{ ok: true; added: number }>(`${base}/system-admin`, { json: { reason } });
     return t('users.systemAdminAdded', { count: r.added });
+  };
+  const credential = async () => {
+    await api(`${base}/${pending ? 'resend-invite' : 'reset-password'}`, { headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() }, json: { reason } });
+    await qc.invalidateQueries({ queryKey: ['users', user.id, 'sign-in-status'] });
+    return t(pending ? 'users.resendInviteDone' : 'users.resetPasswordDone', { email: user.email });
   };
   const resetMfa = async () => {
     await api(`${base}/mfa-reset`, { json: { reason } });
@@ -260,10 +266,9 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
   const cname = (id: string) => countries.find((c) => c.id === id)?.code ?? id;
   return (
     <div className="card manage">
-      <Field id={`reason-${user.id}`} label={t('common.reason')}>
+      <Field id={`reason-${user.id}`} label={t('common.reasonOptional')}>
         {(id) => <TextInput id={id} value={reason} onValueChange={setReason} />}
       </Field>
-      {missing && <Notice kind="error">{t('common.reasonRequired')}</Notice>}
 
       <ul className="chips">
         {(user.roles ?? []).map((r) => (
@@ -314,9 +319,23 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
       <div className="tile">
       <h3>{t('users.accessTitle')}</h3>
       <div className="us-actions">
-        {!confirmAdmin && <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmReset(false); setConfirmAdmin(true); }}>{t('users.makeSystemAdmin')}</button>}
-        {!confirmReset && <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmAdmin(false); setConfirmReset(true); }}>{t('users.resetMfa')}</button>}
+        {pending !== null && !user.deactivatedAt && !confirmCred && (
+          <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmReset(false); setConfirmAdmin(false); setConfirmCred(true); }}>
+            {t(pending ? 'users.resendInvite' : 'users.resetPassword')}
+          </button>
+        )}
+        {!confirmAdmin && <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmReset(false); setConfirmCred(false); setConfirmAdmin(true); }}>{t('users.makeSystemAdmin')}</button>}
+        {!confirmReset && <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmAdmin(false); setConfirmCred(false); setConfirmReset(true); }}>{t('users.resetMfa')}</button>}
       </div>
+      {confirmCred && pending !== null && (
+        <div role="group" aria-labelledby={`cred-q-${user.id}`} className="us-confirm">
+          <p id={`cred-q-${user.id}`} className="us-hint">{t(pending ? 'users.resendInviteConfirm' : 'users.resetPasswordConfirm', { email: user.email })}</p>
+          <div className="us-actions">
+            <button type="button" className="primary" disabled={run.isPending} onClick={() => { setConfirmCred(false); guarded(credential); }}>{t(pending ? 'users.resendInviteYes' : 'users.resetPasswordYes')}</button>
+            <button type="button" onClick={() => setConfirmCred(false)}>{t('common.cancel')}</button>
+          </div>
+        </div>
+      )}
       {confirmAdmin && (
         <div role="group" aria-labelledby={`admin-q-${user.id}`} className="us-confirm">
           <p id={`admin-q-${user.id}`} className="us-hint">{t('users.makeSystemAdminConfirm', { email: user.email })}</p>

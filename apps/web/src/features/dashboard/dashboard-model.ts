@@ -124,7 +124,7 @@ export function localTotals(byCurrency: DashboardFigures['period']['assistance']
   return lang === 'ar' && text ? `\u2066${text}\u2069` : text;
 }
 
-export type AttentionKey = keyof DashboardFigures['current']['attention']['openReview'] | 'assistanceNeedsReview' | 'duplicates' | 'pendingRateEvents' | 'reversalRequests' | 'distributionsWithoutSheet';
+export type AttentionKey = keyof DashboardFigures['current']['attention']['openReview'] | 'assistanceNeedsReview' | 'duplicates' | 'pendingRateEvents' | 'reversalRequests' | 'distributionsWithoutSheet' | 'messageProblems';
 
 const REVIEW_KINDS_LINKED = ['application', 'missing_documents', 'safeguarding_visit', 'zakat_review'] as const;
 
@@ -137,6 +137,7 @@ export function attentionRows(a: DashboardFigures['current']['attention']): { ro
     { key: 'pendingRateEvents', count: a.pendingRateEvents, to: '/review?view=money' },
     { key: 'reversalRequests', count: a.reversalRequests, to: '/review?view=money' },
     { key: 'distributionsWithoutSheet', count: a.distributionsWithoutSheet, to: '/distributions?filter=without_sheet' },
+    { key: 'messageProblems', count: a.messageProblems, to: '/review?kind=message_problem' },
   ];
   const rows = all.filter((r) => r.count > 0);
   return { rows, total: rows.reduce((s, r) => s + r.count, 0) };

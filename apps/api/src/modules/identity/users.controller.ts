@@ -36,16 +36,16 @@ class CreateUserDoc extends InviteDoc {
 class GrantRoleDoc {
   @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
   @ApiProperty({ type: String, enum: [...ROLES] }) role!: string;
-  @ApiProperty({ type: String, description: 'Recorded in the business audit log' }) reason!: string;
+  @ApiProperty({ type: String, required: false, description: 'Optional; recorded in the business audit log' }) reason?: string;
 }
 class ReasonDoc {
-  @ApiProperty({ type: String, description: 'Recorded in the business audit log' }) reason!: string;
+  @ApiProperty({ type: String, required: false, description: 'Optional; recorded in the business audit log' }) reason?: string;
 }
 class OverrideDoc {
   @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
   @ApiProperty({ type: String, enum: [...PERMISSIONS] }) permission!: string;
   @ApiProperty({ type: String, enum: ['grant', 'revoke'] }) effect!: string;
-  @ApiProperty({ type: String }) reason!: string;
+  @ApiProperty({ type: String, required: false }) reason?: string;
 }
 
 @Controller('api/users')
@@ -121,6 +121,37 @@ export class UsersController {
   @ApiOkResponse({ schema: { type: 'object', required: ['ok'], properties: { ok: { type: 'boolean', enum: [true] } } } })
   mfaReset(@Param('id', uuidParam) id: string, @Body(new ZodPipe(DeactivateSchema)) body: DeactivateInput, @Req() req: { ctx: RequestCtx }) {
     return this.users.resetMfa(req.ctx, id, body);
+  }
+
+  @Get(':id/sign-in-status')
+  @Permission('users', 'global')
+  @ApiOkResponse({
+    schema: { type: 'object', required: ['applicable', 'firstSignInPending'], properties: { applicable: { type: 'boolean' }, firstSignInPending: { type: 'boolean' } } },
+  })
+  signInStatus(@Param('id', uuidParam) id: string, @Req() req: { ctx: RequestCtx }) {
+    return this.users.signInStatus(req.ctx, id);
+  }
+
+  /** Cognito sends a new temporary password by email (never seen here). Only while the person has not signed in yet. */
+  @Post(':id/resend-invite')
+  @HttpCode(200)
+  @Permission('users', 'global')
+  @Idempotent()
+  @ApiBody({ type: ReasonDoc })
+  @ApiOkResponse({ schema: { type: 'object', required: ['ok'], properties: { ok: { type: 'boolean', enum: [true] } } } })
+  resendInvite(@Param('id', uuidParam) id: string, @Body(new ZodPipe(DeactivateSchema)) body: DeactivateInput, @Req() req: { ctx: RequestCtx }) {
+    return this.users.resendInvite(req.ctx, id, body);
+  }
+
+  /** Cognito emails a code; the person sets a new password at next sign-in and their sessions end. Not your own account. */
+  @Post(':id/reset-password')
+  @HttpCode(200)
+  @Permission('users', 'global')
+  @Idempotent()
+  @ApiBody({ type: ReasonDoc })
+  @ApiOkResponse({ schema: { type: 'object', required: ['ok'], properties: { ok: { type: 'boolean', enum: [true] } } } })
+  resetPassword(@Param('id', uuidParam) id: string, @Body(new ZodPipe(DeactivateSchema)) body: DeactivateInput, @Req() req: { ctx: RequestCtx }) {
+    return this.users.resetPassword(req.ctx, id, body);
   }
 
   @Post(':id/deactivate')

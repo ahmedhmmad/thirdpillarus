@@ -9,10 +9,10 @@ import { clearAccessToken } from '../features/auth/cognitoToken';
 import { getSignInAdapter } from '../features/auth/signin';
 import { nameFor, useCountries } from '../api/hooks';
 import { hasPermission, useMe, type Me } from '../features/auth/me';
-import { IconBox, IconDashboard, IconHeart, IconIntake, IconLedger, IconLock, IconReview, IconPeople, IconPrograms } from '../ui/icons';
+import { IconBox, IconDashboard, IconHeart, IconIntake, IconLedger, IconLock, IconMessage, IconReview, IconPeople, IconPrograms } from '../ui/icons';
 import { NotificationBell } from './NotificationBell';
 import { SectionNav } from './SectionNav';
-import { adminHome, beneficiariesHome, distributionsHome, ledgerHome, logAssistanceHome, moneyReviewHome, type Section } from './nav';
+import { adminHome, beneficiariesHome, distributionsHome, ledgerHome, logAssistanceHome, messagesHome, moneyReviewHome, type Section } from './nav';
 import { WorkspaceBox, WorkspaceProvider } from './workspace';
 import { applyDocumentLang, LANG_KEY, switchLanguage } from '../i18n';
 import type { Lang } from '../i18n/format';
@@ -88,6 +88,7 @@ function ShellLayout() {
   const logHome = logAssistanceHome(me);
   const walletHome = ledgerHome(me);
   const distHome = distributionsHome(me);
+  const msgHome = messagesHome(me);
   // Beneficiaries is current on its whole section, the household page included (it has no tab row of its own).
   const benCurrent = section === 'beneficiaries' || pathname.startsWith('/beneficiaries');
   const userName = (lang === 'ar' && me?.name_ar) || me?.name_en;
@@ -135,6 +136,12 @@ function ShellLayout() {
               <NavLink to={distHome}>
                 <IconBox />
                 {t('nav.distributions')}
+              </NavLink>
+            )}
+            {msgHome && (
+              <NavLink to={msgHome}>
+                <IconMessage />
+                {t('nav.messages')}
               </NavLink>
             )}
             {walletHome && (

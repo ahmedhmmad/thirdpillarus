@@ -9,7 +9,8 @@ import { toSchema } from './distributions.openapi';
 import { TokensService, type IssuedFamily, type IssuedItem } from './tokens.service';
 
 const uuidParam = new ZodPipe(uuidSchema);
-const RevokeSchema = z.object({ reason: reasonSchema });
+const RevokeSchema = z.object({ reason: reasonSchema, holderPersonId: uuidSchema.optional() });
+const IssueFamilySchema = z.object({ holderPersonId: uuidSchema.optional() }).default({});
 
 /** A replay of the issue request is answered without the plaintext: it is shown once. */
 const redactTokens = (body: unknown): unknown =>
@@ -23,16 +24,17 @@ export class TokensController {
   @Post('households/:id/family-token')
   @AnyPermission(['records_edit', 'distributions'], 'country')
   @HttpCode(201)
-  issueFamily(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<IssuedFamily> {
-    return this.tokens.issueFamily(req.ctx, c.toLowerCase(), id);
+  @ApiBody({ schema: toSchema(IssueFamilySchema) })
+  issueFamily(@Param('id', uuidParam) id: string, @Body(new ZodPipe(IssueFamilySchema)) body: { holderPersonId?: string | undefined }, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<IssuedFamily & { cards: IssuedFamily[] }> {
+    return this.tokens.issueForHousehold(req.ctx, c.toLowerCase(), id, body.holderPersonId);
   }
 
   @Post('households/:id/family-token/revoke')
   @AnyPermission(['records_edit', 'distributions'], 'country')
   @HttpCode(200)
   @ApiBody({ schema: toSchema(RevokeSchema) })
-  async revokeFamily(@Param('id', uuidParam) id: string, @Body(new ZodPipe(RevokeSchema)) body: { reason: string }, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<{ ok: true }> {
-    await this.tokens.revokeFamily(req.ctx, c.toLowerCase(), id, body.reason);
+  async revokeFamily(@Param('id', uuidParam) id: string, @Body(new ZodPipe(RevokeSchema)) body: { reason: string; holderPersonId?: string | undefined }, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<{ ok: true }> {
+    await this.tokens.revokeForHousehold(req.ctx, c.toLowerCase(), id, body.holderPersonId, body.reason);
     return { ok: true };
   }
 

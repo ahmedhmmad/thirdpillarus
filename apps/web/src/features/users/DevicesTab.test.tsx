@@ -105,6 +105,18 @@ describe('Devices tab', () => {
     expect(calls.find((c) => c.method === 'POST')).toMatchObject({ path: '/api/devices/dev1/wipe', body: { reason: 'Stolen' } });
   });
 
+  it('says so in the confirmation when the phone is the signed-in user own', async () => {
+    setup('tab', { 'GET /api/me': () => ({ body: { ...adminMe, id: 'u2' } }) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke Pixel 7' }));
+    expect(await screen.findByText(en.users.devices.ownPhone)).toBeTruthy();
+  });
+
+  it('does not say so for someone else\'s phone', async () => {
+    setup('tab');
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke Pixel 7' }));
+    expect(screen.queryByText(en.users.devices.ownPhone)).toBeNull();
+  });
+
   it('a refusal for a user outside the caller\'s countries says who can do it', async () => {
     setup('tab', {
       'POST /api/devices/dev1/revoke': () => ({ status: 403, body: { error: 'device_scope', params: { needsRole: 'Country Manager' } } }),

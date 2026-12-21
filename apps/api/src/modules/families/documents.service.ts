@@ -1,17 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import type {
-  DocumentArea,
+import {
+  documentKey, documentPrefix,
+  type DocumentArea,
   DocumentTypeCreateInput,
   DocumentTypePatchInput,
-  MissingDocumentInput,
-  Page,
-  UploadDocumentInput,
+  type MissingDocumentInput,
+  type Page,
+  type UploadDocumentInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { OutboxService } from '../messaging/outbox.service';
 import { openReviewItem } from './review-items';
 import { FILE_STORE, PRESIGN_SECONDS, type FileStore } from './file-store';
 
@@ -45,6 +47,8 @@ export interface MedicalNeedDto {
   urgency: string | null;
   mobility: string | null;
   evacuated: boolean;
+  /** YYYY-MM-DD; null when none is recorded (an evacuated person with no date shows "Evacuation date missing"). */
+  evacuatedOn: string | null;
   monthlyCost: { minor: string; currency: string } | null;
   details: unknown;
 }
@@ -56,7 +60,10 @@ export const holdsMedical = (ctx: RequestCtx, countryId: string): boolean => ctx
 
 @Injectable()
 export class DocumentsService {
-  constructor(@Inject(FILE_STORE) private readonly files: FileStore) {}
+  constructor(
+    @Inject(FILE_STORE) private readonly files: FileStore,
+    @Inject(OutboxService) private readonly outbox: OutboxService,
+  ) {}
 
   // ---- document types (global reference data)
 
@@ -103,7 +110,10 @@ export class DocumentsService {
         if (pgCode(e) === '23505') throw new ConflictException({ error: 'duplicate_name' });
         throw e;
       }
-      if (input.defaultFor) {
+      if (input.active === false) {
+        // A type that is switched off is never an upload default; switching it back on does not restore the fields.
+        await sql`delete from upload_field_defaults where document_type_id = ${id}::uuid`.execute(tx);
+      } else if (input.defaultFor) {
         const fields = input.defaultFor;
         await sql`update upload_field_defaults set document_type_id = null where document_type_id = ${id}::uuid and not (field = any (${fields}::text[]))`.execute(tx);
         for (const f of fields) {
@@ -112,19 +122,6 @@ export class DocumentsService {
         }
       }
       return (await this.typeRows(tx, id))[0]!;
-    });
-  }
-
-  async deleteType(ctx: RequestCtx, id: string): Promise<{ id: string }> {
-    return withTx(ctx, async (tx) => {
-      try {
-        const r = await sql`delete from document_types where id = ${id}::uuid`.execute(tx);
-        if (r.numAffectedRows === 0n) throw new NotFoundException('document type not found');
-      } catch (e) {
-        if (pgCode(e) === '23503') throw new ConflictException({ error: 'in_use', message: 'Documents use this type; deactivate it instead' });
-        throw e;
-      }
-      return { id };
     });
   }
 
@@ -175,8 +172,8 @@ export class DocumentsService {
   /** Confirms an upload inside the caller's transaction (signed sheets confirm and attach in one call). Works for every owner kind. */
   async confirmInTx(tx: Kysely<DB>, countryId: string, id: string): Promise<{ documentId: string; status: string; sha256: string; size: number }> {
     // RLS hides a medical document from a caller without `medical`: the same 404 as an unknown id.
-    const r = await sql<{ id: string; household_id: string | null; status: string; s3_key: string | null; size_bytes: string | null; sha256: string | null; content_type: string | null }>`
-      select id, household_id, status, s3_key, size_bytes::text, sha256, content_type from documents where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
+    const r = await sql<{ id: string; person_id: string | null; household_id: string | null; status: string; s3_key: string | null; size_bytes: string | null; sha256: string | null; content_type: string | null }>`
+      select id, person_id, household_id, status, s3_key, size_bytes::text, sha256, content_type from documents where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
     const d = r.rows[0];
     if (!d) throw new NotFoundException('document not found');
     if (d.status === 'uploaded') return { documentId: d.id, status: 'uploaded', sha256: d.sha256!, size: Number(d.size_bytes) };
@@ -187,6 +184,8 @@ export class DocumentsService {
     if (head.contentType !== undefined && head.contentType !== d.content_type) throw new ConflictException({ error: 'content_type_mismatch' });
     await sql`update documents set status = 'uploaded', sha256 = ${head.sha256}, uploaded_at = now() where id = ${id}::uuid`.execute(tx);
     if (d.household_id) await this.closeMissingDocumentsItem(tx, d.household_id);
+    // The document is here, so an "additional document" message still waiting is no longer true (one already sent stays).
+    if (d.person_id) await this.outbox.cancelUnsent(tx, documentPrefix(id), 'document_resolved');
     return { documentId: d.id, status: 'uploaded', sha256: head.sha256, size: head.size };
   }
 
@@ -240,6 +239,18 @@ export class DocumentsService {
   protected async afterMarkedMissing(tx: Kysely<DB>, doc: { documentId: string; personId: string; householdId: string; countryId: string; documentTypeId: string; area: DocumentArea }): Promise<void> {
     if (doc.area !== 'general') return;
     await openReviewItem(tx, 'missing_documents', { countryId: doc.countryId, householdId: doc.householdId });
+    // The message names no document. Off by default (4c): then nothing is written.
+    if (!(await this.outbox.typeEnabled(tx, doc.countryId, 'additional_document'))) return;
+    // missingNo = earlier messages for this slot + 1 (the slot row is locked by the update/insert above). A message still waiting covers a re-mark.
+    const prefix = documentPrefix(doc.documentId);
+    const prior = (await sql<{ n: number; waiting: number }>`
+      select count(*)::int n, (count(*) filter (where status = 'queued'))::int waiting from outbox_messages
+      where left(idempotency_key, length(${prefix})) = ${prefix}`.execute(tx)).rows[0]!;
+    if (prior.waiting > 0) return;
+    await this.outbox.queueHouseholdMessage(tx, {
+      purpose: 'additional_document', householdId: doc.householdId, personId: doc.personId, trigger: doc.documentId,
+      idempotencyKey: documentKey(doc.documentId, prior.n + 1),
+    });
   }
 
   /** When the last missing or requested slot of a household is filled, its open `missing_documents` item is done (decided by the uploader). */
@@ -293,14 +304,14 @@ export class DocumentsService {
   /** Medical needs of one household's people, or null when the caller does not hold `medical` (the key is then left out). */
   async medicalNeedsForHousehold(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, householdId: string): Promise<MedicalNeedDto[] | null> {
     if (!holdsMedical(ctx, countryId)) return null;
-    const r = await sql<{ id: string; person_id: string; conditions: string[]; diagnosis: string | null; treatment: string | null; urgency: string | null; mobility: string | null; evacuated: boolean; minor: string | null; currency: string | null; details: unknown }>`
-      select m.id, m.person_id, m.conditions, m.diagnosis, m.treatment, m.urgency, m.mobility, m.evacuated, m.monthly_cost_minor::text as minor, m.monthly_cost_currency as currency, m.details
+    const r = await sql<{ id: string; person_id: string; conditions: string[]; diagnosis: string | null; treatment: string | null; urgency: string | null; mobility: string | null; evacuated: boolean; evacuated_on: string | null; minor: string | null; currency: string | null; details: unknown }>`
+      select m.id, m.person_id, m.conditions, m.diagnosis, m.treatment, m.urgency, m.mobility, m.evacuated, m.evacuated_on::text as evacuated_on, m.monthly_cost_minor::text as minor, m.monthly_cost_currency as currency, m.details
       from medical_needs m join persons p on p.id = m.person_id
       where p.household_id = ${householdId}::uuid and m.country_id = ${countryId}::uuid
       order by m.created_at, m.id`.execute(tx);
     return r.rows.map((x) => ({
       id: x.id, personId: x.person_id, conditions: x.conditions, diagnosis: x.diagnosis, treatment: x.treatment, urgency: x.urgency,
-      mobility: x.mobility, evacuated: x.evacuated, monthlyCost: x.minor === null ? null : { minor: x.minor, currency: x.currency!.trim() }, details: x.details,
+      mobility: x.mobility, evacuated: x.evacuated, evacuatedOn: x.evacuated_on, monthlyCost: x.minor === null ? null : { minor: x.minor, currency: x.currency!.trim() }, details: x.details,
     }));
   }
 }

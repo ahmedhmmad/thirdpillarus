@@ -9,6 +9,7 @@ import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { TextInput } from '../../ui/inputs';
 import { countriesWith, useMe } from '../auth/me';
+import { CountryMessagingSettings } from './CountryMessagingSettings';
 import './countries.css';
 
 function Editor({ country }: { country: CountryRow }) {
@@ -49,6 +50,7 @@ function Editor({ country }: { country: CountryRow }) {
       </p>
       {m.isError && <Notice kind="error">{t('common.error')}</Notice>}
       {msg && <Notice kind="ok">{msg}</Notice>}
+      <CountryMessagingSettings country={country} />
     </div>
   );
 }
