@@ -94,6 +94,17 @@ describe('countries and programs', () => {
       `select count(*)::int as n from audit_log where table_name='programs' and row_id=$1 and action='UPDATE' and changed_fields = '{one_off}'`, [monthly.body.id]);
     expect(audit[0]!.n).toBe(1);
 
+    // program fit settings: default off, set by PATCH with programs only, each change audited
+    expect(monthly.body).toMatchObject({ chooseChildren: false, extraCashDetails: false });
+    await h.patch(`/api/programs/${monthly.body.id}`, cw, { chooseChildren: true }).expect(403);
+    const kids = await h.patch(`/api/programs/${monthly.body.id}`, a, { chooseChildren: true }).expect(200);
+    expect(kids.body).toMatchObject({ oneOff: true, chooseChildren: true, extraCashDetails: false });
+    const cash = await h.patch(`/api/programs/${monthly.body.id}`, a, { extraCashDetails: true, chooseChildren: false }).expect(200);
+    expect(cash.body).toMatchObject({ oneOff: true, chooseChildren: false, extraCashDetails: true });
+    const fitAudit = await h.admin<{ f: string[] }>(
+      `select changed_fields as f from audit_log where table_name='programs' and row_id=$1 and action='UPDATE' order by id`, [monthly.body.id]);
+    expect(fitAudit.map((r) => r.f)).toEqual([['one_off'], ['choose_children'], ['choose_children', 'extra_cash_details']]);
+
     await h.patch(`/api/programs/${monthly.body.id}`, a, {}).expect(422);
     await h.patch(`/api/programs/${monthly.body.id}`, a, { oneOff: 'yes' }).expect(422);
     const none = '00000000-0000-4000-8000-000000000000';

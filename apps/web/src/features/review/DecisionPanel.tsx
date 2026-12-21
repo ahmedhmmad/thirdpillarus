@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DENY_REASONS } from '@bms/shared';
+import { DENY_REASONS, type ProgramFit } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, type Page } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
@@ -65,13 +65,20 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
   const lang = i18n.language;
   const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<{ id: string; nameAr: string; nameEn: string; countryIds?: string[] }>>('/api/programs?limit=200'), enabled: mode !== 'deny', staleTime: 30 * 60_000, retry: false });
   const list = (programs.data?.items ?? []).filter((p) => !p.countryIds || p.countryIds.includes(countryId));
-  const [chosen, setChosen] = useState<string[]>([]);
+  // Program fit sent for approval: its confirmed and waitlisted programs are what approval enrols (the API reads them itself).
+  const fit = useQuery({ queryKey: ['program-fit', item.household.id], queryFn: () => api<ProgramFit>(`/api/households/${encodeURIComponent(item.household.id)}/program-fit`, { headers: { 'x-country-id': countryId } }), enabled: mode !== 'deny', retry: false });
+  const fitPrograms = fit.data?.submittedAt ? fit.data.programs.filter((p) => p.decision && p.decision.decision !== 'not_now') : [];
+  // Fit started but not sent: the API refuses the decision (program_fit_not_sent), so the panel says so and offers no choice.
+  const fitSentEmpty = !!fit.data?.submittedAt && fitPrograms.length === 0;
+  const fitNotSent = !!fit.data && !fit.data.submittedAt && fit.data.programs.some((p) => p.decision);
+  const [picked, setChosen] = useState<string[]>([]);
+  const chosen = fitNotSent ? [] : fitPrograms.length ? fitPrograms.map((p) => p.programId) : picked;
   const [date, setDate] = useState('');
   const [method, setMethod] = useState('');
   const [reason, setReason] = useState('');
   const [comment, setComment] = useState('');
   const key = useRef(keyFor()).current;
-  const body = mode === 'deny' ? denyBody(reason, comment) : approveBody(mode, chosen, { date, method }, comment);
+  const body = mode === 'deny' ? denyBody(reason, comment) : approveBody(mode, chosen, { date, method }, comment, fitSentEmpty);
   const done = useDone(onClose);
   const m = useMutation({
     mutationFn: () => api(`/api/review/${item.id}/decision`, { json: body, headers: { 'x-country-id': countryId, 'Idempotency-Key': key(body) } }),
@@ -95,8 +102,17 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
       ) : (
         <>
           <fieldset>
-            <legend>{t('review.programs')}</legend>
-            {programs.isError ? (
+            <legend>{t(fitPrograms.length ? 'programFit.reviewFromFit' : 'review.programs')}</legend>
+            {fitNotSent ? (
+              <Notice kind="error">{t('review.err.program_fit_not_sent')}</Notice>
+            ) : fitSentEmpty ? (
+              <Notice kind="error">{t('programFit.noneChosen')}</Notice>
+            ) : fitPrograms.length ? (
+              <>
+                <p className="rv-help">{t('programFit.reviewFromFitHelp')}</p>
+                <ul>{fitPrograms.map((p) => <li key={p.programId}><span dir="auto">{nameFor(p, lang)}</span> · {t(`programFit.decision.${p.decision!.decision}`)}</li>)}</ul>
+              </>
+            ) : programs.isError ? (
               <Notice kind="error">{t('review.programsUnavailable')}</Notice>
             ) : programs.isPending ? (
               <p>{t('common.loading')}</p>

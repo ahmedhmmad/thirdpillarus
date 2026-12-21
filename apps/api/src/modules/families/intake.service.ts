@@ -22,6 +22,8 @@ import { ConsentService } from '../messaging/consent.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { retagHousehold } from './tagging';
+import { HomeMatchesService } from './home-matches.service';
 import { openReviewItem } from './review-items';
 import { holdsMedical } from './documents.service';
 
@@ -80,6 +82,7 @@ export class IntakeService {
     @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
     @Inject(ZakatService) private readonly zakat: ZakatService,
     @Inject(WakalahService) private readonly wakalah: WakalahService,
+    @Inject(HomeMatchesService) private readonly homeMatches: HomeMatchesService,
     @Inject(ConsentService) private readonly consent: ConsentService,
     @Inject(OutboxService) private readonly outbox: OutboxService,
   ) {}
@@ -161,8 +164,11 @@ export class IntakeService {
       const created = await this.createUnits(tx, countryId, ctx.userId, input, planned, sealed, opts);
       await this.afterUnitsCreated(tx, ctx, countryId, created);
       await this.recordMedical(tx, ctx, countryId, created);
+      // possible same home: the new households against the others of the country (Phase 5b Task 7)
+      await this.homeMatches.checkHouseholds(tx, countryId, created.units.map((u) => u.householdId));
 
       const householdIds = created.units.map((u) => u.householdId);
+      for (const h of householdIds) await retagHousehold(tx, ctx, h);
       if (!opts.deferReceived) await this.queueApplicationReceived(tx, householdIds);
       // RF4: the medical answers now live in medical_needs (behind app.can_medical); the submission keeps no copy.
       await sql`
@@ -239,9 +245,10 @@ export class IntakeService {
       const personId = created.personIds.get(m.personKey)!;
       const conditions = m.condition ? [m.condition] : [];
       await sql`
-        insert into medical_needs (country_id, person_id, conditions, urgency)
-        values (${countryId}::uuid, ${personId}::uuid, ${conditions}::text[], ${m.urgency})
-        on conflict (person_id) do update set conditions = excluded.conditions, urgency = excluded.urgency`.execute(tx);
+        insert into medical_needs (country_id, person_id, conditions, urgency, evacuated, evacuated_on)
+        values (${countryId}::uuid, ${personId}::uuid, ${conditions}::text[], ${m.urgency}, ${m.evacuated === true}, ${m.evacuated === true ? m.evacuatedOn ?? null : null}::date)
+        on conflict (person_id) do update set conditions = excluded.conditions, urgency = excluded.urgency,
+          evacuated = excluded.evacuated, evacuated_on = excluded.evacuated_on`.execute(tx);
     }
   }
 

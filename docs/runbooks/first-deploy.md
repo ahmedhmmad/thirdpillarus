@@ -24,6 +24,11 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    always fully verified against the RDS CA bundle in the repo, so the client must use the **RDS endpoint name**, not
    `localhost`: add `127.0.0.1 <rds endpoint>` to your hosts file for the session, then
    `DATABASE_URL="postgres://bms_master:<pw>@<rds endpoint>:15432/bms?sslmode=verify-full&sslrootcert=infra/certs/rds-global-bundle.pem" pnpm tsx db/run-migrate.ts`.
+   **It stops at `0081_tags_rules.sql`** with "Role app_medical_facts is missing..." (0001-0080 are applied; 0081 changes nothing).
+   Then, still as the master over the same tunnel, run
+   `psql "host=<rds endpoint> hostaddr=127.0.0.1 port=15432 dbname=bms user=bms_master" -v ON_ERROR_STOP=1 -f infra/scripts/medical-facts-role.sql`
+   (with the TLS settings of step 5) and run the same `db/run-migrate.ts` command again: it applies 0081 onward. Do this
+   before step 5, while the master still owns `schema_migrations`; see docs/runbooks/medical-facts-role.md.
 5. Run `db-bootstrap.sql` as the master with `psql -v` passwords from SSM (see its header), with
    `PGSSLMODE=verify-full PGSSLROOTCERT=infra/certs/rds-global-bundle.pem` and
    `host=<rds endpoint> hostaddr=127.0.0.1 port=15432` (libpq verifies the name, connects to the tunnel). Idempotent.

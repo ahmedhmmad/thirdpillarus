@@ -46,6 +46,19 @@ function jsonBody(req: Request): unknown {
   }
 }
 
+const FIT_EMPTY = {
+  householdId: 'a1111111-1111-4111-8111-111111111111', householdStatus: 'pending_review', submittedAt: null,
+  snapshot: { familyType: null, memberCount: 0, governorate: null, housing: null, tags: [] }, programs: [], others: [], orphanChildren: [], outsideAid: [],
+};
+/**
+ * Empty 5b answers only for GETs that a screen older than 5b makes on its own while rendering: the review decision panel reads
+ * program fit. (The programs page loads rules and tags only once a program is picked.) Specs that assert 5b
+ * behaviour (tags, outside aid, program fit, rules) mock those routes themselves, so a forgotten mock fails instead of passing on empty data.
+ */
+const FIVE_B_DEFAULTS: Array<[RegExp, unknown]> = [
+  [/^\/api\/households\/[^/]+\/program-fit$/, FIT_EMPTY],
+];
+
 /** Mocks the API. `me` null means signed out (401). Returns every /api request seen, in order. */
 export async function mockApi(page: Page, me: unknown, extra: Record<string, unknown | ((r: Request) => unknown)> = {}): Promise<Recorded[]> {
   const seen: Recorded[] = [];
@@ -63,7 +76,9 @@ export async function mockApi(page: Page, me: unknown, extra: Record<string, unk
     if (url.pathname === '/api/me') {
       return me ? route.fulfill({ json: me }) : route.fulfill({ status: 401, json: { message: 'Unauthorized' } });
     }
-    const hit = table[`${req.method()} ${url.pathname}`];
+    // See FIVE_B_DEFAULTS: only what an older screen needs to render.
+    const byId = req.method() === 'GET' ? FIVE_B_DEFAULTS.find(([re]) => re.test(url.pathname))?.[1] : undefined;
+    const hit = table[`${req.method()} ${url.pathname}`] ?? byId;
     if (hit === undefined) return route.fulfill({ status: 201, json: { ok: true } });
     return route.fulfill({ json: typeof hit === 'function' ? hit(req) : hit });
   });

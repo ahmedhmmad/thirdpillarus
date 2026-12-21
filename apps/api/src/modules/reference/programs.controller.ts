@@ -1,8 +1,8 @@
-import { Body, Controller, Get, Headers, Inject, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiHeader, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import {
-  AttachProgramCountrySchema, CreateProgramSchema, PatchProgramSchema, ProgramMembersQuerySchema, uuidSchema,
-  type AttachProgramCountryInput, type CreateProgramInput, type Page, type PageQuery, type PatchProgramInput, type ProgramMembersQuery, type ProgramMembersView,
+  AttachProgramCountrySchema, CreateProgramSchema, PatchProgramSchema, ProgramMembersQuerySchema, ProgramRulesBodySchema, TestProgramRulesSchema, uuidSchema,
+  type AttachProgramCountryInput, type ProgramRules, type ProgramRulesBody, type RuleTestResult, type TestProgramRulesInput, type CreateProgramInput, type Page, type PageQuery, type PatchProgramInput, type ProgramMembersQuery, type ProgramMembersView,
 } from '@bms/shared';
 import { pageQueryPipe } from '../../platform/pagination';
 import { AnyPermission, Permission } from '../../platform/permission';
@@ -10,6 +10,7 @@ import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { statementLang } from '../money/ledger.controller';
 import { ProgramsService, type ProgramRow } from './programs.service';
+import { TagsService } from './tags.service';
 
 class CreateProgramDoc {
   @ApiProperty({ type: String, example: 'food_baskets' }) code!: string;
@@ -19,7 +20,9 @@ class CreateProgramDoc {
   @ApiPropertyOptional({ type: Boolean, default: false, description: 'One-time aid: listed in One-off mode, no enrollment needed' }) oneOff?: boolean;
 }
 class PatchProgramDoc {
-  @ApiProperty({ type: Boolean, description: 'true: a one-time program; false: monthly' }) oneOff!: boolean;
+  @ApiPropertyOptional({ type: Boolean, description: 'true: a one-time program; false: monthly' }) oneOff?: boolean;
+  @ApiPropertyOptional({ type: Boolean, description: 'Program fit: on Confirm, choose which orphan children to put forward' }) chooseChildren?: boolean;
+  @ApiPropertyOptional({ type: Boolean, description: 'Program fit: on Confirm, ask what the cash is for and the amount requested' }) extraCashDetails?: boolean;
 }
 class ProgramDoc {
   @ApiProperty({ type: String, format: 'uuid' }) id!: string;
@@ -28,6 +31,8 @@ class ProgramDoc {
   @ApiProperty({ type: String }) nameEn!: string;
   @ApiProperty({ type: Boolean }) active!: boolean;
   @ApiProperty({ type: Boolean }) oneOff!: boolean;
+  @ApiProperty({ type: Boolean }) chooseChildren!: boolean;
+  @ApiProperty({ type: Boolean }) extraCashDetails!: boolean;
 }
 class AttachDoc {
   @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
@@ -35,7 +40,10 @@ class AttachDoc {
 
 @Controller('api/programs')
 export class ProgramsController {
-  constructor(@Inject(ProgramsService) private readonly programs: ProgramsService) {}
+  constructor(
+    @Inject(ProgramsService) private readonly programs: ProgramsService,
+    @Inject(TagsService) private readonly rules: TagsService,
+  ) {}
 
   /**
    * Open to `programs` holders (every program) and, read-only, to `approve_applications`, `assistance_log`,
@@ -79,6 +87,35 @@ export class ProgramsController {
     @Req() req: { ctx: RequestCtx },
   ) {
     return this.programs.attachCountry(req.ctx, id, body.countryId);
+  }
+
+  /** The program's suggestion rules (global; they never enroll anyone). `updatedAt` null: none saved yet. */
+  @Get(':id/rules')
+  @Permission('programs', 'global')
+  @ApiResponse({ status: 404, description: 'program_not_found (programId)' })
+  getRules(@Param('id', new ZodPipe(uuidSchema)) id: string, @Req() req: { ctx: RequestCtx }): Promise<ProgramRules> {
+    return this.rules.getProgramRules(req.ctx, id);
+  }
+
+  /** Replaces the rules; audited. 400 form_question_locked when a rule uses a question a published form makes optional. */
+  @Put(':id/rules')
+  @Permission('programs', 'global')
+  @ApiBody({ description: 'ProgramRulesBodySchema: {rules}' })
+  @ApiResponse({ status: 404, description: 'program_not_found (programId)' })
+  @ApiResponse({ status: 400, description: 'form_question_locked (question)' })
+  @ApiResponse({ status: 403, description: 'rule_medical_forbidden' })
+  putRules(@Param('id', new ZodPipe(uuidSchema)) id: string, @Body(new ZodPipe(ProgramRulesBodySchema)) body: ProgramRulesBody, @Req() req: { ctx: RequestCtx }): Promise<ProgramRules> {
+    return this.rules.putProgramRules(req.ctx, id, body.rules);
+  }
+
+  /** "Test against a family": {ok, results[]}. Medical facts read 'unknown' without `medical` in the family's country. */
+  @Post(':id/rules/test')
+  @HttpCode(200)
+  @Permission('programs', 'global')
+  @ApiBody({ description: 'TestProgramRulesSchema: {householdId, rules}' })
+  @ApiResponse({ status: 404, description: 'program_not_found or household_not_found' })
+  testRules(@Param('id', new ZodPipe(uuidSchema)) id: string, @Body(new ZodPipe(TestProgramRulesSchema)) body: TestProgramRulesInput, @Req() req: { ctx: RequestCtx }): Promise<RuleTestResult> {
+    return this.rules.testProgramRules(req.ctx, id, body.householdId, body.rules);
   }
 
   @Get(':id/members')

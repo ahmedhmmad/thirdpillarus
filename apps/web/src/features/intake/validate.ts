@@ -1,4 +1,4 @@
-import { MONTHLY_INCOME_REQUIRED, makeValidatedIntakeSchema, type ResolvedQuestion } from '@bms/shared';
+import { EVACUATION_DATE_FUTURE, EVACUATION_DATE_NOT_EVACUATED, EVACUATION_DATE_REQUIRED, MONTHLY_INCOME_REQUIRED, makeValidatedIntakeSchema, type ResolvedQuestion } from '@bms/shared';
 import type { ApiError } from '../../api/client';
 import { idState, toPayload, type IntakeForm } from './model';
 
@@ -37,8 +37,12 @@ const EXACT: Record<string, string> = {
 /** Maps one Zod issue (path and English message) to an i18n key. Unknown messages fall back to a generic localized one. */
 export function issueKey(path: ReadonlyArray<string | number>, message: string): string {
   if (message === MONTHLY_INCOME_REQUIRED) return 'intake.err.incomeRequired';
+  if (message === EVACUATION_DATE_REQUIRED) return 'intake.err.evacuatedOnRequired';
+  if (message === EVACUATION_DATE_NOT_EVACUATED) return 'intake.err.evacuatedOnNotEvacuated';
+  if (message === EVACUATION_DATE_FUTURE) return 'intake.err.evacuatedOnFuture';
   if (path.includes('wealth')) return 'intake.err.amount';
   if (path.includes('scopes')) return 'intake.err.scopes';
+  if (message === 'required' && path[path.length - 1] === 'evacuated') return 'intake.err.evacuatedRequired';
   if (EXACT[message]) return EXACT[message]!;
   if (message.startsWith('consent entry missing')) return 'intake.err.consent';
   if (message.endsWith('has no children')) return 'intake.err.noChildren';

@@ -66,9 +66,9 @@ describe('ReviewDecisionSchema', () => {
     expect(ReviewDecisionSchema.safeParse({ decision: 'deny', reason: 'other', comment: 'x' }).success).toBe(true);
     expect(ReviewDecisionSchema.safeParse({ decision: 'deny', reason: 'criteria' }).success).toBe(true);
   });
-  it('rejects approve and waiting_list with no programs', () => {
-    expect(ReviewDecisionSchema.safeParse({ decision: 'approve', programIds: [], meeting }).success).toBe(false);
-    expect(ReviewDecisionSchema.safeParse({ decision: 'waiting_list', programIds: [], meeting }).success).toBe(false);
+  it('accepts an empty program list (the API allows it only after program fit with none chosen)', () => {
+    expect(ReviewDecisionSchema.safeParse({ decision: 'approve', programIds: [], meeting }).success).toBe(true);
+    expect(ReviewDecisionSchema.safeParse({ decision: 'approve', meeting }).success).toBe(false);
     expect(ReviewDecisionSchema.safeParse({ decision: 'approve', programIds: [pid], meeting }).success).toBe(true);
   });
 });

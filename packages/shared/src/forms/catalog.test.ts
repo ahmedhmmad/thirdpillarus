@@ -19,7 +19,7 @@ describe('form question catalog', () => {
     // The readers the grep found (duplicate checks, zakat, messaging, digital ID, family units) plus the plan minimum.
     const found = ['familyType', 'governorate', 'details', 'member.name', 'member.dob', 'member.gender', 'member.idNumber', 'member.muslim', 'member.sayyid',
       'phone', 'member.hasWealth', 'wealth.monthlyIncome', 'wealth.cash', 'wealth.gold', 'wealth.silver', 'wealth.otherAssets', 'wealth.owedToThem',
-      'wealth.debts', 'wealth.rent', 'medical.condition', 'medical.evacuated'];
+      'wealth.debts', 'wealth.rent', 'medical.condition', 'medical.evacuated', 'medical.evacuatedOn'];
     expect(LOCK_SOURCES.map((s) => s.id).sort()).toEqual([...found].sort());
     for (const id of found) expect(byId(id)?.locked, id).toBeDefined();
     expect([...LOCKED_IDS].sort()).toEqual([...found].sort());
@@ -50,6 +50,14 @@ describe('form question catalog', () => {
   it('the plan minimum is locked', () => {
     for (const id of ['member.idNumber', 'phone', 'member.dob', 'member.name', 'member.gender', 'familyType', 'governorate', 'details', 'medical.condition', 'medical.evacuated', 'wealth.cash', 'wealth.rent', 'wealth.monthlyIncome'])
       expect(LOCKED_IDS.has(id), id).toBe(true);
+  });
+
+  it('evacuation date is required only when evacuated is yes', () => {
+    const q = resolveForm({}, 'staff')['medical.evacuatedOn']!;
+    expect(q).toMatchObject({ required: false, conditional: true, conditionalOn: 'evacuated', locked: true });
+    expect(isRequiredNow(q, { evacuated: 'yes' })).toBe(true);
+    expect(isRequiredNow(q, { evacuated: 'no', hasWealth: 'yes' })).toBe(false);
+    expect(isRequiredNow(q, {})).toBe(false);
   });
 
   it('monthly income is conditional: required when hasIncome is yes, never required otherwise', () => {

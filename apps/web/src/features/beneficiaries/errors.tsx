@@ -60,6 +60,7 @@ const CODES: Record<string, string> = {
   wakalah_not_found: 'beneficiaries.err.notFound',
   person_not_found: 'beneficiaries.err.notFound',
   held_balance: 'beneficiaries.err.heldBalance',
+  outside_aid_dates: 'outsideAid.err.dates',
   'no id number on file': 'beneficiaries.err.noId',
   no_assessment: 'beneficiaries.err.noAssessment',
   no_settings: 'beneficiaries.err.noSettings',

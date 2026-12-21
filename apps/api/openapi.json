@@ -969,6 +969,65 @@
         }
       }
     },
+    "/api/programs/{id}/rules": {
+      "get": {
+        "operationId": "ProgramsController_getRules",
+        "parameters": [],
+        "responses": {
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      },
+      "put": {
+        "operationId": "ProgramsController_putRules",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "ProgramRulesBodySchema: {rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "403": {
+            "description": "rule_medical_forbidden"
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/rules/test": {
+      "post": {
+        "operationId": "ProgramsController_testRules",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "TestProgramRulesSchema: {householdId, rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "404": {
+            "description": "program_not_found or household_not_found"
+          }
+        }
+      }
+    },
     "/api/programs/{id}/members": {
       "get": {
         "operationId": "ProgramsController_members",
@@ -1101,6 +1160,93 @@
         "responses": {
           "200": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/tags": {
+      "get": {
+        "operationId": "TagsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "TagSchema[]: every tag, in display order"
+          }
+        }
+      },
+      "post": {
+        "operationId": "TagsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "CreateTagSchema: {key, nameEn, nameAr, rules, active?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "403": {
+            "description": "rule_medical_forbidden"
+          },
+          "409": {
+            "description": "tag_key_exists (key)"
+          }
+        }
+      }
+    },
+    "/api/tags/test": {
+      "post": {
+        "operationId": "TagsController_test",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "TestTagSchema: {personId, rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "404": {
+            "description": "rule_person_not_found"
+          }
+        }
+      }
+    },
+    "/api/tags/{id}": {
+      "patch": {
+        "operationId": "TagsController_patch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "PatchTagSchema: {nameEn?, nameAr?, rules?, active?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "403": {
+            "description": "rule_medical_forbidden"
+          },
+          "404": {
+            "description": "tag_not_found"
           }
         }
       }
@@ -1713,6 +1859,28 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PersonDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/evacuation": {
+      "patch": {
+        "operationId": "HouseholdsController_patchEvacuation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "EvacuationUpdateSchema: {evacuated, evacuatedOn?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
               }
             }
           }
@@ -2602,6 +2770,144 @@
         },
         "responses": {
           "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/outside-aid": {
+      "get": {
+        "operationId": "OutsideAidController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "OutsideAidController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideAidDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/outside-aid/{entryId}": {
+      "patch": {
+        "operationId": "OutsideAidController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideAidDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "operationId": "OutsideAidController_remove",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/home-matches": {
+      "get": {
+        "operationId": "HomeMatchesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/home-matches/{id}/{action}": {
+      "post": {
+        "operationId": "HomeMatchesController_act",
+        "parameters": [
+          {
+            "name": "action",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "link",
+                "visit",
+                "dismiss",
+                "undo"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/program-fit": {
+      "get": {
+        "operationId": "ProgramFitController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "operationId": "ProgramFitController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProgramFitDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/program-fit/submit": {
+      "post": {
+        "operationId": "ProgramFitController_submit",
+        "parameters": [],
+        "responses": {
+          "200": {
             "description": ""
           }
         }
@@ -10395,6 +10701,69 @@
         }
       }
     },
+    "/api/dashboard/insights": {
+      "get": {
+        "operationId": "DashboardController_insights",
+        "parameters": [
+          {
+            "name": "countryIds",
+            "required": true,
+            "in": "query",
+            "description": "One or more country ids: repeat the parameter or separate them with commas. Each must be one the user holds the permission in.",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "InsightsDashboardSchema: people per tag, families with outside aid running today, and open possible-same-home pairs, per country and combined. Never any medical answer."
+          },
+          "403": {
+            "description": "permission_needed (needsPermission, countryName)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "countries_duplicate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/dashboard/recent": {
       "get": {
         "operationId": "DashboardController_recent",
@@ -13979,11 +14348,16 @@
           "oneOff": {
             "type": "boolean",
             "description": "true: a one-time program; false: monthly"
+          },
+          "chooseChildren": {
+            "type": "boolean",
+            "description": "Program fit: on Confirm, choose which orphan children to put forward"
+          },
+          "extraCashDetails": {
+            "type": "boolean",
+            "description": "Program fit: on Confirm, ask what the cash is for and the amount requested"
           }
-        },
-        "required": [
-          "oneOff"
-        ]
+        }
       },
       "ProgramDoc": {
         "type": "object",
@@ -14006,6 +14380,12 @@
           },
           "oneOff": {
             "type": "boolean"
+          },
+          "chooseChildren": {
+            "type": "boolean"
+          },
+          "extraCashDetails": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -14014,7 +14394,9 @@
           "nameAr",
           "nameEn",
           "active",
-          "oneOff"
+          "oneOff",
+          "chooseChildren",
+          "extraCashDetails"
         ]
       },
       "AttachDoc": {
@@ -14224,6 +14606,136 @@
         },
         "required": [
           "body"
+        ]
+      },
+      "OutsideAidDoc": {
+        "type": "object",
+        "properties": {
+          "organisation": {
+            "type": "string"
+          },
+          "aidType": {
+            "type": "string",
+            "description": "What kind of aid, in the staff member's words"
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "example": "150.00",
+            "description": "Given together with currency"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "EGP",
+              "ILS",
+              "JOD"
+            ],
+            "nullable": true
+          },
+          "fromDate": {
+            "type": "string",
+            "example": "2026-01-31"
+          },
+          "toDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-06-30",
+            "description": "Not before fromDate, else 400 outside_aid_dates"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "organisation",
+          "aidType",
+          "fromDate"
+        ]
+      },
+      "FitExtraDoc": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "description": "What the cash is for"
+          },
+          "amount": {
+            "type": "string",
+            "example": "150.00",
+            "description": "Amount requested, in local currency"
+          }
+        },
+        "required": [
+          "purpose",
+          "amount"
+        ]
+      },
+      "FitDecisionDoc": {
+        "type": "object",
+        "properties": {
+          "programId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "confirm",
+              "waitlist",
+              "not_now"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "criteria",
+              "family_declined",
+              "other_organisation",
+              "no_funding",
+              "other"
+            ],
+            "description": "Required for not_now"
+          },
+          "reasonText": {
+            "type": "string",
+            "description": "Required when the reason is other"
+          },
+          "extra": {
+            "description": "General Cash on confirm, else 400 program_fit_cash_details",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FitExtraDoc"
+              }
+            ]
+          },
+          "childPersonIds": {
+            "description": "Orphan Sponsorship on confirm: children under 18 with the Orphan tag, else 400 program_fit_children",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "programId",
+          "decision"
+        ]
+      },
+      "SaveProgramFitDoc": {
+        "type": "object",
+        "properties": {
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FitDecisionDoc"
+            }
+          }
+        },
+        "required": [
+          "decisions"
         ]
       }
     }

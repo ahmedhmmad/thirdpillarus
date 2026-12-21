@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { sql } from 'kysely';
-import { startTestDb, type TestDb } from '@bms/test-db';
+import { bootstrapMasterRoles, startTestDb, type TestDb } from '@bms/test-db';
 import { migrate } from './migrate';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,6 +27,28 @@ describe('migrations', () => {
   });
   afterAll(async () => {
     await db.stop();
+  });
+
+  it('without the master-created role app_medical_facts, 0081 stops with the runbook message and changes nothing', async () => {
+    await expect(migrate(db.url)).rejects.toThrow(/0081_tags_rules\.sql.*app_medical_facts is missing.*db-bootstrap\.sql.*medical-facts-role\.md/s);
+    expect(await query(db.url, `select 1 from schema_migrations where name = '0081_tags_rules.sql'`)).toEqual([]);
+    expect(await query(db.url, `select to_regclass('public.tags') t`)).toEqual([{ t: null }]);
+    await bootstrapMasterRoles(db.url);
+  });
+
+  it('0082 also stops with the runbook message when app_medical_facts is missing, and changes nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mig-'));
+    try {
+      cpSync(join(here, 'migrations'), dir, { recursive: true, filter: (f) => !/[\\/]0(08[2-9]|09\d|1\d\d)_/.test(f) });
+      await migrate(db.url, dir);
+      await query(db.url, `alter role app_medical_facts rename to app_medical_facts_away`);
+      await expect(migrate(db.url)).rejects.toThrow(/0082_retag\.sql.*app_medical_facts is missing.*medical-facts-role\.md/s);
+      expect(await query(db.url, `select 1 from schema_migrations where name = '0082_retag.sql'`)).toEqual([]);
+      expect(await query(db.url, `select to_regprocedure('app.retag_tags()') f`)).toEqual([{ f: null }]);
+    } finally {
+      await query(db.url, `alter role app_medical_facts_away rename to app_medical_facts`);
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('migrate is idempotent: second run applies 0 new files', async () => {
@@ -117,6 +139,38 @@ describe('migrations', () => {
     ]);
   });
 
+  it('0088 adds the program fit settings off by default and switches them on once for orphan sponsorship and general cash', async () => {
+    const fresh = await startTestDb();
+    const dir = mkdtempSync(join(tmpdir(), 'mig-'));
+    try {
+      await bootstrapMasterRoles(fresh.url);
+      cpSync(join(here, 'migrations'), dir, { recursive: true, filter: (f) => !/[\\/]0(08[8-9]|09\d|1\d\d)_/.test(f) });
+      await migrate(fresh.url, dir);
+      await query(fresh.url, `insert into programs (code, name_ar, name_en) values
+        ('orph', 'x', 'Orphans'), ('kafala', 'كفالة الأيتام', 'Kafala'), ('os_gz', 'ب', 'Orphan Sponsorship · Gaza'),
+        ('cash', 'x', 'Cash'), ('gc_gz', 'ب', 'General Cash Assistance · Gaza'), ('nq', 'مساعدة نقدية طارئة', 'Emergency'),
+        ('food', 'طرود غذائية', 'Food parcels'), ('orphanage', 'ترميم', 'Orphanage repairs')`);
+      await migrate(fresh.url);
+      const rows = await query<{ code: string; choose_children: boolean; extra_cash_details: boolean }>(fresh.url,
+        `select code, choose_children, extra_cash_details from programs order by code`);
+      expect(rows).toEqual([
+        { code: 'cash', choose_children: false, extra_cash_details: true },
+        { code: 'food', choose_children: false, extra_cash_details: false },
+        { code: 'gc_gz', choose_children: false, extra_cash_details: true },
+        { code: 'kafala', choose_children: true, extra_cash_details: false },
+        { code: 'nq', choose_children: false, extra_cash_details: true },
+        { code: 'orph', choose_children: true, extra_cash_details: false },
+        { code: 'orphanage', choose_children: false, extra_cash_details: false },
+        { code: 'os_gz', choose_children: true, extra_cash_details: false },
+      ]);
+      await query(fresh.url, `insert into programs (code, name_ar, name_en) values ('orphan', 'x', 'Orphan Sponsorship')`);
+      expect(await query(fresh.url, `select choose_children from programs where code = 'orphan'`)).toEqual([{ choose_children: false }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      await fresh.stop();
+    }
+  });
+
   it('Phase 3a money tables force RLS and carry the audit trigger', async () => {
     await migrate(db.url);
     const tables = ['assistance_events', 'event_resolutions', 'ledger_accounts', 'ledger_entries', 'ledger_journals', 'reversal_requests'];
@@ -162,6 +216,7 @@ describe('migrations', () => {
       for (const r of ['app_owner', 'app_migrator', 'app_api', 'app_worker', 'app_hooks', 'app_public']) {
         await query(other.url, `create role ${r} nologin`);
       }
+      await bootstrapMasterRoles(other.url);
       await expect(migrate(other.url)).resolves.toBeUndefined();
       const bypass = await query(other.url, `select rolname from pg_roles where rolname like 'app\\_%' and rolbypassrls`);
       expect(bypass).toEqual([]);

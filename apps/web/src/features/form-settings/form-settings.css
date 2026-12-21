@@ -53,3 +53,4 @@
 .fs-preview-fields { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
 .fs-preview .apl { min-block-size: 0; }
 .fs-label textarea { resize: none; overflow: hidden; font: inherit; line-height: 1.35; }
+.fs-used { font-weight: 700; color: var(--c-navy); }

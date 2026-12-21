@@ -69,6 +69,8 @@ function Screen({ countryId, code }: { countryId: string; code: string }) {
   // What the admin has typed since the last server answer; null means "show the server's draft (or published)".
   const [local, setLocal] = useState<FormOverrides | null>(null);
   const effective: FormOverrides = local ?? data?.draft?.overrides ?? data?.published?.overrides ?? {};
+  const usedByRef = useRef(data?.usedBy ?? {});
+  usedByRef.current = data?.usedBy ?? {};
   const latest = useRef<FormOverrides>(effective);
   latest.current = effective;
   const stamp = useRef<string | undefined>(undefined);
@@ -95,7 +97,7 @@ function Screen({ countryId, code }: { countryId: string; code: string }) {
       dirty.current = false;
       setSaved('saving');
       try {
-        const body = { overrides: clean(latest.current), ...(stamp.current ? { updatedAt: stamp.current } : {}) };
+        const body = { overrides: clean(latest.current, usedByRef.current), ...(stamp.current ? { updatedAt: stamp.current } : {}) };
         const v = await api<FormVersion>(`/api/form-settings/${countryId}/draft`, { method: 'PUT', json: body });
         stamp.current = v.updatedAt;
         qc.setQueryData<FormSettingsData>(qk(countryId), (d) => (d ? { ...d, draft: v } : d));
@@ -172,9 +174,10 @@ function Screen({ countryId, code }: { countryId: string; code: string }) {
   const who = (id: string) => (id === me?.id ? t('formSettings.byYou') : t('formSettings.byOther'));
   const pending = saved === 'saving' || dirty.current || busy !== null;
 
+  const usedBy = data.usedBy ?? {};
   const sections = SECTIONS.map((s) => ({
     id: s,
-    rows: EDITABLE.filter((q) => q.section === s).map((q) => ({ q, r: rowOf(q, effective) }))
+    rows: EDITABLE.filter((q) => q.section === s).map((q) => ({ q, r: rowOf(q, effective, usedBy) }))
       .filter(({ q, r }) => !needle || [r.labelEn, r.labelAr, q.labelEn, q.labelAr].some((x) => x.toLowerCase().includes(needle))),
   })).filter((s) => s.rows.length > 0);
 
@@ -205,6 +208,13 @@ function Screen({ countryId, code }: { countryId: string; code: string }) {
                       </label>
                     </div>
                     <div className="fs-side">
+                      {r.uses.map((u) => (
+                        <span key={`${u.kind}-${u.nameEn}`} className="fs-why fs-used" data-testid="used-by">
+                          {t(u.kind === 'tag' ? 'formSettings.usedByTag' : 'formSettings.usedByProgram', { name: lang === 'ar' ? u.nameAr : u.nameEn })}
+                        </span>
+                      ))}
+                      {r.uses.length > 0 && !q.locked && <Badge tone="neutral">{t(r.fixed ? 'formSettings.alwaysRequired' : 'formSettings.lockedOptional')}</Badge>}
+                      {r.uses.length > 0 && !q.locked && !r.fixed && <span className="fs-why">{t('formSettings.canRequire')}</span>}
                       {q.locked && (
                         <>
                           <Badge tone="neutral">{t(conditional ? 'formSettings.conditionalRequired' : r.fixed ? 'formSettings.alwaysRequired' : 'formSettings.lockedOptional')}</Badge>
@@ -276,7 +286,7 @@ function Screen({ countryId, code }: { countryId: string; code: string }) {
             </span>
           </div>
           <p className="fs-muted">{t('formSettings.previewNote')}</p>
-          <Preview overrides={clean(effective)} lang={preview} />
+          <Preview overrides={clean(effective, usedBy)} lang={preview} />
         </section>
       )}
     </>

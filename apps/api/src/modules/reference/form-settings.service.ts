@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
-import { FORM_QUESTIONS, type FormOverrides, type FormSettings, type FormVersion } from '@bms/shared';
+import { FORM_QUESTIONS, type FormOverrides, type FormSettings, type FormVersion, type QuestionUses } from '@bms/shared';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { FormError } from './form-settings.errors';
+import { usedQuestionIds } from './tags.service';
 
 interface Raw {
   id: string; version: number; status: FormVersion['status']; overrides: FormOverrides; note: string | null;
@@ -16,14 +17,18 @@ const toVersion = (r: Raw): FormVersion => ({
   createdBy: r.created_by, createdAt: r.created_at, publishedAt: r.published_at, updatedAt: r.updated_at,
 });
 
-/** The first locked question the overrides make optional where a form asks for it today (staff or public default required). */
-export function lockedViolation(overrides: FormOverrides): string | null {
+/**
+ * The first locked question the overrides make optional where a form asks for it today (staff or public default required).
+ * `usedBy`: questions a tag or program rule reads are locked too; one that is optional by default stays editable.
+ */
+export function lockedViolation(overrides: FormOverrides, usedBy: QuestionUses = {}): string | null {
   for (const [id, o] of Object.entries(overrides)) {
     if (o.required !== false) continue;
     const q = FORM_QUESTIONS.find((x) => x.id === id);
-    if (!q?.locked) continue;
+    const used = Object.prototype.hasOwnProperty.call(usedBy, id) && usedBy[id]!.length > 0;
+    if (!q || (!q.locked && !used)) continue;
     const requiredSomewhere = q.required || (q.publicDefault?.required ?? q.required);
-    if (requiredSomewhere && !q.locked.conditional) return `${q.labelEn} (${q.labelAr})`;
+    if (requiredSomewhere && !q.locked?.conditional) return `${q.labelEn} (${q.labelAr})`;
   }
   return null;
 }
@@ -41,17 +46,18 @@ export class FormSettingsService {
         published: rows.find((r) => r.status === 'published') ?? null,
         draft: rows.find((r) => r.status === 'draft') ?? null,
         history: rows.filter((r) => r.status !== 'draft'),
+        usedBy: await usedQuestionIds(tx),
       };
     });
   }
 
   /** Creates the draft (numbered max+1) or updates the existing one; a stale `updatedAt` is refused. */
   saveDraft(ctx: RequestCtx, countryId: string, overrides: FormOverrides, updatedAt?: string): Promise<FormVersion> {
-    const bad = lockedViolation(overrides);
-    if (bad) {
-      throw new FormError('form_question_locked', `The question "${bad}" cannot be made optional: it is required by default and is used by eligibility, duplicate checks or zakat. Remove that change and save again.`, { question: bad });
-    }
     return withTx(ctx, async (tx) => {
+      const bad = lockedViolation(overrides, await usedQuestionIds(tx));
+      if (bad) {
+        throw new FormError('form_question_locked', `The question "${bad}" cannot be made optional: it is required by default and is used by eligibility, duplicate checks, zakat or a tag or program rule. Remove that change and save again.`, { question: bad });
+      }
       const cur = (await sql<{ id: string; stale: boolean }>`
         select id, (${updatedAt ?? null}::timestamptz is not null and updated_at <> ${updatedAt ?? null}::timestamptz) as stale
         from form_versions where country_id = ${countryId}::uuid and status = 'draft' for update`.execute(tx)).rows[0];
@@ -86,8 +92,11 @@ export class FormSettingsService {
       const seen = (await sql<{ id: string }>`select id from form_versions where country_id = ${countryId}::uuid and status = 'draft'`.execute(tx)).rows[0];
       if (!seen) throw new FormError('form_no_draft', 'There is no draft to publish. Save your changes as a draft first, then publish.');
       // Waits if another publish holds the draft; once that one commits the draft is no longer one, and this publish is refused.
-      const locked = (await sql<{ id: string }>`select id from form_versions where id = ${seen.id}::uuid and status = 'draft' for update`.execute(tx)).rows[0];
+      const locked = (await sql<{ id: string; overrides: FormOverrides }>`select id, overrides from form_versions where id = ${seen.id}::uuid and status = 'draft' for update`.execute(tx)).rows[0];
       if (!locked) throw conflict();
+      // A rule saved since the draft (or a restored old version) may now use a question the draft makes optional.
+      const bad = lockedViolation(locked.overrides, await usedQuestionIds(tx));
+      if (bad) throw new FormError('form_question_locked', `The question "${bad}" cannot be made optional: a tag or program rule or eligibility uses it. Make it required in the draft, then publish.`, { question: bad });
       try {
         await sql`update form_versions set status = 'archived', updated_at = now() where country_id = ${countryId}::uuid and status = 'published'`.execute(tx);
         const r = await sql<Raw>`update form_versions set status = 'published', published_at = now(), updated_at = now(), note = ${note?.trim() || null}

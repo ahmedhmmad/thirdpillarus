@@ -4,6 +4,7 @@
     "loading": "Loading..."
   },
   "nav": {
+    "tags": "Tags",
     "home": "Home",
     "beneficiaries": "Beneficiaries",
     "distributions": "Distributions",
@@ -28,6 +29,7 @@
     "viewsLabel": "Beneficiary views",
     "allBeneficiaries": "All beneficiaries",
     "byProgram": "By program",
+    "homeMatches": "Possible same home",
     "reviewDone": "Completed reviews",
     "invitations": "Invitations",
     "logAssistance": "Log assistance",
@@ -264,6 +266,24 @@
     }
   },
   "programs": {
+    "rules": {
+      "title": "Rules to suggest families in programs",
+      "intro": "A family is suggested when all of these are true. Tags and current program enrolments can be used here. With no conditions, staff add families by hand.",
+      "program": "Program",
+      "none": "No rule: families are only added by staff.",
+      "editTags": "Edit how tags are assigned",
+      "testTitle": "Test against a family",
+      "testPick": "Family",
+      "testSearch": "Find a family",
+      "choose": "Choose a program to see its rules",
+      "testNoCountry": "Open a country workspace where you can see beneficiaries to test a rule on a family.",
+      "testNone": "No families found in this country.",
+      "save": "Save program rules (logged)",
+      "saved": "Rules saved.",
+      "match": "Would be suggested",
+      "noMatch": "Would not be suggested",
+      "loadFailed": "The rules could not be loaded. Reload the page; if it keeps happening, tell a System Admin."
+    },
     "title": "Programs",
     "code": "Code",
     "nameEn": "Name (English)",
@@ -296,7 +316,12 @@
     "fundedGroup": "Partners funding {name}",
     "fundedNone": "No partners · Third Pillar Charity funds this program in full.",
     "fundedSome": "Each distribution from this program lets you set how much each partner covers. Third Pillar Charity covers the rest.",
-    "fundedNoPartners": "No active partners yet. Add one under Admin & settings, Partners."
+    "fundedNoPartners": "No active partners yet. Add one under Admin & settings, Partners.",
+    "fitSettings": "Show program fit questions",
+    "chooseChildren": "Choose children to put forward",
+    "chooseChildrenHelp": "On Confirm in program fit, staff choose which children under 18 with the Orphan tag to put forward.",
+    "extraCashDetails": "Ask for extra cash details",
+    "extraCashDetailsHelp": "On Confirm in program fit, staff record what the cash is for and the amount requested."
   },
   "rates": {
     "title": "Rates",
@@ -524,6 +549,8 @@
       "safeguarding": "A home visit and safeguarding check are required before approval."
     },
     "medical": {
+      "evacuated": "Medically evacuated from Gaza?",
+      "evacuatedOn": "Date of evacuation",
       "note": "Medical details are visible only to staff who hold the medical permission.",
       "needs": "{name} needs medical support",
       "condition": "Condition / diagnosis",
@@ -628,6 +655,10 @@
       "tooManyRequests": "Too many intake requests from your account in one minute. Wait a minute, then try again."
     },
     "err": {
+      "evacuatedRequired": "Answer Yes or No: was this person medically evacuated? Tags and program rules need the answer for every person with medical needs.",
+      "evacuatedOnRequired": "Enter the date of evacuation; it is required because the person was evacuated, and tags and program rules need it. Ask the family or check their medical papers.",
+      "evacuatedOnNotEvacuated": "Remove the evacuation date, or answer Yes to medically evacuated.",
+      "evacuatedOnFuture": "The evacuation date cannot be in the future. Check the date with the family.",
       "required": "Required",
       "name": "Enter a name in Arabic or English",
       "date": "Enter a valid date",
@@ -656,6 +687,45 @@
       "scopes": "Choose at least one scope"
     }
   },
+  "homeMatches": {
+    "title": "Possible same home",
+    "eyebrow": "Records · staff review",
+    "lede": "The system compares the addresses families gave at intake. Check each possible match, by phone or a visit if needed, then link them as one home or mark them as different.",
+    "privacy": "Only staff in this country see this list. Families never see or search other families, and linking a home doesn't share any family's details with another.",
+    "totals": "Totals",
+    "kpi": { "waiting": "Waiting for review", "linkedThisMonth": "Linked this month", "familiesSharing": "Families who say they share a home" },
+    "empty": "No possible matches to review. The system checks addresses every night and when an intake is saved.",
+    "cardTitle": { "same": "Same place and unit", "similarUnit": "Same place, similar unit number", "similarName": "Similar place name, same unit" },
+    "strength": { "high": "High match", "medium": "Medium match" },
+    "noName": "No head recorded",
+    "people": "{n} people",
+    "registered": "registered {date}",
+    "caseWorker": "case worker {name}",
+    "nobody": "no case worker yet",
+    "shares": { "none": "said no other families", "related": "said another family shares, related", "unrelated": "said another family shares, not related", "unknown": "not asked about sharing" },
+    "reason": {
+      "same_area": "Same area and governorate",
+      "same_name": "Same building, shelter or camp name",
+      "same_units": "Same unit numbers (building, floor, flat, tent or classroom)",
+      "unit_digits_swapped": "A unit number differs only by digit order (possible typing mistake)",
+      "unit_one_edit": "A unit number differs by one character (possible typing mistake)",
+      "name_similar": "The place names are spelled almost the same",
+      "both_share": "Both families said another family shares the home"
+    },
+    "action": { "link": "Same home: link", "visit": "Needs a visit", "dismiss": "Not the same home", "undo": "Undo" },
+    "result": {
+      "linked": "Linked as one home",
+      "visit": "Visit requested · assigned to {name}",
+      "dismissed": "Marked as different homes · suggested again only if an address changes"
+    },
+    "err": {
+      "alreadyDecided": "This pair was already decided by someone else. The list has been refreshed: use Undo first if it needs changing.",
+      "nothingToUndo": "There is nothing to undo: this pair is still waiting for review.",
+      "notFound": "This pair is not in your country's list any more. It may have been removed; refresh the page.",
+      "forbidden": "You need the Beneficiaries permission in this country to review same-home matches. Ask your Country Manager to give it to you.",
+      "generic": "The change could not be saved. Try again; if it keeps failing, tell your System Admin."
+    }
+  },
   "byProgram": {
     "title": "By program",
     "eyebrow": "Records",
@@ -671,6 +741,12 @@
     "csvFailed": "The CSV could not be downloaded. Try again."
   },
   "beneficiaries": {
+    "tags": {
+      "col": "Tags",
+      "none": "No tags",
+      "changed": "Tags changed since enrolment",
+      "changedNote": "A tag was added or removed after this family was enrolled in a program. Check that its programs still fit."
+    },
     "title": "Beneficiaries",
     "eyebrow": "Records",
     "household": "Family record",
@@ -782,6 +858,15 @@
       }
     },
     "medical": {
+      "editEvacuation": "Edit evacuation",
+      "editEvacuationFor": "Edit evacuation answers of {name}",
+      "saveEvacuation": "Save evacuation",
+      "cancel": "Cancel",
+      "evacuationSaved": "Evacuation answers saved. The family's tags were re-checked.",
+      "evacuated": "Evacuated",
+      "evacuatedOn": "Evacuation date",
+      "evacuationMissing": "Evacuation date missing",
+      "evacuationMissingHint": "A Country Manager or case worker who holds the medical permission can add the date here, under Edit evacuation. Until then new tags are not given on it, and a tag the person already holds is kept.",
       "none": "No medical needs recorded.",
       "conditions": "Conditions",
       "diagnosis": "Diagnosis",
@@ -1110,6 +1195,8 @@
       "handled": "Handled"
     },
     "err": {
+      "program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
+      "program_fit_changed": "The programs sent from program fit changed after you opened this page, so nothing was decided. Reload the page and decide again.",
       "safeguarding_pending": "The safeguarding visit has not been recorded yet. Record it before approving.",
       "own_intake": "You cannot decide an application you created yourself. Another approver must decide it.",
       "already_decided": "This item was already decided by someone else. Reload the list.",
@@ -1901,6 +1988,16 @@
     }
   },
   "errors": {
+    "program_fit_incomplete": "Every suggested program needs a decision before sending for approval. Still open: {programs}. Choose Confirm, Waitlist or Not now for each; the staff member doing the intake can do this.",
+    "program_fit_cash_details": "Confirming {program} needs what the cash is for and the amount requested. Fill in both, then save.",
+    "program_fit_children": "Confirming {program} needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check the father’s status on the profile.",
+    "program_fit_program_unavailable": "This program is not active in this country, so it cannot be chosen. Reload the page; a System Admin can switch the program on for this country.",
+    "program_fit_closed": "Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.",
+    "program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
+    "program_fit_changed": "The programs sent from program fit changed after you opened this page, so nothing was decided. Reload the page and decide again.",
+    "rule_medical_forbidden": "This rule uses medical answers (conditions, evacuation or urgency), so saving it or switching it on needs Medical access; otherwise the tag would reveal medical answers. Ask a user with Medical access to save it, or remove the medical conditions.",
+    "medical_forbidden": "Changing medical answers needs the medical permission in this country. Ask a Country Manager or System Admin to grant it.",
+    "medical_need_not_found": "This person has no medical needs on file, so there is no evacuation answer to change. Medical needs are added at intake.",
     "duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",
     "document_type_delete_disabled": "Document types are never deleted, because documents may already use them. Switch the type off instead.",
     "permission_denied": "You do not have the {missingPermission} permission in this country. Ask a Country Manager or System Admin to grant it.",
@@ -1954,7 +2051,10 @@
     "exception_not_holder": "A person you chose to grant did not hold this number when the batch was cut off, so the batch cannot cover it. Decline, or record consent on the person’s record.",
     "quiet_hours_invalid": "The quiet hours start and end at the same time, so there would be no time to send in. Choose different times: an end earlier than the start means the quiet time runs overnight. Only a System Admin can change country settings.",
     "country_setting_invalid": "The setting {setting} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.",
-    "form_question_locked": "The question {question} cannot be made optional: it is required by default because eligibility, duplicate checks or zakat depend on it. Remove that change and save again.",
+    "form_question_locked": "The question {question} cannot be optional: it is required by default and eligibility, duplicate checks, zakat, or a tag or program rule depend on it. Keep it required (in form settings, or remove it from the rule) and save again.",
+    "tag_not_found": "This tag does not exist. Reload the tag list; ask a System Admin if it should be there.",
+    "tag_key_exists": "A tag with the key {key} already exists. Choose a different key, or edit the existing tag.",
+    "rule_person_not_found": "This person is not on file in your countries. Pick a person from a family you can open, or ask a Country Manager for access.",
     "form_no_draft": "There is no draft to publish. Save your changes as a draft first, then publish.",
     "form_draft_changed": "Another admin changed this draft. Reload to see their changes.",
     "form_publish_conflict": "Another admin published at the same moment. Reload to see the current published version.",
@@ -2550,6 +2650,8 @@
     }
   },
   "formSettings": {
+    "usedByTag": "Used by the tag “{name}”",
+    "usedByProgram": "Used by the program “{name}”",
     "title": "Intake form settings",
     "eyebrow": "Form admins only",
     "intro": "Each location has its own intake form and link. Edit the wording in English and Arabic and choose what is required. Questions marked with a lock cannot be made optional because the system depends on them.",
@@ -3713,6 +3815,37 @@
     }
   },
   "dashboard": {
+    "byTag": {
+      "title": "By tag",
+      "note": "People with each tag right now. A person can have more than one tag, so the numbers can add up to more than the people.",
+      "none": "No one has a tag yet."
+    },
+    "outsideAid": {
+      "title": "Outside aid reported",
+      "note": "Aid families report receiving from other charities. Amounts are not added up: they are optional and in different currencies. Not counted in Third Pillar's totals.",
+      "rangesLabel": "Period",
+      "ranges": {
+        "year": "Last 12 months",
+        "all": "All time"
+      },
+      "households": "Households reporting",
+      "householdsNote": "Households with at least one entry",
+      "share": "Share of households reporting",
+      "shareNote": {
+        "year": "{n} of {total} active households",
+        "all": "{n} of {total} households ever registered"
+      },
+      "organisations": "Outside charities reported",
+      "organisationsNote": "Different charities or organisations named by families",
+      "people": "Beneficiaries covered",
+      "peopleNote": "People in the households reporting",
+      "running": "Ongoing support",
+      "runningNote": "Households still receiving it today ({entries} entries)",
+      "byType": "By type of aid",
+      "byTypeHouseholds": "{n} households",
+      "byTypeNone": "No outside aid reported in this period.",
+      "review": "Check families in Needs review →"
+    },
     "reach": {
       "title": "Messaging and public applications",
       "messagesSent": "Messages sent",
@@ -3798,6 +3931,7 @@
     "pendingRate": "{n} events pending a rate, not included in USD totals",
     "attention": {
       "title": "Needs attention",
+      "possibleSameHome": "Possible same home",
       "application": "Applications to review",
       "missing_documents": "Missing documents",
       "safeguarding_visit": "Safeguarding visits",
@@ -4313,5 +4447,166 @@
       "doneOnline": "Saved to the family’s assistance history. The receipt files are uploaded when the phone is online.",
       "doneOffline": "Saved on this phone. The handover and its receipt files are sent when the phone is online."
     }
+  },
+  "outsideAid": {
+    "tab": "Outside aid",
+    "title": "Aid from other organisations",
+    "none": "No outside aid recorded for this family.",
+    "add": "Add outside aid",
+    "edit": "Edit",
+    "remove": "Remove",
+    "save": "Save",
+    "cancel": "Cancel",
+    "organisation": "Organisation",
+    "aidType": "Type of aid",
+    "amount": "Amount",
+    "amountOptional": "Amount (optional)",
+    "currency": "Currency",
+    "fromDate": "From",
+    "toDate": "To",
+    "toDateOptional": "To (optional)",
+    "ongoing": "Ongoing",
+    "note": "Note",
+    "err": {
+      "dates": "The end date is before the start date. Correct the dates and save again; staff who can edit this family’s records can do this."
+    }
+  },
+  "tags": {
+    "usedByLoadFailed": "Could not read the program rules, so this list is unknown. Reload the page; if it keeps happening, tell a System Admin.",
+    "evacuationMissing": "Evacuation date missing: a rule on months since evacuation cannot be checked for this person until the date is recorded.",
+    "eyebrow": "HQ admin · tags editor",
+    "title": "Tags",
+    "intro": "Tags are added to people automatically from their intake answers. Program rules can then use a tag.",
+    "newTag": "+ New tag",
+    "create": "Create tag",
+    "key": "Key (letters, digits, underscore)",
+    "tabs": "Tags",
+    "none": "No tags yet.",
+    "rulesTitle": "Tag a person “{name}” when all of these are true",
+    "noConditions": "No conditions: this tag is never added automatically.",
+    "noteDefault": "Based on intake answers.",
+    "notes": {
+      "widow": "Applies to adults. Based on the sections 1 and 2 answers.",
+      "widower": "Applies to adults.",
+      "amputee": "Based on the Type of condition answer in the medical section.",
+      "evacuee": "Based on the medical section. Moves to Medical Case after 6 months.",
+      "medical": "Based on the medical section.",
+      "cancer": "Based on the Type of condition answer in the medical section.",
+      "orphan": "Applies to children. Uses the Widow tag of their mother."
+    },
+    "active": "Active: add and remove this tag automatically",
+    "usedBy": "Used by programs",
+    "usedByNone": "None yet",
+    "usedByDenied": "Only a System Admin can see which programs use a tag.",
+    "recheck": "Re-checked",
+    "recheckText": "Whenever intake answers change, and nightly (for example evacuation passing 6 months moves a person from New Medical Evacuee to Medical Case).",
+    "testTitle": "Test on a person",
+    "testNoCountry": "Open a country workspace where you can see beneficiaries to test a tag on a person.",
+    "samplePerson": "Sample person",
+    "choosePerson": "Choose a person",
+    "runTest": "Test again",
+    "wouldTag": "Would be tagged",
+    "wouldNotTag": "Would not be tagged",
+    "testResults": "Result of each condition",
+    "save": "Save tag rules (logged)",
+    "saved": "Tag rules saved."
+  },
+  "ruleEditor": {
+    "field": "Answer to check",
+    "op": "Comparison",
+    "value": "Value",
+    "choose": "Choose",
+    "listHint": "Separate values with commas",
+    "ops": {
+      "is": "is",
+      "includes": "includes",
+      "at_most": "is at most",
+      "more_than": "is more than",
+      "does_not_include": "does not include",
+      "is_one_of": "is one of"
+    },
+    "add": "+ Add condition",
+    "remove": "Remove",
+    "removeLabel": "Remove condition {n}",
+    "met": "Met",
+    "notMet": "Not met",
+    "unknown": "Unknown",
+    "unknownNote": "Unknown: the answer is not recorded, or you do not hold the medical permission to see it.",
+    "valueMissing": "Condition {n} has no value. Fill it in or remove it, then save.",
+    "findFamily": "Find a family",
+    "family": "Family",
+    "chooseFamily": "Choose a family",
+    "noFamilies": "No families found"
+  },
+  "programFit": {
+    "eyebrow": "Step 2 of 3 · after intake",
+    "title": "Program fit",
+    "lede": "Suggestions come from the eligibility rules; you decide. Everything the programs need was asked at intake, so the family is not contacted again.",
+    "back": "← Back to the family",
+    "snapshot": "Household snapshot",
+    "members": "{count} people",
+    "strength": {
+      "strong": "Strong",
+      "possible": "Possible",
+      "available": "Available"
+    },
+    "reasonMet": "Met",
+    "reasonUnknown": "Needs checking",
+    "decisionFor": "Decision for {name}",
+    "decision": {
+      "confirm": "Confirm",
+      "waitlist": "Waitlist",
+      "not_now": "Not now"
+    },
+    "reason": "Reason",
+    "chooseReason": "Choose a reason",
+    "reasons": {
+      "criteria": "Does not meet the criteria after checking",
+      "family_declined": "Family did not want it",
+      "other_organisation": "Already supported by another organization",
+      "no_funding": "No funding available",
+      "other": "Other"
+    },
+    "reasonText": "Say why",
+    "cashTitle": "General Cash – extra details",
+    "cashPurpose": "What is the cash needed for?",
+    "cashPurposePh": "e.g. winter clothing",
+    "cashAmount": "Amount requested (local currency)",
+    "orphanTitle": "Children under 18 with the Orphan tag.",
+    "kidsQuestion": "Which children to put forward for sponsorship?",
+    "kidLabel": "{name}, {age}",
+    "noKids": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile, or choose Waitlist or Not now.",
+    "add": "+ Add a program the rules didn’t suggest",
+    "addChoose": "Program to add",
+    "addConfirm": "Add",
+    "addCancel": "Cancel",
+    "noOthers": "Every active program is already listed.",
+    "yourDecisions": "Your decisions",
+    "counts": "{confirm} confirmed · {wait} waitlisted · {notNow} not now · {open} open",
+    "approvalNote": "The country admin approves the intake and the confirmed programs together. Waitlisted programs are re-checked when places open.",
+    "send": "Send for approval",
+    "decideFirst": "Decide on every program first",
+    "sending": "Sending…",
+    "save": "Save decisions",
+    "saving": "Saving…",
+    "saved": "Decisions saved.",
+    "sent": "Sent for approval. The Country Manager approves the intake and the confirmed programs together.",
+    "closed": "This application has been decided, so program fit can no longer change.",
+    "whereTitle": "Where suggestions come from",
+    "whereBody": "Each program’s rules are set by HQ in Eligibility rules. The household is re-checked at every yearly review, for example when a child turns 18.",
+    "outsideAid": "Outside aid reported",
+    "noOutsideAid": "No outside aid recorded for this family.",
+    "err": {
+      "reason": "Choose a reason for Not now.",
+      "reasonText": "Say why the reason is Other.",
+      "cash": "Fill in what the cash is for and the amount requested.",
+      "amount": "Enter the amount as a number, for example 150 or 150.50.",
+      "kids": "Choose at least one child to put forward."
+    },
+    "next": "Next: program fit for {name}",
+    "nextPlain": "Next: program fit",
+    "reviewFromFit": "Programs from program fit",
+    "reviewFromFitHelp": "Sent for approval by intake staff. Approving enrols the confirmed programs and puts the waitlisted ones on the waiting list.",
+    "noneChosen": "No program was confirmed or waitlisted, so approving adds the family with no enrolments. Programs can be added later from the family profile."
   }
 }

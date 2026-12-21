@@ -47,6 +47,8 @@ export interface MedicalNeedDto {
   urgency: string | null;
   mobility: string | null;
   evacuated: boolean;
+  /** YYYY-MM-DD; null when none is recorded (an evacuated person with no date shows "Evacuation date missing"). */
+  evacuatedOn: string | null;
   monthlyCost: { minor: string; currency: string } | null;
   details: unknown;
 }
@@ -302,14 +304,14 @@ export class DocumentsService {
   /** Medical needs of one household's people, or null when the caller does not hold `medical` (the key is then left out). */
   async medicalNeedsForHousehold(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, householdId: string): Promise<MedicalNeedDto[] | null> {
     if (!holdsMedical(ctx, countryId)) return null;
-    const r = await sql<{ id: string; person_id: string; conditions: string[]; diagnosis: string | null; treatment: string | null; urgency: string | null; mobility: string | null; evacuated: boolean; minor: string | null; currency: string | null; details: unknown }>`
-      select m.id, m.person_id, m.conditions, m.diagnosis, m.treatment, m.urgency, m.mobility, m.evacuated, m.monthly_cost_minor::text as minor, m.monthly_cost_currency as currency, m.details
+    const r = await sql<{ id: string; person_id: string; conditions: string[]; diagnosis: string | null; treatment: string | null; urgency: string | null; mobility: string | null; evacuated: boolean; evacuated_on: string | null; minor: string | null; currency: string | null; details: unknown }>`
+      select m.id, m.person_id, m.conditions, m.diagnosis, m.treatment, m.urgency, m.mobility, m.evacuated, m.evacuated_on::text as evacuated_on, m.monthly_cost_minor::text as minor, m.monthly_cost_currency as currency, m.details
       from medical_needs m join persons p on p.id = m.person_id
       where p.household_id = ${householdId}::uuid and m.country_id = ${countryId}::uuid
       order by m.created_at, m.id`.execute(tx);
     return r.rows.map((x) => ({
       id: x.id, personId: x.person_id, conditions: x.conditions, diagnosis: x.diagnosis, treatment: x.treatment, urgency: x.urgency,
-      mobility: x.mobility, evacuated: x.evacuated, monthlyCost: x.minor === null ? null : { minor: x.minor, currency: x.currency!.trim() }, details: x.details,
+      mobility: x.mobility, evacuated: x.evacuated, evacuatedOn: x.evacuated_on, monthlyCost: x.minor === null ? null : { minor: x.minor, currency: x.currency!.trim() }, details: x.details,
     }));
   }
 }

@@ -108,3 +108,10 @@
 .reach-consent-table th, .reach-consent-table td { padding-inline: var(--sp-6); overflow-wrap: anywhere; }
 .reach-consent-table th[scope='row'] { text-align: start; font-weight: 600; }
 .reach-consent-table td, .reach-consent-table th { vertical-align: middle; }
+
+/* Tag chips in the members list and the "Tags changed since enrolment" note. */
+.hh-tags { display: inline-flex; flex-wrap: wrap; gap: var(--sp-4); }
+.hh-muted { font-size: var(--fs-meta); color: var(--c-slate-2); }
+.hh-tags-changed { margin: 0 0 var(--sp-12); }
+.hh-evac-missing { display: inline-block; margin-block-start: var(--sp-4); }
+.hh-evac-edit { display: flex; flex-direction: column; gap: var(--sp-8); margin-block-start: var(--sp-8); }

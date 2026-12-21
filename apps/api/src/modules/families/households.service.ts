@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
 import {
   makeAddMemberSchema,
@@ -8,6 +8,7 @@ import {
   type AddMemberInput,
   type AddNoteInput,
   type ChangeHeadInput,
+  type EvacuationUpdate,
   type HouseholdListQuery,
   type Page,
   type PageQuery,
@@ -17,8 +18,9 @@ import type { DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { retagHousehold } from './tagging';
 import { WakalahService } from '../zakat/wakalah.service';
-import { DocumentsService } from './documents.service';
+import { DocumentsService, holdsMedical } from './documents.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
 
 const ID_TYPE = 'national_id';
@@ -268,6 +270,25 @@ export class HouseholdsService {
       const documents = await this.documents.forHousehold(tx, ctx, countryId, id);
       const medicalNeeds = await this.documents.medicalNeedsForHousehold(tx, ctx, countryId, id);
 
+      // Tags (automatic; shown to everyone who opens the profile, never with the medical answers behind them).
+      const tags = await sql<{ person_id: string; key: string; name_en: string; name_ar: string }>`
+        select pt.person_id, t.key, t.name_en, t.name_ar
+        from person_tags pt join tags t on t.id = pt.tag_id join persons p on p.id = pt.person_id
+        where p.household_id = ${id}::uuid and pt.country_id = ${countryId}::uuid
+        order by t.sort_order, t.name_en`.execute(tx);
+      // C10: only an enrolment that started after the family's first tag history row can say "tags changed since enrolment"
+      // (older enrolments have no history to compare with, so they never show it).
+      const changed = await sql<{ changed: boolean }>`
+        with h as (select th.added_on, th.removed_on from person_tag_history th join persons p on p.id = th.person_id
+                   where p.household_id = ${id}::uuid and th.country_id = ${countryId}::uuid),
+             first as (select min(added_on) as d from h)
+        select exists (
+          select 1 from enrollments e, first
+          where e.household_id = ${id}::uuid and e.country_id = ${countryId}::uuid and e.status in ('active', 'waiting_list')
+            and first.d is not null and e.started_on > first.d
+            and exists (select 1 from h where h.added_on > e.started_on or h.removed_on > e.started_on)
+        ) as changed`.execute(tx);
+
       return {
         id: hh.id,
         refCode: hh.ref_code,
@@ -281,6 +302,7 @@ export class HouseholdsService {
         collectedTwice: hh.collected_twice,
         approvedAt: hh.approved_at ? hh.approved_at.toISOString() : null,
         createdAt: hh.created_at.toISOString(),
+        tagsChangedSinceEnrolment: changed.rows[0]?.changed === true,
         members: members.rows.map((m) => ({
           id: m.id,
           roleInHousehold: m.role_in_household,
@@ -296,6 +318,7 @@ export class HouseholdsService {
           phones: m.phones,
           determination: m.d_status ? { status: m.d_status, reason: m.d_reason, validFrom: m.d_valid_from!.toISOString(), validTo: m.d_valid_to ? m.d_valid_to.toISOString() : null, expired: m.d_expired === true } : null,
           wakalahScopes: scopes.get(m.id) ?? [],
+          tags: tags.rows.filter((x) => x.person_id === m.id).map((x) => ({ key: x.key, nameEn: x.name_en, nameAr: x.name_ar })),
         })),
         relations: relations.rows.map((r) => ({ id: r.id, personId: r.person_id, relatedPersonId: r.related_person_id, relation: r.relation, status: r.status, details: r.details })),
         links: links.rows.map((l) => ({
@@ -323,6 +346,25 @@ export class HouseholdsService {
       const x = r.rows[0];
       if (!x) return null;
       return { refCode: x.ref_code, name: (lang === 'ar' ? x.name_ar ?? x.name_en : x.name_en ?? x.name_ar) ?? '' };
+    });
+  }
+
+  /** The profile's evacuation edit: only evacuated / evacuated_on of an existing medical_needs row, then the family is retagged. */
+  async patchEvacuation(ctx: RequestCtx, countryId: string, personId: string, body: EvacuationUpdate): Promise<{ id: string }> {
+    if (!holdsMedical(ctx, countryId)) {
+      throw new ForbiddenException({ error: 'medical_forbidden', message: 'Changing evacuation answers needs the medical permission in this country. Ask a Country Manager or System Admin to grant it.' });
+    }
+    return withTx(ctx, async (tx) => {
+      const p = (await sql<{ household_id: string }>`select household_id from persons where id = ${personId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+      if (!p) throw new NotFoundException('person not found');
+      const r = await sql`
+        update medical_needs set evacuated = ${body.evacuated}, evacuated_on = ${body.evacuated ? body.evacuatedOn ?? null : null}::date
+        where person_id = ${personId}::uuid and country_id = ${countryId}::uuid returning id`.execute(tx);
+      if (r.rows.length === 0) {
+        throw new NotFoundException({ error: 'medical_need_not_found', message: 'This person has no medical needs on file, so there is no evacuation answer to change. Medical needs are added at intake.' });
+      }
+      await retagHousehold(tx, ctx, p.household_id);
+      return { id: personId };
     });
   }
 
@@ -366,6 +408,7 @@ export class HouseholdsService {
         where id = ${id}::uuid`.execute(tx);
 
       if (has('phone')) await this.setOwnPhone(tx, countryId, id, body.phone ?? null);
+      await retagHousehold(tx, ctx, cur.household_id);
       return { id };
     });
   }
@@ -392,6 +435,7 @@ export class HouseholdsService {
         values (${personId}::uuid, ${countryId}::uuid, ${householdId}::uuid, ${body.roleInHousehold}, ${body.nameAr ?? null}, ${body.nameEn ?? null}, ${body.dob}::date,
                 ${body.gender}, ${body.maritalStatus ?? null}, ${enc}, ${last4}, ${hmac}, ${JSON.stringify(details)}::jsonb)`.execute(tx);
       if (body.phone) await this.setOwnPhone(tx, countryId, personId, body.phone);
+      await retagHousehold(tx, ctx, householdId);
       return { id: personId };
     });
   }
@@ -412,6 +456,7 @@ export class HouseholdsService {
       const adultRole = ['spouse', 'parent', 'sibling', 'other_adult'].includes(next.role_in_household) ? next.role_in_household : 'other_adult';
       for (const o of olds) await sql`update persons set role_in_household = ${adultRole} where id = ${o.id}::uuid`.execute(tx);
       await sql`update persons set role_in_household = 'head' where id = ${next.id}::uuid`.execute(tx);
+      await retagHousehold(tx, ctx, householdId);
       await sql`select app.audit_business('head_change', ${body.reason}, ${JSON.stringify({ householdId, personId: next.id, previousHeadIds: olds.map((o) => o.id), countryId })}::jsonb)`.execute(tx);
       return { headId: next.id };
     });

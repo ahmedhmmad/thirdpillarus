@@ -144,6 +144,8 @@ String? errorTextFor(
       p('language'),
       p('state'),
     ),
+    'medical_forbidden' => t.errors_medical_forbidden,
+    'medical_need_not_found' => t.errors_medical_need_not_found,
     'message_action_unsupported' => t.errors_message_action_unsupported(
       p('reason'),
     ),
@@ -197,6 +199,16 @@ String? errorTextFor(
       p('programName'),
       p('countryName'),
     ),
+    'program_fit_cash_details' => t.errors_program_fit_cash_details(
+      p('program'),
+    ),
+    'program_fit_changed' => t.errors_program_fit_changed,
+    'program_fit_children' => t.errors_program_fit_children(p('program')),
+    'program_fit_closed' => t.errors_program_fit_closed,
+    'program_fit_incomplete' => t.errors_program_fit_incomplete(p('programs')),
+    'program_fit_not_sent' => t.errors_program_fit_not_sent,
+    'program_fit_program_unavailable' =>
+      t.errors_program_fit_program_unavailable,
     'program_not_found' => t.errors_program_not_found,
     'queue_owner_only' => t.errors_queue_owner_only(
       p('ownerName'),
@@ -215,6 +227,8 @@ String? errorTextFor(
     'reply_window_closed' => t.errors_reply_window_closed,
     'reversal_open' => t.errors_reversal_open,
     'rollback_invalid' => t.errors_rollback_invalid(p('problems')),
+    'rule_medical_forbidden' => t.errors_rule_medical_forbidden,
+    'rule_person_not_found' => t.errors_rule_person_not_found,
     'scan_rate_limited' => t.errors_scan_rate_limited(p('limit')),
     'secrets_store_unavailable' => t.errors_secrets_store_unavailable,
     'sections_required' => t.errors_sections_required,
@@ -230,6 +244,8 @@ String? errorTextFor(
     ),
     'sync_failed' => t.errors_sync_failed(p('detail')),
     'sync_item_invalid' => t.errors_sync_item_invalid(p('problem')),
+    'tag_key_exists' => t.errors_tag_key_exists(p('key')),
+    'tag_not_found' => t.errors_tag_not_found,
     'template_not_mapped' => t.errors_template_not_mapped(p('purpose')),
     'test_message_unusable' => t.errors_test_message_unusable(p('reason')),
     'time_zone_invalid' => t.errors_time_zone_invalid,
