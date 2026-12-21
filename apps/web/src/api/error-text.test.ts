@@ -15,6 +15,19 @@ describe('apiErrorText', () => {
     expect(apiErrorText(new ApiError(403, { error: 'permission_denied', missingPermission: 'partners' }), en.t)).toMatch(/Partners \(System Admin or Country Manager\) permission/);
     expect(apiErrorText(new ApiError(403, { error: 'permission_denied', missingPermission: 'partners' }), ar.t)).not.toContain('partners');
   });
+  it('approving a family you registered yourself: refused in EN and AR, naming who decides', () => {
+    const own = new ApiError(403, { error: 'own_intake', message: 'x' });
+    expect(apiErrorText(own, en.t)).toBe(en.t('errors.own_intake'));
+    expect(apiErrorText(own, en.t)).toContain('Country Manager or System Admin');
+    expect(apiErrorText(own, ar.t)).toContain('مدير النظام');
+  });
+  it('says who can do it: the roles from the guard, or worked out from the permission, in the user language', () => {
+    const fromGuard = new ApiError(403, { error: 'permission_denied', missingPermission: 'intake', params: { needsRole: 'country_manager, case_worker, intake_only' } });
+    expect(apiErrorText(fromGuard, en.t)).toContain(`Only ${en.t('roles.country_manager')}, ${en.t('roles.case_worker')}, ${en.t('roles.intake_only')} can do this`);
+    const derived = apiErrorText(new ApiError(403, { error: 'permission_denied', missingPermission: 'intake' }), ar.t);
+    expect(derived).toContain(ar.t('roles.case_worker'));
+    expect(derived).not.toContain('case_worker');
+  });
   it('never shows a raw permission or role code: needsPermission and needsRole read as their label, in both languages', () => {
     const closed = new ApiError(409, { error: 'distribution_closed', message: 'x', params: { needsPermission: 'approve_overrides' } });
     expect(apiErrorText(closed, en.t)).toContain('Approve overrides (Country Manager or System Admin)');
