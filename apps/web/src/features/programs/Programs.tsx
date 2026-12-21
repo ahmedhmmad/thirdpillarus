@@ -71,10 +71,14 @@ export function Programs() {
     onSuccess: refresh,
   });
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(); };
+  // View only (Case Worker's programs_view): the programs and their rules, with no create, toggle, link or attach control.
+  const readOnly = countriesWith(me, 'programs').length === 0;
+  const yesNo = (on: boolean | undefined) => t(on ? 'common.yes' : 'common.no');
   return (
     <section className="page">
-      <PageHeader eyebrow={t('nav.admin')} title={t('programs.title')} />
-      <form onSubmit={submit} className="card pg-create">
+      <PageHeader eyebrow={readOnly ? undefined : t('nav.admin')} title={t('programs.title')} />
+      {readOnly && <p className="pg-view-only">{t('programs.viewOnly')}</p>}
+      {!readOnly && <form onSubmit={submit} className="card pg-create">
         <h2>{t('programs.create')}</h2>
         <div className="grid pg-grid">
           <Field id="p-code" label={t('programs.code')}>{(id) => <input id={id} dir="ltr" required pattern="[a-z0-9_]+" value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
@@ -84,7 +88,7 @@ export function Programs() {
         <label className="pg-check"><input type="checkbox" checked={oneOff} onChange={(e) => setOneOff(e.target.checked)} /> <span>{t('programs.oneOffField')}</span></label>
         <div className="pg-actions"><button type="submit" className="primary" disabled={create.isPending}>{t('programs.createButton')}</button></div>
         {create.isError && <Notice kind="error">{t(programError(create.error, 'create').key, programError(create.error, 'create').vars)}</Notice>}
-      </form>
+      </form>}
       {programs.isPending ? <p>{t('common.loading')}</p> : programs.isError ? <Notice kind="error">{t('common.error')}</Notice> : (
         <div className="card pg-list">
           {frequency.isError && <Notice kind="error">{t(programError(frequency.error, 'patch').key, programError(frequency.error, 'patch').vars)}</Notice>}
@@ -92,7 +96,7 @@ export function Programs() {
           {link.isError && <Notice kind="error">{t(programError(link.error, 'attach').key, programError(link.error, 'attach').vars)}</Notice>}
           <TableWrap>
             <table className="table pg-table">
-              <thead><tr><th>{t('programs.code')}</th><th>{t('users.name')}</th><th>{t('programs.countries')}</th><th>{t('programs.frequency')}</th><th>{t('programs.fitSettings')}</th><th>{t('programs.fundedBy')}</th><th>{t('users.status')}</th><th>{t('programs.attach')}</th></tr></thead>
+              <thead><tr><th>{t('programs.code')}</th><th>{t('users.name')}</th><th>{t('programs.countries')}</th><th>{t('programs.frequency')}</th><th>{t('programs.fitSettings')}</th><th>{t('programs.fundedBy')}</th><th>{t('users.status')}</th>{!readOnly && <th>{t('programs.attach')}</th>}</tr></thead>
               <tbody>
                 {programs.data.items.map((p) => (
                   <tr key={p.id}>
@@ -107,14 +111,16 @@ export function Programs() {
                       </div>
                     </td>
                     <td>
-                      <label className="pg-check pg-freq">
+                      {readOnly ? <span>{t(p.oneOff ? 'programs.oneOff' : 'programs.monthly')}</span> : <label className="pg-check pg-freq">
                         <input type="checkbox" aria-label={t('programs.oneOffToggle', { name: nameFor(p, i18n.language) })} checked={p.oneOff ?? false} disabled={frequency.isPending}
                           onChange={(e) => frequency.mutate({ id: p.id, oneOff: e.target.checked })} />
                         <span>{t(p.oneOff ? 'programs.oneOff' : 'programs.monthly')}</span>
-                      </label>
+                      </label>}
                     </td>
                     <td>
-                      {(['chooseChildren', 'extraCashDetails'] as const).map((k) => (
+                      {(['chooseChildren', 'extraCashDetails'] as const).map((k) => readOnly ? (
+                        <span key={k} className="pg-setting">{t(`programs.${k}`)}: {yesNo(p[k])}</span>
+                      ) : (
                         <label key={k} className="pg-check pg-freq" title={t(`programs.${k}Help`)}>
                           <input type="checkbox" aria-label={`${t(`programs.${k}`)} – ${nameFor(p, i18n.language)}`} checked={p[k] ?? false} disabled={frequency.isPending}
                             onChange={(e) => frequency.mutate({ id: p.id, [k]: e.target.checked })} />
@@ -125,7 +131,7 @@ export function Programs() {
                     <td>
                       <div className="pg-funders" role="group" aria-label={t('programs.fundedGroup', { name: nameFor(p, i18n.language) })}>
                         <span className="pg-funder-default">{t('programs.fundedDefault')}</span>
-                        {partnerList.map((x) => { const on = x.programIds.includes(p.id); return (
+                        {readOnly ? partnerList.filter((x) => x.programIds.includes(p.id)).map((x) => <span key={x.id} className="pill" dir="auto">{x.name}</span>) : partnerList.map((x) => { const on = x.programIds.includes(p.id); return (
                           <button key={x.id} type="button" className="pill" aria-pressed={on} disabled={funders.isPending || !hasPartnerWrite}
                             onClick={() => funders.mutate({ id: p.id, partnerIds: partnerList.filter((y) => (y.id === x.id ? !on : y.programIds.includes(p.id))).map((y) => y.id) })}><span dir="auto">{on ? '✓ ' : ''}{x.name}</span></button>
                         ); })}
@@ -133,14 +139,14 @@ export function Programs() {
                       <span className="pg-funder-note">{partnerList.length === 0 ? t('programs.fundedNoPartners') : t(partnerList.some((x) => x.programIds.includes(p.id)) ? 'programs.fundedSome' : 'programs.fundedNone')}</span>
                     </td>
                     <td><Badge tone={p.active ? 'solid' : 'muted'}>{p.active ? t('common.active') : t('common.inactive')}</Badge></td>
-                    <td>
+                    {!readOnly && <td>
                       <div className="pg-attach">
                         <select aria-label={t('common.country')} value={attach[p.id] ?? cs[0]?.id ?? ''} onChange={(e) => setAttach({ ...attach, [p.id]: e.target.value })}>
                           {cs.map((c) => <option key={c.id} value={c.id}>{nameFor(c, i18n.language)}</option>)}
                         </select>
                         <button type="button" className="neutral compact" onClick={() => link.mutate({ id: p.id, countryId: attach[p.id] ?? cs[0]?.id ?? '' })}>{t('programs.attachButton')}</button>
                       </div>
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -148,7 +154,7 @@ export function Programs() {
           </TableWrap>
         </div>
       )}
-      {programs.data && programs.data.items.length > 0 && <ProgramRules programs={programs.data.items} />}
+      {programs.data && programs.data.items.length > 0 && <ProgramRules programs={programs.data.items} readOnly={readOnly} />}
     </section>
   );
 }
