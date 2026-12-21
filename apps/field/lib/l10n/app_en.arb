@@ -170,6 +170,7 @@
   "errors_document_not_found": "This file does not exist or is not in your countries. Upload it again, then attach it.",
   "errors_document_not_signed_sheet": "This file is not a signed sheet. Upload it again as a signed sheet.",
   "errors_document_not_uploaded": "This file has not finished uploading. Finish the upload, then attach it.",
+  "errors_document_type_delete_disabled": "Document types are never deleted, because documents may already use them. Switch the type off instead.",
   "errors_dry_run_not_found": "This dry run was not found in the countries you can open. Run a new dry run, then try again.",
   "errors_dry_run_not_runnable": "This dry run can no longer be run (status: {status}). Run a new dry run, review it, then authorize that one.",
   "@errors_dry_run_not_runnable": {
@@ -179,6 +180,7 @@
   },
   "errors_dry_run_stale": "The data changed since this dry run (people, numbers or consent). Nothing was written. Run a new dry run, review it, then authorize that one.",
   "errors_duplicate_already_reversed": "The aid of this second collection was already reversed, so it cannot be moved to sadaqah or reversed again, and nothing was recorded. Choose Keep as recorded to close the item.",
+  "errors_duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",
   "errors_endpoint_account": "This API key cannot read the Twilio account. Check the Account SID and the API Key SID.",
   "errors_endpoint_content": "This API key cannot read message templates. Give it Content read access in Twilio.",
   "errors_endpoint_incoming_phone_numbers": "This API key cannot read phone numbers. Give it Phone Numbers read access in Twilio.",
@@ -229,6 +231,21 @@
   "@errors_files_pending": {
     "placeholders": {
       "count": {}
+    }
+  },
+  "errors_form_draft_changed": "Another admin changed this draft. Reload to see their changes.",
+  "errors_form_no_draft": "There is no draft to publish. Save your changes as a draft first, then publish.",
+  "errors_form_publish_conflict": "Another admin published at the same moment. Reload to see the current published version.",
+  "errors_form_question_locked": "The question {question} cannot be made optional: it is required by default because eligibility, duplicate checks or zakat depend on it. Remove that change and save again.",
+  "@errors_form_question_locked": {
+    "placeholders": {
+      "question": {}
+    }
+  },
+  "errors_form_version_not_found": "Version {version} does not exist for this location. Pick a version from the history.",
+  "@errors_form_version_not_found": {
+    "placeholders": {
+      "version": {}
     }
   },
   "errors_held_duplicate_blocked": "A second collection cannot be recorded on a distribution paid from held zakat. Ask Finance to record the spend on the ledger page.",
