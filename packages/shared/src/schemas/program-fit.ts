@@ -11,15 +11,20 @@ export type FitDecision = (typeof FIT_DECISIONS)[number];
 export const NOT_NOW_REASONS = ['criteria', 'family_declined', 'other_organisation', 'no_funding', 'other'] as const;
 export type NotNowReason = (typeof NOT_NOW_REASONS)[number];
 export type FitStrength = 'strong' | 'possible' | 'available';
-/** Programs that ask more on Confirm. */
-export type FitExtras = 'general_cash' | 'orphan' | null;
+/** Programs that ask more on Confirm: the children ('orphan'), the cash purpose and amount ('general_cash'), or both. */
+export type FitExtras = 'general_cash' | 'orphan' | 'both' | null;
 
 /** What a program asks on Confirm, from its settings (programs.choose_children / extra_cash_details), never from its code. */
 export function fitExtrasOf(p: { chooseChildren: boolean; extraCashDetails: boolean }): FitExtras {
+  if (p.chooseChildren && p.extraCashDetails) return 'both';
   if (p.chooseChildren) return 'orphan';
   if (p.extraCashDetails) return 'general_cash';
   return null;
 }
+/** Confirm asks which children to put forward. */
+export const asksChildren = (e: FitExtras): boolean => e === 'orphan' || e === 'both';
+/** Confirm asks what the cash is for and the amount. */
+export const asksCash = (e: FitExtras): boolean => e === 'general_cash' || e === 'both';
 
 const amount = z.string().trim().regex(/^\d{1,16}(\.\d{1,2})?$/, 'expected a non-negative decimal amount');
 

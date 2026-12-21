@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProgramFit } from '@bms/shared';
 import en from '../../../../../packages/shared/src/i18n/en.json';
 import { createI18n } from '../../i18n';
-import { ProgramFitView, draftProblem } from './ProgramFit';
+import { ProgramFitView, draftProblem, toInput } from './ProgramFit';
 
 const T = en.programFit;
 const prog = (programId: string, nameEn: string, strength: 'strong' | 'possible' | 'available', extras: 'general_cash' | 'orphan' | null = null) => ({
@@ -83,6 +83,14 @@ describe('Program fit', () => {
     expect(await screen.findByText(T.err.cash)).toBeTruthy();
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);
     expect(draftProblem({ extras: null }, { decision: 'not_now', reason: '', reasonText: '', purpose: '', amount: '', kids: [] })).toBe('programFit.err.reason');
+  });
+
+  it('a program with both settings asks the children and the cash details, and sends both', () => {
+    const d = { decision: 'confirm' as const, reason: '' as const, reasonText: '', purpose: 'Fees', amount: '50', kids: [] as string[] };
+    expect(draftProblem({ extras: 'both' }, d)).toBe('programFit.err.kids');
+    expect(draftProblem({ extras: 'both' }, { ...d, purpose: '', kids: ['k'] })).toBe('programFit.err.cash');
+    expect(draftProblem({ extras: 'both' }, { ...d, kids: ['k'] })).toBeNull();
+    expect(toInput({ programId: 'p', extras: 'both' }, { ...d, kids: ['k'] })).toEqual({ programId: 'p', decision: 'confirm', extra: { purpose: 'Fees', amount: '50' }, childPersonIds: ['k'] });
   });
 
   it('nothing chosen: a notice says approval adds the family with no enrolments, and sending stays possible', async () => {

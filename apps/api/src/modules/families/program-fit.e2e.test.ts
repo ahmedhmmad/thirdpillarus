@@ -143,6 +143,19 @@ describe('program fit', () => {
     await save(f.id, [{ programId: cash, decision: 'waitlist' }]).expect(200);
   });
 
+  it('a program with both settings asks the children and the cash details, and saves both', async () => {
+    const both = await program(null, { chooseChildren: true, extraCashDetails: true });
+    const f = await family();
+    const kid = await child(f.id, '2016-05-05', true);
+    expect(((await getFit(f.id).expect(200)).body.programs as Array<Prog & { extras: string }>).find((p) => p.programId === both)!.extras).toBe('both');
+    const extra = { purpose: 'School fees', amount: '120.50' };
+    expect((await save(f.id, [{ programId: both, decision: 'confirm', childPersonIds: [kid] }]).expect(400)).body.error).toBe('program_fit_cash_details');
+    expect((await save(f.id, [{ programId: both, decision: 'confirm', extra }]).expect(400)).body.error).toBe('program_fit_children');
+    const ok = await save(f.id, [{ programId: both, decision: 'confirm', extra, childPersonIds: [kid] }]).expect(200);
+    expect((ok.body.programs as Prog[]).find((p) => p.programId === both)!.decision).toMatchObject({ extra, childPersonIds: [kid] });
+    expect(await h.admin(`select extra, child_person_ids::text[] as k from program_fit_decisions where household_id = $1`, [f.id])).toEqual([{ extra, k: [kid] }]);
+  });
+
   it('approval creates active enrolments for confirmed, waiting_list for waitlisted; undo still works', async () => {
     const a = await program(null);
     const b = await program(null);

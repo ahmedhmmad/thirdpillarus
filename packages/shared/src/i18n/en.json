@@ -1994,6 +1994,7 @@
     "program_fit_closed": "Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.",
     "program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
     "program_fit_changed": "The programs sent from program fit changed after you opened this page, so nothing was decided. Reload the page and decide again.",
+    "rule_medical_forbidden": "This rule uses medical answers (conditions, evacuation or urgency), so saving it or switching it on needs Medical access; otherwise the tag would reveal medical answers. Ask a user with Medical access to save it, or remove the medical conditions.",
     "medical_forbidden": "Changing medical answers needs the medical permission in this country. Ask a Country Manager or System Admin to grant it.",
     "medical_need_not_found": "This person has no medical needs on file, so there is no evacuation answer to change. Medical needs are added at intake.",
     "duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",

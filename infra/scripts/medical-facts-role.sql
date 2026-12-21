@@ -1,4 +1,5 @@
--- The role that owns app.rule_medical_facts, the single approved definer read of medical_needs (Phase 5b, ruling C1).
+-- The role that owns app.rule_medical_facts and app.worker_medical_facts, the only approved definer reads of medical_needs
+-- (Phase 5b, ruling C1).
 -- Only a role-creating account (the RDS master) can run this; migrations cannot. Included by db-bootstrap.sql and run by
 -- the test database setup (plain SQL, no psql commands). Safe to re-run. See docs/runbooks/medical-facts-role.md.
 do $$ begin

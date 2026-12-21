@@ -2,11 +2,12 @@
 
 ## Why it exists
 Tags such as Amputee, Medical Case and Cancer Patient need medical answers, which only staff with the `medical` permission may see.
-The owner approved one narrow database reader for them (Phase 5b, ruling C1): `app.rule_medical_facts`. It returns only flags
-(has a condition, which of a rule's condition terms match, evacuated, evacuation date, urgency), never the free text, and only to
+The owner approved narrow database readers for them (Phase 5b, ruling C1): `app.rule_medical_facts` for staff sessions, and
+`app.worker_medical_facts` for the nightly retag (execute for `app_worker` only). They return only flags (has a condition, which of
+a rule's condition terms match, evacuated, evacuation date, urgency), never the free text; `rule_medical_facts` answers only
 sessions that hold `medical` in that country.
 
-So that no other database function can read medical answers, this reader is owned by its own role, `app_medical_facts`. Only that
+So that no other database function can read medical answers, these two readers are owned by their own role, `app_medical_facts`. Only that
 role has a read policy on `medical_needs`. `app_owner` gets SET (not INHERIT) on it, so migrations can hand the function to the
 role, but app_owner's own functions gain nothing.
 
@@ -43,7 +44,7 @@ select m.roleid::regrole, m.member::regrole, m.inherit_option, m.set_option
 After the deploy:
 ```sql
 select p.proname from pg_proc p where p.proowner = 'app_medical_facts'::regrole;
--- expect exactly: rule_medical_facts
+-- expect exactly: rule_medical_facts, worker_medical_facts
 ```
 
 ## Re-running

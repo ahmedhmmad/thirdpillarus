@@ -103,6 +103,7 @@ export class ProgramsController {
   @ApiBody({ description: 'ProgramRulesBodySchema: {rules}' })
   @ApiResponse({ status: 404, description: 'program_not_found (programId)' })
   @ApiResponse({ status: 400, description: 'form_question_locked (question)' })
+  @ApiResponse({ status: 403, description: 'rule_medical_forbidden' })
   putRules(@Param('id', new ZodPipe(uuidSchema)) id: string, @Body(new ZodPipe(ProgramRulesBodySchema)) body: ProgramRulesBody, @Req() req: { ctx: RequestCtx }): Promise<ProgramRules> {
     return this.rules.putProgramRules(req.ctx, id, body.rules);
   }

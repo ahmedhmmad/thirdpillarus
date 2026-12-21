@@ -115,3 +115,7 @@ export function ruleQuestionIds(conds: ReadonlyArray<{ field: string }>, scope: 
 
 /** Medical urgency from least to most urgent; the household's highest is the last one any member has. */
 export const URGENCY_ORDER = ['routine', 'ongoing', 'urgent', 'critical'] as const;
+
+/** Rule fields that read medical answers. Saving or activating a rule on them needs `medical` (rule_medical_forbidden). */
+export const MEDICAL_RULE_FIELDS: ReadonlyArray<string> = ['hasCondition', 'conditions', 'evacuated', 'monthsSinceEvacuation', 'urgency', 'anyCondition', 'highestUrgency'];
+export const usesMedicalField = (conds: ReadonlyArray<{ field: string }>): boolean => conds.some((c) => MEDICAL_RULE_FIELDS.includes(c.field));

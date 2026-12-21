@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  HOUSEHOLD_FIELDS, evaluate, fitExtrasOf,
+  HOUSEHOLD_FIELDS, asksCash, asksChildren, evaluate, fitExtrasOf,
   type Condition, type FitDecision, type FitProgram, type FitReason, type NotNowReason, type ProgramFit, type SaveProgramFitInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
@@ -94,10 +94,10 @@ export class ProgramFitService {
           throw fitError('program_fit_program_unavailable', 'This program is not active in this country. Reload the page; a System Admin can switch the program on for this country.', { programId: d.programId });
         }
         const extras = extrasOf(p);
-        if (d.decision === 'confirm' && extras === 'general_cash' && !d.extra) {
+        if (d.decision === 'confirm' && asksCash(extras) && !d.extra) {
           throw fitError('program_fit_cash_details', 'Confirming General Cash needs what the cash is for and the amount requested. Fill both in, then save.', { program: p.name_en });
         }
-        if (d.decision === 'confirm' && extras === 'orphan') {
+        if (d.decision === 'confirm' && asksChildren(extras)) {
           const kids = d.childPersonIds ?? [];
           if (kids.length === 0 || kids.some((k) => !orphans.has(k))) {
             throw fitError('program_fit_children', 'Confirming Orphan Sponsorship needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check their father\'s status on the profile.', { program: p.name_en });
@@ -108,8 +108,8 @@ export class ProgramFitService {
         and not (program_id = any (${input.decisions.map((d) => d.programId)}::uuid[]))`.execute(tx);
       for (const d of input.decisions) {
         const extras = extrasOf(programs.get(d.programId)!);
-        const extra = d.decision === 'confirm' && extras === 'general_cash' ? d.extra ?? {} : {};
-        const kids = d.decision === 'confirm' && extras === 'orphan' ? d.childPersonIds ?? [] : [];
+        const extra = d.decision === 'confirm' && asksCash(extras) ? d.extra ?? {} : {};
+        const kids = d.decision === 'confirm' && asksChildren(extras) ? d.childPersonIds ?? [] : [];
         const reason = d.decision === 'not_now' ? d.reason ?? null : null;
         const reasonText = reason === 'other' ? d.reasonText || null : null;
         await sql`

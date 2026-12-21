@@ -1,7 +1,7 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  FORM_QUESTIONS, conditionTerms, evaluate, ruleQuestionIds, tagPersonFacts,
+  FORM_QUESTIONS, conditionTerms, evaluate, ruleQuestionIds, tagPersonFacts, usesMedicalField,
   type Condition, type CreateTagInput, type PatchTagInput, type ProgramRules, type QuestionUses, type RuleTestResult, type Tag,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
@@ -44,6 +44,18 @@ export async function usedQuestionIds(tx: Tx): Promise<QuestionUses> {
 }
 
 /**
+ * A rule on a medical field (conditions, evacuation, urgency) runs with full medical facts at retag, so the tag it sets
+ * would answer a medical question. Only a user holding `medical` (in some country) may save or activate one.
+ */
+function refuseMedicalRule(ctx: RequestCtx, conds: ReadonlyArray<{ field: string }>): void {
+  if (!usesMedicalField(conds) || (ctx.medicalCountryIds ?? []).length > 0) return;
+  throw new ForbiddenException({
+    error: 'rule_medical_forbidden',
+    message: 'This rule uses medical answers (conditions, evacuation or urgency), so saving or switching it on needs Medical access. Ask a user with Medical access to save it, or remove the medical conditions.',
+  });
+}
+
+/**
  * Ruling C9: a rule may not start using a question that is required by default while a published form (any country) makes it
  * optional; the admin must make it required again in form settings first.
  */
@@ -70,6 +82,7 @@ export class TagsService {
 
   create(ctx: RequestCtx, input: CreateTagInput): Promise<Tag> {
     return withTx(ctx, async (tx) => {
+      refuseMedicalRule(ctx, input.rules);
       await refuseOptionalQuestions(tx, input.rules, 'person');
       let row: TagRaw;
       try {
@@ -89,11 +102,14 @@ export class TagsService {
 
   patch(ctx: RequestCtx, tagId: string, input: PatchTagInput): Promise<Tag> {
     return withTx(ctx, async (tx) => {
-      if (input.rules) await refuseOptionalQuestions(tx, input.rules, 'person');
-      else if (input.active === true) {
-        // Re-activating puts the stored rules back in force: the same published-form check as a rule save.
-        const cur = (await sql<{ rules: Condition[]; active: boolean }>`select rules, active from tags where id = ${tagId}::uuid`.execute(tx)).rows[0];
-        if (cur && !cur.active) await refuseOptionalQuestions(tx, cur.rules, 'person');
+      const cur = (await sql<{ rules: Condition[]; active: boolean }>`select rules, active from tags where id = ${tagId}::uuid`.execute(tx)).rows[0];
+      if (input.rules) {
+        refuseMedicalRule(ctx, input.rules);
+        await refuseOptionalQuestions(tx, input.rules, 'person');
+      } else if (input.active === true && cur && !cur.active) {
+        // Re-activating puts the stored rules back in force: the same checks as a rule save.
+        refuseMedicalRule(ctx, cur.rules);
+        await refuseOptionalQuestions(tx, cur.rules, 'person');
       }
       const row = (await sql<TagRaw>`update tags set
           name_en = coalesce(${input.nameEn ?? null}, name_en), name_ar = coalesce(${input.nameAr ?? null}, name_ar),
@@ -135,6 +151,7 @@ export class TagsService {
   putProgramRules(ctx: RequestCtx, programId: string, rules: Condition[]): Promise<ProgramRules> {
     return withTx(ctx, async (tx) => {
       if (!(await sql`select 1 from programs where id = ${programId}::uuid`.execute(tx)).rows[0]) throw programNotFound(programId);
+      refuseMedicalRule(ctx, rules);
       await refuseOptionalQuestions(tx, rules, 'household');
       const r = (await sql<{ updated_at: string }>`insert into program_rules (program_id, rules) values (${programId}::uuid, ${JSON.stringify(rules)}::jsonb)
         on conflict (program_id) do update set rules = excluded.rules, updated_at = now()

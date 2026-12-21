@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Money, NOT_NOW_REASONS, type CurrencyCode, type FitDecision, type FitDecisionInput, type FitProgram, type NotNowReason, type OutsideAidEntry, type ProgramFit as Fit } from '@bms/shared';
+import { Money, NOT_NOW_REASONS, asksCash, asksChildren, type CurrencyCode, type FitDecision, type FitDecisionInput, type FitProgram, type NotNowReason, type OutsideAidEntry, type ProgramFit as Fit } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
 import { screenCountry } from '../../app/workspace-model';
@@ -30,11 +30,11 @@ const fromServer = (p: FitProgram): Draft => (p.decision ? {
 export function draftProblem(p: Pick<FitProgram, 'extras'>, d: Draft): string | null {
   if (d.decision === 'not_now' && !d.reason) return 'programFit.err.reason';
   if (d.decision === 'not_now' && d.reason === 'other' && !d.reasonText.trim()) return 'programFit.err.reasonText';
-  if (d.decision === 'confirm' && p.extras === 'general_cash') {
+  if (d.decision === 'confirm' && asksCash(p.extras)) {
     if (!d.purpose.trim() || !d.amount.trim()) return 'programFit.err.cash';
     if (!AMOUNT.test(d.amount.trim())) return 'programFit.err.amount';
   }
-  if (d.decision === 'confirm' && p.extras === 'orphan' && d.kids.length === 0) return 'programFit.err.kids';
+  if (d.decision === 'confirm' && asksChildren(p.extras) && d.kids.length === 0) return 'programFit.err.kids';
   return null;
 }
 
@@ -43,8 +43,8 @@ export function toInput(p: Pick<FitProgram, 'programId' | 'extras'>, d: Draft): 
   return {
     programId: p.programId, decision: d.decision,
     ...(d.decision === 'not_now' ? { reason: d.reason as NotNowReason, ...(d.reason === 'other' ? { reasonText: d.reasonText.trim() } : {}) } : {}),
-    ...(d.decision === 'confirm' && p.extras === 'general_cash' ? { extra: { purpose: d.purpose.trim(), amount: d.amount.trim() } } : {}),
-    ...(d.decision === 'confirm' && p.extras === 'orphan' ? { childPersonIds: d.kids } : {}),
+    ...(d.decision === 'confirm' && asksCash(p.extras) ? { extra: { purpose: d.purpose.trim(), amount: d.amount.trim() } } : {}),
+    ...(d.decision === 'confirm' && asksChildren(p.extras) ? { childPersonIds: d.kids } : {}),
   };
 }
 
@@ -183,7 +183,7 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
                     )}
                   </div>
                 )}
-                {d.decision === 'confirm' && p.extras === 'general_cash' && (
+                {d.decision === 'confirm' && asksCash(p.extras) && (
                   <div className="pf-module">
                     <span className="pf-module-title"><span aria-hidden="true">✓</span> {t('programFit.cashTitle')}</span>
                     <div className="pf-fields">
@@ -196,7 +196,7 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
                     </div>
                   </div>
                 )}
-                {d.decision === 'confirm' && p.extras === 'orphan' && (
+                {d.decision === 'confirm' && asksChildren(p.extras) && (
                   <div className="pf-module">
                     <span className="pf-module-title"><span aria-hidden="true">✓</span> {t('programFit.orphanTitle')}</span>
                     {fit.orphanChildren.length === 0 ? <p className="pf-note">{t('programFit.noKids')}</p> : (

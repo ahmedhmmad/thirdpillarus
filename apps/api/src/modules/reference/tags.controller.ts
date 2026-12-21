@@ -30,6 +30,7 @@ export class TagsController {
   @ApiBody({ description: 'CreateTagSchema: {key, nameEn, nameAr, rules, active?}' })
   @ApiResponse({ status: 409, description: 'tag_key_exists (key)' })
   @ApiResponse({ status: 400, description: 'form_question_locked (question)' })
+  @ApiResponse({ status: 403, description: 'rule_medical_forbidden' })
   create(@Body(new ZodPipe(CreateTagSchema)) body: CreateTagInput, @Req() req: { ctx: RequestCtx }): Promise<Tag> {
     return this.tags.create(req.ctx, body);
   }
@@ -49,6 +50,7 @@ export class TagsController {
   @ApiBody({ description: 'PatchTagSchema: {nameEn?, nameAr?, rules?, active?}' })
   @ApiResponse({ status: 404, description: 'tag_not_found' })
   @ApiResponse({ status: 400, description: 'form_question_locked (question)' })
+  @ApiResponse({ status: 403, description: 'rule_medical_forbidden' })
   patch(@Param('id', new ZodPipe(uuidSchema)) id: string, @Body(new ZodPipe(PatchTagSchema)) body: PatchTagInput, @Req() req: { ctx: RequestCtx }): Promise<Tag> {
     return this.tags.patch(req.ctx, id, body);
   }

@@ -11,6 +11,12 @@ describe('tags and program rules', () => {
   });
   afterAll(() => h?.stop());
   const admin = async () => h.login(await h.newUser([[gz, 'system_admin']]));
+  /** A System Admin who also holds `medical` in GZ: may save rules on medical fields. */
+  const medicAdmin = async () => {
+    const u = await h.newUser([[gz, 'system_admin']]);
+    await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [u.id, gz]);
+    return h.login(u);
+  };
 
   const family = async () => {
     const [hh] = await h.admin<{ id: string }>(
@@ -46,7 +52,7 @@ describe('tags and program rules', () => {
   });
 
   it('tag rule using medical.urgency makes form-settings refuse required:false on it with form_question_locked', async () => {
-    const a = await admin();
+    const a = await medicAdmin();
     await h.admin(`delete from form_versions where country_id = $1`, [gz]);
     const optional = { overrides: { 'medical.urgency': { required: false } } };
     // not used by any rule yet: allowed (then discarded)
@@ -85,7 +91,7 @@ describe('tags and program rules', () => {
       { field: 'familyType', op: 'is_one_of', value: ['two_parents'] },
       { field: 'highestUrgency', op: 'is', value: 'urgent' },
     ];
-    const saved = await h.put(`/api/programs/${prog!.id}/rules`, a, { rules }).expect(200);
+    const saved = await h.put(`/api/programs/${prog!.id}/rules`, await medicAdmin(), { rules }).expect(200);
     expect(saved.body.rules).toEqual(rules);
     expect(await h.admin(`select 1 from audit_log where action = 'program_rules_saved' and context ->> 'programId' = $1`, [prog!.id])).toHaveLength(1);
     const t = await h.post(`/api/programs/${prog!.id}/rules/test`, a, { householdId: f.householdId, rules }).expect(200);
@@ -104,6 +110,42 @@ describe('tags and program rules', () => {
     expect(tt.body.results.map((x: { met: unknown }) => x.met)).toEqual([true, 'unknown']);
     await h.post('/api/tags/test', a, { personId: randomUUID(), rules: [] }).expect(404);
     await h.post(`/api/programs/${prog!.id}/rules/test`, a, { householdId: randomUUID(), rules }).expect(404);
+  });
+
+  it('saving or switching on a rule on a medical field needs `medical` (rule_medical_forbidden)', async () => {
+    const a = await admin();
+    const m = await medicAdmin();
+    const medicalRules = [
+      [{ field: 'conditions', op: 'includes', value: 'cancer' }],
+      [{ field: 'hasCondition', op: 'is', value: true }],
+      [{ field: 'evacuated', op: 'is', value: true }],
+      [{ field: 'monthsSinceEvacuation', op: 'at_most', value: 6 }],
+      [{ field: 'urgency', op: 'is', value: 'urgent' }],
+    ];
+    for (const rules of medicalRules) {
+      const r = await h.post('/api/tags', a, { key: `m_${randomUUID().slice(0, 8)}`, nameEn: 'Probe', nameAr: 'فحص', rules }).expect(403);
+      expect(r.body.error).toBe('rule_medical_forbidden');
+      expect(r.body.message).toContain('Medical access');
+    }
+    // a non-medical tag is fine; turning its rules medical is refused
+    const t = await h.post('/api/tags', a, { key: `n_${randomUUID().slice(0, 8)}`, nameEn: 'Plain', nameAr: 'عادي', rules: [{ field: 'sex', op: 'is', value: 'male' }] }).expect(201);
+    expect((await h.patch(`/api/tags/${t.body.id}`, a, { rules: medicalRules[0] }).expect(403)).body.error).toBe('rule_medical_forbidden');
+    // a medical user saves one; a non-medical admin may rename it or switch it off, but not back on
+    const mt = await h.post('/api/tags', m, { key: `k_${randomUUID().slice(0, 8)}`, nameEn: 'Medic tag', nameAr: 'وسم طبي', rules: medicalRules[4], active: false }).expect(201);
+    await h.patch(`/api/tags/${mt.body.id}`, a, { nameEn: 'Medic tag 2' }).expect(200);
+    expect((await h.patch(`/api/tags/${mt.body.id}`, a, { active: true }).expect(403)).body.error).toBe('rule_medical_forbidden');
+    expect((await h.admin<{ active: boolean }>(`select active from tags where id = $1`, [mt.body.id]))[0]!.active).toBe(false);
+    await h.patch(`/api/tags/${mt.body.id}`, m, { active: true }).expect(200);
+    await h.patch(`/api/tags/${mt.body.id}`, a, { active: false }).expect(200);
+    // program rules: anyCondition / highestUrgency likewise
+    const [prog] = await h.admin<{ id: string }>(`insert into programs (code, name_en, name_ar) values ($1,'Med prog','برنامج') returning id`, [`m_${randomUUID().slice(0, 8)}`]);
+    for (const rules of [[{ field: 'anyCondition', op: 'is', value: true }], [{ field: 'highestUrgency', op: 'is', value: 'urgent' }]]) {
+      expect((await h.put(`/api/programs/${prog!.id}/rules`, a, { rules }).expect(403)).body.error).toBe('rule_medical_forbidden');
+      await h.put(`/api/programs/${prog!.id}/rules`, m, { rules }).expect(200);
+    }
+    await h.put(`/api/programs/${prog!.id}/rules`, a, { rules: [{ field: 'housing', op: 'is', value: 'tent' }] }).expect(200);
+    // test panels stay open to non-medical admins (medical facts read unknown)
+    await h.post('/api/tags/test', a, { personId: (await family()).personId, rules: medicalRules[0] }).expect(200);
   });
 
   it('user without tags → 403', async () => {
