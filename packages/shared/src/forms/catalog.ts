@@ -9,7 +9,9 @@ import { z } from 'zod';
  */
 export type FormSection = 'household' | 'members' | 'contact' | 'income' | 'medical';
 export type FormName = 'public' | 'staff';
-export type LockReason = { en: string; ar: string; conditional?: true };
+/** conditional: required only when another answer is Yes. conditionalOn names it (default hasWealth). */
+export type ConditionalOn = 'hasWealth' | 'evacuated';
+export type LockReason = { en: string; ar: string; conditional?: true; conditionalOn?: ConditionalOn };
 export type FormQuestion = {
   id: string;
   section: FormSection;
@@ -93,8 +95,14 @@ export const FORM_QUESTIONS: ReadonlyArray<FormQuestion> = [
   { id: 'medical.condition', section: 'medical', forms: ['staff'], labelEn: 'Condition / diagnosis', labelAr: 'الحالة / التشخيص', required: false, locked: ELIGIBILITY },
   { id: 'medical.urgency', section: 'medical', forms: ['staff'], labelEn: 'Urgency', labelAr: 'درجة الاستعجال', required: true },
   // locked: plan minimum; medical_needs.evacuated read by apps/api/src/modules/families/documents.service.ts.
-  // No form asks it yet (no current string: new label).
-  { id: 'medical.evacuated', section: 'medical', forms: [], labelEn: 'Medically evacuated from Gaza?', labelAr: 'هل تم إجلاؤه طبيًا من غزة؟', required: true, locked: ELIGIBILITY },
+  // Staff intake asks it (a new question: no current string).
+  { id: 'medical.evacuated', section: 'medical', forms: ['staff'], labelEn: 'Medically evacuated from Gaza?', labelAr: 'هل تم إجلاؤه طبيًا من غزة؟', required: true, locked: ELIGIBILITY },
+  // locked, conditional: shown, and required, only when evacuated is Yes; read by the rule engine (months since evacuation).
+  { id: 'medical.evacuatedOn', section: 'medical', forms: ['staff'], labelEn: 'Date of evacuation', labelAr: 'تاريخ الإجلاء', required: false,
+    locked: { en: 'Required whenever the person was evacuated. Used by tag and program rules.', ar: 'مطلوب كلما تم إجلاء الشخص. تستخدمه قواعد الوسوم والبرامج.', conditional: true, conditionalOn: 'evacuated' } },
+
+  // housing: who else lives in the same home (a new question; read by same-home matching, no form asks it yet)
+  { id: 'housing.sharesWith', section: 'household', forms: [], labelEn: 'Shares the home with another family?', labelAr: 'هل يشارك السكن مع أسرة أخرى؟', required: false },
 ];
 
 /** The fields the reader grep found (or the plan names as the minimum), with where each is read. Every one is locked above. */
@@ -120,6 +128,7 @@ export const LOCK_SOURCES: ReadonlyArray<{ id: string; source: string }> = [
   { id: 'wealth.rent', source: 'plan minimum' },
   { id: 'medical.condition', source: 'plan minimum; apps/api/src/modules/families/documents.service.ts' },
   { id: 'medical.evacuated', source: 'plan minimum; apps/api/src/modules/families/documents.service.ts' },
+  { id: 'medical.evacuatedOn', source: 'packages/shared/src/rules/facts.ts (conditional)' },
 ];
 
 export const LOCKED_IDS: ReadonlySet<string> = new Set(FORM_QUESTIONS.filter((q) => q.locked).map((q) => q.id));
@@ -128,7 +137,7 @@ const label = z.string().max(200);
 export const FormOverridesSchema = z.record(z.string().min(1).max(100), z.object({ labelEn: label.optional(), labelAr: label.optional(), required: z.boolean().optional() }).strict());
 export type FormOverrides = z.infer<typeof FormOverridesSchema>;
 
-export type ResolvedQuestion = { labelEn: string; labelAr: string; required: boolean; locked: boolean; conditional?: true };
+export type ResolvedQuestion = { labelEn: string; labelAr: string; required: boolean; locked: boolean; conditional?: true; conditionalOn?: ConditionalOn };
 
 /**
  * The catalog merged with a country's overrides, for one form. Blank labels keep the default. A locked question whose default
@@ -145,11 +154,13 @@ export function resolveForm(overrides: FormOverrides, form: FormName): Record<st
       labelAr: o?.labelAr?.trim() || d.labelAr,
       required,
       locked: !!q.locked,
-      ...(q.locked?.conditional ? { conditional: true as const } : {}),
+      ...(q.locked?.conditional ? { conditional: true as const, conditionalOn: q.locked.conditionalOn ?? 'hasWealth' } : {}),
     };
   }
   return out;
 }
 
-/** Whether a question must be answered now. A conditional question is required only when the person has income or assets. */
-export const isRequiredNow = (q: ResolvedQuestion, ctx: { hasWealth: '' | 'yes' | 'no' }): boolean => (q.conditional ? ctx.hasWealth === 'yes' : q.required);
+/** Whether a question must be answered now. A conditional question is required only when the answer it depends on is Yes. */
+export type YesNo = '' | 'yes' | 'no';
+export const isRequiredNow = (q: ResolvedQuestion, ctx: { hasWealth?: YesNo; evacuated?: YesNo }): boolean =>
+  q.conditional ? ctx[q.conditionalOn ?? 'hasWealth'] === 'yes' : q.required;

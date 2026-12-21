@@ -1,0 +1,88 @@
+import type { ConditionOp } from './engine';
+
+export type FieldDef = { id: string; labelEn: string; labelAr: string; type: 'text' | 'number' | 'boolean' | 'list'; ops: ConditionOp[]; questionId?: string };
+
+const OPS_IS: ConditionOp[] = ['is', 'is_one_of'];
+const OPS_NUM: ConditionOp[] = ['at_most', 'more_than', 'is'];
+const OPS_LIST: ConditionOp[] = ['includes', 'does_not_include'];
+
+export const PERSON_FIELDS: ReadonlyArray<FieldDef> = [
+  { id: 'sex', labelEn: 'Sex', labelAr: 'الجنس', type: 'text', ops: OPS_IS, questionId: 'member.gender' },
+  { id: 'marital', labelEn: 'Marital status', labelAr: 'الحالة الاجتماعية', type: 'text', ops: OPS_IS, questionId: 'member.maritalStatus' },
+  { id: 'ageYears', labelEn: 'Age in years', labelAr: 'العمر بالسنوات', type: 'number', ops: OPS_NUM, questionId: 'member.dob' },
+  { id: 'hasCondition', labelEn: 'Has a medical condition', labelAr: 'لديه حالة طبية', type: 'boolean', ops: ['is'], questionId: 'medical.condition' },
+  { id: 'conditions', labelEn: 'Medical conditions', labelAr: 'الحالات الطبية', type: 'list', ops: OPS_LIST, questionId: 'medical.condition' },
+  { id: 'evacuated', labelEn: 'Medically evacuated', labelAr: 'تم إجلاؤه طبيًا', type: 'boolean', ops: ['is'], questionId: 'medical.evacuated' },
+  { id: 'monthsSinceEvacuation', labelEn: 'Months since evacuation', labelAr: 'أشهر منذ الإجلاء', type: 'number', ops: OPS_NUM, questionId: 'medical.evacuatedOn' },
+  { id: 'fatherDeceased', labelEn: 'Father is deceased', labelAr: 'الأب متوفى', type: 'boolean', ops: ['is'] },
+  { id: 'motherStatus', labelEn: 'Mother status', labelAr: 'حالة الأم', type: 'text', ops: OPS_IS },
+  { id: 'role', labelEn: 'Relationship to the main applicant', labelAr: 'الصلة بمقدّم الطلب الرئيسي', type: 'text', ops: OPS_IS, questionId: 'member.role' },
+];
+
+export const HOUSEHOLD_FIELDS: ReadonlyArray<FieldDef> = [
+  { id: 'familyType', labelEn: 'Family type', labelAr: 'نوع الأسرة', type: 'text', ops: OPS_IS, questionId: 'familyType' },
+  { id: 'governorate', labelEn: 'Governorate', labelAr: 'المحافظة', type: 'text', ops: OPS_IS, questionId: 'governorate' },
+  { id: 'memberCount', labelEn: 'Number of members', labelAr: 'عدد الأفراد', type: 'number', ops: OPS_NUM },
+  { id: 'tags', labelEn: 'Tags on any member', labelAr: 'وسوم أي فرد', type: 'list', ops: OPS_LIST },
+  { id: 'enrolments', labelEn: 'Programs enrolled in', labelAr: 'البرامج المسجل بها', type: 'list', ops: OPS_LIST },
+];
+
+export type RulePersonInput = {
+  id: string;
+  gender?: string | null;
+  maritalStatus?: string | null;
+  dob?: string | Date | null;
+  role?: string | null;
+  conditions?: string[] | null;
+  evacuated?: boolean | null;
+  evacuatedOn?: string | Date | null;
+  fatherStatus?: string | null;
+  motherStatus?: string | null;
+};
+export type RuleHouseholdInput = { familyType?: string | null; governorate?: string | null; memberCount?: number | null };
+export type RuleEnrollmentInput = { programId: string; status: string };
+
+const toDate = (d: string | Date): Date => (d instanceof Date ? d : new Date(d));
+
+/** Whole years between two dates, counted on calendar dates in UTC. */
+function wholeYears(from: Date, to: Date): number {
+  let y = to.getUTCFullYear() - from.getUTCFullYear();
+  if (to.getUTCMonth() < from.getUTCMonth() || (to.getUTCMonth() === from.getUTCMonth() && to.getUTCDate() < from.getUTCDate())) y -= 1;
+  return y;
+}
+function wholeMonths(from: Date, to: Date): number {
+  let m = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + (to.getUTCMonth() - from.getUTCMonth());
+  if (to.getUTCDate() < from.getUTCDate()) m -= 1;
+  return m;
+}
+
+/** Facts about one person. A fact that is not known is null, so a rule on it reads as unknown, never as no. */
+export function personFacts(p: RulePersonInput, _household: RuleHouseholdInput, asOf: Date): Record<string, unknown> {
+  const conds = p.conditions ?? null;
+  const evacOn = p.evacuatedOn ? toDate(p.evacuatedOn) : null;
+  return {
+    sex: p.gender ?? null,
+    marital: p.maritalStatus ?? null,
+    ageYears: p.dob ? wholeYears(toDate(p.dob), asOf) : null,
+    hasCondition: conds === null ? null : conds.length > 0,
+    conditions: conds,
+    evacuated: p.evacuated ?? null,
+    monthsSinceEvacuation: evacOn ? Math.max(0, wholeMonths(evacOn, asOf)) : null,
+    fatherDeceased: p.fatherStatus == null ? null : p.fatherStatus === 'deceased',
+    motherStatus: p.motherStatus ?? null,
+    role: p.role ?? null,
+  };
+}
+
+/** Facts about a household. `tags` are the tag ids held by any member; `enrolments` the programs it holds a live place in. */
+export function householdFacts(h: RuleHouseholdInput, tagsByPerson: Record<string, string[]>, enrollments: RuleEnrollmentInput[]): Record<string, unknown> {
+  const tags = [...new Set(Object.values(tagsByPerson).flat())];
+  const enrolments = enrollments.filter((e) => e.status === 'active' || e.status === 'waiting_list').map((e) => e.programId);
+  return {
+    familyType: h.familyType ?? null,
+    governorate: h.governorate ?? null,
+    memberCount: h.memberCount ?? null,
+    tags,
+    enrolments,
+  };
+}

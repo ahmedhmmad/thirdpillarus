@@ -104,7 +104,7 @@ describe('Intake form settings', () => {
     expect(screen.getAllByText(T.alwaysRequired).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Used to find registered families, and on the digital ID and messages.').length).toBeGreaterThan(0);
     expect((screen.getByRole('switch', { name: 'Monthly income: required' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(T.conditionalRequired)).toBeTruthy();
+    expect(screen.getAllByText(T.conditionalRequired).length).toBeGreaterThan(0);
     // a locked question whose default is optional can still be made required
     expect((screen.getByRole('switch', { name: 'Address details (optional): required' }) as HTMLButtonElement).disabled).toBe(false);
   });
