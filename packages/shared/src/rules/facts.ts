@@ -39,7 +39,10 @@ export type RulePersonInput = {
   maritalStatus?: string | null;
   dob?: string | Date | null;
   role?: string | null;
+  /** Condition terms known to match (the medical reader returns only the terms rules ask about). */
   conditions?: string[] | null;
+  /** Whether any condition is recorded; when absent it is read from `conditions`. */
+  hasCondition?: boolean | null;
   evacuated?: boolean | null;
   evacuatedOn?: string | Date | null;
   fatherStatus?: string | null;
@@ -75,7 +78,7 @@ export function personFacts(p: RulePersonInput, _household: RuleHouseholdInput, 
     sex: p.gender ?? null,
     marital: p.maritalStatus ?? null,
     ageYears: p.dob ? wholeYears(toDate(p.dob), asOf) : null,
-    hasCondition: conds === null ? null : conds.length > 0,
+    hasCondition: p.hasCondition !== undefined ? p.hasCondition : conds === null ? null : conds.length > 0,
     conditions: conds,
     evacuated: p.evacuated ?? null,
     monthsSinceEvacuation: evacOn ? Math.max(0, wholeMonths(evacOn, asOf)) : null,

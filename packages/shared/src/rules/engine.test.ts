@@ -78,3 +78,10 @@ describe('rule questions', () => {
     expect(resolveForm({ 'medical.urgency': { required: false } }, 'staff')['medical.urgency']).toMatchObject({ locked: false, required: false });
   });
 });
+
+describe('hasCondition input', () => {
+  it('an explicit hasCondition wins over the matched terms', () => {
+    expect(personFacts({ id: 'p', conditions: [], hasCondition: true }, {}, new Date()).hasCondition).toBe(true);
+    expect(personFacts({ id: 'p', conditions: ['x'] }, {}, new Date()).hasCondition).toBe(true);
+  });
+});

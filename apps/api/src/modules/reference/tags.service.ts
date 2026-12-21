@@ -62,11 +62,18 @@ async function refuseOptionalQuestions(tx: Tx, conds: Condition[], scope: 'perso
 }
 
 const canMedical = (ctx: RequestCtx, countryId: string) => (ctx.medicalCountryIds ?? []).includes(countryId);
-interface MedRow { person_id: string; has_condition: boolean; conditions: string[]; evacuated: boolean; evacuated_on: string | null; urgency: string | null }
-/** Medical facts through the single approved definer read (0081). Callers without `medical` in the country get null (unknown). */
-async function medicalFacts(tx: Tx, ctx: RequestCtx, householdId: string, countryId: string): Promise<Map<string, MedRow> | null> {
+interface MedRow { person_id: string; has_condition: boolean; matched_terms: string[]; evacuated: boolean; evacuated_on: string | null; urgency: string | null }
+/** The condition terms rules ask about ("conditions includes X"): the only condition text the definer compares. */
+const conditionTerms = (rules: Condition[]): string[] =>
+  [...new Set(rules.filter((c) => c.field === 'conditions').flatMap((c) => (Array.isArray(c.value) ? c.value : [c.value])).filter((v): v is string => typeof v === 'string'))];
+/**
+ * Medical facts through the single approved definer read (0081): it checks `medical` itself and returns, of `terms`, only those
+ * that match. Callers without `medical` in the country get null (unknown).
+ */
+async function medicalFacts(tx: Tx, ctx: RequestCtx, householdId: string, countryId: string, terms: string[]): Promise<Map<string, MedRow> | null> {
   if (!canMedical(ctx, countryId)) return null;
-  const rows = (await sql<MedRow>`select person_id, has_condition, conditions, evacuated, evacuated_on::text, urgency from app.rule_medical_facts(${[householdId]}::uuid[])`.execute(tx)).rows;
+  const rows = (await sql<MedRow>`select person_id, has_condition, matched_terms, evacuated, evacuated_on::text, urgency
+    from app.rule_medical_facts(${[householdId]}::uuid[], ${terms}::text[])`.execute(tx)).rows;
   return new Map(rows.map((r) => [r.person_id, r]));
 }
 
@@ -98,6 +105,11 @@ export class TagsService {
   patch(ctx: RequestCtx, tagId: string, input: PatchTagInput): Promise<Tag> {
     return withTx(ctx, async (tx) => {
       if (input.rules) await refuseOptionalQuestions(tx, input.rules, 'person');
+      else if (input.active === true) {
+        // Re-activating puts the stored rules back in force: the same published-form check as a rule save.
+        const cur = (await sql<{ rules: Condition[]; active: boolean }>`select rules, active from tags where id = ${tagId}::uuid`.execute(tx)).rows[0];
+        if (cur && !cur.active) await refuseOptionalQuestions(tx, cur.rules, 'person');
+      }
       const row = (await sql<TagRaw>`update tags set
           name_en = coalesce(${input.nameEn ?? null}, name_en), name_ar = coalesce(${input.nameAr ?? null}, name_ar),
           rules = coalesce(${input.rules ? JSON.stringify(input.rules) : null}::jsonb, rules), active = coalesce(${input.active ?? null}::boolean, active),
@@ -118,12 +130,12 @@ export class TagsService {
           (select r.status from person_relations r where r.person_id = p.id and r.relation = 'mother' order by r.created_at desc limit 1) as mother
         from persons p where p.id = ${personId}::uuid`.execute(tx)).rows[0];
       if (!p) throw personNotFound();
-      const med = await medicalFacts(tx, ctx, p.household_id, p.country_id);
+      const med = await medicalFacts(tx, ctx, p.household_id, p.country_id, conditionTerms(rules));
       const m = med?.get(p.id);
       const facts = personFacts({
         id: p.id, gender: p.gender, maritalStatus: p.marital_status, dob: p.dob, role: p.role, fatherStatus: p.father, motherStatus: p.mother,
         // With `medical`: no medical row means no condition. Without: unknown.
-        conditions: med ? (m?.conditions ?? []) : null, evacuated: med ? (m?.evacuated ?? false) : null,
+        conditions: med ? (m?.matched_terms ?? []) : null, hasCondition: med ? (m?.has_condition ?? false) : null, evacuated: med ? (m?.evacuated ?? false) : null,
         evacuatedOn: m?.evacuated_on ?? null, urgency: m?.urgency ?? null,
       }, {}, new Date());
       return evaluate(rules, facts);
@@ -165,7 +177,7 @@ export class TagsService {
       const tagsByPerson: Record<string, string[]> = {};
       for (const t of tagRows) (tagsByPerson[t.person_id] ??= []).push(t.key);
       const enrollments = (await sql<{ programId: string; status: string }>`select program_id as "programId", status from enrollments where household_id = ${householdId}::uuid`.execute(tx)).rows;
-      const med = await medicalFacts(tx, ctx, householdId, h.country_id);
+      const med = await medicalFacts(tx, ctx, householdId, h.country_id, []);
       const urg = med ? [...med.values()].map((m) => URGENCY_ORDER.indexOf(m.urgency as never)).filter((i) => i >= 0) : [];
       const facts = householdFacts({
         familyType: h.family_type, governorate: h.governorate, housing: h.housing, memberCount: persons.length,

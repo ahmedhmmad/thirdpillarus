@@ -5,14 +5,14 @@
 --   * Tags are added only by the rule engine (Task 3); staff never add or remove one by hand.
 --
 -- MEDICAL EXCEPTION (owner approved, 2026-12-21, ruling C1). 0021_documents.sql says no definer function may read medical_needs.
--- This migration adds the single approved exception: app.rule_medical_facts returns ONLY what tag and program rules need
--- (condition list, has-condition flag, evacuated, evacuated_on, urgency) so tags do not depend on the saving user's `medical`
+-- 0081_tags_rules_medical_roles.sql adds the single approved exception: app.rule_medical_facts returns ONLY what tag and program
+-- rules need (has-condition, which of the rule's condition terms match, evacuated, evacuated_on, urgency) so tags do not depend on the saving user's `medical`
 -- permission and the nightly job can retag. The API never returns these values to staff without `medical`: only the resulting
 -- tags. No other definer function may read medical_needs.
 -- Recovery: forward fix only (add-only; new tables start with the 7 seeded tags). To undo, drop the function, policy, column and tables.
 
 alter table medical_needs add column evacuated_on date;
-comment on table medical_needs is 'Restricted medical answers. Only app.rule_medical_facts (0081, owner approved) may read these rows as a definer.';
+comment on table medical_needs is 'Restricted medical answers. Only app.rule_medical_facts (0081, owner approved; owned by app_medical_facts) may read these rows as a definer.';
 
 create table tags (
   id uuid primary key default gen_random_uuid(),
@@ -90,22 +90,8 @@ insert into tags (key, name_en, name_ar, rules, sort_order) values
   ('orphan', 'Orphan', 'يتيم',
    '[{"field":"fatherDeceased","op":"is","value":true},{"field":"ageYears","op":"at_most","value":17}]', 7);
 
--- The single approved definer read of medical_needs (see the header). Rows only for persons of the given households
--- within the caller's staff countries; the worker (no staff countries) is given access in Task 3 through its own function.
-create policy owner_rule_facts on medical_needs for select to app_owner using (true);
-create function app.rule_medical_facts(p_household_ids uuid[])
-returns table (person_id uuid, has_condition boolean, conditions text[], evacuated boolean, evacuated_on date, urgency text)
-language sql stable security definer
-set search_path = pg_catalog
-as $$
-  select m.person_id, cardinality(m.conditions) > 0, m.conditions, m.evacuated, m.evacuated_on, m.urgency
-  from public.medical_needs m
-  join public.persons p on p.id = m.person_id and p.country_id = m.country_id
-  where p.household_id = any (p_household_ids)
-    and m.country_id = any (app.staff_country_ids())
-$$;
-revoke all on function app.rule_medical_facts(uuid[]) from public;
-grant execute on function app.rule_medical_facts(uuid[]) to app_api;
+-- The single approved definer read of medical_needs is in 0081_tags_rules_medical_roles.sql: it needs its own role, which
+-- only the connecting (role-creating) user can make.
 
 -- Rule save check (ruling C9): of the given question ids, those a published form of ANY country makes optional. Tag and program
 -- rules are global, so the check spans every country, not only the saving admin's. Returns question ids only.

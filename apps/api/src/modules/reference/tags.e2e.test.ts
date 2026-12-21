@@ -68,6 +68,10 @@ describe('tags and program rules', () => {
     await h.post(`/api/form-settings/${gz}/publish`, a, {}).expect(200);
     const refused = await h.patch(`/api/tags/${t.body.id}`, a, { rules: [{ field: 'urgency', op: 'is', value: 'urgent' }] }).expect(400);
     expect(refused.body.error).toBe('form_question_locked');
+    // re-activating the tag would put its stored urgency rule back in force: refused the same way
+    const react = await h.patch(`/api/tags/${t.body.id}`, a, { active: true }).expect(400);
+    expect(react.body.error).toBe('form_question_locked');
+    expect((await h.admin<{ active: boolean }>(`select active from tags where id = $1`, [t.body.id]))[0]!.active).toBe(false);
     await h.admin(`delete from form_versions where country_id = $1`, [gz]);
   });
 
@@ -91,6 +95,10 @@ describe('tags and program rules', () => {
     await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [medic.id, gz]);
     const m = await h.post(`/api/programs/${prog!.id}/rules/test`, await h.login(medic), { householdId: f.householdId, rules }).expect(200);
     expect(m.body.results[2].met).toBe(true);
+    // the medical reader matches condition terms trimmed and case-insensitively; hasCondition still holds
+    const mt = await h.post('/api/tags/test', await h.login(medic), { personId: f.personId, rules: [
+      { field: 'hasCondition', op: 'is', value: true }, { field: 'conditions', op: 'includes', value: ' Cancer ' }, { field: 'conditions', op: 'includes', value: 'amputee' }] }).expect(200);
+    expect(mt.body.results.map((x: { met: unknown }) => x.met)).toEqual([true, true, false]);
     // tag test on a person: medical facts likewise
     const tt = await h.post('/api/tags/test', a, { personId: f.personId, rules: [{ field: 'sex', op: 'is', value: 'female' }, { field: 'conditions', op: 'includes', value: 'cancer' }] }).expect(200);
     expect(tt.body.results.map((x: { met: unknown }) => x.met)).toEqual([true, 'unknown']);
