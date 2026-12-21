@@ -28,3 +28,10 @@
 .bn-more { align-self: center; }
 /* The date keeps its own language's order (DateText, not forced LTR); `num` aligns the column to the end. */
 .bn-approved { white-space: nowrap; color: var(--c-slate); }
+
+/* By program: the picker card, the program header, the status pills. */
+.bp-pick { max-inline-size: 28rem; }
+.bp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-12); }
+.bp-name { margin: 0; overflow-wrap: anywhere; }
+.bp-count { margin: var(--sp-4) 0 0; color: var(--c-slate); }
+.bp-chips { display: flex; flex-wrap: wrap; gap: var(--sp-8); }

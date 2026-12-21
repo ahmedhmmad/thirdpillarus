@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpException, Inject, Param, Post, Req, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { z } from 'zod';
-import { PUBLIC_CONSENT_WORDING, PublicDraftSchema, PublicSubmitSchema, type PublicConsentWording, type PublicDraft } from '@bms/shared';
+import { PUBLIC_CONSENT_WORDING, PublicDraftSchema, PublicSubmitSchema, type FormOverrides, type PublicConsentWording, type PublicDraft } from '@bms/shared';
 import { Public } from '../../platform/permission';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { clientIp, type IpRequest } from './client-ip';
@@ -42,6 +42,10 @@ const MESSAGES = {
   application_invalid: { en: 'Some answers are not valid. Please check the highlighted questions.', ar: 'بعض الإجابات غير صالحة. يرجى مراجعة الأسئلة المحدّدة.' },
   invalid_id_number: { en: 'This ID number is not valid. Check it and try again.', ar: 'رقم الهوية هذا غير صالح. تحقق منه وحاول مرة أخرى.' },
   draft_too_large: { en: 'The answers are too long to save.', ar: 'الإجابات أطول من أن تُحفظ.' },
+  form_version_unknown: {
+    en: 'This form has changed since the page was opened. Reload the page and fill it in again.',
+    ar: 'تغيّر هذا النموذج منذ فتح الصفحة. أعد تحميل الصفحة واملأه من جديد.',
+  },
 } as const satisfies Record<string, Bilingual>;
 
 type Refusal = keyof typeof MESSAGES;
@@ -139,22 +143,33 @@ export class ApplyController {
     };
   }
 
-  /** The saved answers behind the cookie, to resume. No cookie, or none that belongs to this country: no draft (not an error). */
+  /**
+   * The saved answers behind the cookie, to resume. No cookie, or none that belongs to this country: no draft (not an error).
+   * `formVersion` and `overrides` are the form the page shows: a draft's own version (not the latest; none for a draft from before form
+   * versions), or for a new application the published version, which the page sends with its first save.
+   */
   @Get(':countryCode/draft')
   @Public()
-  async resume(@Req() req: ApplyRequest, @Res({ passthrough: true }) res: Reply, @Param('countryCode') code: string): Promise<{ draft: PublicDraft | null; savedAt?: string }> {
+  async resume(@Req() req: ApplyRequest, @Res({ passthrough: true }) res: Reply, @Param('countryCode') code: string): Promise<{ draft: PublicDraft | null; savedAt?: string; formVersion: number | null; overrides: FormOverrides }> {
     await this.arrive(req, res);
     const cfg = await this.country(res, code);
+    const none = async () => {
+      const f = await this.db.form(cfg.code);
+      return { draft: null, formVersion: f?.version ?? null, overrides: f?.overrides ?? {} };
+    };
     const id = this.draftIdOf(req);
-    if (!id) return { draft: null };
+    if (!id) return none();
     const d = await this.drafts.load(id, cfg.countryId);
-    if (d.state === 'ok') return { draft: d.answers, savedAt: d.lastSavedAt };
+    if (d.state === 'ok') {
+      const overrides = d.formVersion === null ? {} : (await this.db.form(cfg.code, d.formVersion))?.overrides ?? {};
+      return { draft: d.answers, savedAt: d.lastSavedAt, formVersion: d.formVersion, overrides };
+    }
     if (d.state === 'expired') {
       res.setHeader('Set-Cookie', clearedDraftCookie());
       refuse(res, 410, 'draft_expired', null);
     }
     if (d.state === 'gone') res.setHeader('Set-Cookie', clearedDraftCookie());
-    return { draft: null }; // gone or already sent: the page starts a new application
+    return none(); // gone or already sent: the page starts a new application
   }
 
   @Post(':countryCode/draft')
@@ -171,6 +186,8 @@ export class ApplyController {
     const cfg = await this.country(res, code);
     if (!cfg.applicationsOpen) refuse(res, 409, 'applications_closed', null, { message: pausedText(cfg) });
 
+    // the version the page loaded must be one this country published (a new draft keeps it)
+    if (body.formVersion !== undefined && !(await this.db.form(cfg.code, body.formVersion))) refuse(res, 400, 'form_version_unknown', null);
     const id = this.draftIdOf(req);
     if (id) {
       const wait = await this.limits.hit('draft', id);

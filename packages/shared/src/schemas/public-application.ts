@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { HOUSING, PARENT_STATUS, SCHOOLING } from './families';
+import type { ResolvedQuestion } from '../forms/catalog';
 
 /**
  * The public application form (design 5.7): the family-knowable subset of staff intake, asked once. The page saves it as a draft
@@ -84,6 +85,8 @@ export const PublicDraftSchema = z.object({
   whatsapp: z.boolean().optional(),
   sms: z.boolean().optional(),
   emailOptIn: z.boolean().optional(),
+  /** The published form version the page loaded (sent with the saves; the server keeps the first and never stores it in the answers). */
+  formVersion: z.number().int().positive().max(1_000_000).optional(),
 }).strict();
 export type PublicDraft = z.output<typeof PublicDraftSchema>;
 
@@ -144,14 +147,19 @@ export function toIntakeInput(d: PublicDraft, wordingVersion: string = PUBLIC_WO
   };
 }
 
-/** Where a finished draft is incomplete, as paths into the draft (not into the intake shape): what the page needs to send the family back to the right step. */
-export function draftProblems(d: PublicDraft): string[] {
+/**
+ * Where a finished draft is incomplete, as paths into the draft (not into the intake shape): what the page needs to send the family back to the right step.
+ * With `resolved` (the draft's form version, resolveForm(..., 'public')) the questions an admin may change follow its required flags.
+ */
+export function draftProblems(d: PublicDraft, resolved?: Record<string, ResolvedQuestion>): string[] {
+  const req = (id: string, today: boolean): boolean => (resolved ? resolved[id]?.required ?? today : today);
   const out: string[] = [];
   const members = d.members ?? [];
   if (!d.familyType) out.push('familyType');
   if (!d.governorate?.trim()) out.push('governorate');
-  if (!d.area?.trim()) out.push('area');
-  if (!d.housing) out.push('housing');
+  if (req('area', true) && !d.area?.trim()) out.push('area');
+  if (req('details', false) && !d.details?.trim()) out.push('details');
+  if (req('housing', true) && !d.housing) out.push('housing');
   if ((d.familyType === 'single_mother' || d.familyType === 'single_father') && !d.otherParentStatus) out.push('otherParentStatus');
   if (d.otherParentStatus === 'other' && !d.otherParentExplanation?.trim()) out.push('otherParentExplanation');
   if (members.filter((m) => m.role === 'head').length !== 1) out.push('members');
@@ -159,9 +167,12 @@ export function draftProblems(d: PublicDraft): string[] {
     if (!m.name?.trim()) out.push(`members.${i}.name`);
     if (!m.dob) out.push(`members.${i}.dob`);
     if (!m.gender) out.push(`members.${i}.gender`);
-    if (!m.role) out.push(`members.${i}.role`);
+    if (req('member.role', false) && !m.role) out.push(`members.${i}.role`);
+    if (req('member.schooling', false) && m.role === 'child' && !m.schooling) out.push(`members.${i}.schooling`);
+    if (req('member.idNumber', false) && m.role !== 'child' && !m.idLast4 && !m.idNumber?.trim()) out.push(`members.${i}.idNumber`);
   });
-  if (!d.phone?.trim()) out.push('phone');
+  if (req('phone', true) && !d.phone?.trim()) out.push('phone');
+  if (req('email', false) && !d.email?.trim()) out.push('email');
   if (d.privacyAccepted !== true) out.push('privacyAccepted');
   return out;
 }

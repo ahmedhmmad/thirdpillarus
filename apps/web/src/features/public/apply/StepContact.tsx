@@ -3,19 +3,19 @@ import type { Errors } from './model';
 import { phoneExample, t, tt } from './strings';
 import type { ApplyConfig, Draft, Lang } from './types';
 
-export function StepContact({ lang, draft, errors, update, blur, config }: {
-  lang: Lang; draft: Draft; errors: Errors; update: (p: Partial<Draft>) => void; blur: () => void; config: ApplyConfig;
+export function StepContact({ lang, draft, errors, update, blur, config, label }: {
+  lang: Lang; draft: Draft; errors: Errors; update: (p: Partial<Draft>) => void; blur: () => void; config: ApplyConfig; label: (id: string, today: string) => string;
 }) {
   const c = config.consent;
   return (
     <>
       <section className="apl-card" aria-labelledby="apl-h-2">
         <h2 id="apl-h-2" className="apl-h2">{tt(lang).steps[2]}</h2>
-        <Field id="phone" label={t(lang, 'phone')} lang={lang} error={errors.phone} help={t(lang, 'phoneHelp', { example: phoneExample(config.country.phoneCode) })}>
+        <Field id="phone" label={label('phone', t(lang, 'phone'))} lang={lang} error={errors.phone} help={t(lang, 'phoneHelp', { example: phoneExample(config.country.phoneCode) })}>
           {(a) => <input {...a} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" value={draft.phone ?? ''} onChange={(e) => update({ phone: e.target.value })} onBlur={blur} maxLength={40} />}
         </Field>
         {config.familyEmailAllowed ? (
-          <Field id="email" label={t(lang, 'email')} lang={lang}>
+          <Field id="email" label={label('email', t(lang, 'email'))} lang={lang} error={errors.email}>
             {(a) => <input {...a} type="email" inputMode="email" autoComplete="email" dir="ltr" value={draft.email ?? ''} onChange={(e) => update({ email: e.target.value })} onBlur={blur} maxLength={320} />}
           </Field>
         ) : null}

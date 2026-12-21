@@ -1,4 +1,4 @@
-import type { Draft, Member, Role } from './types';
+import type { Draft, FormOverrides, Member, Role } from './types';
 import type { StringKey } from './strings';
 
 /** Errors by field path (`members.1.dob`, `phone`), each a string key the page words in the current language. */
@@ -41,13 +41,26 @@ const isSingleParent = (d: Draft): boolean => d.familyType === 'single_mother' |
 export const headGenderFor = (t: Draft['familyType']): 'male' | 'female' | undefined =>
   t === 'single_mother' ? 'female' : t === 'single_father' ? 'male' : t === 'two_parents' ? 'male' : undefined;
 
-export function validateStep(step: number, d: Draft, phoneRequired = true): Errors {
+/**
+ * Whether a question the admin may change is required in this form version (the same answer as resolveForm(overrides, 'public'), without
+ * loading the shared catalog into this small page). Only the questions an admin can change are asked here; the locked ones stay required.
+ */
+export const requiredIn = (overrides: FormOverrides, id: 'area' | 'housing' | 'details' | 'member.schooling' | 'member.idNumber' | 'email', today: boolean): boolean =>
+  overrides[id]?.required ?? today;
+
+/** A question's label: the version's own wording when it has one, otherwise today's. */
+export const labelIn = (overrides: FormOverrides, id: string, lang: 'ar' | 'en', today: string): string =>
+  overrides[id]?.[lang === 'ar' ? 'labelAr' : 'labelEn']?.trim() || today;
+
+export function validateStep(step: number, d: Draft, phoneRequired = true, overrides: FormOverrides = {}): Errors {
+  const req = (id: Parameters<typeof requiredIn>[1], today: boolean): boolean => requiredIn(overrides, id, today);
   const e: Errors = {};
   if (step === 0) {
     if (!d.familyType) e.familyType = 'required';
     if (!d.governorate?.trim()) e.governorate = 'required';
-    if (!d.area?.trim()) e.area = 'required';
-    if (!d.housing) e.housing = 'required';
+    if (req('area', true) && !d.area?.trim()) e.area = 'required';
+    if (req('details', false) && !d.details?.trim()) e.details = 'required';
+    if (req('housing', true) && !d.housing) e.housing = 'required';
     if (isSingleParent(d) && !d.otherParentStatus) e.otherParentStatus = 'required';
     if (d.otherParentStatus === 'other' && !d.otherParentExplanation?.trim()) e.otherParentExplanation = 'required';
   }
@@ -59,7 +72,9 @@ export function validateStep(step: number, d: Draft, phoneRequired = true): Erro
       if (!m.dob) e[`members.${i}.dob`] = 'required';
       else if (!dobValid(m.dob)) e[`members.${i}.dob`] = 'dobInvalid';
       if (!m.gender) e[`members.${i}.gender`] = 'required';
+      if (m.role === 'child' && req('member.schooling', false) && !m.schooling) e[`members.${i}.schooling`] = 'required';
       if (m.idNumber?.trim() && !idValid(m.idNumber)) e[`members.${i}.idNumber`] = 'idInvalid';
+      else if (m.role !== 'child' && req('member.idNumber', false) && !m.idLast4 && !m.idNumber?.trim()) e[`members.${i}.idNumber`] = 'required';
     });
     const kids = members.filter((m) => m.role === 'child').length;
     if (d.familyType && !e.members) {
@@ -72,15 +87,16 @@ export function validateStep(step: number, d: Draft, phoneRequired = true): Erro
   if (step === 2) {
     if (phoneRequired && !d.phone?.trim()) e.phone = 'required';
     else if (d.phone?.trim() && !phoneValid(d.phone)) e.phone = 'phoneInvalid';
+    if (req('email', false) && !d.email?.trim()) e.email = 'required';
     if (d.privacyAccepted !== true) e.privacyAccepted = 'mustAccept';
   }
   return e;
 }
 
 /** Every step from the first one that has a problem: the review step sends the family back to it. */
-export function firstProblemStep(d: Draft): { step: number; errors: Errors } | null {
+export function firstProblemStep(d: Draft, overrides: FormOverrides = {}): { step: number; errors: Errors } | null {
   for (const step of [0, 1, 2]) {
-    const errors = validateStep(step, d);
+    const errors = validateStep(step, d, true, overrides);
     if (Object.keys(errors).length > 0) return { step, errors };
   }
   return null;

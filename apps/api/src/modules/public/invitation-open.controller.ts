@@ -121,6 +121,9 @@ export class InvitationOpenController {
         lang: link.language, step: 0, members: [{ key: 'invited', role: 'head', name: link.name }],
         ...(link.phone ? { phone: link.phone } : {}), ...(link.email ? { email: link.email } : {}),
       };
+      // the draft starts on the country's published form version, as a draft the page starts does
+      const published = (await this.db.form(link.countryCode))?.version;
+      if (published) start.formVersion = published;
       const made = await this.drafts.save(null, link.countryId, start);
       if (made.state !== 'saved') throw new HttpException({ code: 'error' }, 500);
       draftId = (await this.db.invitationAttachDraft(hash, made.id, link.draftId)) ?? made.id; // a second tab that won the race decides

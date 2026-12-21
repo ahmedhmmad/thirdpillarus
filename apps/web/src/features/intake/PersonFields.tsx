@@ -3,6 +3,7 @@ import { ageOn } from '@bms/shared';
 import { Field, type FieldA11y } from '../../ui/Field';
 import { NumberInput, TextInput, useLatinDigits } from '../../ui/inputs';
 import { PillGroup } from '../../ui/PillGroup';
+import { useQuestionLabel, useQuestionRequired } from './formSettings';
 import { idState, WEALTH_FIELDS, type PersonForm } from './model';
 import type { Badge } from './zakat';
 
@@ -69,6 +70,8 @@ export interface PersonFieldsProps {
 export function PersonFields(props: PersonFieldsProps) {
   const { person: p, isChild, isApplicant, errors: e, onChange } = props;
   const { t } = useTranslation();
+  const label = useQuestionLabel();
+  const req = useQuestionRequired();
   const id = (f: string) => `${p.key}-${f}`;
   const age = p.dob ? ageOn(p.dob, new Date()) : null;
   const idProblem = idState(p.idNumber) === 'invalid' ? 'intake.err.idRange' : e.idNumber;
@@ -86,7 +89,7 @@ export function PersonFields(props: PersonFieldsProps) {
       </div>
       {!isApplicant && !isChild && props.relations && (
         <div className="grid">
-          <EField id={id('relation')} label={t('intake.person.relation')}>
+          <EField id={id('relation')} label={label('member.role', t('intake.person.relation'))}>
             {(fid) => (
               <select id={fid} value={p.relation} onChange={(ev) => props.onRelation?.(ev.target.value)}>
                 <option value="">{t('intake.choose')}</option>
@@ -106,9 +109,9 @@ export function PersonFields(props: PersonFieldsProps) {
               </select>
             )}
           </EField>
-          <EField id={id('schooling')} label={t('intake.child.schooling')}>
-            {(fid) => (
-              <select id={fid} value={p.schooling} onChange={(ev) => onChange({ schooling: ev.target.value as PersonForm['schooling'] })}>
+          <EField id={id('schooling')} label={label('member.schooling', t('intake.child.schooling'))} err={e.schooling} required={req('member.schooling', false)}>
+            {(fid, a) => (
+              <select id={fid} {...a} value={p.schooling} onChange={(ev) => onChange({ schooling: ev.target.value as PersonForm['schooling'] })}>
                 <option value="">{t('intake.choose')}</option>
                 {SCHOOLING.map((s) => <option key={s} value={s}>{t(`intake.schooling.${s}`)}</option>)}
               </select>
@@ -126,10 +129,10 @@ export function PersonFields(props: PersonFieldsProps) {
         </EField>
       </div>
       <div className="grid">
-        <EField id={id('dob')} label={t('intake.person.dob')} err={e.dob} required>
+        <EField id={id('dob')} label={label('member.dob', t('intake.person.dob'))} err={e.dob} required>
           {(fid, a) => <input id={fid} {...a} type="date" dir="ltr" value={p.dob} onChange={(ev) => onChange({ dob: ev.target.value })} />}
         </EField>
-        <EField id={id('gender')} label={t('intake.person.gender')} err={e.gender} required>
+        <EField id={id('gender')} label={label('member.gender', t('intake.person.gender'))} err={e.gender} required>
           {(fid, a) => (
             <select id={fid} {...a} value={p.gender} disabled={props.genderLocked} onChange={(ev) => onChange({ gender: ev.target.value as PersonForm['gender'] })}>
               <option value="">{t('intake.choose')}</option>
@@ -138,16 +141,16 @@ export function PersonFields(props: PersonFieldsProps) {
             </select>
           )}
         </EField>
-        <EField id={id('idNumber')} label={t('intake.person.idNumber')} err={idProblem}>
+        <EField id={id('idNumber')} label={label('member.idNumber', t('intake.person.idNumber'))} err={idProblem} required={req('member.idNumber', false)}>
           {(fid, a) => <LatinInput id={fid} {...a} value={p.idNumber} autoComplete="off" onValueChange={(v) => onChange({ idNumber: v })} />}
         </EField>
-        <EField id={id('phone')} label={t('intake.person.phone')} err={e.phone}>
+        <EField id={id('phone')} label={label('phone', t('intake.person.phone'))} err={e.phone} required={isApplicant && req('phone', false)}>
           {(fid, a) => <LatinInput id={fid} {...a} type="tel" value={p.phone} onValueChange={(v) => onChange({ phone: v })} />}
         </EField>
         {(!isChild || (age !== null && age >= 15)) && (
-          <EField id={id('marital')} label={t('intake.person.marital')}>
-            {(fid) => (
-              <select id={fid} value={p.maritalStatus} disabled={isApplicant && props.familyType === 'two_parents'} onChange={(ev) => onChange({ maritalStatus: ev.target.value as PersonForm['maritalStatus'] })}>
+          <EField id={id('marital')} label={label('member.maritalStatus', t('intake.person.marital'))} err={e.maritalStatus} required={!isChild && req('member.maritalStatus', false)}>
+            {(fid, a) => (
+              <select id={fid} {...a} value={p.maritalStatus} disabled={isApplicant && props.familyType === 'two_parents'} onChange={(ev) => onChange({ maritalStatus: ev.target.value as PersonForm['maritalStatus'] })}>
                 <option value="">{t('intake.choose')}</option>
                 {MARITAL.map((m) => <option key={m} value={m}>{t(`intake.marital.${m}`)}</option>)}
               </select>
@@ -155,8 +158,8 @@ export function PersonFields(props: PersonFieldsProps) {
           </EField>
         )}
       </div>
-      {tri('muslim', isChild ? t('intake.person.muslimChild') : t('intake.person.muslim'))}
-      {!isChild && tri('sayyid', t('intake.person.sayyid'))}
+      {tri('muslim', isChild ? t('intake.person.muslimChild') : label('member.muslim', t('intake.person.muslim')))}
+      {!isChild && tri('sayyid', label('member.sayyid', t('intake.person.sayyid')))}
 
       {isChild && age !== null && age >= 15 && (p.maritalStatus === 'divorced' || p.maritalStatus === 'widowed') && (
         <label className="in-check"><input type="checkbox" checked={p.hasChildrenWithThem} onChange={(ev) => onChange({ hasChildrenWithThem: ev.target.checked })} /> {t('intake.child.hasChildren')}</label>
@@ -177,12 +180,12 @@ export function PersonFields(props: PersonFieldsProps) {
         <label className="in-check"><input type="checkbox" checked={p.ownUnit} onChange={(ev) => onChange({ ownUnit: ev.target.checked, ownUnitSet: true })} /> {t('intake.person.ownUnit')}</label>
       )}
 
-      <PillGroup name={id('hasWealth')} legend={isChild ? t('intake.wealth.askChild') : t('intake.wealth.ask')} value={p.hasWealth}
+      <PillGroup name={id('hasWealth')} legend={isChild ? t('intake.wealth.askChild') : label('member.hasWealth', t('intake.wealth.ask'))} value={p.hasWealth} err={e.hasWealth} required={req('member.hasWealth', false)}
         options={[['yes', t('intake.tri.yes')], ['no', t('intake.tri.no')]]} onChange={(v) => onChange({ hasWealth: v as PersonForm['hasWealth'] })} />
       {p.hasWealth === 'yes' && (
         <div className="grid">
           {WEALTH_FIELDS.map((k) => (
-            <EField key={k} id={id(`w-${k}`)} label={t(`intake.wealth.${k}`)} err={e[`wealth.${k}`]}>
+            <EField key={k} id={id(`w-${k}`)} label={label(`wealth.${k}`, t(`intake.wealth.${k}`))} err={e[`wealth.${k}`]}>
               {(fid, a) => <NumberInput id={fid} {...a} value={p.wealth[k]} onValueChange={(v) => onChange((prev) => ({ wealth: { ...prev.wealth, [k]: v } }))} />}
             </EField>
           ))}

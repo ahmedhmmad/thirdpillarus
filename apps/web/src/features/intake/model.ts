@@ -207,7 +207,8 @@ function memberPayload(f: IntakeForm, p: PersonForm, role: string, ctx: PayloadC
       sayyid: isChild ? fatherSayyidOf(f) : p.sayyid, roleInHousehold: role, relationToHead: p.relation, attachedTo: p.attachedTo,
     }),
     ...(id !== undefined ? { idNumber: id } : {}),
-    ...(wealthPayload(p, ctx.currency) ? { wealth: wealthPayload(p, ctx.currency) } : {}),
+    // a blank monthly income after Yes goes up blank (the server refuses it), never as 0
+    ...(wealthPayload(p, ctx.currency) ? { wealth: { ...wealthPayload(p, ctx.currency), ...(p.hasWealth === 'yes' && !p.wealth.monthlyIncome.trim() ? { monthlyIncome: '' } : {}) } } : {}),
     ...(!isChild && p.relation && p.ownUnit ? { ownUnit: true } : {}),
     ...(isChild && p.hasChildrenWithThem ? { hasChildrenWithThem: true } : {}),
   };

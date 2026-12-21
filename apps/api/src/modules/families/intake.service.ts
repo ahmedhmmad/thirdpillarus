@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
   ageOn,
   makeValidatedIntakeSchema,
+  resolveForm,
   roleInUnit,
   splitFamilyUnits,
   unitFamilyType,
   type IntakeInput,
   type ConsentSource,
+  type FormOverrides,
   type IntakeMessagingConsent,
   type PlannedUnit,
   type UnitMember,
@@ -43,6 +45,8 @@ export interface SubmitOptions {
   consentSource?: ConsentSource;
   /** The caller records more consent after this submit (an invitation's carry-over, the public email box) and queues "application received" itself, once that is in place. */
   deferReceived?: boolean;
+  /** The form version the answers were given in (null or omitted: none, today's form). Its required flags apply, and each household records it. */
+  formVersion?: number | null;
 }
 
 export type DuplicateMatch = { householdId: string; refCode: string | null; personName: string; matchedOn: 'id' | 'phone' | 'name_dob' };
@@ -100,6 +104,28 @@ export class IntakeService {
     });
   }
 
+  /** The published form version of a country (version null and no overrides when none is published). */
+  async publishedForm(ctx: RequestCtx, countryId: string): Promise<{ version: number | null; overrides: FormOverrides }> {
+    return withTx(ctx, async (tx) => {
+      const r = await sql<{ version: number; overrides: FormOverrides }>`
+        select version, overrides from form_versions where country_id = ${countryId}::uuid and status = 'published'`.execute(tx);
+      return r.rows[0] ?? { version: null, overrides: {} };
+    });
+  }
+
+  /** A published or archived form version of this country; anything else is refused (400 form_version_unknown). */
+  private async formOverrides(tx: Kysely<DB>, countryId: string, version: number): Promise<FormOverrides> {
+    const r = await sql<{ overrides: FormOverrides }>`
+      select overrides from form_versions where country_id = ${countryId}::uuid and version = ${version} and status in ('published', 'archived')`.execute(tx);
+    if (!r.rows[0]) {
+      throw new BadRequestException({
+        error: 'form_version_unknown', version,
+        message: `Form version ${version} does not exist for this location. Reload the page to load the current form, then submit again.`,
+      });
+    }
+    return r.rows[0].overrides;
+  }
+
   /**
    * An intake draft whose ID numbers are already sealed (the public form seals each one when its own draft is saved), inside the caller's
    * transaction. `payload` is the intake shape without ID numbers; `sealed` rides beside it as `_ids`, as in a staff draft.
@@ -119,7 +145,9 @@ export class IntakeService {
       const sealed = (_ids ?? {}) as SealedIds;
 
       const phone = await sql<{ phone_code: string }>`select phone_code from countries where id = ${countryId}::uuid`.execute(tx);
-      const input = makeValidatedIntakeSchema(phone.rows[0]?.phone_code).parse(rest);
+      const formVersion = opts.formVersion ?? null;
+      const resolved = formVersion === null ? undefined : resolveForm(await this.formOverrides(tx, countryId, formVersion), opts.intakeSource ? 'public' : 'staff');
+      const input = makeValidatedIntakeSchema(phone.rows[0]?.phone_code, resolved, new Set(Object.keys(sealed))).parse(rest);
 
       const unticked = input.consent.perPerson.filter((c) => !c.agreed).map((c) => c.personKey);
       if (unticked.length > 0) throw new UnprocessableEntityException({ error: 'consent_missing', personKeys: unticked });
@@ -362,9 +390,9 @@ export class IntakeService {
 
     for (const unit of planned) {
       const h = await sql<{ id: string }>`
-        insert into households (country_id, status, family_type, intake_source, preferred_language, case_worker_id, address, housing)
+        insert into households (country_id, status, family_type, intake_source, preferred_language, case_worker_id, address, housing, form_version)
         values (${countryId}::uuid, 'pending_review', ${unitFamilyType(unit, input.familyType)}, ${opts.intakeSource ?? 'staff'}, ${input.preferredLanguage}, ${userId}::uuid,
-                ${JSON.stringify(input.address)}::jsonb, ${JSON.stringify({ type: input.housing })}::jsonb)
+                ${JSON.stringify(input.address)}::jsonb, ${JSON.stringify({ type: input.housing })}::jsonb, ${opts.formVersion ?? null}::int)
         returning id`.execute(tx);
       const householdId = h.rows[0]!.id;
       units.push({ planned: unit, householdId });

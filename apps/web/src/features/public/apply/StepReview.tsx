@@ -3,8 +3,8 @@ import { t, tt } from './strings';
 import type { Draft, Lang } from './types';
 
 /** Everything the family told us, each part with an Edit that returns to its step. The human check lives here, under the answers. */
-export function StepReview({ lang, draft, goTo, turnstileHost, checking, checkFailed, notice }: {
-  lang: Lang; draft: Draft; goTo: (step: number) => void; turnstileHost: RefObject<HTMLDivElement>; checking: boolean; checkFailed: boolean; notice: string | null;
+export function StepReview({ lang, draft, goTo, turnstileHost, checking, checkFailed, notice, label }: {
+  lang: Lang; draft: Draft; label: (id: string, today: string) => string; goTo: (step: number) => void; turnstileHost: RefObject<HTMLDivElement>; checking: boolean; checkFailed: boolean; notice: string | null;
 }) {
   const s = tt(lang);
   const members = draft.members ?? [];
@@ -12,10 +12,10 @@ export function StepReview({ lang, draft, goTo, turnstileHost, checking, checkFa
   const sections: Array<[string, number, JSX.Element]> = [
     [t(lang, 'sectionHousehold'), 0, (
       <dl className="apl-dl">
-        {row(t(lang, 'familyType'), draft.familyType ? s.ft[draft.familyType] : undefined)}
-        {row(t(lang, 'governorate'), draft.governorate)}
-        {row(t(lang, 'area'), draft.area)}
-        {row(t(lang, 'housing'), draft.housing ? s.housingOpt[draft.housing] : undefined)}
+        {row(label('familyType', t(lang, 'familyType')), draft.familyType ? s.ft[draft.familyType] : undefined)}
+        {row(label('governorate', t(lang, 'governorate')), draft.governorate)}
+        {row(label('area', t(lang, 'area')), draft.area)}
+        {row(label('housing', t(lang, 'housing')), draft.housing ? s.housingOpt[draft.housing] : undefined)}
         {draft.otherParentStatus ? row(s.otherParent[draft.familyType === 'single_father' ? 'single_father' : 'single_mother'], s.parentStatus[draft.otherParentStatus]) : null}
       </dl>
     )],
@@ -31,8 +31,8 @@ export function StepReview({ lang, draft, goTo, turnstileHost, checking, checkFa
     )],
     [t(lang, 'sectionContact'), 2, (
       <dl className="apl-dl">
-        {row(t(lang, 'phone'), draft.phone)}
-        {row(t(lang, 'email'), draft.email)}
+        {row(label('phone', t(lang, 'phone')), draft.phone)}
+        {row(label('email', t(lang, 'email')), draft.email)}
       </dl>
     )],
   ];

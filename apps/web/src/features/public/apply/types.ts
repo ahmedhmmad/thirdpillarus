@@ -39,6 +39,8 @@ export interface Draft {
   whatsapp?: boolean;
   sms?: boolean;
   emailOptIn?: boolean;
+  /** The published form version the page shows (sent with each save; the server keeps the one the draft started with). */
+  formVersion?: number;
 }
 
 export interface Bilingual { ar: string; en: string }
@@ -55,3 +57,6 @@ export interface ApplyConfig {
   consent: { version: string; privacy: Bilingual; whatsapp: Bilingual; sms: Bilingual; email: Bilingual; declineNote: Bilingual };
   csrfToken: string;
 }
+
+/** A form version's settings by question id (the same shape as FormOverrides in @bms/shared, which this page does not load). */
+export type FormOverrides = Record<string, { labelEn?: string; labelAr?: string; required?: boolean }>;

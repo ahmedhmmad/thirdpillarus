@@ -324,6 +324,42 @@ describe('the application page', () => {
   });
 });
 
+describe('the published form settings', () => {
+  const withForm = (draft: Draft | null, formVersion: number | null, overrides: object) => (c: Call) =>
+    c.url.endsWith('/draft') && c.method === 'GET' ? { body: { draft, formVersion, overrides } } : happy()(c);
+
+  it('apply shows the overridden Arabic label', async () => {
+    responder = withForm(null, 2, { governorate: { labelAr: 'المدينة التي تسكنها' } });
+    render(<ApplyPage countryCode="GZ" initialLang="ar" />);
+    expect(await screen.findByLabelText('المدينة التي تسكنها')).toBeTruthy();
+    // a label with no override keeps today's wording
+    expect(screen.getByLabelText('المنطقة أو الحي')).toBeTruthy();
+    // the first save carries the version the page loaded
+    fireEvent.click(screen.getByRole('radio', { name: /أم ترعى أطفالها/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/draft'))).toBe(true));
+    expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/draft'))!.body).toMatchObject({ formVersion: 2 });
+  });
+
+  it('an optional question can be left empty', async () => {
+    responder = withForm(null, 3, { area: { required: false } });
+    await open();
+    fireEvent.click(screen.getByRole('radio', { name: /A mother caring for children/ }));
+    type(/Governorate or city/, 'Gaza City');
+    type(/Where does your family live now/, 'renting');
+    type(/What happened to the children’s father/, 'deceased');
+    next();
+    expect(await screen.findByText(/Step 2 of 4/)).toBeTruthy();
+  });
+
+  it('a resumed draft uses its own version, and a draft from before versions uses today\'s form', async () => {
+    responder = withForm({ ...full, step: 0 }, null, {});
+    await open();
+    fireEvent.change(screen.getByLabelText(/Area or neighbourhood/), { target: { value: '' } });
+    next();
+    expect(await screen.findAllByText('Please answer this question.')).not.toHaveLength(0);
+  });
+});
+
 describe('an invitation link (/apply/i#token)', () => {
   const TOKEN = `tp1.${'A'.repeat(43)}`;
   const at = (path: string) => window.history.pushState({}, '', path);

@@ -11,14 +11,14 @@ import { HouseholdsController } from './households.controller';
 import { HouseholdsService } from './households.service';
 import { ImportController } from './import.controller';
 import { ImportService } from './import.service';
-import { IntakeController } from './intake.controller';
+import { IntakeController, IntakeFormController } from './intake.controller';
 import { IntakeService } from './intake.service';
 import { ReviewController } from './review.controller';
 import { ReviewService } from './review.service';
 
 @Module({
   imports: [ZakatModule],
-  controllers: [IntakeController, HouseholdsController, DocumentsController, ReviewController, ImportController, DigitalIdController],
+  controllers: [IntakeController, IntakeFormController, HouseholdsController, DocumentsController, ReviewController, ImportController, DigitalIdController],
   // The outbox is stateless (its collaborators are the database, the consent log and the global notify module), so approving can queue the family's
   // message without a dependency on the messaging module's options. Tokens live here too: distributions imports them from this module.
   providers: [ConsentService, OutboxService, TokensService, DigitalIdService, IntakeService, HouseholdsService, DocumentsService, ReviewService, ImportService],
