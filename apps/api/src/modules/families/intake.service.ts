@@ -241,9 +241,10 @@ export class IntakeService {
       const personId = created.personIds.get(m.personKey)!;
       const conditions = m.condition ? [m.condition] : [];
       await sql`
-        insert into medical_needs (country_id, person_id, conditions, urgency)
-        values (${countryId}::uuid, ${personId}::uuid, ${conditions}::text[], ${m.urgency})
-        on conflict (person_id) do update set conditions = excluded.conditions, urgency = excluded.urgency`.execute(tx);
+        insert into medical_needs (country_id, person_id, conditions, urgency, evacuated, evacuated_on)
+        values (${countryId}::uuid, ${personId}::uuid, ${conditions}::text[], ${m.urgency}, ${m.evacuated === true}, ${m.evacuated === true ? m.evacuatedOn ?? null : null}::date)
+        on conflict (person_id) do update set conditions = excluded.conditions, urgency = excluded.urgency,
+          evacuated = excluded.evacuated, evacuated_on = excluded.evacuated_on`.execute(tx);
     }
   }
 

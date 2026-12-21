@@ -4,6 +4,7 @@
     "loading": "Loading..."
   },
   "nav": {
+    "tags": "Tags",
     "home": "Home",
     "beneficiaries": "Beneficiaries",
     "distributions": "Distributions",
@@ -264,6 +265,23 @@
     }
   },
   "programs": {
+    "rules": {
+      "title": "Rules to suggest families in programs",
+      "intro": "A family is suggested when all of these are true. Tags and current program enrolments can be used here. With no conditions, staff add families by hand.",
+      "program": "Program",
+      "none": "No rule: families are only added by staff.",
+      "editTags": "Edit how tags are assigned",
+      "testTitle": "Test against a family",
+      "testPick": "Family",
+      "testSearch": "Find a family",
+      "testNoCountry": "Open a country workspace where you can see beneficiaries to test a rule on a family.",
+      "testNone": "No families found in this country.",
+      "save": "Save program rules (logged)",
+      "saved": "Rules saved.",
+      "match": "Would be suggested",
+      "noMatch": "Would not be suggested",
+      "loadFailed": "The rules could not be loaded. Reload the page; if it keeps happening, tell a System Admin."
+    },
     "title": "Programs",
     "code": "Code",
     "nameEn": "Name (English)",
@@ -524,6 +542,8 @@
       "safeguarding": "A home visit and safeguarding check are required before approval."
     },
     "medical": {
+      "evacuated": "Medically evacuated from Gaza?",
+      "evacuatedOn": "Date of evacuation",
       "note": "Medical details are visible only to staff who hold the medical permission.",
       "needs": "{name} needs medical support",
       "condition": "Condition / diagnosis",
@@ -628,6 +648,9 @@
       "tooManyRequests": "Too many intake requests from your account in one minute. Wait a minute, then try again."
     },
     "err": {
+      "evacuatedOnRequired": "Enter the date of evacuation. Tags and program rules need it for anyone evacuated; ask the family or check their medical papers.",
+      "evacuatedOnNotEvacuated": "Remove the evacuation date, or answer Yes to medically evacuated.",
+      "evacuatedOnFuture": "The evacuation date cannot be in the future. Check the date with the family.",
       "required": "Required",
       "name": "Enter a name in Arabic or English",
       "date": "Enter a valid date",
@@ -671,6 +694,12 @@
     "csvFailed": "The CSV could not be downloaded. Try again."
   },
   "beneficiaries": {
+    "tags": {
+      "col": "Tags",
+      "none": "No tags",
+      "changed": "Tags changed since enrolment",
+      "changedNote": "A tag was added or removed after this family was enrolled in a program. Check that its programs still fit."
+    },
     "title": "Beneficiaries",
     "eyebrow": "Records",
     "household": "Family record",
@@ -782,6 +811,10 @@
       }
     },
     "medical": {
+      "evacuated": "Evacuated",
+      "evacuatedOn": "Evacuation date",
+      "evacuationMissing": "Evacuation date missing",
+      "evacuationMissingHint": "Until the date is recorded, tag rules treat this person as not matching the evacuee tags.",
       "none": "No medical needs recorded.",
       "conditions": "Conditions",
       "diagnosis": "Diagnosis",
@@ -2553,6 +2586,9 @@
     }
   },
   "formSettings": {
+    "usedByTag": "Used by the tag “{name}”",
+    "usedByProgram": "Used by the program “{name}”",
+    "lockedByRule": "Locked while a tag or program rule uses it. It can be made required, not optional.",
     "title": "Intake form settings",
     "eyebrow": "Form admins only",
     "intro": "Each location has its own intake form and link. Edit the wording in English and Arabic and choose what is required. Questions marked with a lock cannot be made optional because the system depends on them.",
@@ -4339,5 +4375,70 @@
     "err": {
       "dates": "The end date is before the start date. Correct the dates and save again; staff who can edit this family’s records can do this."
     }
+  },
+  "tags": {
+    "eyebrow": "HQ admin · tags editor",
+    "title": "Tags",
+    "intro": "Tags are added to people automatically from their intake answers. Program rules can then use a tag.",
+    "newTag": "+ New tag",
+    "create": "Create tag",
+    "key": "Key (letters, digits, underscore)",
+    "tabs": "Tags",
+    "none": "No tags yet.",
+    "rulesTitle": "Tag a person “{name}” when all of these are true",
+    "noConditions": "No conditions: this tag is never added automatically.",
+    "noteDefault": "Based on intake answers.",
+    "notes": {
+      "widow": "Applies to adults. Based on the sections 1 and 2 answers.",
+      "widower": "Applies to adults.",
+      "amputee": "Based on the Type of condition answer in the medical section.",
+      "evacuee": "Based on the medical section. Moves to Medical Case after 6 months.",
+      "medical": "Based on the medical section.",
+      "cancer": "Based on the Type of condition answer in the medical section.",
+      "orphan": "Applies to children. Uses the Widow tag of their mother."
+    },
+    "active": "Active: add and remove this tag automatically",
+    "usedBy": "Used by programs",
+    "usedByNone": "None yet",
+    "usedByDenied": "Only a System Admin can see which programs use a tag.",
+    "recheck": "Re-checked",
+    "recheckText": "Whenever intake answers change, and nightly (for example evacuation passing 6 months moves a person from New Medical Evacuee to Medical Case).",
+    "testTitle": "Test on a person",
+    "testNoCountry": "Open a country workspace where you can see beneficiaries to test a tag on a person.",
+    "samplePerson": "Sample person",
+    "choosePerson": "Choose a person",
+    "runTest": "Test again",
+    "wouldTag": "Would be tagged",
+    "wouldNotTag": "Would not be tagged",
+    "testResults": "Result of each condition",
+    "save": "Save tag rules (logged)",
+    "saved": "Tag rules saved."
+  },
+  "ruleEditor": {
+    "field": "Answer to check",
+    "op": "Comparison",
+    "value": "Value",
+    "choose": "Choose",
+    "listHint": "Separate values with commas",
+    "ops": {
+      "is": "is",
+      "includes": "includes",
+      "at_most": "is at most",
+      "more_than": "is more than",
+      "does_not_include": "does not include",
+      "is_one_of": "is one of"
+    },
+    "add": "+ Add condition",
+    "remove": "Remove",
+    "removeLabel": "Remove condition {n}",
+    "met": "Met",
+    "notMet": "Not met",
+    "unknown": "Unknown",
+    "unknownNote": "Unknown: the answer is not recorded, or you do not hold the medical permission to see it.",
+    "valueMissing": "Condition {n} has no value. Fill it in or remove it, then save.",
+    "findFamily": "Find a family",
+    "family": "Family",
+    "chooseFamily": "Choose a family",
+    "noFamilies": "No families found"
   }
 }

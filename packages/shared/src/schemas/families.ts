@@ -177,6 +177,9 @@ export const PersonInputSchema = makePersonInputSchema();
 export type PersonInput = z.output<typeof PersonInputSchema>;
 
 const keySchema = z.string().trim().min(1).max(64);
+export const EVACUATION_DATE_REQUIRED = 'the evacuation date is required when the person was evacuated';
+export const EVACUATION_DATE_NOT_EVACUATED = 'the evacuation date is only for a person who was evacuated';
+export const EVACUATION_DATE_FUTURE = 'the evacuation date cannot be in the future';
 export const INTAKE_MEDICAL_URGENCY = ['routine', 'urgent', 'critical'] as const;
 
 export function makeFamilyUnitInputSchema(countryPhoneCode?: string) {
@@ -223,7 +226,12 @@ export function makeIntakeInputSchema(countryPhoneCode?: string) {
     /** Medical needs (RF4): only a submitter holding `medical` may send them; written to medical_needs, never kept in the payload. */
     medical: z
       .object({
-        persons: z.array(z.object({ personKey: keySchema, condition: z.string().trim().max(500), urgency: z.enum(INTAKE_MEDICAL_URGENCY) })),
+        persons: z.array(z.object({
+          personKey: keySchema, condition: z.string().trim().max(500), urgency: z.enum(INTAKE_MEDICAL_URGENCY),
+          /** Medically evacuated (staff intake asks it; refineIntake refuses a submit without it). The date is required when Yes and refused when No. */
+          evacuated: z.boolean().optional(),
+          evacuatedOn: isoDate.optional(),
+        })),
       })
       .optional(),
     caseWorkerNotes: z.string().trim().max(5000).optional(),
@@ -300,6 +308,11 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaO
   });
   (v.medical?.persons ?? []).forEach((m, i) => {
     if (!keys.has(m.personKey)) bad(['medical', 'persons', i, 'personKey'], 'unknown person');
+    // Evacuation (tag and program rules read it): a missing date is never guessed.
+    if (m.evacuated === undefined) bad(['medical', 'persons', i, 'evacuated'], 'required');
+    else if (m.evacuated && !m.evacuatedOn) bad(['medical', 'persons', i, 'evacuatedOn'], EVACUATION_DATE_REQUIRED);
+    else if (!m.evacuated && m.evacuatedOn) bad(['medical', 'persons', i, 'evacuatedOn'], EVACUATION_DATE_NOT_EVACUATED);
+    else if (m.evacuatedOn && m.evacuatedOn > new Date().toISOString().slice(0, 10)) bad(['medical', 'persons', i, 'evacuatedOn'], EVACUATION_DATE_FUTURE);
   });
 
   // consent: one entry per person, no unknown or repeated entries, both acknowledgements

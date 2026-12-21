@@ -29,7 +29,11 @@ export interface Member {
   phones: string[];
   determination: Determination | null;
   wakalahScopes: string[];
+  /** Automatic tags (the API sends them to everyone who opens the profile). */
+  tags?: MemberTag[];
 }
+
+export interface MemberTag { key: string; nameEn: string; nameAr: string }
 
 export interface DocumentRow {
   id: string;
@@ -51,6 +55,8 @@ export interface MedicalNeed {
   urgency: string | null;
   mobility: string | null;
   evacuated: boolean;
+  /** YYYY-MM-DD, or null: an evacuated person with no date shows "Evacuation date missing". */
+  evacuatedOn?: string | null;
   monthlyCost: { minor: string; currency: string } | null;
 }
 
@@ -64,6 +70,8 @@ export interface Household {
   createdAt: string;
   /** A second collection at a distribution was recorded for this family (cleared by the Country Manager's decision). */
   collectedTwice?: boolean;
+  /** True only for an enrolment that began after the family's first tag history row. */
+  tagsChangedSinceEnrolment?: boolean;
   members: Member[];
   links: Array<{ id: string; direction: string; householdId: string; refCode: string | null; head: HeadName | null; reason: string }>;
   notes: Array<{ id: string; personId: string | null; body: string; createdAt: string }>;

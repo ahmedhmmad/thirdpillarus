@@ -113,4 +113,51 @@ describe('automatic tagging on save', () => {
     expect(await tagsOf(f.personId)).toEqual([]);
     expect(await history(f.personId)).toEqual([{ key, removed: true }]);
   });
+
+  describe('profile: tags and "tags changed since enrolment" (C10)', () => {
+    const profile = async (householdId: string) => (await inGz(h.get(`/api/households/${householdId}`, await h.login(await h.newUser([[gz, 'view_only']]))))).body as {
+      tagsChangedSinceEnrolment: boolean; members: Array<{ id: string; tags: Array<{ key: string; nameEn: string; nameAr: string }> }>;
+    };
+    const enrol = async (householdId: string, startedOn: string) => {
+      const [prog] = await h.admin<{ id: string }>(`insert into programs (code, name_en, name_ar) values ($1,'Tag prog','برنامج') returning id`, [`t_${randomUUID().slice(0, 8)}`]);
+      await h.admin(`insert into enrollments (country_id, household_id, program_id, status, started_on) values ($1,$2,$3,'active',$4)`, [gz, householdId, prog!.id, startedOn]);
+    };
+
+    it('shows a person its tags (names in both languages), to staff without medical', async () => {
+      const f = await family();
+      await h.admin(`insert into medical_needs (country_id, person_id, conditions, urgency) values ($1,$2,'{"Cancer"}','urgent')`, [gz, f.personId]);
+      await inGz(h.patch(`/api/persons/${f.personId}`, await medic(), { nameEn: 'Saved' })).expect(200);
+      const p = await profile(f.householdId);
+      expect(p.members.find((m) => m.id === f.personId)!.tags.map((t) => t.key)).toEqual(['cancer_patient']);
+      expect(p.members[0]!.tags[0]).toEqual(expect.objectContaining({ nameEn: expect.any(String), nameAr: expect.any(String) }));
+      expect(JSON.stringify(p)).not.toContain('Cancer"'); // the answer itself is never in the profile for staff without medical
+    });
+
+    it('an enrolment older than the first history row never shows a change', async () => {
+      const f = await family();
+      await enrol(f.householdId, '2020-01-01');
+      await inGz(h.patch(`/api/persons/${f.personId}`, await medic(), { gender: 'female', maritalStatus: 'widowed' })).expect(200);
+      expect((await profile(f.householdId)).tagsChangedSinceEnrolment).toBe(false);
+    });
+
+    it('a tag change after an enrolment that began after the first history row shows the note', async () => {
+      const f = await family();
+      const m = await medic();
+      await inGz(h.patch(`/api/persons/${f.personId}`, m, { gender: 'female', maritalStatus: 'widowed' })).expect(200);
+      await h.admin(`update person_tag_history set added_on = '2026-01-01' where person_id = $1`, [f.personId]);
+      await enrol(f.householdId, '2026-02-01');
+      expect((await profile(f.householdId)).tagsChangedSinceEnrolment).toBe(false);
+      await inGz(h.patch(`/api/persons/${f.personId}`, m, { maritalStatus: 'married' })).expect(200);
+      await h.admin(`update person_tag_history set removed_on = '2026-03-01' where person_id = $1 and removed_on is not null`, [f.personId]);
+      expect((await profile(f.householdId)).tagsChangedSinceEnrolment).toBe(true);
+    });
+  });
+
+  it('the profile carries the evacuation date only for a medical reader', async () => {
+    const f = await family();
+    await h.admin(`insert into medical_needs (country_id, person_id, conditions, urgency, evacuated) values ($1,$2,'{"Burns"}','urgent',true)`, [gz, f.personId]);
+    const as = async (s: Awaited<ReturnType<typeof medic>>) => (await inGz(h.get(`/api/households/${f.householdId}`, s))).body as { medicalNeeds?: Array<{ evacuated: boolean; evacuatedOn: string | null }> };
+    expect((await as(await medic())).medicalNeeds).toEqual([expect.objectContaining({ evacuated: true, evacuatedOn: null })]);
+    expect((await as(await h.login(await h.newUser([[gz, 'case_worker']])))).medicalNeeds).toBeUndefined();
+  });
 });

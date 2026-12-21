@@ -12,6 +12,7 @@ import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { TextInput } from '../../ui/inputs';
+import { ProgramRules } from './ProgramRules';
 import './programs.css';
 
 interface PartnerRef { id: string; name: string; status: string; programIds: string[] }
@@ -137,6 +138,7 @@ export function Programs() {
           </TableWrap>
         </div>
       )}
+      {programs.data && programs.data.items.length > 0 && <ProgramRules programs={programs.data.items} />}
     </section>
   );
 }

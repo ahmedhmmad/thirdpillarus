@@ -114,7 +114,8 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   };
   const summary = problems.map((p) => {
     const idx = p.path[0] === 'units' && p.path[2] === 'members' ? Number(p.path[3]) : -1;
-    const who = idx >= 0 && people[idx] ? `${labelOf(people[idx]!.key)}: ` : '';
+    const medKey = p.path[0] === 'medical' && p.path[1] === 'persons' ? Object.keys(form.medical)[Number(p.path[2])] : undefined;
+    const who = idx >= 0 && people[idx] ? `${labelOf(people[idx]!.key)}: ` : medKey ? `${labelOf(medKey)}: ` : '';
     return `${who}${t(p.key)}`;
   });
   const uniqueSummary = [...new Set(summary)];
@@ -233,7 +234,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 
       {type !== '' && includeMedical && (
         <Section n={sec()} title={t('intake.s.medical')}>
-          <Medical form={form} people={labelled} onChange={(fn) => update((f) => ({ medical: fn(f.medical) }))} />
+          <Medical form={form} people={labelled} errors={errors} onChange={(fn) => update((f) => ({ medical: fn(f.medical) }))} />
         </Section>
       )}
 

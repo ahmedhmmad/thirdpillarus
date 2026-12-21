@@ -111,7 +111,7 @@ describe('staff intake API', () => {
     const medicUser = await h.newUser([[gz, 'case_worker']]);
     await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [medicUser.id, gz]);
     const medic = await h.login(medicUser);
-    const f = { ...form({ husbandId: '400008801' }), medical: { persons: [{ personKey: 'wife', condition: 'Diabetes probe', urgency: 'urgent' }] } };
+    const f = { ...form({ husbandId: '400008801' }), medical: { persons: [{ personKey: 'wife', condition: 'Diabetes probe', urgency: 'urgent', evacuated: false }] } };
     const id = await draftWith(medic, f);
     const res = await submit(medic, id).expect(201);
     const [sub] = await h.admin<{ payload: string }>(`select payload::text as payload from intake_submissions where id = $1`, [id]);
@@ -121,8 +121,50 @@ describe('staff intake API', () => {
     expect(rows).toEqual([expect.objectContaining({ conditions: ['Diabetes probe'], urgency: 'urgent' })]);
   });
 
+  describe('medical evacuation (Phase 5b)', () => {
+    const medicSession = async () => {
+      const u = await h.newUser([[gz, 'case_worker']]);
+      await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [u.id, gz]);
+      return h.login(u);
+    };
+    const withMedical = (idNo: string, person: Record<string, unknown>) => ({ ...form({ husbandId: idNo }), medical: { persons: [{ personKey: 'wife', condition: 'Burns', urgency: 'urgent', ...person }] } });
+    const submitFails = async (medic: Session, payload: object) => {
+      const id = await draftWith(medic, payload);
+      return submit(medic, id).expect(422);
+    };
+
+    it('saves evacuated and the evacuation date into medical_needs', async () => {
+      const medic = await medicSession();
+      const id = await draftWith(medic, withMedical('400008811', { evacuated: true, evacuatedOn: '2026-06-15' }));
+      const res = await submit(medic, id).expect(201);
+      const rows = await h.admin<{ evacuated: boolean; evacuated_on: string }>(
+        `select m.evacuated, m.evacuated_on::text from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1::uuid[])`, [res.body.householdIds]);
+      expect(rows).toEqual([{ evacuated: true, evacuated_on: '2026-06-15' }]);
+    });
+
+    it('evacuated No stores no date', async () => {
+      const medic = await medicSession();
+      const id = await draftWith(medic, withMedical('400008812', { evacuated: false }));
+      const res = await submit(medic, id).expect(201);
+      const rows = await h.admin(`select m.evacuated, m.evacuated_on from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1::uuid[])`, [res.body.householdIds]);
+      expect(rows).toEqual([{ evacuated: false, evacuated_on: null }]);
+    });
+
+    it('refuses evacuated Yes without a date, and never guesses one', async () => {
+      const r = await submitFails(await medicSession(), withMedical('400008813', { evacuated: true }));
+      expect(JSON.stringify(r.body)).toContain('the evacuation date is required when the person was evacuated');
+    });
+
+    it('refuses a missing answer, a date for someone not evacuated, and a future date', async () => {
+      const medic = await medicSession();
+      expect(JSON.stringify((await submitFails(medic, withMedical('400008814', {}))).body)).toContain('required');
+      expect(JSON.stringify((await submitFails(medic, withMedical('400008815', { evacuated: false, evacuatedOn: '2026-01-01' }))).body)).toContain('only for a person who was evacuated');
+      expect(JSON.stringify((await submitFails(medic, withMedical('400008816', { evacuated: true, evacuatedOn: '2999-01-01' }))).body)).toContain('cannot be in the future');
+    });
+  });
+
   it('RF4: drops the Medical section from the draft of a user without medical', async () => {
-    const f = { ...form({ husbandId: '400008802' }), medical: { persons: [{ personKey: 'wife', condition: 'Hidden probe', urgency: 'routine' }] } };
+    const f = { ...form({ husbandId: '400008802' }), medical: { persons: [{ personKey: 'wife', condition: 'Hidden probe', urgency: 'routine', evacuated: false }] } };
     const id = await draftWith(intake, f);
     const [row] = await h.admin<{ payload: string }>(`select payload::text as payload from intake_submissions where id = $1`, [id]);
     expect(row!.payload).not.toContain('Hidden probe');

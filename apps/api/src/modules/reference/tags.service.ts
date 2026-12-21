@@ -11,11 +11,11 @@ import { FormError } from './form-settings.errors';
 import { PARENT_STATUS, readMedicalFacts } from '../families/tagging';
 
 type Tx = Kysely<DB>;
-interface TagRaw { id: string; key: string; name_en: string; name_ar: string; rules: Condition[]; active: boolean; updated_at: string }
+interface TagRaw { id: string; key: string; name_en: string; name_ar: string; rules: Condition[]; active: boolean; updated_at: string; count: number }
 const toTag = (r: TagRaw): Tag => ({
-  id: r.id, key: r.key, nameEn: r.name_en, nameAr: r.name_ar, scope: 'person', rules: r.rules as Tag['rules'], active: r.active, updatedAt: r.updated_at,
+  id: r.id, key: r.key, nameEn: r.name_en, nameAr: r.name_ar, scope: 'person', rules: r.rules as Tag['rules'], active: r.active, updatedAt: r.updated_at, count: r.count,
 });
-const TAG_COLS = sql`id, key, name_en, name_ar, rules, active, to_char(updated_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at`;
+const TAG_COLS = sql`id, key, name_en, name_ar, rules, active, to_char(updated_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at, (select count(*)::int from person_tags pt where pt.tag_id = tags.id) as count`;
 
 const tagNotFound = (tagId: string) => new NotFoundException({ error: 'tag_not_found', params: { tagId }, message: 'This tag does not exist. Reload the tag list; ask a System Admin if it should be there.' });
 const programNotFound = (programId: string) => new NotFoundException({

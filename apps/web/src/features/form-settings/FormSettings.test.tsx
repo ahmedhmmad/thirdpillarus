@@ -42,7 +42,7 @@ beforeEach(() => {
       st.draft = version({ version: 3, status: 'draft', overrides: { 'member.role': { labelEn: 'Restored label' } }, publishedAt: null });
       return json(st.draft);
     }
-    return json({ published: st.published, draft: st.draft, history: st.history });
+    return json({ published: st.published, draft: st.draft, history: st.history, usedBy: { 'member.maritalStatus': [{ kind: 'tag', nameEn: 'Widow', nameAr: 'أرملة' }], 'familyType': [{ kind: 'program', nameEn: 'Orphan Sponsorship', nameAr: 'كفالة الأيتام' }] } });
   }));
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><FormSettings /></I18nextProvider></QueryClientProvider>);
@@ -133,5 +133,12 @@ describe('Intake form settings', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     fireEvent.click(await screen.findByRole('button', { name: T.copy }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/apply/GZ`));
+  });
+
+  it('shows the tag or program that a rule locks a question for', async () => {
+    await screen.findByDisplayValue('Relationship');
+    const reasons = screen.getAllByTestId('used-by').map((e) => e.textContent);
+    expect(reasons).toContain('Used by the tag “Widow”');
+    expect(reasons).toContain('Used by the program “Orphan Sponsorship”');
   });
 });

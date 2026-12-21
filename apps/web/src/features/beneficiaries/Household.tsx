@@ -22,6 +22,7 @@ import { DigitalIdBlock } from './DigitalIdBlock';
 import { Documents } from './Documents';
 import { check, EField, errorKey, Problem } from './errors';
 import { Medical } from './Medical';
+import { TagChips, TagsChangedNote } from './TagChips';
 import { MessagingBlock } from './MessagingBlock';
 import { OutsideAid } from './OutsideAid';
 import { PersonEditor, PersonPanel } from './PersonPanel';
@@ -235,13 +236,14 @@ export function Household() {
                 columns are left out because the panel shows them (masked ID, zakat status, the wakalah records). */}
             <div className="split hh-family">
               <div className="card hh-members">
+                <TagsChangedNote changed={h.tagsChangedSinceEnrolment} />
                 <TableWrap>
                   <table className="table hh-table">
                     <thead>
                       <tr>
                         <th /><th>{t('beneficiaries.col.name')}</th><th>{t('beneficiaries.member.role')}</th><th>{t('intake.person.dob')}</th>
                         {wide && <th>{t('intake.person.idNumber')}</th>}
-                        <th>{t('intake.person.phone')}</th>
+                        <th>{t('beneficiaries.tags.col')}</th><th>{t('intake.person.phone')}</th>
                         {wide && <><th>{t('beneficiaries.col.zakat')}</th><th>{t('beneficiaries.wakalah.title')}</th></>}
                       </tr>
                     </thead>
@@ -253,6 +255,7 @@ export function Household() {
                           <td>{t(`beneficiaries.roles.${m.roleInHousehold}`, { defaultValue: t('beneficiaries.other') })}</td>
                           <td>{m.dob ? <Ltr>{m.dob}</Ltr> : ''}</td>
                           {wide && <td>{m.idLast4 ? <Ltr>{`••••${m.idLast4}`}</Ltr> : ''}</td>}
+                          <td><TagChips tags={m.tags} /></td>
                           <td>{m.phones.map((p) => <div key={p}><Ltr>{p}</Ltr></div>)}</td>
                           {wide && (
                             <>

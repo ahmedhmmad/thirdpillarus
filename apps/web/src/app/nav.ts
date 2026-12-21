@@ -15,6 +15,7 @@ export function adminTabs(me: Me | undefined): Tab[] {
   if (hasPermission(me, 'rates')) tabs.push({ to: '/rates', labelKey: 'nav.rates' });
   if (hasPermission(me, 'document_types')) tabs.push({ to: '/document-types', labelKey: 'nav.documentTypes' });
   if (hasPermission(me, 'form_editor')) tabs.push({ to: '/form-settings', labelKey: 'nav.formSettings' });
+  if (hasPermission(me, 'tags')) tabs.push({ to: '/tags', labelKey: 'nav.tags' });
   if (hasPermission(me, 'messaging_settings')) tabs.push({ to: '/settings/messaging', labelKey: 'nav.messaging' });
   if (hasPermission(me, 'consent_migration')) tabs.push({ to: '/consent-migration', labelKey: 'nav.consentMigration' });
   if (hasPermission(me, 'audit')) tabs.push({ to: '/audit', labelKey: 'nav.audit' });

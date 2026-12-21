@@ -53,6 +53,7 @@ const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((
 const Dashboard = lazy(() => import('../features/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })));
 // The Twilio settings page (System Admin, Phase 4b) stays out of the starting bundle.
 const FormSettings = lazy(() => import('../features/form-settings/FormSettings').then((m) => ({ default: m.FormSettings })));
+const Tags = lazy(() => import('../features/tags/Tags').then((m) => ({ default: m.Tags })));
 const TwilioSettings = lazy(() => import('../features/messaging-settings/TwilioSettings').then((m) => ({ default: m.TwilioSettings })));
 // The Messages page (Phase 4b) stays out of the starting bundle.
 const InvitationsPage = lazy(() => import('../features/invitations/InvitationsPage').then((m) => ({ default: m.InvitationsPage })));
@@ -129,6 +130,7 @@ export const routes: RouteObject[] = [
           { path: '/households/:id/id-card', element: <RequirePermission permission={['records_edit', 'distributions']} title="idCard.title" naming><Suspense fallback={<Loading />}><IdCardPrint /></Suspense></RequirePermission> },
           { path: '/partners', handle: ADMIN, element: <RequirePermission permission="partners" title="partners.title" naming><Suspense fallback={<Loading />}><Partners /></Suspense></RequirePermission> },
           { path: '/document-types', handle: ADMIN, element: <RequirePermission permission="document_types" title="documentTypes.title"><Suspense fallback={<Loading />}><DocumentTypes /></Suspense></RequirePermission> },
+          { path: '/tags', handle: ADMIN, element: <RequirePermission permission="tags" title="tags.title"><Suspense fallback={<Loading />}><Tags /></Suspense></RequirePermission> },
           { path: '/form-settings', handle: ADMIN, element: <RequirePermission permission="form_editor" title="formSettings.title"><Suspense fallback={<Loading />}><FormSettings /></Suspense></RequirePermission> },
           { path: '/zakat-settings', handle: ADMIN, element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
           { path: '/users', handle: ADMIN, element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },

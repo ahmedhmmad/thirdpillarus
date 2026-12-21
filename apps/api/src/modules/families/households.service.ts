@@ -269,6 +269,25 @@ export class HouseholdsService {
       const documents = await this.documents.forHousehold(tx, ctx, countryId, id);
       const medicalNeeds = await this.documents.medicalNeedsForHousehold(tx, ctx, countryId, id);
 
+      // Tags (automatic; shown to everyone who opens the profile, never with the medical answers behind them).
+      const tags = await sql<{ person_id: string; key: string; name_en: string; name_ar: string }>`
+        select pt.person_id, t.key, t.name_en, t.name_ar
+        from person_tags pt join tags t on t.id = pt.tag_id join persons p on p.id = pt.person_id
+        where p.household_id = ${id}::uuid and pt.country_id = ${countryId}::uuid
+        order by t.sort_order, t.name_en`.execute(tx);
+      // C10: only an enrolment that started after the family's first tag history row can say "tags changed since enrolment"
+      // (older enrolments have no history to compare with, so they never show it).
+      const changed = await sql<{ changed: boolean }>`
+        with h as (select th.added_on, th.removed_on from person_tag_history th join persons p on p.id = th.person_id
+                   where p.household_id = ${id}::uuid and th.country_id = ${countryId}::uuid),
+             first as (select min(added_on) as d from h)
+        select exists (
+          select 1 from enrollments e, first
+          where e.household_id = ${id}::uuid and e.country_id = ${countryId}::uuid and e.status in ('active', 'waiting_list')
+            and first.d is not null and e.started_on > first.d
+            and exists (select 1 from h where h.added_on > e.started_on or h.removed_on > e.started_on)
+        ) as changed`.execute(tx);
+
       return {
         id: hh.id,
         refCode: hh.ref_code,
@@ -282,6 +301,7 @@ export class HouseholdsService {
         collectedTwice: hh.collected_twice,
         approvedAt: hh.approved_at ? hh.approved_at.toISOString() : null,
         createdAt: hh.created_at.toISOString(),
+        tagsChangedSinceEnrolment: changed.rows[0]?.changed === true,
         members: members.rows.map((m) => ({
           id: m.id,
           roleInHousehold: m.role_in_household,
@@ -297,6 +317,7 @@ export class HouseholdsService {
           phones: m.phones,
           determination: m.d_status ? { status: m.d_status, reason: m.d_reason, validFrom: m.d_valid_from!.toISOString(), validTo: m.d_valid_to ? m.d_valid_to.toISOString() : null, expired: m.d_expired === true } : null,
           wakalahScopes: scopes.get(m.id) ?? [],
+          tags: tags.rows.filter((x) => x.person_id === m.id).map((x) => ({ key: x.key, nameEn: x.name_en, nameAr: x.name_ar })),
         })),
         relations: relations.rows.map((r) => ({ id: r.id, personId: r.person_id, relatedPersonId: r.related_person_id, relation: r.relation, status: r.status, details: r.details })),
         links: links.rows.map((l) => ({

@@ -26,6 +26,8 @@ export const ProgramRulesSchema = rulesSchema(HOUSEHOLD_FIELDS, PROGRAM_OPS);
 export const TagSchema = z.object({
   id: z.string().uuid(), key: z.string(), nameEn: z.string(), nameAr: z.string(), scope: z.literal('person'),
   rules: TagRulesSchema, active: z.boolean(), updatedAt: z.string(),
+  /** People holding the tag now (within the caller's countries). */
+  count: z.number().int(),
 });
 export type Tag = z.infer<typeof TagSchema>;
 
