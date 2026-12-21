@@ -49,5 +49,9 @@ export const TestProgramRulesSchema = z.object({ householdId: uuidSchema, rules:
 export type TestProgramRulesInput = z.output<typeof TestProgramRulesSchema>;
 
 /** A rule test: whether every condition holds, and each condition's result ('unknown' when the fact is not known or not visible). */
-export type RuleTestResult = { ok: boolean; results: { cond: { field: string; op: ConditionOp; value: unknown }; met: boolean | 'unknown' }[] };
+export type RuleTestResult = {
+  ok: boolean; results: { cond: { field: string; op: ConditionOp; value: unknown }; met: boolean | 'unknown' }[];
+  /** Only for a caller who holds `medical`: the person was evacuated, no date is recorded, and a rule reads months since evacuation. */
+  evacuationDateMissing?: boolean;
+};
 export type ProgramRules = { programId: string; rules: z.output<typeof ProgramRulesSchema>; updatedAt: string | null };

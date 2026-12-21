@@ -115,7 +115,10 @@ export class TagsService {
       if (!p) throw personNotFound();
       const med = await readMedicalFacts(tx, ctx, p.household_id, p.country_id, conditionTerms(rules));
       const facts = tagPersonFacts({ id: p.id, gender: p.gender, maritalStatus: p.marital_status, dob: p.dob, role: p.role, fatherStatus: p.father, motherStatus: p.mother }, med, new Date());
-      return evaluate(rules, facts);
+      const result = evaluate(rules, facts);
+      const m = med?.get(personId);
+      const missing = m?.evacuated === true && !m.evacuatedOn && rules.some((c) => c.field === 'monthsSinceEvacuation');
+      return missing ? { ...result, evacuationDateMissing: true } : result;
     });
   }
 

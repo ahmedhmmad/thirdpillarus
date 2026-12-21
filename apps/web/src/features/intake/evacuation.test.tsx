@@ -49,7 +49,8 @@ describe('evacuation date in the intake medical section', () => {
       expect(issueKey(['medical', 'persons', 0, 'evacuatedOn'], message)).toBe(key);
       for (const lang of ['en', 'ar'] as const) expect(createI18n(lang).t(key)).not.toBe(key);
     }
-    expect(issueKey(['medical', 'persons', 0, 'evacuated'], 'required')).toBe('intake.err.required');
+    expect(issueKey(['medical', 'persons', 0, 'evacuated'], 'required')).toBe('intake.err.evacuatedRequired');
+    expect(issueKey(['units', 0, 'members', 0, 'nameEn'], 'required')).toBe('intake.err.required');
   });
 
   it('the payload carries evacuated and the date only for Yes', () => {

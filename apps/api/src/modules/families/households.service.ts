@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
 import {
   makeAddMemberSchema,
@@ -8,6 +8,7 @@ import {
   type AddMemberInput,
   type AddNoteInput,
   type ChangeHeadInput,
+  type EvacuationUpdate,
   type HouseholdListQuery,
   type Page,
   type PageQuery,
@@ -19,7 +20,7 @@ import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { retagHousehold } from './tagging';
 import { WakalahService } from '../zakat/wakalah.service';
-import { DocumentsService } from './documents.service';
+import { DocumentsService, holdsMedical } from './documents.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
 
 const ID_TYPE = 'national_id';
@@ -345,6 +346,25 @@ export class HouseholdsService {
       const x = r.rows[0];
       if (!x) return null;
       return { refCode: x.ref_code, name: (lang === 'ar' ? x.name_ar ?? x.name_en : x.name_en ?? x.name_ar) ?? '' };
+    });
+  }
+
+  /** The profile's evacuation edit: only evacuated / evacuated_on of an existing medical_needs row, then the family is retagged. */
+  async patchEvacuation(ctx: RequestCtx, countryId: string, personId: string, body: EvacuationUpdate): Promise<{ id: string }> {
+    if (!holdsMedical(ctx, countryId)) {
+      throw new ForbiddenException({ error: 'medical_forbidden', message: 'Changing evacuation answers needs the medical permission in this country. Ask a Country Manager or System Admin to grant it.' });
+    }
+    return withTx(ctx, async (tx) => {
+      const p = (await sql<{ household_id: string }>`select household_id from persons where id = ${personId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+      if (!p) throw new NotFoundException('person not found');
+      const r = await sql`
+        update medical_needs set evacuated = ${body.evacuated}, evacuated_on = ${body.evacuated ? body.evacuatedOn ?? null : null}::date
+        where person_id = ${personId}::uuid and country_id = ${countryId}::uuid returning id`.execute(tx);
+      if (r.rows.length === 0) {
+        throw new NotFoundException({ error: 'medical_need_not_found', message: 'This person has no medical needs on file, so there is no evacuation answer to change. Medical needs are added at intake.' });
+      }
+      await retagHousehold(tx, ctx, p.household_id);
+      return { id: personId };
     });
   }
 

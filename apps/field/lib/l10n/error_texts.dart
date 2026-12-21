@@ -144,6 +144,8 @@ String? errorTextFor(
       p('language'),
       p('state'),
     ),
+    'medical_forbidden' => t.errors_medical_forbidden,
+    'medical_need_not_found' => t.errors_medical_need_not_found,
     'message_action_unsupported' => t.errors_message_action_unsupported(
       p('reason'),
     ),

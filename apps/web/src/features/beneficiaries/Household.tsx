@@ -303,7 +303,7 @@ export function Household() {
             <ConsentBlock reach={reach.data} />
           </div>
         )}
-        {tab === 'medical' && h.medicalNeeds !== undefined && <Medical household={h} />}
+        {tab === 'medical' && h.medicalNeeds !== undefined && <Medical household={h} countryId={countryId} canEditEvacuation={perms.includes('medical') && canEdit} onChanged={changed} />}
       </div>
     </section>
   );

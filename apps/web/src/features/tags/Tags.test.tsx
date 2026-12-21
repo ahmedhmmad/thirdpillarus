@@ -20,11 +20,15 @@ const TAGS = [
 ];
 const me = { id: 'u1', email: 'a@b.c', name_ar: null, name_en: 'Admin', locale: 'en', isSystemAdmin: true, countries: [{ countryId: GZ, code: 'GZ', roles: ['system_admin'], permissions: ['tags', 'programs', 'beneficiaries', 'records'] }] };
 
+let rulesFail = false;
+let missingDate = false;
 let patched: Array<{ path: string; body: unknown }>;
 let tested: unknown[];
 beforeEach(() => {
   patched = [];
   tested = [];
+  rulesFail = false;
+  missingDate = false;
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
     const url = new URL(input, 'http://localhost');
     const method = (init.method ?? 'GET').toUpperCase();
@@ -36,9 +40,10 @@ beforeEach(() => {
     if (url.pathname === `/api/tags/${WIDOW}` && method === 'PATCH') { patched.push({ path: url.pathname, body }); return ok({ ...TAGS[0], rules: body.rules }); }
     if (url.pathname === '/api/tags/test') {
       tested.push(body);
-      return ok({ ok: false, results: [{ cond: body.rules[0], met: true }, { cond: body.rules[1], met: 'unknown' }] });
+      return ok({ ok: false, results: [{ cond: body.rules[0], met: true }, { cond: body.rules[1], met: 'unknown' }], ...(missingDate ? { evacuationDateMissing: true } : {}) });
     }
     if (url.pathname === '/api/programs') return ok({ items: [{ id: PROG, code: 'gca_w', nameEn: 'General Cash - Widows', nameAr: 'نقد', active: true, countryIds: [GZ] }], nextCursor: null });
+    if (url.pathname === `/api/programs/${PROG}/rules` && rulesFail) return ok({}, 500);
     if (url.pathname === `/api/programs/${PROG}/rules`) return ok({ programId: PROG, rules: [{ field: 'tags', op: 'includes', value: 'widow' }], updatedAt: null });
     if (url.pathname === '/api/households') return ok({ items: [{ id: HH, refCode: 'TP-GZ-00142', head: { nameEn: 'Mona Khalil', nameAr: null }, familyType: 'single_mother', dependents: 2, programs: [], zakat: null, status: 'active', approvedAt: null }], nextCursor: null });
     if (url.pathname === `/api/households/${HH}`) return ok({ members: [{ id: MONA, nameEn: 'Mona Khalil', nameAr: null }] });
@@ -101,5 +106,25 @@ describe('Tags screen', () => {
     expect(within(list).getByText('Met')).toBeTruthy();
     expect(within(list).getByText('Unknown')).toBeTruthy();
     expect(screen.getAllByText('Unknown').length).toBeGreaterThan(1);
+  });
+
+  it('says the programs are unknown, not "None yet", when their rules cannot be read', async () => {
+    rulesFail = true;
+    mount();
+    expect(await screen.findByText(/Could not read the program rules/)).toBeTruthy();
+    expect(screen.queryByText('None yet')).toBeNull();
+  });
+
+  it('shows Evacuation date missing in the test panel when the API reports it', async () => {
+    missingDate = true;
+    mount();
+    await screen.findByRole('heading', { name: /Tag a person “Widow”/ });
+    const family = await screen.findByLabelText('Family');
+    await waitFor(() => expect(within(family).getByRole('option', { name: /Mona Khalil/ })).toBeTruthy());
+    fireEvent.change(family, { target: { value: HH } });
+    const person = screen.getByLabelText('Sample person');
+    await waitFor(() => expect(within(person).getByRole('option', { name: 'Mona Khalil' })).toBeTruthy());
+    fireEvent.change(person, { target: { value: MONA } });
+    expect(await screen.findByText('Evacuation date missing')).toBeTruthy();
   });
 });

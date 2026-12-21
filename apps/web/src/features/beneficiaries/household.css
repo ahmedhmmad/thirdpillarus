@@ -114,3 +114,4 @@
 .hh-muted { font-size: var(--fs-meta); color: var(--c-slate-2); }
 .hh-tags-changed { margin: 0 0 var(--sp-12); }
 .hh-evac-missing { display: inline-block; margin-block-start: var(--sp-4); }
+.hh-evac-edit { display: flex; flex-direction: column; gap: var(--sp-8); margin-block-start: var(--sp-8); }

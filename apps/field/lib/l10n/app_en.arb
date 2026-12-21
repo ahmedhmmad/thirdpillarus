@@ -335,6 +335,8 @@
       "state": {}
     }
   },
+  "errors_medical_forbidden": "Changing medical answers needs the medical permission in this country. Ask a Country Manager or System Admin to grant it.",
+  "errors_medical_need_not_found": "This person has no medical needs on file, so there is no evacuation answer to change. Medical needs are added at intake.",
   "errors_message_action_unsupported": "This message cannot be sent that way ({reason}). Use the Messages page to choose another message or channel.",
   "@errors_message_action_unsupported": {
     "placeholders": {

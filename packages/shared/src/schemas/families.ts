@@ -180,6 +180,13 @@ const keySchema = z.string().trim().min(1).max(64);
 export const EVACUATION_DATE_REQUIRED = 'the evacuation date is required when the person was evacuated';
 export const EVACUATION_DATE_NOT_EVACUATED = 'the evacuation date is only for a person who was evacuated';
 export const EVACUATION_DATE_FUTURE = 'the evacuation date cannot be in the future';
+/** The one evacuation rule, used by intake and by the profile's evacuation edit. */
+export function checkEvacuation(m: { evacuated?: boolean | undefined; evacuatedOn?: string | undefined }, at: (string | number)[], bad: (path: (string | number)[], message: string) => void): void {
+  if (m.evacuated === undefined) bad([...at, 'evacuated'], 'required');
+  else if (m.evacuated && !m.evacuatedOn) bad([...at, 'evacuatedOn'], EVACUATION_DATE_REQUIRED);
+  else if (!m.evacuated && m.evacuatedOn) bad([...at, 'evacuatedOn'], EVACUATION_DATE_NOT_EVACUATED);
+  else if (m.evacuatedOn && m.evacuatedOn > new Date().toISOString().slice(0, 10)) bad([...at, 'evacuatedOn'], EVACUATION_DATE_FUTURE);
+}
 export const INTAKE_MEDICAL_URGENCY = ['routine', 'urgent', 'critical'] as const;
 
 export function makeFamilyUnitInputSchema(countryPhoneCode?: string) {
@@ -309,10 +316,7 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaO
   (v.medical?.persons ?? []).forEach((m, i) => {
     if (!keys.has(m.personKey)) bad(['medical', 'persons', i, 'personKey'], 'unknown person');
     // Evacuation (tag and program rules read it): a missing date is never guessed.
-    if (m.evacuated === undefined) bad(['medical', 'persons', i, 'evacuated'], 'required');
-    else if (m.evacuated && !m.evacuatedOn) bad(['medical', 'persons', i, 'evacuatedOn'], EVACUATION_DATE_REQUIRED);
-    else if (!m.evacuated && m.evacuatedOn) bad(['medical', 'persons', i, 'evacuatedOn'], EVACUATION_DATE_NOT_EVACUATED);
-    else if (m.evacuatedOn && m.evacuatedOn > new Date().toISOString().slice(0, 10)) bad(['medical', 'persons', i, 'evacuatedOn'], EVACUATION_DATE_FUTURE);
+    checkEvacuation(m, ['medical', 'persons', i], bad);
   });
 
   // consent: one entry per person, no unknown or repeated entries, both acknowledgements
@@ -416,3 +420,8 @@ export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: 
     if (required('medical.condition')) (v.medical?.persons ?? []).forEach((p, i) => { if (!p.condition) bad(['medical', 'persons', i, 'condition']); });
   })) as unknown as ReturnType<typeof base.superRefine>;
 }
+
+/** Profile edit of the evacuation answers only (PATCH /api/persons/:id/evacuation): same rules as intake. */
+export const EvacuationUpdateSchema = z.object({ evacuated: z.boolean(), evacuatedOn: isoDate.optional() }).strict()
+  .superRefine((v, ctx) => checkEvacuation(v, [], (path, message) => ctx.addIssue({ code: 'custom', path, message })));
+export type EvacuationUpdate = z.output<typeof EvacuationUpdateSchema>;

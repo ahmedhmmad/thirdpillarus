@@ -42,6 +42,7 @@ export function issueKey(path: ReadonlyArray<string | number>, message: string):
   if (message === EVACUATION_DATE_FUTURE) return 'intake.err.evacuatedOnFuture';
   if (path.includes('wealth')) return 'intake.err.amount';
   if (path.includes('scopes')) return 'intake.err.scopes';
+  if (message === 'required' && path[path.length - 1] === 'evacuated') return 'intake.err.evacuatedRequired';
   if (EXACT[message]) return EXACT[message]!;
   if (message.startsWith('consent entry missing')) return 'intake.err.consent';
   if (message.endsWith('has no children')) return 'intake.err.noChildren';

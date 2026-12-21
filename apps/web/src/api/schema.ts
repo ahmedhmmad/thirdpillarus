@@ -820,6 +820,22 @@ export interface paths {
         patch: operations["HouseholdsController_patchPerson"];
         trace?: never;
     };
+    "/api/persons/{id}/evacuation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["HouseholdsController_patchEvacuation"];
+        trace?: never;
+    };
     "/api/households/{id}/members": {
         parameters: {
             query?: never;
@@ -4720,6 +4736,28 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PersonDoc"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    HouseholdsController_patchEvacuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description EvacuationUpdateSchema: {evacuated, evacuatedOn?} */
+        requestBody: {
+            content: {
+                "application/json": string;
             };
         };
         responses: {

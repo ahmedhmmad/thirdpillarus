@@ -23,6 +23,11 @@ describe('automatic tagging on save', () => {
       `insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,'head','Head','1980-01-01','male') returning id`, [gz, hh!.id]);
     return { householdId: hh!.id, personId: p!.id };
   };
+  const evacFamily2 = async () => {
+    const f = await family();
+    await h.admin(`insert into medical_needs (country_id, person_id, conditions, urgency, evacuated) values ($1,$2,'{"Burns"}','urgent',true)`, [gz, f.personId]);
+    return f;
+  };
   const tagsOf = async (personId: string) =>
     (await h.admin<{ key: string }>(`select t.key from person_tags pt join tags t on t.id = pt.tag_id where pt.person_id = $1 order by t.key`, [personId])).map((r) => r.key);
 
@@ -159,5 +164,66 @@ describe('automatic tagging on save', () => {
     const as = async (s: Awaited<ReturnType<typeof medic>>) => (await inGz(h.get(`/api/households/${f.householdId}`, s))).body as { medicalNeeds?: Array<{ evacuated: boolean; evacuatedOn: string | null }> };
     expect((await as(await medic())).medicalNeeds).toEqual([expect.objectContaining({ evacuated: true, evacuatedOn: null })]);
     expect((await as(await h.login(await h.newUser([[gz, 'case_worker']])))).medicalNeeds).toBeUndefined();
+  });
+
+  describe('profile evacuation edit (PATCH /api/persons/:id/evacuation)', () => {
+    const evacFamily = async (on: string | null) => {
+      const f = await family();
+      await h.admin(`insert into medical_needs (country_id, person_id, conditions, urgency, evacuated, evacuated_on) values ($1,$2,'{"Burns"}','urgent',true,$3)`, [gz, f.personId, on]);
+      return f;
+    };
+    const evac = (id: string, s: Awaited<ReturnType<typeof medic>>, body: object) => inGz(h.patch(`/api/persons/${id}/evacuation`, s, body));
+
+    it('adds the missing date, applies the evacuee tag on save and writes an audit row with the date masked', async () => {
+      const f = await evacFamily(null);
+      const m = await medic();
+      await inGz(h.patch(`/api/persons/${f.personId}`, m, { nameEn: 'Saved' })).expect(200);
+      expect(await tagsOf(f.personId)).toEqual([]);
+      const day = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
+      await evac(f.personId, m, { evacuated: true, evacuatedOn: day }).expect(200);
+      expect(await tagsOf(f.personId)).toEqual(['new_medical_evacuee']);
+      const [row] = await h.admin<{ evacuated_on: string }>(`select evacuated_on::text from medical_needs where person_id = $1`, [f.personId]);
+      expect(row!.evacuated_on).toBe(day);
+      const audit = await h.admin<{ after: Record<string, unknown> }>(`select after from audit_log where table_name = 'medical_needs' and action = 'UPDATE' and row_id = (select id::text from medical_needs where person_id = $1) order by id desc limit 1`, [f.personId]);
+      expect(audit).toHaveLength(1);
+      expect(JSON.stringify(audit[0]!.after)).not.toContain(day);
+    });
+
+    it('uses the intake rules: Yes needs a date, No takes none, no future date', async () => {
+      const f = await evacFamily('2026-01-01');
+      const m = await medic();
+      expect(JSON.stringify((await evac(f.personId, m, { evacuated: true }).expect(422)).body)).toContain('the evacuation date is required');
+      await evac(f.personId, m, { evacuated: false, evacuatedOn: '2026-01-01' }).expect(422);
+      await evac(f.personId, m, { evacuated: true, evacuatedOn: '2999-01-01' }).expect(422);
+      await evac(f.personId, m, { evacuated: false }).expect(200);
+      const [row] = await h.admin(`select evacuated, evacuated_on from medical_needs where person_id = $1`, [f.personId]);
+      expect(row).toEqual({ evacuated: false, evacuated_on: null });
+    });
+
+    it('needs medical and records_edit; says who can act', async () => {
+      const f = await evacFamily(null);
+      const plain = await h.login(await h.newUser([[gz, 'case_worker']]));
+      const denied = await evac(f.personId, plain, { evacuated: true, evacuatedOn: '2026-01-01' }).expect(403);
+      expect(denied.body.error).toBe('medical_forbidden');
+      const viewerUser = await h.newUser([[gz, 'view_only']]);
+      await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [viewerUser.id, gz]);
+      await evac(f.personId, await h.login(viewerUser), { evacuated: true, evacuatedOn: '2026-01-01' }).expect(403);
+    });
+
+    it('a person with no medical needs on file is not found, with a reason', async () => {
+      const f = await family();
+      const r = await evac(f.personId, await medic(), { evacuated: false }).expect(404);
+      expect(r.body.error).toBe('medical_need_not_found');
+    });
+  });
+
+  it('a tag test by a medical reader says the evacuation date is missing when a months-since-evacuation rule reads it', async () => {
+    const f = await evacFamily2();
+    const rules = [{ field: 'monthsSinceEvacuation', op: 'at_most', value: 6 }];
+    const mu = await h.newUser([[gz, 'country_manager']]);
+    await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [mu.id, gz]);
+    const as = async (s: Awaited<ReturnType<typeof h.login>>) => (await h.post('/api/tags/test', s, { personId: f.personId, rules }).expect(200)).body;
+    expect((await as(await h.login(mu))).evacuationDateMissing).toBe(true);
+    expect((await as(await h.login(await h.newUser([[gz, 'country_manager']])))).evacuationDateMissing).toBeUndefined();
   });
 });

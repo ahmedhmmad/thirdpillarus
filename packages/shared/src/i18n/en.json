@@ -648,7 +648,8 @@
       "tooManyRequests": "Too many intake requests from your account in one minute. Wait a minute, then try again."
     },
     "err": {
-      "evacuatedOnRequired": "Enter the date of evacuation. Tags and program rules need it for anyone evacuated; ask the family or check their medical papers.",
+      "evacuatedRequired": "Answer Yes or No: was this person medically evacuated? Tags and program rules need the answer for every person with medical needs.",
+      "evacuatedOnRequired": "Enter the date of evacuation; it is required because the person was evacuated, and tags and program rules need it. Ask the family or check their medical papers.",
       "evacuatedOnNotEvacuated": "Remove the evacuation date, or answer Yes to medically evacuated.",
       "evacuatedOnFuture": "The evacuation date cannot be in the future. Check the date with the family.",
       "required": "Required",
@@ -811,10 +812,15 @@
       }
     },
     "medical": {
+      "editEvacuation": "Edit evacuation",
+      "editEvacuationFor": "Edit evacuation answers of {name}",
+      "saveEvacuation": "Save evacuation",
+      "cancel": "Cancel",
+      "evacuationSaved": "Evacuation answers saved. The family's tags were re-checked.",
       "evacuated": "Evacuated",
       "evacuatedOn": "Evacuation date",
       "evacuationMissing": "Evacuation date missing",
-      "evacuationMissingHint": "Until the date is recorded, tag rules treat this person as not matching the evacuee tags.",
+      "evacuationMissingHint": "A Country Manager or case worker who holds the medical permission can add the date here, under Edit evacuation. Until then new tags are not given on it, and a tag the person already holds is kept.",
       "none": "No medical needs recorded.",
       "conditions": "Conditions",
       "diagnosis": "Diagnosis",
@@ -1934,6 +1940,8 @@
     }
   },
   "errors": {
+    "medical_forbidden": "Changing medical answers needs the medical permission in this country. Ask a Country Manager or System Admin to grant it.",
+    "medical_need_not_found": "This person has no medical needs on file, so there is no evacuation answer to change. Medical needs are added at intake.",
     "duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",
     "document_type_delete_disabled": "Document types are never deleted, because documents may already use them. Switch the type off instead.",
     "permission_denied": "You do not have the {missingPermission} permission in this country. Ask a Country Manager or System Admin to grant it.",
@@ -2588,7 +2596,6 @@
   "formSettings": {
     "usedByTag": "Used by the tag “{name}”",
     "usedByProgram": "Used by the program “{name}”",
-    "lockedByRule": "Locked while a tag or program rule uses it. It can be made required, not optional.",
     "title": "Intake form settings",
     "eyebrow": "Form admins only",
     "intro": "Each location has its own intake form and link. Edit the wording in English and Arabic and choose what is required. Questions marked with a lock cannot be made optional because the system depends on them.",
@@ -4377,6 +4384,8 @@
     }
   },
   "tags": {
+    "usedByLoadFailed": "Could not read the program rules, so this list is unknown. Reload the page; if it keeps happening, tell a System Admin.",
+    "evacuationMissing": "Evacuation date missing: a rule on months since evacuation cannot be checked for this person until the date is recorded.",
     "eyebrow": "HQ admin · tags editor",
     "title": "Tags",
     "intro": "Tags are added to people automatically from their intake answers. Program rules can then use a tag.",

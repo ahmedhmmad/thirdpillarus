@@ -39,8 +39,9 @@ export function Tags() {
   const [note, setNote] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [results, setResults] = useState<Met[] | undefined>(undefined);
   const [testOk, setTestOk] = useState<boolean | null>(null);
+  const [dateMissing, setDateMissing] = useState(false);
 
-  useEffect(() => { setNote(null); setResults(undefined); setTestOk(null); }, [tag?.key]);
+  useEffect(() => { setNote(null); setResults(undefined); setTestOk(null); setDateMissing(false); }, [tag?.key]);
 
   const nameOfTag = (x: Tag) => (lang === 'ar' ? x.nameAr : x.nameEn);
   const tagChoices = list.map((x) => ({ value: x.key, label: nameOfTag(x) }));
@@ -61,7 +62,7 @@ export function Tags() {
     onError: (e) => setNote({ kind: 'error', text: apiErrorText(e, t) }),
   });
 
-  const edit = (next: Condition[]) => { if (tag) { setDrafts((d) => ({ ...d, [tag.key]: next })); setResults(undefined); setTestOk(null); setNote(null); } };
+  const edit = (next: Condition[]) => { if (tag) { setDrafts((d) => ({ ...d, [tag.key]: next })); setResults(undefined); setTestOk(null); setDateMissing(false); setNote(null); } };
   const doSave = () => {
     if (!tag) return;
     const r = toRules('person', conds);
@@ -71,12 +72,14 @@ export function Tags() {
 
   // Used by programs: the programs whose rules name this tag. Reading program rules needs `programs`; without it the screen says so.
   const programsDenied = programs.isError && programs.error instanceof ApiError && programs.error.status === 403;
-  const usedBy = !tag || !programs.data ? null : programs.data.items.filter((_, i) => {
+  const rulesSettled = progRules.every((q) => !q.isPending);
+  const rulesFailed = progRules.some((q) => q.isError) || (programs.isError && !programsDenied);
+  const usedBy = !tag || !programs.data || !rulesSettled || rulesFailed ? null : programs.data.items.filter((_, i) => {
     const rules = progRules[i]?.data?.rules ?? [];
     return rules.some((c) => (c.field === 'tags' || c.field === 'headTags') && (Array.isArray(c.value) ? c.value.includes(tag.key) : c.value === tag.key));
   });
 
-  const test = useTestPerson((r) => { setResults(r.results.map((x) => x.met)); setTestOk(r.ok); }, (e) => setNote({ kind: 'error', text: apiErrorText(e, t) }));
+  const test = useTestPerson((r) => { setResults(r.results.map((x) => x.met)); setTestOk(r.ok); setDateMissing(r.evacuationDateMissing === true); }, (e) => setNote({ kind: 'error', text: apiErrorText(e, t) }));
   const runTest = (personId: string) => {
     const r = toRules('person', conds);
     if (r.badIndex !== null) { setNote({ kind: 'error', text: t('ruleEditor.valueMissing', { n: r.badIndex + 1 }) }); return; }
@@ -122,6 +125,7 @@ export function Tags() {
                 <span className="tg-fact-h">{t('tags.usedBy')}</span>
                 <span>
                   {programsDenied ? t('tags.usedByDenied')
+                    : rulesFailed ? t('tags.usedByLoadFailed')
                     : usedBy === null ? t('common.loading')
                     : usedBy.length === 0 ? t('tags.usedByNone')
                     : usedBy.map((p) => nameFor(p, lang)).join(' · ')}
@@ -140,6 +144,8 @@ export function Tags() {
               <PersonTest onPick={runTest} pending={test.isPending} />
               {testOk !== null && <strong className="tg-result" role="status">{t(testOk ? 'tags.wouldTag' : 'tags.wouldNotTag')}</strong>}
               {results?.includes('unknown') && <span className="tg-unknown">{t('ruleEditor.unknownNote')}</span>}
+              {dateMissing && <Badge tone="warn">{t('beneficiaries.medical.evacuationMissing')}</Badge>}
+              {dateMissing && <span className="tg-unknown">{t('tags.evacuationMissing')}</span>}
             </section>
             {testOk !== null && (
               <section className="card tg-card" aria-label={t('tags.testResults')}>
