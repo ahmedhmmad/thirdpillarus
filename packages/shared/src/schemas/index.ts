@@ -19,3 +19,4 @@ export * from './invitations';
 export * from './public';
 export * from './public-application';
 export * from './form-settings';
+export * from './tags';

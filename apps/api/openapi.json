@@ -969,6 +969,62 @@
         }
       }
     },
+    "/api/programs/{id}/rules": {
+      "get": {
+        "operationId": "ProgramsController_getRules",
+        "parameters": [],
+        "responses": {
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      },
+      "put": {
+        "operationId": "ProgramsController_putRules",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "ProgramRulesBodySchema: {rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/rules/test": {
+      "post": {
+        "operationId": "ProgramsController_testRules",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "TestProgramRulesSchema: {householdId, rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "404": {
+            "description": "program_not_found or household_not_found"
+          }
+        }
+      }
+    },
     "/api/programs/{id}/members": {
       "get": {
         "operationId": "ProgramsController_members",
@@ -1101,6 +1157,87 @@
         "responses": {
           "200": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/tags": {
+      "get": {
+        "operationId": "TagsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "TagSchema[]: every tag, in display order"
+          }
+        }
+      },
+      "post": {
+        "operationId": "TagsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "CreateTagSchema: {key, nameEn, nameAr, rules, active?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "409": {
+            "description": "tag_key_exists (key)"
+          }
+        }
+      }
+    },
+    "/api/tags/test": {
+      "post": {
+        "operationId": "TagsController_test",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "TestTagSchema: {personId, rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "404": {
+            "description": "rule_person_not_found"
+          }
+        }
+      }
+    },
+    "/api/tags/{id}": {
+      "patch": {
+        "operationId": "TagsController_patch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "PatchTagSchema: {nameEn?, nameAr?, rules?, active?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "404": {
+            "description": "tag_not_found"
           }
         }
       }

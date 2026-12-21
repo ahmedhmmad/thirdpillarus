@@ -63,3 +63,18 @@ describe('rule engine', () => {
     for (const c of [PERSON_FIELDS, HOUSEHOLD_FIELDS]) expect(new Set(c.map((f) => f.id)).size).toBe(c.length);
   });
 });
+
+describe('rule questions', () => {
+  it('maps fields to the questions they read; tag fields and parent status lock none', async () => {
+    const { ruleQuestionIds } = await import('./facts');
+    expect(ruleQuestionIds([{ field: 'marital' }, { field: 'urgency' }, { field: 'fatherDeceased' }, { field: 'marital' }], 'person')).toEqual(['member.maritalStatus', 'medical.urgency']);
+    expect(ruleQuestionIds([{ field: 'highestUrgency' }, { field: 'tags' }, { field: 'housing' }], 'household')).toEqual(['medical.urgency', 'housing']);
+  });
+  it('resolveForm locks a used question and keeps it required by default', async () => {
+    const { resolveForm } = await import('../forms/catalog');
+    const use = { kind: 'tag' as const, nameEn: 'Urgent', nameAr: 'عاجل' };
+    const r = resolveForm({ 'medical.urgency': { required: false } }, 'staff', { 'medical.urgency': [use] });
+    expect(r['medical.urgency']).toMatchObject({ locked: true, required: true, usedBy: [use] });
+    expect(resolveForm({ 'medical.urgency': { required: false } }, 'staff')['medical.urgency']).toMatchObject({ locked: false, required: false });
+  });
+});

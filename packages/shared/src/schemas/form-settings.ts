@@ -19,6 +19,8 @@ export const FormSettingsSchema = z.object({
   published: FormVersionSchema.nullable(),
   draft: FormVersionSchema.nullable(),
   history: z.array(FormVersionSchema),
+  /** Questions a tag or program rule reads: locked in the editor, with these rules as the reason. */
+  usedBy: z.record(z.string(), z.array(z.object({ kind: z.enum(['tag', 'program']), nameEn: z.string(), nameAr: z.string() }))),
 });
 export type FormSettings = z.infer<typeof FormSettingsSchema>;
 

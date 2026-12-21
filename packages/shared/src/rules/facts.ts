@@ -14,6 +14,8 @@ export const PERSON_FIELDS: ReadonlyArray<FieldDef> = [
   { id: 'conditions', labelEn: 'Medical conditions', labelAr: 'الحالات الطبية', type: 'list', ops: OPS_LIST, questionId: 'medical.condition' },
   { id: 'evacuated', labelEn: 'Medically evacuated', labelAr: 'تم إجلاؤه طبيًا', type: 'boolean', ops: ['is'], questionId: 'medical.evacuated' },
   { id: 'monthsSinceEvacuation', labelEn: 'Months since evacuation', labelAr: 'أشهر منذ الإجلاء', type: 'number', ops: OPS_NUM, questionId: 'medical.evacuatedOn' },
+  { id: 'urgency', labelEn: 'Medical urgency', labelAr: 'درجة الاستعجال الطبي', type: 'text', ops: OPS_IS, questionId: 'medical.urgency' },
+  // No intake question records the parents' status (person_relations is filled by staff edits), so these lock no question.
   { id: 'fatherDeceased', labelEn: 'Father is deceased', labelAr: 'الأب متوفى', type: 'boolean', ops: ['is'] },
   { id: 'motherStatus', labelEn: 'Mother status', labelAr: 'حالة الأم', type: 'text', ops: OPS_IS },
   { id: 'role', labelEn: 'Relationship to the main applicant', labelAr: 'الصلة بمقدّم الطلب الرئيسي', type: 'text', ops: OPS_IS, questionId: 'member.role' },
@@ -23,6 +25,10 @@ export const HOUSEHOLD_FIELDS: ReadonlyArray<FieldDef> = [
   { id: 'familyType', labelEn: 'Family type', labelAr: 'نوع الأسرة', type: 'text', ops: OPS_IS, questionId: 'familyType' },
   { id: 'governorate', labelEn: 'Governorate', labelAr: 'المحافظة', type: 'text', ops: OPS_IS, questionId: 'governorate' },
   { id: 'memberCount', labelEn: 'Number of members', labelAr: 'عدد الأفراد', type: 'number', ops: OPS_NUM },
+  { id: 'housing', labelEn: 'Housing situation', labelAr: 'وضع السكن', type: 'text', ops: OPS_IS, questionId: 'housing' },
+  { id: 'anyCondition', labelEn: 'Anyone has a medical condition', labelAr: 'لدى أحد الأفراد حالة طبية', type: 'boolean', ops: ['is'], questionId: 'medical.condition' },
+  { id: 'highestUrgency', labelEn: 'Highest medical urgency', labelAr: 'أعلى درجة استعجال طبي', type: 'text', ops: OPS_IS, questionId: 'medical.urgency' },
+  { id: 'headTags', labelEn: 'Tags of the head of household', labelAr: 'وسوم رب الأسرة', type: 'list', ops: OPS_LIST },
   { id: 'tags', labelEn: 'Tags on any member', labelAr: 'وسوم أي فرد', type: 'list', ops: OPS_LIST },
   { id: 'enrolments', labelEn: 'Programs enrolled in', labelAr: 'البرامج المسجل بها', type: 'list', ops: OPS_LIST },
 ];
@@ -38,8 +44,13 @@ export type RulePersonInput = {
   evacuatedOn?: string | Date | null;
   fatherStatus?: string | null;
   motherStatus?: string | null;
+  urgency?: string | null;
 };
-export type RuleHouseholdInput = { familyType?: string | null; governorate?: string | null; memberCount?: number | null };
+/** `anyCondition` and `highestUrgency` are null when the reader may not see medical answers (unknown, never no). */
+export type RuleHouseholdInput = {
+  familyType?: string | null; governorate?: string | null; memberCount?: number | null;
+  housing?: string | null; anyCondition?: boolean | null; highestUrgency?: string | null; headId?: string | null;
+};
 export type RuleEnrollmentInput = { programId: string; status: string };
 
 const toDate = (d: string | Date): Date => (d instanceof Date ? d : new Date(d));
@@ -70,6 +81,7 @@ export function personFacts(p: RulePersonInput, _household: RuleHouseholdInput, 
     monthsSinceEvacuation: evacOn ? Math.max(0, wholeMonths(evacOn, asOf)) : null,
     fatherDeceased: p.fatherStatus == null ? null : p.fatherStatus === 'deceased',
     motherStatus: p.motherStatus ?? null,
+    urgency: p.urgency ?? null,
     role: p.role ?? null,
   };
 }
@@ -82,7 +94,21 @@ export function householdFacts(h: RuleHouseholdInput, tagsByPerson: Record<strin
     familyType: h.familyType ?? null,
     governorate: h.governorate ?? null,
     memberCount: h.memberCount ?? null,
+    housing: h.housing ?? null,
+    anyCondition: h.anyCondition ?? null,
+    highestUrgency: h.highestUrgency ?? null,
+    headTags: h.headId ? (tagsByPerson[h.headId] ?? []) : null,
     tags,
     enrolments,
   };
 }
+
+/** The form questions a list of conditions reads (fields without a question, such as tags, add none). */
+export function ruleQuestionIds(conds: ReadonlyArray<{ field: string }>, scope: 'person' | 'household'): string[] {
+  const fields = scope === 'person' ? PERSON_FIELDS : HOUSEHOLD_FIELDS;
+  const ids = conds.map((c) => fields.find((f) => f.id === c.field)?.questionId).filter((q): q is string => !!q);
+  return [...new Set(ids)];
+}
+
+/** Medical urgency from least to most urgent; the household's highest is the last one any member has. */
+export const URGENCY_ORDER = ['routine', 'ongoing', 'urgent', 'critical'] as const;

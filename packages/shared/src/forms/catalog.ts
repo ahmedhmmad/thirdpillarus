@@ -137,23 +137,34 @@ const label = z.string().max(200);
 export const FormOverridesSchema = z.record(z.string().min(1).max(100), z.object({ labelEn: label.optional(), labelAr: label.optional(), required: z.boolean().optional() }).strict());
 export type FormOverrides = z.infer<typeof FormOverridesSchema>;
 
-export type ResolvedQuestion = { labelEn: string; labelAr: string; required: boolean; locked: boolean; conditional?: true; conditionalOn?: ConditionalOn };
+/** Why a question is locked by a rule: shown in form settings as "Used by the tag 'X'" / "Used by the program 'Y'". */
+export type QuestionUse = { kind: 'tag' | 'program'; nameEn: string; nameAr: string };
+export type QuestionUses = Record<string, QuestionUse[]>;
+
+export type ResolvedQuestion = {
+  labelEn: string; labelAr: string; required: boolean; locked: boolean; conditional?: true; conditionalOn?: ConditionalOn; usedBy?: QuestionUse[];
+};
 
 /**
  * The catalog merged with a country's overrides, for one form. Blank labels keep the default. A locked question whose default
  * for that form is required stays required; a conditional one is never unconditionally required.
+ * `usedBy` (form settings only; the public form has no access to rules): a question a tag or program rule reads is locked too,
+ * with the rules as its reason.
  */
-export function resolveForm(overrides: FormOverrides, form: FormName): Record<string, ResolvedQuestion> {
+export function resolveForm(overrides: FormOverrides, form: FormName, usedBy: QuestionUses = {}): Record<string, ResolvedQuestion> {
   const out: Record<string, ResolvedQuestion> = {};
   for (const q of FORM_QUESTIONS) {
     const d = form === 'public' ? { ...q, ...q.publicDefault } : q;
     const o = Object.prototype.hasOwnProperty.call(overrides, q.id) ? overrides[q.id] : undefined;
-    const required = q.locked?.conditional ? false : (q.locked && d.required) || (o?.required ?? d.required);
+    const uses = Object.prototype.hasOwnProperty.call(usedBy, q.id) ? usedBy[q.id]! : [];
+    const locked = !!q.locked || uses.length > 0;
+    const required = q.locked?.conditional ? false : (locked && d.required) || (o?.required ?? d.required);
     out[q.id] = {
       labelEn: o?.labelEn?.trim() || d.labelEn,
       labelAr: o?.labelAr?.trim() || d.labelAr,
       required,
-      locked: !!q.locked,
+      locked,
+      ...(uses.length ? { usedBy: uses } : {}),
       ...(q.locked?.conditional ? { conditional: true as const, conditionalOn: q.locked.conditionalOn ?? 'hasWealth' } : {}),
     };
   }
