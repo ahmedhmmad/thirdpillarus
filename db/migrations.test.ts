@@ -36,6 +36,21 @@ describe('migrations', () => {
     await bootstrapMasterRoles(db.url);
   });
 
+  it('0082 also stops with the runbook message when app_medical_facts is missing, and changes nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mig-'));
+    try {
+      cpSync(join(here, 'migrations'), dir, { recursive: true, filter: (f) => !/[\\/]0(08[2-9]|09\d|1\d\d)_/.test(f) });
+      await migrate(db.url, dir);
+      await query(db.url, `alter role app_medical_facts rename to app_medical_facts_away`);
+      await expect(migrate(db.url)).rejects.toThrow(/0082_retag\.sql.*app_medical_facts is missing.*medical-facts-role\.md/s);
+      expect(await query(db.url, `select 1 from schema_migrations where name = '0082_retag.sql'`)).toEqual([]);
+      expect(await query(db.url, `select to_regprocedure('app.retag_tags()') f`)).toEqual([{ f: null }]);
+    } finally {
+      await query(db.url, `alter role app_medical_facts_away rename to app_medical_facts`);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('migrate is idempotent: second run applies 0 new files', async () => {
     await migrate(db.url);
     const before = await query<{ n: string }>(db.url, 'select count(*) n from schema_migrations');

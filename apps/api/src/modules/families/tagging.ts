@@ -25,7 +25,7 @@ export const PARENT_STATUS = sql`
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
- * Recomputes the automatic tags of every living member of a household, in the caller's transaction and with the caller's own
+ * Recomputes the automatic tags of every member of a household (a deceased member loses every tag; a deactivated tag is removed), in the caller's transaction and with the caller's own
  * access. Medical facts the caller may not read are unknown, and an unknown fact never adds or removes a tag (nextTags), so a save
  * by staff without `medical` keeps the medical tags as they are. Tags never touch enrolments.
  */
@@ -33,16 +33,15 @@ export async function retagHousehold(tx: Tx, ctx: RequestCtx, householdId: strin
   const h = (await sql<{ country_id: string }>`select country_id from households where id = ${householdId}::uuid`.execute(tx)).rows[0];
   if (!h) return;
   const tags = (await sql<TagDef>`select id, rules from tags where active order by sort_order, id`.execute(tx)).rows;
-  if (!tags.length) return;
-  const people = (await sql<{ id: string; gender: string | null; marital_status: string | null; dob: string | null; role: string; father: string | null; mother: string | null; held: string[] }>`
+  const people = (await sql<{ id: string; gender: string | null; marital_status: string | null; dob: string | null; role: string; father: string | null; mother: string | null; held: string[]; deceased: boolean }>`
     select p.id, p.gender, p.marital_status, p.dob::text, p.role_in_household as role, ${PARENT_STATUS},
-      array(select pt.tag_id::text from person_tags pt where pt.person_id = p.id) as held
-    from persons p where p.household_id = ${householdId}::uuid and not p.deceased order by p.id`.execute(tx)).rows;
+      array(select pt.tag_id::text from person_tags pt where pt.person_id = p.id) as held, p.deceased
+    from persons p where p.household_id = ${householdId}::uuid order by p.id`.execute(tx)).rows;
   const medical = await readMedicalFacts(tx, ctx, householdId, h.country_id, conditionTerms(tags.flatMap((t) => t.rules as Condition[])));
   const on = isoDay(asOf);
   for (const p of people) {
     const facts = tagPersonFacts({ id: p.id, gender: p.gender, maritalStatus: p.marital_status, dob: p.dob, role: p.role, fatherStatus: p.father, motherStatus: p.mother }, medical, asOf);
-    const { add, remove } = nextTags(tags, facts, new Set(p.held));
+    const { add, remove } = nextTags(tags, facts, new Set(p.held), p.deceased);
     if (add.length) {
       await sql`
         with ins as (

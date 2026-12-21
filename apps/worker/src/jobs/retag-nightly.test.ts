@@ -82,4 +82,23 @@ describe('nightly retag job', () => {
     expect(await tagsOf(p.id)).toEqual(['widow']);
     expect(await admin(`select * from enrollments order by id`)).toEqual(before);
   });
+
+  it('a deceased person and a deactivated tag are closed nightly, with history', async () => {
+    const w = await person({ dob: '1980-01-01', gender: 'female' });
+    await admin(`update persons set marital_status = 'widowed' where id = $1`, [w.id]);
+    const o = await person({ dob: '2015-01-01', role: 'child' });
+    await relate(o.id, 'father', 'deceased');
+    await run(new Date('2026-12-21T02:00:00Z'));
+    expect([await tagsOf(w.id), await tagsOf(o.id)]).toEqual([['widow'], ['orphan']]);
+    await admin(`update persons set deceased = true where id = $1`, [w.id]);
+    await admin(`update tags set active = false where key = 'orphan'`);
+    try {
+      await run(new Date('2026-12-22T02:00:00Z'));
+      expect([await tagsOf(w.id), await tagsOf(o.id)]).toEqual([[], []]);
+      const closed = await admin(`select removed_on::text r from person_tag_history where person_id = any ($1) order by person_id`, [[w.id, o.id]]);
+      expect(closed.map((x) => x.r)).toEqual(['2026-12-22', '2026-12-22']);
+    } finally {
+      await admin(`update tags set active = true where key = 'orphan'`);
+    }
+  });
 });

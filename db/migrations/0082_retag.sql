@@ -4,7 +4,14 @@
 --     app.rule_medical_facts it returns no free text: flags, evacuated_on, urgency and which of the rule's terms match. The
 --     worker holds no `medical` setting, so the execute grant is the gate. Its output only feeds tags; the worker never stores
 --     or sends it anywhere. app_owner still has no read on medical_needs.
+-- Needs the role app_medical_facts (infra/scripts/medical-facts-role.sql); without it this migration stops before changing anything.
 -- Recovery: forward fix only. To undo, drop the five functions and the four owner policies.
+
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'app_medical_facts') then
+    raise exception 'Role app_medical_facts is missing. Run infra/scripts/db-bootstrap.sql (or infra/scripts/medical-facts-role.sql) as the master account first, per docs/runbooks/medical-facts-role.md, then deploy again.';
+  end if;
+end $$;
 
 create policy owner_read on person_tags for select to app_owner using (true);
 create policy owner_write on person_tags for insert to app_owner with check (true);
@@ -35,18 +42,18 @@ $$;
 revoke all on function app.retag_tags() from public;
 grant execute on function app.retag_tags() to app_worker;
 
--- The living people of the households: the answers tag rules read (no medical answers) and the tags they hold.
+-- The people of the households: the answers tag rules read (no medical answers), whether deceased, and the tags they hold.
 create function app.retag_people(p_households uuid[])
-returns table (person_id uuid, household_id uuid, gender text, marital_status text, dob text, role text, father text, mother text, held uuid[])
+returns table (person_id uuid, household_id uuid, gender text, marital_status text, dob text, role text, father text, mother text, held uuid[], deceased boolean)
 language sql stable security definer
 set search_path = pg_catalog
 as $$
   select p.id, p.household_id, p.gender, p.marital_status, p.dob::text, p.role_in_household,
     (select r.status from public.person_relations r where r.person_id = p.id and r.relation = 'father' order by r.created_at desc limit 1),
     (select r.status from public.person_relations r where r.person_id = p.id and r.relation = 'mother' order by r.created_at desc limit 1),
-    array(select pt.tag_id from public.person_tags pt where pt.person_id = p.id)
+    array(select pt.tag_id from public.person_tags pt where pt.person_id = p.id), p.deceased
   from public.persons p
-  where p.household_id = any (p_households) and not p.deceased
+  where p.household_id = any (p_households)
   order by p.household_id, p.id
 $$;
 revoke all on function app.retag_people(uuid[]) from public;

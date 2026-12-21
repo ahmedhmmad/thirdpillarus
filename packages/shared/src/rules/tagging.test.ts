@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conditionTerms, nextTags, tagPersonFacts, type MedicalFacts, type TagDef, type TagPerson } from './tagging';
+import { EVACUATION_DATE_MISSING, conditionTerms, nextTags, tagPersonFacts, type MedicalFacts, type TagDef, type TagPerson } from './tagging';
 
 const person = (o: Partial<TagPerson> = {}): TagPerson => ({ id: 'p1', gender: 'female', maritalStatus: null, dob: '2000-01-01', role: 'head', fatherStatus: null, motherStatus: null, ...o });
 const asOf = new Date('2026-12-21T00:00:00Z');
@@ -24,9 +24,19 @@ describe('nextTags', () => {
     expect(nextTags([widow], f, new Set(['widow']))).toEqual({ add: [], remove: ['widow'] });
   });
 
-  it('evacuated without a date is not a new evacuee', () => {
+  it('a medical reader seeing evacuated without a date removes the evacuee tag (never a guessed date)', () => {
     const f = tagPersonFacts(person(), med({ evacuated: true, evacuatedOn: null }), asOf);
-    expect(nextTags([evacuee], f, new Set())).toEqual({ add: [], remove: [] });
+    expect(f.monthsSinceEvacuation).toBe(EVACUATION_DATE_MISSING);
+    expect(nextTags([evacuee], f, new Set(['evac']))).toEqual({ add: [], remove: ['evac'] });
+  });
+
+  it('a deactivated tag the person holds is removed', () => {
+    expect(nextTags([widow], tagPersonFacts(person({ gender: 'male' }), null, asOf), new Set(['old']))).toEqual({ add: [], remove: ['old'] });
+  });
+
+  it('a deceased person loses every tag', () => {
+    const f = tagPersonFacts(person({ maritalStatus: 'widowed' }), null, asOf);
+    expect(nextTags([widow], f, new Set(['widow', 'x']), true)).toEqual({ add: [], remove: ['widow', 'x'] });
   });
 
   it('a tag with no rules is never added', () => {

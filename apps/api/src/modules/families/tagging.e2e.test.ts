@@ -62,4 +62,55 @@ describe('automatic tagging on save', () => {
     expect(await tagsOf(f.personId)).toEqual(['widow']);
     expect(await h.admin(`select * from enrollments where household_id = $1`, [f.householdId])).toEqual(before);
   });
+
+  const history = async (personId: string) =>
+    h.admin<{ key: string; removed: boolean }>(`select t.key, h.removed_on is not null as removed from person_tag_history h join tags t on t.id = h.tag_id where h.person_id = $1 order by t.key`, [personId]);
+
+  it('a save that removes a tag closes its history row (written by the API under row-level security)', async () => {
+    const f = await family();
+    const m = await medic();
+    await inGz(h.patch(`/api/persons/${f.personId}`, m, { gender: 'female', maritalStatus: 'widowed' })).expect(200);
+    expect(await history(f.personId)).toEqual([{ key: 'widow', removed: false }]);
+    await inGz(h.patch(`/api/persons/${f.personId}`, m, { maritalStatus: 'married' })).expect(200);
+    expect(await tagsOf(f.personId)).toEqual([]);
+    expect(await history(f.personId)).toEqual([{ key: 'widow', removed: true }]);
+  });
+
+  it('a medical save with evacuated but the date cleared removes the evacuee tag', async () => {
+    const f = await family();
+    await h.admin(`insert into medical_needs (country_id, person_id, conditions, urgency, evacuated, evacuated_on)
+                   values ($1,$2,'{"Burns"}','urgent',true, (now() at time zone 'utc')::date - interval '1 month')`, [gz, f.personId]);
+    const m = await medic();
+    await inGz(h.patch(`/api/persons/${f.personId}`, m, { nameEn: 'A' })).expect(200);
+    expect(await tagsOf(f.personId)).toEqual(['new_medical_evacuee']);
+    await h.admin(`update medical_needs set evacuated_on = null where person_id = $1`, [f.personId]);
+    // without medical the date is unknown: the tag stays
+    await inGz(h.patch(`/api/persons/${f.personId}`, await h.login(await h.newUser([[gz, 'case_worker']])), { nameEn: 'B' })).expect(200);
+    expect(await tagsOf(f.personId)).toEqual(['new_medical_evacuee']);
+    await inGz(h.patch(`/api/persons/${f.personId}`, m, { nameEn: 'C' })).expect(200);
+    expect(await tagsOf(f.personId)).toEqual([]);
+  });
+
+  it('a person marked deceased loses every tag, with history closed', async () => {
+    const f = await family();
+    const m = await medic();
+    await inGz(h.patch(`/api/persons/${f.personId}`, m, { gender: 'female', maritalStatus: 'widowed' })).expect(200);
+    await inGz(h.patch(`/api/persons/${f.personId}`, m, { deceased: true })).expect(200);
+    expect(await tagsOf(f.personId)).toEqual([]);
+    expect(await history(f.personId)).toEqual([{ key: 'widow', removed: true }]);
+  });
+
+  it('a deactivated tag is removed at the next save', async () => {
+    const f = await family();
+    const m = await medic();
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const key = `d_${randomUUID().slice(0, 8)}`;
+    const t = await h.post('/api/tags', a, { key, nameEn: 'Male', nameAr: 'ذكر', rules: [{ field: 'sex', op: 'is', value: 'male' }] }).expect(201);
+    await inGz(h.patch(`/api/persons/${f.personId}`, m, { nameEn: 'A' })).expect(200);
+    expect(await tagsOf(f.personId)).toEqual([key]);
+    await h.patch(`/api/tags/${t.body.id}`, a, { active: false }).expect(200);
+    await inGz(h.patch(`/api/persons/${f.personId}`, m, { nameEn: 'B' })).expect(200);
+    expect(await tagsOf(f.personId)).toEqual([]);
+    expect(await history(f.personId)).toEqual([{ key, removed: true }]);
+  });
 });

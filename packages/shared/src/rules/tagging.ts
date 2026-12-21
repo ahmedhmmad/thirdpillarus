@@ -21,7 +21,7 @@ export function conditionTerms(rules: ReadonlyArray<Condition>): string[] {
  */
 export function tagPersonFacts(p: TagPerson, medical: ReadonlyMap<string, MedicalFacts> | null, asOf: Date): Record<string, unknown> {
   const m = medical?.get(p.id);
-  return personFacts({
+  const f = personFacts({
     id: p.id, gender: p.gender, maritalStatus: p.maritalStatus, dob: p.dob, role: p.role, fatherStatus: p.fatherStatus, motherStatus: p.motherStatus,
     conditions: medical ? (m?.matchedTerms ?? []) : null,
     hasCondition: medical ? (m?.hasCondition ?? false) : null,
@@ -29,16 +29,26 @@ export function tagPersonFacts(p: TagPerson, medical: ReadonlyMap<string, Medica
     evacuatedOn: m?.evacuatedOn ?? null,
     urgency: m?.urgency ?? null,
   }, {}, asOf);
+  // Owner rule: a reader who sees evacuated = yes with no date knows the date is missing. Months since evacuation is then a known
+  // non-number, so every rule on it is false (never a guessed date); the profile shows "Evacuation date missing".
+  if (m?.evacuated && !m.evacuatedOn) f.monthsSinceEvacuation = EVACUATION_DATE_MISSING;
+  return f;
 }
 
+/** The monthsSinceEvacuation fact when a medical reader sees evacuated = yes without a date: no number rule holds on it. */
+export const EVACUATION_DATE_MISSING = 'evacuation_date_missing';
+
 /**
- * Which tags to add and remove for one person. A tag is added when every rule holds and removed when a rule is known not to hold.
+ * Which tags to add and remove for one person. `tags` are the active tags; a held tag that is not among them (deactivated) is
+ * removed, and a deceased person loses every tag. A tag is added when every rule holds and removed when a rule is known not to hold.
  * When a rule cannot be evaluated (a fact is unknown, such as a medical answer the saver may not read) and none is known false,
  * the tag stays as it is: an unknown fact never adds or removes a tag. A tag with no rules is never added.
  */
-export function nextTags(tags: ReadonlyArray<TagDef>, facts: Record<string, unknown>, held: ReadonlySet<string>): { add: string[]; remove: string[] } {
+export function nextTags(tags: ReadonlyArray<TagDef>, facts: Record<string, unknown>, held: ReadonlySet<string>, deceased = false): { add: string[]; remove: string[] } {
+  if (deceased) return { add: [], remove: [...held] };
   const add: string[] = [];
-  const remove: string[] = [];
+  const active = new Set(tags.map((t) => t.id));
+  const remove: string[] = [...held].filter((id) => !active.has(id));
   for (const t of tags) {
     const r = evaluate(t.rules, facts);
     const holds = t.rules.length > 0 && r.ok;
