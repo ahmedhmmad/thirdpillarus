@@ -46,6 +46,7 @@ forEachLook('program rules editor', async ({ page, lang, vp }) => {
   });
   await page.goto('/programs');
   await expect(page.locator('.page-header h1')).toHaveText(T.programs.title);
+  await page.locator('section[aria-labelledby="pr-h"] select').first().selectOption(PROG);
   await expect(page.getByTestId('rule-row').first()).toBeVisible();
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.table td, .badge, .tg-card label, .tg-card h2');
@@ -130,7 +131,14 @@ forEachLook('dashboard 5b blocks', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
   const f = {
     byTag: TAGS.slice(0, 3).map((x) => ({ key: x.key, name: lang === 'ar' ? x.nameAr : x.nameEn, people: x.count })),
-    outsideAid: { households: 214, entries: 301 }, possibleSameHome: { open: 3, high: 1 },
+    outsideAid: {
+      households: 132, entries: 301,
+      year: { households: 214, totalHouseholds: 1046, organisations: 37, people: 1036, byType: lang === 'ar'
+        ? [{ type: 'طرود غذائية', households: 126 }, { type: 'نقد', households: 71 }, { type: 'كفالة أيتام', households: 48 }]
+        : [{ type: 'Food parcels or vouchers', households: 126 }, { type: 'Cash', households: 71 }, { type: 'Orphan sponsorship', households: 48 }] },
+      all: { households: 389, totalHouseholds: 1180, organisations: 58, people: 1842, byType: [] },
+    },
+    possibleSameHome: { open: 3, high: 1 },
   };
   await mockApi(page, withLang(fullMe, lang), {
     'GET /api/dashboard': dashboard({ figures: figures({}) }), 'GET /api/dashboard/recent': RECENT,

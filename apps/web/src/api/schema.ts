@@ -4175,6 +4175,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description rule_medical_forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description program_not_found (programId) */
             404: {
                 headers: {
@@ -4393,6 +4400,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description rule_medical_forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description tag_key_exists (key) */
             409: {
                 headers: {
@@ -4441,6 +4455,13 @@ export interface operations {
         responses: {
             /** @description form_question_locked (question) */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rule_medical_forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

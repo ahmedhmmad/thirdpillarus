@@ -22,9 +22,10 @@ export function ProgramRules({ programs }: { programs: ProgramRef[] }) {
   const me = useMe().data;
   const qc = useQueryClient();
   const [programId, setProgramId] = useState('');
-  const id = programs.find((p) => p.id === programId)?.id ?? programs[0]?.id ?? '';
+  // Nothing is chosen at first: the rules (and the tag list) load only once a program is picked, so the page's cold load stays small.
+  const id = programs.find((p) => p.id === programId)?.id ?? '';
   const loaded = useQuery({ queryKey: ['program-rules', id], queryFn: () => api<ProgramRulesData>(`/api/programs/${id}/rules`), enabled: id !== '', retry: false });
-  const tags = useQuery({ queryKey: ['tags'], queryFn: () => api<Tag[]>('/api/tags'), enabled: hasPermission(me, 'tags'), retry: false });
+  const tags = useQuery({ queryKey: ['tags'], queryFn: () => api<Tag[]>('/api/tags'), enabled: id !== '' && hasPermission(me, 'tags'), retry: false });
   const [draft, setDraft] = useState<Condition[] | null>(null);
   const [family, setFamily] = useState('');
   const [result, setResult] = useState<RuleTestResult | null>(null);
@@ -61,10 +62,11 @@ export function ProgramRules({ programs }: { programs: ProgramRef[] }) {
       </div>
       <label className="field"><span className="label">{t('programs.rules.program')}</span>
         <select value={id} onChange={(e) => setProgramId(e.target.value)}>
+          <option value="">{t('programs.rules.choose')}</option>
           {programs.map((p) => <option key={p.id} value={p.id}>{nameFor(p, lang)}</option>)}
         </select>
       </label>
-      {loaded.isError ? <Notice kind="error">{t('programs.rules.loadFailed')}</Notice> : (
+      {id === '' ? null : loaded.isError ? <Notice kind="error">{t('programs.rules.loadFailed')}</Notice> : (
         <div className="pr-layout">
           <div className="pr-main">
             {conds.length === 0 && <p className="tg-empty">{t('programs.rules.none')}</p>}

@@ -77,9 +77,23 @@ export type ReachDashboard = z.output<typeof ReachDashboardSchema>;
  * One country's 5b dashboard blocks, read live: people per tag (tags are visible to staff; no medical answer is ever read here),
  * the families with outside aid running today, and the pairs of families flagged as possibly sharing a home and still open.
  */
+const count = z.number().int().min(0);
+/**
+ * Outside aid over one range (Main.dc.html "Outside aid reported", no money: amounts are optional and in mixed currencies).
+ * `year`: entries running at any time in the last 12 months, out of the active households; `all`: every entry, out of every household
+ * ever registered (not draft). Organisations are counted by name (trimmed, case ignored); people are the living members of the
+ * reporting households; by type counts households per type of aid as written, most first.
+ */
+export const OutsideAidRangeSchema = z.object({
+  households: count, totalHouseholds: count, organisations: count, people: count,
+  byType: z.array(z.object({ type: z.string(), households: count }).strict()),
+}).strict();
+export type OutsideAidRange = z.output<typeof OutsideAidRangeSchema>;
+
 export const InsightsFiguresSchema = z.object({
   byTag: z.array(z.object({ key: z.string(), name: z.string(), people: z.number().int().min(0) }).strict()),
-  outsideAid: z.object({ households: z.number().int().min(0), entries: z.number().int().min(0) }).strict(),
+  /** households/entries: running today. */
+  outsideAid: z.object({ households: count, entries: count, year: OutsideAidRangeSchema, all: OutsideAidRangeSchema }).strict(),
   possibleSameHome: z.object({ open: z.number().int().min(0), high: z.number().int().min(0) }).strict(),
 }).strict();
 export type InsightsFigures = z.output<typeof InsightsFiguresSchema>;

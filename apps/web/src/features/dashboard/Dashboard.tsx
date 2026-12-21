@@ -49,8 +49,8 @@ export function usePeriod(): { period: DraftPeriod; setPeriod: (p: DraftPeriod) 
 interface Scope { id: string; name: string }
 
 /** The figures of the chosen countries and period, and what they show. Reused by the rest of the dashboard (Task 6). */
-export function DashboardView({ data, period, busy, onPick, recent, canManagePartners, reach, insights }: {
-  data: DashboardResponse; period: DraftPeriod; busy?: boolean; onPick: (p: Period) => void; recent?: Recent; canManagePartners?: boolean; reach?: ReachDashboard; insights?: InsightsDashboard;
+export function DashboardView({ data, period, busy, onPick, recent, canManagePartners, reach, insights, canOpenHomeMatches }: {
+  data: DashboardResponse; period: DraftPeriod; busy?: boolean; onPick: (p: Period) => void; recent?: Recent; canManagePartners?: boolean; reach?: ReachDashboard; insights?: InsightsDashboard; canOpenHomeMatches?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
@@ -83,7 +83,7 @@ export function DashboardView({ data, period, busy, onPick, recent, canManagePar
       {insights && <OutsideAid aid={insights.combined.outsideAid} lang={lang} />}
       <div className="dash-split">
         {recent?.events && <RecentEvents events={recent.events} lang={lang} />}
-        <Attention attention={f.current.attention} lang={lang} sameHome={insights?.combined.possibleSameHome.open} />
+        <Attention attention={f.current.attention} lang={lang} sameHome={insights?.combined.possibleSameHome.open} canOpenHomeMatches={canOpenHomeMatches} />
       </div>
       {recent?.pendingApplications && <PendingApplications rows={recent.pendingApplications} total={f.current.applicationsPending} lang={lang} />}
     </div>
@@ -197,6 +197,7 @@ export function Dashboard() {
   const exportPeriod: Period | null = period.kind === 'custom' ? (period.from && period.to && !problem ? period : null) : period;
   const closeExport = () => { setExporting(false); setTimeout(() => exportButton.current?.focus(), 0); };
   const canManagePartners = ids.some((id) => countriesWith(me, 'partners').some((c) => c.countryId === id));
+  const canOpenHomeMatches = countriesWith(me, 'beneficiaries').length > 0;
 
   const eyebrow = t('dashboard.overview', { month: new Intl.DateTimeFormat(localeFor(lang), { month: 'long', year: 'numeric', numberingSystem: 'latn' }).format(new Date()) });
   const pick = (p: Period) => { setCustom({ from: '', to: '' }); setPeriod(p); };
@@ -267,7 +268,7 @@ export function Dashboard() {
       {ready && query.isPending && <p aria-busy="true">{t('common.loading')}</p>}
       {query.isError && !isCountryLocked(query.error) && <Notice kind="error">{query.error instanceof ApiError ? apiErrorText(query.error, t) : t('dashboard.loadFailed')}</Notice>}
       {recentError && !problem && !isCountryLocked(recentQuery.error) && <Notice kind="error">{recentError}</Notice>}
-      {shown && !problem && <DashboardView data={shown} period={period} busy={query.isPlaceholderData} onPick={pick} recent={recentQuery.data} canManagePartners={canManagePartners} reach={reachQuery.data} insights={insightsQuery.data} />}
+      {shown && !problem && <DashboardView data={shown} period={period} busy={query.isPlaceholderData} onPick={pick} recent={recentQuery.data} canManagePartners={canManagePartners} reach={reachQuery.data} insights={insightsQuery.data} canOpenHomeMatches={canOpenHomeMatches} />}
     </section>
   );
 }

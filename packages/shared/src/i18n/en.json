@@ -275,6 +275,7 @@
       "testTitle": "Test against a family",
       "testPick": "Family",
       "testSearch": "Find a family",
+      "choose": "Choose a program to see its rules",
       "testNoCountry": "Open a country workspace where you can see beneficiaries to test a rule on a family.",
       "testNone": "No families found in this country.",
       "save": "Save program rules (logged)",
@@ -3821,9 +3822,29 @@
     },
     "outsideAid": {
       "title": "Outside aid reported",
-      "note": "Aid families report receiving from other charities. Not counted in Third Pillar's totals.",
-      "households": "Families with outside aid running now",
-      "entries": "Outside aid entries running now"
+      "note": "Aid families report receiving from other charities. Amounts are not added up: they are optional and in different currencies. Not counted in Third Pillar's totals.",
+      "rangesLabel": "Period",
+      "ranges": {
+        "year": "Last 12 months",
+        "all": "All time"
+      },
+      "households": "Households reporting",
+      "householdsNote": "Households with at least one entry",
+      "share": "Share of households reporting",
+      "shareNote": {
+        "year": "{n} of {total} active households",
+        "all": "{n} of {total} households ever registered"
+      },
+      "organisations": "Outside charities reported",
+      "organisationsNote": "Different charities or organisations named by families",
+      "people": "Beneficiaries covered",
+      "peopleNote": "People in the households reporting",
+      "running": "Ongoing support",
+      "runningNote": "Households still receiving it today ({entries} entries)",
+      "byType": "By type of aid",
+      "byTypeHouseholds": "{n} households",
+      "byTypeNone": "No outside aid reported in this period.",
+      "review": "Check families in Needs review →"
     },
     "reach": {
       "title": "Messaging and public applications",

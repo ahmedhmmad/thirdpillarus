@@ -38,6 +38,9 @@ describe('Rules to suggest families', () => {
         <I18nextProvider i18n={createI18n('en')}><MemoryRouter><ProgramRules programs={[{ id: PROG, nameEn: 'General Cash - Widows', nameAr: 'نقد' }]} /></MemoryRouter></I18nextProvider>
       </QueryClientProvider>,
     );
+    // nothing loads until a program is chosen
+    expect(screen.queryByText('No rule: families are only added by staff.')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Program'), { target: { value: PROG } });
     await screen.findByText('No rule: families are only added by staff.');
     expect((await screen.findByRole('link', { name: 'Edit how tags are assigned' })).getAttribute('href')).toBe('/tags');
     fireEvent.click(screen.getByRole('button', { name: '+ Add condition' }));

@@ -76,7 +76,8 @@ grant execute on function app.home_match_households(uuid) to app_worker;
 
 -- Records one suggested pair (either order). Skipped when the two are already linked (any reason) or were linked here. A new pair
 -- opens; an open or visit pair takes the new strength and reasons; a dismissed pair reopens only when either address hash changed.
--- An API session (app.country_ids set) may record only pairs of its own countries.
+-- Only the nightly worker (role app_worker) and a session that assumed no app role (the migrator or a superuser in tests) may record
+-- any country's pair; every app role session, the API included, only pairs of its own countries (app.country_ids), so a session with no countries records nothing.
 create function app.home_match_record(p_a uuid, p_b uuid, p_strength text, p_reasons jsonb) returns text
 language plpgsql security definer
 set search_path = pg_catalog
@@ -87,14 +88,14 @@ declare
   ha record;
   hb record;
   r record;
-  v_scope text := coalesce(current_setting('app.country_ids', true), '');
 begin
   select h.country_id, app.home_address_hash(h.address) as hash into ha from public.households h where h.id = v_a;
   select h.country_id, app.home_address_hash(h.address) as hash into hb from public.households h where h.id = v_b;
   if ha.country_id is null or hb.country_id is null or ha.country_id <> hb.country_id or v_a = v_b then
     raise exception 'home_match_record: households % and % are not a pair of one country', p_a, p_b using errcode = '22023';
   end if;
-  if v_scope <> '' and not (ha.country_id = any (app.staff_country_ids())) then
+  if coalesce(current_setting('role', true), 'none') not in ('app_worker', 'none')
+     and not (ha.country_id = any (app.staff_country_ids())) then
     raise exception 'country not in session scope' using errcode = '42501';
   end if;
   if exists (select 1 from public.household_links l

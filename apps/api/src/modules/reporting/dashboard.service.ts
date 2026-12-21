@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import {
   DashboardQuerySchema, DashboardResponseSchema, InsightsDashboardSchema, ReachDashboardSchema, RecentSchema, SnapshotFiguresSchema, MAX_PERIOD_DAYS,
   combineFigures, periodRange, refinePeriod, stripDistinct, todayIn,
-  type DashboardResponse, type InsightsDashboard, type InsightsFigures, type Period, type ReachDashboard, type ReachFigures, type Recent, type SnapshotFigures,
+  type DashboardResponse, type InsightsDashboard, type InsightsFigures, type OutsideAidRange, type Period, type ReachDashboard, type ReachFigures, type Recent, type SnapshotFigures,
 } from '@bms/shared';
 import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
@@ -11,6 +11,8 @@ import { ReviewService } from '../families/review.service';
 import { PermissionsService } from '../identity/permissions.service';
 import { AssistanceService } from '../money/assistance.service';
 import { ReportingError } from './reporting.errors';
+
+type Rng = 'year' | 'all';
 
 /** Standard-period figures older than this are shown as stale (call 10a); the refresh worker runs far more often. */
 export const STALE_AFTER_MS = 45 * 60_000;
@@ -211,9 +213,9 @@ export class DashboardService {
     const parsed = DashboardQuerySchema.pick({ countryIds: true }).parse({ countryIds: ids });
     const countries = await this.countryRows(ctx, parsed.countryIds, lang);
     await this.requireEvery(ctx, parsed.countryIds, countries, 'dashboard');
-    const { tags, aid, homes } = await withTx(ctx, async (tx) => {
-      const t = await sql<{ country_id: string; key: string; name: string; people: number }>`
-        select pt.country_id, t.key, case when ${lang} = 'ar' then t.name_ar else t.name_en end as name, count(*)::int as people
+    const { tags, aid, homes, ranges, types, totals } = await withTx(ctx, async (tx) => {
+      const t = await sql<{ country_id: string; key: string; name: string; people: number; sort_order: number }>`
+        select pt.country_id, t.key, t.sort_order, case when ${lang} = 'ar' then t.name_ar else t.name_en end as name, count(*)::int as people
         from person_tags pt join tags t on t.id = pt.tag_id join persons p on p.id = pt.person_id and p.country_id = pt.country_id
         where pt.country_id = any (${parsed.countryIds}::uuid[]) and t.active and not coalesce(p.deceased, false)
         group by pt.country_id, t.key, t.name_ar, t.name_en, t.sort_order order by t.sort_order, t.key`.execute(tx);
@@ -224,23 +226,67 @@ export class DashboardService {
         where o.country_id = any (${parsed.countryIds}::uuid[])
           and o.from_date <= (now() at time zone c.time_zone)::date and (o.to_date is null or o.to_date >= (now() at time zone c.time_zone)::date)
         group by o.country_id`.execute(tx);
+      // The two ranges side by side (rng), each per country and for all the chosen countries together (country_id null),
+      // so organisations named in two countries are counted once in the combined figure.
+      const entries = sql`
+        with base as (
+          select o.country_id, o.household_id, lower(trim(o.organisation)) as org, trim(o.aid_type) as aid_type, o.from_date, o.to_date,
+            (now() at time zone c.time_zone)::date as today
+          from outside_aid_entries o join countries c on c.id = o.country_id
+          where o.country_id = any (${parsed.countryIds}::uuid[]))
+        select 'all' as rng, country_id, household_id, org, aid_type from base
+        union all
+        select 'year', country_id, household_id, org, aid_type from base
+        where from_date <= today and (to_date is null or to_date > (today - interval '12 months')::date)`;
+      const ranges = await sql<{ rng: Rng; country_id: string | null; households: number; organisations: number; people: number }>`
+        with e as (${entries}), hh as (select distinct rng, country_id, household_id from e),
+        ppl as (
+          select hh.rng, hh.country_id, count(p.id)::int as people from hh
+          join persons p on p.household_id = hh.household_id and p.country_id = hh.country_id and not coalesce(p.deceased, false)
+          group by grouping sets ((hh.rng, hh.country_id), (hh.rng)))
+        select x.rng, x.country_id, x.households, x.organisations, coalesce(ppl.people, 0)::int as people from (
+          select rng, country_id, count(distinct household_id)::int as households, count(distinct org)::int as organisations
+          from e group by grouping sets ((rng, country_id), (rng))) x
+        left join ppl on ppl.rng = x.rng and ppl.country_id is not distinct from x.country_id`.execute(tx);
+      const types = await sql<{ rng: Rng; country_id: string | null; type: string; households: number }>`
+        with e as (${entries})
+        select rng, country_id, aid_type as type, count(distinct household_id)::int as households
+        from e group by grouping sets ((rng, country_id, aid_type), (rng, aid_type)) order by households desc, type`.execute(tx);
+      const totals = await sql<{ country_id: string | null; year: number; all: number }>`
+        select country_id, (count(*) filter (where status in ('active', 'active_imported')))::int as year, (count(*) filter (where status <> 'draft'))::int as all
+        from households where country_id = any (${parsed.countryIds}::uuid[]) group by grouping sets ((country_id), ())`.execute(tx);
       const m = await sql<{ country_id: string; open: number; high: number }>`
         select country_id, count(*)::int as open, (count(*) filter (where strength = 'high'))::int as high
         from home_match_reviews where country_id = any (${parsed.countryIds}::uuid[]) and status = 'open' group by country_id`.execute(tx);
-      return { tags: t.rows, aid: new Map(a.rows.map((x) => [x.country_id, x])), homes: new Map(m.rows.map((x) => [x.country_id, x])) };
+      return {
+        tags: t.rows, aid: new Map(a.rows.map((x) => [x.country_id, x])), homes: new Map(m.rows.map((x) => [x.country_id, x])),
+        ranges: ranges.rows, types: types.rows, totals: totals.rows,
+      };
     });
+    /** One range of outside aid for a country, or for all the chosen countries (null). */
+    const aidRange = (id: string | null, rng: Rng): OutsideAidRange => {
+      const r = ranges.find((x) => x.rng === rng && x.country_id === id);
+      return {
+        households: r?.households ?? 0, organisations: r?.organisations ?? 0, people: r?.people ?? 0,
+        totalHouseholds: totals.find((x) => x.country_id === id)?.[rng] ?? 0,
+        byType: types.filter((x) => x.rng === rng && x.country_id === id).map((x) => ({ type: x.type, households: x.households })),
+      };
+    };
     const figures = (id: string): InsightsFigures => ({
       byTag: tags.filter((r) => r.country_id === id).map((r) => ({ key: r.key, name: r.name, people: r.people })),
-      outsideAid: { households: aid.get(id)?.households ?? 0, entries: aid.get(id)?.entries ?? 0 },
+      outsideAid: { households: aid.get(id)?.households ?? 0, entries: aid.get(id)?.entries ?? 0, year: aidRange(id, 'year'), all: aidRange(id, 'all') },
       possibleSameHome: { open: homes.get(id)?.open ?? 0, high: homes.get(id)?.high ?? 0 },
     });
     const per = parsed.countryIds.map((id) => ({ countryId: id, code: countries.get(id)!.code, name: countries.get(id)!.name, figures: figures(id) }));
     const byTag = new Map<string, { key: string; name: string; people: number }>();
     for (const c of per) for (const r of c.figures.byTag) byTag.set(r.key, { ...r, people: (byTag.get(r.key)?.people ?? 0) + r.people });
+    // In tag order (sort_order), whichever country a tag first appeared in.
+    const tagOrder = new Map<string, number>();
+    for (const r of tags) if (!tagOrder.has(r.key)) tagOrder.set(r.key, r.sort_order);
     const sum = (f: (x: InsightsFigures) => number) => per.reduce((a, c) => a + f(c.figures), 0);
     const combined: InsightsFigures = {
-      byTag: [...byTag.values()],
-      outsideAid: { households: sum((x) => x.outsideAid.households), entries: sum((x) => x.outsideAid.entries) },
+      byTag: [...byTag.values()].sort((a, b) => tagOrder.get(a.key)! - tagOrder.get(b.key)! || a.key.localeCompare(b.key)),
+      outsideAid: { households: sum((x) => x.outsideAid.households), entries: sum((x) => x.outsideAid.entries), year: aidRange(null, 'year'), all: aidRange(null, 'all') },
       possibleSameHome: { open: sum((x) => x.possibleSameHome.open), high: sum((x) => x.possibleSameHome.high) },
     };
     return InsightsDashboardSchema.parse({ countries: per, combined });

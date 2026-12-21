@@ -205,7 +205,10 @@ String? errorTextFor(
     'program_fit_changed' => t.errors_program_fit_changed,
     'program_fit_children' => t.errors_program_fit_children(p('program')),
     'program_fit_closed' => t.errors_program_fit_closed,
-    'program_fit_incomplete' => t.errors_program_fit_incomplete(p('programs')),
+    'program_fit_incomplete' => t.errors_program_fit_incomplete(
+      p('programs'),
+      p('programsAr'),
+    ),
     'program_fit_not_sent' => t.errors_program_fit_not_sent,
     'program_fit_program_unavailable' =>
       t.errors_program_fit_program_unavailable,
@@ -227,6 +230,7 @@ String? errorTextFor(
     'reply_window_closed' => t.errors_reply_window_closed,
     'reversal_open' => t.errors_reversal_open,
     'rollback_invalid' => t.errors_rollback_invalid(p('problems')),
+    'rule_medical_forbidden' => t.errors_rule_medical_forbidden,
     'rule_person_not_found' => t.errors_rule_person_not_found,
     'scan_rate_limited' => t.errors_scan_rate_limited(p('limit')),
     'secrets_store_unavailable' => t.errors_secrets_store_unavailable,

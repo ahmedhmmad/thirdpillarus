@@ -50,10 +50,13 @@ const FIT_EMPTY = {
   householdId: 'a1111111-1111-4111-8111-111111111111', householdStatus: 'pending_review', submittedAt: null,
   snapshot: { familyType: null, memberCount: 0, governorate: null, housing: null, tags: [] }, programs: [], others: [], orphanChildren: [], outsideAid: [],
 };
+/**
+ * Empty 5b answers only for GETs that a screen older than 5b makes on its own while rendering: the review decision panel reads
+ * program fit. (The programs page loads rules and tags only once a program is picked.) Specs that assert 5b
+ * behaviour (tags, outside aid, program fit, rules) mock those routes themselves, so a forgotten mock fails instead of passing on empty data.
+ */
 const FIVE_B_DEFAULTS: Array<[RegExp, unknown]> = [
   [/^\/api\/households\/[^/]+\/program-fit$/, FIT_EMPTY],
-  [/^\/api\/households\/[^/]+\/outside-aid$/, { items: [] }],
-  [/^\/api\/programs\/[^/]+\/rules$/, { programId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', rules: [], updatedAt: null }],
 ];
 
 /** Mocks the API. `me` null means signed out (401). Returns every /api request seen, in order. */
@@ -64,7 +67,6 @@ export async function mockApi(page: Page, me: unknown, extra: Record<string, unk
     'GET /api/notifications': { items: [], unread: 0 },
     'GET /api/rates/for': { id: 'e', usdPerUnit: '0.0200000000', stale: false },
     'GET /api/intake/form': { version: null, overrides: {} },
-    'GET /api/tags': [],
     ...extra,
   };
   await page.route('**/api/**', async (route) => {
@@ -74,7 +76,7 @@ export async function mockApi(page: Page, me: unknown, extra: Record<string, unk
     if (url.pathname === '/api/me') {
       return me ? route.fulfill({ json: me }) : route.fulfill({ status: 401, json: { message: 'Unauthorized' } });
     }
-    // The 5b routes keyed by an id: an empty answer of the right shape, so a screen that asks for them by default does not break.
+    // See FIVE_B_DEFAULTS: only what an older screen needs to render.
     const byId = req.method() === 'GET' ? FIVE_B_DEFAULTS.find(([re]) => re.test(url.pathname))?.[1] : undefined;
     const hit = table[`${req.method()} ${url.pathname}`] ?? byId;
     if (hit === undefined) return route.fulfill({ status: 201, json: { ok: true } });

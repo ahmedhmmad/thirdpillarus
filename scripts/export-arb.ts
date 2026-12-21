@@ -20,15 +20,24 @@ export function flat(t: Tree, prefix = ''): Record<string, string> {
   return o;
 }
 
-/** Field-app ARB: the field namespaces only, keys sorted, with the `@key` placeholder metadata gen-l10n requires. */
-export function fieldArb(lang: string, tree: Tree): Record<string, unknown> {
+const PLACEHOLDER = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+/** The placeholders of a text, plus those the same key uses in the other language (gen-l10n needs one signature for both). */
+const placeholders = (text: string, other?: string): string[] =>
+  [...new Set([...text.matchAll(PLACEHOLDER), ...(other ?? '').matchAll(PLACEHOLDER)].map((m) => m[1]!))];
+
+/**
+ * Field-app ARB: the field namespaces only, keys sorted, with the `@key` placeholder metadata gen-l10n requires. `other` is the
+ * other language's catalogue: a key declares every placeholder either language uses (e.g. Arabic {programsAr}).
+ */
+export function fieldArb(lang: string, tree: Tree, other?: Tree): Record<string, unknown> {
+  const otherFlat = other ? flat(other) : {};
   const picked: Tree = {};
   for (const ns of FIELD_NAMESPACES) if (tree[ns] !== undefined) picked[ns] = tree[ns]!;
   const entries = Object.entries(flat(picked)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const arb: Record<string, unknown> = { '@@locale': lang };
   for (const [key, text] of entries) {
     arb[key] = text;
-    const names = [...new Set([...text.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]!))];
+    const names = placeholders(text, otherFlat[key]);
     if (names.length > 0) {
       arb[`@${key}`] = { placeholders: Object.fromEntries(names.map((n) => [n, {}])) };
     }
@@ -40,13 +49,15 @@ export function fieldArb(lang: string, tree: Tree): Record<string, unknown> {
  * lib/l10n/error_texts.dart: one switch from an API error code to its `errors_<code>` text. Dart cannot look a
  * generated getter up by name, so this is how the app turns `{ error, params }` into words. A code with no text gives null.
  */
-export function errorTextsDart(tree: Tree): string {
+export function errorTextsDart(tree: Tree, other?: Tree): string {
   const errors = (tree.errors ?? {}) as Tree;
+  const otherErrors = (other?.errors ?? {}) as Tree;
   const cases = Object.keys(errors)
     .filter((k) => typeof errors[k] === 'string')
     .sort()
     .map((code) => {
-      const params = [...new Set([...(errors[code] as string).matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]!))];
+      const o = otherErrors[code];
+      const params = placeholders(errors[code] as string, typeof o === 'string' ? o : undefined);
       const call = params.length === 0 ? `t.errors_${code}` : `t.errors_${code}(${params.map((p) => `p('${p}')`).join(', ')})`;
       return `    '${code}' => ${call},`;
     });
@@ -67,16 +78,17 @@ export function errorTextsDart(tree: Tree): string {
 
 mkdirSync(out, { recursive: true });
 mkdirSync(fieldOut, { recursive: true });
+const read = (lang: string): Tree => JSON.parse(readFileSync(new URL(`${lang}.json`, src), 'utf8'));
 for (const lang of ['ar', 'en']) {
-  const tree: Tree = JSON.parse(readFileSync(new URL(`${lang}.json`, src), 'utf8'));
+  const tree = read(lang);
   writeFileSync(
     new URL(`app_${lang}.arb`, out),
     JSON.stringify({ '@@locale': lang, ...flat(tree) }, null, 2) + '\n',
   );
-  writeFileSync(new URL(`app_${lang}.arb`, fieldOut), JSON.stringify(fieldArb(lang, tree), null, 2) + '\n');
+  writeFileSync(new URL(`app_${lang}.arb`, fieldOut), JSON.stringify(fieldArb(lang, tree, read(lang === 'ar' ? 'en' : 'ar')), null, 2) + '\n');
 }
 const errorTexts = new URL('error_texts.dart', fieldOut);
-writeFileSync(errorTexts, errorTextsDart(JSON.parse(readFileSync(new URL('en.json', src), 'utf8'))));
+writeFileSync(errorTexts, errorTextsDart(read('en'), read('ar')));
 // Best effort: the committed file is formatted (the app's CI checks `dart format`); skipped where dart is not installed.
 spawnSync('dart', ['format', errorTexts.pathname.replace(/^\/([A-Za-z]:)/, '$1')], { shell: true, stdio: 'ignore' });
 console.log('wrote dist/arb/app_{ar,en}.arb and apps/field/lib/l10n/app_{ar,en}.arb');

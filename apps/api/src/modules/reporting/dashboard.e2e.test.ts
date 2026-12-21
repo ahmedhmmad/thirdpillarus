@@ -385,7 +385,13 @@ describe('dashboard reads', () => {
       expect(InsightsDashboardSchema.safeParse(res.body).success).toBe(true);
       const f = res.body.countries[0].figures;
       expect(f.byTag).toEqual([{ key: 'widow', name: 'Widow', people: 2 }, { key: 'amputee', name: 'Amputee', people: 1 }]);
-      expect(f.outsideAid).toEqual({ households: 1, entries: 2 });
+      expect(f.outsideAid).toMatchObject({ households: 1, entries: 2 });
+      // last 12 months: only egA's entries run in it (egB's ended in 2020); all time: both, out of every registered household
+      expect(f.outsideAid.year).toEqual({ households: 1, totalHouseholds: expect.any(Number), organisations: 1, people: 2, byType: [{ type: 'food', households: 1 }] });
+      expect(f.outsideAid.all).toEqual({ households: 2, totalHouseholds: expect.any(Number), organisations: 1, people: 3, byType: [{ type: 'food', households: 2 }] });
+      expect(f.outsideAid.year.totalHouseholds).toBeGreaterThanOrEqual(4);
+      expect(f.outsideAid.all.totalHouseholds).toBeGreaterThanOrEqual(f.outsideAid.year.totalHouseholds);
+      expect(JSON.stringify(f.outsideAid)).not.toMatch(/amount|usd|currency/i);
       expect(f.possibleSameHome).toEqual({ open: 2, high: 1 });
       expect(res.body.combined).toEqual(f);
       // only counts and tag names: no condition detail or medical answer can be in the body
@@ -395,9 +401,13 @@ describe('dashboard reads', () => {
     it('names tags in Arabic when asked, and sums only the chosen countries', async () => {
       const ar = await blocks(bothManager, `countryIds=${eg},${gz}`).set('accept-language', 'ar').expect(200);
       expect(ar.body.combined.byTag[0]).toEqual({ key: 'widow', name: 'أرملة', people: 3 });
-      expect(ar.body.combined.outsideAid).toEqual({ households: 2, entries: 3 });
+      expect(ar.body.combined.outsideAid).toMatchObject({ households: 2, entries: 3 });
+      // the same organisation named in two countries counts once in the combined figure; households and people add up
+      expect(ar.body.combined.outsideAid.all).toMatchObject({ households: 3, organisations: 1, people: 4, byType: [{ type: 'food', households: 3 }] });
+      expect(ar.body.combined.outsideAid.year.totalHouseholds).toBe(ar.body.countries.reduce((a: number, c: { figures: { outsideAid: { year: { totalHouseholds: number } } } }) => a + c.figures.outsideAid.year.totalHouseholds, 0));
       const gzOnly = await blocks(bothManager, `countryIds=${gz}`, gz).expect(200);
-      expect(gzOnly.body.combined).toEqual({ byTag: [{ key: 'widow', name: 'Widow', people: 1 }], outsideAid: { households: 1, entries: 1 }, possibleSameHome: { open: 0, high: 0 } });
+      expect(gzOnly.body.combined).toMatchObject({ byTag: [{ key: 'widow', name: 'Widow', people: 1 }], outsideAid: { households: 1, entries: 1 }, possibleSameHome: { open: 0, high: 0 } });
+      expect(gzOnly.body.combined.outsideAid.year).toMatchObject({ households: 1, organisations: 1, people: 1 });
     });
 
     it('follows the dashboard permission and country scope', async () => {
@@ -406,6 +416,13 @@ describe('dashboard reads', () => {
       await blocks(await h.login(await h.newUser([[eg, 'intake_only']])), `countryIds=${eg}`).expect(403);
       await blocks(egManager, `countryIds=${eg},${eg}`).expect(422);
       expect(findUnguardedRoutes(listRoutes(h.app))).toEqual([]);
+    });
+
+    it('lists the combined tags in tag order, whichever country holds them', async () => {
+      const gzB = await household(gz, 1);
+      await tag(gzB.persons[0]!, gz, 'widower'); // sort order 2: between widow (1, both countries) and amputee (3, Egypt only)
+      const res = await blocks(bothManager, `countryIds=${eg},${gz}`).expect(200);
+      expect(res.body.combined.byTag.map((r: { key: string }) => r.key)).toEqual(['widow', 'widower', 'amputee']);
     });
   });
 });

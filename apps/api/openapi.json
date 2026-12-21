@@ -997,6 +997,9 @@
           "400": {
             "description": "form_question_locked (question)"
           },
+          "403": {
+            "description": "rule_medical_forbidden"
+          },
           "404": {
             "description": "program_not_found (programId)"
           }
@@ -1189,6 +1192,9 @@
           "400": {
             "description": "form_question_locked (question)"
           },
+          "403": {
+            "description": "rule_medical_forbidden"
+          },
           "409": {
             "description": "tag_key_exists (key)"
           }
@@ -1235,6 +1241,9 @@
         "responses": {
           "400": {
             "description": "form_question_locked (question)"
+          },
+          "403": {
+            "description": "rule_medical_forbidden"
           },
           "404": {
             "description": "tag_not_found"
