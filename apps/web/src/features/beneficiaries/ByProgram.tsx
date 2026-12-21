@@ -37,7 +37,7 @@ export function ByProgramList({ countryId, canExport }: { countryId: string; can
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const [sp, setSp] = useSearchParams();
   const headers = { 'x-country-id': countryId };
-  const [csvFailed, setCsvFailed] = useState(false);
+  const [csvError, setCsvError] = useState<string | null>(null);
 
   const programs = useQuery({ queryKey: ['programs', 'list'], queryFn: () => api<Page<ProgramRow>>('/api/programs?limit=200'), staleTime: 30 * 60_000, retry: false });
   const offered = (programs.data?.items ?? []).filter((p) => p.active && p.countryIds.includes(countryId));
@@ -61,12 +61,12 @@ export function ByProgramList({ countryId, canExport }: { countryId: string; can
 
   // The CSV of the current filter, saved as a file (the same way the ledger statement is).
   const download = async () => {
-    setCsvFailed(false);
+    setCsvError(null);
     try {
       const res = await fetch(`/api/programs/${programId}/members.csv${status ? `?status=${status}` : ''}`, {
         credentials: 'include', headers: { ...headers, 'Accept-Language': lang, 'x-csrf-token': decodeURIComponent(readCookie('bms_csrf') ?? '') },
       });
-      if (!res.ok) throw new ApiError(res.status, undefined);
+      if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => undefined));
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = url;
@@ -75,8 +75,9 @@ export function ByProgramList({ countryId, canExport }: { countryId: string; can
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-    } catch {
-      setCsvFailed(true);
+    } catch (e) {
+      // The server's reason (no export permission here, program not found...) when there is one, else the generic line.
+      setCsvError(e instanceof ApiError && e.status !== 0 ? errorKey(e) : 'byProgram.csvFailed');
     }
   };
 
@@ -113,7 +114,7 @@ export function ByProgramList({ countryId, canExport }: { countryId: string; can
           ))}
         </div>
       )}
-      {csvFailed && <Notice kind="error">{t('byProgram.csvFailed')}</Notice>}
+      {csvError && <Notice kind="error">{t(csvError)}</Notice>}
       {members.isError && <Notice kind="error">{t(errorKey(members.error))}</Notice>}
       {members.isPending && programId !== '' && !members.isError && <p>{t('common.loading')}</p>}
       {members.data && rows.length === 0 && <EmptyState>{t('byProgram.empty')}</EmptyState>}

@@ -38,11 +38,11 @@ export class ProgramsController {
   constructor(@Inject(ProgramsService) private readonly programs: ProgramsService) {}
 
   /**
-   * Open to `programs` holders (every program) and, read-only, to `approve_applications`, `assistance_log` and
-   * `ledger_record_spend` holders (only the active programs of their countries; Log assistance lists these).
+   * Open to `programs` holders (every program) and, read-only, to `approve_applications`, `assistance_log`,
+   * `ledger_record_spend` and `beneficiaries` holders (By program) (only the active programs of their countries; Log assistance lists these).
    */
   @Get()
-  @AnyPermission(['programs', 'approve_applications', 'assistance_log', 'ledger_record_spend'], 'global')
+  @AnyPermission(['programs', 'approve_applications', 'assistance_log', 'ledger_record_spend', 'beneficiaries'], 'global')
   @ApiQuery({ name: 'cursor', required: false })
   @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
   list(@Query(pageQueryPipe) q: PageQuery & { cursor?: string }, @Req() req: { ctx: RequestCtx }): Promise<Page<ProgramRow>> {

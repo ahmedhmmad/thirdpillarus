@@ -67,7 +67,9 @@ describe('countries and programs', () => {
     const fin = await h.login(await h.newUser([[gz, 'finance']]));
     expect((await h.get('/api/programs', fin).expect(200)).body.items.map((p: { id: string }) => p.id)).toEqual([inGz]);
     const viewer = await h.login(await h.newUser([[gz, 'view_only']]));
-    await h.get('/api/programs', viewer).expect(403);
+    await h.get('/api/programs', viewer).expect(200); // read-only (By program); no write below
+    const reviewer = await h.login(await h.newUser([[gz, 'sharia_reviewer']]));
+    await h.get('/api/programs', reviewer).expect(403);
     await h.post('/api/programs', cmGz, { code: 'x', nameAr: 'x', nameEn: 'x' }).expect(403);
     await h.post('/api/programs', cw, { code: 'x', nameAr: 'x', nameEn: 'x' }).expect(403);
     await h.post(`/api/programs/${inGz}/countries`, cmGz, { countryId: eg }).expect(403);

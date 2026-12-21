@@ -125,7 +125,7 @@ describe('program members and csv', () => {
     });
 
     it("csv prefixes ' to cells starting with = + - @, tab or CR", async () => {
-      const names = ['=1+1', '+SUM(A1)', '-2+3', '@cmd', '\tTabbed', '\rCarriage'];
+      const names = ['=1+1', '+SUM(A1)', '-2+3', '@cmd', '\tTabbed', '\rCarriage', '\uFF1D1+1'];
       for (const n of names) await family({ nameEn: n, nameAr: null, status: 'completed' });
       const text = textOf(await csv(cm, '?status=completed').expect(200));
       expect(text).toContain(`'=1+1,`);
@@ -134,7 +134,16 @@ describe('program members and csv', () => {
       expect(text).toContain(`'@cmd,`);
       expect(text).toContain(`'\tTabbed,`);
       expect(text).toContain(`"'\rCarriage"`);
+      expect(text).toContain(`'\uFF1D1+1,`);
       for (const line of text.slice(1).split('\r\n').slice(1)) expect(line).not.toMatch(/^[=+\-@]/);
+    });
+
+    it('a view_only user (beneficiaries only) lists the programs and opens the members in their own country', async () => {
+      await h.admin(`insert into program_countries (program_id, country_id) values ($1,$2) on conflict do nothing`, [program, gz]);
+      const res = await h.get('/api/programs', viewer).expect(200);
+      expect(res.body.items.map((p: { id: string }) => p.id)).toContain(program);
+      await list(viewer).expect(200);
+      await inCountry(h.get(`/api/programs/${program}/members`, viewer), eg).expect(403);
     });
 
     it('csv without export → 403', async () => {

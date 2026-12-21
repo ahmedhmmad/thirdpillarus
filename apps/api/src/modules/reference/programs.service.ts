@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { sql } from 'kysely';
+import { sql, type Kysely } from 'kysely';
+import type { DB } from '../../platform/db';
 import type { CreateProgramInput, Page, PageQuery, PatchProgramInput, ProgramMember, ProgramMemberStatus, ProgramMembersView } from '@bms/shared';
 import { csvCell, csvDocument } from '../../platform/csv';
 import { pgCode } from '../../platform/errors';
@@ -92,7 +93,11 @@ export class ProgramsService {
    * Row security limits the rows to the caller's countries. `lastAidOn` is the latest recorded aid under this program.
    */
   members(ctx: RequestCtx, programId: string, countryId: string, status: ProgramMemberStatus | undefined, lang: MembersLang): Promise<ProgramMembersView> {
-    return withTx(ctx, async (tx) => {
+    return withTx(ctx, (tx) => this.membersIn(tx, programId, countryId, status, lang));
+  }
+
+  private async membersIn(tx: Kysely<DB>, programId: string, countryId: string, status: ProgramMemberStatus | undefined, lang: MembersLang): Promise<ProgramMembersView> {
+    {
       const p = (await sql<Raw>`select id, code, name_ar, name_en, active, one_off from programs where id = ${programId}::uuid`.execute(tx)).rows[0];
       if (!p) throw programNotFound(programId);
       const active = (await sql<{ n: number }>`select count(distinct household_id)::int as n from enrollments
@@ -122,16 +127,17 @@ export class ProgramsService {
           enrolledOn: r.enrolled_on, lastAidOn: r.last_aid_on, caseWorker: pick(r.case_worker_ar, r.case_worker_en),
         })),
       };
-    });
+    }
   }
 
   /** The members as CSV (BOM, CRLF; headers in `lang`). No phone and no ID numbers. Audited. Names and case workers are untrusted text. */
   async membersCsv(ctx: RequestCtx, programId: string, countryId: string, status: ProgramMemberStatus | undefined, lang: MembersLang): Promise<{ body: string; code: string }> {
-    const view = await this.members(ctx, programId, countryId, status, lang);
-    const prog = await withTx(ctx, async (tx) => {
+    // One transaction: the audited row count is the count of the rows sent.
+    const { view, code: prog } = await withTx(ctx, async (tx) => {
+      const view = await this.membersIn(tx, programId, countryId, status, lang);
       const code = (await sql<{ code: string }>`select code from programs where id = ${programId}::uuid`.execute(tx)).rows[0]!.code;
       await sql`select app.audit_business('program_members_exported', null, ${JSON.stringify({ programId, countryId, status: status ?? null, rows: view.rows.length })}::jsonb)`.execute(tx);
-      return code;
+      return { view, code };
     });
     const lines = [CSV_HEADERS[lang].map((x) => csvCell(x)).join(',')];
     for (const r of view.rows) {
