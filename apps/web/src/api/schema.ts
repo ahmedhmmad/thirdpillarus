@@ -1252,6 +1252,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/households/{id}/outside-aid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OutsideAidController_list"];
+        put?: never;
+        post: operations["OutsideAidController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/outside-aid/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["OutsideAidController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["OutsideAidController_update"];
+        trace?: never;
+    };
     "/api/ledger/holders": {
         parameters: {
             query?: never;
@@ -3216,6 +3248,26 @@ export interface components {
              * @description A member this note is about
              */
             personId?: string;
+        };
+        OutsideAidDoc: {
+            organisation: string;
+            /** @description What kind of aid, in the staff member's words */
+            aidType: string;
+            /**
+             * @description Given together with currency
+             * @example 150.00
+             */
+            amount?: string | null;
+            /** @enum {string|null} */
+            currency?: "USD" | "EGP" | "ILS" | "JOD" | null;
+            /** @example 2026-01-31 */
+            fromDate: string;
+            /**
+             * @description Not before fromDate, else 400 outside_aid_dates
+             * @example 2026-06-30
+             */
+            toDate?: string | null;
+            note?: string | null;
         };
     };
     responses: never;
@@ -5335,6 +5387,82 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OutsideAidController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OutsideAidController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutsideAidDoc"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OutsideAidController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OutsideAidController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutsideAidDoc"];
+            };
+        };
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

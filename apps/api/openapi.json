@@ -2744,6 +2744,66 @@
         }
       }
     },
+    "/api/households/{id}/outside-aid": {
+      "get": {
+        "operationId": "OutsideAidController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "OutsideAidController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideAidDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/outside-aid/{entryId}": {
+      "patch": {
+        "operationId": "OutsideAidController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideAidDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "operationId": "OutsideAidController_remove",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/ledger/holders": {
       "get": {
         "operationId": "LedgerController_holders",
@@ -14361,6 +14421,53 @@
         },
         "required": [
           "body"
+        ]
+      },
+      "OutsideAidDoc": {
+        "type": "object",
+        "properties": {
+          "organisation": {
+            "type": "string"
+          },
+          "aidType": {
+            "type": "string",
+            "description": "What kind of aid, in the staff member's words"
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "example": "150.00",
+            "description": "Given together with currency"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "EGP",
+              "ILS",
+              "JOD"
+            ],
+            "nullable": true
+          },
+          "fromDate": {
+            "type": "string",
+            "example": "2026-01-31"
+          },
+          "toDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-06-30",
+            "description": "Not before fromDate, else 400 outside_aid_dates"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "organisation",
+          "aidType",
+          "fromDate"
         ]
       }
     }
