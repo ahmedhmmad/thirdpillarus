@@ -3,7 +3,7 @@ import {
   type AssistanceMethod, type AssistanceType, type CurrencyCode, type JournalKind, type PayoutMethod, type WakalahScope,
 } from '@bms/shared';
 import { ApiError } from '../../api/client';
-import { formatDay, localeFor, type Lang } from '../../i18n/format';
+import { dateText, formatDay, type Lang } from '../../i18n/format';
 import type { Tone } from '../../ui/Badge';
 import type { Text } from '../assistance/log-model';
 import { noWakalahText } from './errors';
@@ -63,9 +63,9 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T
 export const todayIn = (timeZone: string, now = new Date()): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 
-/** A stored instant as a calendar day in the country's zone ("Sep 1, 2026"), Latin digits in Arabic. */
+/** A stored instant as a calendar day in the country's zone ("01 Sep 2026"), Latin digits in Arabic. */
 export const dayIn = (iso: string, timeZone: string, lang: Lang): string =>
-  new Intl.DateTimeFormat(localeFor(lang), { timeZone, year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(iso));
+  dateText(new Date(iso), lang, timeZone);
 
 // ---- the holders table: status chip, valid until, held balance
 

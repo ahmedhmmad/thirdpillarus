@@ -55,7 +55,7 @@ test('Finance sees the nav item, the four counters and the authorizations table'
   await expect(rows.nth(3)).toContainText('Missing – zakat blocked');
   await expect(rows.nth(4)).toContainText('Revoked');
   await expect(rows.nth(4)).toContainText('(paid out)');
-  await expect(rows.nth(4)).toContainText('Revoked Mar 2, 2026');
+  await expect(rows.nth(4)).toContainText('Revoked 02 Mar 2026');
 });
 
 test('searching sends the name to the holders list', async ({ page }) => {

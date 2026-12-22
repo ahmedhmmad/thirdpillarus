@@ -57,8 +57,8 @@ test('a 409 possible_duplicate shows the duplicate notice and a required reason;
 
   const notice = page.getByTestId('duplicate-notice');
   await expect(notice).toContainText('Duplicate check');
-  await expect(notice).toContainText('Food parcel under General Cash Assistance · Gaza was already logged for Fatima Abu Hasan on Nov 30, 2026 (165.00 ILS)');
-  await expect(page.getByRole('alert').filter({ hasText: 'A similar payment was already logged for this person on Nov 30, 2026' })).toBeVisible();
+  await expect(notice).toContainText('Food parcel under General Cash Assistance · Gaza was already logged for Fatima Abu Hasan on 30 Nov 2026 (165.00 ILS)');
+  await expect(page.getByRole('alert').filter({ hasText: 'A similar payment was already logged for this person on 30 Nov 2026' })).toBeVisible();
   const reason = page.getByLabel('Why is this a separate payment?');
   await expect(reason).toHaveAttribute('aria-required', 'true');
 
