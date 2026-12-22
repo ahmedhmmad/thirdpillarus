@@ -1,6 +1,6 @@
 # Programs, program settings and the missing review items: plan
 
-**Status: DRAFT, waiting for the owner's approval. Nothing here is built.**
+**Status: APPROVED by the owner on 2026-12-22, all 10 decisions as recommended ("OK to all").**
 
 **Goal:** match the mockups `Programs.dc.html`, `EligibilityRules.dc.html` (Program settings) and the rest of `NeedsReview.dc.html`.
 
