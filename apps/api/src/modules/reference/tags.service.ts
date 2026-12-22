@@ -148,17 +148,28 @@ export class TagsService {
     });
   }
 
-  putProgramRules(ctx: RequestCtx, programId: string, rules: Condition[]): Promise<ProgramRules> {
+  /** Every program's saved rules, for the "Families suggested by" column. A program with none saved is left out. */
+  allProgramRules(ctx: RequestCtx): Promise<{ rules: Record<string, Condition[]> }> {
     return withTx(ctx, async (tx) => {
-      if (!(await sql`select 1 from programs where id = ${programId}::uuid`.execute(tx)).rows[0]) throw programNotFound(programId);
-      refuseMedicalRule(ctx, rules);
-      await refuseOptionalQuestions(tx, rules, 'household');
-      const r = (await sql<{ updated_at: string }>`insert into program_rules (program_id, rules) values (${programId}::uuid, ${JSON.stringify(rules)}::jsonb)
-        on conflict (program_id) do update set rules = excluded.rules, updated_at = now()
-        returning to_char(updated_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at`.execute(tx)).rows[0]!;
-      await sql`select app.audit_business('program_rules_saved', null, ${JSON.stringify({ programId, rules })}::jsonb)`.execute(tx);
-      return { programId, rules: rules as ProgramRules['rules'], updatedAt: r.updated_at };
+      const r = (await sql<{ program_id: string; rules: Condition[] }>`select program_id, rules from program_rules`.execute(tx)).rows;
+      return { rules: Object.fromEntries(r.map((x) => [x.program_id, x.rules])) };
     });
+  }
+
+  putProgramRules(ctx: RequestCtx, programId: string, rules: Condition[]): Promise<ProgramRules> {
+    return withTx(ctx, (tx) => this.saveProgramRules(tx, ctx, programId, rules));
+  }
+
+  /** The save itself, with its refusals and audit entry; "Duplicate program" copies rules through it too. */
+  async saveProgramRules(tx: Tx, ctx: RequestCtx, programId: string, rules: Condition[]): Promise<ProgramRules> {
+    if (!(await sql`select 1 from programs where id = ${programId}::uuid`.execute(tx)).rows[0]) throw programNotFound(programId);
+    refuseMedicalRule(ctx, rules);
+    await refuseOptionalQuestions(tx, rules, 'household');
+    const r = (await sql<{ updated_at: string }>`insert into program_rules (program_id, rules) values (${programId}::uuid, ${JSON.stringify(rules)}::jsonb)
+      on conflict (program_id) do update set rules = excluded.rules, updated_at = now()
+      returning to_char(updated_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at`.execute(tx)).rows[0]!;
+    await sql`select app.audit_business('program_rules_saved', null, ${JSON.stringify({ programId, rules })}::jsonb)`.execute(tx);
+    return { programId, rules: rules as ProgramRules['rules'], updatedAt: r.updated_at };
   }
 
   /** Runs program rules against one household. Medical facts are 'unknown' unless the caller holds `medical` in its country. */

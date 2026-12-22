@@ -436,6 +436,38 @@ export interface paths {
         patch: operations["ProgramsController_patch"];
         trace?: never;
     };
+    "/api/programs/{id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProgramsController_duplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/programs/{id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramsController_countrySettings"];
+        put: operations["ProgramsController_putCountrySettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/programs/{id}/countries": {
         parameters: {
             query?: never;
@@ -446,6 +478,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ProgramsController_attach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/programs/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramsController_allRules"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3353,9 +3401,28 @@ export interface components {
              * @default false
              */
             oneOff: boolean;
+            /** @description Offered in these countries from the start */
+            countryIds?: string[];
         };
         PatchProgramDoc: {
-            /** @description true: a one-time program; false: monthly */
+            nameAr?: string;
+            nameEn?: string;
+            active?: boolean;
+            /** @enum {string} */
+            category?: "cash" | "sponsorship" | "housing" | "medical" | "food" | "education" | "events";
+            /** @enum {string} */
+            labelColour?: "plum" | "teal" | "blue" | "rose" | "green" | "navy" | "amber" | "slate";
+            /**
+             * @description Aid is given to the family, or to each eligible child (person)
+             * @enum {string}
+             */
+            aidUnit?: "household" | "person";
+            /**
+             * @description The usual kind of aid
+             * @enum {string}
+             */
+            aidKind?: "cash" | "food_parcel" | "clothing_voucher" | "hygiene_kit" | "blankets" | "other_aid";
+            /** @description true: one time in every country; false: the one-time ones become monthly */
             oneOff?: boolean;
             /** @description Program fit: on Confirm, choose which orphan children to put forward */
             chooseChildren?: boolean;
@@ -3372,6 +3439,14 @@ export interface components {
             oneOff: boolean;
             chooseChildren: boolean;
             extraCashDetails: boolean;
+            /** @enum {string|null} */
+            category: "cash" | "sponsorship" | "housing" | "medical" | "food" | "education" | "events" | null;
+            /** @enum {string} */
+            labelColour: "plum" | "teal" | "blue" | "rose" | "green" | "navy" | "amber" | "slate";
+            /** @enum {string} */
+            aidUnit: "household" | "person";
+            /** @enum {string} */
+            aidKind: "cash" | "food_parcel" | "clothing_voucher" | "hygiene_kit" | "blankets" | "other_aid";
         };
         AttachDoc: {
             /** Format: uuid */
@@ -4211,6 +4286,104 @@ export interface operations {
             };
         };
     };
+    ProgramsController_duplicate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramDoc"];
+                };
+            };
+            /** @description rule_medical_forbidden: its rules use medical answers and the caller has no Medical access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description program_not_found (programId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_countrySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ProgramCountrySettingsView */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description program_not_offered: not offered in this country */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_putCountrySettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ar names scheduled distributions in Arabic; English otherwise */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description ProgramCountrySettingsSchema: {frequency, amount, slots, startMonth, endMonth, schedule} */
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description ProgramCountrySettingsView */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description program_not_offered or location_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ProgramsController_attach: {
         parameters: {
             query?: never;
@@ -4229,6 +4402,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ProgramsController_allRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rules: {
+                            [key: string]: Record<string, never>[];
+                        };
+                    };
+                };
             };
         };
     };

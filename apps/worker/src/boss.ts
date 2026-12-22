@@ -25,6 +25,7 @@ import { runReportPdf, type PdfFileStore, type ReportPdfJob } from './jobs/repor
 import { runReportRefresh } from './jobs/report-refresh';
 import { runReportSweep } from './jobs/report-sweep';
 import { runRetagNightly } from './jobs/retag-nightly';
+import { runScheduleNightly, SCHEDULE_NIGHTLY_QUEUE } from './jobs/schedule-nightly';
 import { sendEmail } from './jobs/send-email';
 import { dispatchDue, sendHouseholdMessage, sweepStuckProcessing } from './jobs/send-household-message';
 import { markExpiredForReview, recheck } from './jobs/zakat-recheck';
@@ -80,6 +81,7 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(PUBLIC_DRAFT_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(RETAG_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(HOME_MATCH_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(SCHEDULE_NIGHTLY_QUEUE, { retryLimit: 2, retryDelay: 600, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(INVITATION_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(RATES_FEED_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(MESSAGING_SYNC_QUEUE, { retryLimit: 2, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
@@ -269,6 +271,11 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.schedule(HOME_MATCH_NIGHTLY_QUEUE, '25 3 * * *', null, { tz: 'UTC' });
   await boss.work(HOME_MATCH_NIGHTLY_QUEUE, async () => {
     await runHomeMatchNightly(deps.db, log);
+  });
+  // Daily at 03:30 UTC (after midnight in every country): the distributions program schedules make due, always as Pending.
+  await boss.schedule(SCHEDULE_NIGHTLY_QUEUE, '30 3 * * *', null, { tz: 'UTC' });
+  await boss.work(SCHEDULE_NIGHTLY_QUEUE, async () => {
+    await runScheduleNightly(deps.db, log, now());
   });
   // Daily at 03:20 UTC: invitations past their expiry date.
   await boss.schedule(INVITATION_EXPIRY_QUEUE, '20 3 * * *', null, { tz: 'UTC' });

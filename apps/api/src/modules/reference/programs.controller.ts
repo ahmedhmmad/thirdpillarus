@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiHeader, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import {
+  AID_KINDS, LABEL_COLOURS, PROGRAM_CATEGORIES, ProgramCountrySettingsSchema, RECIPIENT_UNITS, type Condition, type ProgramCountrySettingsInput, type ProgramCountrySettingsView,
   AttachProgramCountrySchema, CreateProgramSchema, PatchProgramSchema, ProgramMembersQuerySchema, ProgramRulesBodySchema, TestProgramRulesSchema, uuidSchema,
   type AttachProgramCountryInput, type ProgramRules, type ProgramRulesBody, type RuleTestResult, type TestProgramRulesInput, type CreateProgramInput, type Page, type PageQuery, type PatchProgramInput, type ProgramActiveCounts, type ProgramMembersQuery, type ProgramMembersView,
 } from '@bms/shared';
@@ -18,9 +19,17 @@ class CreateProgramDoc {
   @ApiProperty({ type: String }) nameEn!: string;
   @ApiPropertyOptional({ type: Boolean, default: true }) active?: boolean;
   @ApiPropertyOptional({ type: Boolean, default: false, description: 'One-time aid: listed in One-off mode, no enrollment needed' }) oneOff?: boolean;
+  @ApiPropertyOptional({ type: [String], format: 'uuid', description: 'Offered in these countries from the start' }) countryIds?: string[];
 }
 class PatchProgramDoc {
-  @ApiPropertyOptional({ type: Boolean, description: 'true: a one-time program; false: monthly' }) oneOff?: boolean;
+  @ApiPropertyOptional({ type: String }) nameAr?: string;
+  @ApiPropertyOptional({ type: String }) nameEn?: string;
+  @ApiPropertyOptional({ type: Boolean }) active?: boolean;
+  @ApiPropertyOptional({ enum: PROGRAM_CATEGORIES }) category?: string;
+  @ApiPropertyOptional({ enum: LABEL_COLOURS }) labelColour?: string;
+  @ApiPropertyOptional({ enum: RECIPIENT_UNITS, description: 'Aid is given to the family, or to each eligible child (person)' }) aidUnit?: string;
+  @ApiPropertyOptional({ enum: AID_KINDS, description: 'The usual kind of aid' }) aidKind?: string;
+  @ApiPropertyOptional({ type: Boolean, description: 'true: one time in every country; false: the one-time ones become monthly' }) oneOff?: boolean;
   @ApiPropertyOptional({ type: Boolean, description: 'Program fit: on Confirm, choose which orphan children to put forward' }) chooseChildren?: boolean;
   @ApiPropertyOptional({ type: Boolean, description: 'Program fit: on Confirm, ask what the cash is for and the amount requested' }) extraCashDetails?: boolean;
 }
@@ -33,6 +42,10 @@ class ProgramDoc {
   @ApiProperty({ type: Boolean }) oneOff!: boolean;
   @ApiProperty({ type: Boolean }) chooseChildren!: boolean;
   @ApiProperty({ type: Boolean }) extraCashDetails!: boolean;
+  @ApiProperty({ enum: PROGRAM_CATEGORIES, nullable: true }) category!: string | null;
+  @ApiProperty({ enum: LABEL_COLOURS }) labelColour!: string;
+  @ApiProperty({ enum: RECIPIENT_UNITS }) aidUnit!: string;
+  @ApiProperty({ enum: AID_KINDS }) aidKind!: string;
 }
 class AttachDoc {
   @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
@@ -64,7 +77,7 @@ export class ProgramsController {
     return this.programs.create(req.ctx, body);
   }
 
-  /** Marks a program one-time or monthly (Program settings). Audited by the row trigger. */
+  /** What every country shares (Program settings). Audited by the row trigger. */
   @Patch(':id')
   @Permission('programs', 'global')
   @ApiBody({ type: PatchProgramDoc })
@@ -78,6 +91,43 @@ export class ProgramsController {
     return this.programs.patch(req.ctx, id, body);
   }
 
+  /** "Duplicate program": settings, rules, partners and countries, never enrollments. The copy is inactive with its schedules off. */
+  @Post(':id/duplicate')
+  @Permission('programs', 'global')
+  @ApiResponse({ status: 201, type: ProgramDoc })
+  @ApiResponse({ status: 404, description: 'program_not_found (programId)' })
+  @ApiResponse({ status: 403, description: 'rule_medical_forbidden: its rules use medical answers and the caller has no Medical access' })
+  duplicate(@Param('id', new ZodPipe(uuidSchema)) id: string, @Req() req: { ctx: RequestCtx }): Promise<ProgramRow> {
+    return this.programs.duplicate(req.ctx, id);
+  }
+
+  /** How the program runs in x-country-id: frequency, amount, places, months and the distribution schedule. */
+  @Get(':id/settings')
+  @AnyPermission(['programs', 'programs_view'], 'country')
+  @ApiOkResponse({ description: 'ProgramCountrySettingsView' })
+  @ApiResponse({ status: 404, description: 'program_not_offered: not offered in this country' })
+  countrySettings(@Param('id', new ZodPipe(uuidSchema)) id: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }): Promise<ProgramCountrySettingsView> {
+    return this.programs.countrySettings(req.ctx, id, countryId.toLowerCase());
+  }
+
+  /** Replaces them for x-country-id only; audited. The schedule's distributions are named in the language of Accept-Language. */
+  @Put(':id/settings')
+  @Permission('programs', 'country')
+  @ApiBody({ description: 'ProgramCountrySettingsSchema: {frequency, amount, slots, startMonth, endMonth, schedule}' })
+  @ApiHeader({ name: 'Accept-Language', required: false, description: 'ar names scheduled distributions in Arabic; English otherwise' })
+  @ApiOkResponse({ description: 'ProgramCountrySettingsView' })
+  @ApiResponse({ status: 404, description: 'program_not_offered or location_not_found' })
+  @ApiResponse({ status: 422, description: 'validation_failed' })
+  putCountrySettings(
+    @Param('id', new ZodPipe(uuidSchema)) id: string,
+    @Body(new ZodPipe(ProgramCountrySettingsSchema)) body: ProgramCountrySettingsInput,
+    @Headers('x-country-id') countryId: string,
+    @Headers('accept-language') acceptLanguage: string | undefined,
+    @Req() req: { ctx: RequestCtx },
+  ): Promise<ProgramCountrySettingsView> {
+    return this.programs.putCountrySettings(req.ctx, id, countryId.toLowerCase(), body, statementLang(acceptLanguage));
+  }
+
   @Post(':id/countries')
   @Permission('programs', 'global')
   @ApiBody({ type: AttachDoc })
@@ -87,6 +137,14 @@ export class ProgramsController {
     @Req() req: { ctx: RequestCtx },
   ) {
     return this.programs.attachCountry(req.ctx, id, body.countryId);
+  }
+
+  /** Every program's saved rules by program id ("Families suggested by"); a program with none saved is left out. */
+  @Get('rules')
+  @AnyPermission(['programs', 'programs_view'], 'global')
+  @ApiOkResponse({ schema: { type: 'object', required: ['rules'], properties: { rules: { type: 'object', additionalProperties: { type: 'array', items: { type: 'object' } } } } } })
+  allRules(@Req() req: { ctx: RequestCtx }): Promise<{ rules: Record<string, Condition[]> }> {
+    return this.rules.allProgramRules(req.ctx);
   }
 
   /** The program's suggestion rules (global; they never enroll anyone). `updatedAt` null: none saved yet. */
