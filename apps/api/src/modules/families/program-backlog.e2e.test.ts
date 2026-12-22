@@ -132,10 +132,13 @@ describe('program matches of approved families', () => {
     });
   });
 
-  it('the yearly review shows every current match, the quiet ones too', async () => {
-    const [quiet, open, enrolled] = [await program(), await program(), await program()];
-    const [hh, none] = [await family([quiet, open, enrolled]), await family([])];
+  it('the yearly review shows every current match, the quiet ones too, and never one the family is in, waits for, was told "Not now" for or was denied', async () => {
+    const [quiet, open, enrolled, waiting, notNow, denied] = [await program(), await program(), await program(), await program(), await program(), await program()];
+    const [hh, none] = [await family([quiet, open, enrolled, waiting, notNow, denied]), await family([])];
     await openItem(hh, open);
+    await h.admin(`insert into enrollments (country_id, household_id, program_id, status) values ($1,$2,$3,'waiting_list')`, [gz, hh, waiting]);
+    await h.admin(`insert into program_fit_decisions (household_id, program_id, country_id, decision, reason) values ($1,$2,$3,'not_now','no_funding')`, [hh, notNow, gz]);
+    await h.admin(`update program_suggestions set status = 'denied' where household_id = $1 and program_id = $2`, [hh, denied]);
     await h.admin(`insert into enrollments (country_id, household_id, program_id, status) values ($1,$2,$3,'active')`, [gz, hh, enrolled]);
     await h.admin(`insert into review_items (country_id, kind, household_id) values ($1,'outside_aid',$2), ($1,'outside_aid',$3)`, [gz, hh, none]);
     const rows = (await inGz(h.get('/api/review?view=open&limit=200', worker)).expect(200)).body.items as Row[];
@@ -207,7 +210,8 @@ describe('program matches of approved families', () => {
       const p = await program({ rules: [{ field: 'memberCount', op: 'more_than', value: 3 }] });
       const hh = await family([p]);
       expect((await fit(hh)).decidable).toEqual([]);
-      expect((await save(hh, [{ programId: p, decision: 'confirm' }]).expect(409)).body.error).toBe('program_fit_closed');
+      // approved, so the refusal is about this program, never about undoing the family's approval
+      expect((await save(hh, [{ programId: p, decision: 'confirm' }]).expect(409)).body.error).toBe('program_fit_not_open');
     });
 
     it('a decision from before a place that has ended is history: the match starts open, and saving another leaves it alone', async () => {

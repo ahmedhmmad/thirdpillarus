@@ -187,9 +187,34 @@ describe('Program fit of an approved family', () => {
     expect(screen.queryByText(T.decidable)).toBeNull();
   });
 
-  it('without a suggestion it stays closed', async () => {
+  it('with nothing to answer it says so, never that program fit can no longer change; a denied application stays closed', async () => {
     approved([]);
-    expect(await screen.findByText(T.closed)).toBeTruthy();
+    expect(await screen.findByText(T.nothingOpen)).toBeTruthy();
+    expect(screen.queryByText(T.closed)).toBeNull();
     expect(screen.queryByRole('button', { name: T.save })).toBeNull();
+    expect(screen.queryByRole('region', { name: T.yourDecisions })).toBeNull();
+    matched({ householdStatus: 'denied' });
+    expect(await screen.findByText(T.closed)).toBeTruthy();
+    expect(screen.queryByText(T.locked)).toBeNull();
+  });
+
+  it('says why a program with grey buttons cannot be answered, and only when there is one', async () => {
+    matched({ decidable: ['housing'] });
+    expect(await screen.findByText(T.locked)).toBeTruthy();
+    matched({ decidable: ['housing', 'cash'], openSuggestions: ['orph'] }); // the last one waits in Needs review, and its card says so
+    await screen.findByText('Housing Support');
+    expect(screen.queryByText(T.locked)).toBeNull();
+  });
+
+  it('without a child to put forward it offers only what is possible: Not now here, or the approver in Needs review', async () => {
+    matched({ decidable: ['orph'], orphanChildren: [] });
+    await screen.findByText('Housing Support');
+    pickIn('Orphan Sponsorship', T.decision.confirm);
+    expect(screen.getByText(T.noKidsApproved)).toBeTruthy();
+    matched({ openSuggestions: ['orph'], orphanChildren: [] });
+    await screen.findByText('Housing Support');
+    pickIn('Orphan Sponsorship', T.decision.confirm);
+    expect(screen.getByText(T.noKidsSuggested)).toBeTruthy();
+    expect(screen.queryByText(T.noKids)).toBeNull();
   });
 });

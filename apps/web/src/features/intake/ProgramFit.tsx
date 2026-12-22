@@ -84,6 +84,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
   if (!q.data) return <section className="pf-page"><PageHeader eyebrow={t('programFit.eyebrow')} title={t('programFit.title')} /><p>{t('common.loading')}</p></section>;
   const fit = q.data;
   const closed = fit.householdStatus !== 'pending_review';
+  const approved = fit.householdStatus === 'active' || fit.householdStatus === 'active_imported';
   // An approved family has two kinds of program left to answer. A suggested one (Needs review) takes only what it asks on Confirm; an approver
   // decides there. One it matches that nobody has put forward takes Confirm, which puts it forward, or "Not now".
   const detailsOnly = closed ? fit.programs.filter((p) => p.extras && fit.openSuggestions?.includes(p.programId)).map((p) => p.programId) : [];
@@ -97,9 +98,11 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
   const draftOf = (id: string) => drafts[id] ?? EMPTY;
   const set = (id: string, patch: Partial<Draft>) => setDrafts((d) => ({ ...d, [id]: { ...(d[id] ?? EMPTY), ...patch } }));
   const name = (x: { nameEn: string | null; nameAr: string | null }) => (lang === 'ar' ? x.nameAr || x.nameEn : x.nameEn || x.nameAr) ?? '';
-  const counted = programs.filter((p) => !placeOf(p));
+  const counted = programs.filter((p) => !placeOf(p) && answerable(p.programId));
   const count = (v: FitDecision) => counted.filter((p) => draftOf(p.programId).decision === v).length;
-  const open = counted.filter((p) => answerable(p.programId) && !draftOf(p.programId).decision).length;
+  const open = counted.filter((p) => !draftOf(p.programId).decision).length;
+  // On an approved family a card can stay locked for a reason its badges do not show.
+  const unexplained = approved && programs.some((p) => !placeOf(p) && !answerable(p.programId) && !fit.openSuggestions.includes(p.programId));
   const problems = programs.filter((p) => answerable(p.programId)).map((p) => draftProblem(p, draftOf(p.programId))).filter((x): x is string => !!x);
   const others = fit.others.filter((o) => !programs.some((p) => p.programId === o.programId));
 
@@ -156,7 +159,8 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
       {!canEdit && <Notice kind="ok">{t('programFit.viewOnly')}</Notice>}
       {canEdit && closed && decidable.length > 0 && <Notice kind="ok">{t('programFit.decidable')}</Notice>}
       {canEdit && closed && detailsOnly.length > 0 && <Notice kind="ok">{t('programFit.detailsOnly')}</Notice>}
-      {canEdit && closed && decidable.length + detailsOnly.length === 0 && <Notice kind="ok">{t('programFit.closed')}</Notice>}
+      {canEdit && closed && decidable.length + detailsOnly.length === 0 && <Notice kind="ok">{t(approved ? 'programFit.nothingOpen' : 'programFit.closed')}</Notice>}
+      {canEdit && unexplained && <p className="pf-note">{t('programFit.locked')}</p>}
       {failure && <Notice kind="error">{failure}</Notice>}
       {notice && <Notice kind="ok">{notice}</Notice>}
       <div className="pf-layout">
@@ -223,7 +227,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
                 {d.decision === 'confirm' && asksChildren(p.extras) && (
                   <div className="pf-module">
                     <span className="pf-module-title"><span aria-hidden="true">✓</span> {t('programFit.orphanTitle')}</span>
-                    {fit.orphanChildren.length === 0 ? <p className="pf-note">{t('programFit.noKids')}</p> : (
+                    {fit.orphanChildren.length === 0 ? <p className="pf-note">{t(!closed ? 'programFit.noKids' : decidable.includes(p.programId) ? 'programFit.noKidsApproved' : 'programFit.noKidsSuggested')}</p> : (
                       <div role="group" aria-label={t('programFit.kidsQuestion')} className="pf-kids">
                         <span className="pf-label">{t('programFit.kidsQuestion')}</span>
                         <div className="pf-actions">
@@ -265,7 +269,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
           ))}
         </div>
         <aside className="pf-aside">
-          <section className="pf-summary" aria-label={t('programFit.yourDecisions')}>
+          {(!closed || counted.length > 0) && <section className="pf-summary" aria-label={t('programFit.yourDecisions')}>
             <span className="pf-summary-eyebrow">{t('programFit.yourDecisions')}</span>
             <span>{t('programFit.counts', { confirm: count('confirm'), wait: count('waitlist'), notNow: count('not_now'), open })}</span>
             {!closed && <span className="pf-summary-note">{t('programFit.approvalNote')}</span>}
@@ -278,7 +282,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
                 <button type="button" className="neutral" disabled={busy !== null} onClick={() => void run('save')}>{busy === 'save' ? t('programFit.saving') : t('programFit.save')}</button>
               </>
             )}
-          </section>
+          </section>}
           <section className="card pf-side" aria-label={t('programFit.outsideAid')}>
             <span className="pf-side-title">{t('programFit.outsideAid')}</span>
             {fit.outsideAid.length === 0 ? <span>{t('programFit.noOutsideAid')}</span> : (

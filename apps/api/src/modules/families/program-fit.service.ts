@@ -12,6 +12,7 @@ import { householdRuleFacts } from './tagging';
 
 type Tx = Kysely<DB>;
 
+const APPROVED = ['active', 'active_imported'];
 const OPS: Record<string, [string, string]> = {
   is: ['is', 'هو'], includes: ['includes', 'يشمل'], does_not_include: ['does not include', 'لا يشمل'],
   is_one_of: ['is one of', 'أحد'], at_most: ['is at most', 'على الأكثر'], more_than: ['is more than', 'أكثر من'],
@@ -104,9 +105,9 @@ export class ProgramFitService {
       const { suggested, programs } = await this.suggestions(tx, ctx, countryId, householdId);
       const decidable = only ? await this.decidable(tx, householdId, suggested) : [];
       if (only) {
-        if (only.length + decidable.length === 0) throw this.closed(hh.status);
+        if (!APPROVED.includes(hh.status)) throw this.closed(hh.status);
         const allowed = (d: { programId: string; decision: FitDecision }) => (only.includes(d.programId) ? d.decision === 'confirm' : decidable.includes(d.programId) && d.decision !== 'waitlist');
-        if (!input.decisions.every(allowed)) throw this.notOpen();
+        if (only.length + decidable.length === 0 || !input.decisions.every(allowed)) throw this.notOpen();
       }
       const suggestedIds = new Set(suggested.map((s) => s.program.id));
       const orphans = new Set((await this.orphanChildren(tx, householdId)).map((c) => c.id));
@@ -187,7 +188,7 @@ export class ProgramFitService {
   }
 
   private notOpen(): ConflictException {
-    return new ConflictException({ error: 'program_fit_not_open', message: 'This family is already approved, so only programs it matches can be put forward or marked Not now here. This one was decided already, waits for an approver in Needs review, or no longer matches. Reload the page to see where it stands.' });
+    return new ConflictException({ error: 'program_fit_not_open', message: 'This family is already approved, so only programs it matches in the nightly check can be put forward or marked Not now here. This one was decided already, waits for an approver in Needs review, no longer matches, or is not part of the nightly check because its rules use medical answers or it is open to every family. Reload the page to see where it stands.' });
   }
 
   /** What the family matches and nobody has put forward: recorded by the nightly job, and still suggested by the rules now. Empty until it is approved. */
@@ -203,7 +204,7 @@ export class ProgramFitService {
   }
 
   private async openSuggestions(tx: Tx, householdId: string, status: string): Promise<string[]> {
-    if (status !== 'active' && status !== 'active_imported') return [];
+    if (!APPROVED.includes(status)) return [];
     return (await sql<{ id: string }>`
       select program_id as id from review_items where household_id = ${householdId}::uuid and kind = 'program_suggestion' and status = 'open'`.execute(tx)).rows.map((r) => r.id);
   }

@@ -132,7 +132,7 @@ describe('program suggestions and application needed', () => {
     expect((await find(s.itemId))!.program.ready).toBe(true);
     await decide(mgr, s.itemId, { decision: 'approve' }).expect(201);
     expect(await enrollments(s.householdId)).toEqual([{ program_id: p, status: 'active' }]);
-    expect((await save([{ programId: p, decision: 'confirm', extra: { purpose: 'Food', amount: '1' } }]).expect(409)).body.error).toBe('program_fit_closed');
+    expect((await save([{ programId: p, decision: 'confirm', extra: { purpose: 'Food', amount: '1' } }]).expect(409)).body.error).toBe('program_fit_not_open');
   });
 
   it('the decider takes a decision back on the same day; nobody else does, and not after the place changed', async () => {

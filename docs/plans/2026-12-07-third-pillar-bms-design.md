@@ -304,7 +304,8 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
   - Every current match, the quiet first ones too, shows in two places: on the family's yearly outside aid review, and in the **program backlog**, one list per country, opened from More → Program matches. The backlog links to Program fit, adds to no count and notifies nobody.
   - **A program is never suggested to a family that is enrolled in it, on its waiting list, or was told "Not now" for it.** A match denied in Needs review comes back only when the family's facts change.
   - On an approved family's Program fit, staff with `intake` answer a match: "Confirm" opens a Program suggestion for an approver, who is never the person who registered the family; "Not now" needs a reason and can be taken back there.
-  - Programs whose rules use medical answers are left out, because everyone with `beneficiaries` can read these lists.
+  - Programs whose rules use medical answers are left out, because everyone with `beneficiaries` can read these lists. Rules on tags stay in: tags are visible to staff. Programs without rules are left out too, because every family would match.
+  - **Limit:** once a family is approved, only a match from the nightly check can be put forward. A program with medical rules or without rules shows on Program fit but cannot be answered there; the page says why.
 - `program_rules`, `tags`, `person_tags` (Phase 5; until then staff add families by hand)
 
 ### Money (§5)
