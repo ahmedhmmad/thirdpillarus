@@ -16,6 +16,7 @@ import { countriesWith, useMe } from '../auth/me';
 import type { CurrencyCode } from '@bms/shared';
 import type { Lang } from '../../i18n/format';
 import { canRequestReversal } from '../assistance/money-model';
+import { ApplicationNeeded } from './ApplicationNeeded';
 import { AssistanceHistory } from './AssistanceHistory';
 import { ConsentBlock } from './ConsentBlock';
 import { DigitalIdBlock } from './DigitalIdBlock';
@@ -274,6 +275,7 @@ export function Household() {
             </div>
             {canEdit && adding && <PersonEditor mode="add" countryId={countryId} phoneCode={phoneCode} householdId={h.id} onDone={() => { setAdding(false); changed(); }} onCancel={() => setAdding(false)} />}
             {canEdit && <ChangeHead household={h} countryId={countryId} onChanged={changed} />}
+            {canEdit && <ApplicationNeeded household={h} countryId={countryId} />}
             <section className="card" aria-labelledby="hh-links">
               <h2 id="hh-links">{t('beneficiaries.links.title')}</h2>
               {h.links.length === 0 ? <p className="hh-muted">{t('beneficiaries.links.none')}</p> : (

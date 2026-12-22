@@ -26,6 +26,19 @@
 .rv-open-main:hover { color: var(--c-cream); }
 .rv-more { align-self: center; }
 
+.rv-item[data-kind='outside_aid'] .badge.tone-warn { background: var(--tone-aid-bg); color: var(--tone-aid-fg); }
+/* The outside aid of a family opened inside its row: the profile's own table and form, and the button that ends the review. */
+.rv-aid { display: flex; flex-direction: column; gap: var(--sp-12); min-inline-size: 0; }
+.rv-next { display: flex; flex-direction: column; gap: var(--sp-6); margin-block: var(--sp-8); padding: var(--sp-12) var(--sp-14); border: 1px solid var(--tone-info-line); border-inline-start: 4px solid var(--c-navy); border-radius: var(--r-md); background: var(--tone-info-soft); }
+.rv-next-title { font-size: var(--fs-small); font-weight: 700; color: var(--c-slate); }
+.rv-next-title:lang(en) { letter-spacing: 0.06em; text-transform: uppercase; }
+.rv-next-line { display: flex; gap: var(--sp-8); align-items: flex-start; color: var(--c-navy); }
+.rv-next-line .icon { flex: none; margin-block-start: 2px; }
+.rv-next-line [dir='ltr'] { white-space: nowrap; }
+.rv-next-address { display: block; font-size: var(--fs-control); color: var(--c-slate); }
+.rv-calls { display: flex; flex-direction: column; gap: var(--sp-4); margin: 0 0 var(--sp-8); padding: 0; list-style: none; }
+.rv-aid-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-12); }
+
 /* Completed reviews: the period, then its totals on navy. */
 .rv-within { font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
 .rv-custom .icon { inline-size: 14px; block-size: 14px; }
@@ -76,3 +89,4 @@
 .rv-handover-items { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-6); }
 .rv-handover-items li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); padding-block-start: var(--sp-6); border-block-start: 1px solid var(--c-line-soft); }
 .rv-handover-items li.is-reversed .rv-amount { text-decoration: line-through; }
+.rv-full { margin: 0; padding: var(--sp-10) var(--sp-12); border: 1px solid var(--tone-warn-line); border-radius: var(--r-md); background: var(--tone-warn-bg); color: var(--tone-warn-strong); font-size: var(--fs-meta); }

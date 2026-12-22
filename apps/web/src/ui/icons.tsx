@@ -144,6 +144,15 @@ export function IconCalendar() {
   );
 }
 
+export function IconPin() {
+  return (
+    <Icon>
+      <path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z" />
+      <circle cx="12" cy="9.5" r="2.5" />
+    </Icon>
+  );
+}
+
 /** The mockup's 16 px plus (stroke 2.2) used on header actions. */
 export function IconPlus() {
   return (

@@ -219,6 +219,7 @@ String? errorTextFor(
     'program_fit_program_unavailable' =>
       t.errors_program_fit_program_unavailable,
     'program_not_found' => t.errors_program_not_found,
+    'program_not_offered' => t.errors_program_not_offered,
     'queue_owner_only' => t.errors_queue_owner_only(
       p('ownerName'),
       p('needsRole'),

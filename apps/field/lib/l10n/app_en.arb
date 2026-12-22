@@ -523,6 +523,7 @@
   "errors_program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
   "errors_program_fit_program_unavailable": "This program is not active in this country, so it cannot be chosen. Reload the page; a System Admin can switch the program on for this country.",
   "errors_program_not_found": "This program does not exist. Reload the program list; ask a System Admin if it should be there.",
+  "errors_program_not_offered": "This program is not offered in this country, so it has no settings there. A System Admin can offer it from Program settings.",
   "errors_queue_owner_only": "These saved handovers belong to {ownerName}, so only they, or a {needsRole} of this country, can send them. Ask {ownerName} to sign in and send, or ask a {needsRole}.",
   "@errors_queue_owner_only": {
     "placeholders": {

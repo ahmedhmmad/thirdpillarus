@@ -15,10 +15,9 @@ import { DateText, Ltr } from '../../ui/Ltr';
 import { TableWrap } from '../../ui/TableWrap';
 import { formatDay, formatNumber, type Lang } from '../../i18n/format';
 import { countriesWith, useMe } from '../auth/me';
+import { programMoney, settingsIn, type ProgramRow } from '../programs/program-model';
 import { errorKey } from './errors';
 import './beneficiaries.css';
-
-interface ProgramRow { id: string; nameAr: string; nameEn: string; active: boolean; oneOff?: boolean; countryIds: string[] }
 
 const TONES: Record<ProgramMemberStatus, Tone> = { active: 'solid', waiting_list: 'warn', completed: 'neutral', ended: 'muted' };
 
@@ -62,7 +61,7 @@ export function ByProgramList({ countryId, canExport, canDistribute = false }: {
 
   const programs = useQuery({ queryKey: ['programs', 'list'], queryFn: () => api<Page<ProgramRow>>('/api/programs?limit=200'), staleTime: 30 * 60_000, retry: false });
   const counts = useQuery({ queryKey: ['program-members', 'counts', countryId], queryFn: () => api<ProgramActiveCounts>('/api/programs/active-counts', { headers }), retry: false });
-  const offered = (programs.data?.items ?? []).filter((p) => p.active && p.countryIds.includes(countryId));
+  const offered = (programs.data?.items ?? []).filter((p) => p.active && p.countryIds?.includes(countryId));
   const current = offered.find((p) => p.id === sp.get('program')) ?? offered[0];
   const programId = current?.id ?? '';
   const status = (PROGRAM_MEMBER_STATUSES as readonly string[]).includes(sp.get('status') ?? '') ? (sp.get('status') as ProgramMemberStatus) : '';
@@ -98,6 +97,7 @@ export function ByProgramList({ countryId, canExport, canDistribute = false }: {
   if (!programs.data) return <p>{t('common.loading')}</p>;
   if (!current) return <EmptyState>{t('byProgram.noPrograms')}</EmptyState>;
   const n = members.data?.counts;
+  const runs = settingsIn(current, countryId);
   return (
     <div className="bp-layout">
       <nav className="card bp-programs" aria-label={t('byProgram.programs')}>
@@ -112,7 +112,7 @@ export function ByProgramList({ countryId, canExport, canDistribute = false }: {
         <div className="bp-head">
           <div>
             <h2 id="bp-name" className="bp-name" dir="auto">{nameFor(current, lang)}</h2>
-            <p className="bp-count">{[t(current.oneOff ? 'byProgram.oneOff' : 'byProgram.monthly'), country && nameFor(country, lang)].filter(Boolean).join(' · ')}</p>
+            <p className="bp-count">{[t(runs ? `programs.frequencies.${runs.frequency}` : current.oneOff ? 'byProgram.oneOff' : 'byProgram.monthly'), runs && (runs.amount ? programMoney(runs.amount, lang) : t('programs.perDistribution')), country && nameFor(country, lang)].filter(Boolean).join(' · ')}</p>
           </div>
           <div className="bp-actions">
             {canExport && <button type="button" className="neutral" onClick={() => void download()}>{t('byProgram.csv')}</button>}

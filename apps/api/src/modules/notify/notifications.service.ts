@@ -2,12 +2,16 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
 import { withTx, type RequestCtx } from '../../platform/tx';
 
+type NotificationKind = 'zakat_changes' | 'override_added' | 'export_threshold' | 'schedule_created' | 'schedule_blocked';
+
 export interface NotificationView {
   id: string;
-  kind: 'zakat_changes' | 'override_added' | 'export_threshold';
+  kind: NotificationKind;
   countryId: string;
   /** Ids only: never names or outcome values. */
-  payload: { householdId?: string; runId?: string; distributionId?: string; recipientId?: string; count?: number; /** Who exported, for export_threshold only (a display name, never the id). */ actorName?: string };
+  payload: { householdId?: string; runId?: string; distributionId?: string; recipientId?: string; count?: number; /** Who exported, for export_threshold only (a display name, never the id). */ actorName?: string;
+    /** A program schedule: the distribution's date, why nothing was created, families left out, and the program's name in the reader's language. */
+    programId?: string; date?: string; reason?: 'program_inactive' | 'location_closed' | 'no_amount'; leftOut?: number; programName?: string };
   readAt: string | null;
   createdAt: string;
 }
@@ -20,7 +24,7 @@ export class NotificationsService {
   /** Newest 50 and the unread count, capped at 100 (the bell shows "99+"). */
   async list(ctx: RequestCtx, lang: 'ar' | 'en' = 'en'): Promise<{ items: NotificationView[]; unread: number }> {
     return withTx(ctx, async (tx) => {
-      const rows = await sql<{ id: string; country_id: string; kind: 'zakat_changes' | 'override_added' | 'export_threshold'; payload: NotificationView['payload']; read_at: Date | null; created_at: Date }>`
+      const rows = await sql<{ id: string; country_id: string; kind: NotificationKind; payload: NotificationView['payload']; read_at: Date | null; created_at: Date }>`
         select id, country_id, kind, payload, read_at, created_at from staff_notifications
         order by created_at desc, id desc limit 50`.execute(tx);
       const actorIds = [...new Set(rows.rows.filter((r) => r.kind === 'export_threshold').map((r) => (r.payload as { userId?: string }).userId).filter((x): x is string => !!x))];
@@ -29,9 +33,14 @@ export class NotificationsService {
         const u = await sql<{ id: string; name_en: string; name_ar: string | null }>`select id, name_en, name_ar from users where id = any (${actorIds}::uuid[])`.execute(tx);
         for (const x of u.rows) names.set(x.id, lang === 'ar' && x.name_ar ? x.name_ar : x.name_en);
       }
+      const programIds = [...new Set(rows.rows.map((r) => r.payload.programId).filter((x): x is string => !!x))];
+      const programs = new Map<string, string>();
+      if (programIds.length) {
+        for (const x of (await sql<{ id: string; name_en: string; name_ar: string }>`select id, name_en, name_ar from programs where id = any (${programIds}::uuid[])`.execute(tx)).rows) programs.set(x.id, lang === 'ar' ? x.name_ar : x.name_en);
+      }
       const n = await sql<{ n: string }>`select count(*)::text as n from (select 1 from staff_notifications where read_at is null limit ${UNREAD_CAP}) u`.execute(tx);
       return {
-        items: rows.rows.map((r) => ({ id: r.id, countryId: r.country_id, kind: r.kind, payload: publicPayload(r.payload, names), readAt: r.read_at ? r.read_at.toISOString() : null, createdAt: r.created_at.toISOString() })),
+        items: rows.rows.map((r) => ({ id: r.id, countryId: r.country_id, kind: r.kind, payload: publicPayload(r.payload, names, programs), readAt: r.read_at ? r.read_at.toISOString() : null, createdAt: r.created_at.toISOString() })),
         unread: Number(n.rows[0]!.n),
       };
     });
@@ -50,8 +59,9 @@ export class NotificationsService {
 }
 
 /** The staff id an export alert carries is protected data: it stays in the table. The API gives the display name of who exported instead. */
-function publicPayload(p: NotificationView['payload'] & { userId?: string }, names: Map<string, string>): NotificationView['payload'] {
-  const rest = { ...p };
+function publicPayload(p: NotificationView['payload'] & { userId?: string }, names: Map<string, string>, programs: Map<string, string>): NotificationView['payload'] {
+  const programName = p.programId ? programs.get(p.programId) : undefined;
+  const rest = { ...p, ...(programName ? { programName } : {}) };
   const actor = p.userId ? names.get(p.userId) : undefined;
   delete rest.userId;
   return actor ? { ...rest, actorName: actor } : rest;

@@ -201,3 +201,38 @@ forEachLook('review-distributions', async ({ page, lang, vp }) => {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `review-distributions-${lang}-${vp}`, { fullPage: true });
 });
+
+// NeedsReview.dc.html: program suggestion, call needed (with the next distribution and Log call), application needed, outside aid review.
+forEachLook('review-kinds', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const staff = { ...me, countries: [{ ...me.countries[0]!, permissions: [...me.countries[0]!.permissions, 'records_edit', 'intake', 'invitations', 'messages'] }] };
+  const household = { ...item('x').household, status: 'active', source: 'staff', people: 4 };
+  const recent = new Date(Date.parse(FIXED_NOW) - 2 * 86_400_000).toISOString();
+  const row = (n: number, over: Record<string, unknown>) => item(`d${n}111111-1111-4111-8111-111111111111`, { household, createdAt: recent, ...over });
+  await mockApi(page, withLang(staff, lang), {
+    'GET /api/review': { items: [
+      row(1, { kind: 'program_suggestion', program: { id: PROG, nameAr: 'دعم السكن', nameEn: 'Housing Support', extras: null, ready: false } }),
+      row(2, {
+        kind: 'message_problem',
+        nextDistribution: { title: lang === 'ar' ? 'طرود الشتاء' : 'Winter food parcels', date: '2026-12-16', startTime: '09:00', endTime: '15:00', lateUntil: '2026-12-23', place: lang === 'ar' ? 'المركز المجتمعي' : 'Community centre', address: lang === 'ar' ? 'بلوك 4' : 'Block 4' },
+        calls: [{ id: 'k1', at: recent, by: { nameAr: 'أمينة', nameEn: 'Amina' }, reached: false, note: null }],
+      }),
+      row(3, { kind: 'application_needed', person: { id: 'p1', nameAr: 'أحمد', nameEn: 'Ahmad' }, note: lang === 'ar' ? 'يفضل الاتصال مساءً' : 'best reached in the evening' }),
+      row(4, { kind: 'outside_aid', outsideAid: { reviewedOn: '2025-11-20', dueOn: '2026-11-20', days: -21, current: [{ organisation: lang === 'ar' ? 'لجنة الزكاة' : 'Zakat committee', aidType: lang === 'ar' ? 'طرود غذائية' : 'Food parcels' }] } }),
+    ], nextCursor: null },
+  });
+  await page.goto('/review');
+  const rows = page.getByTestId('review-item');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(3).locator('.badge.compact')).toHaveText([T.review.kinds.outside_aid, T.review.overdue]);
+  await expect(rows.nth(1).getByRole('group', { name: T.review.call.next })).toContainText('09:00–15:00');
+  await rows.nth(1).getByRole('button', { name: T.review.call.log }).click();
+  await page.getByLabel(T.review.call.notReached).check();
+  const save = page.getByRole('button', { name: T.review.call.save });
+  await expect(save).toHaveCSS('background-color', NAVY);
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.rv-item h3, .rv-item .badge, .rv-actions a, .rv-actions button, .rv-next *');
+  await expectFocusVisible(page, save);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `review-kinds-${lang}-${vp}`, { fullPage: true });
+});

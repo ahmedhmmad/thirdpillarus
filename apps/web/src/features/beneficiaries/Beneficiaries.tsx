@@ -14,9 +14,11 @@ import { Badge, householdTone } from '../../ui/Badge';
 import { TableWrap } from '../../ui/TableWrap';
 import { Notice } from '../../ui/Field';
 import { DateText, Ltr } from '../../ui/Ltr';
+import { ProgramTag } from '../../ui/ProgramTag';
 import { formatDay, formatNumber, type Lang } from '../../i18n/format';
 import { countriesWith, useMe } from '../auth/me';
 import { usdText } from '../dashboard/dashboard-model';
+import type { ProgramRow } from '../programs/program-model';
 import { InvitePanel } from '../invitations/InvitePanel';
 import { errorKey } from './errors';
 import { nameOf, type HouseholdRow } from './types';
@@ -24,7 +26,6 @@ import { ZakatStatus } from './zakat';
 import './beneficiaries.css';
 
 const ZAKAT_FILTERS = ['eligible', 'not_eligible_nisab', 'not_eligible_banu_hashim', 'not_eligible_non_muslim', 'needs_review'] as const;
-interface ProgramRow { id: string; nameAr: string; nameEn: string; countryIds?: string[] }
 const FILTERS = ['q', 'status', 'zakat', 'source', 'programId'] as const;
 type Filter = Record<(typeof FILTERS)[number], string>;
 const PAGE_SIZE = 10;
@@ -202,7 +203,7 @@ function Rows({ countryId, query, total, programs }: { countryId: string; query:
                 </td>
                 <td className="bn-nowrap">{countryOf(r.countryId)}</td>
                 <td data-testid="programs-cell">
-                  {programs ? <ProgramChips names={r.programs.map((p) => programs.find((x) => x.id === p.id)).filter((x): x is ProgramRow => Boolean(x)).map((x) => nameFor(x, lang))} /> : formatNumber(r.programs.length, lang)}
+                  {programs ? <ProgramChips programs={r.programs.map((p) => programs.find((x) => x.id === p.id)).filter((x): x is ProgramRow => Boolean(x))} lang={lang} /> : formatNumber(r.programs.length, lang)}
                 </td>
                 <td className="bn-center bn-strong">{formatNumber(r.dependents, lang)}</td>
                 <td className="num bn-strong">{r.receivedYtdUsd ? <Ltr>{usdText(r.receivedYtdUsd.replace('.', ''), lang, false)}</Ltr> : '—'}</td>
@@ -235,7 +236,7 @@ function familyLine(r: HouseholdRow, t: ReturnType<typeof useTranslation>['t']):
   return WITH_CHILDREN.includes(r.familyType) && r.dependents > 0 ? `${type} · ${t('beneficiaries.children', { n: r.dependents })}` : type;
 }
 
-function ProgramChips({ names }: { names: string[] }) {
-  if (names.length === 0) return <>—</>;
-  return <span className="bn-programs">{names.map((n) => <span key={n} className="chip" dir="auto">{n}</span>)}</span>;
+function ProgramChips({ programs, lang }: { programs: ProgramRow[]; lang: Lang }) {
+  if (programs.length === 0) return <>—</>;
+  return <span className="bn-programs">{programs.map((p) => <ProgramTag key={p.id} colour={p.labelColour}>{nameFor(p, lang)}</ProgramTag>)}</span>;
 }

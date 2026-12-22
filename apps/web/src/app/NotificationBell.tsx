@@ -3,15 +3,18 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { hasPermission, useMe } from '../features/auth/me';
+import { formatDay } from '../i18n/format';
 import { IconBell } from '../ui/icons';
 import { Ltr } from '../ui/Ltr';
 
-interface Notice { id: string; countryId?: string; kind: string; payload: { householdId?: string; runId?: string; count?: number; actorName?: string }; readAt: string | null; createdAt: string }
+interface Notice { id: string; countryId?: string; kind: string; payload: { householdId?: string; runId?: string; count?: number; actorName?: string; programId?: string; distributionId?: string; programName?: string; date?: string; reason?: string; leftOut?: number }; readAt: string | null; createdAt: string }
 interface Notices { items: Notice[]; unread: number }
 
 /** In-app notices. The payload has ids only, so each one links to its household page. The list opens as a popover. */
 export function NotificationBell() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const me = useMe().data;
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const q = useQuery({ queryKey: ['notifications'], queryFn: () => api<Notices>('/api/notifications'), staleTime: 60_000, refetchInterval: 5 * 60_000, retry: false });
@@ -20,6 +23,25 @@ export function NotificationBell() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
   });
   const items = q.data?.items ?? [];
+  /** What a notice says and where it leads: the family, the distribution the schedule made, or the settings that stopped it. */
+  const noticeOf = (n: Notice): { text: string; to: string | null } => {
+    const p = n.payload;
+    const at = n.countryId ? `?country=${encodeURIComponent(n.countryId)}` : '';
+    const vars = { program: p.programName ?? '', date: p.date ? formatDay(p.date, i18n.language === 'ar' ? 'ar' : 'en') : '', count: p.count ?? 0 };
+    if (n.kind === 'schedule_created') {
+      const left = p.leftOut ? ` ${t('notifications.schedule_left_out', { count: p.leftOut })}` : '';
+      return { text: `${t('notifications.schedule_created', vars)}${left}`, to: p.distributionId ? `/distributions/${encodeURIComponent(p.distributionId)}${at}` : null };
+    }
+    if (n.kind === 'schedule_blocked') {
+      const reason = p.reason === 'location_closed' || p.reason === 'no_amount' ? p.reason : 'program_inactive';
+      const to = hasPermission(me, 'programs') && p.programId && n.countryId ? `/program-settings${at}&program=${encodeURIComponent(p.programId)}` : null;
+      return { text: t(`notifications.schedule_blocked.${reason}`, vars), to };
+    }
+    return {
+      text: t(n.kind === 'override_added' ? 'notifications.override_added' : n.kind === 'export_threshold' ? 'notifications.export_threshold' : 'notifications.zakat_changes', { count: p.count ?? 0, name: p.actorName ?? '' }),
+      to: p.householdId ? `/beneficiaries/${encodeURIComponent(p.householdId)}${at}` : null,
+    };
+  };
   const unread = q.data?.unread ?? 0;
 
   // On wide screens the list is fixed beside the bell and opens upwards: measure where it fits.
@@ -58,11 +80,11 @@ export function NotificationBell() {
           {items.length === 0 ? <p className="bell-empty">{t('notifications.none')}</p> : (
             <ul>
               {items.map((n) => {
-                const text = t(n.kind === 'override_added' ? 'notifications.override_added' : n.kind === 'export_threshold' ? 'notifications.export_threshold' : 'notifications.zakat_changes', { count: n.payload.count ?? 0, name: n.payload.actorName ?? '' });
+                const { text, to } = noticeOf(n);
                 return (
                   <li key={n.id} data-read={n.readAt ? 'true' : 'false'}>
-                    {n.payload.householdId ? (
-                      <Link to={`/beneficiaries/${encodeURIComponent(n.payload.householdId)}${n.countryId ? `?country=${encodeURIComponent(n.countryId)}` : ''}`} onClick={() => { setOpen(false); if (!n.readAt) read.mutate(n.id); }}>{text}</Link>
+                    {to ? (
+                      <Link to={to} onClick={() => { setOpen(false); if (!n.readAt) read.mutate(n.id); }}>{text}</Link>
                     ) : (
                       <button type="button" className="quiet" onClick={() => { if (!n.readAt) read.mutate(n.id); }}>{text}</button>
                     )}

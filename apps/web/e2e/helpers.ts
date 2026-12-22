@@ -48,11 +48,11 @@ function jsonBody(req: Request): unknown {
 
 const FIT_EMPTY = {
   householdId: 'a1111111-1111-4111-8111-111111111111', householdStatus: 'pending_review', submittedAt: null,
-  snapshot: { familyType: null, memberCount: 0, governorate: null, housing: null, tags: [] }, programs: [], others: [], orphanChildren: [], outsideAid: [],
+  snapshot: { familyType: null, memberCount: 0, governorate: null, housing: null, tags: [] }, programs: [], others: [], orphanChildren: [], openSuggestions: [], outsideAid: [],
 };
 /**
  * Empty 5b answers only for GETs that a screen older than 5b makes on its own while rendering: the review decision panel reads
- * program fit. (The programs page loads rules and tags only once a program is picked.) Specs that assert 5b
+ * program fit, and the programs pages read every program's rules. Specs that assert 5b
  * behaviour (tags, outside aid, program fit, rules) mock those routes themselves, so a forgotten mock fails instead of passing on empty data.
  */
 const FIVE_B_DEFAULTS: Array<[RegExp, unknown]> = [
@@ -61,6 +61,9 @@ const FIVE_B_DEFAULTS: Array<[RegExp, unknown]> = [
   [/^\/api\/review\/done-counts$/, { total: 0, approve: 0, waiting_list: 0, deny: 0 }],
   [/^\/api\/households\/summary$/, { adults: 0, dependents: 0, total: 0 }],
   [/^\/api\/programs\/active-counts$/, { counts: {} }],
+  [/^\/api\/programs\/rules$/, { rules: {}, tagNames: {}, partners: {} }],
+  [/^\/api\/programs\/[^/]+\/rules$/, { programId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', rules: [], updatedAt: null }],
+  [/^\/api\/programs\/[^/]+\/settings$/, { countryId: GZ, frequency: 'monthly', amount: null, slots: null, startMonth: null, endMonth: null, schedule: null }],
   // The cards at the top of the Messages page: a quiet month.
   [/^\/api\/messages\/summary$/, {
     sent: 0, delivered: 0, failed: 0, whatsapp: 0, sms: 0, costMicros: 0, sentByPurpose: {},

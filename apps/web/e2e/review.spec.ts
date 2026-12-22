@@ -153,3 +153,35 @@ test('a 403 on the program list says it is unavailable and keeps Confirm disable
   await expect(page.getByText('program list is not available')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirm approval' })).toBeDisabled();
 });
+
+const EDITOR = ['dashboard', 'beneficiaries', 'records', 'records_edit', 'approve_applications', 'intake', 'invitations', 'programs'];
+const active = { id: 'a1111111-1111-4111-8111-111111111111', refCode: 'TP-EG-00418', status: 'active', familyType: null, source: 'staff', people: 4, head: { nameAr: 'فاطمة', nameEn: 'Fatima' } };
+
+test('Log call: Not reached is sent with the note and the next distribution is on the row', async ({ page }) => {
+  const seen = await mockApi(page, meWith(EDITOR), {
+    'GET /api/review': { items: [item(I1, { kind: 'message_problem', household: active, calls: [], nextDistribution: { title: 'Winter parcels', date: '2026-12-16', startTime: '09:00', endTime: '15:00', lateUntil: '2026-12-23', place: 'Community centre', address: 'Block 4' } })], nextCursor: null },
+    [`POST /api/review/${I1}/calls`]: { id: I1, status: 'open' },
+  });
+  await page.goto('/review');
+  await expect(page.getByRole('group', { name: 'Next distribution' })).toContainText('16 Dec 2026 · 09:00–15:00');
+  await page.getByRole('button', { name: 'Log call' }).click();
+  await expect(page.getByRole('button', { name: 'Save call' })).toBeDisabled();
+  await page.getByLabel('Not reached').check();
+  await page.getByLabel('Note (optional)').fill('Rang out');
+  await page.getByRole('button', { name: 'Save call' }).click();
+  await expect.poll(() => seen.find((r) => r.path === `/api/review/${I1}/calls`)?.body).toEqual({ reached: false, note: 'Rang out' });
+});
+
+test('a program suggestion is approved in one click; one that asks for details opens Program fit', async ({ page }) => {
+  const I2 = 'b2222222-2222-4222-8222-222222222222';
+  const program = { id: PROG, nameEn: 'Housing', nameAr: 'السكن', extras: null, ready: false };
+  const seen = await mockApi(page, meWith(EDITOR), {
+    'GET /api/review': { items: [item(I1, { kind: 'program_suggestion', household: active, program }), item(I2, { kind: 'program_suggestion', household: active, program: { ...program, nameEn: 'Orphans', extras: 'orphan' } })], nextCursor: null },
+    [`POST /api/review/${I1}/suggestion`]: { id: I1, status: 'done' },
+  });
+  await page.goto('/review');
+  await expect(page.getByText('Suggested for Housing')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Approve', exact: true })).toHaveAttribute('href', `/intake/program-fit/${active.id}`);
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect.poll(() => seen.find((r) => r.path === `/api/review/${I1}/suggestion`)?.body).toEqual({ decision: 'approve' });
+});

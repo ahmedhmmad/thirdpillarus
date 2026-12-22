@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuidSchema } from './common';
+import { PROGRAM_SHARED_FIELDS } from './program-settings';
 
 export const CreateProgramSchema = z.object({
   code: z.string().trim().regex(/^[a-z0-9_]{2,40}$/, 'lowercase letters, digits and underscores'),
@@ -8,14 +9,20 @@ export const CreateProgramSchema = z.object({
   active: z.boolean().default(true),
   /** One-time aid (logged in Log assistance's One-off mode, no enrollment needed). Default: monthly. */
   oneOff: z.boolean().default(false),
+  /** Offered in these countries from the start. */
+  countryIds: z.array(uuidSchema).max(50).default([]),
 });
 export type CreateProgramInput = z.output<typeof CreateProgramSchema>;
 
 /**
- * PATCH /api/programs/:id: System Admin marks a program one-time or monthly, and sets what program fit asks on Confirm:
- * `chooseChildren` (which orphan children to put forward) and `extraCashDetails` (purpose and amount requested).
+ * PATCH /api/programs/:id: what every country shares (names, status, category, label colour, who the aid is given to, the usual kind of
+ * aid), and what program fit asks on Confirm: `chooseChildren` (which orphan children to put forward) and `extraCashDetails` (purpose and
+ * amount requested). `oneOff` sets every country's frequency to one time, or the one-time ones back to monthly.
  */
-export const PatchProgramSchema = z.object({ oneOff: z.boolean(), chooseChildren: z.boolean(), extraCashDetails: z.boolean() }).partial()
+export const PatchProgramSchema = z.object({
+  nameAr: z.string().trim().min(1).max(200), nameEn: z.string().trim().min(1).max(200), active: z.boolean(),
+  oneOff: z.boolean(), chooseChildren: z.boolean(), extraCashDetails: z.boolean(), ...PROGRAM_SHARED_FIELDS,
+}).partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'nothing to change' });
 export type PatchProgramInput = z.output<typeof PatchProgramSchema>;
 

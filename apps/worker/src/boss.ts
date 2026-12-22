@@ -2,7 +2,7 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INBOUND_MEDIA_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, RATES_FEED_QUEUE, REPORT_PDF_QUEUE, RETAG_NIGHTLY_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INBOUND_MEDIA_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PROGRAM_SUGGESTIONS_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, RATES_FEED_QUEUE, REPORT_PDF_QUEUE, OUTSIDE_AID_REVIEW_QUEUE, RETAG_NIGHTLY_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
   type ConsentMigrationJob, type ImportCommitJob, type InboundMediaJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { ActiveConfig, TwilioPort } from '@bms/messaging';
@@ -20,11 +20,14 @@ import type { LinkResolver } from './messaging/link';
 import { runInvitationExpiry } from './jobs/invitation-expiry';
 import { runPublicDraftExpiry } from './jobs/public-draft-expiry';
 import { HOME_MATCH_NIGHTLY_QUEUE, runHomeMatchNightly } from './jobs/home-match-nightly';
+import { runOutsideAidReviewNightly } from './jobs/outside-aid-review-nightly';
+import { runProgramSuggestionsNightly } from './jobs/program-suggestions-nightly';
 import { reconcileMessages } from './jobs/reconcile-messages';
 import { runReportPdf, type PdfFileStore, type ReportPdfJob } from './jobs/report-pdf';
 import { runReportRefresh } from './jobs/report-refresh';
 import { runReportSweep } from './jobs/report-sweep';
 import { runRetagNightly } from './jobs/retag-nightly';
+import { runScheduleNightly, SCHEDULE_NIGHTLY_QUEUE } from './jobs/schedule-nightly';
 import { sendEmail } from './jobs/send-email';
 import { dispatchDue, sendHouseholdMessage, sweepStuckProcessing } from './jobs/send-household-message';
 import { markExpiredForReview, recheck } from './jobs/zakat-recheck';
@@ -80,6 +83,9 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(PUBLIC_DRAFT_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(RETAG_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(HOME_MATCH_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(SCHEDULE_NIGHTLY_QUEUE, { retryLimit: 2, retryDelay: 600, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(OUTSIDE_AID_REVIEW_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  await boss.createQueue(PROGRAM_SUGGESTIONS_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(INVITATION_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(RATES_FEED_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(MESSAGING_SYNC_QUEUE, { retryLimit: 2, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
@@ -269,6 +275,21 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.schedule(HOME_MATCH_NIGHTLY_QUEUE, '25 3 * * *', null, { tz: 'UTC' });
   await boss.work(HOME_MATCH_NIGHTLY_QUEUE, async () => {
     await runHomeMatchNightly(deps.db, log);
+  });
+  // Daily at 03:30 UTC (after midnight in every country): the distributions program schedules make due, always as Pending.
+  await boss.schedule(SCHEDULE_NIGHTLY_QUEUE, '30 3 * * *', null, { tz: 'UTC' });
+  await boss.work(SCHEDULE_NIGHTLY_QUEUE, async () => {
+    await runScheduleNightly(deps.db, log, now());
+  });
+  // Daily at 03:35 UTC (after midnight in every country served): outside aid reviews due within 30 days.
+  await boss.schedule(OUTSIDE_AID_REVIEW_QUEUE, '35 3 * * *', null, { tz: 'UTC' });
+  await boss.work(OUTSIDE_AID_REVIEW_QUEUE, async () => {
+    await runOutsideAidReviewNightly(deps.db, log, now());
+  });
+  // Daily at 03:45 UTC, after the 02:00 retag (its rules read tags): families that newly match a program.
+  await boss.schedule(PROGRAM_SUGGESTIONS_QUEUE, '45 3 * * *', null, { tz: 'UTC' });
+  await boss.work(PROGRAM_SUGGESTIONS_QUEUE, async () => {
+    await runProgramSuggestionsNightly(deps.db, log);
   });
   // Daily at 03:20 UTC: invitations past their expiry date.
   await boss.schedule(INVITATION_EXPIRY_QUEUE, '20 3 * * *', null, { tz: 'UTC' });

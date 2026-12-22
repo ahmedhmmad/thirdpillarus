@@ -96,7 +96,10 @@ describe('tags and program rules', () => {
     expect(await h.admin(`select 1 from audit_log where action = 'program_rules_saved' and context ->> 'programId' = $1`, [prog!.id])).toHaveLength(1);
     const t = await h.post(`/api/programs/${prog!.id}/rules/test`, a, { householdId: f.householdId, rules }).expect(200);
     // without `medical` the urgency stays unknown: the answer is never sent to this user
-    expect(t.body).toEqual({ ok: false, results: [{ cond: rules[0], met: true }, { cond: rules[1], met: false }, { cond: rules[2], met: 'unknown' }] });
+    expect(t.body).toMatchObject({ ok: false, results: [{ cond: rules[0], met: true }, { cond: rules[1], met: false }, { cond: rules[2], met: 'unknown' }] });
+    // "Sample family": what the rules read, with every medical answer left out
+    expect(t.body.facts).toMatchObject({ anyCondition: null, highestUrgency: null });
+    expect(t.body.facts.memberCount).toBeGreaterThan(0);
     const medic = await h.newUser([[gz, 'system_admin']]);
     await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [medic.id, gz]);
     const m = await h.post(`/api/programs/${prog!.id}/rules/test`, await h.login(medic), { householdId: f.householdId, rules }).expect(200);

@@ -11,12 +11,14 @@ for (const [path, heading, me] of [
   ['/users', 'Users', adminMe], ['/countries', 'Countries', adminMe], ['/programs', 'Programs', adminMe],
   ['/audit', 'Audit log', adminMe], ['/rates', 'Rates', financeMe],
 ] as const) {
-  test(`cold load of ${path} makes <=2 screen-specific API calls; me and countries at most once each`, async ({ page }) => {
+  // Programs reads the programs and, in one call, every program's rules and partners; with the bell's notices that is three.
+  const most = path === '/programs' ? 3 : 2;
+  test(`cold load of ${path} makes <=${most} screen-specific API calls; me and countries at most once each`, async ({ page }) => {
     const seen = await mockApi(page, me);
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
     await page.waitForLoadState('networkidle');
-    expect(screenCalls(seen).length, JSON.stringify(screenCalls(seen).map((r) => r.path))).toBeLessThanOrEqual(2);
+    expect(screenCalls(seen).length, JSON.stringify(screenCalls(seen).map((r) => r.path))).toBeLessThanOrEqual(most);
     expect(seen.filter((r) => r.path === '/api/me')).toHaveLength(1);
     expect(seen.filter((r) => r.path.startsWith('/api/countries')).length).toBeLessThanOrEqual(1);
   });

@@ -53,5 +53,12 @@ export type RuleTestResult = {
   ok: boolean; results: { cond: { field: string; op: ConditionOp; value: unknown }; met: boolean | 'unknown' }[];
   /** Only for a caller who holds `medical`: the person was evacuated, no date is recorded, and a rule reads months since evacuation. */
   evacuationDateMissing?: boolean;
+  /** Only for a program rule: what the rules read about the family (HOUSEHOLD_FIELDS). Medical facts are null without `medical`. */
+  facts?: Record<string, unknown>;
 };
+/**
+ * GET /api/programs/rules: the catalogue's "Families suggested by" and "Partners". `tagNames` names the tags the rules use, for readers without the
+ * `tags` permission; `partners` has the names of the partners that fund each program.
+ */
+export type AllProgramRules = { rules: Record<string, z.output<typeof ProgramRulesSchema>>; tagNames: Record<string, { nameEn: string; nameAr: string }>; partners: Record<string, string[]> };
 export type ProgramRules = { programId: string; rules: z.output<typeof ProgramRulesSchema>; updatedAt: string | null };

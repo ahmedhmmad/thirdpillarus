@@ -948,6 +948,80 @@
         }
       }
     },
+    "/api/programs/{id}/duplicate": {
+      "post": {
+        "operationId": "ProgramsController_duplicate",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "rule_medical_forbidden: its rules use medical answers and the caller has no Medical access"
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/settings": {
+      "get": {
+        "operationId": "ProgramsController_countrySettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "ProgramCountrySettingsView"
+          },
+          "404": {
+            "description": "program_not_offered: not offered in this country"
+          }
+        }
+      },
+      "put": {
+        "operationId": "ProgramsController_putCountrySettings",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar names scheduled distributions in Arabic; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "ProgramCountrySettingsSchema: {frequency, amount, slots, startMonth, endMonth, schedule}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ProgramCountrySettingsView"
+          },
+          "404": {
+            "description": "program_not_offered or location_not_found"
+          },
+          "422": {
+            "description": "validation_failed"
+          }
+        }
+      }
+    },
     "/api/programs/{id}/countries": {
       "post": {
         "operationId": "ProgramsController_attach",
@@ -965,6 +1039,67 @@
         "responses": {
           "201": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/programs/rules": {
+      "get": {
+        "operationId": "ProgramsController_allRules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "rules",
+                    "tagNames",
+                    "partners"
+                  ],
+                  "properties": {
+                    "rules": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      }
+                    },
+                    "tagNames": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "nameEn",
+                          "nameAr"
+                        ],
+                        "properties": {
+                          "nameEn": {
+                            "type": "string"
+                          },
+                          "nameAr": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "partners": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -2409,7 +2544,10 @@
                 "missing_documents",
                 "zakat_review",
                 "message_problem",
-                "reply"
+                "reply",
+                "outside_aid",
+                "program_suggestion",
+                "application_needed"
               ],
               "type": "string"
             }
@@ -2724,6 +2862,48 @@
         }
       }
     },
+    "/api/review/{id}/calls": {
+      "post": {
+        "operationId": "ReviewController_logCall",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reached": {
+                    "type": "boolean"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reached"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/review/{id}/reply/handled": {
       "post": {
         "operationId": "ReviewController_replyHandled",
@@ -2754,6 +2934,157 @@
             }
           }
         },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/outside-aid": {
+      "post": {
+        "operationId": "ReviewController_outsideAidReviewed",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/suggestion": {
+      "post": {
+        "operationId": "ReviewController_decideSuggestion",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "approve",
+                          "waiting_list"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "decision"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "deny"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "criteria",
+                          "family_declined",
+                          "other_organisation",
+                          "no_funding",
+                          "other"
+                        ]
+                      },
+                      "comment": {
+                        "type": "string",
+                        "description": "Required when reason is other"
+                      }
+                    },
+                    "required": [
+                      "decision",
+                      "reason"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/application-needed": {
+      "post": {
+        "operationId": "ReviewController_applicationNeeded",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "personId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/application-needed/done": {
+      "post": {
+        "operationId": "ReviewController_applicationNeededDone",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": ""
@@ -14642,6 +14973,14 @@
             "type": "boolean",
             "default": false,
             "description": "One-time aid: listed in One-off mode, no enrollment needed"
+          },
+          "countryIds": {
+            "description": "Offered in these countries from the start",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
@@ -14653,9 +14992,63 @@
       "PatchProgramDoc": {
         "type": "object",
         "properties": {
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "sponsorship",
+              "housing",
+              "medical",
+              "food",
+              "education",
+              "events"
+            ]
+          },
+          "labelColour": {
+            "type": "string",
+            "enum": [
+              "plum",
+              "teal",
+              "blue",
+              "rose",
+              "green",
+              "navy",
+              "amber",
+              "slate"
+            ]
+          },
+          "aidUnit": {
+            "type": "string",
+            "enum": [
+              "household",
+              "person"
+            ],
+            "description": "Aid is given to the family, or to each eligible child (person)"
+          },
+          "aidKind": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "food_parcel",
+              "clothing_voucher",
+              "hygiene_kit",
+              "blankets",
+              "other_aid"
+            ],
+            "description": "The usual kind of aid"
+          },
           "oneOff": {
             "type": "boolean",
-            "description": "true: a one-time program; false: monthly"
+            "description": "true: one time in every country; false: the one-time ones become monthly"
           },
           "chooseChildren": {
             "type": "boolean",
@@ -14694,6 +15087,50 @@
           },
           "extraCashDetails": {
             "type": "boolean"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "sponsorship",
+              "housing",
+              "medical",
+              "food",
+              "education",
+              "events"
+            ],
+            "nullable": true
+          },
+          "labelColour": {
+            "type": "string",
+            "enum": [
+              "plum",
+              "teal",
+              "blue",
+              "rose",
+              "green",
+              "navy",
+              "amber",
+              "slate"
+            ]
+          },
+          "aidUnit": {
+            "type": "string",
+            "enum": [
+              "household",
+              "person"
+            ]
+          },
+          "aidKind": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "food_parcel",
+              "clothing_voucher",
+              "hygiene_kit",
+              "blankets",
+              "other_aid"
+            ]
           }
         },
         "required": [
@@ -14704,7 +15141,11 @@
           "active",
           "oneOff",
           "chooseChildren",
-          "extraCashDetails"
+          "extraCashDetails",
+          "category",
+          "labelColour",
+          "aidUnit",
+          "aidKind"
         ]
       },
       "AttachDoc": {

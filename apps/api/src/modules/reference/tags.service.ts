@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
+  type AllProgramRules,
   FORM_QUESTIONS, conditionTerms, evaluate, ruleQuestionIds, tagPersonFacts, usesMedicalField,
   type Condition, type CreateTagInput, type PatchTagInput, type ProgramRules, type QuestionUses, type RuleTestResult, type Tag,
 } from '@bms/shared';
@@ -148,17 +149,36 @@ export class TagsService {
     });
   }
 
-  putProgramRules(ctx: RequestCtx, programId: string, rules: Condition[]): Promise<ProgramRules> {
+  /** Every program's saved rules, for the "Families suggested by" column. A program with none saved is left out. */
+  allProgramRules(ctx: RequestCtx): Promise<AllProgramRules> {
     return withTx(ctx, async (tx) => {
-      if (!(await sql`select 1 from programs where id = ${programId}::uuid`.execute(tx)).rows[0]) throw programNotFound(programId);
-      refuseMedicalRule(ctx, rules);
-      await refuseOptionalQuestions(tx, rules, 'household');
-      const r = (await sql<{ updated_at: string }>`insert into program_rules (program_id, rules) values (${programId}::uuid, ${JSON.stringify(rules)}::jsonb)
-        on conflict (program_id) do update set rules = excluded.rules, updated_at = now()
-        returning to_char(updated_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at`.execute(tx)).rows[0]!;
-      await sql`select app.audit_business('program_rules_saved', null, ${JSON.stringify({ programId, rules })}::jsonb)`.execute(tx);
-      return { programId, rules: rules as ProgramRules['rules'], updatedAt: r.updated_at };
+      const r = (await sql<{ program_id: string; rules: Condition[] }>`select program_id, rules from program_rules`.execute(tx)).rows;
+      const keys = [...new Set(r.flatMap((x) => x.rules).filter((c) => c.field === 'tags' || c.field === 'headTags').flatMap((c) => (Array.isArray(c.value) ? c.value : [String(c.value)])))];
+      const tags = (await sql<{ key: string; name_en: string; name_ar: string }>`select key, name_en, name_ar from tags where key = any (${keys}::text[])`.execute(tx)).rows;
+      const partners = (await sql<{ program_id: string; names: string[] }>`select pp.program_id, array_agg(p.name order by p.name) as names
+        from program_partners pp join partners p on p.id = pp.partner_id group by pp.program_id`.execute(tx)).rows;
+      return {
+        rules: Object.fromEntries(r.map((x) => [x.program_id, x.rules])),
+        tagNames: Object.fromEntries(tags.map((x) => [x.key, { nameEn: x.name_en, nameAr: x.name_ar }])),
+        partners: Object.fromEntries(partners.map((x) => [x.program_id, x.names])),
+      };
     });
+  }
+
+  putProgramRules(ctx: RequestCtx, programId: string, rules: Condition[]): Promise<ProgramRules> {
+    return withTx(ctx, (tx) => this.saveProgramRules(tx, ctx, programId, rules));
+  }
+
+  /** The save itself, with its refusals and audit entry; "Duplicate program" copies rules through it too. */
+  async saveProgramRules(tx: Tx, ctx: RequestCtx, programId: string, rules: Condition[]): Promise<ProgramRules> {
+    if (!(await sql`select 1 from programs where id = ${programId}::uuid`.execute(tx)).rows[0]) throw programNotFound(programId);
+    refuseMedicalRule(ctx, rules);
+    await refuseOptionalQuestions(tx, rules, 'household');
+    const r = (await sql<{ updated_at: string }>`insert into program_rules (program_id, rules) values (${programId}::uuid, ${JSON.stringify(rules)}::jsonb)
+      on conflict (program_id) do update set rules = excluded.rules, updated_at = now()
+      returning to_char(updated_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at`.execute(tx)).rows[0]!;
+    await sql`select app.audit_business('program_rules_saved', null, ${JSON.stringify({ programId, rules })}::jsonb)`.execute(tx);
+    return { programId, rules: rules as ProgramRules['rules'], updatedAt: r.updated_at };
   }
 
   /** Runs program rules against one household. Medical facts are 'unknown' unless the caller holds `medical` in its country. */
@@ -168,7 +188,7 @@ export class TagsService {
       const loaded = await householdRuleFacts(tx, ctx, householdId);
       if (!loaded) throw householdNotFound();
       const { facts } = loaded;
-      return evaluate(rules, facts);
+      return { ...evaluate(rules, facts), facts };
     });
   }
 }
