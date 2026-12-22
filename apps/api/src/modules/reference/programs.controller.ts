@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiHeader, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import {
-  AID_KINDS, LABEL_COLOURS, PROGRAM_CATEGORIES, ProgramCountrySettingsSchema, RECIPIENT_UNITS, type Condition, type ProgramCountrySettingsInput, type ProgramCountrySettingsView,
+  AID_KINDS, LABEL_COLOURS, PROGRAM_CATEGORIES, ProgramCountrySettingsSchema, RECIPIENT_UNITS, type AllProgramRules, type ProgramCountrySettingsInput, type ProgramCountrySettingsView,
   AttachProgramCountrySchema, CreateProgramSchema, PatchProgramSchema, ProgramMembersQuerySchema, ProgramRulesBodySchema, TestProgramRulesSchema, uuidSchema,
   type AttachProgramCountryInput, type ProgramRules, type ProgramRulesBody, type RuleTestResult, type TestProgramRulesInput, type CreateProgramInput, type Page, type PageQuery, type PatchProgramInput, type ProgramActiveCounts, type ProgramMembersQuery, type ProgramMembersView,
 } from '@bms/shared';
@@ -142,8 +142,8 @@ export class ProgramsController {
   /** Every program's saved rules by program id ("Families suggested by"); a program with none saved is left out. */
   @Get('rules')
   @AnyPermission(['programs', 'programs_view'], 'global')
-  @ApiOkResponse({ schema: { type: 'object', required: ['rules'], properties: { rules: { type: 'object', additionalProperties: { type: 'array', items: { type: 'object' } } } } } })
-  allRules(@Req() req: { ctx: RequestCtx }): Promise<{ rules: Record<string, Condition[]> }> {
+  @ApiOkResponse({ schema: { type: 'object', required: ['rules', 'tagNames', 'partners'], properties: { rules: { type: 'object', additionalProperties: { type: 'array', items: { type: 'object' } } }, tagNames: { type: 'object', additionalProperties: { type: 'object', required: ['nameEn', 'nameAr'], properties: { nameEn: { type: 'string' }, nameAr: { type: 'string' } } } }, partners: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } } } } } })
+  allRules(@Req() req: { ctx: RequestCtx }): Promise<AllProgramRules> {
     return this.rules.allProgramRules(req.ctx);
   }
 

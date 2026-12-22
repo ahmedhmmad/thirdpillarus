@@ -112,7 +112,10 @@ describe('program settings', () => {
     const copy = (await h.post(`/api/programs/${p.id}/duplicate`, admin).expect(201)).body;
     expect(copy).toMatchObject({ code: 'dup_copy', nameEn: 'P dup (copy)', nameAr: 'ع dup (نسخة)', active: false, category: 'housing', chooseChildren: true });
     expect((await get(copy.id, admin).expect(200)).body).toMatchObject({ frequency: 'quarterly', slots: 9, amount: { amount: '50.00' }, schedule: { active: false, locationId: loc } });
-    expect((await h.get('/api/programs/rules', cw).expect(200)).body.rules[copy.id]).toEqual(rules(copy.id)); // "not enrolled in this program" means the copy
+    const all = (await h.get('/api/programs/rules', cw).expect(200)).body;
+    expect(all.partners[copy.id]).toEqual(['M']);
+    expect(all.rules[copy.id]).toEqual(rules(copy.id)); // "not enrolled in this program" means the copy
+    for (const c of rules(copy.id).filter((x) => x.field === 'tags')) expect(all.tagNames[String(c.value)].nameAr).toBeTruthy();
     expect(await h.admin(`select partner_id from program_partners where program_id = $1`, [copy.id])).toEqual([{ partner_id: partner }]);
     expect(await h.admin(`select 1 from enrollments where program_id = $1`, [copy.id])).toEqual([]);
     expect((await h.post(`/api/programs/${p.id}/duplicate`, admin).expect(201)).body.code).toBe('dup_copy2');

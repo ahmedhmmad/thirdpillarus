@@ -4423,6 +4423,15 @@ export interface operations {
                         rules: {
                             [key: string]: Record<string, never>[];
                         };
+                        tagNames: {
+                            [key: string]: {
+                                nameEn: string;
+                                nameAr: string;
+                            };
+                        };
+                        partners: {
+                            [key: string]: string[];
+                        };
                     };
                 };
             };

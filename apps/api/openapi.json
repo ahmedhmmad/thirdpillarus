@@ -1055,7 +1055,9 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "rules"
+                    "rules",
+                    "tagNames",
+                    "partners"
                   ],
                   "properties": {
                     "rules": {
@@ -1064,6 +1066,33 @@
                         "type": "array",
                         "items": {
                           "type": "object"
+                        }
+                      }
+                    },
+                    "tagNames": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "nameEn",
+                          "nameAr"
+                        ],
+                        "properties": {
+                          "nameEn": {
+                            "type": "string"
+                          },
+                          "nameAr": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "partners": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
                         }
                       }
                     }
