@@ -2544,7 +2544,10 @@
                 "missing_documents",
                 "zakat_review",
                 "message_problem",
-                "reply"
+                "reply",
+                "outside_aid",
+                "program_suggestion",
+                "application_needed"
               ],
               "type": "string"
             }
@@ -2859,6 +2862,48 @@
         }
       }
     },
+    "/api/review/{id}/calls": {
+      "post": {
+        "operationId": "ReviewController_logCall",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reached": {
+                    "type": "boolean"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reached"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/review/{id}/reply/handled": {
       "post": {
         "operationId": "ReviewController_replyHandled",
@@ -2889,6 +2934,157 @@
             }
           }
         },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/outside-aid": {
+      "post": {
+        "operationId": "ReviewController_outsideAidReviewed",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/suggestion": {
+      "post": {
+        "operationId": "ReviewController_decideSuggestion",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "approve",
+                          "waiting_list"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "decision"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "deny"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "criteria",
+                          "family_declined",
+                          "other_organisation",
+                          "no_funding",
+                          "other"
+                        ]
+                      },
+                      "comment": {
+                        "type": "string",
+                        "description": "Required when reason is other"
+                      }
+                    },
+                    "required": [
+                      "decision",
+                      "reason"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/application-needed": {
+      "post": {
+        "operationId": "ReviewController_applicationNeeded",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "personId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/application-needed/done": {
+      "post": {
+        "operationId": "ReviewController_applicationNeededDone",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": ""

@@ -20,19 +20,26 @@ const FIT: ProgramFit = {
   programs: [prog('orph', 'Orphan Sponsorship', 'strong', 'orphan'), prog('housing', 'Housing Support', 'possible'), prog('cash', 'General Cash Assistance', 'available', 'general_cash')],
   others: [{ programId: 'food', nameEn: 'Food Parcels', nameAr: 'طرود' }],
   orphanChildren: [{ personId: 'k1', nameEn: 'Omar', nameAr: null, ageYears: 13 }],
+  openSuggestions: [],
   outsideAid: [{ id: 'a1', organisation: 'Red Crescent', aidType: 'Food parcel', amount: null, currency: null, fromDate: '2026-01-10', toDate: null, note: null, createdAt: '2026-01-10T00:00:00Z' }],
 };
 let calls: Array<{ method: string; path: string; body: unknown }>;
+let fit: ProgramFit;
+
+const mount = () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<MemoryRouter><QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><ProgramFitView countryId="c1" householdId="h1" /></I18nextProvider></QueryClientProvider></MemoryRouter>);
+};
 
 beforeEach(() => {
   calls = [];
+  fit = FIT;
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ method, path: String(input), body: init.body ? JSON.parse(String(init.body)) : null });
-    return new Response(JSON.stringify(FIT), { status: 200 });
+    return new Response(JSON.stringify(fit), { status: 200 });
   }));
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<MemoryRouter><QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><ProgramFitView countryId="c1" householdId="h1" /></I18nextProvider></QueryClientProvider></MemoryRouter>);
+  mount();
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -109,5 +116,30 @@ describe('Program fit', () => {
     fireEvent.change(screen.getByLabelText(T.addChoose), { target: { value: 'food' } });
     fireEvent.click(screen.getByRole('button', { name: T.addConfirm }));
     expect(within(card('Food Parcels')).getByText(T.strength.available)).toBeTruthy();
+  });
+});
+
+describe('Program fit of an approved family', () => {
+  const approved = (openSuggestions: string[]) => { cleanup(); calls = []; fit = { ...FIT, householdStatus: 'active', openSuggestions }; mount(); };
+
+  it('only a suggested program takes its details; the others stay closed and are not sent', async () => {
+    approved(['orph', 'housing']);
+    expect(await screen.findByText(T.detailsOnly)).toBeTruthy();
+    const enabled = (name: string, label: string) => !(within(card(name)).getByRole('button', { name: label }) as HTMLButtonElement).disabled;
+    expect(enabled('Orphan Sponsorship', T.decision.confirm)).toBe(true);
+    expect(enabled('Orphan Sponsorship', T.decision.not_now)).toBe(false);
+    expect(enabled('Housing Support', T.decision.confirm)).toBe(false); // nothing to fill in: approved in Needs review
+    expect(enabled('General Cash Assistance', T.decision.confirm)).toBe(false);
+    expect(screen.queryByRole('button', { name: T.decideFirst })).toBeNull();
+    pickIn('Orphan Sponsorship', T.decision.confirm);
+    fireEvent.click(screen.getByRole('button', { name: 'Omar, 13' }));
+    fireEvent.click(screen.getByRole('button', { name: T.save }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ decisions: [{ programId: 'orph', decision: 'confirm', childPersonIds: ['k1'] }] }));
+  });
+
+  it('without a suggestion it stays closed', async () => {
+    approved([]);
+    expect(await screen.findByText(T.closed)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: T.save })).toBeNull();
   });
 });

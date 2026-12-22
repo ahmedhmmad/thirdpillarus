@@ -60,12 +60,15 @@ export function CompletedReviews({ country }: { country: { countryId: string; pe
 
   const result = (i: QueueItem): string => {
     const d = i.decision;
-    if (i.kind !== 'application') return t(`review.result.${i.kind === 'safeguarding_visit' ? 'visit' : i.kind === 'zakat_review' ? 'zakat' : i.kind === 'missing_documents' ? 'documents' : 'handled'}`);
+    if (d?.auto === 'not_needed') return t('review.result.not_needed');
+    if (d?.call) return t('review.result.reached');
+    if (i.kind === 'program_suggestion') return `${t(`review.result.${d?.decision ?? 'approve'}`)}${i.program ? ` · ${nameFor(i.program, lang)}` : ''}${d?.decision === 'deny' && d.reason ? ` · ${t(`programFit.reasons.${d.reason}`)}` : ''}`;
+    if (i.kind !== 'application') return t(`review.result.${i.kind === 'safeguarding_visit' ? 'visit' : i.kind === 'zakat_review' ? 'zakat' : i.kind === 'missing_documents' ? 'documents' : i.kind === 'outside_aid' || i.kind === 'application_needed' ? i.kind : 'handled'}`);
     const more = d?.decision === 'deny' ? [d.reason ? t(`review.denyReasons.${d.reason}`) : ''] : (d?.programIds ?? []).map((id) => { const p = programs?.find((x) => x.id === id); return p ? nameFor(p, lang) : ''; });
     const names = more.filter(Boolean).join(lang === 'ar' ? '، ' : ', ');
     return `${t(`review.result.${d?.decision ?? 'approve'}`)}${names ? ` · ${names}` : ''}`;
   };
-  const tone = (i: QueueItem) => (i.kind === 'zakat_review' ? zakatTone(i.decision?.outcome) : i.kind === 'application' ? reviewTone(i.decision?.decision ?? 'approve') : 'neutral');
+  const tone = (i: QueueItem) => (i.kind === 'zakat_review' ? zakatTone(i.decision?.outcome) : i.decision?.decision ? reviewTone(i.decision.decision) : i.kind === 'application' ? reviewTone('approve') : 'neutral');
   const rangeText = period.kind === 'custom' ? t('review.done.between', { from: formatDay(period.from, lang), to: formatDay(period.to, lang) }) : t(`review.done.in.${period.kind}`);
 
   return (
@@ -99,6 +102,7 @@ export function CompletedReviews({ country }: { country: { countryId: string; pe
                   </div>
                   <p className="rv-meta">
                     {i.kind !== 'application' && `${t(`review.kinds.${i.kind}`)} · `}
+                    {i.kind === 'application_needed' && i.person && <><bdi>{nameOf(i.person, lang)}</bdi> · </>}
                     {nameOf(i.decider, lang) ? t('review.done.by', { name: nameOf(i.decider, lang) }) : t('review.done.bySystem')} · {i.decidedAt && daysAgoText(i.decidedAt, lang, timeZone)}
                   </p>
                 </div>

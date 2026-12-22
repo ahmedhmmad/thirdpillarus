@@ -74,6 +74,7 @@ export class ProgramFitService {
         },
         programs: list,
         others: [...programs.values()].filter((p) => !listed.has(p.id)).map((p) => ({ programId: p.id, nameEn: p.name_en, nameAr: p.name_ar })),
+        openSuggestions: await this.openSuggestions(tx, householdId, hh.status),
         orphanChildren: (await this.orphanChildren(tx, householdId)).map((c) => ({ personId: c.id, nameEn: c.name_en, nameAr: c.name_ar, ageYears: c.age })),
       };
     });
@@ -81,10 +82,16 @@ export class ProgramFitService {
     return { ...fit, outsideAid };
   }
 
-  /** Replaces the household's decisions with the list sent (a program left out is open again). Any change takes back "Send for approval". */
+  /**
+   * Replaces the household's decisions with the list sent (a program left out is open again). Any change takes back "Send for approval".
+   * For an approved family only a program with an open suggestion can be saved, and only Confirm with what it asks: the suggestion
+   * itself is decided in Needs review. Its other decisions stay as they are.
+   */
   async save(ctx: RequestCtx, countryId: string, householdId: string, input: SaveProgramFitInput): Promise<ProgramFit> {
     await withTx(ctx, async (tx) => {
-      await this.household(tx, countryId, householdId, true);
+      const hh = await this.household(tx, countryId, householdId, true, true);
+      const only = hh.status === 'pending_review' ? null : await this.openSuggestions(tx, householdId, hh.status);
+      if (only && (only.length === 0 || input.decisions.some((d) => d.decision !== 'confirm' || !only.includes(d.programId)))) throw this.closed(hh.status);
       const { suggested, programs } = await this.suggestions(tx, ctx, countryId, householdId);
       const suggestedIds = new Set(suggested.map((s) => s.program.id));
       const orphans = new Set((await this.orphanChildren(tx, householdId)).map((c) => c.id));
@@ -105,7 +112,8 @@ export class ProgramFitService {
         }
       }
       await sql`delete from program_fit_decisions where household_id = ${householdId}::uuid
-        and not (program_id = any (${input.decisions.map((d) => d.programId)}::uuid[]))`.execute(tx);
+        and not (program_id = any (${input.decisions.map((d) => d.programId)}::uuid[]))
+        and (${only === null}::boolean or program_id = any (${only ?? []}::uuid[]))`.execute(tx);
       for (const d of input.decisions) {
         const extras = extrasOf(programs.get(d.programId)!);
         const extra = d.decision === 'confirm' && asksCash(extras) ? d.extra ?? {} : {};
@@ -123,7 +131,7 @@ export class ProgramFitService {
                  program_fit_decisions.child_person_ids, program_fit_decisions.added_by_hand)
             is distinct from (excluded.decision, excluded.reason, excluded.reason_text, excluded.extra, excluded.child_person_ids, excluded.added_by_hand)`.execute(tx);
       }
-      await sql`update program_fit_decisions set submitted_at = null where household_id = ${householdId}::uuid and submitted_at is not null`.execute(tx);
+      if (!only) await sql`update program_fit_decisions set submitted_at = null where household_id = ${householdId}::uuid and submitted_at is not null`.execute(tx);
     });
     return this.get(ctx, countryId, householdId);
   }
@@ -147,14 +155,22 @@ export class ProgramFitService {
 
   // ---- helpers
 
-  private async household(tx: Tx, countryId: string, householdId: string, forWrite: boolean): Promise<{ status: string }> {
+  private async household(tx: Tx, countryId: string, householdId: string, forWrite: boolean, approvedToo = false): Promise<{ status: string }> {
     const h = (await sql<{ status: string }>`
       select status from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid ${forWrite ? sql`for update` : sql``}`.execute(tx)).rows[0];
     if (!h) throw notFound();
-    if (forWrite && h.status !== 'pending_review') {
-      throw new ConflictException({ error: 'program_fit_closed', params: { status: h.status }, message: 'Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.' });
-    }
+    if (forWrite && !approvedToo && h.status !== 'pending_review') throw this.closed(h.status);
     return h;
+  }
+
+  private closed(status: string): ConflictException {
+    return new ConflictException({ error: 'program_fit_closed', params: { status }, message: 'Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.' });
+  }
+
+  private async openSuggestions(tx: Tx, householdId: string, status: string): Promise<string[]> {
+    if (status !== 'active' && status !== 'active_imported') return [];
+    return (await sql<{ id: string }>`
+      select program_id as id from review_items where household_id = ${householdId}::uuid and kind = 'program_suggestion' and status = 'open'`.execute(tx)).rows.map((r) => r.id);
   }
 
   /** Active programs of the country, and the ones the rules suggest (no condition failed), in name order. */

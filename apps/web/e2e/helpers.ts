@@ -48,7 +48,7 @@ function jsonBody(req: Request): unknown {
 
 const FIT_EMPTY = {
   householdId: 'a1111111-1111-4111-8111-111111111111', householdStatus: 'pending_review', submittedAt: null,
-  snapshot: { familyType: null, memberCount: 0, governorate: null, housing: null, tags: [] }, programs: [], others: [], orphanChildren: [], outsideAid: [],
+  snapshot: { familyType: null, memberCount: 0, governorate: null, housing: null, tags: [] }, programs: [], others: [], orphanChildren: [], openSuggestions: [], outsideAid: [],
 };
 /**
  * Empty 5b answers only for GETs that a screen older than 5b makes on its own while rendering: the review decision panel reads

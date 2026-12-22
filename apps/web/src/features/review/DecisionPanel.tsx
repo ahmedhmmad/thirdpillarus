@@ -1,20 +1,30 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DENY_REASONS, type ProgramActiveCounts, type ProgramFit } from '@bms/shared';
+import { DENY_REASONS, type OutsideAidReview, type ProgramFit, type CallLog, type NextDistribution, type ReviewKind, type SuggestedProgram } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, type Page } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
-import { settingsIn, type ProgramRow } from '../programs/program-model';
+import type { ProgramRow } from '../programs/program-model';
+import { PlacesFull } from './PlacesFull';
 import { approveBody, denyBody, keyFor, reviewErrorKey, safeguardingBody, zakatBody } from './review-model';
 
 export interface QueueItem {
   id: string;
-  kind: 'application' | 'safeguarding_visit' | 'missing_documents' | 'zakat_review' | 'message_problem' | 'reply';
+  kind: ReviewKind;
   status: 'open' | 'done';
   household: { id: string; refCode: string | null; status: string; familyType: string | null; head: { nameAr: string | null; nameEn: string | null } | null; source: string; people: number };
   /** On missing_documents items: what is missing, and for how many people. */
   missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null;
+  /** On outside_aid items. */
+  outsideAid?: OutsideAidReview | null;
+  /** On program_suggestion items. */
+  program?: SuggestedProgram | null;
+  /** On application_needed items, for records holders. */
+  note?: string | null;
+  /** On message_problem items ("Call needed"). */
+  calls?: CallLog[] | null;
+  nextDistribution?: NextDistribution | null;
   assignee: { nameAr: string | null; nameEn: string | null } | null;
   decider: { nameAr: string | null; nameEn: string | null } | null;
   person: { id: string; nameAr: string | null; nameEn: string | null } | null;
@@ -23,7 +33,7 @@ export interface QueueItem {
   createdAt: string;
   decidedAt: string | null;
   decidedBy: string | null;
-  decision: { decision?: string; outcome?: string; handled?: boolean; reason?: string; programIds?: string[] } | null;
+  decision: { decision?: string; outcome?: string; handled?: boolean; auto?: string; call?: string; reason?: string; programIds?: string[] } | null;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -35,7 +45,7 @@ interface Props { item: QueueItem; countryId: string; onClose: () => void }
  * The shell of every panel: a form with the item's own mutation, its translated error, and Cancel. An application
  * decision tints the panel by its mode (NeedsReview.dc.html): approve info, waiting list warn, deny danger.
  */
-function PanelForm({ id, title, confirm, body, mutation, onClose, mode, children }: {
+export function PanelForm({ id, title, confirm, body, mutation, onClose, mode, children }: {
   id: string; title: string; mode?: 'approve' | 'waiting_list' | 'deny'; confirm: string; body: unknown; mutation: { isPending: boolean; isError: boolean; error: unknown; mutate: () => void }; onClose: () => void; children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -78,10 +88,6 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
   const fitNotSent = !!fit.data && !fit.data.submittedAt && fit.data.programs.some((p) => p.decision);
   const [picked, setChosen] = useState<string[]>([]);
   const chosen = fitNotSent ? [] : fitPrograms.length ? fitPrograms.map((p) => p.programId) : picked;
-  // A full program only warns: the approver may know that a place is about to free up (plan decision 2).
-  const limited = mode === 'approve' ? list.filter((p) => chosen.includes(p.id) && settingsIn(p, countryId)?.slots) : [];
-  const active = useQuery({ queryKey: ['program-members', 'counts', countryId], queryFn: () => api<ProgramActiveCounts>('/api/programs/active-counts', { headers: { 'x-country-id': countryId } }), enabled: limited.length > 0, retry: false });
-  const full = limited.map((p) => ({ p, slots: settingsIn(p, countryId)?.slots ?? 0, n: active.data?.counts[p.id] ?? 0 })).filter((x) => x.n >= x.slots);
   const [date, setDate] = useState('');
   const [method, setMethod] = useState('');
   const [reason, setReason] = useState('');
@@ -137,7 +143,7 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
                 </div>
               </>
             )}
-            {full.map(({ p, slots, n }) => <p key={p.id} role="status" className="rv-full">{t('review.placesFull', { program: nameFor(p, lang), slots, active: n })}</p>)}
+            {mode === 'approve' && <PlacesFull programIds={chosen} countryId={countryId} />}
           </fieldset>
           <fieldset>
             <legend>{t('review.meetingTitle')}</legend>

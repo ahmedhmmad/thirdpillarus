@@ -1,9 +1,9 @@
 import { ApiError } from '../../api/client';
 import { canSeeDistributions, canSeeMoney } from '../../app/nav';
-import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason } from '@bms/shared';
+import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason, type OutsideAidReview, type SuggestedProgram } from '@bms/shared';
 import type { TFunction } from 'i18next';
 import { apiErrorText, refusal } from '../../api/error-text';
-import { formatDate, localeFor, type Lang } from '../../i18n/format';
+import { formatDate, formatDay, localeFor, type Lang } from '../../i18n/format';
 import { reversalErrorText } from '../assistance/money-model';
 import type { Text } from '../assistance/log-model';
 import { bodyOf, errorKey } from '../beneficiaries/errors';
@@ -35,9 +35,9 @@ export function zakatBody(outcome: string, reason: string) {
   return { outcome, reason: text(reason) };
 }
 
-/** Undo is offered only on an application decided today (UTC) by the signed-in user. The server checks all of it again. */
+/** Undo is offered only on an application or a program suggestion decided today (UTC) by the signed-in user. The server checks all of it again. */
 export function canUndo(item: { kind: string; status: string; decidedBy: string | null; decidedAt: string | null }, userId: string | undefined, now: Date = new Date()): boolean {
-  return item.kind === 'application' && item.status === 'done' && Boolean(userId) && item.decidedBy === userId && item.decidedAt !== null && item.decidedAt.slice(0, 10) === now.toISOString().slice(0, 10);
+  return (item.kind === 'application' || item.kind === 'program_suggestion') && item.status === 'done' && Boolean(userId) && item.decidedBy === userId && item.decidedAt !== null && item.decidedAt.slice(0, 10) === now.toISOString().slice(0, 10);
 }
 
 const DAY_MS = 86_400_000;
@@ -52,8 +52,25 @@ export function daysAgoText(iso: string, lang: Lang, timeZone: string | undefine
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** An outside aid review is late once its due date is past; every other item after a week. */
+export const isLate = (i: { createdAt: string; outsideAid?: OutsideAidReview | null }): boolean => (i.outsideAid ? i.outsideAid.days < 0 : isOverdue(i.createdAt));
+
+/** "Outside aid last reviewed 20 Nov 2025 · review due 20 Nov 2026 (in 14 days) · receives Food parcels (Zakat committee)". */
+function aidText(a: OutsideAidReview, t: TFunction, lang: Lang): string {
+  const list = a.current?.map((e) => t('review.aid.entry', { type: e.aidType, from: e.organisation })).join(lang === 'ar' ? '، ' : ', ');
+  return [
+    a.reviewedOn ? t('review.aid.last', { date: formatDay(a.reviewedOn, lang) }) : t('review.aid.never'),
+    a.days < 0 ? t('review.aid.past', { date: formatDay(a.dueOn, lang) }) : t('review.aid.due', { date: formatDay(a.dueOn, lang), n: a.days }),
+    a.current ? (list ? t('review.aid.receives', { list }) : t('review.aid.none')) : '',
+  ].filter(Boolean).join(' · ');
+}
+
 /** What a queue row is about: how the application came in and who it is for, or the documents still missing. */
-export function itemText(i: { kind: string; household: { source: string; people: number; familyType: string | null }; missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null }, t: TFunction, lang: Lang): string {
+export function itemText(i: { kind: string; household: { source: string; people: number; familyType: string | null }; missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null; outsideAid?: OutsideAidReview | null; program?: SuggestedProgram | null; note?: string | null }, t: TFunction, lang: Lang): string {
+  if (i.program) return t('review.suggested', { program: lang === 'ar' ? i.program.nameAr : i.program.nameEn });
+  if (i.kind === 'application_needed') return [t('review.applicationWhat'), i.note ? t('review.applicationNote', { note: i.note }) : ''].filter(Boolean).join(' · ');
+  if (i.kind === 'message_problem') return t('review.call.what');
+  if (i.outsideAid) return aidText(i.outsideAid, t, lang);
   const family = i.household.familyType ? t(`beneficiaries.familyShort.${i.household.familyType}`, { defaultValue: '' }) : '';
   const parts = i.kind === 'missing_documents' && i.missingDocuments?.length
     ? i.missingDocuments.map((d) => t('review.missing', { doc: lang === 'ar' ? d.nameAr : d.nameEn, n: d.people }))
@@ -104,6 +121,7 @@ const CODES = new Set([
   'safeguarding_pending', 'own_intake', 'already_decided', 'changed_since', 'stale_assessment', 'no_settings', 'not_pending_review', 'program_unavailable',
   'visit_in_future', 'not_decider', 'undo_window_closed', 'not_decided', 'wrong_kind',
   'program_fit_not_sent', 'program_fit_changed',
+  'message_problem_not_open', 'not_active', 'already_enrolled', 'suggestion_needs_details', 'person_not_in_family', 'application_needed_open',
 ]);
 
 /** The i18n key for a review failure. Never the server's English text. */

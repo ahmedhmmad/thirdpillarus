@@ -55,6 +55,10 @@ export const FIELD_PACKAGE_PURGE_QUEUE = 'field.package-purge';
 export const PUBLIC_DRAFT_EXPIRY_QUEUE = 'public.draft-expiry';
 /** Phase 5b: recomputes every person's automatic tags (daily 02:00 UTC, no payload). */
 export const RETAG_NIGHTLY_QUEUE = 'tags.retag-nightly';
+/** Daily, after the retag: opens a Program suggestion for a family that newly matches a program (no payload). */
+export const PROGRAM_SUGGESTIONS_QUEUE = 'programs.suggestions-nightly';
+/** Daily: opens the yearly outside aid reviews that are due within 30 days (no payload). */
+export const OUTSIDE_AID_REVIEW_QUEUE = 'outside-aid.review-nightly';
 /** Daily: invitations past their expiry date are marked expired. */
 export const INVITATION_EXPIRY_QUEUE = 'invitations.expiry';
 /** The daily rates feed (06:30 UTC): proposes FX and metal rates for Finance to confirm. */
