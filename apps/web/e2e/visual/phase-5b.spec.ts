@@ -43,12 +43,11 @@ forEachLook('program settings', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
   const seen = await mockApi(page, withLang(tagsMe, lang), {
     'GET /api/programs': catalogue, 'GET /api/programs/rules': allRules, 'GET /api/tags': TAGS, 'GET /api/countries': countries,
-    [`GET /api/programs/${PROG}/rules`]: { programId: PROG, rules: [{ field: 'tags', op: 'includes', value: 'orphan' }, { field: 'memberCount', op: 'at_least', value: 3 }], updatedAt: null },
+    [`GET /api/programs/${PROG}/rules`]: { programId: PROG, rules: [{ field: 'tags', op: 'includes', value: 'orphan' }, { field: 'memberCount', op: 'more_than', value: 2 }], updatedAt: null },
     [`GET /api/programs/${PROG}/settings`]: orphanSettings,
     'GET /api/partners': { items: [{ id: 'm1', name: 'Masjid Al-Noor', status: 'active', programIds: [PROG] }, { id: 'm2', name: 'Hope Relief', status: 'active', programIds: [] }], nextCursor: null },
     'GET /api/locations': { items: [{ id: orphanSettings.schedule.locationId, name: 'Gaza City office', active: true }], nextCursor: null },
   });
-  await page.clock.setFixedTime(new Date('2026-12-12T10:00:00Z'));
   await page.goto(`/program-settings?in=${GZ}&program=${PROG}`);
   await expect(page.locator('.page-header h1')).toHaveText(T.programs.settings.title);
   await expect(page.locator('a[aria-current="page"]', { hasText: T.nav.programSettings })).toBeVisible();
