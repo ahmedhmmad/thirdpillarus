@@ -142,7 +142,7 @@
 /* The two-step link sits among the buttons and looks like them. */
 a.sidebar-action { box-sizing: border-box; display: inline-flex; align-items: center; border-radius: var(--r-md); text-decoration: none; }
 .sidebar-action:hover, .bell-button:hover { background: var(--c-on-navy-fill); }
-.sidebar-signout { border-color: transparent; color: var(--c-gold); }
+.sidebar-signout { padding-inline: 0; border-color: transparent; color: var(--c-gold); text-decoration: underline; }
 
 /* ---------- Notification bell and its popover ---------- */
 .bell { position: relative; }
@@ -196,6 +196,23 @@ a.sidebar-action { box-sizing: border-box; display: inline-flex; align-items: ce
 .section-nav-beneficiaries a { min-block-size: var(--h-tab-view); padding-inline: var(--sp-4); color: var(--c-slate-2); font-size: var(--fs-large); font-weight: 700; }
 
 .section-nav a:hover { color: var(--c-brass); }
+.section-nav-count { padding: var(--sp-2) var(--sp-8); border-radius: var(--r-pill); background: var(--c-red); color: var(--c-surface); font-size: var(--fs-small); }
+
+/* "More": the views used now and then, in a list under the button. */
+.section-nav-more { position: relative; display: inline-flex; }
+.section-nav-more > button { min-block-size: var(--h-tab-view); margin-block-end: -2px; padding-inline: var(--sp-4); gap: var(--sp-6); border: 0; border-block-end: 3px solid transparent; border-radius: 0; background: transparent; color: var(--c-slate-2); font-size: var(--fs-large); }
+.section-nav-more > button:hover { color: var(--c-brass); }
+.section-nav-more > button[data-current] { color: var(--c-navy); border-block-end-color: var(--c-navy); }
+.section-nav-more > ul { position: absolute; z-index: 20; inset-block-start: calc(100% + var(--sp-8)); inset-inline-end: 0; min-inline-size: 14rem; margin: 0; padding: var(--sp-8); list-style: none; border: 1px solid var(--c-divider); border-radius: var(--r-xl); background: var(--c-surface); box-shadow: var(--shadow-pop); }
+.section-nav-more > ul a { display: flex; min-block-size: var(--h-control); margin: 0; padding-inline: var(--sp-12); border: 0; border-radius: var(--r-md); color: var(--c-ink); font-size: var(--fs-body); font-weight: 600; }
+.section-nav-more > ul a:hover, .section-nav-more > ul a[aria-current='page'] { background: var(--c-tile); }
+
+/* On a phone the button can sit anywhere in the wrapped row, so the list spans the row instead of hanging from the button. */
+@media (width < 45rem) {
+  .section-nav { position: relative; }
+  .section-nav-more { position: static; }
+  .section-nav-more > ul { inset-inline: 0; }
+}
 
 /* ---------- Below 56rem: the sidebar stacks above main ---------- */
 @media (width < 56rem) {

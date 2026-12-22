@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { reasonSchema } from './common';
+import { optionalReasonSchema, reasonSchema } from './common';
 
 export const FieldPolicySchema = z.object({ hubRequired: z.boolean(), supervisorPinRequired: z.boolean() });
 export function fieldPolicy(code: string, settings: Record<string, unknown>): z.output<typeof FieldPolicySchema> {
@@ -18,7 +18,8 @@ export const CountrySettingsPatchSchema = z.object({
       }
     }
   }),
-  reason: reasonSchema,
+  /** Optional: routine settings need no written reason (not in the design or the mockup). The audit row records who and what. */
+  reason: optionalReasonSchema,
 });
 export type CountrySettingsPatch = z.output<typeof CountrySettingsPatchSchema>;
 
@@ -51,7 +52,7 @@ export const CountryReachSettingsSchema = z.object({
   digitalIdOnApproval: z.boolean().default(true),
   spouseCards: z.boolean().default(false),
   idDisplay: IdDisplaySchema.default({}),
-  messagingPaused: z.boolean().default(true),
+  messagingPaused: z.boolean().default(false), // one switch: the global kill switch ships paused; a country pauses only when someone pauses it
   monthlyBudgetUsd: z.number().min(0).nullable().default(null),
   warnPercent: z.number().int().min(1).max(100).default(80),
   hourlyCap: z.number().int().min(1).default(200),
@@ -86,3 +87,34 @@ export const ReachDashboardSchema = z.object({
   combined: ReachFiguresSchema,
 }).strict();
 export type ReachDashboard = z.output<typeof ReachDashboardSchema>;
+
+/**
+ * One country's 5b dashboard blocks, read live: people per tag (tags are visible to staff; no medical answer is ever read here),
+ * the families with outside aid running today, and the pairs of families flagged as possibly sharing a home and still open.
+ */
+const count = z.number().int().min(0);
+/**
+ * Outside aid over one range (Main.dc.html "Outside aid reported", no money: amounts are optional and in mixed currencies).
+ * `year`: entries running at any time in the last 12 months, out of the active households; `all`: every entry, out of every household
+ * ever registered (not draft). Organisations are counted by name (trimmed, case ignored); people are the living members of the
+ * reporting households; by type counts households per type of aid as written, most first.
+ */
+export const OutsideAidRangeSchema = z.object({
+  households: count, totalHouseholds: count, organisations: count, people: count,
+  byType: z.array(z.object({ type: z.string(), households: count }).strict()),
+}).strict();
+export type OutsideAidRange = z.output<typeof OutsideAidRangeSchema>;
+
+export const InsightsFiguresSchema = z.object({
+  byTag: z.array(z.object({ key: z.string(), name: z.string(), people: z.number().int().min(0) }).strict()),
+  /** households/entries: running today. */
+  outsideAid: z.object({ households: count, entries: count, year: OutsideAidRangeSchema, all: OutsideAidRangeSchema }).strict(),
+  possibleSameHome: z.object({ open: z.number().int().min(0), high: z.number().int().min(0) }).strict(),
+}).strict();
+export type InsightsFigures = z.output<typeof InsightsFiguresSchema>;
+
+export const InsightsDashboardSchema = z.object({
+  countries: z.array(z.object({ countryId: z.string(), code: z.string(), name: z.string(), figures: InsightsFiguresSchema }).strict()),
+  combined: InsightsFiguresSchema,
+}).strict();
+export type InsightsDashboard = z.output<typeof InsightsDashboardSchema>;

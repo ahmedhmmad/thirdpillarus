@@ -33,7 +33,11 @@ void main() {
     final sync = HubSession(pull: (_) {});
     final closing = Completer<void>();
     sync.start('gz', const Duration(minutes: 1));
-    await sync.host('gz', () async => () => closing.future);
+    await sync.host(
+      'gz',
+      () async =>
+          () => closing.future,
+    );
     final stopping = sync.stopHosting();
     sync.start('eg', const Duration(minutes: 1));
     Future<CloseHub> bind() async => () async {};

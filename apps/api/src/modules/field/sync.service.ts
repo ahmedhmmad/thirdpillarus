@@ -5,6 +5,7 @@ import {
 } from '@bms/shared';
 import { z } from 'zod';
 import { pgCode } from '../../platform/errors';
+import { rolesWith } from '../../platform/permission';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { CollectionsService } from '../distributions/collections.service';
 import { AssistanceService } from '../money/assistance.service';
@@ -97,14 +98,14 @@ export class SyncService {
       if (!d) {
         return { id, status: 'rejected', error: 'distribution_not_found', params: {} };
       }
-      if (!d.mayRecord) return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions' } };
+      if (!d.mayRecord) return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions', needsRole: rolesWith('distributions') } };
       if (item.type === 'collection' && item.collection.deviceId && item.collection.deviceId !== batch.deviceId) {
         return { id, status: 'rejected', error: 'device_not_registered', params: {} };
       }
       if (item.type === 'scan_denial') return await this.denial(ctx, device, d, item.distributionId, item.denial);
       if (item.type === 'assistance') {
         if (!await this.perms.can(ctx.userId, d.countryId, 'assistance_log')) {
-          return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'assistance_log' } };
+          return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'assistance_log', needsRole: rolesWith('assistance_log') } };
         }
         const result = await this.assistance.log(ctx, d.countryId, item.assistance.event, {
           id, deviceId: batch.deviceId, distributionId: item.distributionId, recipientId: item.assistance.recipientId,
@@ -122,7 +123,7 @@ export class SyncService {
       if (item.type === 'hub_collection') {
         const { staffId, packageId, token } = item.relay;
         const origin = input.deviceId;
-        const denied: ItemResult = { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions' } };
+        const denied: ItemResult = { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions', needsRole: rolesWith('distributions') } };
         if (!origin || input.mode !== 'offline' || ctx.userId !== device.ownerId || !d.lead ||
             !verifyHubToken(token, { countryId: d.countryId, distributionId: item.distributionId,
               userId: staffId, deviceId: origin, packageId }, Date.now(), publicKeyFromSeed(this.settings.signingKey))) return denied;

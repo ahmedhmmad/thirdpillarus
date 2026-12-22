@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
 import { createI18n } from '../../i18n';
 import {
-  heldActions, approvalSides, approveBody, approvedByYou, canDecide, canReviewQueue, canSeeDistributions, canSeeMoney, canUndo, decisionBody, decisionErrorText, denyBody, groupReviewItems, keyFor, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, reviewErrorKey, safeguardingBody, zakatBody,
+  approvalSides, approveBody, approvedByYou, canDecide, canReviewQueue, canSeeDistributions, canSeeMoney, canUndo, daysAgoText, daysWaiting, decisionBody, decisionErrorText, denyBody, groupReviewItems, heldActions, isOverdue, itemText, keyFor, moneyErrorText, moneyListErrorText, periodBounds, readDonePeriod, resolvableFlag, resolveBody, reviewErrorKey, safeguardingBody, zakatBody,
 } from './review-model';
 
 const meeting = { date: '2026-12-10', method: 'in_person' as const };
@@ -201,7 +201,7 @@ describe('the Distributions tab (collected twice, families added at the table, c
   it('every refusal of a decision says why and who or what is needed, in both languages, with no raw code', () => {
     const cases: Array<[ApiError, RegExp]> = [
       [refused(403, 'own_entry', { needsRole: 'Country Manager' }), /Country manager/],
-      [refused(409, 'already_decided', { previousAt: '2026-12-14T09:00:00.000Z' }), /Dec 14, 2026/],
+      [refused(409, 'already_decided', { previousAt: '2026-12-14T09:00:00.000Z' }), /14 Dec 2026/],
       [refused(409, 'duplicate_already_reversed'), /Keep as recorded/],
       [refused(409, 'decision_needs_reopen', { distributionRef: 'DST-GZ-0031', needsPermission: 'approve_overrides' }), /DST-GZ-0031.*Approve overrides/],
       [refused(409, 'reversal_open'), /open reversal/],
@@ -214,5 +214,51 @@ describe('the Distributions tab (collected twice, families added at the table, c
       expect(arText).toMatch(/[\u0600-\u06FF]/);
       expect(arText).not.toMatch(/approve_overrides|English API text/);
     }
+  });
+});
+
+describe('a queue row', () => {
+  const now = new Date('2026-12-20T12:00:00Z');
+  const en = createI18n('en');
+  const ar = createI18n('ar');
+  const home = { source: 'invitation', people: 5, familyType: 'single_mother' };
+  it('counts whole days, and is overdue after more than seven', () => {
+    expect(daysWaiting('2026-12-20T01:00:00Z', now)).toBe(0);
+    expect(daysWaiting('2026-12-21T01:00:00Z', now)).toBe(0);
+    expect(isOverdue('2026-12-13T12:00:00Z', now)).toBe(false);
+    expect(isOverdue('2026-12-12T12:00:00Z', now)).toBe(true);
+  });
+  it('says how the application came in, or what is missing and for how many people', () => {
+    expect(itemText({ kind: 'application', household: home, missingDocuments: null }, en.t, 'en')).toBe('Submitted via invitation link · 5 people · Single mother');
+    expect(itemText({ kind: 'missing_documents', household: home, missingDocuments: [{ nameAr: 'صورة', nameEn: 'Portrait photo', people: 2 }] }, en.t, 'en')).toBe('Portrait photo missing for 2 people');
+    expect(itemText({ kind: 'missing_documents', household: home, missingDocuments: [{ nameAr: 'صورة', nameEn: 'Portrait photo', people: 2 }] }, ar.t, 'ar')).toBe('صورة: ناقص لدى شخصين');
+    // the documents were completed meanwhile: the row still says who it is about
+    expect(itemText({ kind: 'missing_documents', household: home, missingDocuments: [] }, en.t, 'en')).toBe('5 people · Single mother');
+    expect(itemText({ kind: 'application', household: { source: 'staff', people: 1, familyType: null }, missingDocuments: null }, en.t, 'en')).toBe('Entered by staff · 1 person');
+  });
+});
+
+describe('the period of Completed reviews', () => {
+  const now = new Date('2026-12-20T12:00:00Z');
+  it('starts at the last 7 days and ignores an unknown or reversed range', () => {
+    expect(readDonePeriod(new URLSearchParams(''))).toEqual({ kind: '7' });
+    expect(readDonePeriod(new URLSearchParams('within=30'))).toEqual({ kind: '30' });
+    expect(readDonePeriod(new URLSearchParams('within=99'))).toEqual({ kind: '7' });
+    expect(readDonePeriod(new URLSearchParams('from=2026-12-10&to=2026-12-01'))).toEqual({ kind: '7' });
+    expect(readDonePeriod(new URLSearchParams('from=2026-12-01&to=2026-12-10'))).toEqual({ kind: 'custom', from: '2026-12-01', to: '2026-12-10' });
+  });
+  it('covers both custom days whole, across a month end', () => {
+    expect(periodBounds({ kind: '7' }, 'Asia/Gaza', now)).toEqual({ since: '2026-12-13T12:00:00.000Z' });
+    expect(periodBounds({ kind: 'custom', from: '2026-11-30', to: '2026-11-30' }, 'Asia/Gaza')).toEqual({ since: '2026-11-29T22:00:00.000Z', until: '2026-11-30T22:00:00.000Z' });
+    // Cairo in summer time; and the night the clocks jump from 00:00 to 01:00, when the day starts at the jump.
+    expect(periodBounds({ kind: 'custom', from: '2026-07-01', to: '2026-07-01' }, 'Africa/Cairo').since).toBe('2026-06-30T21:00:00.000Z');
+    expect(periodBounds({ kind: 'custom', from: '2026-04-24', to: '2026-04-24' }, 'Africa/Cairo')).toEqual({ since: '2026-04-23T22:00:00.000Z', until: '2026-04-24T21:00:00.000Z' });
+  });
+  it('says when in words, by the calendar day of the country', () => {
+    const at = new Date('2026-12-20T07:00:00Z'); // 09:00 in Gaza
+    expect(daysAgoText('2026-12-19T22:30:00Z', 'en', 'Asia/Gaza', at)).toBe('Today');
+    expect(daysAgoText('2026-12-19T21:30:00Z', 'en', 'Asia/Gaza', at)).toBe('Yesterday');
+    expect(daysAgoText('2026-12-17T21:00:00Z', 'en', 'Asia/Gaza', at)).toBe('3 days ago');
+    expect(daysAgoText('2026-12-17T21:00:00Z', 'ar', 'Asia/Gaza', at)).toContain('3');
   });
 });

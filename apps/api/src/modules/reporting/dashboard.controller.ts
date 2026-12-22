@@ -1,6 +1,6 @@
 import { Controller, Get, Headers, Inject, Query, Req } from '@nestjs/common';
 import { ApiOkResponse, ApiQuery, ApiResponse } from '@nestjs/swagger';
-import type { DashboardResponse, ReachDashboard, Recent } from '@bms/shared';
+import type { DashboardResponse, InsightsDashboard, ReachDashboard, Recent } from '@bms/shared';
 import { AnyPermission, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { DashboardService, type Lang } from './dashboard.service';
@@ -39,6 +39,16 @@ export class DashboardController {
   @ApiResponse({ status: 422, description: 'countries_duplicate', schema: refusal })
   messaging(@Query() q: Record<string, unknown>, @Headers('accept-language') accept: string | undefined, @Req() req: { ctx: RequestCtx }): Promise<ReachDashboard> {
     return this.service.reach(req.ctx, q, lang(accept));
+  }
+
+  @Get('dashboard/insights')
+  @Permission('dashboard', 'country')
+  @ApiQuery(countryIds)
+  @ApiOkResponse({ description: 'InsightsDashboardSchema: people per tag, families with outside aid running today, and open possible-same-home pairs, per country and combined. Never any medical answer.' })
+  @ApiResponse({ status: 403, description: 'permission_needed (needsPermission, countryName)', schema: refusal })
+  @ApiResponse({ status: 422, description: 'countries_duplicate', schema: refusal })
+  insights(@Query() q: Record<string, unknown>, @Headers('accept-language') accept: string | undefined, @Req() req: { ctx: RequestCtx }): Promise<InsightsDashboard> {
+    return this.service.insights(req.ctx, q, lang(accept));
   }
 
   @Get('dashboard/recent')

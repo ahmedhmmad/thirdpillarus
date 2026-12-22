@@ -6,7 +6,7 @@ import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
 import { type CountryRow } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
-import { NumberInput, TextInput } from '../../ui/inputs';
+import { NumberInput } from '../../ui/inputs';
 
 const ID_DISPLAY = ['photo', 'coveredMembers', 'programs', 'distributionDates', 'distributionLocations', 'beneficiarySince'] as const;
 type IdKey = (typeof ID_DISPLAY)[number];
@@ -32,20 +32,17 @@ const toForm = (settings: Record<string, unknown>): Form => {
 /** Typed text to a number; anything that is not a number goes to the server as typed, so the refusal names the setting. */
 const num = (v: string): number | string => (v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v);
 
-/** The Messaging & public section of a country's settings (System Admin: `country_settings`). One save writes every key below with the reason. */
+/** The Messaging & public section of a country's settings (System Admin: `country_settings`). One save writes every key below. */
 export function CountryMessagingSettings({ country }: { country: CountryRow }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [f, setF] = useState<Form>(() => toForm(country.settings));
-  const [reason, setReason] = useState('');
-  const [missing, setMissing] = useState(false);
   const [notices, setNotices] = useState<CountrySettingsNotice[] | null>(null);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((p) => ({ ...p, [k]: v }));
   const save = useMutation({
     mutationFn: () => api<{ notices: CountrySettingsNotice[] }>(`/api/countries/${country.id}/settings`, {
       method: 'PATCH',
       json: {
-        reason,
         settings: {
           applicationsOpen: f.applicationsOpen, applicationsPausedMessage: { en: f.pausedEn, ar: f.pausedAr }, invitationExpiryDays: num(f.invitationExpiryDays),
           quietStart: f.quietStart, quietEnd: f.quietEnd, fallbackHours: num(f.fallbackHours), monthlyBudgetUsd: f.monthlyBudgetUsd.trim() === '' ? null : num(f.monthlyBudgetUsd),
@@ -61,8 +58,6 @@ export function CountryMessagingSettings({ country }: { country: CountryRow }) {
   });
   const submit = () => {
     setNotices(null);
-    if (!reason.trim()) return setMissing(true);
-    setMissing(false);
     save.mutate();
   };
   const id = (k: string) => `cm-${country.id}-${k}`;
@@ -124,7 +119,6 @@ export function CountryMessagingSettings({ country }: { country: CountryRow }) {
         ))}
       </fieldset>
 
-      <Field id={id('reason')} label={t('common.reason')} error={missing ? t('common.reasonRequired') : undefined}>{(i, a) => <TextInput id={i} value={reason} onValueChange={setReason} {...a} />}</Field>
       <div className="ct-actions"><button type="submit" className="primary" disabled={save.isPending}>{t('countries.reach.save')}</button></div>
       {save.isError && <Notice kind="error">{apiErrorText(save.error, t)}</Notice>}
       {notices && <Notice kind="ok">{t('countries.reach.saved')}</Notice>}

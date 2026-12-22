@@ -28,10 +28,15 @@ const reach = (over: Partial<HouseholdReach> = {}): HouseholdReach => ({
     { personId: HEAD, contactKey: 'p:1', channel: 'sms', purpose: 'digital_id', status: 'withdrawn', source: 'staff_withdrawal', recordedAt: '2026-12-12T08:00:00.000Z' },
   ],
   digitalIds: [{ id: D1, holderPersonId: HEAD, holderRole: 'head', issuedAt: '2026-12-11T09:00:00.000Z', revokedAt: null, revokeReason: null, lastMessage: { status: 'suppressed', suppressReason: 'no_consent', channel: 'whatsapp', createdAt: '2026-12-11T09:00:01.000Z' } }],
-  messages: [
-    { id: 'm1', personId: HEAD, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'suppressed', suppressReason: 'no_consent', digitalIdId: D1, createdAt: '2026-12-11T09:00:01.000Z', sentAt: null },
-    { id: 'm2', personId: HEAD, purpose: 'application_received', channel: 'whatsapp', status: 'delivered', suppressReason: null, digitalIdId: null, createdAt: '2026-12-10T09:00:01.000Z', sentAt: '2026-12-10T09:00:05.000Z' },
-  ],
+  thread: {
+    items: [
+      { id: 'i:0000000000000000007', direction: 'in', at: '2026-12-12T10:00:00.000000Z', personId: HEAD, channel: 'whatsapp', purpose: null, status: null, suppressReason: null, digitalIdId: null, sentAt: null, body: 'شكرا، متى التوزيع؟', freeText: false },
+      { id: 'o:m1', direction: 'out', at: '2026-12-11T09:00:01.000000Z', personId: HEAD, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'suppressed', suppressReason: 'no_consent', digitalIdId: D1, sentAt: null, body: null, freeText: false },
+      { id: 'o:m2', direction: 'out', at: '2026-12-10T09:00:01.000000Z', personId: HEAD, purpose: 'application_received', channel: 'whatsapp', status: 'delivered', suppressReason: null, digitalIdId: null, sentAt: '2026-12-10T09:00:05.000Z', body: null, freeText: false },
+    ],
+    nextCursor: null,
+  },
+  quietHoursNow: false,
   ...over,
 });
 
@@ -81,21 +86,116 @@ describe('consent block', () => {
 });
 
 describe('messaging block', () => {
-  it('lists the history with the status, and "Not sent: no consent" for a suppressed message', () => {
-    mount('en', <MessagingBlock reach={reach()} />);
+  it('lists the thread: a reply as an incoming bubble, then the messages with their status and "Not sent: no consent"', () => {
+    mount('en', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} />);
     const history = screen.getByRole('list', { name: en.reach.messages.history });
     const rows = within(history).getAllByRole('listitem');
-    expect(rows).toHaveLength(2);
-    expect(rows[0]!.textContent).toContain('Approval & digital ID');
-    expect(rows[0]!.textContent).toContain('Not sent: no consent');
-    expect(rows[1]!.textContent).toContain('Delivered');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]!.className).toContain('reach-reply');
+    expect(rows[0]!.textContent).toContain('شكرا، متى التوزيع؟');
+    expect(rows[0]!.textContent).toContain(en.reach.messages.reply);
+    expect(rows[1]!.textContent).toContain('Approval & digital ID');
+    expect(rows[1]!.textContent).toContain('Not sent: no consent');
+    expect(rows[2]!.textContent).toContain('Delivered');
     expect(screen.getByText('+970 59 ••• 4412')).toBeTruthy();
   });
 
   it('says it in Arabic too, with no raw code', () => {
-    mount('ar', <MessagingBlock reach={reach()} />);
+    mount('ar', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} />);
     expect(screen.getByText(ar.reach.notSent.replace('{reason}', ar.reach.reason.no_consent))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/no_consent|reach\./);
+  });
+
+  it('a reply\'s attachment opens through its presigned URL on click; a refused one says it was not kept, in Arabic too', async () => {
+    const r = reach();
+    r.thread.items[0] = { ...r.thread.items[0]!, media: [{ id: '41', contentType: 'image/jpeg' }, { refused: 'type', contentType: 'video/mp4' }, { refused: 'size', contentType: 'video/mp4' }] };
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ url: 'https://s3.example/inbound/7/0?sig', expiresInSeconds: 300 }), { status: 200 }));
+    mount('en', <MessagingBlock reach={r} householdId={HH} countryId={GZ} />);
+    expect(fetch).not.toHaveBeenCalled(); // no extra call on load
+    expect(screen.getByText(en.reach.messages.mediaRefused)).toBeTruthy();
+    expect(screen.getByText(en.reach.messages.mediaTooLarge)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: en.reach.messages.mediaOpen }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith('https://s3.example/inbound/7/0?sig', '_blank', 'noopener,noreferrer'));
+    const [url, init] = vi.mocked(fetch).mock.calls[0]!;
+    expect(String(url)).toContain('/api/inbound-media/41/url');
+    expect(new Headers((init as RequestInit).headers).get('x-country-id')).toBe(GZ);
+    cleanup();
+    mount('ar', <MessagingBlock reach={r} householdId={HH} countryId={GZ} />);
+    expect(screen.getByText(ar.reach.messages.mediaRefused)).toBeTruthy();
+    expect(screen.getByText(ar.reach.messages.mediaTooLarge)).toBeTruthy();
+    expect(screen.getByRole('button', { name: ar.reach.messages.mediaOpen })).toBeTruthy();
+  });
+
+  it('loads the next page of the thread from the cursor', async () => {
+    const more = { items: [{ id: 'o:m3', direction: 'out', at: '2026-12-01T09:00:00.000000Z', personId: HEAD, purpose: 'application_received', channel: 'sms', status: 'sent', suppressReason: null, digitalIdId: null, sentAt: null, body: null }], nextCursor: null };
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(more), { status: 200 }));
+    mount('en', <MessagingBlock reach={reach({ thread: { ...reach().thread, nextCursor: 'CUR' } })} householdId={HH} countryId={GZ} />);
+    fireEvent.click(screen.getByRole('button', { name: en.common.loadMore }));
+    await waitFor(() => expect(within(screen.getByRole('list', { name: en.reach.messages.history })).getAllByRole('listitem')).toHaveLength(4));
+    const url = String(vi.mocked(fetch).mock.calls.at(-1)![0]);
+    expect(url).toContain(`/api/households/${HH}/thread?cursor=CUR`);
+    expect(screen.queryByRole('button', { name: en.common.loadMore })).toBeNull();
+  });
+});
+
+describe('staff reply box (free text inside 24 hours)', () => {
+  const at = (iso: string) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(iso)); };
+  afterEach(() => { vi.useRealTimers(); });
+  const box = () => document.querySelector('[data-reply-box]') as HTMLElement | null;
+
+  it('sits under the latest incoming bubble while the window is open, with the hours left; Send posts the reply', async () => {
+    at('2026-12-12T14:00:00Z'); // 4 h after the family wrote
+    answer = () => new Response(JSON.stringify({ outboxId: 'o1', quietHoursWarning: false, segments: 1 }), { status: 201 });
+    mount('en', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} />);
+    const rows = within(screen.getByRole('list', { name: en.reach.messages.history })).getAllByRole('listitem');
+    expect(rows[0]!.contains(box())).toBe(true);
+    expect(box()!.textContent).toContain(en.reach.messages.hoursLeft.replace('{hours}', '20'));
+    // WhatsApp: no SMS parts shown
+    expect(box()!.textContent).not.toContain('SMS parts');
+    fireEvent.change(screen.getByLabelText(en.reach.messages.replyLabel), { target: { value: 'Sunday at 10' } });
+    fireEvent.click(screen.getByRole('button', { name: en.reach.messages.send }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.path).toBe(`/api/households/${HH}/replies`);
+    expect(posts[0]!.body).toEqual({ inboundId: 'i:0000000000000000007', body: 'Sunday at 10' });
+    expect(posts[0]!.headers.get('x-country-id')).toBe(GZ);
+    expect(posts[0]!.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    await waitFor(() => expect(screen.getByText(en.reach.messages.sent)).toBeTruthy());
+  });
+
+  it('on SMS it counts the parts: 700 Arabic characters are 11', () => {
+    at('2026-12-12T14:00:00Z');
+    const r = reach();
+    r.thread.items[0] = { ...r.thread.items[0]!, channel: 'sms' };
+    mount('en', <MessagingBlock reach={r} householdId={HH} countryId={GZ} />);
+    fireEvent.change(screen.getByLabelText(en.reach.messages.replyLabel), { target: { value: 'ب'.repeat(700) } });
+    expect(box()!.textContent).toContain(en.reach.messages.segments.replace('{count}', '11'));
+  });
+
+  it('outside the window it shows the refusal text and no box, in Arabic too', () => {
+    at('2026-12-13T10:01:00Z');
+    mount('ar', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} />);
+    expect(box()!.textContent).toContain(ar.errors.reply_window_closed);
+    expect(screen.queryByRole('button', { name: ar.reach.messages.send })).toBeNull();
+  });
+
+  it('in quiet hours a warning line shows above Send', () => {
+    at('2026-12-12T14:00:00Z');
+    mount('en', <MessagingBlock reach={reach({ quietHoursNow: true })} householdId={HH} countryId={GZ} />);
+    const warn = screen.getByText(en.reach.messages.quietWarning);
+    const send = screen.getByRole('button', { name: en.reach.messages.send });
+    expect(warn.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('a staff reply in the history is labelled, and one that failed at send time says why', () => {
+    at('2026-12-20T10:00:00Z');
+    const r = reach();
+    r.thread.items.unshift({ id: 'o:r1', direction: 'out', at: '2026-12-13T10:00:00.000000Z', personId: HEAD, purpose: null, channel: 'whatsapp', status: 'failed', suppressReason: 'reply_window_closed', digitalIdId: null, sentAt: null, body: null, freeText: true });
+    mount('en', <MessagingBlock reach={r} householdId={HH} countryId={GZ} />);
+    const row = within(screen.getByRole('list', { name: en.reach.messages.history })).getAllByRole('listitem')[0]!;
+    expect(row.textContent).toContain(en.reach.messages.staffReply);
+    expect(row.textContent).toContain(en.reach.notSent.replace('{reason}', en.reach.reason.reply_window_closed));
   });
 });
 

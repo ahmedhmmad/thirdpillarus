@@ -4,7 +4,7 @@ import { t, tt } from './strings';
 import { ROLES, SCHOOLING, type Draft, type Lang, type Member, type Role } from './types';
 
 /** One block per person; the first is the person filling in the form (the head). */
-export function StepMembers({ lang, draft, errors, update, blur }: { lang: Lang; draft: Draft; errors: Errors; update: (p: Partial<Draft>) => void; blur: () => void }) {
+export function StepMembers({ lang, draft, errors, update, blur, label }: { lang: Lang; draft: Draft; errors: Errors; update: (p: Partial<Draft>) => void; blur: () => void; label: (id: string, today: string) => string }) {
   const s = tt(lang);
   const members = draft.members ?? [];
   const set = (i: number, patch: Partial<Member>): void => update({ members: members.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
@@ -22,7 +22,7 @@ export function StepMembers({ lang, draft, errors, update, blur }: { lang: Lang;
           <section key={m.key} className="apl-card" aria-labelledby={`apl-p-${i}`}>
             <h2 id={`apl-p-${i}`} className="apl-h2">{head ? t(lang, 'you') : t(lang, 'person', { n: i + 1 })}</h2>
             {head ? null : (
-              <Field id={`role-${i}`} label={t(lang, 'role')} lang={lang}>
+              <Field id={`role-${i}`} label={label('member.role', t(lang, 'role'))} lang={lang}>
                 {(a) => (
                   <select {...a} value={m.role ?? 'child'} onChange={(ev) => { set(i, { role: ev.target.value as Role }); blur(); }}>
                     {roles.map((r) => <option key={r} value={r}>{s.roleOpt[r]}</option>)}
@@ -30,21 +30,21 @@ export function StepMembers({ lang, draft, errors, update, blur }: { lang: Lang;
                 )}
               </Field>
             )}
-            <Field id={`name-${i}`} label={t(lang, 'fullName')} lang={lang} error={e('name')}>
+            <Field id={`name-${i}`} label={label('member.name', t(lang, 'fullName'))} lang={lang} error={e('name')}>
               {(a) => <input {...a} type="text" autoComplete="off" value={m.name ?? ''} onChange={(ev) => set(i, { name: ev.target.value })} onBlur={blur} maxLength={200} />}
             </Field>
-            <Field id={`dob-${i}`} label={t(lang, 'dob')} lang={lang} error={e('dob')}>
+            <Field id={`dob-${i}`} label={label('member.dob', t(lang, 'dob'))} lang={lang} error={e('dob')}>
               {(a) => <input {...a} type="date" min="1900-01-01" value={m.dob ?? ''} onChange={(ev) => set(i, { dob: ev.target.value })} onBlur={blur} />}
             </Field>
             {fixed(m) ? null : (
               <Choice
-                name={`gender-${i}`} legend={t(lang, 'gender')} lang={lang} error={e('gender')} value={m.gender}
+                name={`gender-${i}`} legend={label('member.gender', t(lang, 'gender'))} lang={lang} error={e('gender')} value={m.gender}
                 options={[{ value: 'female', label: t(lang, 'female') }, { value: 'male', label: t(lang, 'male') }]}
                 onChange={(v) => { set(i, { gender: v as 'male' | 'female' }); blur(); }}
               />
             )}
             {m.role === 'child' ? (
-              <Field id={`school-${i}`} label={t(lang, 'school')} lang={lang}>
+              <Field id={`school-${i}`} label={label('member.schooling', t(lang, 'school'))} lang={lang} error={e('schooling')}>
                 {(a) => (
                   <select {...a} value={m.schooling ?? ''} onChange={(ev) => { set(i, { schooling: (ev.target.value || undefined) as Member['schooling'] }); blur(); }}>
                     <option value="">{t(lang, 'choose')}</option>
@@ -60,7 +60,7 @@ export function StepMembers({ lang, draft, errors, update, blur }: { lang: Lang;
                   <button type="button" className="apl-link" onClick={() => set(i, { idNumber: '' })}>{t(lang, 'idChange')}</button>
                 </div>
               ) : (
-                <Field id={`id-${i}`} label={t(lang, 'idNumber')} lang={lang} error={e('idNumber')} help={t(lang, 'idHelp')}>
+                <Field id={`id-${i}`} label={label('member.idNumber', t(lang, 'idNumber'))} lang={lang} error={e('idNumber')} help={t(lang, 'idHelp')}>
                   {(a) => <input {...a} type="text" inputMode="text" autoComplete="off" dir="ltr" value={m.idNumber ?? ''} onChange={(ev) => set(i, { idNumber: ev.target.value })} onBlur={blur} maxLength={40} />}
                 </Field>
               )

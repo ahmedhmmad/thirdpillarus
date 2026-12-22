@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { sql } from 'kysely';
 import { startTestDb, type TestDb } from '@bms/test-db';
-import { LOCKED, PERMISSIONS, ROLE_PERMISSIONS, SnapshotFiguresSchema, periodRange, zeroFigures, type SnapshotFigures } from '@bms/shared';
+import { LOCKED, ORG_WIDE, PERMISSIONS, ROLE_LIMIT, ROLE_PERMISSIONS, VIEW_OF, SnapshotFiguresSchema, periodRange, zeroFigures, type SnapshotFigures } from '@bms/shared';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -106,6 +106,8 @@ describe('reporting (0044)', () => {
     await item('application', ids.hhD, '2026-11-03T10:00:00Z', '2026-11-03T10:00:00Z', { decision: 'deny' });
     await item('application', ids.hhB, '2026-11-04T10:00:00Z', null, null);
     await item('zakat_review', ids.hhA, '2026-11-05T10:00:00Z', '2026-11-07T10:00:00Z', { auto: 'superseded' }, ids.pA1);
+    await item('message_problem', ids.hhA, '2026-11-08T10:00:00Z', null, null);
+    await item('message_problem', ids.hhD, '2026-11-08T10:00:00Z', '2026-11-09T10:00:00Z', { decision: 'called' });
   });
   afterAll(() => db?.stop());
 
@@ -196,6 +198,8 @@ describe('reporting (0044)', () => {
       expect(c.applicationsPending).toBe(1);
       expect(c.attention.openReview).toEqual({ application: 1, missing_documents: 0, safeguarding_visit: 0, zakat_review: 0 });
       expect(c.attention.pendingRateEvents).toBe(1);
+      // only the household with an open message problem counts; the decided one does not
+      expect(c.attention.messageProblems).toBe(1);
     });
 
     it('applications use the country-local date; the average is in whole seconds; the zakat auto-settle is not counted', async () => {
@@ -323,6 +327,11 @@ describe('reporting (0044)', () => {
       expect(rp).toEqual(Object.entries(ROLE_PERMISSIONS).flatMap(([r, ps]) => ps.map((p) => `${r}:${p}`)).sort());
       const lk = (await a(`select permission, role from app.locked_permissions`)).map((r) => `${r.permission}:${r.role}`).sort();
       expect(lk).toEqual(Object.entries(LOCKED).flatMap(([p, rs]) => rs!.map((r) => `${p}:${r}`)).sort());
+      const lim = (await a(`select role, permission from app.role_limits`)).map((r) => `${r.role}:${r.permission}`).sort();
+      expect(lim).toEqual(Object.entries(ROLE_LIMIT).flatMap(([r, ps]) => ps!.map((p) => `${r}:${p}`)).sort());
+      const views = (await a(`select edit, view from app.view_permissions`)).map((r) => `${r.edit}:${r.view}`).sort();
+      expect(views).toEqual(Object.entries(VIEW_OF).map(([e, v]) => `${e}:${v}`).sort());
+      expect((await a(`select permission from app.org_wide_permissions`)).map((r) => r.permission).sort()).toEqual([...ORG_WIDE].sort());
     });
 
     it('app.known_permissions holds exactly PERMISSIONS', async () => {
@@ -331,7 +340,7 @@ describe('reporting (0044)', () => {
     });
 
     it('the tables are not readable by the app roles', async () => {
-      for (const t of ['app.role_permissions', 'app.locked_permissions', 'app.known_permissions']) {
+      for (const t of ['app.role_permissions', 'app.locked_permissions', 'app.known_permissions', 'app.role_limits', 'app.view_permissions', 'app.org_wide_permissions']) {
         await expect(sql.raw(`select * from ${t}`).execute(db.asRole('app_api', [eg], U))).rejects.toThrow(/permission denied/);
         await expect(sql.raw(`select * from ${t}`).execute(db.asRole('app_worker'))).rejects.toThrow(/permission denied/);
       }

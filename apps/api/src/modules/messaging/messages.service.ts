@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
-import type { MessagePurpose, Page, PageQuery } from '@bms/shared';
+import { CountryReachSettingsSchema, type MessagePurpose, type Page, type PageQuery } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, invalidCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
@@ -70,7 +70,13 @@ export interface ReplyRow {
   receivedAt: string;
   /** The number matches no family: only System Admins see these. */
   unknownNumber: boolean;
+  /** Not linked to a household (a number shared by households, or an unknown number): staff may assign it (Task 9). */
+  assignable: boolean;
+  /** The earlier replies from the same number that are still not linked, newest first (for an unknown number: those on this page). */
+  earlierIds: string[];
 }
+
+export interface AssignInput { householdId: string; personId?: string | null; alsoInboundIds?: string[] }
 
 export interface TemplateRow {
   contentSid: string;
@@ -81,6 +87,26 @@ export interface TemplateRow {
   /** What this country sends with it (purpose and language), from its mappings. */
   usedFor: Array<{ purpose: string; language: string }>;
 }
+
+/** The top of the Messages page: this month's figures (the country's own month), its quiet hours, and what it can send with. */
+export interface MessagesSummary {
+  /** Handed to WhatsApp or SMS this month, whatever happened after. */
+  sent: number;
+  delivered: number;
+  failed: number;
+  whatsapp: number;
+  sms: number;
+  /** Micro-dollars charged so far for those messages (a price Twilio has not given yet counts as nothing). */
+  costMicros: number;
+  sentByPurpose: Partial<Record<MessagePurpose, number>>;
+  quietStart: string;
+  quietEnd: string;
+  /** Sending is held, for this country or for every country. */
+  paused: boolean;
+  providers: Record<'whatsapp' | 'sms', ProviderState>;
+}
+/** connected: a sender is chosen and Twilio still has it; unavailable: Twilio no longer has it; not_set: no sender chosen for the country. */
+export type ProviderState = 'connected' | 'unavailable' | 'not_set';
 
 interface Raw {
   id: string; e164: string | null; purpose: MessagePurpose | null; channel: MessageRow['channel']; status: string; suppress_reason: string | null;
@@ -142,6 +168,44 @@ export class MessagesService {
     });
   }
 
+  /** This month's figures for families' WhatsApp and SMS messages (staff email never counts), with the country's quiet hours and senders. */
+  summary(ctx: RequestCtx, countryId: string): Promise<MessagesSummary> {
+    return withTx(ctx, async (tx) => {
+      const c = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+      const parsed = CountryReachSettingsSchema.safeParse(c.settings);
+      const reach = parsed.success ? parsed.data : CountryReachSettingsSchema.parse({});
+      const rows = (await sql<{ purpose: MessagePurpose | null; channel: 'whatsapp' | 'sms'; n: number; delivered: number; failed: number; cost: string }>`
+        select purpose, channel, count(*) filter (where sent_at is not null)::int as n,
+          count(*) filter (where status in ('delivered', 'read'))::int as delivered,
+          count(*) filter (where status in ('failed', 'undelivered'))::int as failed,
+          coalesce(sum(cost_micros), 0)::text as cost
+        from outbox_messages
+        where recipient_kind = 'household' and country_id = ${countryId}::uuid and channel in ('whatsapp', 'sms')
+          -- a message the provider refused outright was never sent, but it did fail
+          and (sent_at is not null or status = 'failed')
+          and coalesce(sent_at, updated_at) >= date_trunc('month', now() at time zone ${c.time_zone}) at time zone ${c.time_zone}
+        group by purpose, channel`.execute(tx)).rows;
+      const total = (pick: (r: (typeof rows)[number]) => number) => rows.reduce((sum, r) => sum + pick(r), 0);
+      const sentByPurpose: Partial<Record<MessagePurpose, number>> = {};
+      for (const r of rows) if (r.purpose) sentByPurpose[r.purpose] = (sentByPurpose[r.purpose] ?? 0) + r.n;
+      const p = (await sql<{ global_paused: boolean | null; wa: string | null; wa_state: string | null; sms: string | null; sms_state: string | null }>`
+        select (select global_paused from messaging_config where id = 1) as global_paused,
+          s.whatsapp_sender_sid as wa, w.state as wa_state, s.sms_sender_sid as sms, m.state as sms_state
+        from (select 1) one
+        left join messaging_country_senders s on s.country_id = ${countryId}::uuid
+        left join twilio_senders w on w.sid = s.whatsapp_sender_sid
+        left join twilio_senders m on m.sid = s.sms_sender_sid`.execute(tx)).rows[0]!;
+      const provider = (sid: string | null, state: string | null): ProviderState => (!sid ? 'not_set' : state === 'available' ? 'connected' : 'unavailable');
+      return {
+        sent: total((r) => r.n), delivered: total((r) => r.delivered), failed: total((r) => r.failed),
+        whatsapp: total((r) => (r.channel === 'whatsapp' ? r.n : 0)), sms: total((r) => (r.channel === 'sms' ? r.n : 0)),
+        costMicros: total((r) => Number(r.cost)), sentByPurpose,
+        quietStart: reach.quietStart, quietEnd: reach.quietEnd, paused: p.global_paused !== false || reach.messagingPaused,
+        providers: { whatsapp: provider(p.wa, p.wa_state), sms: provider(p.sms, p.sms_state) },
+      };
+    });
+  }
+
   /** One message and its timeline: what the database recorded, oldest first. */
   detail(ctx: RequestCtx, countryId: string, id: string): Promise<MessageDetail> {
     return withTx(ctx, async (tx) => {
@@ -169,19 +233,56 @@ export class MessagesService {
   /** The families' replies that are not STOP or START, newest first. Rows from unknown numbers (no country) only for a System Admin. */
   replies(ctx: RequestCtx, countryId: string, admin: boolean, q: PageQuery): Promise<Page<ReplyRow>> {
     const before = decodeIdCursor(q.cursor);
+    type R = { id: string; channel: 'whatsapp' | 'sms'; from_e164: string; body: string | null; received_at: Date; country_id: string | null; linked: boolean; earlier: string[] | null };
     return withTx(ctx, async (tx: Kysely<DB>) => {
-      const own = (await sql<{ id: string; channel: 'whatsapp' | 'sms'; from_e164: string; body: string | null; received_at: Date; country_id: string | null }>`
-        select id::text, channel, from_e164, body, received_at, country_id from inbound_messages
-        where country_id = ${countryId}::uuid and (${before}::bigint is null or id < ${before}::bigint) order by id desc limit ${q.limit + 1}`.execute(tx)).rows;
-      const unknown = admin
+      const own = (await sql<R>`
+        select m.id::text, m.channel, m.from_e164, m.body, m.received_at, m.country_id, (m.household_id is not null) as linked,
+          case when m.household_id is null then array(select e.id::text from inbound_messages e
+            where e.country_id = m.country_id and e.from_e164 = m.from_e164 and e.household_id is null and e.id < m.id order by e.id desc limit 50) end as earlier
+        from inbound_messages m
+        where m.country_id = ${countryId}::uuid and (${before}::bigint is null or m.id < ${before}::bigint) order by m.id desc limit ${q.limit + 1}`.execute(tx)).rows;
+      const unknownRows = admin
         ? (await sql<{ id: string; channel: 'whatsapp' | 'sms'; from_e164: string; body: string | null; received_at: Date }>`
-            select id::text, channel, from_e164, body, received_at from app.unknown_inbound_messages(${before}::bigint, ${q.limit + 1})`.execute(tx)).rows.map((r) => ({ ...r, country_id: null }))
+            select id::text, channel, from_e164, body, received_at from app.unknown_inbound_messages(${before}::bigint, ${q.limit + 1})`.execute(tx)).rows
         : [];
+      // An unknown number's rows are never linked (assigning gives them a country); its earlier rows are those on this page.
+      const unknown: R[] = unknownRows.map((r) => ({
+        ...r, country_id: null, linked: false,
+        earlier: unknownRows.filter((e) => e.from_e164 === r.from_e164 && BigInt(e.id) < BigInt(r.id)).map((e) => e.id),
+      }));
       const merged = [...own, ...unknown].sort((a, b) => Number(BigInt(b.id) - BigInt(a.id)) || 0).slice(0, q.limit + 1);
       const items: ReplyRow[] = merged.slice(0, q.limit).map((r) => ({
         id: r.id, maskedPhone: maskPhone(r.from_e164), channel: r.channel, body: r.body, receivedAt: r.received_at.toISOString(), unknownNumber: r.country_id === null,
+        assignable: !r.linked, earlierIds: r.earlier ?? [],
       }));
       return { items, nextCursor: merged.length > q.limit && items.length ? Buffer.from(items[items.length - 1]!.id).toString('base64url') : null };
+    });
+  }
+
+  /**
+   * Links a reply that is not linked (a shared or an unknown number), plus the earlier ones named in `alsoInboundIds`, to a household of the
+   * country (plan call 8); sets the country on them and their media, opens the "New reply" item and audits `inbound_assigned`.
+   * app.assign_inbound (0078) checks the caller and the rows itself: a row with no country is for a System Admin only.
+   * Without a person, the household's living head is the person (as the webhook links a number of several members).
+   */
+  assign(ctx: RequestCtx, countryId: string, id: string, input: AssignInput): Promise<{ linked: number }> {
+    return withTx(ctx, async (tx) => {
+      const hh = (await sql<{ id: string }>`select id from households where id = ${input.householdId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+      if (!hh) throw new MessagingError('household_country_mismatch', 'The household is not in the selected country. Choose a household of this country.');
+      let personId = input.personId ?? null;
+      if (personId) {
+        const p = (await sql`select 1 from persons where id = ${personId}::uuid and household_id = ${hh.id}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+        if (!p) throw new MessagingError('person_not_in_household', 'The person is not a member of this household. Choose a member of the household.');
+      } else {
+        personId = (await sql<{ id: string }>`select id from persons where household_id = ${hh.id}::uuid and country_id = ${countryId}::uuid and not deceased
+          order by (role_in_household = 'head') desc, created_at, id limit 1`.execute(tx)).rows[0]?.id ?? null;
+        if (!personId) throw new MessagingError('person_not_in_household', 'The household has no living member to link the reply to.');
+      }
+      const ids = [id, ...(input.alsoInboundIds ?? []).filter((x) => x !== id)];
+      const linked = (await sql<{ n: number }>`select app.assign_inbound(${ids}::bigint[], ${countryId}::uuid, ${hh.id}::uuid, ${personId}::uuid) as n`.execute(tx)).rows[0]!.n;
+      if (linked === 0) throw new MessagingError('inbound_not_assignable', 'This reply was not found, is already linked to a household, or needs a System Admin (a number nobody knows).');
+      await sql`select app.audit_business('inbound_assigned', null, ${JSON.stringify({ inboundId: id, householdId: hh.id, personId, countryId, linked })}::jsonb)`.execute(tx);
+      return { linked };
     });
   }
 

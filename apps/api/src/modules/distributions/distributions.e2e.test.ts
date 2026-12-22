@@ -17,7 +17,7 @@ describe('distributions', () => {
   const inC = <T extends { set(k: string, v: string): T }>(r: T, c: string) => r.set('x-country-id', c);
   const idem = <T extends { set(k: string, v: string): T }>(r: T) => r.set('Idempotency-Key', randomUUID());
   const body = (o: object = {}) => ({
-    programId, title: 'Winter cash', status: 'scheduled', date: '2026-12-20', locationId, fundRule: 'zakat_and_sadaqah',
+    programId, title: 'Winter cash', status: 'scheduled', date: '2099-12-20', locationId, fundRule: 'zakat_and_sadaqah',
     fundingSource: 'pool', unit: 'household', currency: 'ILS', items: [{ kind: 'cash', money: { amount: '100.00', currency: 'ILS' } }],
     disclaimerEn: 'Aid is a gift.', disclaimerAr: 'المساعدة هبة.', ...o,
   });
@@ -56,12 +56,9 @@ describe('distributions', () => {
   });
 
   it('a Case Worker creates a scheduled ILS distribution with a reference, a station and a Third Pillar funding row', async () => {
-    const date = (await h.admin<{ date: string }>(
-      "select to_char((now() at time zone time_zone)::date + 2, 'YYYY-MM-DD') as date from countries where id = $1", [gz],
-    ))[0]!.date;
-    const res = await create(worker, { date }).expect(201);
+    const res = await create(worker).expect(201);
     expect(res.body).toMatchObject({
-      refCode: expect.stringMatching(/^DST-GZ-\d{4}$/), status: 'scheduled', live: false, date, unit: 'household', currency: 'ILS',
+      refCode: expect.stringMatching(/^DST-GZ-\d{4}$/), status: 'scheduled', live: false, date: '2099-12-20', unit: 'household', currency: 'ILS',
       recipientsTotal: 0, recipientsCollected: 0, closedWithoutSheet: false,
       items: [{ kind: 'cash', money: { amount: '100.00', currency: 'ILS' } }],
     });
@@ -112,9 +109,9 @@ describe('distributions', () => {
     const st = await idem(inC(h.post(`/api/distributions/${d.id}/stations`, worker, { name: 'Gate 2' }), gz)).expect(201);
     expect(st.body).toMatchObject({ name: 'Gate 2', position: 2 });
     const up = await inC(h.patch(`/api/distributions/${d.id}`, worker, {
-      title: 'Renamed', date: '2026-12-22', items: [{ kind: 'food_parcel', money: { amount: '30.00', currency: 'ILS' } }],
+      title: 'Renamed', date: '2099-12-22', items: [{ kind: 'food_parcel', money: { amount: '30.00', currency: 'ILS' } }],
     }), gz).expect(200);
-    expect(up.body).toMatchObject({ title: 'Renamed', date: '2026-12-22', items: [{ kind: 'food_parcel', money: { amount: '30.00', currency: 'ILS' } }] });
+    expect(up.body).toMatchObject({ title: 'Renamed', date: '2099-12-22', items: [{ kind: 'food_parcel', money: { amount: '30.00', currency: 'ILS' } }] });
     expect(up.body.stations).toHaveLength(2);
   });
 

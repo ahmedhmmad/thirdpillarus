@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { twilioSignature, validateTwilioSignature } from './twilio-fetch';
-import type { PermissionReport, SenderRecord, TemplateRecord, TwilioCreds, TwilioEndpoint, TwilioPort } from './twilio-port';
+import type { MediaFetch, PermissionReport, SendMessage, SenderRecord, TemplateRecord, TwilioCreds, TwilioEndpoint, TwilioPort } from './twilio-port';
 
-const ENDPOINTS: TwilioEndpoint[] = ['account', 'messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders'];
+const ENDPOINTS: TwilioEndpoint[] = ['messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders'];
 
-type FakeMessage = { sid: string; status: string; price: string | null; priceUnit: string | null; errorCode: number | null; dateCreated: Date; to: string; from: string; contentSid?: string };
+type FakeMessage = { sid: string; status: string; price: string | null; priceUnit: string | null; errorCode: number | null; dateCreated: Date; to: string; from: string; contentSid?: string; body?: string };
 
 /**
  * Scriptable Twilio for tests: everything is accepted until told otherwise. Per endpoint, or for one secret value
@@ -21,8 +22,14 @@ export class FakeTwilio implements TwilioPort {
   templates: TemplateRecord[] = [];
   /** When set, listing senders or templates fails with this error (Twilio down, rate limited). */
   listError: Error | null = null;
-  readonly sent: Array<{ sid: string; from: string; to: string; contentSid: string; variables: Record<string, string>; statusCallback: string; channel: 'whatsapp' | 'sms' }> = [];
+  /** Every send; a free text has its `body`, no `contentSid` and empty `variables`. */
+  readonly sent: Array<{ sid: string; from: string; to: string; contentSid?: string; variables: Record<string, string>; body?: string; statusCallback: string; channel: 'whatsapp' | 'sms' }> = [];
   readonly messages = new Map<string, FakeMessage>();
+  /** Reply attachments Twilio holds, by media URL; a delete removes one and is recorded. */
+  readonly media = new Map<string, { body: Buffer; contentType: string }>();
+  readonly mediaDeleted: string[] = [];
+  /** When set, deleting media fails with this error. */
+  mediaDeleteError: Error | null = null;
 
   /** Make `endpoint` answer `status` (default 403) to every API key check. */
   refuse(endpoint: TwilioEndpoint, status = 403): this {
@@ -84,10 +91,12 @@ export class FakeTwilio implements TwilioPort {
     return this.listError ? Promise.reject(this.listError) : Promise.resolve(this.templates.map((t) => ({ ...t, variables: [...t.variables] })));
   }
 
-  send(_c: TwilioCreds, m: { from: string; to: string; contentSid: string; variables: Record<string, string>; statusCallback: string; channel: 'whatsapp' | 'sms' }): Promise<{ sid: string; status: string }> {
-    const sid = `SM${String(this.sent.length + 1).padStart(32, '0')}`;
-    this.sent.push({ sid, ...m });
-    this.messages.set(sid, { sid, status: 'queued', price: null, priceUnit: null, errorCode: null, dateCreated: new Date(), to: m.to, from: m.from, contentSid: m.contentSid });
+  send(_c: TwilioCreds, m: SendMessage): Promise<{ sid: string; status: string }> {
+    // random, so a restarted worker never repeats an SID already stored
+    const sid = `SM${randomUUID().replace(/-/g, '')}`;
+    const { contentSid, variables, body, ...rest } = m;
+    this.sent.push({ sid, ...rest, ...(body !== undefined ? { body, variables: {} } : { contentSid, variables: variables ?? {} }) });
+    this.messages.set(sid, { sid, status: 'queued', price: null, priceUnit: null, errorCode: null, dateCreated: new Date(), to: m.to, from: m.from, ...(contentSid ? { contentSid } : {}), ...(body !== undefined ? { body } : {}) });
     return Promise.resolve({ sid, status: 'queued' });
   }
 
@@ -96,9 +105,22 @@ export class FakeTwilio implements TwilioPort {
     return m ? Promise.resolve({ sid, status: m.status, price: m.price, priceUnit: m.priceUnit, errorCode: m.errorCode }) : Promise.reject(new Error(`no message ${sid}`));
   }
 
-  listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string }>> {
+  listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string; body?: string }>> {
     return Promise.resolve([...this.messages.values()]
       .filter((m) => m.to === q.to && m.from === q.from && m.dateCreated >= q.after && m.dateCreated <= q.before)
-      .map((m) => ({ sid: m.sid, status: m.status, dateCreated: m.dateCreated, ...(m.contentSid ? { contentSid: m.contentSid } : {}) })));
+      .map((m) => ({ sid: m.sid, status: m.status, dateCreated: m.dateCreated, ...(m.contentSid ? { contentSid: m.contentSid } : {}), ...(m.body !== undefined ? { body: m.body } : {}) })));
+  }
+
+  fetchMedia(_c: TwilioCreds, url: string, maxBytes: number): Promise<MediaFetch> {
+    const m = this.media.get(url);
+    if (m && m.body.length > maxBytes) return Promise.resolve({ tooLarge: true });
+    return m ? Promise.resolve({ body: m.body, contentType: m.contentType }) : Promise.reject(new Error(`no media ${url}`));
+  }
+
+  deleteMedia(_c: TwilioCreds, url: string): Promise<void> {
+    if (this.mediaDeleteError) return Promise.reject(this.mediaDeleteError);
+    this.media.delete(url);
+    this.mediaDeleted.push(url);
+    return Promise.resolve();
   }
 }

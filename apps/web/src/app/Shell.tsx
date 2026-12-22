@@ -9,10 +9,10 @@ import { clearAccessToken } from '../features/auth/cognitoToken';
 import { getSignInAdapter } from '../features/auth/signin';
 import { nameFor, useCountries } from '../api/hooks';
 import { hasPermission, useMe, type Me } from '../features/auth/me';
-import { IconBox, IconDashboard, IconHeart, IconIntake, IconLedger, IconLock, IconMessage, IconReview, IconPeople, IconPrograms } from '../ui/icons';
+import { IconDashboard, IconHeart, IconIntake, IconLedger, IconLock, IconMessage, IconPeople, IconPrograms, IconQr, IconReview } from '../ui/icons';
 import { NotificationBell } from './NotificationBell';
 import { SectionNav } from './SectionNav';
-import { adminHome, beneficiariesHome, distributionsHome, ledgerHome, logAssistanceHome, messagesHome, moneyReviewHome, type Section } from './nav';
+import { adminHome, adminTabs, beneficiariesHome, distributionsHome, ledgerHome, logAssistanceHome, messagesHome, moneyReviewHome, programsHome, type Section } from './nav';
 import { WorkspaceBox, WorkspaceProvider } from './workspace';
 import { applyDocumentLang, LANG_KEY, switchLanguage } from '../i18n';
 import type { Lang } from '../i18n/format';
@@ -28,17 +28,25 @@ function useSection(): Section | undefined {
   return undefined;
 }
 
-/** "Role · Country" for each of the user's countries. */
+/**
+ * "Role · Country" for each of the user's countries. The same roles in every country show once: "Role · all countries"
+ * when the user holds every country, otherwise "Role · Egypt, Gaza".
+ */
 function useRoleLine(me: Me | undefined, lang: Lang): string {
   const { t } = useTranslation();
   const countries = useCountries().data?.items;
-  return (me?.countries ?? [])
-    .map((c) => {
-      const row = countries?.find((x) => x.id === c.countryId);
-      const roles = c.roles.map((r) => t(`roles.${r}`, { defaultValue: r })).join(', ');
-      return `${roles} · ${row ? nameFor(row, lang) : c.code}`;
-    })
-    .join(' / ');
+  const held = me?.countries ?? [];
+  const rolesOf = (c: (typeof held)[number]) => c.roles.map((r) => t(`roles.${r}`, { defaultValue: r })).join(', ');
+  const nameOf = (c: (typeof held)[number]) => {
+    const row = countries?.find((x) => x.id === c.countryId);
+    return row ? nameFor(row, lang) : c.code;
+  };
+  const first = held[0];
+  if (first && held.length > 1 && held.every((c) => rolesOf(c) === rolesOf(first))) {
+    const everyCountry = countries !== undefined && countries.every((x) => held.some((c) => c.countryId === x.id));
+    return `${rolesOf(first)} · ${everyCountry ? t('shell.roleAllCountries') : held.map(nameOf).join(', ')}`;
+  }
+  return held.map((c) => `${rolesOf(c)} · ${nameOf(c)}`).join(' / ');
 }
 
 /** The shell inside the user's country workspace (keyed by user, so another user in this browser starts afresh). */
@@ -89,6 +97,9 @@ function ShellLayout() {
   const walletHome = ledgerHome(me);
   const distHome = distributionsHome(me);
   const msgHome = messagesHome(me);
+  const progHome = programsHome(me);
+  // "Admin & settings" only for someone with an admin page beyond the Countries list everyone can read (the mockup's Case Worker has none).
+  const showAdmin = adminTabs(me).length > 1;
   // Beneficiaries is current on its whole section, the household page included (it has no tab row of its own).
   const benCurrent = section === 'beneficiaries' || pathname.startsWith('/beneficiaries');
   const userName = (lang === 'ar' && me?.name_ar) || me?.name_en;
@@ -134,8 +145,8 @@ function ShellLayout() {
             )}
             {distHome && (
               <NavLink to={distHome}>
-                <IconBox />
-                {t('nav.distributions')}
+                <IconQr />
+                {t('nav.distributionsQr')}
               </NavLink>
             )}
             {msgHome && (
@@ -150,16 +161,16 @@ function ShellLayout() {
                 {t('nav.ledger')}
               </NavLink>
             )}
-            {hasPermission(me, 'programs') && (
-              <NavLink to="/programs">
+            {progHome && (
+              <NavLink to={progHome}>
                 <IconPrograms />
                 {t('nav.programs')}
               </NavLink>
             )}
-            <Link to={adminHome(me)} aria-current={section === 'admin' ? 'page' : undefined}>
+            {showAdmin && <Link to={adminHome(me)} aria-current={section === 'admin' ? 'page' : undefined}>
               <IconLock />
               {t('nav.admin')}
-            </Link>
+            </Link>}
           </nav>
           <div className="sidebar-user">
             <div className="sidebar-user-id">
@@ -191,7 +202,7 @@ function ShellLayout() {
         </div>
       </aside>
       <main className="app-main">
-        {section && <SectionNav section={section} />}
+        {section === 'admin' && <SectionNav section="admin" />}
         {locked && (
           <p role="status" className="notice error app-locked">
             {apiErrorText(locked, t)}{' '}

@@ -40,12 +40,20 @@ const reach = {
     { id: D1, holderPersonId: HEAD, holderRole: 'head', issuedAt: '2026-12-01T09:00:00.000Z', revokedAt: null, revokeReason: null, lastMessage: { status: 'delivered', suppressReason: null, channel: 'whatsapp', createdAt: '2026-12-01T09:00:01.000Z' } },
     { id: D2, holderPersonId: SPOUSE, holderRole: 'spouse', issuedAt: '2026-12-01T09:00:00.000Z', revokedAt: null, revokeReason: null, lastMessage: { status: 'suppressed', suppressReason: 'no_consent', channel: 'whatsapp', createdAt: '2026-12-01T09:00:01.000Z' } },
   ],
-  messages: [
-    { id: 'm1', personId: SPOUSE, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'suppressed', suppressReason: 'no_consent', digitalIdId: D2, createdAt: '2026-12-01T09:00:01.000Z', sentAt: null },
-    { id: 'm2', personId: HEAD, purpose: 'approval_digital_id', channel: 'email', status: 'sent', suppressReason: null, digitalIdId: D1, createdAt: '2026-12-01T09:00:01.000Z', sentAt: '2026-12-01T09:00:04.000Z' },
-    { id: 'm3', personId: HEAD, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'read', suppressReason: null, digitalIdId: D1, createdAt: '2026-12-01T09:00:01.000Z', sentAt: '2026-12-01T09:00:03.000Z' },
-    { id: 'm4', personId: HEAD, purpose: 'application_received', channel: 'whatsapp', status: 'delivered', suppressReason: null, digitalIdId: null, createdAt: '2026-11-01T09:00:01.000Z', sentAt: '2026-11-01T09:00:03.000Z' },
-  ],
+  thread: {
+    items: [
+      { id: 'i:0000000000000000012', direction: 'in', at: '2026-12-02T08:15:00.000000Z', personId: HEAD, channel: 'whatsapp', purpose: null, status: null, suppressReason: null, digitalIdId: null, sentAt: null, body: 'شكرًا لكم، وصلتني البطاقة. متى موعد التوزيع القادم؟', freeText: false },
+      // a reply with a picture (opens on click) and a video, which is not kept
+      { id: 'i:0000000000000000011', direction: 'in', at: '2026-12-01T10:00:00.000000Z', personId: HEAD, channel: 'whatsapp', purpose: null, status: null, suppressReason: null, digitalIdId: null, sentAt: null, body: '', freeText: false, media: [{ id: '5', contentType: 'image/jpeg' }, { refused: 'type', contentType: 'video/mp4' }] },
+      { id: 'o:m1', direction: 'out', at: '2026-12-01T09:00:01.000000Z', personId: SPOUSE, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'suppressed', suppressReason: 'no_consent', digitalIdId: D2, sentAt: null, body: null, freeText: false },
+      { id: 'o:m2', direction: 'out', at: '2026-12-01T09:00:01.000000Z', personId: HEAD, purpose: 'approval_digital_id', channel: 'email', status: 'sent', suppressReason: null, digitalIdId: D1, sentAt: '2026-12-01T09:00:04.000Z', body: null, freeText: false },
+      { id: 'o:m3', direction: 'out', at: '2026-12-01T09:00:01.000000Z', personId: HEAD, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'read', suppressReason: null, digitalIdId: D1, sentAt: '2026-12-01T09:00:03.000Z', body: null, freeText: false },
+      { id: 'o:m4', direction: 'out', at: '2026-11-01T09:00:01.000000Z', personId: HEAD, purpose: 'application_received', channel: 'whatsapp', status: 'delivered', suppressReason: null, digitalIdId: null, sentAt: '2026-11-01T09:00:03.000Z', body: null, freeText: false },
+    ],
+    nextCursor: null,
+  },
+  // the page warns above Send in quiet hours (a staff reply still goes at once)
+  quietHoursNow: true,
 };
 
 forEachLook('household-reach', async ({ page, lang }) => {
@@ -53,6 +61,8 @@ forEachLook('household-reach', async ({ page, lang }) => {
   await mockApi(page, withLang(me, lang), {
     [`GET /api/households/${HH}`]: household, [`GET /api/persons/${HEAD}/wakalah`]: [], [`GET /api/households/${HH}/reach`]: reach,
   });
+  // four hours after the family's reply: the free-text reply box is open under it
+  await page.clock.setFixedTime(new Date('2026-12-02T12:15:00Z'));
   await page.goto(`/beneficiaries/${HH}?country=${GZ}`);
   await page.getByRole('tab', { name: T.beneficiaries.tabs.reach }).click();
 
@@ -72,6 +82,21 @@ forEachLook('household-reach', async ({ page, lang }) => {
   await expect(page.locator('[data-cell="sms:application_updates"]').first()).toHaveText(T.reach.consent.notRecorded);
   // Messages: the masked number keeps its direction in Arabic.
   await expect(page.locator('.reach-contact bdi').first()).toHaveCSS('direction', 'ltr');
+  // A reply from the family is an incoming bubble (tile colours, the start corner squared) with its own text direction.
+  const bubble = page.locator('.reach-reply .reach-bubble').first();
+  await expect(bubble).toContainText(T.reach.messages.reply);
+  await expect(bubble).toHaveCSS('background-color', 'rgb(251, 247, 240)');
+  await expect(bubble.locator('.reach-bubble-text')).toHaveCSS('direction', 'rtl');
+  // An older reply's picture opens on click (a 44 px button); its video was not kept and says so.
+  const media = page.locator('.reach-reply .reach-bubble').nth(1);
+  await expect(media.getByRole('button', { name: T.reach.messages.mediaOpen })).toHaveCSS('min-height', '44px');
+  await expect(media).toContainText(T.reach.messages.mediaRefused);
+  // The staff reply box sits under it: hours left, the quiet hours warning above a 44 px Send.
+  const box = page.locator('[data-reply-box]');
+  await expect(box).toContainText(T.reach.messages.hoursLeft.replace('{hours}', '20'));
+  await expect(box).toContainText(T.reach.messages.quietWarning);
+  await box.getByLabel(T.reach.messages.replyLabel).fill(lang === 'ar' ? 'موعد التوزيع القادم يوم الأحد في المركز.' : 'The next distribution is on Sunday at the centre.');
+  await expect(box.getByRole('button', { name: T.reach.messages.send })).toHaveCSS('min-height', '44px');
 
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.reach-block h2, .reach-block h3, .reach-history li, .badge, .reach-why, [role="tab"], button');

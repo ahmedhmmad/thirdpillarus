@@ -39,16 +39,17 @@ forEachLook('review', async ({ page, lang, vp }) => {
   await page.goto('/review');
   await expect(page.getByTestId('review-item')).toHaveCount(1);
 
-  // NeedsReview.dc.html: the kind filters are pills; the chosen one is navy; each item is a card.
-  const all = page.getByRole('button', { name: T.review.allKinds });
+  // NeedsReview.dc.html: the kind filters are pills; the chosen one is navy; the items are rows of one card.
+  const kinds = page.getByRole('group', { name: T.review.kindsLabel });
+  const all = kinds.getByRole('button', { name: new RegExp(`^${T.review.allKinds} ·`) });
   await expect(all).toHaveAttribute('aria-pressed', 'true');
   await expect(all).toHaveCSS('background-color', NAVY);
   await expect(all).toHaveCSS('min-block-size', '40px');
-  await expect(page.getByRole('button', { name: T.review.kinds.safeguarding_visit })).not.toHaveCSS('background-color', NAVY);
+  await expect(kinds.getByRole('button', { name: T.review.kinds.safeguarding_visit })).not.toHaveCSS('background-color', NAVY);
   await expect(page.getByRole('button', { name: T.review.mine })).toHaveCSS('border-radius', '999px');
   const card = page.getByTestId('review-item');
-  await expect(card).toHaveClass(/\bcard\b/);
-  await expect(card.locator('.badge.compact')).toHaveCount(1);
+  await expect(page.locator('.card.rv-list')).toHaveCount(1);
+  await expect(card.locator('.badge.compact')).toHaveText([T.review.kinds.application, T.review.overdue]);
 
   // The decision panel is a tile tinted by mode; the programs are pills (real checkboxes); Confirm is primary.
   const panel = page.locator('form.tile');
@@ -86,8 +87,8 @@ forEachLook('review', async ({ page, lang, vp }) => {
   await expect(page.getByRole('button', { name: T.review.undo })).toHaveCount(1);
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.card h3, .badge, .table td');
-  // The clock is fixed (forEachLook) and so is the decided date, so the meta line is in the baseline, unmasked.
-  await expect(page.getByTestId('review-item').first().locator('.rv-meta')).toContainText(lang === 'ar' ? '2026' : 'Dec 12, 2026');
+  // The clock is fixed (forEachLook) and so is the decided date, so the meta line ("Today") is in the baseline, unmasked.
+  await expect(page.getByTestId('review-item').first().locator('.rv-meta')).toContainText(lang === 'ar' ? 'اليوم' : 'Today');
   await snap(page, `review-done-${lang}-${vp}`, { fullPage: true });
 });
 
@@ -109,6 +110,22 @@ const flaggedEvent = (id: string, flags: string[]) => ({
   createdBy: 'someone-else', person: { id: MONEY_PERSON.id, nameAr: LONG_AR_NAME, nameEn: LONG_AR_NAME }, householdRefCode: 'TP-EG-00418', program: { id: PROG, nameAr: 'غذاء', nameEn: 'Food' },
 });
 
+// A family's reply: the "New reply" card links to the household's Communications tab and can be marked handled.
+forEachLook('review-reply', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const reply = item('b2222222-2222-4222-8222-222222222222', { kind: 'reply', household: { ...item('x').household, status: 'active' } });
+  await mockApi(page, withLang(me, lang), { 'GET /api/review': { items: [reply], nextCursor: null } });
+  await page.goto('/review');
+  const card = page.getByTestId('review-item');
+  await expect(card).toHaveAttribute('data-kind', 'reply');
+  await expect(card.locator('.badge.compact')).toHaveText([T.review.kinds.reply, T.review.overdue]);
+  await expect(card.getByRole('link', { name: T.review.readReply })).toHaveAttribute('href', /tab=reach/);
+  await expect(card.getByRole('button', { name: T.review.markHandled })).toHaveCSS('background-color', NAVY);
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.rv-item h3, .rv-item .badge, .rv-actions a, .rv-actions button');
+  await snap(page, `review-reply-${lang}-${vp}`, { fullPage: true });
+});
+
 forEachLook('review-money', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
   await mockApi(page, withLang(moneyMe, lang), {
@@ -117,8 +134,7 @@ forEachLook('review-money', async ({ page, lang, vp }) => {
   });
   await page.goto('/review?view=money');
   await expect(page.getByTestId('money-reversal-item')).toHaveCount(2);
-  const tab = page.getByRole('navigation', { name: T.nav.viewsLabel }).getByRole('link', { name: T.nav.reviewMoney });
-  await expect(tab).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: T.nav.viewsLabel }).getByRole('link', { name: T.nav.review })).toHaveAttribute('aria-current', 'page');
 
   // The Money tab uses the same card, tile and compact badge classes as the queue; approvals are chips.
   await expect(page.getByTestId('money-flagged-item').first()).toHaveClass(/\bcard\b/);
@@ -154,8 +170,8 @@ forEachLook('review-distributions', async ({ page, lang, vp }) => {
   await page.goto('/review?view=distributions');
   await expect(page.getByTestId('distribution-review-item')).toHaveCount(3);
   for (const k of ['duplicate', 'override', 'missing_sheet'] as const) await expect(page.getByRole('heading', { level: 2, name: D.sections[k] })).toBeVisible();
-  // The tab is the current one in the views row; the missing-sheet chip is the warn tone, the added family's is info.
-  await expect(page.getByRole('navigation', { name: T.nav.viewsLabel }).getByRole('link', { name: T.nav.reviewDistributions })).toHaveAttribute('aria-current', 'page');
+  // Its pill is the pressed one in Needs review; the missing-sheet chip is the warn tone, the added family's is info.
+  await expect(page.getByRole('group', { name: T.review.kindsLabel }).getByRole('button', { name: T.review.views.distributions, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('distribution-missing_sheet').locator('.badge')).toHaveCSS('background-color', 'rgb(251, 235, 211)');
   await expect(page.getByTestId('distribution-override').getByRole('button', { name: D.acknowledge })).toHaveClass(/primary/);
 
@@ -184,4 +200,41 @@ forEachLook('review-distributions', async ({ page, lang, vp }) => {
   await expectFocusVisible(page, confirm);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `review-distributions-${lang}-${vp}`, { fullPage: true });
+});
+
+// NeedsReview.dc.html: program suggestion, call needed (with the next distribution and Log call), application needed, outside aid review.
+forEachLook('review-kinds', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const staff = { ...me, countries: [{ ...me.countries[0]!, permissions: [...me.countries[0]!.permissions, 'records_edit', 'intake', 'invitations', 'messages'] }] };
+  const household = { ...item('x').household, status: 'active', source: 'staff', people: 4 };
+  const recent = new Date(Date.parse(FIXED_NOW) - 2 * 86_400_000).toISOString();
+  const row = (n: number, over: Record<string, unknown>) => item(`d${n}111111-1111-4111-8111-111111111111`, { household, createdAt: recent, ...over });
+  await mockApi(page, withLang(staff, lang), {
+    'GET /api/review': { items: [
+      row(1, { kind: 'program_suggestion', program: { id: PROG, nameAr: 'دعم السكن', nameEn: 'Housing Support', extras: null, ready: false } }),
+      row(2, {
+        kind: 'message_problem',
+        nextDistribution: { title: lang === 'ar' ? 'طرود الشتاء' : 'Winter food parcels', date: '2026-12-16', startTime: '09:00', endTime: '15:00', lateUntil: '2026-12-23', place: lang === 'ar' ? 'المركز المجتمعي' : 'Community centre', address: lang === 'ar' ? 'بلوك 4' : 'Block 4' },
+        calls: [{ id: 'k1', at: recent, by: { nameAr: 'أمينة', nameEn: 'Amina' }, reached: false, note: null }],
+      }),
+      row(3, { kind: 'application_needed', person: { id: 'p1', nameAr: 'أحمد', nameEn: 'Ahmad' }, note: lang === 'ar' ? 'يفضل الاتصال مساءً' : 'best reached in the evening' }),
+      row(4, { kind: 'outside_aid', outsideAid: { reviewedOn: '2025-11-20', dueOn: '2026-11-20', days: -21, current: [{ organisation: lang === 'ar' ? 'لجنة الزكاة' : 'Zakat committee', aidType: lang === 'ar' ? 'طرود غذائية' : 'Food parcels' }] },
+        programMatches: [{ id: 'm1', nameEn: 'Housing Support', nameAr: 'دعم السكن', inReview: false }, { id: 'm2', nameEn: 'Food Parcels', nameAr: 'طرود غذائية', inReview: true }] }),
+    ], nextCursor: null },
+  });
+  await page.goto('/review');
+  const rows = page.getByTestId('review-item');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(3).locator('.badge.compact')).toHaveText([T.review.kinds.outside_aid, T.review.overdue]);
+  await expect(rows.nth(3).getByRole('link', { name: T.programBacklog.fit })).toBeVisible();
+  await expect(rows.nth(1).getByRole('group', { name: T.review.call.next })).toContainText('09:00–15:00');
+  await rows.nth(1).getByRole('button', { name: T.review.call.log }).click();
+  await page.getByLabel(T.review.call.notReached).check();
+  const save = page.getByRole('button', { name: T.review.call.save });
+  await expect(save).toHaveCSS('background-color', NAVY);
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.rv-item h3, .rv-item .badge, .rv-actions a, .rv-actions button, .rv-next *');
+  await expectFocusVisible(page, save);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `review-kinds-${lang}-${vp}`, { fullPage: true });
 });

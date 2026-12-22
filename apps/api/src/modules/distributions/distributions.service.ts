@@ -1,14 +1,16 @@
 import { Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  Money, ROLES, ROLE_PERMISSIONS, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type UpdateDistributionInput,
+  effectivePermissions, Money, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type PermissionOverride, type Role, type UpdateDistributionInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { FILE_STORE, type FileStore } from '../families/file-store';
 import { collectionFileLinks, type CollectionFileLinks } from './collection-files';
+import { OutboxService } from '../messaging/outbox.service';
 import { DistributionError } from './distributions.errors';
+import { queueReminders, rescheduleReminders } from './reminders';
 
 type CurrencyCode = CreateDistributionInput['currency'];
 type MoneyView = { amount: string; currency: CurrencyCode };
@@ -149,7 +151,15 @@ function assertItems(items: { kind: string; item?: string }[]): void {
 
 @Injectable()
 export class DistributionsService {
-  constructor(@Inject(FILE_STORE) private readonly fileStore: FileStore) {}
+  constructor(
+    @Inject(FILE_STORE) private readonly fileStore: FileStore,
+    @Inject(OutboxService) readonly outbox: OutboxService,
+  ) {}
+
+  /** A change that makes queued reminders wrong: new version, unsent ones cancelled, a new set while still scheduled. */
+  rescheduleReminders(tx: Kysely<DB>, id: string): Promise<void> {
+    return rescheduleReminders(tx, this.outbox, id);
+  }
 
   async create(ctx: RequestCtx, countryId: string, input: CreateDistributionInput): Promise<DistributionView> {
     return withTx(ctx, async (tx) => {
@@ -179,6 +189,7 @@ export class DistributionsService {
       for (const u of input.staffIds ?? []) await sql`insert into distribution_staff (distribution_id, user_id) values (${id}::uuid, ${u}::uuid)`.execute(tx);
       // items are only writable while pending (0037 guard), so the requested status is applied last
       if (input.status !== 'pending') await sql`update distributions set status = ${input.status} where id = ${id}::uuid`.execute(tx);
+      await queueReminders(tx, this.outbox, id);
       return this.load(tx, countryId, id);
     });
   }
@@ -186,8 +197,8 @@ export class DistributionsService {
   async update(ctx: RequestCtx, countryId: string, id: string, input: UpdateDistributionInput): Promise<DistributionView> {
     return withTx(ctx, async (tx) => {
       const d = await lockOpenDistribution(tx, countryId, id);
-      const cur = (await sql<{ date: string; late_until: string | null; recipients: string }>`
-        select to_char(date, 'YYYY-MM-DD') as date, to_char(late_until, 'YYYY-MM-DD') as late_until,
+      const cur = (await sql<{ date: string; late_until: string | null; location_id: string; recipients: string }>`
+        select to_char(date, 'YYYY-MM-DD') as date, to_char(late_until, 'YYYY-MM-DD') as late_until, location_id,
                (select count(*) from distribution_recipients r where r.distribution_id = d.id)::text as recipients
         from distributions d where id = ${id}::uuid`.execute(tx)).rows[0]!;
       const date = input.date ?? cur.date;
@@ -222,6 +233,10 @@ export class DistributionsService {
           disclaimer_en = coalesce(${input.disclaimerEn ?? null}, disclaimer_en),
           disclaimer_ar = coalesce(${input.disclaimerAr ?? null}, disclaimer_ar)
         where id = ${id}::uuid`.execute(tx);
+      // what a reminder says or whether it is due changed: the reminders follow (call 2)
+      const moved = (input.status !== undefined && input.status !== d.status) || date !== cur.date || late !== cur.late_until
+        || (input.locationId !== undefined && input.locationId !== cur.location_id);
+      if (moved) await this.rescheduleReminders(tx, id);
       return this.load(tx, countryId, id);
     });
   }
@@ -283,12 +298,15 @@ export class DistributionsService {
     });
   }
 
-  /** Active users with a role in the country whose role holds `distributions` (per-user overrides are not read here). */
+  /** Active users who hold `distributions` in the country: by their role, with the changes made for them alone. */
   staff(ctx: RequestCtx, countryId: string): Promise<StaffView[]> {
-    const roles = ROLES.filter((r) => ROLE_PERMISSIONS[r].includes('distributions'));
-    return withTx(ctx, async (tx) => (await sql<{ id: string; name_en: string; name_ar: string | null }>`
-      select distinct u.id, u.name_en, u.name_ar from users u join user_country_roles r on r.user_id = u.id
-      where r.country_id = ${countryId}::uuid and r.role = any (${roles}::text[]) and u.deactivated_at is null order by u.name_en, u.id`.execute(tx)).rows
+    return withTx(ctx, async (tx) => (await sql<{ id: string; name_en: string; roles: Role[]; changes: PermissionOverride[] }>`
+      select u.id, u.name_en, array_agg(r.role) as roles,
+        coalesce((select jsonb_agg(jsonb_build_object('permission', o.permission, 'effect', o.effect)) from user_permission_overrides o
+          where o.user_id = u.id and o.country_id = ${countryId}::uuid), '[]') as changes
+      from users u join user_country_roles r on r.user_id = u.id
+      where r.country_id = ${countryId}::uuid and u.deactivated_at is null group by u.id, u.name_en order by u.name_en, u.id`.execute(tx)).rows
+      .filter((u) => effectivePermissions(u.roles, u.changes).includes('distributions'))
       .map((u) => ({ id: u.id, name: u.name_en })));
   }
 

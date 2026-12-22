@@ -1,9 +1,9 @@
 import { ApiError } from '../../api/client';
 import { canSeeDistributions, canSeeMoney } from '../../app/nav';
-import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason } from '@bms/shared';
+import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason, type OutsideAidReview, type ProgramMatch, type SuggestedProgram } from '@bms/shared';
 import type { TFunction } from 'i18next';
 import { apiErrorText, refusal } from '../../api/error-text';
-import { formatDate, type Lang } from '../../i18n/format';
+import { formatDate, formatDay, localeFor, type Lang } from '../../i18n/format';
 import { reversalErrorText } from '../assistance/money-model';
 import type { Text } from '../assistance/log-model';
 import { bodyOf, errorKey } from '../beneficiaries/errors';
@@ -13,8 +13,9 @@ export type Meeting = { date: string; method: 'in_person' | 'video' };
 const text = (s: string) => s.trim();
 
 /** The approve / waiting-list body, or null while a program, the meeting date or its method is missing. */
-export function approveBody(decision: 'approve' | 'waiting_list', programIds: string[], meeting: { date: string; method: string }, comment: string) {
-  if (programIds.length === 0 || !meeting.date || (meeting.method !== 'in_person' && meeting.method !== 'video')) return null;
+/** `emptyOk`: program fit was sent with no program chosen, so the family is added with no enrolments. */
+export function approveBody(decision: 'approve' | 'waiting_list', programIds: string[], meeting: { date: string; method: string }, comment: string, emptyOk = false) {
+  if ((programIds.length === 0 && !emptyOk) || !meeting.date || (meeting.method !== 'in_person' && meeting.method !== 'video')) return null;
   return { decision, programIds, meeting: { date: meeting.date, method: meeting.method } as Meeting, ...(text(comment) ? { comment: text(comment) } : {}) };
 }
 
@@ -34,9 +35,84 @@ export function zakatBody(outcome: string, reason: string) {
   return { outcome, reason: text(reason) };
 }
 
-/** Undo is offered only on an application decided today (UTC) by the signed-in user. The server checks all of it again. */
+/** Undo is offered only on an application or a program suggestion decided today (UTC) by the signed-in user. The server checks all of it again. */
 export function canUndo(item: { kind: string; status: string; decidedBy: string | null; decidedAt: string | null }, userId: string | undefined, now: Date = new Date()): boolean {
-  return item.kind === 'application' && item.status === 'done' && Boolean(userId) && item.decidedBy === userId && item.decidedAt !== null && item.decidedAt.slice(0, 10) === now.toISOString().slice(0, 10);
+  return (item.kind === 'application' || item.kind === 'program_suggestion') && item.status === 'done' && Boolean(userId) && item.decidedBy === userId && item.decidedAt !== null && item.decidedAt.slice(0, 10) === now.toISOString().slice(0, 10);
+}
+
+const DAY_MS = 86_400_000;
+export const OVERDUE_DAYS = 7;
+export const daysWaiting = (iso: string, now: Date = new Date()): number => Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / DAY_MS));
+export const isOverdue = (iso: string, now: Date = new Date()): boolean => daysWaiting(iso, now) > OVERDUE_DAYS;
+
+/** "Today", "Yesterday", "3 days ago", by the country's calendar (the viewer's until the country is known). */
+export function daysAgoText(iso: string, lang: Lang, timeZone: string | undefined, now: Date = new Date()): string {
+  const day = (d: Date) => Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)) / DAY_MS;
+  const text = new Intl.RelativeTimeFormat(localeFor(lang), { numeric: 'auto' }).format(Math.min(0, day(new Date(iso)) - day(now)), 'day');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** An outside aid review is late once its due date is past; every other item after a week. */
+export const isLate = (i: { createdAt: string; outsideAid?: OutsideAidReview | null }): boolean => (i.outsideAid ? i.outsideAid.days < 0 : isOverdue(i.createdAt));
+
+/** "Outside aid last reviewed 20 Nov 2025 · review due 20 Nov 2026 (in 14 days) · receives Food parcels (Zakat committee)". */
+function aidText(a: OutsideAidReview, t: TFunction, lang: Lang): string {
+  const list = a.current?.map((e) => t('review.aid.entry', { type: e.aidType, from: e.organisation })).join(lang === 'ar' ? '، ' : ', ');
+  return [
+    a.reviewedOn ? t('review.aid.last', { date: formatDay(a.reviewedOn, lang) }) : t('review.aid.never'),
+    a.days < 0 ? t('review.aid.past', { date: formatDay(a.dueOn, lang) }) : t('review.aid.due', { date: formatDay(a.dueOn, lang), n: a.days }),
+    a.current ? (list ? t('review.aid.receives', { list }) : t('review.aid.none')) : '',
+  ].filter(Boolean).join(' · ');
+}
+
+/** Program fit of a family, opened in its country. */
+export const fitPath = (householdId: string, countryId: string): string => `/intake/program-fit/${encodeURIComponent(householdId)}?country=${countryId}`;
+/** A program an approved family matches, and whether it already waits for an approver: "Food Parcels · in Needs review". */
+export function matchName(m: ProgramMatch, t: TFunction, lang: Lang): string {
+  const program = (lang === 'ar' && m.nameAr) || m.nameEn;
+  return m.inReview ? t('programBacklog.inReview', { program }) : program;
+}
+
+/** What a queue row is about: how the application came in and who it is for, or the documents still missing. */
+export function itemText(i: { kind: string; household: { source: string; people: number; familyType: string | null }; missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null; outsideAid?: OutsideAidReview | null; program?: SuggestedProgram | null; note?: string | null }, t: TFunction, lang: Lang): string {
+  if (i.program) return t('review.suggested', { program: lang === 'ar' ? i.program.nameAr : i.program.nameEn });
+  if (i.kind === 'application_needed') return [t('review.applicationWhat'), i.note ? t('review.applicationNote', { note: i.note }) : ''].filter(Boolean).join(' · ');
+  if (i.kind === 'message_problem') return t('review.call.what');
+  if (i.outsideAid) return aidText(i.outsideAid, t, lang);
+  const family = i.household.familyType ? t(`beneficiaries.familyShort.${i.household.familyType}`, { defaultValue: '' }) : '';
+  const parts = i.kind === 'missing_documents' && i.missingDocuments?.length
+    ? i.missingDocuments.map((d) => t('review.missing', { doc: lang === 'ar' ? d.nameAr : d.nameEn, n: d.people }))
+    : i.kind === 'safeguarding_visit' ? [family, t('review.safeguardingWhat')]
+    : [i.kind === 'application' ? t(`review.source.${i.household.source}`, { defaultValue: '' }) : '', t('review.people', { n: i.household.people }), family];
+  return parts.filter(Boolean).join(' · ');
+}
+
+/** The period of Completed reviews: the last 24 hours, 7 days (the start) or 30 days, or two calendar dates. */
+export type DonePeriod = { kind: '1' | '7' | '30' } | { kind: 'custom'; from: string; to: string };
+const isDate = (s: string | null): s is string => /^\d{4}-\d{2}-\d{2}$/.test(s ?? '') && !Number.isNaN(Date.parse(s!));
+export function readDonePeriod(sp: URLSearchParams): DonePeriod {
+  const from = sp.get('from'), to = sp.get('to');
+  if (isDate(from) && isDate(to) && from <= to) return { kind: 'custom', from, to };
+  const w = sp.get('within');
+  return { kind: w === '1' || w === '30' ? w : '7' };
+}
+/** How far ahead of UTC the zone is at an instant, in ms. */
+function zoneOffset(at: number, timeZone: string): number {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' });
+  const v = Object.fromEntries(f.formatToParts(at).map((x) => [x.type, Number(x.value)]));
+  return Date.UTC(v.year!, v.month! - 1, v.day!, v.hour!, v.minute!, v.second!) - at;
+}
+/** The instant a day (counted in UTC days, `plus` days on) starts in the zone. Read twice: the first guess can fall on the other side of a clock change. */
+function dayStart(date: string, plus: number, timeZone: string): string {
+  const utc = Date.parse(date) + plus * DAY_MS;
+  const guess = utc - zoneOffset(utc, timeZone);
+  return new Date(utc - zoneOffset(guess, timeZone)).toISOString();
+}
+
+/** The API's `since` (and `until`, exclusive). Custom dates are whole days of the country's calendar, both included, so everyone reads the same totals. */
+export function periodBounds(p: DonePeriod, timeZone: string, now: Date = new Date()): Record<string, string> {
+  if (p.kind !== 'custom') return { since: new Date(now.getTime() - Number(p.kind) * DAY_MS).toISOString() };
+  return { since: dayStart(p.from, 0, timeZone), until: dayStart(p.to, 1, timeZone) };
 }
 
 /** One Idempotency-Key per distinct request body: a retry of the same body replays, an edited body gets a fresh key. */
@@ -52,6 +128,8 @@ export function keyFor() {
 const CODES = new Set([
   'safeguarding_pending', 'own_intake', 'already_decided', 'changed_since', 'stale_assessment', 'no_settings', 'not_pending_review', 'program_unavailable',
   'visit_in_future', 'not_decider', 'undo_window_closed', 'not_decided', 'wrong_kind',
+  'program_fit_not_sent', 'program_fit_changed',
+  'message_problem_not_open', 'not_active', 'already_enrolled', 'suggestion_needs_details', 'person_not_in_family', 'application_needed_open',
 ]);
 
 /** The i18n key for a review failure. Never the server's English text. */

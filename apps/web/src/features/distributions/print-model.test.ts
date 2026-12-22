@@ -35,7 +35,7 @@ describe('sheet columns', () => {
 describe('sheet header', () => {
   it('shows the day and the time range, Latin digits in Arabic', () => {
     expect(sheetWhen({ date: '2026-10-30', startTime: '09:00', endTime: '15:00' }, 'ar')).toMatch(/^[^٠-٩]*2026[^٠-٩]*09:00 – 15:00$/);
-    expect(sheetWhen({ date: '2026-10-30', startTime: null, endTime: null }, 'en')).toBe('Oct 30, 2026');
+    expect(sheetWhen({ date: '2026-10-30', startTime: null, endTime: null }, 'en')).toBe('30 Oct 2026');
   });
   it('the place is the name and, when there is one, the address', () => {
     expect(sheetPlace({ locationName: 'Community centre', locationAddress: 'Block 4' })).toBe('Community centre، Block 4');

@@ -11,6 +11,7 @@ class StationInfo {
 /// The parts of a distribution's header (`FieldDistributionHeaderSchema`) the scan, family and lookup screens read.
 class DistributionInfo {
   const DistributionInfo({
+    this.countryId,
     required this.id,
     required this.title,
     required this.refCode,
@@ -23,12 +24,10 @@ class DistributionInfo {
     required this.locationName,
     this.fundingSource = 'pool',
     this.lateUntil,
-    this.countryId,
     this.heldReview = false,
     this.attachments = false,
   });
 
-  final String? countryId;
   factory DistributionInfo.fromHeader(
     Map<String, dynamic> h, {
     String? countryId,
@@ -59,6 +58,7 @@ class DistributionInfo {
   );
 
   final String id;
+  final String? countryId;
   final String title;
   final String refCode;
   final String status;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FetchTwilio, validateTwilioSignature } from './twilio-fetch';
+import { FakeTwilio } from './twilio-fake';
 import { ENDPOINT_HINTS, isTwilioUnreachableStatus } from './twilio-port';
 
 const creds = { accountSid: 'AC' + 'a'.repeat(32), apiKeySid: 'SK' + 'b'.repeat(32), apiKeySecret: 'secret-value' };
@@ -22,9 +23,16 @@ describe('FetchTwilio credential checks', () => {
   it('checkApiKey reports which endpoint refused (403 on Content)', async () => {
     const { tw } = stub([['content.twilio.com', 403]]);
     const report = await tw.checkApiKey(creds);
-    expect(report.map((r) => r.endpoint)).toEqual(['account', 'messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders']);
+    expect(report.map((r) => r.endpoint)).toEqual(['messages', 'content', 'incoming_phone_numbers', 'messaging_services', 'whatsapp_senders']);
     expect(report.filter((r) => !r.ok)).toEqual([{ endpoint: 'content', ok: false, status: 403 }]);
     expect(ENDPOINT_HINTS.content).toBe('This API key cannot read message templates. Give it Content read access in Twilio.');
+  });
+
+  it('checkApiKey never reads the account resource, which Twilio refuses to every API key', async () => {
+    const { tw, calls } = stub([[`/Accounts/${creds.accountSid}.json`, 403]]);
+    const report = await tw.checkApiKey(creds);
+    expect(report.every((r) => r.ok)).toBe(true);
+    expect(calls.some((c) => c.url.endsWith(`/Accounts/${creds.accountSid}.json`))).toBe(false);
   });
 
   it('checkApiKey probes the WhatsApp senders endpoint the sync uses, with its own entry and hint', async () => {
@@ -38,9 +46,9 @@ describe('FetchTwilio credential checks', () => {
   it('checkApiKey asks for one page of each endpoint with Basic auth by the API key', async () => {
     const { tw, calls } = stub();
     await tw.checkApiKey(creds);
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(5);
     for (const c of calls) {
-      if (!c.url.endsWith('.json')) expect(c.url).toContain('PageSize=1'); // every list asks for one page; the account fetch is a single resource
+      expect(c.url).toContain('PageSize=1'); // every check is a one-page list
       expect((c.init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from(`${creds.apiKeySid}:${creds.apiKeySecret}`).toString('base64')}`);
     }
   });
@@ -97,19 +105,81 @@ describe('FetchTwilio sending and lookup', () => {
     expect(form.has('From')).toBe(false);
     expect(form.get('To')).toBe('+15550002');
   });
+  it('a free-text send posts Body and no ContentSid or ContentVariables', async () => {
+    const { tw, calls } = stub([], { 'Messages.json': { sid: 'SM2', status: 'queued' } });
+    await tw.send(creds, { from: '+15550001', to: '+15550002', body: 'مرحبا', statusCallback: 'https://x/cb', channel: 'whatsapp' });
+    const form = new URLSearchParams(calls[0]!.init.body as string);
+    expect(Object.fromEntries(form)).toEqual({ From: 'whatsapp:+15550001', To: 'whatsapp:+15550002', Body: 'مرحبا', StatusCallback: 'https://x/cb' });
+  });
+  it('the fake records a free-text send with its body and no template', async () => {
+    const fake = new FakeTwilio();
+    await fake.send(creds, { from: '+1', to: '+2', body: 'Hi', statusCallback: 'u', channel: 'sms' });
+    expect(fake.sent[0]).toMatchObject({ body: 'Hi', variables: {} });
+    expect(fake.sent[0]!.contentSid).toBeUndefined();
+  });
   it('a refused send throws with the status and no body', async () => {
     const { tw } = stub([['Messages.json', 429]]);
     await expect(tw.send(creds, { from: '+1', to: '+2', contentSid: 'HX1', variables: {}, statusCallback: 'u', channel: 'sms' })).rejects.toMatchObject({ status: 429 });
+  });
+  it('fetchMedia GETs a Twilio media URL with the API key and returns its bytes and type; deleteMedia DELETEs it, a 404 counts as gone', async () => {
+    const url = `https://api.twilio.com/2010-04-01/Accounts/${creds.accountSid}/Messages/MM1/Media/ME1`;
+    const { tw, calls } = stub([['Media/ME404', 404]]);
+    const got = await tw.fetchMedia(creds, url, 1000) as { body: Buffer; contentType: string | null };
+    expect(got.body.toString()).toBe('{}');
+    expect(got.contentType).toMatch(/^text\/plain/);
+    expect(calls[0]!.init.headers).toMatchObject({ Authorization: `Basic ${Buffer.from(`${creds.apiKeySid}:${creds.apiKeySecret}`).toString('base64')}` });
+    await tw.deleteMedia(creds, url);
+    expect(calls[1]).toMatchObject({ url, init: { method: 'DELETE' } });
+    await expect(tw.deleteMedia(creds, url.replace('ME1', 'ME404'))).resolves.toBeUndefined();
+  });
+  it('media calls refuse a URL that is not Twilio\'s API (the URL comes from the webhook) and throw on a refusal', async () => {
+    const { tw, calls } = stub([['Media/ME5', 503]]);
+    await expect(tw.fetchMedia(creds, 'https://evil.example/Media/ME1', 1000)).rejects.toThrow(/not a Twilio media URL/);
+    await expect(tw.deleteMedia(creds, 'http://api.twilio.com/2010-04-01/x')).rejects.toThrow(/not a Twilio media URL/);
+    expect(calls).toHaveLength(0);
+    await expect(tw.fetchMedia(creds, 'https://api.twilio.com/2010-04-01/Accounts/AC/Messages/MM/Media/ME5', 1000)).rejects.toMatchObject({ status: 503 });
+  });
+  it('fetchMedia stops at the limit: a declared size over it is refused unread; a stream with no size is cut once it passes the limit', async () => {
+    const url = 'https://api.twilio.com/2010-04-01/Accounts/AC/Messages/MM/Media/ME1';
+    let pulled = 0;
+    const big = (declared: boolean) => (() => {
+      const stream = new ReadableStream<Uint8Array>({
+        pull(ctl) { pulled += 1; if (pulled > 100) ctl.close(); else ctl.enqueue(new Uint8Array(1024)); },
+      });
+      return Promise.resolve(new Response(stream, { status: 200, headers: declared ? { 'content-length': String(11 * 1024 * 1024) } : {} }));
+    }) as unknown as typeof fetch;
+    expect(await new FetchTwilio(big(true)).fetchMedia(creds, url, 10 * 1024 * 1024)).toEqual({ tooLarge: true });
+    expect(pulled).toBeLessThanOrEqual(1);
+    pulled = 0;
+    expect(await new FetchTwilio(big(false)).fetchMedia(creds, url, 10 * 1024)).toEqual({ tooLarge: true });
+    expect(pulled).toBeLessThan(20);
+  });
+  it('a refused media call throws an error that does not carry the media URL', async () => {
+    const url = 'https://api.twilio.com/2010-04-01/Accounts/ACsecret/Messages/MMsecret/Media/MEsecret';
+    const { tw } = stub([['MEsecret', 500]]);
+    for (const p of [tw.fetchMedia(creds, url, 100), tw.deleteMedia(creds, url)]) {
+      const e = await p.catch((x: Error) => x) as Error & { url: string };
+      expect(e).toMatchObject({ status: 500 });
+      expect(`${e.message} ${e.url} ${e.stack}`).not.toMatch(/secret|api\.twilio\.com/);
+    }
+  });
+  it('the fake serves media it holds, counts deletes and can fail them', async () => {
+    const fake = new FakeTwilio();
+    fake.media.set('https://api.twilio.com/m/1', { body: Buffer.from('x'), contentType: 'image/jpeg' });
+    expect(await fake.fetchMedia(creds, 'https://api.twilio.com/m/1', 1000)).toEqual({ body: Buffer.from('x'), contentType: 'image/jpeg' });
+    await fake.deleteMedia(creds, 'https://api.twilio.com/m/1');
+    expect(fake.mediaDeleted).toEqual(['https://api.twilio.com/m/1']);
+    expect(fake.media.size).toBe(0);
   });
   it('fetchMessage maps price, unit and error code', async () => {
     const { tw } = stub([], { 'Messages/SM1.json': { sid: 'SM1', status: 'delivered', price: '-0.0050', price_unit: 'USD', error_code: null } });
     expect(await tw.fetchMessage(creds, 'SM1')).toEqual({ sid: 'SM1', status: 'delivered', price: '-0.0050', priceUnit: 'USD', errorCode: null });
   });
-  it('listTemplates maps approval states: received is pending, no approval request is missing', async () => {
+  it('listTemplates maps approval states: received is pending, no approval request is not_submitted', async () => {
     const mk = (sid: string, whatsapp?: string) => ({ sid, friendly_name: sid, language: 'ar', variables: { '1': 'x' }, types: { 'twilio/text': { body: 'hi {{1}}' } }, approval_requests: whatsapp ? { whatsapp: { status: whatsapp } } : {} });
     const { tw } = stub([], { ContentAndApprovals: { contents: [mk('HX1', 'approved'), mk('HX2', 'received'), mk('HX3', 'rejected'), mk('HX4')], meta: { next_page_url: null } } });
     const t = await tw.listTemplates(creds);
-    expect(t.map((x) => x.whatsappState)).toEqual(['approved', 'pending', 'rejected', 'missing']);
+    expect(t.map((x) => x.whatsappState)).toEqual(['approved', 'pending', 'rejected', 'not_submitted']);
     expect(t[0]).toMatchObject({ contentSid: 'HX1', language: 'ar', variables: ['1'], body: 'hi {{1}}' });
   });
 });

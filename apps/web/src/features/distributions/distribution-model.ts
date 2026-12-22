@@ -1,5 +1,5 @@
 import {
-  AID_KINDS, Money, normalizeDigits,
+  AID_KINDS, Money, distributionTitle, normalizeDigits,
   type AidKind, type CreateDistributionInput, type CurrencyCode, type FundRule, type RecipientUnit, type UpdateDistributionInput,
 } from '@bms/shared';
 
@@ -134,8 +134,26 @@ export const listStatus = (d: { status: string; live: boolean }): ListStatus => 
 
 /** "Winter food parcels – December 2026": the title suggested from the program name and the date's month (en or ar month name). */
 export function suggestTitle(programName: string, date: string, lang: string): string {
-  if (!programName) return '';
-  const d = date ? new Date(`${date}T12:00:00Z`) : new Date();
-  const month = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d);
-  return `${programName} – ${month}`;
+  return distributionTitle(programName, date || new Date().toISOString().slice(0, 10), lang);
+}
+
+/** What Program settings say a distribution of this program usually is. */
+export interface ProgramDefaults { aidKind?: AidKind; aidUnit?: RecipientUnit; amount: { amount: string; currency: CurrencyCode } | null }
+
+/**
+ * The form after another program is chosen: its usual kind, amount, currency and recipient. A suggestion only: once staff have typed an
+ * amount or picked other kinds of aid (`prev` is what the last program filled in), everything stays as they left it. Who the aid is for
+ * stays too once staff chose it or picked families (`picked`); the usual amount is then left empty, as it is for the other recipient.
+ */
+export function withProgram(f: DistributionForm, programId: string, next: ProgramDefaults | undefined, prev: ProgramDefaults | undefined, currencies: readonly CurrencyCode[], picked = false): DistributionForm {
+  const chosen = { ...f, programId };
+  const typed = Object.entries(f.amounts).some(([k, v]) => v.trim() !== '' && !(prev?.amount && k === (prev.aidKind ?? 'cash') && v === prev.amount.amount));
+  const otherKinds = f.kinds.length !== 1 || f.kinds[0] !== (prev?.aidKind ?? 'cash');
+  if (typed || otherKinds) return chosen;
+  const keepUnit = picked || f.unit !== (prev?.aidUnit ?? 'household');
+  if (!next) return { ...chosen, kinds: ['cash'], amounts: {}, unit: keepUnit ? f.unit : 'household' };
+  const kind = next.aidKind ?? 'cash';
+  const unit = keepUnit ? f.unit : next.aidUnit ?? 'household';
+  const amount = next.amount && currencies.includes(next.amount.currency) && unit === (next.aidUnit ?? 'household') ? next.amount : null;
+  return { ...chosen, kinds: [kind], amounts: amount ? { [kind]: amount.amount } : {}, currency: amount?.currency ?? f.currency, unit };
 }

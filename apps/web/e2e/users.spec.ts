@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { defaultPermissions } from '@bms/shared';
 import { adminMe, caseWorkerMe, financeMe, GZ, mockApi, type Recorded } from './helpers';
 
 // Rule (controller ruling): /api/me and /api/countries are session-level reference data loaded once by the
@@ -11,12 +12,14 @@ for (const [path, heading, me] of [
   ['/users', 'Users', adminMe], ['/countries', 'Countries', adminMe], ['/programs', 'Programs', adminMe],
   ['/audit', 'Audit log', adminMe], ['/rates', 'Rates', financeMe],
 ] as const) {
-  test(`cold load of ${path} makes <=2 screen-specific API calls; me and countries at most once each`, async ({ page }) => {
+  // Programs reads the programs and, in one call, every program's rules and partners; with the bell's notices that is three.
+  const most = path === '/programs' ? 3 : 2;
+  test(`cold load of ${path} makes <=${most} screen-specific API calls; me and countries at most once each`, async ({ page }) => {
     const seen = await mockApi(page, me);
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
     await page.waitForLoadState('networkidle');
-    expect(screenCalls(seen).length, JSON.stringify(screenCalls(seen).map((r) => r.path))).toBeLessThanOrEqual(2);
+    expect(screenCalls(seen).length, JSON.stringify(screenCalls(seen).map((r) => r.path))).toBeLessThanOrEqual(most);
     expect(seen.filter((r) => r.path === '/api/me')).toHaveLength(1);
     expect(seen.filter((r) => r.path.startsWith('/api/countries')).length).toBeLessThanOrEqual(1);
   });
@@ -40,7 +43,7 @@ test('a case worker opening /users, /programs or /audit directly sees the forbid
     await page.goto(path);
     await expect(page.getByText('You do not have permission to view this.')).toBeVisible();
     await expect(page.locator('form')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Invite|Create program|Manage/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Invite|Create program|Edit/ })).toHaveCount(0);
   }
   expect(seen.filter((r) => /^\/api\/(users|programs|audit)/.test(r.path))).toHaveLength(0);
 });
@@ -67,7 +70,7 @@ test('signed-out visitors are sent to the sign-in screen, which exchanges an id 
   expect(exchanged).toEqual({ idToken: 'fake-id-token' });
 });
 
-test('admin invites a user and grants a role with a reason', async ({ page }) => {
+test('admin invites a user, then gives one person a permission their role does not have, with a reason', async ({ page }) => {
   const seen = await mockApi(page, adminMe);
   await page.goto('/users');
   await page.getByLabel('Email').fill('new@example.org');
@@ -75,14 +78,36 @@ test('admin invites a user and grants a role with a reason', async ({ page }) =>
   await page.getByRole('button', { name: 'Invite' }).click();
   await expect.poll(() => seen.find((r) => r.method === 'POST' && r.path === '/api/users')?.body).toMatchObject({ email: 'new@example.org', nameEn: 'New Person' });
 
-  await page.getByRole('button', { name: 'Manage' }).click();
-  await page.getByLabel('Country', { exact: true }).selectOption(GZ);
-  await page.getByLabel('Role', { exact: true }).selectOption('view_only');
-  await page.getByRole('button', { name: 'Grant role' }).click();
-  await expect(page.getByText('A reason is required')).toBeVisible();
-  await page.getByLabel('Reason').fill('new hire');
-  await page.getByRole('button', { name: 'Grant role' }).click();
-  await expect.poll(() => seen.find((r) => r.path.endsWith('/roles'))?.body).toEqual({ countryId: GZ, role: 'view_only', reason: 'new hire' });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const form = page.getByRole('form', { name: 'Edit user' });
+  const programs = form.getByRole('checkbox', { name: 'Edit programs' });
+  await expect(form.getByText('Customised')).toHaveCount(0);
+  await programs.check();
+  await expect(form.getByText('Customised')).toBeVisible();
+  await expect(form.getByText('Program rules apply to all countries.')).toBeVisible();
+  // Reset to role defaults takes it away again.
+  await form.getByRole('button', { name: 'Reset to role defaults' }).click();
+  await expect(programs).not.toBeChecked();
+  await programs.check();
+  await form.getByLabel('Reason (optional)').fill('runs the programs');
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await expect.poll(() => seen.find((r) => r.method === 'PUT' && r.path.endsWith('/access'))?.body).toMatchObject({ access: [{ countryId: GZ, roles: ['case_worker'] }], reason: 'runs the programs' });
+  const sent = seen.find((r) => r.method === 'PUT')!.body as { access: Array<{ permissions: string[] }> };
+  expect([...sent.access[0]!.permissions].sort()).toEqual([...defaultPermissions(['case_worker']), 'programs'].sort());
+});
+
+test('a role that registers, approves and pays needs a confirmation before it is saved', async ({ page }) => {
+  const seen = await mockApi(page, adminMe);
+  await page.goto('/users');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const form = page.getByRole('form', { name: 'Edit user' });
+  await form.getByLabel('Role', { exact: true }).selectOption('country_manager');
+  await expect(form.getByText('This person could register, approve and pay a family alone.')).toBeVisible();
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  expect(seen.filter((r) => r.method === 'PUT')).toHaveLength(0);
+  await form.getByRole('checkbox', { name: /I understand/ }).check();
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await expect.poll(() => seen.find((r) => r.method === 'PUT')?.body).toMatchObject({ confirmDuties: true, access: [{ roles: ['country_manager'] }] });
 });
 
 test.describe('admin creates a user with a temporary password', () => {

@@ -113,7 +113,7 @@ export function WorkspaceBox() {
         <option value="all">{t('shell.workspaceAllCountries')}</option>
         {ws.choices.map((c) => <option key={c.countryId} value={c.countryId}>{name(c)}</option>)}
       </select>
-      <span className="workspace-hint">{t('shell.workspaceHint')}</span>
+      <span className="workspace-hint">{ws.value === 'all' ? t('shell.workspaceHint') : t('shell.workspaceOne', { country: name(ws.choices.find((c) => c.countryId === ws.value) ?? { countryId: ws.value, code: '' }) })}</span>
     </div>
   );
 }

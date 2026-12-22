@@ -43,13 +43,15 @@ class SheetProblem extends Error {
 export function DistributionsList() {
   const { t } = useTranslation();
   const me = useMe().data;
-  const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('distributions'));
+  const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('distributions') || c.permissions.includes('distributions_view'));
   const at = screenCountry(useWorkspace().value, allowed);
   if (at.kind !== 'ok') return <WorkspaceGate className="page dl-page" title={t('distributions.list.title')} kind={at.kind} />;
-  return <ListScreen key={at.country.countryId} countryId={at.country.countryId} />;
+  // View only (System Admin): no new, attach or print controls; Locations is a permission of its own.
+  const readOnly = !at.country.permissions.includes('distributions');
+  return <ListScreen key={at.country.countryId} countryId={at.country.countryId} readOnly={readOnly} locations={!readOnly || at.country.permissions.includes('locations')} />;
 }
 
-function ListScreen({ countryId }: { countryId: string }) {
+function ListScreen({ countryId, readOnly, locations }: { countryId: string; readOnly: boolean; locations: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const qc = useQueryClient();
@@ -104,14 +106,14 @@ function ListScreen({ countryId }: { countryId: string }) {
       <PageHeader
         eyebrow={t('distributions.list.eyebrow', { country: country ? nameFor(country, i18n.language) : '' })}
         title={t('distributions.list.title')}
-        actions={(
+        subtitle={t('distributions.list.intro')}
+        actions={!locations ? undefined : (
           <>
             <Link to="/locations" className="dl-btn-outline">{t('distributions.list.locations')}</Link>
-            <Link to="/distributions/new" className="dl-btn-primary"><IconPlus />{t('distributions.list.new')}</Link>
+            {!readOnly && <Link to="/distributions/new" className="dl-btn-primary"><IconPlus />{t('distributions.list.new')}</Link>}
           </>
         )}
       />
-      <p className="dl-intro">{t('distributions.list.intro')}</p>
       <div className="dl-tools">
         <div role="group" aria-label={t('distributions.list.statusLabel')} className="dl-pills">
           {FILTERS.filter((f) => f !== 'without_sheet' || filter === f).map((f) => (
@@ -123,7 +125,7 @@ function ListScreen({ countryId }: { countryId: string }) {
         <input type="search" className="dl-search" aria-label={t('distributions.list.searchLabel')} placeholder={t('distributions.list.searchPlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
       </div>
       {list.isPending ? <p>{t('common.loading')}</p> : list.isError ? (isCountryLocked(list.error) ? null : <Notice kind="error">{apiErrorText(list.error, t)}</Notice>) : rows.length === 0 ? (
-        <EmptyState>{t(all.length === 0 ? 'distributions.list.none' : 'distributions.list.noMatch')}</EmptyState>
+        <EmptyState>{t(all.length > 0 ? 'distributions.list.noMatch' : readOnly ? 'distributions.list.noneViewOnly' : 'distributions.list.none')}</EmptyState>
       ) : (
         <div className="card dl-card">
           <TableWrap label={t('distributions.list.title')}>
@@ -165,7 +167,7 @@ function ListScreen({ countryId }: { countryId: string }) {
                             <Badge tone="success">{'✓ '}{t('distributions.list.complete')}</Badge>
                             <div className="dl-sub">{t(attached[r.id] ? 'distributions.list.attachedNow' : 'distributions.list.sheetOnFile')}</div>
                           </>
-                        ) : (
+                        ) : readOnly ? <span className="dl-sub">{t('distributions.list.noSheetYet')}</span> : (
                           <>
                             <div className="dl-sheet-actions">
                               <label className={`dl-attach${missing ? ' alert' : ''}`}>

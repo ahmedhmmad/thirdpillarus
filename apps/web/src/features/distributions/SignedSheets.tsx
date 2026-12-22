@@ -15,8 +15,8 @@ import { SheetProblem, uploadSignedSheet } from './sheet-upload';
  * sheets can be attached; Remove keeps the file and the trail (the server sets `removed_at`). Attaching also works after the
  * distribution is closed, which clears the red alert.
  */
-export function SignedSheets({ dist, sheets, countryId, lang, tz, onChanged }: {
-  dist: DistView; sheets: SheetData[]; countryId: string; lang: Lang; tz: string; onChanged: () => void;
+export function SignedSheets({ dist, sheets, countryId, lang, tz, onChanged, readOnly = false }: {
+  dist: DistView; sheets: SheetData[]; countryId: string; lang: Lang; tz: string; onChanged: () => void; readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const headers = { 'x-country-id': countryId };
@@ -52,7 +52,7 @@ export function SignedSheets({ dist, sheets, countryId, lang, tz, onChanged }: {
           <span className="dl-hint">{t('distributions.detail.sheets.intro')}</span>
         </span>
       </div>
-      <div className="dd-actions">
+      {!readOnly && <div className="dd-actions">
         <Link to={`/distributions/${dist.id}/print`} className="dl-btn-outline">{t('distributions.detail.sheets.print')}</Link>
         {!cancelled && (
           <label className={`dl-attach${dist.status === 'closed' && dist.closedWithoutSheet ? ' alert' : ''}`}>
@@ -60,7 +60,7 @@ export function SignedSheets({ dist, sheets, countryId, lang, tz, onChanged }: {
             <input type="file" multiple accept="image/*,application/pdf" aria-label={t('distributions.detail.sheets.attach')} disabled={attach.isPending} onChange={pick} />
           </label>
         )}
-      </div>
+      </div>}
       {sheets.length === 0 && <p className="dd-empty">{t('distributions.detail.sheets.none')}</p>}
       {sheets.map((s, i) => (
         <div key={s.id} className="dd-sheet">
@@ -70,7 +70,7 @@ export function SignedSheets({ dist, sheets, countryId, lang, tz, onChanged }: {
           </span>
           <span className="dd-actions">
             <button type="button" className="neutral compact" disabled={view.isPending} onClick={() => view.mutate(s.documentId)}>{t('distributions.detail.sheets.view')}</button>
-            <button type="button" className="neutral compact" disabled={remove.isPending} onClick={() => remove.mutate(s.id)}>{t('distributions.detail.sheets.remove')}</button>
+            {!readOnly && <button type="button" className="neutral compact" disabled={remove.isPending} onClick={() => remove.mutate(s.id)}>{t('distributions.detail.sheets.remove')}</button>}
           </span>
         </div>
       ))}

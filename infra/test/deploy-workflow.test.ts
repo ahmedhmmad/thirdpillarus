@@ -14,9 +14,19 @@ const on = wf.on ?? wf[true as unknown as string];
 const steps = Object.values<any>(wf.jobs).flatMap((j) => j.steps ?? []);
 
 describe('deploy.yml', () => {
-  it('triggers on tag v* and manual dispatch', () => {
-    expect(on.push.tags).toContain('v*');
+  it('runs by hand only: no tag or push deploy', () => {
     expect(on).toHaveProperty('workflow_dispatch');
+    expect(on).not.toHaveProperty('push');
+  });
+  it('snapshots the prod database before migrating', () => {
+    const names = wf.jobs.deploy.steps.map((s: { name?: string }) => s.name ?? '');
+    const snap = names.findIndex((n: string) => /snapshot/i.test(n));
+    expect(snap).toBeGreaterThan(-1);
+    expect(snap).toBeLessThan(names.findIndex((n: string) => /migrations/i.test(n)));
+    const s = wf.jobs.deploy.steps[snap];
+    expect(s.if).toContain("== 'prod'");
+    expect(s.run).toContain('create-db-snapshot');
+    expect(s.run).toContain('wait db-snapshot-available');
   });
   it('uses OIDC (id-token: write) and no AWS access-key secrets', () => {
     expect(wf.permissions['id-token']).toBe('write');

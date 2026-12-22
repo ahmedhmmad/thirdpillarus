@@ -215,7 +215,7 @@ describe('messaging config service', () => {
     const before = { ...(await row()) };
     const e = await fails(svc.rollback(ctx, first.id, 2));
     expect(body(e)).toMatchObject({ error: 'rollback_invalid' });
-    expect(String(body(e).params.problems)).toContain('account');
+    expect(String(body(e).params.problems)).toContain('messages');
     expect(await row()).toEqual(before);
   });
 

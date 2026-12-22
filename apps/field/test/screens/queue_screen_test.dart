@@ -200,23 +200,22 @@ void main() {
     },
   );
 
-  testWidgets(
-    'a manager sees the owner notice and cannot send',
-    (tester) async {
-      await tester.runAsync(() async {
-        await queueHandover(h.db, n: 1, owner: 'u2', ownerName: 'Sami K.');
-      });
-      await show(tester, user: 'u9', name: 'Lena', leads: ['c1']);
-      expect(find.textContaining('must sign in on this phone'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('send-now')));
-      await settle(tester);
-      expect(syncs, isEmpty);
-      expect(
-        (await tester.runAsync(() => h.db.queueFor('u2')))!.single.status,
-        QueueStatus.waiting,
-      );
-    },
-  );
+  testWidgets('a manager sees the owner notice and cannot send', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await queueHandover(h.db, n: 1, owner: 'u2', ownerName: 'Sami K.');
+    });
+    await show(tester, user: 'u9', name: 'Lena', leads: ['c1']);
+    expect(find.textContaining('must sign in on this phone'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('send-now')));
+    await settle(tester);
+    expect(syncs, isEmpty);
+    expect(
+      (await tester.runAsync(() => h.db.queueFor('u2')))!.single.status,
+      QueueStatus.waiting,
+    );
+  });
 
   testWidgets(
     'files waiting and refused are counted, the refusal with its reason',
@@ -248,6 +247,33 @@ void main() {
       expect(find.textContaining('could not be uploaded'), findsOneWidget);
       expect(
         find.textContaining('does not match what the phone declared'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'a file refused for a missing permission names the permission and the roles that bring it',
+    (tester) async {
+      await tester.runAsync(() async {
+        await queueHandover(h.db, n: 1);
+        final f = await addFile(
+          h.db,
+          h.filesRoot,
+          collectionId: uuid(1),
+          status: FileStatus.blocked,
+        );
+        await (h.db.update(h.db.files)..where((t) => t.id.equals(f.id))).write(
+          const FilesCompanion(lastError: Value('permission_denied')),
+        );
+      });
+      await show(tester);
+      expect(
+        find.textContaining('the Edit distributions permission'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Country Manager, Case Worker'),
         findsOneWidget,
       );
     },

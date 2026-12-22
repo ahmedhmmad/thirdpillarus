@@ -79,6 +79,32 @@ describe('create user: System Admin in all countries', () => {
     expect(create.body).not.toHaveProperty('systemAdmin');
   });
 
+  it('a role in one country next to System Admin in another combines duties: warned, confirmed and sent', async () => {
+    const EG = '22222222-2222-4222-8222-222222222222';
+    const calls = setup({ 'GET /api/countries': () => ({ body: { items: [...countries.items, { ...countries.items[0], id: EG, code: 'EG', nameEn: 'Egypt' }], nextCursor: null } }) });
+    fireEvent.click(screen.getByRole('tab', { name: en.users.createTab }));
+    await screen.findByRole('option', { name: 'Egypt' });
+    change(screen.getByLabelText(en.users.email), 'new@example.org');
+    change(screen.getByLabelText(en.users.nameEn), 'New');
+    change(screen.getByLabelText(en.users.tempPassword), 'Abcdefgh1234!');
+    const add = (c: string, r: string) => {
+      change(screen.getByLabelText(en.common.country), c);
+      change(screen.getByLabelText(en.common.role), r);
+      fireEvent.click(screen.getByRole('button', { name: en.users.addGrant }));
+    };
+    add(GZ, 'case_worker');
+    expect(screen.queryByText(en.users.dutiesWarning)).toBeNull();
+    add(EG, 'system_admin');
+    expect(screen.getByText(en.users.dutiesWarning).closest('p')!.textContent).toContain('In: Gaza.');
+    fireEvent.click(screen.getByRole('button', { name: en.users.createButton }));
+    expect(await screen.findByText(en.users.err.duties)).toBeTruthy();
+    expect(calls.some((c) => c.path === '/api/users/create')).toBe(false);
+    fireEvent.click(screen.getByLabelText(en.users.dutiesConfirm));
+    fireEvent.click(screen.getByRole('button', { name: en.users.createButton }));
+    await screen.findByText(en.users.created);
+    expect(calls.find((c) => c.path === '/api/users/create')!.body).toMatchObject({ confirmDuties: true });
+  });
+
   it('without the box, no roles is refused before sending, with the new text', async () => {
     const calls = setup();
     fireEvent.click(screen.getByRole('tab', { name: en.users.createTab }));
@@ -94,7 +120,7 @@ describe('create user: System Admin in all countries', () => {
 describe('manage user', () => {
   async function openManage() {
     fireEvent.click(await screen.findByRole('button', { name: en.users.manage }));
-    change(screen.getByLabelText(en.common.reason), 'Lost phone');
+    change(screen.getByLabelText(en.common.reasonOptional), 'Lost phone');
   }
 
   it('makes the user System Admin in all countries after a confirmation, and says how many were added', async () => {
@@ -106,6 +132,23 @@ describe('manage user', () => {
     fireEvent.click(screen.getByRole('button', { name: en.users.makeSystemAdminYes }));
     expect(await screen.findByText('System Admin added in 3 countries.')).toBeTruthy();
     expect(calls.find((c) => c.path === '/api/users/u2/system-admin')!.body).toEqual({ reason: 'Lost phone' });
+  });
+
+  it('make System Admin that combines duties: the server asks, the warning names the country, and the tick is sent', async () => {
+    let asked = 0;
+    const calls = setup({ 'POST /api/users/u2/system-admin': () => (++asked === 1
+      ? { status: 409, body: { error: 'duties_confirmation_required', message: 'x', params: { countryIds: [GZ] } } }
+      : { body: { ok: true, added: 1 } }) });
+    await openManage();
+    fireEvent.click(screen.getByRole('button', { name: en.users.makeSystemAdmin }));
+    fireEvent.click(screen.getByRole('button', { name: en.users.makeSystemAdminYes }));
+    expect((await screen.findByText(en.users.dutiesWarning)).closest('p')!.textContent).toContain('In: Gaza.');
+    const yes = () => screen.getByRole('button', { name: en.users.makeSystemAdminYes }) as HTMLButtonElement;
+    expect(yes().disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(en.users.dutiesConfirm));
+    fireEvent.click(yes());
+    expect(await screen.findByText('System Admin added in 1 country.')).toBeTruthy();
+    expect(calls.filter((c) => c.path === '/api/users/u2/system-admin').map((c) => c.body)).toEqual([{ reason: 'Lost phone' }, { reason: 'Lost phone', confirmDuties: true }]);
   });
 
   it('make System Admin can be cancelled, and nothing is sent', async () => {

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { EG, mockApi, type Recorded } from './helpers';
+import { EG, GZ, mockApi, type Recorded } from './helpers';
 
 const person = (id: string, over: Record<string, unknown> = {}) => ({
   id, roleInHousehold: 'child', nameAr: null, nameEn: 'Child', dob: '2018-05-05', gender: 'male', maritalStatus: null, idLast4: null, deceased: false,
@@ -29,9 +29,9 @@ const STAFF = ['dashboard', 'beneficiaries', 'records', 'records_edit', 'intake'
 const SHELL = ['/api/me', '/api/countries', '/api/notifications'];
 const screenCalls = (seen: Recorded[]) => seen.filter((r) => !SHELL.includes(r.path.split('?')[0]!));
 
-const row = (i: number, name: string) => ({ id: `b${i}000000-0000-4000-8000-000000000000`, refCode: `TP-EG-${String(i).padStart(5, '0')}`, head: { nameAr: name, nameEn: null }, familyType: 'single_mother', dependents: 2, programs: [], zakat: 'needs_review', status: 'active', approvedAt: null });
+const row = (i: number, name: string) => ({ countryId: EG, receivedYtdUsd: '150.00', lastAssistanceOn: '2026-11-20', id: `b${i}000000-0000-4000-8000-000000000000`, refCode: `TP-EG-${String(i).padStart(5, '0')}`, head: { nameAr: name, nameEn: null }, familyType: 'single_mother', dependents: 2, programs: [], zakat: 'needs_review', status: 'active', approvedAt: null, approvedOn: null });
 
-test('typing a name sends q, renders the rows in Arabic RTL, and the list costs one call', async ({ page }) => {
+test('typing a name sends q, renders the rows in Arabic RTL, and the page costs four calls', async ({ page }) => {
   const seen = await mockApi(page, meWith(STAFF), {
     'GET /api/households': (r: Request) => ({ items: [new URL(r.url()).searchParams.get('q') ? row(1, 'أحمد علي') : row(2, 'سارة')], nextCursor: null }),
   });
@@ -39,28 +39,90 @@ test('typing a name sends q, renders the rows in Arabic RTL, and the list costs 
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('heading', { level: 1, name: 'المستفيدون' })).toBeVisible();
   await expect(page.getByText('سارة')).toBeVisible();
-  expect(screenCalls(seen).map((r) => r.path)).toEqual(['/api/households']);
-  expect(screenCalls(seen)[0]?.headers['x-country-id']).toBe(EG);
+  // the list, the people line with its total, the program names and the Needs review badge
+  expect(screenCalls(seen).map((r) => r.path).sort()).toEqual(['/api/households/summary', '/api/households?limit=10', '/api/programs?limit=200', '/api/review/counts']);
+  expect(screenCalls(seen).filter((r) => !r.path.startsWith('/api/programs')).every((r) => r.headers['x-country-id'] === EG)).toBe(true);
 
-  await page.getByLabel(/ابحث/).fill('احمد');
+  await page.getByLabel('بحث', { exact: true }).fill('احمد');
   await expect(page.getByRole('link', { name: 'أحمد علي' })).toBeVisible();
   await expect(page).toHaveURL(/q=/);
   const withQ = seen.find((r) => r.path.includes('q='));
   expect(new URL(`http://x${withQ!.path}`).searchParams.get('q')).toBe('احمد');
-  await expect(page.getByTestId('zakat-status').first()).toHaveText('يحتاج إلى مراجعة');
+  await expect(page.getByTestId('zakat-status').first()).toHaveText('يحتاج مراجعة');
 });
 
-test('Load more requests the next page with cursor=', async ({ page }) => {
+test('Next asks for the next page with cursor=, Previous goes back, and a new filter starts at the first page', async ({ page }) => {
   const seen = await mockApi(page, meWith(STAFF, 'en'), {
     'GET /api/households': (r: Request) => (new URL(r.url()).searchParams.get('cursor') ? { items: [row(2, 'Second')], nextCursor: null } : { items: [row(1, 'First')], nextCursor: 'CUR1' }),
+    'GET /api/households/summary': { adults: 20, dependents: 30, total: 12 },
   });
   await page.goto('/beneficiaries');
   await expect(page.getByText('First')).toBeVisible();
-  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(page.getByText('Showing 1–1 of 12')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByText('Second')).toBeVisible();
-  await expect(page.getByText('First')).toBeVisible();
+  await expect(page.getByText('Showing 11–11 of 12')).toBeVisible();
+  await expect(page.getByText('First')).toHaveCount(0);
   expect(seen.some((r) => r.path.includes('cursor=CUR1'))).toBe(true);
-  await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Previous' }).click();
+  await expect(page.getByText('First')).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('Second')).toBeVisible();
+  await page.getByLabel('Status', { exact: true }).selectOption('active');
+  await expect(page.getByText('First')).toBeVisible();
+  expect(seen.filter((r) => r.path.includes('status=active')).every((r) => !r.path.includes('cursor='))).toBe(true);
+});
+
+const ALL = ['dashboard', 'beneficiaries', 'records', 'export', 'invitations', 'intake'];
+const hq = (gz: string[] = ALL) => ({ ...meWith(ALL, 'en'), countries: [{ countryId: EG, code: 'EG', roles: ['country_manager'], permissions: ALL }, { countryId: GZ, code: 'GZ', roles: ['country_manager'], permissions: gz }] });
+
+test('under All countries one list covers every country the user reads, a row opens in its own country, and Country narrows it', async ({ page }) => {
+  const seen = await mockApi(page, hq(), {
+    'GET /api/households': { items: [row(1, 'Mona'), { ...row(2, 'Nour'), countryId: GZ }], nextCursor: null },
+    'GET /api/households/summary': { adults: 1284, dependents: 3417, total: 2 },
+  });
+  await page.goto('/beneficiaries');
+  await expect(page.getByText('1,284 adults · 3,417 dependents')).toBeVisible();
+  await expect(page.getByRole('row', { name: /Mona/ })).toContainText('Egypt');
+  await expect(page.getByRole('row', { name: /Mona/ })).toContainText('$150');
+  await expect(page.getByRole('row', { name: /Nour/ })).toContainText('Gaza');
+  await expect(page.getByRole('link', { name: 'Nour' })).toHaveAttribute('href', new RegExp(`country=${GZ}`));
+  const first = seen.find((r) => r.path.startsWith('/api/households?'))!;
+  expect(new URL(`http://x${first.path}`).searchParams.get('countryIds')).toBe(`${EG},${GZ}`);
+
+  await page.getByRole('search').getByLabel('Country', { exact: true }).selectOption(GZ);
+  await expect.poll(() => seen.some((r) => r.path.startsWith('/api/households?') && !r.path.includes('countryIds') && r.headers['x-country-id'] === GZ)).toBe(true);
+  // the filter is not the workspace
+  await expect(page.getByRole('combobox', { name: 'Country workspace' })).toHaveValue('all');
+});
+
+test('Export CSV sends the filter and is offered only when every shown country allows it', async ({ page }) => {
+  const seen = await mockApi(page, hq(['dashboard', 'beneficiaries']), { 'GET /api/households': { items: [row(1, 'Mona')], nextCursor: null } });
+  await page.goto('/beneficiaries?status=active');
+  await expect(page.getByText('Mona')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
+  await page.getByRole('search').getByLabel('Country', { exact: true }).selectOption(EG);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  expect((await download).suggestedFilename()).toBe('beneficiaries.csv');
+  const call = seen.find((r) => r.path.startsWith('/api/households.csv'))!;
+  expect(call.path).toContain('status=active');
+  expect(call.headers['x-country-id']).toBe(EG);
+});
+
+test('Invite to apply opens above the tabs; under All countries it asks for the country, and says why when applications are closed', async ({ page }) => {
+  await mockApi(page, hq(), { 'GET /api/households': { items: [row(1, 'Mona')], nextCursor: null } });
+  await page.goto('/beneficiaries');
+  await page.getByRole('button', { name: 'Invite to apply' }).click();
+  const panel = page.getByRole('region', { name: 'Invite someone to apply' });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByLabel('Name')).toHaveCount(0);
+  await panel.getByLabel('Country').selectOption(GZ);
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(panel).toHaveCount(0);
 });
 
 async function openHousehold(page: Page, me: unknown, extra: Record<string, unknown> = {}) {
@@ -200,21 +262,33 @@ test('the bell shows the unread count, marks a notification read, and links to i
 const PROGRAMS = { items: [{ id: 'c1111111-1111-4111-8111-111111111111', code: 'food', nameAr: 'غذاء', nameEn: 'Food', active: true, countryIds: [EG] }], nextCursor: null };
 const withProgram = { ...row(1, 'First'), programs: [{ id: 'c1111111-1111-4111-8111-111111111111', status: 'active' }] };
 
-test('with the programs permission the list shows program names and a programId filter (2 calls); without it, only the count', async ({ page }) => {
-  const seen = await mockApi(page, meWith([...STAFF, 'programs'], 'en'), { 'GET /api/households': { items: [withProgram], nextCursor: null }, 'GET /api/programs': PROGRAMS });
+test('the list shows program names and a programId filter to everyone who reads beneficiaries', async ({ page }) => {
+  const seen = await mockApi(page, meWith(STAFF, 'en'), { 'GET /api/households': { items: [withProgram], nextCursor: null }, 'GET /api/programs': PROGRAMS });
   await page.goto('/beneficiaries');
   await expect(page.getByTestId('programs-cell')).toHaveText('Food');
-  expect(screenCalls(seen).map((r) => r.path.split('?')[0]).sort()).toEqual(['/api/households', '/api/programs']);
   await page.getByLabel('Program').selectOption('c1111111-1111-4111-8111-111111111111');
   await expect(page).toHaveURL(/programId=c1111111/);
   await expect.poll(() => seen.some((r) => r.path.includes('/api/households') && r.path.includes('programId=c1111111-1111-4111-8111-111111111111'))).toBe(true);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
 
-  const seen2 = await mockApi(page, meWith(STAFF, 'en'), { 'GET /api/households': { items: [withProgram], nextCursor: null }, 'GET /api/programs': PROGRAMS });
+test('a program not offered in the chosen country stops filtering, as the dropdown shows', async ({ page }) => {
+  const seen = await mockApi(page, hq(), { 'GET /api/households': { items: [row(1, 'Mona')], nextCursor: null }, 'GET /api/programs': PROGRAMS });
   await page.goto('/beneficiaries');
-  await expect(page.getByTestId('programs-cell')).toHaveText('1');
-  await expect(page.getByLabel('Program')).toHaveCount(0);
-  expect(seen2.some((r) => r.path.startsWith('/api/programs'))).toBe(false);
+  const search = page.getByRole('search');
+  await search.getByLabel('Program').selectOption('c1111111-1111-4111-8111-111111111111');
+  await expect.poll(() => seen.some((r) => r.path.startsWith('/api/households?') && r.path.includes('programId='))).toBe(true);
+  await search.getByLabel('Country', { exact: true }).selectOption(GZ); // Food is offered in Egypt only
+  await expect(search.getByLabel('Program')).toHaveValue('');
+  await expect.poll(() => seen.filter((r) => r.path.startsWith('/api/households?')).at(-1)!.headers['x-country-id']).toBe(GZ);
+  expect(seen.filter((r) => r.headers['x-country-id'] === GZ && r.path.includes('programId='))).toEqual([]);
+});
+
+test('a refused CSV says why and what to do', async ({ page }) => {
+  await mockApi(page, hq(), { 'GET /api/households': { items: [row(1, 'Mona')], nextCursor: null } });
+  await page.route('**/api/households.csv**', (r) => r.fulfill({ status: 422, json: { error: 'export_too_large', message: 'x', params: { max: '10,000' } } }));
+  await page.goto('/beneficiaries');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  await expect(page.getByRole('alert')).toContainText('One CSV file holds at most 10,000 families');
 });
 
 test('a notification with a countryId opens the household with ?country= and makes no failed lookups for a multi-country user', async ({ page }) => {

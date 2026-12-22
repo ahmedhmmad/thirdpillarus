@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fragment, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PERMISSIONS, ROLES } from '@bms/shared';
+import { ROLES, type Role } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { nameFor, useCountries, useList, type CountryRow } from '../../api/hooks';
 import { Badge } from '../../ui/Badge';
@@ -11,8 +11,10 @@ import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { TextInput } from '../../ui/inputs';
 import { useMe } from '../auth/me';
+import { accessGroups, dutyCountries, fromRoles, isCustomised, shownPermissions, type CountryAccess } from './access-model';
 import { DevicesTab } from './DevicesTab';
 import { canSeeDevices } from './devices-model';
+import { DutiesWarning, EditUser } from './EditUser';
 import { userErrorKey } from './errors';
 import { isPolicyPassword, newTemporaryPassword } from './password';
 import './users.css';
@@ -20,6 +22,7 @@ import './users.css';
 interface UserRow {
   id: string; email: string; nameEn: string; nameAr: string | null; locale: 'ar' | 'en'; deactivatedAt: string | null;
   roles?: Array<{ countryId: string; role: string }>;
+  access?: CountryAccess[];
 }
 
 function Invite() {
@@ -62,8 +65,8 @@ function Invite() {
   );
 }
 
-type Grant = { countryId: string; role: string };
-type CreateError = 'weak' | 'exists' | 'noRoles' | 'other';
+type Grant = { countryId: string; role: Role };
+type CreateError = 'weak' | 'exists' | 'noRoles' | 'duties' | 'other';
 
 /**
  * Direct creation with a temporary password. The password lives only in this component's state: it is not put in the
@@ -77,8 +80,9 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
   const [nameAr, setNameAr] = useState('');
   const [locale, setLocale] = useState<'ar' | 'en'>('ar');
   const [countryId, setCountryId] = useState(countries[0]?.id ?? '');
-  const [role, setRole] = useState<string>(ROLES[0]);
+  const [role, setRole] = useState<Role>(ROLES[0]);
   const [grants, setGrants] = useState<Grant[]>([]);
+  const [confirmed, setConfirmed] = useState(false);
   const [systemAdmin, setSystemAdmin] = useState(false);
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
@@ -87,6 +91,10 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
   const [copied, setCopied] = useState(false);
   const cname = (id: string) => nameFor(countries.find((c) => c.id === id) ?? { nameAr: id, nameEn: id }, i18n.language);
 
+  // System Admin in one country is System Admin in all of them, so it counts next to a role in another one too.
+  const adminRole = grants.filter((g) => g.role === 'system_admin').slice(0, 1).map((g) => g.role);
+  const granted = systemAdmin ? [] : [...new Set(grants.map((g) => g.countryId))].map((c) => ({ countryId: c, ...fromRoles([...new Set([...grants.filter((g) => g.countryId === c).map((g) => g.role), ...adminRole])]) }));
+  const duties = dutyCountries(granted, []).all;
   const addGrant = () => {
     const c = countryId || countries[0]?.id;
     if (!c || grants.some((g) => g.countryId === c && g.role === role)) return;
@@ -96,20 +104,21 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
     e.preventDefault();
     setError(null);
     if (!systemAdmin && !grants.length) return setError('noRoles');
+    if (duties.length && !confirmed) return setError('duties');
     if (!isPolicyPassword(password)) return setError('weak');
     setPending(true);
     try {
       await api('/api/users/create', {
         headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() },
-        json: { email, nameEn, locale, roles: systemAdmin ? [] : grants, ...(systemAdmin ? { systemAdmin: true } : {}), temporaryPassword: password, ...(nameAr.trim() ? { nameAr } : {}) },
+        json: { email, nameEn, locale, roles: systemAdmin ? [] : grants, ...(systemAdmin ? { systemAdmin: true } : {}), ...(duties.length ? { confirmDuties: true } : {}), temporaryPassword: password, ...(nameAr.trim() ? { nameAr } : {}) },
       });
       setShown({ email: email.trim().toLowerCase(), password });
       setCopied(false);
-      setEmail(''); setNameEn(''); setNameAr(''); setGrants([]); setSystemAdmin(false); setPassword('');
+      setEmail(''); setNameEn(''); setNameAr(''); setGrants([]); setSystemAdmin(false); setConfirmed(false); setPassword('');
       await qc.invalidateQueries({ queryKey: ['users'] });
     } catch (x) {
       const body = x instanceof ApiError ? (x.body as { error?: string } | null) : null;
-      setError(x instanceof ApiError && x.status === 409 ? 'exists' : body?.error === 'weak_password' ? 'weak' : 'other');
+      setError(body?.error === 'duties_confirmation_required' ? 'duties' : x instanceof ApiError && x.status === 409 ? 'exists' : body?.error === 'weak_password' ? 'weak' : 'other');
     } finally {
       setPending(false);
     }
@@ -179,12 +188,13 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
           {(id) => <select id={id} value={countryId} onChange={(e) => setCountryId(e.target.value)}>{countries.map((c) => <option key={c.id} value={c.id}>{nameFor(c, i18n.language)}</option>)}</select>}
         </Field>
         <Field id="cr-role" label={t('common.role')}>
-          {(id) => <select id={id} value={role} onChange={(e) => setRole(e.target.value)}>{ROLES.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}</select>}
+          {(id) => <select id={id} value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}</select>}
         </Field>
       </div>
-      <div className="us-actions"><button type="button" className="compact" onClick={addGrant}>{t('users.addGrant')}</button></div>
+      <div className="us-actions"><button type="button" className="compact" onClick={() => { setConfirmed(false); addGrant(); }}>{t('users.addGrant')}</button></div>
       </div>
       )}
+      {duties.length > 0 && <DutiesWarning id="cr-duties" countries={duties.map(cname)} confirm={{ checked: confirmed, onChange: setConfirmed }} />}
 
       <div className="grid">
         <Field id="cr-pw" label={t('users.tempPassword')}>
@@ -198,6 +208,7 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
       </div>
       {error === 'noRoles' && <Notice kind="error">{t('users.needGrant')}</Notice>}
       {error === 'weak' && <Notice kind="error">{t('users.weakPassword')}</Notice>}
+      {error === 'duties' && <Notice kind="error">{t('users.err.duties')}</Notice>}
       {error === 'exists' && <Notice kind="error">{t('users.exists')}</Notice>}
       {error === 'other' && <Notice kind="error">{t('common.error')}</Notice>}
     </form>
@@ -219,21 +230,19 @@ function AddUser({ countries }: { countries: CountryRow[] }) {
   );
 }
 
-/** Role/override/deactivate actions for one user; every action needs a reason, recorded server-side. */
-function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] }) {
+/** The person's role and permissions, then the sign-in and deactivate actions; the reason is optional and recorded server-side when given. */
+function Manage({ user, countries, onClose }: { user: UserRow; countries: CountryRow[]; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
+  const cname = (id: string) => nameFor(countries.find((c) => c.id === id) ?? { nameAr: id, nameEn: id }, i18n.language);
   const base = `/api/users/${user.id}`;
-  const [countryId, setCountryId] = useState(countries[0]?.id ?? '');
-  const [role, setRole] = useState<string>(ROLES[0]);
-  const [ovCountry, setOvCountry] = useState(countries[0]?.id ?? '');
-  const [permission, setPermission] = useState<string>(PERMISSIONS[0]);
-  const [effect, setEffect] = useState<'grant' | 'revoke'>('grant');
-  const [missing, setMissing] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmAdmin, setConfirmAdmin] = useState(false);
+  /** Where becoming System Admin combines duties (the server's answer), and whether the admin confirmed it. */
+  const [adminDuties, setAdminDuties] = useState<string[]>([]);
+  const [dutiesOk, setDutiesOk] = useState(false);
   const [confirmCred, setConfirmCred] = useState(false);
   // Whether the person has not signed in yet decides Resend invite or Reset password. Not for a user without a native sign-in.
   const status = useQuery({ queryKey: ['users', user.id, 'sign-in-status'], queryFn: () => api<{ applicable: boolean; firstSignInPending: boolean }>(`${base}/sign-in-status`) });
@@ -249,12 +258,20 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
   });
   const guarded = (fn: () => Promise<unknown>) => {
     setDone(null);
-    if (!reason.trim()) return setMissing(true);
-    setMissing(false);
     run.mutate(fn);
   };
   const makeSystemAdmin = async () => {
-    const r = await api<{ ok: true; added: number }>(`${base}/system-admin`, { json: { reason } });
+    const r = await api<{ ok: true; added: number }>(`${base}/system-admin`, { json: { reason, ...(adminDuties.length ? { confirmDuties: true } : {}) } }).catch((e: unknown) => {
+      // Their country role plus System Admin combines duties: ask again, with the warning and its box, instead of failing.
+      const body = e instanceof ApiError ? (e.body as { error?: string; params?: { countryIds?: string[] } } | null) : null;
+      if (body?.error !== 'duties_confirmation_required') throw e;
+      setAdminDuties(body.params?.countryIds ?? countries.map((c) => c.id));
+      setDutiesOk(false);
+      setConfirmAdmin(true);
+      return null;
+    });
+    if (!r) return '';
+    setAdminDuties([]);
     return t('users.systemAdminAdded', { count: r.added });
   };
   const credential = async () => {
@@ -266,59 +283,9 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
     await api(`${base}/mfa-reset`, { json: { reason } });
     return t('users.resetMfaDone');
   };
-  const cname = (id: string) => countries.find((c) => c.id === id)?.code ?? id;
   return (
-    <div className="card manage">
-      <Field id={`reason-${user.id}`} label={t('common.reason')}>
-        {(id) => <TextInput id={id} value={reason} onValueChange={setReason} />}
-      </Field>
-      {missing && <Notice kind="error">{t('common.reasonRequired')}</Notice>}
-
-      <ul className="chips">
-        {(user.roles ?? []).map((r) => (
-          <li key={`${r.countryId}-${r.role}`} className="chip">
-            {cname(r.countryId)} · {t(`roles.${r.role}`)}{' '}
-            <button type="button" aria-label={t('users.revokeAria', { role: t(`roles.${r.role}`), country: cname(r.countryId) })}
-              onClick={() => guarded(() => api(`${base}/roles/${r.countryId}/${r.role}`, { method: 'DELETE', json: { reason } }))}>
-              {t('users.revoke')}
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      <div className="tile">
-      <h3>{t('users.grantTitle')}</h3>
-      <div className="grid">
-        <Field id={`gc-${user.id}`} label={t('common.country')}>
-          {(id) => <select id={id} value={countryId} onChange={(e) => setCountryId(e.target.value)}>{countries.map((c) => <option key={c.id} value={c.id}>{nameFor(c, i18n.language)}</option>)}</select>}
-        </Field>
-        <Field id={`gr-${user.id}`} label={t('common.role')}>
-          {(id) => <select id={id} value={role} onChange={(e) => setRole(e.target.value)}>{ROLES.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}</select>}
-        </Field>
-      </div>
-      <div className="us-actions"><button type="button" onClick={() => guarded(() => api(`${base}/roles`, { json: { countryId, role, reason } }))}>{t('users.grantButton')}</button></div>
-      </div>
-
-      <div className="tile">
-      <h3>{t('users.overrideTitle')}</h3>
-      <div className="grid">
-        <Field id={`oc-${user.id}`} label={t('users.overrideCountry')}>
-          {(id) => <select id={id} value={ovCountry} onChange={(e) => setOvCountry(e.target.value)}>{countries.map((c) => <option key={c.id} value={c.id}>{nameFor(c, i18n.language)}</option>)}</select>}
-        </Field>
-        <Field id={`op-${user.id}`} label={t('users.permission')}>
-          {(id) => <select id={id} dir="ltr" value={permission} onChange={(e) => setPermission(e.target.value)}>{PERMISSIONS.map((p) => <option key={p} value={p}>{p}</option>)}</select>}
-        </Field>
-        <Field id={`oe-${user.id}`} label={t('users.effect')}>
-          {(id) => (
-            <select id={id} value={effect} onChange={(e) => setEffect(e.target.value as 'grant' | 'revoke')}>
-              <option value="grant">{t('users.grant')}</option>
-              <option value="revoke">{t('users.revokeEffect')}</option>
-            </select>
-          )}
-        </Field>
-      </div>
-      <div className="us-actions"><button type="button" onClick={() => guarded(() => api(`${base}/overrides`, { json: { countryId: ovCountry, permission, effect, reason } }))}>{t('users.overrideButton')}</button></div>
-      </div>
+    <div className="manage">
+      <EditUser user={user} countries={countries} reason={reason} onReason={setReason} onCancel={onClose} />
 
       <div className="tile">
       <h3>{t('users.accessTitle')}</h3>
@@ -343,9 +310,10 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
       {confirmAdmin && (
         <div role="group" aria-labelledby={`admin-q-${user.id}`} className="us-confirm">
           <p id={`admin-q-${user.id}`} className="us-hint">{t('users.makeSystemAdminConfirm', { email: user.email })}</p>
+          {adminDuties.length > 0 && <DutiesWarning id={`admin-duties-${user.id}`} countries={adminDuties.map(cname)} confirm={{ checked: dutiesOk, onChange: setDutiesOk }} />}
           <div className="us-actions">
-            <button type="button" className="primary" disabled={run.isPending} onClick={() => { setConfirmAdmin(false); guarded(makeSystemAdmin); }}>{t('users.makeSystemAdminYes')}</button>
-            <button type="button" onClick={() => setConfirmAdmin(false)}>{t('common.cancel')}</button>
+            <button type="button" className="primary" disabled={run.isPending || (adminDuties.length > 0 && !dutiesOk)} onClick={() => { setConfirmAdmin(false); guarded(makeSystemAdmin); }}>{t('users.makeSystemAdminYes')}</button>
+            <button type="button" onClick={() => { setConfirmAdmin(false); setAdminDuties([]); }}>{t('common.cancel')}</button>
           </div>
         </div>
       )}
@@ -369,21 +337,21 @@ function Manage({ user, countries }: { user: UserRow; countries: CountryRow[] })
   );
 }
 
-/** The expanded row: role and access actions, and (for those who may) the user's phones. */
-function UserPanel({ user, countries }: { user: UserRow; countries: CountryRow[] }) {
+/** The card above the list for one user: role, permissions and sign-in, and (for those who may) their phones. */
+function UserPanel({ user, countries, onClose }: { user: UserRow; countries: CountryRow[]; onClose: () => void }) {
   const { t } = useTranslation();
   const devices = canSeeDevices(useMe().data);
   const [tab, setTab] = useState<'manage' | 'devices'>('manage');
   return (
-    <>
+    <section className="card emphasis us-panel" aria-label={user.email}>
       {devices && (
         <div role="tablist" className="tabs-pills" aria-label={user.email}>
           <button type="button" role="tab" aria-selected={tab === 'manage'} onClick={() => setTab('manage')}>{t('users.manageTab')}</button>
           <button type="button" role="tab" aria-selected={tab === 'devices'} onClick={() => setTab('devices')}>{t('users.devicesTab')}</button>
         </div>
       )}
-      {devices && tab === 'devices' ? <DevicesTab userId={user.id} /> : <Manage user={user} countries={countries} />}
-    </>
+      {devices && tab === 'devices' ? <DevicesTab userId={user.id} /> : <Manage user={user} countries={countries} onClose={onClose} />}
+    </section>
   );
 }
 
@@ -393,37 +361,41 @@ export function Users() {
   const countries = useCountries();
   const [open, setOpen] = useState<string | null>(null);
   const cs = countries.data?.items ?? [];
-  const code = (id: string) => cs.find((c) => c.id === id)?.code ?? '';
+  const editing = users.data?.items.find((u) => u.id === open);
+  const cname = (id: string) => nameFor(cs.find((c) => c.id === id) ?? { nameAr: id, nameEn: id }, i18n.language);
+  const join = (words: string[]) => words.join(i18n.language === 'ar' ? '، ' : ', ');
+  const roleLine = (g: ReturnType<typeof accessGroups>[number]) => {
+    const role = join(g.roles.map((r) => t(`roles.${r}`)));
+    return isCustomised(g) ? t('users.roleCustomised', { role }) : role;
+  };
   return (
     <section className="page">
       <PageHeader eyebrow={t('nav.admin')} title={t('users.title')} />
       <AddUser countries={cs} />
+      {editing && cs.length > 0 && <UserPanel key={editing.id} user={editing} countries={cs} onClose={() => { document.getElementById(`us-open-${editing.id}`)?.focus(); setOpen(null); }} />}
       {users.isPending ? <p>{t('common.loading')}</p> : users.isError ? <Notice kind="error">{t('common.error')}</Notice> : (
         <div className="card us-list">
           <TableWrap>
             <table className="table us-table">
-              <thead><tr><th>{t('users.name')}</th><th>{t('users.roles')}</th><th>{t('users.status')}</th><th /></tr></thead>
+              <thead><tr><th>{t('users.name')}</th><th>{t('common.role')}</th><th>{t('users.countries')}</th><th>{t('users.permissions')}</th><th>{t('users.status')}</th><th /></tr></thead>
               <tbody>
-                {users.data.items.map((u) => (
-                  <Fragment key={u.id}>
-                    <tr>
+                {users.data.items.map((u) => {
+                  const groups = accessGroups(u.access ?? []);
+                  const held = shownPermissions([...new Set(groups.flatMap((g) => g.permissions))]);
+                  return (
+                    <tr key={u.id} aria-current={open === u.id ? 'true' : undefined}>
                       <td>
-                        <span className="us-user-name" dir="auto">{i18n.language === 'ar' && u.nameAr ? u.nameAr : u.nameEn}</span>
+                        <span className="us-user-name" dir="auto">{nameFor(u, i18n.language)}</span>
                         <span className="us-user-email"><Ltr>{u.email}</Ltr></span>
                       </td>
-                      <td>
-                        {u.roles?.length ? (
-                          <span className="us-roles">
-                            {u.roles.map((r) => <Badge key={`${r.countryId}-${r.role}`} tone="info">{code(r.countryId)} {t(`roles.${r.role}`)}</Badge>)}
-                          </span>
-                        ) : t('users.noRoles')}
-                      </td>
+                      <td>{groups.length ? groups.map((g) => <span key={g.countryIds[0]} className="us-line">{roleLine(g)}</span>) : t('users.noRoles')}</td>
+                      <td>{groups.map((g) => <span key={g.countryIds[0]} className="us-line">{join(g.countryIds.map(cname))}</span>)}</td>
+                      <td className="us-held">{join(held.map((p) => t(`users.perms.${p}.label`)))}</td>
                       <td><Badge tone={u.deactivatedAt ? 'neutral' : 'success'}>{u.deactivatedAt ? t('users.deactivated') : t('common.active')}</Badge></td>
-                      <td className="us-manage-cell"><button type="button" className="compact" onClick={() => setOpen(open === u.id ? null : u.id)}>{open === u.id ? t('users.close') : t('users.manage')}</button></td>
+                      <td className="us-manage-cell"><button id={`us-open-${u.id}`} type="button" className="compact" aria-expanded={open === u.id} onClick={() => setOpen(open === u.id ? null : u.id)}>{open === u.id ? t('users.close') : t('users.manage')}</button></td>
                     </tr>
-                    {open === u.id && <tr><td colSpan={4}><UserPanel user={u} countries={cs} /></td></tr>}
-                  </Fragment>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </TableWrap>

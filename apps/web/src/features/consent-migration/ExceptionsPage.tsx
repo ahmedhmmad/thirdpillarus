@@ -4,15 +4,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CONSENT_ARRANGEMENTS } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
-import { nameFor, useCountries } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
-import { WorkspaceGate } from '../../app/WorkspaceGate';
+import { BeneficiaryGate, BeneficiaryHeader } from '../../app/BeneficiaryHeader';
 import { Badge } from '../../ui/Badge';
 import { EmptyState } from '../../ui/EmptyState';
 import { Field, Notice } from '../../ui/Field';
 import { DateText, Ltr } from '../../ui/Ltr';
-import { PageHeader } from '../../ui/PageHeader';
 import type { Lang } from '../../i18n/format';
 import { useMe } from '../auth/me';
 import { useExceptions, whenText, type ConsentException } from './consent-migration-api';
@@ -27,20 +25,18 @@ export function ExceptionsPage() {
   const me = useMe().data;
   const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('consent_migration') || c.permissions.includes('approve_overrides'));
   const at = screenCountry(useWorkspace().value, allowed);
-  if (at.kind !== 'ok') return <WorkspaceGate className="page cm-page" title={t('consentFollowUp.title')} kind={at.kind} forbidden={t('consentFollowUp.forbidden')} />;
+  if (at.kind !== 'ok') return <BeneficiaryGate className="page cm-page" title={t('consentFollowUp.title')} kind={at.kind} forbidden={t('consentFollowUp.forbidden')} />;
   return <Screen key={at.country.countryId} countryId={at.country.countryId} />;
 }
 
 function Screen({ countryId }: { countryId: string }) {
   const { t, i18n } = useTranslation();
   const lang: Lang = i18n.language === 'ar' ? 'ar' : 'en';
-  const country = useCountries().data?.items.find((c) => c.id === countryId);
   const [tab, setTab] = useState<'open' | 'resolved'>('open');
   const q = useExceptions(countryId, tab);
   return (
     <section className="page cm-page">
-      <PageHeader eyebrow={country ? nameFor(country, i18n.language) : undefined} title={t('consentFollowUp.title')} />
-      <p className="cm-help">{t('consentFollowUp.intro')}</p>
+      <BeneficiaryHeader title={t('consentFollowUp.title')} subtitle={t('consentFollowUp.intro')} />
       <div role="tablist" aria-label={t('consentFollowUp.title')} className="tabs-pills">
         {(['open', 'resolved'] as const).map((k) => (
           <button key={k} type="button" role="tab" id={`cf-tab-${k}`} aria-selected={tab === k} aria-controls="cf-panel" tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>{t(`consentFollowUp.${k}`)}</button>

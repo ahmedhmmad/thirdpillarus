@@ -266,12 +266,13 @@ void main() {
     expect((await send(pin, token))['status'], 'unavailable');
     now = 1500;
     // A primary hub retired for transfer must reject even an otherwise valid replay.
-    await db.into(db.meta).insert(MetaCompanion.insert(
-      key: 'retired_hub_dist_$pin',
-      value: '1',
-    ));
+    await db
+        .into(db.meta)
+        .insert(MetaCompanion.insert(key: 'retired_hub_dist_$pin', value: '1'));
     expect((await send(pin, token))['status'], 'unavailable');
-    await (db.delete(db.meta)..where((t) => t.key.equals('retired_hub_dist_$pin'))).go();
+    await (db.delete(
+      db.meta,
+    )..where((t) => t.key.equals('retired_hub_dist_$pin'))).go();
     await db.saveSession(
       userId: 'replacement',
       name: 'Other',

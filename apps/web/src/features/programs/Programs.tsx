@@ -1,140 +1,117 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { api, ApiError } from '../../api/client';
+import { Link, useSearchParams } from 'react-router-dom';
+import type { AllProgramRules } from '@bms/shared';
+import { api } from '../../api/client';
 import { nameFor, useCountries, useList } from '../../api/hooks';
-import { apiErrorText } from '../../api/error-text';
-import { isCountryLocked } from '../../api/locked';
-import { countriesWith, useMe } from '../auth/me';
+import { useWorkspace } from '../../app/workspace';
+import { WorkspaceGate } from '../../app/WorkspaceGate';
+import { formatNumber, type Lang } from '../../i18n/format';
 import { Badge } from '../../ui/Badge';
-import { Field, Notice } from '../../ui/Field';
-import { Ltr } from '../../ui/Ltr';
+import { EmptyState } from '../../ui/EmptyState';
+import { Notice } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
-import { TextInput } from '../../ui/inputs';
+import { hasPermission, useMe } from '../auth/me';
+import { permissionMissing } from '../auth/RequirePermission';
+import { amountText, ruleChips, ruleNames, runsText, settingsIn, type ProgramRow } from './program-model';
 import './programs.css';
 
-interface PartnerRef { id: string; name: string; status: string; programIds: string[] }
-interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff?: boolean; countryIds?: string[] }
+export const settingsPath = (countryId: string, programId?: string): string => `/program-settings?in=${countryId}${programId ? `&program=${programId}` : ''}`;
 
-/** A refused program write (create, switch frequency, attach): its own text by the API's error code, never its English message. */
-export const programError = (e: unknown, action: 'create' | 'patch' | 'attach'): { key: string; vars: Record<string, string> } => {
-  if (!(e instanceof ApiError)) return { key: 'programs.err.network', vars: {} };
-  const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { error?: string; code?: string };
-  if (b.error === 'program_code_exists') return { key: 'programs.err.codeExists', vars: { code: b.code ?? '' } };
-  if (b.error === 'program_not_found') return { key: 'programs.err.notFound', vars: {} };
-  if (e.status === 403) return { key: 'programs.err.forbidden', vars: {} };
-  if (e.status === 404) return { key: 'programs.err.attachNotFound', vars: {} };
-  if (e.status === 422) return { key: action === 'create' ? 'programs.err.invalid' : 'programs.err.unknown', vars: {} };
-  return { key: 'programs.err.unknown', vars: {} };
-};
-
+/** Programs (Programs.dc.html): the catalogue of one country. Where the person holds only programs_view, the same table without Settings. */
 export function Programs() {
   const { t, i18n } = useTranslation();
+  const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const me = useMe().data;
-  const qc = useQueryClient();
+  const ws = useWorkspace().value;
+  const [sp, setSp] = useSearchParams();
+  const mine = (me?.countries ?? []).filter((c) => c.permissions.includes('programs') || c.permissions.includes('programs_view'));
+  const allowed = ws === 'all' ? mine : mine.filter((c) => c.countryId === ws);
+  const country = allowed.find((c) => c.countryId === sp.get('in')) ?? allowed[0];
+  const countryId = country?.countryId ?? '';
+  const readOnly = !country?.permissions.includes('programs'); // it can be given in one country only
+  const countries = useCountries().data?.items;
+  const nameOfCountry = (id: string, code: string) => { const row = countries?.find((c) => c.id === id); return row ? nameFor(row, lang) : code; };
+  const countryName = country ? nameOfCountry(country.countryId, country.code) : '';
+
   const programs = useList<ProgramRow>('programs', '/api/programs');
-  const countries = useCountries();
-  const cs = countries.data?.items ?? [];
-  const [code, setCode] = useState('');
-  const [nameEn, setNameEn] = useState('');
-  const [nameAr, setNameAr] = useState('');
-  const [oneOff, setOneOff] = useState(false);
-  const [attach, setAttach] = useState<Record<string, string>>({});
-  // "Funded by" (EligibilityRules.dc.html): active partners, as pills a program can be linked to. Needs the partners or distributions permission.
-  const partnerCountry = [...countriesWith(me, 'partners'), ...countriesWith(me, 'distributions')][0]?.countryId;
-  const partners = useQuery({
-    queryKey: ['partners', partnerCountry],
-    queryFn: () => api<{ items: PartnerRef[] }>('/api/partners?limit=200', { headers: { 'x-country-id': partnerCountry ?? '' } }),
-    enabled: Boolean(partnerCountry),
-  });
-  const partnerList = (partners.data?.items ?? []).filter((x) => x.status === 'active' || x.programIds.length > 0);
-  const funders = useMutation({
-    mutationFn: (p: { id: string; partnerIds: string[] }) => api(`/api/programs/${p.id}/partners`, { method: 'PUT', json: { partnerIds: p.partnerIds } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['partners'] }),
-  });
-  const hasPartnerWrite = countriesWith(me, 'programs').length > 0;
-  const refresh = () => qc.invalidateQueries({ queryKey: ['programs'] });
-  const create = useMutation({
-    mutationFn: () => api('/api/programs', { json: { code: code.trim(), nameEn, nameAr, oneOff } }),
-    onSuccess: async () => { setCode(''); setNameEn(''); setNameAr(''); setOneOff(false); await refresh(); },
-  });
-  const link = useMutation({
-    mutationFn: (p: { id: string; countryId: string }) => api(`/api/programs/${p.id}/countries`, { json: { countryId: p.countryId } }),
-    onSuccess: refresh,
-  });
-  // One time or monthly (plan call 4): System Admin flips existing programs here.
-  const frequency = useMutation({
-    mutationFn: (p: { id: string; oneOff: boolean }) => api(`/api/programs/${p.id}`, { method: 'PATCH', json: { oneOff: p.oneOff } }),
-    onSuccess: refresh,
-  });
-  const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(); };
+  const rules = useQuery({ queryKey: ['program-rules'], queryFn: () => api<AllProgramRules>('/api/programs/rules'), retry: false });
+  const all = programs.data?.items ?? [];
+  const inCountry = (id: string) => all.filter((p) => p.countryIds?.includes(id));
+  const rows = inCountry(countryId);
+  const names = ruleNames(t, lang, rules.data?.tagNames ?? {}, all);
+
+  if (me && !country) return <WorkspaceGate className="page" title={t('programs.title')} kind="forbidden" forbidden={permissionMissing(t, 'programs_view')} />;
   return (
     <section className="page">
-      <PageHeader eyebrow={t('nav.admin')} title={t('programs.title')} />
-      <form onSubmit={submit} className="card pg-create">
-        <h2>{t('programs.create')}</h2>
-        <div className="grid pg-grid">
-          <Field id="p-code" label={t('programs.code')}>{(id) => <input id={id} dir="ltr" required pattern="[a-z0-9_]+" value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
-          <Field id="p-en" label={t('programs.nameEn')}>{(id) => <TextInput id={id} required value={nameEn} onValueChange={setNameEn} />}</Field>
-          <Field id="p-ar" label={t('programs.nameAr')}>{(id) => <TextInput id={id} required value={nameAr} onValueChange={setNameAr} />}</Field>
-        </div>
-        <label className="pg-check"><input type="checkbox" checked={oneOff} onChange={(e) => setOneOff(e.target.checked)} /> <span>{t('programs.oneOffField')}</span></label>
-        <div className="pg-actions"><button type="submit" className="primary" disabled={create.isPending}>{t('programs.createButton')}</button></div>
-        {create.isError && <Notice kind="error">{t(programError(create.error, 'create').key, programError(create.error, 'create').vars)}</Notice>}
-      </form>
+      <PageHeader eyebrow={readOnly ? undefined : t('nav.admin')} title={t('programs.title')} actions={readOnly ? undefined : (
+        <>
+          {hasPermission(me, 'tags') && <Link className="btn-link" to="/tags">{t('nav.tags')}</Link>}
+          {hasPermission(me, 'audit') && <Link className="btn-link" to="/audit">{t('nav.audit')}</Link>}
+          <Link className="btn-link primary" to={`${settingsPath(countryId)}&new=1`}><span aria-hidden="true">＋ </span>{t('programs.new')}</Link>
+        </>
+      )} />
+      {readOnly && <p className="pg-view-only">{t('programs.viewOnly')}</p>}
       {programs.isPending ? <p>{t('common.loading')}</p> : programs.isError ? <Notice kind="error">{t('common.error')}</Notice> : (
         <div className="card pg-list">
-          {frequency.isError && <Notice kind="error">{t(programError(frequency.error, 'patch').key, programError(frequency.error, 'patch').vars)}</Notice>}
-          {funders.isError && !isCountryLocked(funders.error) && <Notice kind="error">{apiErrorText(funders.error, t)}</Notice>}
-          {link.isError && <Notice kind="error">{t(programError(link.error, 'attach').key, programError(link.error, 'attach').vars)}</Notice>}
-          <TableWrap>
-            <table className="table pg-table">
-              <thead><tr><th>{t('programs.code')}</th><th>{t('users.name')}</th><th>{t('programs.countries')}</th><th>{t('programs.frequency')}</th><th>{t('programs.fundedBy')}</th><th>{t('users.status')}</th><th>{t('programs.attach')}</th></tr></thead>
-              <tbody>
-                {programs.data.items.map((p) => (
-                  <tr key={p.id}>
-                    <td><Ltr>{p.code}</Ltr></td>
-                    <td>
-                      <span dir="auto" className="pg-name">{p.nameAr}</span>
-                      <span dir="auto" className="pg-name-sub">{p.nameEn}</span>
-                    </td>
-                    <td>
-                      <div className="pg-countries">
-                        {cs.length ? cs.map((c) => { const on = p.countryIds?.includes(c.id) ?? false; return <Badge key={c.id} tone={on ? 'solid' : 'muted'} compact><Ltr>{c.code}</Ltr>{' '}{t(on ? 'programs.running' : 'programs.notOffered')}</Badge>; }) : <Badge tone="muted" compact>{t('programs.none')}</Badge>}
-                      </div>
-                    </td>
-                    <td>
-                      <label className="pg-check pg-freq">
-                        <input type="checkbox" aria-label={t('programs.oneOffToggle', { name: nameFor(p, i18n.language) })} checked={p.oneOff ?? false} disabled={frequency.isPending}
-                          onChange={(e) => frequency.mutate({ id: p.id, oneOff: e.target.checked })} />
-                        <span>{t(p.oneOff ? 'programs.oneOff' : 'programs.monthly')}</span>
-                      </label>
-                    </td>
-                    <td>
-                      <div className="pg-funders" role="group" aria-label={t('programs.fundedGroup', { name: nameFor(p, i18n.language) })}>
-                        <span className="pg-funder-default">{t('programs.fundedDefault')}</span>
-                        {partnerList.map((x) => { const on = x.programIds.includes(p.id); return (
-                          <button key={x.id} type="button" className="pill" aria-pressed={on} disabled={funders.isPending || !hasPartnerWrite}
-                            onClick={() => funders.mutate({ id: p.id, partnerIds: partnerList.filter((y) => (y.id === x.id ? !on : y.programIds.includes(p.id))).map((y) => y.id) })}><span dir="auto">{on ? '✓ ' : ''}{x.name}</span></button>
-                        ); })}
-                      </div>
-                      <span className="pg-funder-note">{partnerList.length === 0 ? t('programs.fundedNoPartners') : t(partnerList.some((x) => x.programIds.includes(p.id)) ? 'programs.fundedSome' : 'programs.fundedNone')}</span>
-                    </td>
-                    <td><Badge tone={p.active ? 'solid' : 'muted'}>{p.active ? t('common.active') : t('common.inactive')}</Badge></td>
-                    <td>
-                      <div className="pg-attach">
-                        <select aria-label={t('common.country')} value={attach[p.id] ?? cs[0]?.id ?? ''} onChange={(e) => setAttach({ ...attach, [p.id]: e.target.value })}>
-                          {cs.map((c) => <option key={c.id} value={c.id}>{nameFor(c, i18n.language)}</option>)}
-                        </select>
-                        <button type="button" className="neutral compact" onClick={() => link.mutate({ id: p.id, countryId: attach[p.id] ?? cs[0]?.id ?? '' })}>{t('programs.attachButton')}</button>
-                      </div>
-                    </td>
+          <div className="pg-head">
+            <h2>{t('programs.catalog', { country: countryName, n: rows.length })}</h2>
+            <p>{t('programs.catalogIntro')}</p>
+          </div>
+          {allowed.length > 1 && (
+            <div role="group" aria-label={t('common.country')} className="pg-pills">
+              {allowed.map((c) => {
+                const n = inCountry(c.countryId).length;
+                const name = nameOfCountry(c.countryId, c.code);
+                return (
+                  <button key={c.countryId} type="button" className="pill" data-empty={n === 0 || undefined} aria-pressed={c.countryId === countryId} onClick={() => setSp({ in: c.countryId }, { replace: true })}>
+                    {n === 0 ? t('programs.toBeDefined', { country: name }) : `${name} (${formatNumber(n, lang)})`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {rows.length === 0 ? <EmptyState>{t('programs.empty', { country: countryName })}{!readOnly && ` ${t('programs.emptyAdmin')}`}</EmptyState> : (
+            <TableWrap label={t('programs.title')}>
+              <table className="table pg-table">
+                <thead>
+                  <tr>
+                    <th>{t('programs.col.program')}</th><th>{t('programs.col.frequency')}</th><th>{t('programs.col.amount')}</th><th>{t('programs.col.slots')}</th><th>{t('programs.col.runs')}</th>
+                    <th>{t('programs.col.suggestedBy')}</th><th>{t('programs.col.partners')}</th><th>{t('programs.col.status')}</th>
+                    {!readOnly && <th><span className="visually-hidden">{t('programs.settingsButton')}</span></th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableWrap>
+                </thead>
+                <tbody>
+                  {rows.map((p) => {
+                    const s = settingsIn(p, countryId);
+                    const funders = rules.data?.partners[p.id] ?? [];
+                    return (
+                      <tr key={p.id}>
+                        <td>
+                          <span dir="auto" className="pg-name">{nameFor(p, lang)}</span>
+                          <span className="pg-name-sub">{t(`programs.categories.${p.category ?? 'none'}`)}</span>
+                        </td>
+                        <td>{t(`programs.frequencies.${s?.frequency ?? (p.oneOff ? 'one_time' : 'monthly')}`)}</td>
+                        <td className="pg-amount">{s ? amountText(t, s, p.aidUnit, lang) : '—'}</td>
+                        <td>{s?.slots ? formatNumber(s.slots, lang) : t('programs.variable')}</td>
+                        <td>{s ? runsText(s, lang) : '—'}</td>
+                        <td>
+                          {rules.data ? (
+                            <span className="pg-rules">{ruleChips(t, lang, p.id, rules.data.rules[p.id] ?? [], names).map((c) => <span key={c.text} className="pg-rule" data-tone={c.tone} dir="auto">{c.text}</span>)}</span>
+                          ) : '—'}
+                        </td>
+                        <td>{!rules.data ? '—' : funders.length ? <span className="pg-partners" dir="auto">{funders.join(lang === 'ar' ? '، ' : ', ')}</span> : <span className="pg-na">{t('programs.notApplicable')}</span>}</td>
+                        <td><Badge tone={p.active ? 'solid' : 'muted'}>{p.active ? t('common.active') : t('common.inactive')}</Badge></td>
+                        {!readOnly && <td><Link className="btn-link" to={settingsPath(countryId, p.id)} aria-label={t('programs.settingsOf', { name: nameFor(p, lang) })}>{t('programs.settingsButton')}</Link></td>}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableWrap>
+          )}
+          <p className="pg-foot">{t('programs.footnote')}</p>
         </div>
       )}
     </section>

@@ -7,36 +7,33 @@ import { LONG_AR_NAME, REF } from './fixtures';
 import { expectNoClippedText, expectNoPageOverflow, expectReadsInOrder, forEachLook, snap, withLang } from './visual';
 
 const me = { ...caseWorkerMe, countries: caseWorkerMe.countries.map((c) => ({ ...c, permissions: ['dashboard', 'beneficiaries', 'intake'] })) };
-const ROW = { id: 'b1000000-0000-4000-8000-000000000000', refCode: REF, head: { nameAr: LONG_AR_NAME, nameEn: LONG_AR_NAME }, familyType: 'single_mother', dependents: 3, programs: [], zakat: 'needs_review', status: 'pending_review', approvedAt: '2026-12-01T10:00:00Z' };
+const ROW = { id: 'b1000000-0000-4000-8000-000000000000', refCode: REF, head: { nameAr: LONG_AR_NAME, nameEn: LONG_AR_NAME }, familyType: 'single_mother', dependents: 3, programs: [], zakat: 'needs_review', status: 'pending_review', approvedAt: '2026-12-01T10:00:00Z', approvedOn: '2026-12-01' };
 
 forEachLook('beneficiaries', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
   await mockApi(page, withLang(me, lang), { 'GET /api/households': { items: [ROW], nextCursor: null } });
   await page.goto('/beneficiaries');
   await expect(page.locator('.page-header h1')).toHaveText(T.beneficiaries.title);
-  await expect(page.locator('.page-header .eyebrow')).toHaveText(T.beneficiaries.eyebrow);
-  await expect(page.locator('.page-header-actions a')).toHaveText(T.nav.intake);
+  await expect(page.locator('.page-header .eyebrow')).toHaveText(T.beneficiaries.eyebrowIn.replace('{country}', lang === 'ar' ? 'مصر' : 'Egypt'));
+  await expect(page.locator('.page-header-actions a')).toHaveText(T.beneficiaries.newIntake);
 
   // The filter form is a card; the table sits in .table-wrap.
   await expect(page.locator('form.card')).toBeVisible();
-  await expect(page.locator('#bn-q')).toHaveCSS('min-block-size', '48px');
+  await expect(page.locator('#bn-q')).toHaveCSS('min-block-size', '44px');
   await expect(page.locator('.table-wrap')).toHaveCSS('overflow-x', 'auto');
 
   const cells = page.locator('.table tbody tr').first().locator('td');
   await expect(cells.first()).toHaveText(REF);
   await expect(cells.first().locator('bdi, [dir="ltr"]').first()).toHaveCSS('direction', 'ltr');
-  const approved = page.locator('.table tbody tr').first().locator('td.bn-approved');
-  await expect(approved).toHaveText(lang === 'ar' ? '1 ديسمبر 2026' : 'Dec 1, 2026');
+  const approved = page.locator('.table tbody tr').first().locator('td.bn-date').last();
+  await expect(approved).toHaveText(lang === 'ar' ? '1 ديسمبر 2026' : '01 Dec 2026');
   // The date keeps its language's direction and order (day, month, year in Arabic, read right to left), with Latin
-  // digits; the column aligns to the end like a number column.
+  // digits, on one line.
   const date = approved.locator('bdi');
   await expect(date).toHaveCSS('direction', lang === 'ar' ? 'rtl' : 'ltr');
-  await expectReadsInOrder(page, date, lang === 'ar' ? ['1', 'ديسمبر', '2026'] : ['Dec', '1', '2026']);
-  await expect(approved).toHaveCSS('text-align', 'end');
+  await expectReadsInOrder(page, date, lang === 'ar' ? ['1', 'ديسمبر', '2026'] : ['01', 'Dec', '2026']);
   await expect(approved).toHaveCSS('white-space', 'nowrap');
-  const approvedTh = page.locator('.table thead th').nth(5);
-  await expect(approvedTh).toHaveText(T.beneficiaries.col.approved);
-  await expect(approvedTh).toHaveCSS('text-align', 'end');
+  await expect(page.locator('.table thead th').nth(7)).toHaveText(T.beneficiaries.col.approved);
   const nameCell = cells.nth(1);
   const oneLine = await nameCell.locator('a').evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
   const box = await nameCell.boundingBox();
@@ -45,7 +42,7 @@ forEachLook('beneficiaries', async ({ page, lang, vp }) => {
   await expect(pending).toHaveCount(2);
   await expect(pending.first()).toHaveCSS('background-color', 'rgb(251, 235, 211)');
   await expect(pending.last()).toHaveCSS('background-color', 'rgb(251, 235, 211)');
-  await expect(page.getByTestId('zakat-status')).toHaveText(T.intake.zakat.outcome.needs_review);
+  await expect(page.getByTestId('zakat-status')).toHaveText(T.beneficiaries.zakat.short.needs_review);
 
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.table td, .badge');

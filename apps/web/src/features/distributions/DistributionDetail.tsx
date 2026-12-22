@@ -35,7 +35,7 @@ export function DistributionDetail() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
   const me = useMe().data;
-  const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('distributions'));
+  const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('distributions') || c.permissions.includes('distributions_view'));
   const at = screenCountry(useWorkspace().value, allowed);
   if (at.kind !== 'ok') return <WorkspaceGate className="page dl-page" title={t('distributions.detail.title')} kind={at.kind} />;
   return <Screen key={`${at.country.countryId}:${id}`} id={id} countryId={at.country.countryId} permissions={at.country.permissions} />;
@@ -78,9 +78,11 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
   const counts = tally(rows);
   const lateCount = rows.filter((r) => r.collection?.late).length;
   const afterMainDay = todayIn(tz) > d.date;
+  // View only (distributions_view): the same screen with no create, edit, mark, print or close controls.
+  const readOnly = !permissions.includes('distributions');
   const perms = {
-    collecting: d.status === 'scheduled', afterMainDay,
-    canReverse: canRequestReversal(permissions),
+    collecting: d.status === 'scheduled' && !readOnly, afterMainDay,
+    canReverse: canRequestReversal(permissions), readOnly,
   };
   const editable = d.status === 'pending' || (d.status === 'scheduled' && !d.live);
   const q = text.trim().toLowerCase();
@@ -110,14 +112,14 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
                   {' · '}<span dir="auto">{d.locationName}</span>
                 </span>
               </div>
-              <div className="dd-hero-side">
+              {readOnly ? <div className="dd-hero-side"><span className="dd-lock">{t('distributions.detail.viewOnly')}</span></div> : <div className="dd-hero-side">
                 {editable
                   ? <Link to={`/distributions/${d.id}/edit`} className="dd-edit">{t('distributions.detail.edit')}</Link>
                   : <span className="dd-edit off" aria-disabled="true" role="link">{t('distributions.detail.edit')}</span>}
                 <span className="dd-lock">{lockNote}</span>
                 {d.status === 'scheduled' && <Link to={`/distributions/${d.id}/scan`} className="dd-edit">{t('distributions.detail.scan')}</Link>}
                 {open && <Link to={`/distributions/${d.id}/tokens/print`} className="dd-edit">{t('distributions.detail.cards')}</Link>}
-              </div>
+              </div>}
             </div>
             <div className="dd-kpis">
               <div className="dd-kpi"><span className="dd-kpi-label">{t('distributions.detail.kpi.collected')}</span><span className="dd-kpi-value"><Ltr>{formatNumber(d.recipientsCollected, lang)} / {formatNumber(d.recipientsTotal, lang)}</Ltr></span></div>
@@ -135,10 +137,10 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
             </div>
           </section>
 
-          {funding.data && <FundingTable dist={d} summary={funding.data} countryId={countryId} lang={lang} onSaved={refresh} />}
+          {funding.data && <FundingTable dist={d} summary={funding.data} countryId={countryId} lang={lang} onSaved={refresh} readOnly={readOnly} />}
           {funding.isError && !isCountryLocked(funding.error) && <Notice kind="error">{apiErrorText(funding.error, t)}</Notice>}
 
-          <StationsPanel dist={d} rows={rows} countryId={countryId} lang={lang} onChanged={refresh} />
+          <StationsPanel dist={d} rows={rows} countryId={countryId} lang={lang} onChanged={refresh} readOnly={readOnly} />
 
           <section className="card dd-card dd-recipients" aria-labelledby="dd-h-recipients">
             <div className="dd-card-head">
@@ -147,11 +149,11 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
                 <span className="dl-hint">{t('distributions.detail.recipients.intro')}</span>
                 <span className="dl-hint">{d.lateUntil ? t('distributions.detail.recipients.window', { date: formatDay(d.date, lang), until: formatDay(d.lateUntil, lang) }) : t('distributions.detail.recipients.windowDay', { date: formatDay(d.date, lang) })}</span>
               </span>
-              {open && <button type="button" className="primary compact" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>{t('distributions.detail.recipients.add')}</button>}
+              {open && !readOnly && <button type="button" className="primary compact" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>{t('distributions.detail.recipients.add')}</button>}
             </div>
             {d.status === 'closed' && <p className="dl-hint">{refusalText('distribution_closed', { needsPermission: 'approve_overrides' }, t)}</p>}
             {d.status === 'pending' && <p className="dl-hint">{refusalText('not_scheduled', {}, t)}</p>}
-            {adding && open && <AddRecipients dist={d} countryId={countryId} lang={i18n.language} onAdded={refresh} onClose={() => setAdding(false)} />}
+            {adding && open && !readOnly && <AddRecipients dist={d} countryId={countryId} lang={i18n.language} onAdded={refresh} onClose={() => setAdding(false)} />}
             <div className="dd-tabs" role="group" aria-label={t('distributions.detail.recipients.tabs')}>
               {TABS.map((k) => {
                 const n = k === 'all' ? counts.collected + counts.waiting + counts.absent + counts.denied : k === 'late' ? lateCount : k === 'waiting' ? counts.waiting + counts.absent : counts[k];
@@ -171,9 +173,9 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
           </section>
 
           <section className="card dd-card dd-sheets" aria-labelledby="dd-h-sheets">
-            <SignedSheets dist={d} sheets={sheets} countryId={countryId} lang={lang} tz={tz} onChanged={refresh} />
+            <SignedSheets dist={d} sheets={sheets} countryId={countryId} lang={lang} tz={tz} onChanged={refresh} readOnly={readOnly} />
             {sheetsQ.isError && !isCountryLocked(sheetsQ.error) && <Notice kind="error">{apiErrorText(sheetsQ.error, t)}</Notice>}
-            <CloseBar dist={d} pendingRateCount={d.pendingRateCount} sheetCount={sheets.length} countryId={countryId} canReopen={canReopen} onChanged={refresh} />
+            {!readOnly && <CloseBar dist={d} pendingRateCount={d.pendingRateCount} sheetCount={sheets.length} countryId={countryId} canReopen={canReopen} onChanged={refresh} />}
           </section>
         </div>
       </div>

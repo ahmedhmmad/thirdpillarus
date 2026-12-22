@@ -1,12 +1,14 @@
 import { Inject, Injectable, Logger, Scope } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import { LOCKED, PERMISSIONS, ROLE_PERMISSIONS, type PermissionName, type Role } from '@bms/shared';
+import { decidePermission, LOCKED, PERMISSIONS, ROLE_PERMISSIONS, takenEverywhere, type PermissionName, type Role } from '@bms/shared';
 import { DB_TOKEN, type DB } from '../../platform/db';
 
 interface Grants {
   admin: boolean;
   roles: Map<string, Set<Role>>;
   overrides: Map<string, Map<string, 'grant' | 'revoke'>>;
+  /** Organisation-wide permissions taken away from a System Admin, in whichever country it was done. */
+  off: Set<PermissionName>;
 }
 
 /**
@@ -52,7 +54,8 @@ export class PermissionsService {
       }
       (overrides.get(o.country_id) ?? overrides.set(o.country_id, new Map()).get(o.country_id)!).set(o.permission, o.effect);
     }
-    return { admin, roles, overrides };
+    const off = new Set(admin ? takenEverywhere(overrideRows.rows.map((o) => ({ permission: o.permission as PermissionName, effect: o.effect }))) : []);
+    return { admin, roles, overrides, off };
   }
 
   private countries(): Promise<string[]> {
@@ -65,22 +68,12 @@ export class PermissionsService {
   }
 
   private static decide(g: Grants, countryId: string, p: PermissionName): boolean {
+    if (g.off.has(p)) return false;
     // system_admin in any country is system_admin everywhere.
     const roles = new Set<Role>(g.roles.get(countryId) ?? []);
     if (g.admin) roles.add('system_admin');
-    // Spec §3: a role in the country is required; overrides only adjust an existing role.
-    if (roles.size === 0) return false;
-    const locked = LOCKED[p];
-    // A role confers p only if p is not locked, or the role is on the locked list.
-    const byRole = [...roles].some((r) => ROLE_PERMISSIONS[r].includes(p) && (!locked || locked.includes(r)));
-    const effect = g.overrides.get(countryId)?.get(p);
-    if (effect === 'revoke') return false;
-    if (byRole) return true;
-    if (effect === 'grant') {
-      // Hard rule: an override can never grant a locked permission outside its roles.
-      return !locked || [...roles].some((r) => locked.includes(r));
-    }
-    return false;
+    const effects = g.overrides.get(countryId);
+    return decidePermission([...roles], (x) => effects?.get(x), p);
   }
 
   async can(userId: string, countryId: string, p: PermissionName): Promise<boolean> {
@@ -100,6 +93,27 @@ export class PermissionsService {
       roles: [...new Set<Role>([...(g.roles.get(countryId) ?? []), ...(g.admin ? (['system_admin'] as Role[]) : [])])],
       permissions: PERMISSIONS.filter((p) => PermissionsService.decide(g, countryId, p)),
     }));
+  }
+
+  /**
+   * The role a permitted action is done under, for the audit log (`app.acting_role`): the first of the user's roles that
+   * confers one of `perms` in the country (any country for a global route). Country roles come before System Admin, so a
+   * user who is System Admin and a Gaza Case Worker doing intake in Gaza acts as `case_worker`. `override` when only a
+   * per-person grant confers it; null when nothing does.
+   */
+  async actingRole(userId: string, countryId: string | null, perms: PermissionName[]): Promise<string | null> {
+    const g = await this.load(userId);
+    const countries = countryId ? [countryId] : [...new Set([...g.roles.keys(), ...(g.admin ? await this.countries() : [])])];
+    const confers = (r: Role, p: PermissionName) => ROLE_PERMISSIONS[r].includes(p) && (!LOCKED[p] || LOCKED[p]!.includes(r));
+    for (const c of countries) {
+      const roles: Role[] = [...(g.roles.get(c) ?? [])].filter((r) => r !== 'system_admin');
+      if (g.admin) roles.push('system_admin');
+      for (const r of roles) {
+        if (perms.some((p) => confers(r, p) && g.overrides.get(c)?.get(p) !== 'revoke')) return r;
+      }
+    }
+    for (const c of countries) if (perms.some((p) => PermissionsService.decide(g, c, p))) return 'override';
+    return null;
   }
 
   async countriesWith(userId: string, p: PermissionName): Promise<string[]> {

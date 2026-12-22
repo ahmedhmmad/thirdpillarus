@@ -13,7 +13,7 @@ async function open(page: Page, me: unknown = twoCountryMe, route: unknown | ((r
   return seen;
 }
 // The figures and recent-rows calls. The messaging tiles (/api/dashboard/messaging, Phase 4b) are a separate, optional call counted on its own.
-const dashCalls = (seen: Recorded[]) => seen.filter((r) => r.path.startsWith('/api/dashboard') && !r.path.startsWith('/api/dashboard/messaging'));
+const dashCalls = (seen: Recorded[]) => seen.filter((r) => r.path.startsWith('/api/dashboard') && !r.path.startsWith('/api/dashboard/messaging') && !r.path.startsWith('/api/dashboard/insights'));
 
 test('the header, four key figures and the applications card draw from the response', async ({ page }) => {
   await open(page);
@@ -130,7 +130,7 @@ test('each section shows its scope label', async ({ page }) => {
   await open(page);
   const kpis = page.getByRole('region', { name: T.dashboard.kpi.title });
   await expect(kpis.locator('.dash-scope').filter({ hasText: T.dashboard.scope.current }).first()).toBeVisible();
-  await expect(kpis.locator('.dash-scope').filter({ hasText: 'Dec 1, 2026 – Dec 12, 2026' }).first()).toBeVisible();
+  await expect(kpis.locator('.dash-scope').filter({ hasText: '01 Dec 2026 – 12 Dec 2026' }).first()).toBeVisible();
   const apps = page.getByRole('region', { name: T.dashboard.applications });
   await expect(apps.locator('.dash-scope').first()).toBeVisible();
   await expect(apps.locator('.dash-scope').filter({ hasText: T.dashboard.scope.current })).toHaveCount(1);
@@ -139,14 +139,14 @@ test('each section shows its scope label', async ({ page }) => {
 test('when ranges differ, each country shows its own range', async ({ page }) => {
   await open(page, twoCountryMe, dashboard({ sameRange: false, countries: [EG_ROW, { ...GZ_ROW, to: '2026-12-11' }] }));
   const t = page.getByRole('table', { name: T.dashboard.rangeTable });
-  await expect(t).toContainText('Dec 12, 2026');
-  await expect(t).toContainText('Dec 11, 2026');
+  await expect(t).toContainText('12 Dec 2026');
+  await expect(t).toContainText('11 Dec 2026');
 });
 
 test('stale shows the banner', async ({ page }) => {
   await open(page, twoCountryMe, dashboard({ stale: true }));
   await expect(page.locator('.dash-stale')).toBeVisible();
-  await expect(page.locator('.dash-stale')).toContainText('Dec 12, 2026');
+  await expect(page.locator('.dash-stale')).toContainText('12 Dec 2026');
 });
 
 test('reversals add the gross / reversed line, and pending-rate events add the note', async ({ page }) => {
@@ -167,7 +167,7 @@ test('one call for the figures and none for recent rows on first load (no permis
   await expect(page.locator('.dash-kpi')).toHaveCount(4);
   expect(dashCalls(seen)).toHaveLength(1);
   // The country names come from the shared countries list (the shell caches it): at most that one extra call.
-  expect(seen.filter((r) => r.path.startsWith('/api/') && r.path !== '/api/me' && !r.path.startsWith('/api/notifications') && !r.path.startsWith('/api/dashboard/messaging')).length).toBeLessThanOrEqual(2);
+  expect(seen.filter((r) => r.path.startsWith('/api/') && r.path !== '/api/me' && !r.path.startsWith('/api/notifications') && !r.path.startsWith('/api/dashboard/messaging') && !r.path.startsWith('/api/dashboard/insights')).length).toBeLessThanOrEqual(2);
   expect(seen.filter((r) => r.path.startsWith('/api/dashboard/messaging'))).toHaveLength(1); // the optional messaging tiles: asked for once
   expect(dashCalls(seen).filter((r) => r.path.startsWith('/api/dashboard/recent'))).toHaveLength(0);
 });
@@ -211,7 +211,7 @@ test('people served shows three separate numbers, gender and age bars relative t
   for (const w of widths) expect(parseFloat(w)).toBeLessThanOrEqual(100);
   expect(widths[0]).toBe('100%'); // female is the largest gender band
   expect(widths[6]).toBe('100%'); // a18_35 is the largest age band (1,100)
-  await expect(r).toContainText(T.dashboard.scope.selected_period.replace('{period}', 'Dec 1, 2026 – Dec 12, 2026'));
+  await expect(r).toContainText(T.dashboard.scope.selected_period.replace('{period}', '01 Dec 2026 – 12 Dec 2026'));
 });
 
 test('people served with nobody reached shows zeros and "· —", never NaN', async ({ page }) => {
@@ -265,7 +265,7 @@ test('without partners the Manage partners link is not shown', async ({ page }) 
 });
 
 test('needs attention totals the rows, hides rows at 0 and links to the queue', async ({ page }) => {
-  await open(page, twoCountryMe, dashboard({ figures: figures({ attention: { openReview: { application: 9, missing_documents: 0, safeguarding_visit: 2, zakat_review: 0 }, assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 2 } }) }));
+  await open(page, twoCountryMe, dashboard({ figures: figures({ attention: { openReview: { application: 9, missing_documents: 0, safeguarding_visit: 2, zakat_review: 0 }, assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 2, messageProblems: 0 } }) }));
   const r = page.getByRole('region', { name: T.dashboard.attention.title });
   await expect(r.getByRole('heading', { level: 2 })).toHaveText('13 items waiting');
   await expect(r.locator('.dash-attn-row')).toHaveCount(3);
@@ -273,11 +273,19 @@ test('needs attention totals the rows, hides rows at 0 and links to the queue', 
   await expect(r.getByRole('link', { name: new RegExp(T.dashboard.attention.safeguarding_visit) })).toHaveAttribute('href', '/review?kind=safeguarding_visit');
   await expect(r.getByRole('link', { name: new RegExp(T.dashboard.attention.distributionsWithoutSheet) })).toHaveAttribute('href', '/distributions?filter=without_sheet');
   await expect(r.getByText(T.dashboard.attention.missing_documents)).toHaveCount(0);
+  await expect(r.getByText(T.dashboard.attention.messageProblems)).toHaveCount(0);
   await expect(r.getByRole('link', { name: T.dashboard.openQueue })).toHaveAttribute('href', '/review');
 });
 
+test('needs attention shows Call needed - messages off with its count and links to that kind', async ({ page }) => {
+  await open(page, twoCountryMe, dashboard({ figures: figures({ attention: { openReview: { application: 0, missing_documents: 0, safeguarding_visit: 0, zakat_review: 0 }, assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 0, messageProblems: 3 } }) }));
+  const r = page.getByRole('region', { name: T.dashboard.attention.title });
+  await expect(r.getByRole('heading', { level: 2 })).toHaveText('3 items waiting');
+  await expect(r.getByRole('link', { name: new RegExp(T.dashboard.attention.messageProblems) })).toHaveAttribute('href', '/review?kind=message_problem');
+});
+
 test('needs attention with nothing waiting says so', async ({ page }) => {
-  const zero = { openReview: { application: 0, missing_documents: 0, safeguarding_visit: 0, zakat_review: 0 }, assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 0 };
+  const zero = { openReview: { application: 0, missing_documents: 0, safeguarding_visit: 0, zakat_review: 0 }, assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 0, messageProblems: 0 };
   await open(page, twoCountryMe, dashboard({ figures: figures({ attention: zero }) }));
   await expect(page.getByRole('region', { name: T.dashboard.attention.title }).getByRole('heading', { level: 2 })).toHaveText('0 items waiting');
   await expect(page.locator('.dash-attn-row')).toHaveCount(0);
@@ -460,7 +468,7 @@ test('queued, running, done shows the file, the countries, the as-of time and a 
   await expect(dialog.getByRole('status')).toBeVisible();
   const ready = dialog.getByRole('status').filter({ hasText: 'third-pillar-metrics-2026-12-12.pdf is ready · Egypt, Gaza' });
   await expect(ready).toBeVisible({ timeout: 10_000 });
-  await expect(ready).toContainText(/As of Dec 12, 2026/);
+  await expect(ready).toContainText(/As of 12 Dec 2026/);
   const download = page.waitForEvent('download');
   await ready.getByRole('button', { name: T.exports.download, exact: true }).click();
   expect((await download).suggestedFilename()).toBe('metrics.pdf');
@@ -561,7 +569,7 @@ test('the dialog is keyboard accessible: focus goes in and stays in, Escape clos
 
 test('while the panel is open the rest of the page is inert: a click outside does nothing and focus stays inside', async ({ page }) => {
   const { dialog } = await openExport(page);
-  const link = page.getByRole('link', { name: 'Admin & settings' });
+  const link = page.getByRole('link', { name: 'Settings', exact: true }); // in the sidebar for every user
   const box = (await link.boundingBox())!;
   const url = page.url();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

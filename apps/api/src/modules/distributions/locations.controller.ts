@@ -23,7 +23,7 @@ export class LocationsController {
   constructor(@Inject(LocationsService) private readonly locations: LocationsService) {}
 
   @Get()
-  @AnyPermission(['locations', 'distributions'], 'country')
+  @AnyPermission(['locations', 'distributions', 'programs'], 'country') // programs: a schedule needs a location
   @ApiQuery({ name: 'q', required: false, description: 'Words of the name or address' })
   @ApiQuery({ name: 'active', required: false, enum: ['true', 'false'] })
   @ApiQuery({ name: 'cursor', required: false })

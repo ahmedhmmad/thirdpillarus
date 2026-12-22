@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-07
 - **Status:** **Approved 2026-12-08.** Sections 1–9 were approved one by one. The "my call" items from the final review were approved as listed in §13.
-- **Source mockup:** `Third Pillar – Beneficiary Management System-project/`. It contains 47 screens and `canvas.json`, and it is the visual reference for every screen. Where this document and the mockup disagree, **this document wins.**
+- **Source mockup:** `Third Pillar – Beneficiary Management System-project/dc/` (pictures of the screens are in `png/` next to it). It contains 47 screens and `canvas.json`, and it is the visual reference for every screen. Where this document and the mockup disagree, **this document wins.**
 
 ---
 
@@ -203,7 +203,7 @@ Each action must pass all three checks:
 | Role | Purpose |
 |---|---|
 | System Admin | Global: all countries and all settings. Creates users and grants roles. |
-| Country Manager | Runs their countries. Approves, waitlists or denies applications. Approves overrides, reversals and resolutions. Manages distributions, locations and messages. Exports reports and reads the audit log. |
+| Country Manager | Runs their countries. Approves, waitlists or denies applications. Approves overrides, reversals and resolutions. Manages distributions, locations and messages. Exports reports and reads the audit log. Sees programs read-only. *(Amended 2026-12-22: `programs_view` by default, as for a Case Worker; a System Admin can add `programs` per person.)* |
 | Finance *(new)* | Enters and confirms rates. Records held-zakat receipts and spends. Pays out balances when a wakalah is revoked. Runs ledger statements. Clears the `pending_rate` flag. |
 | Case Worker | Intake, family records, case notes, zakat assessments, logging assistance, and creating and running distributions. |
 | Intake Only | Intake forms and invitations. Sees only the invitations they sent. |
@@ -215,12 +215,24 @@ Each action must pass all three checks:
 - **Added (5):** approve applications, approve overrides and corrections, rates, ledger record and spend, ledger payout and revoke.
 
 ### Locked permissions (no per-person override can grant them outside these roles)
-- **Document types, country settings, programs and users:** System Admin only.
+- **Document types, country settings and users:** System Admin only. *(Amended 2026-12-22: programs are no longer locked; see "Per-person permissions".)*
 - **Zakat settings:** a separate locked permission, held by System Admin and **Sharia Reviewer** only.
 - **Rates and ledger** (receipt, payout, reversal, opening balances): **Finance only**. System Admin does not hold them.
 - **Held-zakat spends at a distribution** are the exception. They are posted by the money service on the **distribution's authority**: a Case Worker assigned to that distribution can trigger the spend journal only through a collection, never directly.
 - **Approve applications, overrides and corrections:** Country Manager and System Admin.
 - **Medical:** off by default for every role, and granted per person.
+
+### Per-person permissions (added 2026-12-22)
+- **A role gives defaults.** A System Admin can tick or untick any permission for one person, per country, on Users → Edit user, except the locked ones above. Someone who differs from their role shows as "customised", with "Reset to role defaults".
+- **View and edit are separate** for programs, distributions and records. Edit includes view; taking view away takes edit away too. The codes are `programs_view`/`programs`, `distributions_view`/`distributions` and `records`/`records_edit`.
+- **Two roles have a ceiling.** View Only: dashboard, beneficiaries, records, medical, export. Intake Only: dashboard, intake, invitations.
+- **Programs are global.** Someone given `programs` in one country edits program rules for every country. They can offer or copy a program, or set its amounts and dates, only where they hold the permission. The one-off setting is shared, so changing it needs the permission in every country.
+- **Nobody changes their own permissions;** another System Admin must. Two active System Admins who can manage users must remain.
+- **A System Admin counts in every country.** For them, users, document types, zakat settings, messaging settings and the consent migration are one answer for the whole organisation: unticked in one country means unticked in all.
+- **An old form cannot undo a newer change.** If the person's access changed after the form was opened, saving is refused, and the form shows what they have now.
+- **Combined duties are warned about, not blocked.** Intake + log assistance + approve, or edit distributions + approve, needs a confirmation, and the confirmation is logged.
+- **Every change is logged:** who, whom, which permission, country, old and new value.
+- **The server decides** every request from the person's actual permissions, in the API and in `app.staff_has_permission`.
 
 ### Separation of duties
 - A Case Worker can't approve their own intake.
@@ -287,6 +299,13 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
 
 ### Programs
 - `programs`, `program_countries`, `enrollments`
+- **Program matches of approved families (added 2026-12-22):**
+  - A nightly job checks every approved family against the program rules (`program_suggestions`). What a family matches the first time it is checked is recorded without opening a review item. A program it newly matches later opens a "Program suggestion" in Needs review.
+  - Every current match, the quiet first ones too, shows in two places: on the family's yearly outside aid review, and in the **program backlog**, one list per country, opened from More → Program matches. The backlog links to Program fit, adds to no count and notifies nobody.
+  - **A program is never suggested to a family that is enrolled in it, on its waiting list, or was told "Not now" for it.** A match denied in Needs review comes back only when the family's facts change.
+  - On an approved family's Program fit, staff with `intake` answer a match: "Confirm" opens a Program suggestion for an approver, who is never the person who registered the family; "Not now" needs a reason and can be taken back there.
+  - Programs whose rules use medical answers are left out, because everyone with `beneficiaries` can read these lists. Rules on tags stay in: tags are visible to staff. Programs without rules are left out too, because every family would match.
+  - **Limit:** once a family is approved, only a match from the nightly check can be put forward. A program with medical rules or without rules shows on Program fit but cannot be answered there; the page says why.
 - `program_rules`, `tags`, `person_tags` (Phase 5; until then staff add families by hand)
 
 ### Money (§5)

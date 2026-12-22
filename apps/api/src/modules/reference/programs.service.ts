@@ -1,22 +1,60 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { sql } from 'kysely';
-import type { CreateProgramInput, Page, PageQuery, PatchProgramInput } from '@bms/shared';
+import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { sql, type Kysely } from 'kysely';
+import type { DB } from '../../platform/db';
+import { Money, normalizePhone, type AidKind, type Condition, type CurrencyCode, type FundRule, type LabelColour, type ProgramCategory, type ProgramCountrySettings, type ProgramCountrySettingsInput, type ProgramCountrySettingsView, type ProgramFrequency, type RecipientUnit, type CreateProgramInput, type Page, type PageQuery, type PatchProgramInput, type ProgramActiveCounts, type ProgramMember, type ProgramMemberStatus, type ProgramMembersQuery, type ProgramMembersView } from '@bms/shared';
+import { refuseLockedExport } from '../../platform/country-ids';
+import { csvCell, csvDocument } from '../../platform/csv';
 import { pgCode } from '../../platform/errors';
 import { decodeCursor, toPage } from '../../platform/pagination';
+import { permissionDenied } from '../../platform/permission';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { TagsService } from './tags.service';
 
 /** `oneOff`: one-time aid, listed in Log assistance's One-off mode and exempt from the enrollment check (plan call 4). */
-export interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff: boolean; countryIds?: string[] }
-interface Raw { id: string; code: string; name_ar: string; name_en: string; active: boolean; one_off: boolean }
-const toProgram = (r: Raw): ProgramRow => ({ id: r.id, code: r.code, nameAr: r.name_ar, nameEn: r.name_en, active: r.active, oneOff: r.one_off });
+export interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff: boolean; chooseChildren: boolean; extraCashDetails: boolean;
+  category: ProgramCategory | null; labelColour: LabelColour; aidUnit: RecipientUnit; aidKind: AidKind;
+  countryIds?: string[];
+  /** How it runs in each of `countryIds`. */
+  settings?: ProgramCountrySettings[];
+}
+interface Raw {
+  id: string; code: string; name_ar: string; name_en: string; active: boolean; one_off: boolean; choose_children: boolean; extra_cash_details: boolean;
+  category: ProgramCategory | null; label_colour: LabelColour; aid_unit: RecipientUnit; aid_kind: AidKind;
+}
+const COLS = sql`id, code, name_ar, name_en, active, one_off, choose_children, extra_cash_details, category, label_colour, aid_unit, aid_kind`;
+const toProgram = (r: Raw): ProgramRow => ({ id: r.id, code: r.code, nameAr: r.name_ar, nameEn: r.name_en, active: r.active, oneOff: r.one_off, chooseChildren: r.choose_children, extraCashDetails: r.extra_cash_details,
+  category: r.category, labelColour: r.label_colour, aidUnit: r.aid_unit, aidKind: r.aid_kind,
+});
+
+interface SettingsRaw { program_id: string; country_id: string; frequency: ProgramFrequency; amount_minor: string | null; currency: CurrencyCode | null; slots: number | null; start_month: number | null; end_month: number | null }
+const SETTINGS = sql`program_id, country_id, frequency, amount_minor::text, trim(currency) as currency, slots, start_month, end_month`;
+const toSettings = (r: SettingsRaw): ProgramCountrySettings => ({
+  countryId: r.country_id, frequency: r.frequency, slots: r.slots, startMonth: r.start_month, endMonth: r.end_month,
+  amount: r.amount_minor === null || r.currency === null ? null : { amount: Money.fromMinor(BigInt(r.amount_minor), r.currency).toString(), currency: r.currency },
+});
 
 const programNotFound = (programId: string) => new NotFoundException({
   error: 'program_not_found', programId,
   message: 'This program does not exist. Reload the program list; it may have been removed.',
 });
 
+export type MembersLang = 'en' | 'ar';
+const CSV_HEADERS: Record<MembersLang, string[]> = {
+  en: ['Name', 'Family ID', 'Covers', 'Status', 'Enrolled', 'Last aid', 'Case worker'],
+  ar: ['الاسم', 'رقم العائلة', 'عدد الأفراد', 'الحالة', 'تاريخ التسجيل', 'آخر مساعدة', 'مسؤول الحالة'],
+};
+const CSV_STATUS: Record<MembersLang, Record<ProgramMemberStatus, string>> = {
+  en: { active: 'Active', waiting_list: 'Pending', completed: 'Completed', ended: 'Cancelled' },
+  ar: { active: 'نشط', waiting_list: 'قيد الانتظار', completed: 'مكتمل', ended: 'ملغى' },
+};
+
+const settingsInvalid = (message: string, path: string[]) =>
+  new UnprocessableEntityException({ error: 'validation_failed', message, issues: [{ code: 'custom', path, message }] });
+
 @Injectable()
 export class ProgramsService {
+  constructor(@Inject(TagsService) private readonly tags: TagsService) {}
+
   list(ctx: RequestCtx, q: PageQuery & { cursor?: string }): Promise<Page<ProgramRow>> {
     const after = decodeCursor(q.cursor);
     // Without `programs` the reader is read-only (approve_applications, assistance_log or ledger_record_spend):
@@ -24,27 +62,37 @@ export class ProgramsService {
     const all = (ctx.programsCountryIds?.length ?? 0) > 0;
     const scope = ctx.programReadCountryIds ?? [];
     return withTx(ctx, async (tx) => {
-      const rows = (await sql<Raw>`select id, code, name_ar, name_en, active, one_off from programs p
+      const rows = (await sql<Raw>`select ${COLS} from programs p
         where (${after}::uuid is null or id > ${after}::uuid)
           and (${all}::boolean or (p.active and exists (select 1 from program_countries pc where pc.program_id = p.id and pc.country_id = any (${scope}::uuid[]))))
         order by id limit ${q.limit + 1}`.execute(tx)).rows;
       const page = toPage(rows.map(toProgram), q);
       if (page.items.length) {
-        const links = await sql<{ program_id: string; country_id: string }>`
-          select program_id, country_id from program_countries
+        const links = await sql<SettingsRaw>`
+          select ${SETTINGS} from program_countries
           where program_id = any(${page.items.map((p) => p.id)}::uuid[]) and (${all}::boolean or country_id = any (${scope}::uuid[])) order by country_id`.execute(tx);
-        for (const p of page.items) p.countryIds = links.rows.filter((l) => l.program_id === p.id).map((l) => l.country_id);
+        for (const p of page.items) {
+          p.settings = links.rows.filter((l) => l.program_id === p.id).map(toSettings);
+          p.countryIds = p.settings.map((x) => x.countryId);
+        }
       }
       return page;
     });
   }
 
   async create(ctx: RequestCtx, input: CreateProgramInput): Promise<ProgramRow> {
+    this.requireProgramsIn(ctx, input.countryIds);
     try {
-      return await withTx(ctx, async (tx) =>
-        toProgram((await sql<Raw>`insert into programs (code, name_ar, name_en, active, one_off, created_by)
-          values (${input.code}, ${input.nameAr}, ${input.nameEn}, ${input.active}, ${input.oneOff}, ${ctx.userId})
-          returning id, code, name_ar, name_en, active, one_off`.execute(tx)).rows[0]!));
+      return await withTx(ctx, async (tx) => {
+        // its own colour: the one the fewest programs use
+        const p = toProgram((await sql<Raw>`insert into programs (code, name_ar, name_en, active, one_off, created_by, label_colour)
+          values (${input.code}, ${input.nameAr}, ${input.nameEn}, ${input.active}, ${input.oneOff}, ${ctx.userId},
+            (select c.k from unnest(array['plum', 'teal', 'blue', 'rose', 'green', 'navy', 'amber', 'slate']) with ordinality as c(k, n)
+              order by (select count(*) from programs x where x.label_colour = c.k), c.n limit 1))
+          returning ${COLS}`.execute(tx)).rows[0]!);
+        for (const c of new Set(input.countryIds)) await this.attachIn(tx, ctx, p.id, c);
+        return p;
+      });
     } catch (e) {
       if (pgCode(e) === '23505') {
         throw new ConflictException({
@@ -56,23 +104,219 @@ export class ProgramsService {
     }
   }
 
-  /** Marks a program one-time or monthly (the row audit trigger records the change). */
+  /** What every country shares; a field left out is kept (the row audit trigger records the change). */
   patch(ctx: RequestCtx, programId: string, input: PatchProgramInput): Promise<ProgramRow> {
     return withTx(ctx, async (tx) => {
-      const r = await sql<Raw>`update programs set one_off = ${input.oneOff} where id = ${programId}::uuid
-        returning id, code, name_ar, name_en, active, one_off`.execute(tx);
+      const r = await sql<Raw>`update programs set one_off = coalesce(${input.oneOff ?? null}::boolean, one_off),
+        choose_children = coalesce(${input.chooseChildren ?? null}::boolean, choose_children),
+        extra_cash_details = coalesce(${input.extraCashDetails ?? null}::boolean, extra_cash_details),
+        name_ar = coalesce(${input.nameAr ?? null}, name_ar), name_en = coalesce(${input.nameEn ?? null}, name_en),
+        active = coalesce(${input.active ?? null}::boolean, active), category = coalesce(${input.category ?? null}, category),
+        label_colour = coalesce(${input.labelColour ?? null}, label_colour), aid_unit = coalesce(${input.aidUnit ?? null}, aid_unit),
+        aid_kind = coalesce(${input.aidKind ?? null}, aid_kind)
+        where id = ${programId}::uuid returning ${COLS}`.execute(tx);
       if (!r.rows[0]) throw programNotFound(programId);
+      // the frequency per country says the same (0092 keeps one_off in step the other way), so it needs the permission in every country
+      if (input.oneOff !== undefined) {
+        this.requireProgramsIn(ctx, (await sql<{ id: string }>`select id from countries`.execute(tx)).rows.map((c) => c.id));
+        await sql`update program_countries set frequency = ${input.oneOff ? 'one_time' : 'monthly'}
+          where program_id = ${programId}::uuid and (frequency = 'one_time') <> ${input.oneOff}::boolean`.execute(tx);
+      }
       return toProgram(r.rows[0]);
     });
   }
 
-  attachCountry(ctx: RequestCtx, programId: string, countryId: string): Promise<{ ok: true }> {
+  /** One program in one country: frequency, amount, places, months and the distribution schedule. */
+  countrySettings(ctx: RequestCtx, programId: string, countryId: string): Promise<ProgramCountrySettingsView> {
+    return withTx(ctx, (tx) => this.settingsIn(tx, programId, countryId));
+  }
+
+  private async settingsIn(tx: Kysely<DB>, programId: string, countryId: string): Promise<ProgramCountrySettingsView> {
+    const r = (await sql<SettingsRaw>`select ${SETTINGS} from program_countries where program_id = ${programId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+    if (!r) {
+      throw new NotFoundException({
+        error: 'program_not_offered', message: 'This program is not offered in this country, so it has no settings there. A System Admin can offer it from Program settings.',
+      });
+    }
+    const s = (await sql<{
+      active: boolean; first_month: number; day: number; on_date: string | null; start_time: string | null; end_time: string | null; location_id: string; location_name: string;
+      location_active: boolean; fund_rule: FundRule; late_days: number; days_before: number; add_families: boolean; created_months: string[];
+    }>`select s.active, s.first_month, s.day, to_char(s.on_date, 'YYYY-MM-DD') as on_date, to_char(s.start_time, 'HH24:MI') as start_time, to_char(s.end_time, 'HH24:MI') as end_time,
+          s.location_id, l.name as location_name, l.active as location_active, s.fund_rule, s.late_days, s.days_before, s.add_families,
+          array(select to_char(q.period, 'YYYY-MM') from distribution_schedule_runs q where q.schedule_id = s.id and q.distribution_id is not null and q.period >= date_trunc('month', now() - interval '1 day')::date order by q.period) as created_months
+        from distribution_schedules s join locations l on l.id = s.location_id
+        where s.program_id = ${programId}::uuid and s.country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+    return {
+      ...toSettings(r),
+      schedule: s ? {
+        active: s.active, firstMonth: s.first_month, day: s.day, onDate: s.on_date, startTime: s.start_time, endTime: s.end_time, locationId: s.location_id,
+        locationName: s.location_name, locationActive: s.location_active, fundRule: s.fund_rule, lateDays: s.late_days, daysBefore: s.days_before, addFamilies: s.add_families, createdMonths: s.created_months,
+      } : null,
+    };
+  }
+
+  /** Saves them together. `schedule: null` switches an existing schedule off (what it already created stays). `lang` names its distributions. */
+  putCountrySettings(ctx: RequestCtx, programId: string, countryId: string, input: ProgramCountrySettingsInput, lang: MembersLang): Promise<ProgramCountrySettingsView> {
     return withTx(ctx, async (tx) => {
-      if (!(await sql`select 1 from programs where id = ${programId}`.execute(tx)).rows.length) throw new NotFoundException('program not found');
-      if (!(await sql`select 1 from countries where id = ${countryId}`.execute(tx)).rows.length) throw new NotFoundException('country not found');
-      await sql`insert into program_countries (program_id, country_id, created_by) values (${programId}, ${countryId}, ${ctx.userId})
-        on conflict (program_id, country_id) do nothing`.execute(tx);
-      return { ok: true } as const;
+      const minor = input.amount ? Money.parse(input.amount.amount, input.amount.currency).minor : null;
+      if (minor !== null && minor <= 0n) throw settingsInvalid('The amount must be greater than zero, or empty when it is set per distribution.', ['amount']);
+      await this.settingsIn(tx, programId, countryId); // 404 when not offered there
+      await sql`update program_countries set frequency = ${input.frequency}, amount_minor = ${minor === null ? null : minor.toString()}::bigint, currency = ${input.amount?.currency ?? null},
+          slots = ${input.slots}, start_month = ${input.startMonth}, end_month = ${input.endMonth}
+        where program_id = ${programId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
+      const s = input.schedule;
+      if (!s) {
+        await sql`update distribution_schedules set active = false, updated_at = now() where program_id = ${programId}::uuid and country_id = ${countryId}::uuid and active`.execute(tx);
+      } else {
+        const loc = (await sql<{ active: boolean }>`select active from locations where id = ${s.locationId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+        if (!loc) throw new NotFoundException({ error: 'location_not_found', message: 'This location does not exist in this country. Reload the list; it may belong to another country.' });
+        if (s.active && !loc.active) {
+          throw settingsInvalid('This location is closed, so the schedule cannot use it. Pick an open location, or reopen it on the Locations page first.', ['schedule', 'locationId']);
+        }
+        await sql`insert into distribution_schedules (program_id, country_id, active, first_month, day, on_date, start_time, end_time, location_id, fund_rule, late_days, days_before, add_families, title_lang)
+          values (${programId}::uuid, ${countryId}::uuid, ${s.active}, ${s.firstMonth}, ${s.day}, ${s.onDate}::date, ${s.startTime}::time, ${s.endTime}::time, ${s.locationId}::uuid, ${s.fundRule}, ${s.lateDays}, ${s.daysBefore}, ${s.addFamilies}, ${lang})
+          on conflict (program_id, country_id) do update set active = excluded.active, first_month = excluded.first_month, day = excluded.day, on_date = excluded.on_date,
+            start_time = excluded.start_time, end_time = excluded.end_time, location_id = excluded.location_id, fund_rule = excluded.fund_rule, late_days = excluded.late_days,
+            days_before = excluded.days_before, add_families = excluded.add_families, title_lang = excluded.title_lang, updated_at = now()`.execute(tx);
+      }
+      return this.settingsIn(tx, programId, countryId);
     });
+  }
+
+  /**
+   * "Duplicate program": the same settings, rules, partners and countries under a new name, never its enrollments. Only the countries
+   * where the caller holds `programs`: offering a program needs the permission there. The copy starts
+   * inactive with its schedules off, so nothing uses it before a System Admin has named it and switched it on.
+   */
+  duplicate(ctx: RequestCtx, programId: string): Promise<ProgramRow> {
+    return withTx(ctx, async (tx) => {
+      const src = (await sql<{ code: string }>`select code from programs where id = ${programId}::uuid for update`.execute(tx)).rows[0];
+      if (!src) throw programNotFound(programId);
+      const base = src.code.slice(0, 32);
+      const taken = new Set((await sql<{ code: string }>`select code from programs where left(code, ${base.length}) = ${base}`.execute(tx)).rows.map((r) => r.code));
+      let code = `${base}_copy`;
+      for (let n = 2; taken.has(code); n += 1) code = `${base}_copy${n}`;
+      const p = toProgram((await sql<Raw>`insert into programs (code, name_ar, name_en, active, one_off, choose_children, extra_cash_details, category, label_colour, aid_unit, aid_kind, created_by)
+        select ${code}, left(name_ar, 190) || ' (نسخة)', left(name_en, 190) || ' (copy)', false,
+          -- one-off only while every country it is offered in runs it one time (0092), and the copy may have fewer countries
+          coalesce((select bool_and(c.frequency = 'one_time') from program_countries c where c.program_id = programs.id and c.country_id = any (${ctx.programsCountryIds ?? []}::uuid[])), one_off),
+          choose_children, extra_cash_details, category, label_colour, aid_unit, aid_kind, ${ctx.userId}::uuid
+        from programs where id = ${programId}::uuid returning ${COLS}`.execute(tx)).rows[0]!);
+      await sql`insert into program_countries (program_id, country_id, frequency, amount_minor, currency, slots, start_month, end_month, created_by)
+        select ${p.id}::uuid, country_id, frequency, amount_minor, currency, slots, start_month, end_month, ${ctx.userId}::uuid from program_countries
+        where program_id = ${programId}::uuid and country_id = any (${ctx.programsCountryIds ?? []}::uuid[])`.execute(tx);
+      await sql`insert into program_partners (program_id, partner_id) select ${p.id}::uuid, partner_id from program_partners where program_id = ${programId}::uuid`.execute(tx);
+      await sql`insert into distribution_schedules (program_id, country_id, active, first_month, day, on_date, start_time, end_time, location_id, fund_rule, late_days, days_before, add_families, title_lang)
+        select ${p.id}::uuid, country_id, false, first_month, day, on_date, start_time, end_time, location_id, fund_rule, late_days, days_before, add_families, title_lang
+        from distribution_schedules where program_id = ${programId}::uuid and country_id = any (${ctx.programsCountryIds ?? []}::uuid[])`.execute(tx);
+      const rules = (await sql<{ rules: Condition[] }>`select rules from program_rules where program_id = ${programId}::uuid`.execute(tx)).rows[0]?.rules ?? [];
+      // a rule about this program itself ("not enrolled in it") is about the copy now
+      if (rules.length) await this.tags.saveProgramRules(tx, ctx, p.id, rules.map((c) => (c.value === programId ? { ...c, value: p.id } : c)));
+      return p;
+    });
+  }
+
+  attachCountry(ctx: RequestCtx, programId: string, countryId: string): Promise<{ ok: true }> {
+    this.requireProgramsIn(ctx, [countryId]);
+    return withTx(ctx, (tx) => this.attachIn(tx, ctx, programId, countryId));
+  }
+
+  /** Programs are shared, but offering one in a country needs the permission there (it can now be given in one country only). */
+  private requireProgramsIn(ctx: RequestCtx, countryIds: string[]): void {
+    if (countryIds.some((c) => !(ctx.programsCountryIds ?? []).includes(c))) throw permissionDenied('programs', true);
+  }
+
+  private async attachIn(tx: Kysely<DB>, ctx: RequestCtx, programId: string, countryId: string): Promise<{ ok: true }> {
+    if (!(await sql`select 1 from programs where id = ${programId}`.execute(tx)).rows.length) throw new NotFoundException('program not found');
+    if (!(await sql`select 1 from countries where id = ${countryId}`.execute(tx)).rows.length) throw new NotFoundException('country not found');
+    await sql`insert into program_countries (program_id, country_id, created_by) values (${programId}, ${countryId}, ${ctx.userId})
+      on conflict (program_id, country_id) do nothing`.execute(tx);
+    return { ok: true };
+  }
+
+  /**
+   * The households enrolled in a program in one country (one row each: their current enrollment, else the latest), by name.
+   * Row security limits the rows to the caller's countries. `lastAidOn` is the latest recorded aid under this program.
+   */
+  members(ctx: RequestCtx, programId: string, countryId: string, filter: ProgramMembersQuery, lang: MembersLang): Promise<ProgramMembersView> {
+    return withTx(ctx, (tx) => this.membersIn(tx, programId, countryId, filter, lang));
+  }
+
+  /** Families with an active enrollment in the country, per program. */
+  activeCounts(ctx: RequestCtx, countryId: string): Promise<ProgramActiveCounts> {
+    return withTx(ctx, async (tx) => {
+      const r = await sql<{ program_id: string; n: number }>`select program_id, count(distinct household_id)::int as n from enrollments
+        where country_id = ${countryId}::uuid and status = 'active' group by program_id`.execute(tx);
+      return { counts: Object.fromEntries(r.rows.map((x) => [x.program_id, x.n])) };
+    });
+  }
+
+  private async membersIn(tx: Kysely<DB>, programId: string, countryId: string, { status, q }: ProgramMembersQuery, lang: MembersLang): Promise<ProgramMembersView> {
+    {
+      const p = (await sql<Raw>`select ${COLS} from programs where id = ${programId}::uuid`.execute(tx)).rows[0];
+      if (!p) throw programNotFound(programId);
+      const counts = (await sql<ProgramMembersView['counts']>`
+        select count(distinct household_id)::int as "all",
+               count(distinct household_id) filter (where status = 'active')::int as active,
+               count(distinct household_id) filter (where status = 'waiting_list')::int as waiting_list,
+               count(distinct household_id) filter (where status = 'completed')::int as completed,
+               count(distinct household_id) filter (where status = 'ended')::int as ended
+          from enrollments where program_id = ${programId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+      const phoneCode = q ? (await sql<{ phone_code: string }>`select phone_code from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]?.phone_code : undefined;
+      const phone = q ? normalizePhone(q, phoneCode) : null;
+      const match = q
+        ? sql`(position(lower(${q}::text) in lower(coalesce(hd.name_ar, ''))) > 0 or position(lower(${q}::text) in lower(coalesce(hd.name_en, ''))) > 0
+               or position(upper(${q}::text) in coalesce(h.ref_code, '')) > 0
+               or exists (select 1 from persons cp join person_contacts c on c.person_id = cp.id join phone_numbers n on n.id = c.phone_number_id
+                           where cp.household_id = h.id and n.e164 = ${phone}::text))`
+        : sql`true`;
+      const rows = (await sql<{
+        household_id: string; ref_code: string | null; name_ar: string | null; name_en: string | null; covers: number; status: ProgramMemberStatus;
+        enrolled_on: string; last_aid_on: string | null; case_worker_ar: string | null; case_worker_en: string | null;
+      }>`select x.household_id, h.ref_code, hd.name_ar, hd.name_en, x.status, x.enrolled_on,
+              (select count(*)::int from persons m where m.household_id = h.id and not m.deceased) as covers,
+              (select to_char(max(a.event_date), 'YYYY-MM-DD') from assistance_events a
+                where a.household_id = h.id and a.program_id = ${programId}::uuid and a.status = 'recorded' and a.reverses_event_id is null) as last_aid_on,
+              u.name_ar as case_worker_ar, u.name_en as case_worker_en
+         from (select distinct on (e.household_id) e.household_id, e.status, to_char(e.started_on, 'YYYY-MM-DD') as enrolled_on
+                 from enrollments e
+                where e.program_id = ${programId}::uuid and e.country_id = ${countryId}::uuid and (${status ?? null}::text is null or e.status = ${status ?? null}::text)
+                order by e.household_id, (e.status in ('active', 'waiting_list')) desc, e.started_on desc, e.created_at desc, e.id) x
+         join households h on h.id = x.household_id
+         left join lateral (select p.name_ar, p.name_en from persons p where p.household_id = h.id and p.role_in_household = 'head'
+                             order by p.created_at, p.id limit 1) hd on true
+         left join users u on u.id = h.case_worker_id
+        where ${match}
+        order by coalesce(hd.name_ar, hd.name_en) collate "ar-x-icu", h.id`.execute(tx)).rows;
+      const pick = (ar: string | null, en: string | null) => (lang === 'ar' ? ar ?? en : en ?? ar);
+      return {
+        program: { id: p.id, nameEn: p.name_en, nameAr: p.name_ar, activeCount: counts.active },
+        counts,
+        rows: rows.map((r): ProgramMember => ({
+          householdId: r.household_id, familyId: r.ref_code, name: pick(r.name_ar, r.name_en) ?? '', covers: r.covers, status: r.status,
+          enrolledOn: r.enrolled_on, lastAidOn: r.last_aid_on, caseWorker: pick(r.case_worker_ar, r.case_worker_en),
+        })),
+      };
+    }
+  }
+
+  /** The members as CSV (BOM, CRLF; headers in `lang`). No phone and no ID numbers. Audited. Names and case workers are untrusted text. */
+  async membersCsv(ctx: RequestCtx, programId: string, countryId: string, filter: ProgramMembersQuery, lang: MembersLang): Promise<{ body: string; code: string }> {
+    // One transaction: the audited row count is the count of the rows sent.
+    const { view, code: prog } = await withTx(ctx, async (tx) => {
+      await refuseLockedExport(tx, [countryId], lang);
+      const view = await this.membersIn(tx, programId, countryId, filter, lang);
+      const code = (await sql<{ code: string }>`select code from programs where id = ${programId}::uuid`.execute(tx)).rows[0]!.code;
+      // never the search text: it can be a name or a phone
+      await sql`select app.audit_business('program_members_exported', null, ${JSON.stringify({ programId, countryId, status: filter.status ?? null, ...(filter.q ? { q: true } : {}), rows: view.rows.length })}::jsonb)`.execute(tx);
+      return { view, code };
+    });
+    const lines = [CSV_HEADERS[lang].map((x) => csvCell(x)).join(',')];
+    for (const r of view.rows) {
+      lines.push([
+        csvCell(r.name, true), csvCell(r.familyId ?? '', true), String(r.covers), CSV_STATUS[lang][r.status], r.enrolledOn, r.lastAidOn ?? '', csvCell(r.caseWorker ?? '', true),
+      ].join(','));
+    }
+    return { body: csvDocument(lines), code: prog };
   }
 }

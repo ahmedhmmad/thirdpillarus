@@ -5,7 +5,7 @@ import {
   RECIPIENT_STATUSES, type AddRecipientsInput, type CreateDistributionInput, type FundingInput, type Page, type StationInput, type UpdateDistributionInput,
 } from '@bms/shared';
 import { z } from 'zod';
-import { Idempotent, Permission } from '../../platform/permission';
+import { Idempotent, AnyPermission, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { PermissionsService } from '../identity/permissions.service';
@@ -36,7 +36,7 @@ export class DistributionsController {
   ) {}
 
   @Get('distributions')
-  @Permission('distributions', 'country')
+  @AnyPermission(['distributions', 'distributions_view'], 'country')
   @ApiQuery({ name: 'status', required: false, enum: [...DISTRIBUTION_STATUSES] })
   @ApiQuery({ name: 'q', required: false, description: 'Words of the title or the reference' })
   @ApiQuery({ name: 'cursor', required: false })
@@ -54,7 +54,7 @@ export class DistributionsController {
   }
 
   @Get('households/:id/distributions')
-  @Permission('distributions', 'country')
+  @AnyPermission(['distributions', 'distributions_view'], 'country')
   @ApiOkResponse({
     description: 'The distributions the household is a recipient of (not removed; pending, scheduled or closed), newest date first, at most 50. Log assistance offers the ones that can take a collection now.',
     schema: {
@@ -91,14 +91,14 @@ export class DistributionsController {
   }
 
   @Get('distributions/staff')
-  @Permission('distributions', 'country')
-  @ApiOkResponse({ schema: { type: 'array', items: { type: 'object', required: ['id', 'name'], properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } } } }, description: 'Staff of the country whose role holds the distributions permission: id and display name only, for the assigned-staff list of a held-trust distribution.' })
+  @AnyPermission(['distributions', 'distributions_view'], 'country')
+  @ApiOkResponse({ schema: { type: 'array', items: { type: 'object', required: ['id', 'name'], properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } } } }, description: 'Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a held-trust distribution.' })
   staff(@Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<StaffView[]> {
     return this.distributions.staff(req.ctx, country(c));
   }
 
   @Get('distributions/:id')
-  @Permission('distributions', 'country')
+  @AnyPermission(['distributions', 'distributions_view'], 'country')
   get(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<DistributionView> {
     return this.distributions.get(req.ctx, country(c), id);
   }
@@ -134,7 +134,7 @@ export class DistributionsController {
   }
 
   @Get('distributions/:id/recipients')
-  @Permission('distributions', 'country')
+  @AnyPermission(['distributions', 'distributions_view'], 'country')
   @ApiQuery({ name: 'status', required: false, enum: [...RECIPIENT_STATUSES], description: 'Default: everyone except removed' })
   @ApiQuery({ name: 'stationId', required: false })
   @ApiQuery({ name: 'q', required: false, description: 'Words of the name or the household reference' })

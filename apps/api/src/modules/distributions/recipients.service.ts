@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import { AID_KIND_MAP, Money, type AidKind, type CurrencyCode, type Page, type PageQuery } from '@bms/shared';
 import type { DB } from '../../platform/db';
@@ -6,7 +6,9 @@ import { decodeCursor, toPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { checkEvent } from '../money/assistance.checks';
 import { DistributionError, type DistributionErrorCode } from './distributions.errors';
+import { OutboxService } from '../messaging/outbox.service';
 import { lockOpenDistribution } from './distributions.service';
+import { queueReminders } from './reminders';
 
 export interface RecipientRow {
   id: string;
@@ -42,6 +44,8 @@ const recipientNotFound = () => new NotFoundException({ error: 'recipient_not_fo
 
 @Injectable()
 export class RecipientsService {
+  constructor(@Inject(OutboxService) private readonly outbox: OutboxService) {}
+
   async add(ctx: RequestCtx, countryId: string, distributionId: string, ids: string[]): Promise<AddResult> {
     return withTx(ctx, async (tx) => {
       const d = await lockOpenDistribution(tx, countryId, distributionId);
@@ -88,14 +92,18 @@ export class RecipientsService {
         if (why) refused.push({ id: b.key, ...why });
         else accepted.push(b);
       }
+      const added: string[] = [];
+      const revivedIds: string[] = [];
       for (const b of accepted) {
-        const revived = await sql`update distribution_recipients set status = 'waiting', denied_reason = null, via = 'listed', added_by = ${ctx.userId}::uuid, added_at = now()
-          where distribution_id = ${distributionId}::uuid and household_id = ${b.householdId}::uuid and person_id is not distinct from ${b.personId}::uuid and status = 'removed'`.execute(tx);
-        if (Number(revived.numAffectedRows ?? 0) === 0) {
-          await sql`insert into distribution_recipients (country_id, distribution_id, household_id, person_id, station_id, via, added_by)
-            values (${countryId}::uuid, ${distributionId}::uuid, ${b.householdId}::uuid, ${b.personId}::uuid, null, 'listed', ${ctx.userId}::uuid)`.execute(tx);
-        }
+        const revived = (await sql<{ id: string }>`update distribution_recipients set status = 'waiting', denied_reason = null, via = 'listed', added_by = ${ctx.userId}::uuid, added_at = now()
+          where distribution_id = ${distributionId}::uuid and household_id = ${b.householdId}::uuid and person_id is not distinct from ${b.personId}::uuid and status = 'removed' returning id`.execute(tx)).rows[0];
+        if (!revived) {
+          added.push((await sql<{ id: string }>`insert into distribution_recipients (country_id, distribution_id, household_id, person_id, station_id, via, added_by)
+            values (${countryId}::uuid, ${distributionId}::uuid, ${b.householdId}::uuid, ${b.personId}::uuid, null, 'listed', ${ctx.userId}::uuid) returning id`.execute(tx)).rows[0]!.id);
+        } else revivedIds.push(revived.id);
       }
+      // Only these recipients: the others' reminders (and the version) are untouched. A returning one still has its own rows (removal keeps them).
+      if (added.length + revivedIds.length > 0) await queueReminders(tx, this.outbox, distributionId, [...added, ...revivedIds]);
       if (accepted.length > 0) {
         await sql`update distributions set recipients_total = recipients_total + ${accepted.length} where id = ${distributionId}::uuid`.execute(tx);
       }
@@ -159,6 +167,7 @@ export class RecipientsService {
         throw new DistributionError('recipient_not_waiting', `Only a recipient who is still waiting can be taken off the list; this one is ${r.status}. A collection that was recorded is corrected by a reversal request, not by removing the family.`, { status: r.status });
       }
       await sql`update distribution_recipients set status = 'removed' where id = ${recipientId}::uuid`.execute(tx);
+      // Its reminders stay queued: the worker refuses them (reminder_not_needed) while it is off the list, and a re-add needs them back.
       await sql`update distributions set recipients_total = recipients_total - 1 where id = ${distributionId}::uuid`.execute(tx);
     });
   }
@@ -280,6 +289,20 @@ export class RecipientsService {
   ): Promise<Omit<Refusal, 'id'> | null> {
     if (!ACTIVE_HOUSEHOLD.has(b.status)) {
       return { error: 'household_inactive', message: `The household ${b.ref ?? ''} is not active, so it cannot receive aid. Ask a case worker to reactivate it, or pick another family.`.replace('  ', ' '), params: { householdRef: b.ref ?? b.name } };
+    }
+    // Approved is not enough: the family (or, on a person distribution, that person) must be enrolled in the program,
+    // as for any aid event (spec §5, "the person is enrolled", one-time programs excepted).
+    const prog = (await sql<{ one_off: boolean; name: string; enrolled: boolean }>`
+      select p.one_off, coalesce(p.name_en, p.code) as name,
+        exists (select 1 from enrollments e where e.country_id = ${countryId}::uuid and e.household_id = ${b.householdId}::uuid
+          and e.program_id = p.id and e.status = 'active' and (e.person_id is null or e.person_id = ${b.personId}::uuid or ${b.personId}::uuid is null)) as enrolled
+      from programs p where p.id = ${d.program_id}::uuid`.execute(tx)).rows[0];
+    if (prog && !prog.one_off && !prog.enrolled) {
+      return {
+        error: 'not_enrolled_in_program',
+        message: `${b.name} is not enrolled in ${prog.name}, so they cannot be listed. Enrol the family in the program from their profile (Program fit, then approval), or pick another family.`,
+        params: { names: b.name, programName: prog.name },
+      };
     }
     if (b.deceased) {
       return { error: 'person_deceased', message: `${b.name} is recorded as deceased, so they cannot be listed. Ask a case worker to correct the record if that is wrong.`, params: { names: b.name } };

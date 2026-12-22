@@ -1,5 +1,5 @@
 import { averageDays, spanDays, MAX_PERIOD_DAYS, CURRENCY_DIGITS, type CurrencyCode, type DashboardFigures, type DashboardResponse, type Period } from '@bms/shared';
-import { formatDay, localeFor, type Lang } from '../../i18n/format';
+import { dateText, formatDay, localeFor, type Lang } from '../../i18n/format';
 
 export const STANDARD_PERIODS = ['month', 'd30', 'quarter', 'year'] as const;
 export type StandardKind = (typeof STANDARD_PERIODS)[number];
@@ -45,9 +45,7 @@ export function percentText(count: number, a: DashboardFigures['period']['applic
 
 /** The time of the figures in the browser's zone (or `timeZone`, for tests). */
 export function asOfText(iso: string, lang: Lang, timeZone?: string): string {
-  return new Intl.DateTimeFormat(localeFor(lang), {
-    dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn', ...(timeZone ? { timeZone } : {}),
-  }).format(new Date(iso));
+  return dateText(new Date(iso), lang, timeZone, true);
 }
 
 /** Whole US dollars from minor units (cents), half rounded up in magnitude; a negative keeps its minus sign. Isolated LTR in Arabic. */
@@ -124,7 +122,7 @@ export function localTotals(byCurrency: DashboardFigures['period']['assistance']
   return lang === 'ar' && text ? `\u2066${text}\u2069` : text;
 }
 
-export type AttentionKey = keyof DashboardFigures['current']['attention']['openReview'] | 'assistanceNeedsReview' | 'duplicates' | 'pendingRateEvents' | 'reversalRequests' | 'distributionsWithoutSheet';
+export type AttentionKey = keyof DashboardFigures['current']['attention']['openReview'] | 'assistanceNeedsReview' | 'duplicates' | 'pendingRateEvents' | 'reversalRequests' | 'distributionsWithoutSheet' | 'messageProblems';
 
 const REVIEW_KINDS_LINKED = ['application', 'missing_documents', 'safeguarding_visit', 'zakat_review'] as const;
 
@@ -137,6 +135,7 @@ export function attentionRows(a: DashboardFigures['current']['attention']): { ro
     { key: 'pendingRateEvents', count: a.pendingRateEvents, to: '/review?view=money' },
     { key: 'reversalRequests', count: a.reversalRequests, to: '/review?view=money' },
     { key: 'distributionsWithoutSheet', count: a.distributionsWithoutSheet, to: '/distributions?filter=without_sheet' },
+    { key: 'messageProblems', count: a.messageProblems, to: '/review?kind=message_problem' },
   ];
   const rows = all.filter((r) => r.count > 0);
   return { rows, total: rows.reduce((s, r) => s + r.count, 0) };

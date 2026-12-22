@@ -7,6 +7,11 @@ const CODES: Record<string, string> = {
   sign_in_pending: 'users.err.signInPending',
   cannot_reset_own_password: 'users.err.cannotResetOwn',
   user_deactivated: 'users.err.userDeactivated',
+  own_permissions: 'users.err.ownPermissions',
+  permission_not_givable: 'users.err.notGivable',
+  duties_confirmation_required: 'users.err.duties',
+  access_changed: 'users.err.accessChanged',
+  admin_floor: 'users.err.adminFloor',
   identity_provider_unavailable: 'users.err.idpUnavailable',
 };
 

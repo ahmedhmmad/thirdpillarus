@@ -91,6 +91,49 @@
         ]
       }
     },
+    "/api/auth/queue-exchange": {
+      "post": {
+        "operationId": "AuthController_queueExchange",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "idToken": {
+                    "type": "string"
+                  },
+                  "deviceId": {
+                    "type": "string"
+                  },
+                  "itemIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "idToken",
+                  "deviceId",
+                  "itemIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/logout": {
       "post": {
         "operationId": "AuthController_logout",
@@ -470,6 +513,51 @@
         }
       }
     },
+    "/api/users/{id}/access": {
+      "put": {
+        "operationId": "UsersController_setAccess",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserAccessDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "own_permissions: another System Admin must change your permissions"
+          },
+          "409": {
+            "description": "permission_not_givable, duties_confirmation_required or admin_floor"
+          }
+        }
+      }
+    },
     "/api/users/{id}/roles": {
       "post": {
         "operationId": "UsersController_grant",
@@ -500,7 +588,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReasonDoc"
+                "$ref": "#/components/schemas/SystemAdminDoc"
               }
             }
           }
@@ -948,6 +1036,80 @@
         }
       }
     },
+    "/api/programs/{id}/duplicate": {
+      "post": {
+        "operationId": "ProgramsController_duplicate",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "rule_medical_forbidden: its rules use medical answers and the caller has no Medical access"
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/settings": {
+      "get": {
+        "operationId": "ProgramsController_countrySettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "ProgramCountrySettingsView"
+          },
+          "404": {
+            "description": "program_not_offered: not offered in this country"
+          }
+        }
+      },
+      "put": {
+        "operationId": "ProgramsController_putCountrySettings",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar names scheduled distributions in Arabic; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "ProgramCountrySettingsSchema: {frequency, amount, slots, startMonth, endMonth, schedule}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ProgramCountrySettingsView"
+          },
+          "404": {
+            "description": "program_not_offered or location_not_found"
+          },
+          "422": {
+            "description": "validation_failed"
+          }
+        }
+      }
+    },
     "/api/programs/{id}/countries": {
       "post": {
         "operationId": "ProgramsController_attach",
@@ -965,6 +1127,398 @@
         "responses": {
           "201": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/programs/rules": {
+      "get": {
+        "operationId": "ProgramsController_allRules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "rules",
+                    "tagNames",
+                    "partners"
+                  ],
+                  "properties": {
+                    "rules": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      }
+                    },
+                    "tagNames": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": [
+                          "nameEn",
+                          "nameAr"
+                        ],
+                        "properties": {
+                          "nameEn": {
+                            "type": "string"
+                          },
+                          "nameAr": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "partners": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/rules": {
+      "get": {
+        "operationId": "ProgramsController_getRules",
+        "parameters": [],
+        "responses": {
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      },
+      "put": {
+        "operationId": "ProgramsController_putRules",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "ProgramRulesBodySchema: {rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "403": {
+            "description": "rule_medical_forbidden"
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/rules/test": {
+      "post": {
+        "operationId": "ProgramsController_testRules",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "TestProgramRulesSchema: {householdId, rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "403": {
+            "description": "permission_denied: also needs beneficiaries in the family's country"
+          },
+          "404": {
+            "description": "program_not_found or household_not_found"
+          }
+        }
+      }
+    },
+    "/api/programs/active-counts": {
+      "get": {
+        "operationId": "ProgramsController_activeCounts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Families of x-country-id with an active enrollment, by program id; a program with none is left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "counts"
+                  ],
+                  "properties": {
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/members": {
+      "get": {
+        "operationId": "ProgramsController_members",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar for Arabic names; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, family ID or phone",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "waiting_list",
+                "completed",
+                "ended"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ProgramMembersViewSchema: the households of x-country-id enrolled in the program, by name"
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/members.csv": {
+      "get": {
+        "operationId": "ProgramsController_membersCsv",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar for Arabic headers and labels; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, family ID or phone",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "active",
+                "waiting_list",
+                "completed",
+                "ended"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The members as CSV: UTF-8 with a BOM, CRLF lines, no phone or ID numbers; sent as an attachment. Audited.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "program_not_found (programId)"
+          },
+          "423": {
+            "description": "country_locked (countryName), for every role"
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}": {
+      "get": {
+        "operationId": "FormSettingsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}/draft": {
+      "put": {
+        "operationId": "FormSettingsController_saveDraft",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "operationId": "FormSettingsController_discardDraft",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}/publish": {
+      "post": {
+        "operationId": "FormSettingsController_publish",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/form-settings/{countryId}/restore/{version}": {
+      "post": {
+        "operationId": "FormSettingsController_restore",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/tags": {
+      "get": {
+        "operationId": "TagsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "TagSchema[]: every tag, in display order"
+          }
+        }
+      },
+      "post": {
+        "operationId": "TagsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "CreateTagSchema: {key, nameEn, nameAr, rules, active?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "403": {
+            "description": "rule_medical_forbidden"
+          },
+          "409": {
+            "description": "tag_key_exists (key)"
+          }
+        }
+      }
+    },
+    "/api/tags/test": {
+      "post": {
+        "operationId": "TagsController_test",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "TestTagSchema: {personId, rules}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "404": {
+            "description": "rule_person_not_found"
+          }
+        }
+      }
+    },
+    "/api/tags/{id}": {
+      "patch": {
+        "operationId": "TagsController_patch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "PatchTagSchema: {nameEn?, nameAr?, rules?, active?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "form_question_locked (question)"
+          },
+          "403": {
+            "description": "rule_medical_forbidden"
+          },
+          "404": {
+            "description": "tag_not_found"
           }
         }
       }
@@ -1487,6 +2041,17 @@
         }
       }
     },
+    "/api/intake/form": {
+      "get": {
+        "operationId": "IntakeFormController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/households": {
       "get": {
         "operationId": "HouseholdsController_list",
@@ -1505,23 +2070,18 @@
             "schema": {}
           },
           {
-            "name": "q",
+            "name": "countryIds",
             "required": false,
             "in": "query",
-            "description": "Name, phone, reference code or full ID number",
-            "schema": {}
+            "description": "Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read",
+            "schema": {
+              "type": "string"
+            }
           },
           {
-            "name": "source",
+            "name": "status",
             "required": false,
             "in": "query",
-            "schema": {}
-          },
-          {
-            "name": "programId",
-            "required": false,
-            "in": "query",
-            "description": "Households with a current enrollment (active or waiting list) in this program",
             "schema": {}
           },
           {
@@ -1532,15 +2092,159 @@
             "schema": {}
           },
           {
-            "name": "status",
+            "name": "programId",
             "required": false,
             "in": "query",
+            "description": "Households with a current enrollment (active or waiting list) in this program",
+            "schema": {}
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, phone, reference code or full ID number",
             "schema": {}
           }
         ],
         "responses": {
           "200": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/summary": {
+      "get": {
+        "operationId": "HouseholdsController_summary",
+        "parameters": [
+          {
+            "name": "countryIds",
+            "required": false,
+            "in": "query",
+            "description": "Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "zakat",
+            "required": false,
+            "in": "query",
+            "description": "The head's current zakat outcome (an expired determination counts as needs_review)",
+            "schema": {}
+          },
+          {
+            "name": "programId",
+            "required": false,
+            "in": "query",
+            "description": "Households with a current enrollment (active or waiting list) in this program",
+            "schema": {}
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, phone, reference code or full ID number",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HouseholdSummarySchema: people on record in the countries (whatever the filter), and the number of families the filter matches"
+          }
+        }
+      }
+    },
+    "/api/households.csv": {
+      "get": {
+        "operationId": "HouseholdsController_csv",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar for Arabic headers and labels; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "countryIds",
+            "required": false,
+            "in": "query",
+            "description": "Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "zakat",
+            "required": false,
+            "in": "query",
+            "description": "The head's current zakat outcome (an expired determination counts as needs_review)",
+            "schema": {}
+          },
+          {
+            "name": "programId",
+            "required": false,
+            "in": "query",
+            "description": "Households with a current enrollment (active or waiting list) in this program",
+            "schema": {}
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, phone, reference code or full ID number",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The filtered list as CSV: UTF-8 with a BOM, CRLF lines, no phone or ID numbers; sent as an attachment. Audited.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "export_too_large (max): the filter matches more families than one file holds"
+          },
+          "423": {
+            "description": "country_locked (countryName), for every role"
           }
         }
       }
@@ -1566,6 +2270,28 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PersonDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/persons/{id}/evacuation": {
+      "patch": {
+        "operationId": "HouseholdsController_patchEvacuation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "EvacuationUpdateSchema: {evacuated, evacuatedOn?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
               }
             }
           }
@@ -1878,6 +2604,13 @@
             "schema": {}
           },
           {
+            "name": "until",
+            "required": false,
+            "in": "query",
+            "description": "ISO timestamp, exclusive",
+            "schema": {}
+          },
+          {
             "name": "since",
             "required": false,
             "in": "query",
@@ -1901,7 +2634,11 @@
                 "safeguarding_visit",
                 "missing_documents",
                 "zakat_review",
-                "message_problem"
+                "message_problem",
+                "reply",
+                "outside_aid",
+                "program_suggestion",
+                "application_needed"
               ],
               "type": "string"
             }
@@ -1923,6 +2660,109 @@
         "responses": {
           "200": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/counts": {
+      "get": {
+        "operationId": "ReviewController_counts",
+        "parameters": [
+          {
+            "name": "countryIds",
+            "required": false,
+            "in": "query",
+            "description": "Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "'true': assigned to me or on a household I am case worker of",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "kinds": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "kinds"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/review/done-counts": {
+      "get": {
+        "operationId": "ReviewController_doneCounts",
+        "parameters": [
+          {
+            "name": "until",
+            "required": false,
+            "in": "query",
+            "description": "ISO timestamp, exclusive",
+            "schema": {}
+          },
+          {
+            "name": "since",
+            "required": false,
+            "in": "query",
+            "description": "ISO timestamp",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "approve": {
+                      "type": "integer"
+                    },
+                    "waiting_list": {
+                      "type": "integer"
+                    },
+                    "deny": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "approve",
+                    "waiting_list",
+                    "deny"
+                  ]
+                }
+              }
+            }
           }
         }
       }
@@ -2113,6 +2953,236 @@
         }
       }
     },
+    "/api/review/{id}/calls": {
+      "post": {
+        "operationId": "ReviewController_logCall",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reached": {
+                    "type": "boolean"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reached"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/reply/handled": {
+      "post": {
+        "operationId": "ReviewController_replyHandled",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/outside-aid": {
+      "post": {
+        "operationId": "ReviewController_outsideAidReviewed",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/suggestion": {
+      "post": {
+        "operationId": "ReviewController_decideSuggestion",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "approve",
+                          "waiting_list"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "decision"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "deny"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "criteria",
+                          "family_declined",
+                          "other_organisation",
+                          "no_funding",
+                          "other"
+                        ]
+                      },
+                      "comment": {
+                        "type": "string",
+                        "description": "Required when reason is other"
+                      }
+                    },
+                    "required": [
+                      "decision",
+                      "reason"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/application-needed": {
+      "post": {
+        "operationId": "ReviewController_applicationNeeded",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "personId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/application-needed/done": {
+      "post": {
+        "operationId": "ReviewController_applicationNeededDone",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/review/{id}/zakat": {
       "post": {
         "operationId": "ReviewController_zakatReview",
@@ -2253,6 +3323,69 @@
         }
       }
     },
+    "/api/households/{id}/thread": {
+      "get": {
+        "operationId": "DigitalIdController_thread",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/replies": {
+      "post": {
+        "operationId": "DigitalIdController_reply",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "inboundId": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "inboundId",
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/households/{id}/digital-id/resend": {
       "post": {
         "operationId": "DigitalIdController_resend",
@@ -2354,6 +3487,176 @@
         },
         "responses": {
           "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/outside-aid": {
+      "get": {
+        "operationId": "OutsideAidController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "OutsideAidController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideAidDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/outside-aid/{entryId}": {
+      "patch": {
+        "operationId": "OutsideAidController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutsideAidDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "operationId": "OutsideAidController_remove",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/home-matches": {
+      "get": {
+        "operationId": "HomeMatchesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/home-matches/{id}/{action}": {
+      "post": {
+        "operationId": "HomeMatchesController_act",
+        "parameters": [
+          {
+            "name": "action",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "link",
+                "visit",
+                "dismiss",
+                "undo"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/program-backlog": {
+      "get": {
+        "operationId": "ProgramFitController_families",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "program",
+            "required": false,
+            "in": "query",
+            "description": "Only families that match this program",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ProgramBacklog: the families with every program they match, how many families there are without the filter, and how many per program"
+          }
+        }
+      }
+    },
+    "/api/households/{id}/program-fit": {
+      "get": {
+        "operationId": "ProgramFitController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "operationId": "ProgramFitController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProgramFitDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/program-fit/submit": {
+      "post": {
+        "operationId": "ProgramFitController_submit",
+        "parameters": [],
+        "responses": {
+          "200": {
             "description": ""
           }
         }
@@ -6499,6 +7802,27 @@
         }
       }
     },
+    "/api/assistance-events/{id}/held-review": {
+      "post": {
+        "operationId": "FlagsController_heldReview",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/assistance-events/{id}/resolve": {
       "post": {
         "operationId": "FlagsController_resolve",
@@ -7647,7 +8971,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Staff of the country whose role holds the distributions permission: id and display name only, for the assigned-staff list of a held-trust distribution.",
+            "description": "Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a held-trust distribution.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8211,7 +9535,9 @@
                           "enum": [
                             "signature",
                             "signature_strokes",
-                            "thumbprint"
+                            "thumbprint",
+                            "family_photo",
+                            "document"
                           ]
                         },
                         "sha256": {
@@ -8467,7 +9793,9 @@
                           "enum": [
                             "signature",
                             "signature_strokes",
-                            "thumbprint"
+                            "thumbprint",
+                            "family_photo",
+                            "document"
                           ]
                         },
                         "sha256": {
@@ -10198,6 +11526,69 @@
         }
       }
     },
+    "/api/dashboard/insights": {
+      "get": {
+        "operationId": "DashboardController_insights",
+        "parameters": [
+          {
+            "name": "countryIds",
+            "required": true,
+            "in": "query",
+            "description": "One or more country ids: repeat the parameter or separate them with commas. Each must be one the user holds the permission in.",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "InsightsDashboardSchema: people per tag, families with outside aid running today, and open possible-same-home pairs, per country and combined. Never any medical answer."
+          },
+          "403": {
+            "description": "permission_needed (needsPermission, countryName)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "countries_duplicate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/dashboard/recent": {
       "get": {
         "operationId": "DashboardController_recent",
@@ -11153,6 +12544,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "hubToken": {
+                      "type": "string"
+                    },
                     "packageId": {
                       "type": "string"
                     },
@@ -11192,7 +12586,7 @@
             }
           },
           "403": {
-            "description": "device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned"
+            "description": "device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned, hub_registration_denied"
           },
           "404": {
             "description": "distribution_not_found"
@@ -11221,6 +12615,19 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "attachments": {
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "heldReview": {
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "assistanceProgramId": {
+                      "type": "string"
+                    },
                     "index": {
                       "type": "number"
                     },
@@ -11473,6 +12880,90 @@
                           "mayReceive"
                         ]
                       }
+                    },
+                    "hubApprovals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "deviceId": {
+                            "type": "string"
+                          },
+                          "supervisorId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "deviceId",
+                          "supervisorId"
+                        ]
+                      }
+                    },
+                    "supervisors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    },
+                    "hubStaff": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    },
+                    "hub": {
+                      "type": "object",
+                      "properties": {
+                        "fingerprint": {
+                          "type": "string"
+                        },
+                        "deviceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "fingerprint",
+                        "deviceId"
+                      ]
+                    },
+                    "fieldPolicy": {
+                      "type": "object",
+                      "properties": {
+                        "hubRequired": {
+                          "type": "boolean"
+                        },
+                        "supervisorPinRequired": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "hubRequired",
+                        "supervisorPinRequired"
+                      ]
                     }
                   },
                   "required": [
@@ -11742,101 +13233,7 @@
                             "distributionId": {
                               "type": "string"
                             },
-                            "collection": {
-                              "type": "object",
-                              "properties": {
-                                "id": {
-                                  "type": "string"
-                                },
-                                "recipientId": {
-                                  "type": "string"
-                                },
-                                "stationId": {
-                                  "type": "string"
-                                },
-                                "method": {
-                                  "type": "string",
-                                  "enum": [
-                                    "scan",
-                                    "manual"
-                                  ]
-                                },
-                                "mode": {
-                                  "type": "string",
-                                  "enum": [
-                                    "online",
-                                    "offline"
-                                  ]
-                                },
-                                "deviceTime": {
-                                  "type": "string"
-                                },
-                                "collectedByPersonId": {
-                                  "type": "string"
-                                },
-                                "identityChecked": {
-                                  "enum": [
-                                    true
-                                  ]
-                                },
-                                "otherStationReason": {
-                                  "type": "string"
-                                },
-                                "receipt": {
-                                  "type": "string",
-                                  "enum": [
-                                    "signature",
-                                    "thumbprint",
-                                    "paper"
-                                  ]
-                                },
-                                "files": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "kind": {
-                                        "type": "string",
-                                        "enum": [
-                                          "signature",
-                                          "signature_strokes",
-                                          "thumbprint"
-                                        ]
-                                      },
-                                      "sha256": {
-                                        "type": "string"
-                                      },
-                                      "size": {
-                                        "type": "number"
-                                      }
-                                    },
-                                    "required": [
-                                      "kind",
-                                      "sha256",
-                                      "size"
-                                    ]
-                                  }
-                                },
-                                "tokenHash": {
-                                  "type": "string"
-                                },
-                                "eligibilityId": {
-                                  "type": "string"
-                                },
-                                "deviceId": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "id",
-                                "recipientId",
-                                "method",
-                                "mode",
-                                "deviceTime",
-                                "collectedByPersonId",
-                                "identityChecked"
-                              ]
-                            }
+                            "collection": {}
                           },
                           "required": [
                             "type",
@@ -11902,6 +13299,186 @@
                             "type",
                             "distributionId",
                             "denial"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "hub_collection"
+                              ]
+                            },
+                            "distributionId": {
+                              "type": "string"
+                            },
+                            "collection": {},
+                            "relay": {
+                              "type": "object",
+                              "properties": {
+                                "staffId": {
+                                  "type": "string"
+                                },
+                                "packageId": {
+                                  "type": "string"
+                                },
+                                "token": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "staffId",
+                                "packageId",
+                                "token"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "distributionId",
+                            "collection",
+                            "relay"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "assistance"
+                              ]
+                            },
+                            "distributionId": {
+                              "type": "string"
+                            },
+                            "assistance": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "recipientId": {
+                                  "type": "string"
+                                },
+                                "event": {
+                                  "type": "object",
+                                  "properties": {
+                                    "personId": {
+                                      "type": "string"
+                                    },
+                                    "collectedByPersonId": {
+                                      "type": "string"
+                                    },
+                                    "programId": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "monthly_cash",
+                                        "food_parcel",
+                                        "rent",
+                                        "sponsorship_stipend",
+                                        "medical",
+                                        "education",
+                                        "winter_kit",
+                                        "other"
+                                      ]
+                                    },
+                                    "typeOther": {
+                                      "type": "string"
+                                    },
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "mobile_wallet",
+                                        "cash",
+                                        "bank_transfer",
+                                        "voucher",
+                                        "in_kind"
+                                      ]
+                                    },
+                                    "item": {
+                                      "type": "string"
+                                    },
+                                    "quantity": {
+                                      "type": "number"
+                                    },
+                                    "money": {
+                                      "type": "object",
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "USD",
+                                            "EGP",
+                                            "ILS",
+                                            "JOD"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ]
+                                    },
+                                    "fund": {
+                                      "type": "string",
+                                      "enum": [
+                                        "zakat",
+                                        "sadaqah"
+                                      ]
+                                    },
+                                    "fundingSource": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pool",
+                                        "held_trust"
+                                      ]
+                                    },
+                                    "eventDate": {
+                                      "type": "string"
+                                    },
+                                    "reference": {
+                                      "type": "string"
+                                    },
+                                    "notes": {
+                                      "type": "string"
+                                    },
+                                    "proofDocumentId": {
+                                      "type": "string"
+                                    },
+                                    "duplicateReason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "personId",
+                                    "collectedByPersonId",
+                                    "programId",
+                                    "type",
+                                    "method",
+                                    "money",
+                                    "fund",
+                                    "fundingSource",
+                                    "eventDate"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "recipientId",
+                                "event"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "distributionId",
+                            "assistance"
                           ]
                         }
                       ]
@@ -11999,7 +13576,9 @@
                     "enum": [
                       "signature",
                       "signature_strokes",
-                      "thumbprint"
+                      "thumbprint",
+                      "family_photo",
+                      "document"
                     ]
                   },
                   "sha256": {
@@ -12079,7 +13658,9 @@
                     "enum": [
                       "signature",
                       "signature_strokes",
-                      "thumbprint"
+                      "thumbprint",
+                      "family_photo",
+                      "document"
                     ]
                   }
                 },
@@ -12097,6 +13678,59 @@
           },
           "409": {
             "description": "file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start"
+          }
+        }
+      }
+    },
+    "/api/field/distributions/{distributionId}/supervisor-pin": {
+      "get": {
+        "operationId": "SupervisorPinController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "operationId": "SupervisorPinController_issue",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/field/distributions/{distributionId}/supervisor-pin/release": {
+      "post": {
+        "operationId": "SupervisorPinController_releaseHub",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/field/distributions/{distributionId}/supervisor-pin/takeover": {
+      "post": {
+        "operationId": "SupervisorPinController_replaceHub",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/field/distributions/{distributionId}/supervisor-pin/enroll": {
+      "post": {
+        "operationId": "SupervisorPinController_enroll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
           }
         }
       }
@@ -12123,8 +13757,30 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "accountSid": {},
-                  "apiKeySid": {},
+                  "accountSid": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          ""
+                        ]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "apiKeySid": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          ""
+                        ]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
                   "apiKeySecret": {
                     "type": "string"
                   },
@@ -12307,7 +13963,11 @@
                     "enum": [
                       "invitation",
                       "application_received",
-                      "approval_digital_id"
+                      "approval_digital_id",
+                      "waiting_list",
+                      "not_approved",
+                      "additional_document",
+                      "distribution_reminder"
                     ]
                   },
                   "channel": {
@@ -12387,7 +14047,32 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "contact": {},
+                  "contact": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "phoneNumberId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "phoneNumberId"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "email"
+                        ]
+                      }
+                    ]
+                  },
                   "status": {
                     "type": "string",
                     "enum": [
@@ -12663,6 +14348,17 @@
         }
       }
     },
+    "/api/inbound-media/{id}/url": {
+      "get": {
+        "operationId": "InboundMediaController_url",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/messages/{id}/resend": {
       "post": {
         "operationId": "MessageActionsController_resend",
@@ -12824,6 +14520,17 @@
         }
       }
     },
+    "/api/messages/summary": {
+      "get": {
+        "operationId": "MessagesController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/messages/replies": {
       "get": {
         "operationId": "MessagesController_replies",
@@ -12860,6 +14567,49 @@
         }
       }
     },
+    "/api/messaging/inbound/{id}/household": {
+      "put": {
+        "operationId": "MessagesController_assign",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "householdId": {
+                    "type": "string"
+                  },
+                  "personId": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "alsoInboundIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "countryId",
+                  "householdId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/messaging/templates": {
       "get": {
         "operationId": "MessagesController_templates",
@@ -12878,6 +14628,82 @@
         "responses": {
           "200": {
             "description": "`items`: kind (template_not_approved, sender_missing, awaiting_investigation, consent_exception, budget_warning), key, action, actionAllowed, params. `moreMessages`: more awaiting-investigation messages exist than listed."
+          }
+        }
+      }
+    },
+    "/api/messaging/types": {
+      "get": {
+        "operationId": "TypesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "operationId": "TypesController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "countryId": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "invitation",
+                      "application_received",
+                      "approval_digital_id",
+                      "waiting_list",
+                      "not_approved",
+                      "additional_document",
+                      "distribution_reminder"
+                    ]
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "timing": {
+                    "type": "string",
+                    "enum": [
+                      "immediate",
+                      "one_hour",
+                      "next_morning",
+                      "d7",
+                      "d3",
+                      "d2",
+                      "d1"
+                    ]
+                  },
+                  "repeat": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "day",
+                      "late"
+                    ]
+                  }
+                },
+                "required": [
+                  "countryId",
+                  "purpose",
+                  "enabled",
+                  "timing"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
           }
         }
       }
@@ -13474,6 +15300,10 @@
             "default": false,
             "description": "System Admin in every country"
           },
+          "confirmDuties": {
+            "type": "boolean",
+            "description": "Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged"
+          },
           "temporaryPassword": {
             "type": "string",
             "format": "password",
@@ -13486,6 +15316,106 @@
           "nameEn",
           "roles",
           "temporaryPassword"
+        ]
+      },
+      "CountryAccessDoc": {
+        "type": "object",
+        "properties": {
+          "countryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "system_admin",
+                "country_manager",
+                "finance",
+                "case_worker",
+                "intake_only",
+                "view_only",
+                "sharia_reviewer"
+              ]
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "description": "Everything the person holds there; an edit permission brings its view one",
+            "items": {
+              "type": "string",
+              "enum": [
+                "dashboard",
+                "intake",
+                "beneficiaries",
+                "records",
+                "records_edit",
+                "medical",
+                "distributions",
+                "locations",
+                "messages",
+                "zakat_assessment",
+                "export",
+                "audit",
+                "form_editor",
+                "country_settings",
+                "programs",
+                "tags",
+                "document_types",
+                "zakat_settings",
+                "approve_applications",
+                "approve_overrides",
+                "rates",
+                "ledger_record_spend",
+                "ledger_payout_revoke",
+                "users",
+                "zakat_review",
+                "assistance_log",
+                "partners",
+                "invitations",
+                "messaging_settings",
+                "consent_migration",
+                "distributions_view",
+                "programs_view"
+              ]
+            }
+          }
+        },
+        "required": [
+          "countryId",
+          "roles",
+          "permissions"
+        ]
+      },
+      "UserAccessDoc": {
+        "type": "object",
+        "properties": {
+          "access": {
+            "description": "Replaces what the person had; a country left out loses its roles",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryAccessDoc"
+            }
+          },
+          "opened": {
+            "description": "What the form showed when it was opened; 409 access_changed when the person has changed since",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryAccessDoc"
+            }
+          },
+          "confirmDuties": {
+            "type": "boolean",
+            "description": "Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Optional; recorded in the business audit log"
+          }
+        },
+        "required": [
+          "access"
         ]
       },
       "GrantRoleDoc": {
@@ -13507,28 +15437,41 @@
               "sharia_reviewer"
             ]
           },
+          "confirmDuties": {
+            "type": "boolean",
+            "description": "Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged"
+          },
           "reason": {
             "type": "string",
-            "description": "Recorded in the business audit log"
+            "description": "Optional; recorded in the business audit log"
           }
         },
         "required": [
           "countryId",
-          "role",
-          "reason"
+          "role"
         ]
+      },
+      "SystemAdminDoc": {
+        "type": "object",
+        "properties": {
+          "confirmDuties": {
+            "type": "boolean",
+            "description": "Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Optional; recorded in the business audit log"
+          }
+        }
       },
       "ReasonDoc": {
         "type": "object",
         "properties": {
           "reason": {
             "type": "string",
-            "description": "Recorded in the business audit log"
+            "description": "Optional; recorded in the business audit log"
           }
-        },
-        "required": [
-          "reason"
-        ]
+        }
       },
       "OverrideDoc": {
         "type": "object",
@@ -13569,7 +15512,9 @@
               "partners",
               "invitations",
               "messaging_settings",
-              "consent_migration"
+              "consent_migration",
+              "distributions_view",
+              "programs_view"
             ]
           },
           "effect": {
@@ -13579,6 +15524,10 @@
               "revoke"
             ]
           },
+          "confirmDuties": {
+            "type": "boolean",
+            "description": "Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged"
+          },
           "reason": {
             "type": "string"
           }
@@ -13586,8 +15535,7 @@
         "required": [
           "countryId",
           "permission",
-          "effect",
-          "reason"
+          "effect"
         ]
       },
       "SettingsDoc": {
@@ -13600,12 +15548,11 @@
           },
           "reason": {
             "type": "string",
-            "description": "Recorded in the business audit log"
+            "description": "Optional; recorded in the business audit log"
           }
         },
         "required": [
-          "settings",
-          "reason"
+          "settings"
         ]
       },
       "LockDoc": {
@@ -13640,6 +15587,14 @@
             "type": "boolean",
             "default": false,
             "description": "One-time aid: listed in One-off mode, no enrollment needed"
+          },
+          "countryIds": {
+            "description": "Offered in these countries from the start",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
@@ -13651,14 +15606,73 @@
       "PatchProgramDoc": {
         "type": "object",
         "properties": {
+          "nameAr": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "sponsorship",
+              "housing",
+              "medical",
+              "food",
+              "education",
+              "events"
+            ]
+          },
+          "labelColour": {
+            "type": "string",
+            "enum": [
+              "plum",
+              "teal",
+              "blue",
+              "rose",
+              "green",
+              "navy",
+              "amber",
+              "slate"
+            ]
+          },
+          "aidUnit": {
+            "type": "string",
+            "enum": [
+              "household",
+              "person"
+            ],
+            "description": "Aid is given to the family, or to each eligible child (person)"
+          },
+          "aidKind": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "food_parcel",
+              "clothing_voucher",
+              "hygiene_kit",
+              "blankets",
+              "other_aid"
+            ],
+            "description": "The usual kind of aid"
+          },
           "oneOff": {
             "type": "boolean",
-            "description": "true: a one-time program; false: monthly"
+            "description": "true: one time in every country; false: the one-time ones become monthly"
+          },
+          "chooseChildren": {
+            "type": "boolean",
+            "description": "Program fit: on Confirm, choose which orphan children to put forward"
+          },
+          "extraCashDetails": {
+            "type": "boolean",
+            "description": "Program fit: on Confirm, ask what the cash is for and the amount requested"
           }
-        },
-        "required": [
-          "oneOff"
-        ]
+        }
       },
       "ProgramDoc": {
         "type": "object",
@@ -13681,6 +15695,56 @@
           },
           "oneOff": {
             "type": "boolean"
+          },
+          "chooseChildren": {
+            "type": "boolean"
+          },
+          "extraCashDetails": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "sponsorship",
+              "housing",
+              "medical",
+              "food",
+              "education",
+              "events"
+            ],
+            "nullable": true
+          },
+          "labelColour": {
+            "type": "string",
+            "enum": [
+              "plum",
+              "teal",
+              "blue",
+              "rose",
+              "green",
+              "navy",
+              "amber",
+              "slate"
+            ]
+          },
+          "aidUnit": {
+            "type": "string",
+            "enum": [
+              "household",
+              "person"
+            ]
+          },
+          "aidKind": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "food_parcel",
+              "clothing_voucher",
+              "hygiene_kit",
+              "blankets",
+              "other_aid"
+            ]
           }
         },
         "required": [
@@ -13689,7 +15753,13 @@
           "nameAr",
           "nameEn",
           "active",
-          "oneOff"
+          "oneOff",
+          "chooseChildren",
+          "extraCashDetails",
+          "category",
+          "labelColour",
+          "aidUnit",
+          "aidKind"
         ]
       },
       "AttachDoc": {
@@ -13733,6 +15803,11 @@
           "confirmDuplicates": {
             "type": "boolean",
             "description": "Submit although 409 possible_duplicate listed matches"
+          },
+          "formVersion": {
+            "type": "number",
+            "nullable": true,
+            "description": "The published form version the form was filled in with (400 form_version_unknown when this location has no such version)"
           }
         }
       },
@@ -13894,6 +15969,136 @@
         },
         "required": [
           "body"
+        ]
+      },
+      "OutsideAidDoc": {
+        "type": "object",
+        "properties": {
+          "organisation": {
+            "type": "string"
+          },
+          "aidType": {
+            "type": "string",
+            "description": "What kind of aid, in the staff member's words"
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "example": "150.00",
+            "description": "Given together with currency"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "EGP",
+              "ILS",
+              "JOD"
+            ],
+            "nullable": true
+          },
+          "fromDate": {
+            "type": "string",
+            "example": "2026-01-31"
+          },
+          "toDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-06-30",
+            "description": "Not before fromDate, else 400 outside_aid_dates"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "organisation",
+          "aidType",
+          "fromDate"
+        ]
+      },
+      "FitExtraDoc": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "description": "What the cash is for"
+          },
+          "amount": {
+            "type": "string",
+            "example": "150.00",
+            "description": "Amount requested, in local currency"
+          }
+        },
+        "required": [
+          "purpose",
+          "amount"
+        ]
+      },
+      "FitDecisionDoc": {
+        "type": "object",
+        "properties": {
+          "programId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "confirm",
+              "waitlist",
+              "not_now"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "criteria",
+              "family_declined",
+              "other_organisation",
+              "no_funding",
+              "other"
+            ],
+            "description": "Required for not_now"
+          },
+          "reasonText": {
+            "type": "string",
+            "description": "Required when the reason is other"
+          },
+          "extra": {
+            "description": "General Cash on confirm, else 400 program_fit_cash_details",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FitExtraDoc"
+              }
+            ]
+          },
+          "childPersonIds": {
+            "description": "Orphan Sponsorship on confirm: children under 18 with the Orphan tag, else 400 program_fit_children",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "programId",
+          "decision"
+        ]
+      },
+      "SaveProgramFitDoc": {
+        "type": "object",
+        "properties": {
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FitDecisionDoc"
+            }
+          }
+        },
+        "required": [
+          "decisions"
         ]
       }
     }

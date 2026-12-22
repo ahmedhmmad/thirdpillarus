@@ -15,17 +15,17 @@ async function open(page: Page, me: unknown = managerMe, state = { gone: new Set
   await page.goto('/review?view=distributions');
   return seen;
 }
-const viewsNav = (page: Page) => page.getByRole('navigation', { name: 'Beneficiary views' });
+const kinds = (page: Page) => page.getByRole('group', { name: 'Type' });
 
-test('the Distributions tab is hidden for a Case Worker and shown for a Country Manager', async ({ page }) => {
+test('the Distributions pill is hidden for a Case Worker and shown for a Country Manager', async ({ page }) => {
   await open(page, workerMe);
   // The address alone does not open it: the review queue shows instead.
   await expect(page.getByRole('heading', { name: 'Collected twice' })).toHaveCount(0);
-  await expect(viewsNav(page).getByRole('link', { name: 'Distributions' })).toHaveCount(0);
+  await expect(kinds(page).getByRole('button', { name: 'Distributions' })).toHaveCount(0);
 
   const p2 = await page.context().newPage();
   await open(p2, managerMe);
-  await expect(viewsNav(p2).getByRole('link', { name: 'Distributions' })).toHaveAttribute('aria-current', 'page');
+  await expect(kinds(p2).getByRole('button', { name: 'Distributions' })).toHaveAttribute('aria-pressed', 'true');
   for (const h of ['Collected twice', 'Families added at the table', 'Closed without a signed sheet']) await expect(p2.getByRole('heading', { name: h })).toBeVisible();
 });
 
@@ -99,7 +99,7 @@ for (const c of cases) {
 
 const refusals: Array<{ code: string; status: number; params: Record<string, unknown>; en: RegExp; ar: RegExp }> = [
   { code: 'own_entry', status: 403, params: { needsRole: 'Country Manager' }, en: /Ask another Country manager\./, ar: /اطلب من مدير الدولة آخر|مدير الدولة/ },
-  { code: 'already_decided', status: 409, params: { previousAt: '2026-12-14T09:00:00.000Z' }, en: /already decided at Dec 14, 2026/, ar: /2026/ },
+  { code: 'already_decided', status: 409, params: { previousAt: '2026-12-14T09:00:00.000Z' }, en: /already decided at 14 Dec 2026/, ar: /2026/ },
   { code: 'duplicate_already_reversed', status: 409, params: {}, en: /Choose Keep as recorded/, ar: /الإبقاء/ },
   { code: 'decision_needs_reopen', status: 409, params: { distributionRef: 'DST-GZ-0031', needsPermission: 'approve_overrides' }, en: /DST-GZ-0031 is closed.*Approve overrides \(Country Manager or System Admin\) permission to reopen/, ar: /DST-GZ-0031/ },
 ];

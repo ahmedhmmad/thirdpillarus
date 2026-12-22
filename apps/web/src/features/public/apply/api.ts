@@ -1,4 +1,4 @@
-import type { ApplyConfig, Draft } from './types';
+import type { ApplyConfig, Draft, FormOverrides } from './types';
 
 /** The test token the server's fake accepts (and Cloudflare documents). Used only when the page has no site key, i.e. a staging build with the fake check. */
 export const TEST_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
@@ -28,7 +28,10 @@ async function call<T>(path: string, init: { method: 'GET' | 'POST'; csrf?: stri
 }
 
 export const getConfig = (cc: string): Promise<ApplyConfig> => call(`${base(cc)}/config`, { method: 'GET' });
-export const getDraft = (cc: string): Promise<{ draft: Draft | null; savedAt?: string }> => call(`${base(cc)}/draft`, { method: 'GET' });
+/** The saved draft and the form it shows: its own version's settings, or for a new application the published version's. */
+export const getDraft = (cc: string): Promise<{ draft: Draft | null; savedAt?: string; formVersion?: number | null; overrides?: FormOverrides }> => call(`${base(cc)}/draft`, { method: 'GET' });
+/** The published form settings of a country ({version: null, overrides: {}} when none is published). */
+export const getForm = (cc: string): Promise<{ version: number | null; overrides: FormOverrides }> => call(`/api/public/form/${encodeURIComponent(cc)}`, { method: 'GET' });
 export const saveDraft = (cc: string, csrf: string, draft: Draft): Promise<{ saved: true }> => call(`${base(cc)}/draft`, { method: 'POST', csrf, body: draft });
 export const submitApplication = (cc: string, csrf: string, submitKey: string, turnstileToken: string): Promise<{ reference: string; households: number }> =>
   call(`${base(cc)}/submit`, { method: 'POST', csrf, body: { submitKey, turnstileToken } });

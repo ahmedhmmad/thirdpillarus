@@ -1,6 +1,6 @@
-import { applyDecorators, SetMetadata } from '@nestjs/common';
+import { applyDecorators, ForbiddenException, SetMetadata } from '@nestjs/common';
 import { ApiHeader } from '@nestjs/swagger';
-import type { PermissionName } from '@bms/shared';
+import { rolesHolding, type PermissionName } from '@bms/shared';
 
 export const PERMISSION_KEY = 'bms:permission';
 export const PUBLIC_KEY = 'bms:public';
@@ -11,7 +11,7 @@ export type PermissionMeta = {
   permission: PermissionName;
   scope: 'country' | 'global';
   /** Holding any one of these is enough. */
-  anyOf?: PermissionName[];
+  anyOf?: [PermissionName, ...PermissionName[]];
   /** Holding every one of these is required. */
   allOf?: PermissionName[];
 };
@@ -50,3 +50,21 @@ export const Idempotent = (opts: IdempotentOptions = {}) =>
 export const AUTHENTICATED_KEY = 'bms:authenticated';
 /** Route needs a valid session but no specific permission (e.g. logout). */
 export const Authenticated = () => SetMetadata(AUTHENTICATED_KEY, true);
+
+/** The roles that bring a permission, as codes; one that no role brings (medical) names System Admin, who gives it. */
+export const rolesWith = (p: PermissionName): string => rolesHolding(p).join(', ') || 'system_admin';
+
+/**
+ * The 403 for a missing permission. `needsRole` lists the roles that hold it, as role codes the web and the app show in
+ * the user's language. A permission no role holds (medical: granted per person) names System Admin, who grants it.
+ */
+export function permissionDenied(missing: PermissionName, inCountry: boolean): ForbiddenException {
+  const needsRole = rolesWith(missing);
+  const where = inCountry ? ' in this country' : '';
+  return new ForbiddenException({
+    error: 'permission_denied',
+    message: `You do not have the ${missing} permission${where}. It usually comes with these roles: ${needsRole}. Ask a System Admin if you need it.`,
+    missingPermission: missing,
+    params: { needsRole, missingPermission: missing },
+  });
+}

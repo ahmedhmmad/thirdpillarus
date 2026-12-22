@@ -106,7 +106,7 @@ for (const lang of ['en', 'ar'] as const satisfies readonly Lang[]) {
       await page.addInitScript((l) => localStorage.setItem('bms.lang', l), lang);
       await mockApi(page, withLang(manager, lang), routes);
       await page.goto('/invitations');
-      await expect(page.locator('.page-header h1')).toHaveText(L.invitations.title);
+      await expect(page.locator('.page-header h1')).toHaveText(L.beneficiaries.title);
       await expect(page.locator('.inv-row')).toHaveCount(ROWS.length);
       const check = async () => {
         await expectNoPageOverflow(page);

@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/queue-exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_queueExchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/logout": {
         parameters: {
             query?: never;
@@ -174,6 +190,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["UsersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UsersController_setAccess"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -436,6 +468,38 @@ export interface paths {
         patch: operations["ProgramsController_patch"];
         trace?: never;
     };
+    "/api/programs/{id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProgramsController_duplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/programs/{id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramsController_countrySettings"];
+        put: operations["ProgramsController_putCountrySettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/programs/{id}/countries": {
         parameters: {
             query?: never;
@@ -450,6 +514,214 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/programs/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramsController_allRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/programs/{id}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramsController_getRules"];
+        put: operations["ProgramsController_putRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/programs/{id}/rules/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProgramsController_testRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/programs/active-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramsController_activeCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/programs/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramsController_members"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/programs/{id}/members.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramsController_membersCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-settings/{countryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FormSettingsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-settings/{countryId}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["FormSettingsController_saveDraft"];
+        post?: never;
+        delete: operations["FormSettingsController_discardDraft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-settings/{countryId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FormSettingsController_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-settings/{countryId}/restore/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FormSettingsController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TagsController_list"];
+        put?: never;
+        post: operations["TagsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tags/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TagsController_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tags/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["TagsController_patch"];
         trace?: never;
     };
     "/api/audit": {
@@ -580,6 +852,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/intake/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntakeFormController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/households": {
         parameters: {
             query?: never;
@@ -588,6 +876,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["HouseholdsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HouseholdsController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HouseholdsController_csv"];
         put?: never;
         post?: never;
         delete?: never;
@@ -626,6 +946,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["HouseholdsController_patchPerson"];
+        trace?: never;
+    };
+    "/api/persons/{id}/evacuation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["HouseholdsController_patchEvacuation"];
         trace?: never;
     };
     "/api/households/{id}/members": {
@@ -804,6 +1140,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/review/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReviewController_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/done-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReviewController_doneCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/review/{id}/decision": {
         parameters: {
             query?: never;
@@ -846,6 +1214,102 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ReviewController_messageProblemHandled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/{id}/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_logCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/{id}/reply/handled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_replyHandled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/{id}/outside-aid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_outsideAidReviewed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/{id}/suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_decideSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/application-needed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_applicationNeeded"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/{id}/application-needed/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_applicationNeededDone"];
         delete?: never;
         options?: never;
         head?: never;
@@ -964,6 +1428,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/households/{id}/thread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DigitalIdController_thread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DigitalIdController_reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/households/{id}/digital-id/resend": {
         parameters: {
             query?: never;
@@ -1006,6 +1502,118 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["DigitalIdController_reissue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/outside-aid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OutsideAidController_list"];
+        put?: never;
+        post: operations["OutsideAidController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/outside-aid/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["OutsideAidController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["OutsideAidController_update"];
+        trace?: never;
+    };
+    "/api/home-matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HomeMatchesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home-matches/{id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["HomeMatchesController_act"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program-backlog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramFitController_families"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/program-fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramFitController_get"];
+        put: operations["ProgramFitController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/program-fit/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProgramFitController_submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1262,6 +1870,22 @@ export interface paths {
         get: operations["FlagsController_list"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistance-events/{id}/held-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FlagsController_heldReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1956,6 +2580,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DashboardController_insights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dashboard/recent": {
         parameters: {
             query?: never;
@@ -2244,6 +2884,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/field/distributions/{distributionId}/supervisor-pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupervisorPinController_list"];
+        put?: never;
+        post: operations["SupervisorPinController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/distributions/{distributionId}/supervisor-pin/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupervisorPinController_releaseHub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/distributions/{distributionId}/supervisor-pin/takeover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupervisorPinController_replaceHub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/distributions/{distributionId}/supervisor-pin/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupervisorPinController_enroll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/messaging/settings": {
         parameters: {
             query?: never;
@@ -2484,6 +3188,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inbound-media/{id}/url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InboundMediaController_url"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/messages/{id}/resend": {
         parameters: {
             query?: never;
@@ -2532,6 +3252,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/messages/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MessagesController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/messages/replies": {
         parameters: {
             query?: never;
@@ -2564,6 +3300,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/messaging/inbound/{id}/household": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["MessagesController_assign"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/messaging/templates": {
         parameters: {
             query?: never;
@@ -2589,6 +3341,22 @@ export interface paths {
         };
         get: operations["MessagingReviewController_list"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TypesController_list"];
+        put: operations["TypesController_save"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2791,40 +3559,69 @@ export interface components {
              * @default false
              */
             systemAdmin: boolean;
+            /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
+            confirmDuties?: boolean;
             /**
              * Format: password
              * @description Temporary password (Cognito pool policy: 12+ characters, upper and lower case, digit, symbol). Never stored or returned; 422 weak_password otherwise.
              */
             temporaryPassword: string;
         };
+        CountryAccessDoc: {
+            /** Format: uuid */
+            countryId: string;
+            roles: ("system_admin" | "country_manager" | "finance" | "case_worker" | "intake_only" | "view_only" | "sharia_reviewer")[];
+            /** @description Everything the person holds there; an edit permission brings its view one */
+            permissions: ("dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view")[];
+        };
+        UserAccessDoc: {
+            /** @description Replaces what the person had; a country left out loses its roles */
+            access: components["schemas"]["CountryAccessDoc"][];
+            /** @description What the form showed when it was opened; 409 access_changed when the person has changed since */
+            opened?: components["schemas"]["CountryAccessDoc"][];
+            /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
+            confirmDuties?: boolean;
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
+        };
         GrantRoleDoc: {
             /** Format: uuid */
             countryId: string;
             /** @enum {string} */
             role: "system_admin" | "country_manager" | "finance" | "case_worker" | "intake_only" | "view_only" | "sharia_reviewer";
-            /** @description Recorded in the business audit log */
-            reason: string;
+            /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
+            confirmDuties?: boolean;
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
+        };
+        SystemAdminDoc: {
+            /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
+            confirmDuties?: boolean;
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
         };
         ReasonDoc: {
-            /** @description Recorded in the business audit log */
-            reason: string;
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
         };
         OverrideDoc: {
             /** Format: uuid */
             countryId: string;
             /** @enum {string} */
-            permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration";
+            permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view";
             /** @enum {string} */
             effect: "grant" | "revoke";
-            reason: string;
+            /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
+            confirmDuties?: boolean;
+            reason?: string;
         };
         SettingsDoc: {
             /** @description Merged into the existing settings */
             settings: {
                 [key: string]: unknown;
             };
-            /** @description Recorded in the business audit log */
-            reason: string;
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
         };
         LockDoc: {
             reason: string;
@@ -2841,10 +3638,33 @@ export interface components {
              * @default false
              */
             oneOff: boolean;
+            /** @description Offered in these countries from the start */
+            countryIds?: string[];
         };
         PatchProgramDoc: {
-            /** @description true: a one-time program; false: monthly */
-            oneOff: boolean;
+            nameAr?: string;
+            nameEn?: string;
+            active?: boolean;
+            /** @enum {string} */
+            category?: "cash" | "sponsorship" | "housing" | "medical" | "food" | "education" | "events";
+            /** @enum {string} */
+            labelColour?: "plum" | "teal" | "blue" | "rose" | "green" | "navy" | "amber" | "slate";
+            /**
+             * @description Aid is given to the family, or to each eligible child (person)
+             * @enum {string}
+             */
+            aidUnit?: "household" | "person";
+            /**
+             * @description The usual kind of aid
+             * @enum {string}
+             */
+            aidKind?: "cash" | "food_parcel" | "clothing_voucher" | "hygiene_kit" | "blankets" | "other_aid";
+            /** @description true: one time in every country; false: the one-time ones become monthly */
+            oneOff?: boolean;
+            /** @description Program fit: on Confirm, choose which orphan children to put forward */
+            chooseChildren?: boolean;
+            /** @description Program fit: on Confirm, ask what the cash is for and the amount requested */
+            extraCashDetails?: boolean;
         };
         ProgramDoc: {
             /** Format: uuid */
@@ -2854,6 +3674,16 @@ export interface components {
             nameEn: string;
             active: boolean;
             oneOff: boolean;
+            chooseChildren: boolean;
+            extraCashDetails: boolean;
+            /** @enum {string|null} */
+            category: "cash" | "sponsorship" | "housing" | "medical" | "food" | "education" | "events" | null;
+            /** @enum {string} */
+            labelColour: "plum" | "teal" | "blue" | "rose" | "green" | "navy" | "amber" | "slate";
+            /** @enum {string} */
+            aidUnit: "household" | "person";
+            /** @enum {string} */
+            aidKind: "cash" | "food_parcel" | "clothing_voucher" | "hygiene_kit" | "blankets" | "other_aid";
         };
         AttachDoc: {
             /** Format: uuid */
@@ -2874,6 +3704,8 @@ export interface components {
         SubmitDoc: {
             /** @description Submit although 409 possible_duplicate listed matches */
             confirmDuplicates?: boolean;
+            /** @description The published form version the form was filled in with (400 form_version_unknown when this location has no such version) */
+            formVersion?: number | null;
         };
         PersonDoc: {
             nameAr?: string | null;
@@ -2926,6 +3758,55 @@ export interface components {
              * @description A member this note is about
              */
             personId?: string;
+        };
+        OutsideAidDoc: {
+            organisation: string;
+            /** @description What kind of aid, in the staff member's words */
+            aidType: string;
+            /**
+             * @description Given together with currency
+             * @example 150.00
+             */
+            amount?: string | null;
+            /** @enum {string|null} */
+            currency?: "USD" | "EGP" | "ILS" | "JOD" | null;
+            /** @example 2026-01-31 */
+            fromDate: string;
+            /**
+             * @description Not before fromDate, else 400 outside_aid_dates
+             * @example 2026-06-30
+             */
+            toDate?: string | null;
+            note?: string | null;
+        };
+        FitExtraDoc: {
+            /** @description What the cash is for */
+            purpose: string;
+            /**
+             * @description Amount requested, in local currency
+             * @example 150.00
+             */
+            amount: string;
+        };
+        FitDecisionDoc: {
+            /** Format: uuid */
+            programId: string;
+            /** @enum {string} */
+            decision: "confirm" | "waitlist" | "not_now";
+            /**
+             * @description Required for not_now
+             * @enum {string}
+             */
+            reason?: "criteria" | "family_declined" | "other_organisation" | "no_funding" | "other";
+            /** @description Required when the reason is other */
+            reasonText?: string;
+            /** @description General Cash on confirm, else 400 program_fit_cash_details */
+            extra?: components["schemas"]["FitExtraDoc"];
+            /** @description Orphan Sponsorship on confirm: children under 18 with the Orphan tag, else 400 program_fit_children */
+            childPersonIds?: string[];
+        };
+        SaveProgramFitDoc: {
+            decisions: components["schemas"]["FitDecisionDoc"][];
         };
     };
     responses: never;
@@ -2990,6 +3871,31 @@ export interface operations {
                         token?: string;
                     };
                 };
+            };
+        };
+    };
+    AuthController_queueExchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    idToken: string;
+                    deviceId: string;
+                    itemIds: string[];
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -3251,6 +4157,46 @@ export interface operations {
             };
         };
     };
+    UsersController_setAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserAccessDoc"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description own_permissions: another System Admin must change your permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description permission_not_givable, duties_confirmation_required or admin_floor */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     UsersController_grant: {
         parameters: {
             query?: never;
@@ -3281,7 +4227,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReasonDoc"];
+                "application/json": components["schemas"]["SystemAdminDoc"];
             };
         };
         responses: {
@@ -3642,6 +4588,104 @@ export interface operations {
             };
         };
     };
+    ProgramsController_duplicate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramDoc"];
+                };
+            };
+            /** @description rule_medical_forbidden: its rules use medical answers and the caller has no Medical access */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description program_not_found (programId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_countrySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ProgramCountrySettingsView */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description program_not_offered: not offered in this country */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_putCountrySettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ar names scheduled distributions in Arabic; English otherwise */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description ProgramCountrySettingsSchema: {frequency, amount, slots, startMonth, endMonth, schedule} */
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description ProgramCountrySettingsView */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description program_not_offered or location_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ProgramsController_attach: {
         parameters: {
             query?: never;
@@ -3656,6 +4700,420 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_allRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rules: {
+                            [key: string]: Record<string, never>[];
+                        };
+                        tagNames: {
+                            [key: string]: {
+                                nameEn: string;
+                                nameAr: string;
+                            };
+                        };
+                        partners: {
+                            [key: string]: string[];
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ProgramsController_getRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description program_not_found (programId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_putRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description ProgramRulesBodySchema: {rules} */
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description form_question_locked (question) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rule_medical_forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description program_not_found (programId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_testRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description TestProgramRulesSchema: {householdId, rules} */
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description permission_denied: also needs beneficiaries in the family's country */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description program_not_found or household_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_activeCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Families of x-country-id with an active enrollment, by program id; a program with none is left out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts: {
+                            [key: string]: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ProgramsController_members: {
+        parameters: {
+            query?: {
+                /** @description Name, family ID or phone */
+                q?: unknown;
+                status?: "active" | "waiting_list" | "completed" | "ended";
+            };
+            header?: {
+                /** @description ar for Arabic names; English otherwise */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ProgramMembersViewSchema: the households of x-country-id enrolled in the program, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description program_not_found (programId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_membersCsv: {
+        parameters: {
+            query?: {
+                /** @description Name, family ID or phone */
+                q?: unknown;
+                status?: "active" | "waiting_list" | "completed" | "ended";
+            };
+            header?: {
+                /** @description ar for Arabic headers and labels; English otherwise */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The members as CSV: UTF-8 with a BOM, CRLF lines, no phone or ID numbers; sent as an attachment. Audited. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description program_not_found (programId) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description country_locked (countryName), for every role */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FormSettingsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FormSettingsController_saveDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FormSettingsController_discardDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FormSettingsController_publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FormSettingsController_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TagsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description TagSchema[]: every tag, in display order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TagsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description CreateTagSchema: {key, nameEn, nameAr, rules, active?} */
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description form_question_locked (question) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rule_medical_forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description tag_key_exists (key) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TagsController_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description TestTagSchema: {personId, rules} */
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description rule_person_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TagsController_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description PatchTagSchema: {nameEn?, nameAr?, rules?, active?} */
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description form_question_locked (question) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rule_medical_forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description tag_not_found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3986,20 +5444,39 @@ export interface operations {
             };
         };
     };
+    IntakeFormController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     HouseholdsController_list: {
         parameters: {
             query?: {
                 /** @description Default 50, max 200 */
                 limit?: unknown;
                 cursor?: unknown;
-                /** @description Name, phone, reference code or full ID number */
-                q?: unknown;
-                source?: unknown;
-                /** @description Households with a current enrollment (active or waiting list) in this program */
-                programId?: unknown;
+                /** @description Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read */
+                countryIds?: string;
+                status?: unknown;
                 /** @description The head's current zakat outcome (an expired determination counts as needs_review) */
                 zakat?: unknown;
-                status?: unknown;
+                /** @description Households with a current enrollment (active or waiting list) in this program */
+                programId?: unknown;
+                source?: unknown;
+                /** @description Name, phone, reference code or full ID number */
+                q?: unknown;
             };
             header?: never;
             path?: never;
@@ -4008,6 +5485,83 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    HouseholdsController_summary: {
+        parameters: {
+            query?: {
+                /** @description Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read */
+                countryIds?: string;
+                status?: unknown;
+                /** @description The head's current zakat outcome (an expired determination counts as needs_review) */
+                zakat?: unknown;
+                /** @description Households with a current enrollment (active or waiting list) in this program */
+                programId?: unknown;
+                source?: unknown;
+                /** @description Name, phone, reference code or full ID number */
+                q?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description HouseholdSummarySchema: people on record in the countries (whatever the filter), and the number of families the filter matches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    HouseholdsController_csv: {
+        parameters: {
+            query?: {
+                /** @description Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read */
+                countryIds?: string;
+                status?: unknown;
+                /** @description The head's current zakat outcome (an expired determination counts as needs_review) */
+                zakat?: unknown;
+                /** @description Households with a current enrollment (active or waiting list) in this program */
+                programId?: unknown;
+                source?: unknown;
+                /** @description Name, phone, reference code or full ID number */
+                q?: unknown;
+            };
+            header?: {
+                /** @description ar for Arabic headers and labels; English otherwise */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The filtered list as CSV: UTF-8 with a BOM, CRLF lines, no phone or ID numbers; sent as an attachment. Audited. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description export_too_large (max): the filter matches more families than one file holds */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description country_locked (countryName), for every role */
+            423: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4042,6 +5596,28 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PersonDoc"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    HouseholdsController_patchEvacuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description EvacuationUpdateSchema: {evacuated, evacuatedOn?} */
+        requestBody: {
+            content: {
+                "application/json": string;
             };
         };
         responses: {
@@ -4313,11 +5889,13 @@ export interface operations {
                 /** @description Default 50, max 200 */
                 limit?: unknown;
                 cursor?: unknown;
+                /** @description ISO timestamp, exclusive */
+                until?: unknown;
                 /** @description ISO timestamp */
                 since?: unknown;
                 /** @description 'true': assigned to me or on a household I am case worker of */
                 mine?: unknown;
-                kind?: "application" | "safeguarding_visit" | "missing_documents" | "zakat_review" | "message_problem";
+                kind?: "application" | "safeguarding_visit" | "missing_documents" | "zakat_review" | "message_problem" | "reply" | "outside_aid" | "program_suggestion" | "application_needed";
                 /** @description open (default): oldest first; done: newest first */
                 view?: "open" | "done";
             };
@@ -4332,6 +5910,64 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ReviewController_counts: {
+        parameters: {
+            query?: {
+                /** @description Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read */
+                countryIds?: string;
+                /** @description 'true': assigned to me or on a household I am case worker of */
+                mine?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        total: number;
+                        kinds: {
+                            [key: string]: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ReviewController_doneCounts: {
+        parameters: {
+            query?: {
+                /** @description ISO timestamp, exclusive */
+                until?: unknown;
+                /** @description ISO timestamp */
+                since?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        total: number;
+                        approve: number;
+                        waiting_list: number;
+                        deny: number;
+                    };
+                };
             };
         };
     };
@@ -4420,6 +6056,158 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReviewController_logCall: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reached: boolean;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReviewController_replyHandled: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReviewController_outsideAidReviewed: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReviewController_decideSuggestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approve" | "waiting_list";
+                } | {
+                    /** @enum {string} */
+                    decision: "deny";
+                    /** @enum {string} */
+                    reason: "criteria" | "family_declined" | "other_organisation" | "no_funding" | "other";
+                    /** @description Required when reason is other */
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReviewController_applicationNeeded: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    personId: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReviewController_applicationNeededDone: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             201: {
                 headers: {
@@ -4568,6 +6356,52 @@ export interface operations {
             };
         };
     };
+    DigitalIdController_thread: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DigitalIdController_reply: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    inboundId: string;
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     DigitalIdController_resend: {
         parameters: {
             query?: never;
@@ -4637,6 +6471,197 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OutsideAidController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OutsideAidController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutsideAidDoc"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OutsideAidController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OutsideAidController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutsideAidDoc"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    HomeMatchesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    HomeMatchesController_act: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action: "link" | "visit" | "dismiss" | "undo";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramFitController_families: {
+        parameters: {
+            query?: {
+                /** @description Default 50, max 200 */
+                limit?: unknown;
+                cursor?: unknown;
+                /** @description Only families that match this program */
+                program?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ProgramBacklog: the families with every program they match, how many families there are without the filter, and how many per program */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramFitController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramFitController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProgramFitDoc"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramFitController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6282,6 +8307,26 @@ export interface operations {
             };
         };
     };
+    FlagsController_heldReview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     FlagsController_resolve: {
         parameters: {
             query?: never;
@@ -6865,7 +8910,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Staff of the country whose role holds the distributions permission: id and display name only, for the assigned-staff list of a held-trust distribution. */
+            /** @description Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a held-trust distribution. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7191,7 +9236,7 @@ export interface operations {
                     receipt?: "signature" | "thumbprint" | "paper";
                     files?: {
                         /** @enum {string} */
-                        kind: "signature" | "signature_strokes" | "thumbprint";
+                        kind: "signature" | "signature_strokes" | "thumbprint" | "family_photo" | "document";
                         sha256: string;
                         size: number;
                     }[];
@@ -7318,7 +9363,7 @@ export interface operations {
                     receipt?: "signature" | "thumbprint" | "paper";
                     files?: {
                         /** @enum {string} */
-                        kind: "signature" | "signature_strokes" | "thumbprint";
+                        kind: "signature" | "signature_strokes" | "thumbprint" | "family_photo" | "document";
                         sha256: string;
                         size: number;
                     }[];
@@ -8117,6 +10162,57 @@ export interface operations {
             };
         };
     };
+    DashboardController_insights: {
+        parameters: {
+            query: {
+                /** @description One or more country ids: repeat the parameter or separate them with commas. Each must be one the user holds the permission in. */
+                countryIds: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description InsightsDashboardSchema: people per tag, families with outside aid running today, and open possible-same-home pairs, per country and combined. Never any medical answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description permission_needed (needsPermission, countryName) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description countries_duplicate */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        message?: string;
+                        params?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
     DashboardController_recent: {
         parameters: {
             query: {
@@ -8705,6 +10801,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        hubToken?: string;
                         packageId: string;
                         distributionId: string;
                         generatedAt: string;
@@ -8715,7 +10812,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned */
+            /** @description device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned, hub_registration_denied */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8767,6 +10864,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @enum {unknown} */
+                        attachments?: true;
+                        /** @enum {unknown} */
+                        heldReview?: true;
+                        assistanceProgramId?: string;
                         index: number;
                         recipients: {
                             id: string;
@@ -8825,6 +10927,26 @@ export interface operations {
                                 note: string;
                             }[];
                         }[];
+                        hubApprovals?: {
+                            deviceId: string;
+                            supervisorId: string;
+                        }[];
+                        supervisors?: {
+                            id: string;
+                            name: string;
+                        }[];
+                        hubStaff?: {
+                            id: string;
+                            name: string;
+                        }[];
+                        hub?: {
+                            fingerprint: string;
+                            deviceId: string;
+                        };
+                        fieldPolicy?: {
+                            hubRequired: boolean;
+                            supervisorPinRequired: boolean;
+                        };
                     };
                 };
             };
@@ -9052,31 +11174,7 @@ export interface operations {
                         /** @enum {unknown} */
                         type: "collection";
                         distributionId: string;
-                        collection: {
-                            id: string;
-                            recipientId: string;
-                            stationId?: string;
-                            /** @enum {string} */
-                            method: "scan" | "manual";
-                            /** @enum {string} */
-                            mode: "online" | "offline";
-                            deviceTime: string;
-                            collectedByPersonId: string;
-                            /** @enum {unknown} */
-                            identityChecked: true;
-                            otherStationReason?: string;
-                            /** @enum {string} */
-                            receipt?: "signature" | "thumbprint" | "paper";
-                            files?: {
-                                /** @enum {string} */
-                                kind: "signature" | "signature_strokes" | "thumbprint";
-                                sha256: string;
-                                size: number;
-                            }[];
-                            tokenHash?: string;
-                            eligibilityId?: string;
-                            deviceId?: string;
-                        };
+                        collection: unknown;
                     } | {
                         /** @enum {unknown} */
                         type: "scan_denial";
@@ -9090,6 +11188,50 @@ export interface operations {
                             result: "on_list" | "on_list_other_station" | "not_on_list" | "already_collected" | "revoked" | "not_valid_for_distribution" | "not_eligible_for_fund" | "unknown_token";
                             reason?: string;
                             deviceTime: string;
+                        };
+                    } | {
+                        /** @enum {unknown} */
+                        type: "hub_collection";
+                        distributionId: string;
+                        collection: unknown;
+                        relay: {
+                            staffId: string;
+                            packageId: string;
+                            token: string;
+                        };
+                    } | {
+                        /** @enum {unknown} */
+                        type: "assistance";
+                        distributionId: string;
+                        assistance: {
+                            id: string;
+                            recipientId: string;
+                            event: {
+                                personId: string;
+                                collectedByPersonId: string;
+                                programId: string;
+                                /** @enum {string} */
+                                type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                                typeOther?: string;
+                                /** @enum {string} */
+                                method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                                item?: string;
+                                quantity?: number;
+                                money: {
+                                    amount: string;
+                                    /** @enum {string} */
+                                    currency: "USD" | "EGP" | "ILS" | "JOD";
+                                };
+                                /** @enum {string} */
+                                fund: "zakat" | "sadaqah";
+                                /** @enum {string} */
+                                fundingSource: "pool" | "held_trust";
+                                eventDate: string;
+                                reference?: string;
+                                notes?: string;
+                                proofDocumentId?: string;
+                                duplicateReason?: string;
+                            };
                         };
                     })[];
                 };
@@ -9136,7 +11278,7 @@ export interface operations {
                 "application/json": {
                     collectionId: string;
                     /** @enum {string} */
-                    kind: "signature" | "signature_strokes" | "thumbprint";
+                    kind: "signature" | "signature_strokes" | "thumbprint" | "family_photo" | "document";
                     sha256: string;
                     size: number;
                     /** @enum {string} */
@@ -9184,7 +11326,7 @@ export interface operations {
                 "application/json": {
                     collectionId: string;
                     /** @enum {string} */
-                    kind: "signature" | "signature_strokes" | "thumbprint";
+                    kind: "signature" | "signature_strokes" | "thumbprint" | "family_photo" | "document";
                 };
             };
         };
@@ -9198,6 +11340,91 @@ export interface operations {
             };
             /** @description file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SupervisorPinController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SupervisorPinController_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SupervisorPinController_releaseHub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SupervisorPinController_replaceHub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SupervisorPinController_enroll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9232,8 +11459,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    accountSid?: unknown;
-                    apiKeySid?: unknown;
+                    accountSid?: "" | string;
+                    apiKeySid?: "" | string;
                     apiKeySecret?: string;
                     authToken?: string;
                     turnstileSiteKey?: string;
@@ -9354,7 +11581,7 @@ export interface operations {
                     number: string;
                     countryId: string;
                     /** @enum {string} */
-                    purpose: "invitation" | "application_received" | "approval_digital_id";
+                    purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder";
                     /** @enum {string} */
                     channel: "whatsapp" | "sms";
                     confirm?: boolean;
@@ -9420,7 +11647,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    contact: unknown;
+                    contact: {
+                        phoneNumberId: string;
+                    } | {
+                        email: string;
+                    };
                     /** @enum {string} */
                     status: "granted" | "withdrawn";
                     purposes: ("invitation" | "application_updates" | "digital_id" | "assistance_notifications" | "distribution_reminders")[];
@@ -9599,6 +11830,23 @@ export interface operations {
             };
         };
     };
+    InboundMediaController_url: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     MessageActionsController_resend: {
         parameters: {
             query?: never;
@@ -9678,6 +11926,23 @@ export interface operations {
             };
         };
     };
+    MessagesController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     MessagesController_replies: {
         parameters: {
             query?: {
@@ -9716,6 +11981,32 @@ export interface operations {
             };
         };
     };
+    MessagesController_assign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    countryId: string;
+                    householdId: string;
+                    personId?: string | null;
+                    alsoInboundIds?: string[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     MessagesController_templates: {
         parameters: {
             query?: never;
@@ -9743,6 +12034,53 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description `items`: kind (template_not_approved, sender_missing, awaiting_investigation, consent_exception, budget_warning), key, action, actionAllowed, params. `moreMessages`: more awaiting-investigation messages exist than listed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TypesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TypesController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    countryId: string;
+                    /** @enum {string} */
+                    purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder";
+                    enabled: boolean;
+                    /** @enum {string} */
+                    timing: "immediate" | "one_hour" | "next_morning" | "d7" | "d3" | "d2" | "d1";
+                    /** @enum {string} */
+                    repeat?: "none" | "day" | "late";
+                };
+            };
+        };
+        responses: {
             200: {
                 headers: {
                     [name: string]: unknown;

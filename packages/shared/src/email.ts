@@ -53,8 +53,16 @@ export const FIELD_PACKAGE_PURGE_QUEUE = 'field.package-purge';
 
 /** Phase 4b: deletes public application drafts 7 days after their last save (daily, no payload). */
 export const PUBLIC_DRAFT_EXPIRY_QUEUE = 'public.draft-expiry';
+/** Phase 5b: recomputes every person's automatic tags (daily 02:00 UTC, no payload). */
+export const RETAG_NIGHTLY_QUEUE = 'tags.retag-nightly';
+/** Daily, after the retag: opens a Program suggestion for a family that newly matches a program (no payload). */
+export const PROGRAM_SUGGESTIONS_QUEUE = 'programs.suggestions-nightly';
+/** Daily: opens the yearly outside aid reviews that are due within 30 days (no payload). */
+export const OUTSIDE_AID_REVIEW_QUEUE = 'outside-aid.review-nightly';
 /** Daily: invitations past their expiry date are marked expired. */
 export const INVITATION_EXPIRY_QUEUE = 'invitations.expiry';
+/** The daily rates feed (06:30 UTC): proposes FX and metal rates for Finance to confirm. */
+export const RATES_FEED_QUEUE = 'rates.feed';
 
 /** Phase 4b: reads Twilio senders and templates into the database once a day (no payload; the API also syncs on save and on demand). */
 export const MESSAGING_SYNC_QUEUE = 'messaging.sync';
@@ -72,6 +80,9 @@ export const SEND_HOUSEHOLD_QUEUE = 'send-household-message';
 export const MESSAGING_DISPATCH_QUEUE = 'messaging.dispatch';
 export const MESSAGING_RECONCILE_QUEUE = 'messaging.reconcile';
 export const MESSAGING_FALLBACK_QUEUE = 'messaging.fallback';
+/** Phase 4c: copies the attachments of one family reply to S3, then deletes them from Twilio (payload: the SID and the webhook's media URLs). */
+export const INBOUND_MEDIA_QUEUE = 'messaging.inbound-media';
+export type InboundMediaJob = { sid: string; media: Array<{ url: string; contentType: string }> };
 
 /** Phase 4b: runs an authorized legacy consent migration batch (the payload carries only the batch id). */
 export const CONSENT_MIGRATION_QUEUE = 'consent.migration';

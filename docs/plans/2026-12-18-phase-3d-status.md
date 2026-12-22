@@ -4,7 +4,7 @@ Phase 3d is in progress. See `2026-12-18-bms-phase-3d-field-extended.md` for the
 
 ## Roadmap dependency
 
-The December 18 completion brief on `feat/3c-followups` permits Phase 3d work in parallel with Phase 4b. Reserve migrations starting at 0090. The current branch includes the Phase 4b head and spouse contract. The scanned holder identifies the collector and both cards share the household entitlement.
+The December 18 completion brief on `feat/3c-followups` permits Phase 3d work in parallel with Phase 4b. Migrations are 0099 to 0106 (first written as 0090 to 0097 and renumbered when `main`, already applied to staging up to 0098, was merged in). The current branch includes the Phase 4b head and spouse contract. The scanned holder identifies the collector and both cards share the household entitlement.
 
 ## Present groundwork
 
@@ -12,7 +12,7 @@ The December 18 completion brief on `feat/3c-followups` permits Phase 3d work in
 - A fake-platform registration test and device test results note are included.
 - No iOS/Xcode build or physical iOS device test was run; this Windows host has no Xcode environment.
 - The package response can carry a separately signed, distribution-scoped staff credential. The phone checks its signature and expiry. A loopback test exercises pinned TLS, local roster checks, transactional queue writes, conflicting retries and duplicate reporting. It uses a temporary test certificate.
-- An assigned Android lead can register a per-distribution certificate fingerprint and start or stop hosting. OkHttp TLS generates the certificate on the host. The key stays in platform secure storage. Migration 0090 stores only the public pin and assignment. The shared package schema adds optional hub metadata to the first signed chunk. The relay requires the registered device and a valid scanner credential.
+- An assigned Android lead can register a per-distribution certificate fingerprint and start or stop hosting. OkHttp TLS generates the certificate on the host. The key stays in platform secure storage. Migration 0099 stores only the public pin and assignment. The shared package schema adds optional hub metadata to the first signed chunk. The relay requires the registered device and a valid scanner credential.
 - For a device test, enable the Android hotspot, register the hub online and download fresh scanner packages after registration. Join the hotspot on the scanners. The Android scanner tries the Wi-Fi gateway on port 38443 when the API gives no answer. It retains a copy of an acknowledged handover under the original UUID. A duplicate reports the original staff member and time.
 - Test backup takeover, receipt recovery across process death, delayed uploads, iOS discovery and three-phone operation before deployment. Transfer requires the primary to drain and release online. A supervisor approves the replacement, then scanners refresh their signed lists. An unreachable primary cannot be overridden offline. The host currently requires the Android hotspot to be enabled manually.
 - Supervisor approval uses distribution-specific six-digit PINs and Argon2. Five failures lock the credential. Refresh packages after enrollment so a hub can check a scanner's supervisor. Verify the signed policy for the assigned country.
@@ -20,7 +20,7 @@ The December 18 completion brief on `feat/3c-followups` permits Phase 3d work in
 - An assigned list can enable a separate offline assistance form for pooled aid. The phone UUID is the event identifier on retry.
 - Signed lists with heldReview enable offline trust handovers. Their event is recorded immediately but the balance does not change until an independent manager approves and Finance posts it. Use Needs review, Money. A rejection leaves the original record flagged for correction. Do not re-enter it as a new payment.
 - Camera attachments are optional JPEGs. They cannot replace a cash receipt. Each is encrypted before queue storage and uploaded only after its collection is accepted. Refresh lists to receive the attachments capability.
-- Migrations 0090 through 0097 and their compatible API are prerequisites for all features. An APK by itself cannot enable them. Do not discard queued records when upgrading.
+- Migrations 0099 through 0106 and their compatible API are prerequisites for all features. An APK by itself cannot enable them. Do not discard queued records when upgrading.
 
 ## Remaining verification
 

@@ -36,7 +36,8 @@ export class AuditController {
     return this.audit.list(
       req.ctx,
       {
-        all: admin,
+        // a System Admin whose Audit log was unticked in one country reads the others, like anyone else
+        all: admin && countryIds.every((c) => auditIn.includes(c)),
         countryIds: auditIn.filter((c) => open.has(c)),
         canSeeUsers: usersIn.some((c) => open.has(c)),
         settingsCountryIds: new Set(settingsIn.filter((c) => open.has(c))),

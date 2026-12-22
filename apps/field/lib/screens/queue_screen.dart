@@ -283,7 +283,12 @@ class _QueueScreenState extends State<QueueScreen> {
         .firstOrNull;
     return _reason(t, code, {
       'ownerName': owner ?? t.field_queue_unknownOwner,
-      'needsRole': 'country_manager',
+      // The phone keeps only the code; a file is refused for one permission alone, and these roles bring it.
+      if (code == 'permission_denied') ...{
+        'missingPermission': 'distributions',
+        'needsRole': 'country_manager, case_worker',
+      } else
+        'needsRole': 'country_manager',
     });
   }
 

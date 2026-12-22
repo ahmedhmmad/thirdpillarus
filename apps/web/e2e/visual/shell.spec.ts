@@ -119,7 +119,7 @@ forEachLook('shell', async ({ page, lang, vp }) => {
   // --- An admin page: the admin row shows Users as current; "Admin & settings" is current in the sidebar.
   await page.goto('/users');
   const adminRow = page.getByRole('navigation', { name: T.nav.adminLabel, exact: true });
-  await expect(adminRow.getByRole('link')).toHaveText([T.nav.users, T.nav.countries, T.nav.audit]);
+  await expect(adminRow.getByRole('link')).toHaveText([T.nav.users, T.nav.countries, T.nav.programSettings, T.nav.audit]);
   const users = adminRow.getByRole('link', { name: T.nav.users, exact: true });
   await expect(users).toHaveAttribute('aria-current', 'page');
   await expect(users).toHaveCSS('border-bottom-width', '3px');
@@ -143,11 +143,11 @@ forEachLook('shell', async ({ page, lang, vp }) => {
     'GET /api/review': { items: [], nextCursor: null },
   });
   await page.goto('/beneficiaries');
-  await expect(mainNav(page, T).getByRole('link')).toHaveText([T.nav.home, T.nav.beneficiaries, T.nav.admin]);
-  await expect(mainNav(page, T).getByRole('link', { name: T.nav.admin, exact: true })).toHaveAttribute('href', '/countries');
+  // No "Admin & settings": its only page would be the Countries list (roles decision 2026-12-21).
+  await expect(mainNav(page, T).getByRole('link')).toHaveText([T.nav.home, T.nav.beneficiaries]);
   await expect(mainNav(page, T).getByRole('link', { name: T.nav.beneficiaries, exact: true })).toHaveAttribute('aria-current', 'page');
   const views = page.getByRole('navigation', { name: T.nav.viewsLabel, exact: true });
-  await expect(views.getByRole('link')).toHaveText([T.nav.allBeneficiaries, T.nav.review, T.nav.reviewDone]);
+  await expect(views.getByRole('link')).toHaveText([T.nav.allBeneficiaries, T.nav.byProgram, T.nav.review, T.nav.reviewDone]);
   await expect(views.getByRole('link', { name: T.nav.allBeneficiaries, exact: true })).toHaveAttribute('aria-current', 'page');
   await expectLayout(page, vp);
 
@@ -224,7 +224,8 @@ forEachLook('workspace', async ({ page, lang, vp }) => {
   await expect(select).toHaveCSS('outline-color', GOLD);
   await expect(select).toHaveCSS('border-top-color', GOLD); // focus keeps the gold border on navy
 
-  // "All countries": the screen asks for a country in the page's empty-state tile.
+  // "All countries": a screen that works in one country asks for it in the page's empty-state tile.
+  await page.goto('/review');
   await select.selectOption('all');
   await expect(mainOf(page).locator('.empty')).toHaveText(T.shell.pickCountry);
   await expectContrast(page, 'main.app-main *');

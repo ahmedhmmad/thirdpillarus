@@ -41,6 +41,27 @@ const base = {
 };
 
 describe.skipIf(!hasBash)('render-env.sh', () => {
+  const field = { ...base, '/bms/origin-protocol': 'http' };
+  it('omits an unset field timeout', () => {
+    const { r, read } = render(field);
+    expect(r.status).toBe(0);
+    expect(read('api.env')).not.toContain('FIELD_ONLINE_TIMEOUT_MS=');
+  });
+
+  it('renders the field timeout in the API only', () => {
+    const { r, read } = render({ ...field, '/bms/field-online-timeout-ms': '4200' });
+    expect(r.status).toBe(0);
+    expect(read('api.env')).toContain('FIELD_ONLINE_TIMEOUT_MS=4200\n');
+    expect(read('worker.env')).not.toContain('FIELD_ONLINE_TIMEOUT_MS=');
+  });
+
+  it.each(['0', '-5', '2.5', '5s'])('rejects invalid field timeout %s', (value) => {
+    const { r, read } = render({ ...field, '/bms/field-online-timeout-ms': value });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('/bms/field-online-timeout-ms');
+    expect(read('api.env')).toBeUndefined();
+  });
+
   it('http mode: port 80, :80 site, no certificate needed', () => {
     const { r, read } = render({ ...base, '/bms/origin-protocol': 'http' });
     expect(r.stderr).toBe('');
@@ -76,6 +97,17 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(without.r.status).toBe(0);
     expect(without.read('api.env')).not.toContain('MESSAGING_KEY_ALIAS');
     expect(without.read('worker.env')).not.toContain('MESSAGING_KEY_ALIAS');
+  });
+
+  it('OXR_APP_ID goes to the worker only, only when the parameter exists, and must be plain letters and digits', () => {
+    const withId = render({ ...base, '/bms/origin-protocol': 'http', '/bms/oxr-app-id': 'abc123DEF' });
+    expect(withId.r.status).toBe(0);
+    expect(withId.read('worker.env')).toContain('OXR_APP_ID=abc123DEF\n');
+    expect(withId.read('api.env')).not.toContain('OXR_APP_ID');
+    expect(render({ ...base, '/bms/origin-protocol': 'http' }).read('worker.env')).not.toContain('OXR_APP_ID');
+    const bad = render({ ...base, '/bms/origin-protocol': 'http', '/bms/oxr-app-id': 'a b' });
+    expect(bad.r.status).not.toBe(0);
+    expect(bad.r.stderr).not.toContain('a b');
   });
 
   it('https mode: port 443, domain site, certificate files from SSM', () => {

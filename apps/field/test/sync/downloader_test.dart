@@ -78,9 +78,12 @@ void main() {
       final row = await db.select(db.distributions).getSingle();
       expect(jsonDecode(row.manifestJson)['hubStaff'], {'worker': 'Worker'});
       expect(jsonDecode(row.manifestJson)['hub'], hub);
-      expect(jsonDecode(row.manifestJson)['attachments'],true);
-      expect(jsonDecode(row.manifestJson)['heldReview'],true);
-      expect(jsonDecode(row.manifestJson)['assistanceProgramId'], first['assistanceProgramId']);
+      expect(jsonDecode(row.manifestJson)['attachments'], true);
+      expect(jsonDecode(row.manifestJson)['heldReview'], true);
+      expect(
+        jsonDecode(row.manifestJson)['assistanceProgramId'],
+        first['assistanceProgramId'],
+      );
       expect(jsonDecode(row.manifestJson)['supervisors'], {'lead': 'Manager'});
       expect(jsonDecode(row.manifestJson)['hubApprovals'], [
         {'deviceId': 'scanner', 'supervisorId': 'lead'},

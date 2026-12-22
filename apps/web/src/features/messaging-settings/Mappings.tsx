@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { PHASE_4B_PURPOSES } from '@bms/shared';
+import { MESSAGE_PURPOSES } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, useCountries } from '../../api/hooks';
 import { Badge } from '../../ui/Badge';
@@ -50,7 +50,7 @@ function CountryEditor({ country, data, flags }: { country: CountryMappings; dat
       method: 'PUT',
       json: {
         countryId: country.countryId, whatsappSenderSid: wa || null, smsSenderSid: sms || null,
-        mappings: PHASE_4B_PURPOSES.flatMap((purpose) => LANGS.flatMap((language) => {
+        mappings: MESSAGE_PURPOSES.flatMap((purpose) => LANGS.flatMap((language) => {
           const contentSid = picked[cell(purpose, language)];
           return contentSid ? [{ purpose, language, contentSid }] : [];
         })),
@@ -102,7 +102,7 @@ function CountryEditor({ country, data, flags }: { country: CountryMappings; dat
         <table className="table ms-table">
           <thead><tr><th scope="col">{t('messaging.mappings.purpose')}</th>{LANGS.map((l) => <th key={l} scope="col">{t('messaging.mappings.template')} · {t(`messaging.languages.${l}`)}</th>)}</tr></thead>
           <tbody>
-            {PHASE_4B_PURPOSES.map((purpose) => (
+            {MESSAGE_PURPOSES.map((purpose) => (
               <tr key={purpose}>
                 <th scope="row">{t(`messaging.purposes.${purpose}`)}</th>
                 {LANGS.map((language) => {

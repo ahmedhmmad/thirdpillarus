@@ -251,17 +251,20 @@ void main() {
       expect((await fileRow(h.db, b.id)).status, FileStatus.ready);
     });
 
-    test('a manager cannot send another staff receipt in any country', () async {
-      final f = await ready(owner: 'u2');
-      await signInAs(h.db, id: 'u9', leads: ['c-other']);
-      await up.flush();
-      expect(h.requests, isEmpty);
-      await signInAs(h.db, id: 'u9', leads: ['c1']);
-      final r = await up.flush();
-      expect(r.uploaded, 0);
-      expect(h.requests, isEmpty);
-      expect((await fileRow(h.db, f.id)).status, FileStatus.ready);
-    });
+    test(
+      'a manager cannot send another staff receipt in any country',
+      () async {
+        final f = await ready(owner: 'u2');
+        await signInAs(h.db, id: 'u9', leads: ['c-other']);
+        await up.flush();
+        expect(h.requests, isEmpty);
+        await signInAs(h.db, id: 'u9', leads: ['c1']);
+        final r = await up.flush();
+        expect(r.uploaded, 0);
+        expect(h.requests, isEmpty);
+        expect((await fileRow(h.db, f.id)).status, FileStatus.ready);
+      },
+    );
 
     test('a server refusal blocks the file and says why', () async {
       final f = await ready(owner: 'u9');

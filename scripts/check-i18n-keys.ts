@@ -19,6 +19,16 @@ export function checkKeys(ar: Tree, en: Tree) {
 }
 
 /** Literal keys used as t('a.b') or k="a.b" in source text. Dynamic keys (template strings) are not checked. */
+const FIELD_ROOTS = ['app', 'common', 'errors', 'field']; // as FIELD_NAMESPACES in export-arb.ts
+/** Field-app keys whose ar and en texts use different {placeholders} (the field app needs one signature per key). */
+export function placeholderMismatches(ar: Tree, en: Tree): string[] {
+  const names = (t: Tree, path: string): string => {
+    const v = path.split('.').reduce<string | Tree | undefined>((n, k) => (typeof n === 'object' ? n[k] : undefined), t);
+    return typeof v === 'string' ? [...new Set([...v.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]!))].sort().join(',') : '';
+  };
+  return flattenKeys(en).filter((k) => FIELD_ROOTS.includes(k.split('.')[0]!) && names(ar, k) !== names(en, k)).sort();
+}
+
 export function usedKeys(source: string): string[] {
   const out = new Set<string>();
   for (const m of source.matchAll(/\bt\(\s*['"]([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)['"]/g)) out.add(m[1]!);
@@ -48,8 +58,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const r = checkKeys(load('ar.json'), load('en.json'));
   for (const k of r.missingInAr) console.error(`missing in ar: ${k}`);
   for (const k of r.missingInEn) console.error(`missing in en: ${k}`);
+  const mismatched = placeholderMismatches(load('ar.json'), load('en.json'));
+  for (const k of mismatched) console.error(`placeholders differ between ar and en: ${k}`);
   const files = sourceFiles(fileURLToPath(new URL('../apps/web/src/', import.meta.url)));
-  let bad = !r.ok;
+  let bad = !r.ok || mismatched.length > 0;
   for (const [name, cat] of [['ar', load('ar.json')], ['en', load('en.json')]] as const) {
     for (const k of missingUsed(cat, files)) { console.error(`used in apps/web/src but missing in ${name}: ${k}`); bad = true; }
   }

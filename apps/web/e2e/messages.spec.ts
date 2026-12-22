@@ -5,7 +5,7 @@ import { adminMe, caseWorkerMe, GZ, mockApi } from './helpers';
 import { expectContrast } from './visual/a11y';
 import { expectNoClippedText, expectNoPageOverflow, FIXED_NOW, snap, withLang, type Lang } from './visual/visual';
 
-const manager = { ...adminMe, name_en: 'Manager', countries: [{ countryId: GZ, code: 'GZ', roles: ['country_manager'], permissions: ['dashboard', 'messages'] }] };
+const manager = { ...adminMe, name_en: 'Manager', countries: [{ countryId: GZ, code: 'GZ', roles: ['country_manager'], permissions: ['dashboard', 'messages', 'messaging_settings'] }] };
 const T = en.messages;
 
 const m = (id: string, over: Record<string, unknown> = {}) => ({
@@ -33,17 +33,36 @@ const TEMPLATES = [
   { contentSid: 'HXc', name: 'received_en', language: 'en', variables: [], whatsappState: 'rejected', usedFor: [] },
 ];
 const REPLIES = [
-  { id: '9', maskedPhone: '+970 59 ••• 4412', channel: 'whatsapp', body: 'شكرا لكم', receivedAt: '2026-12-11T09:00:00.000Z', unknownNumber: false },
-  { id: '8', maskedPhone: '+970 59 ••• 6620', channel: 'sms', body: 'Who is this?', receivedAt: '2026-12-10T09:00:00.000Z', unknownNumber: true },
+  { id: '9', maskedPhone: '+970 59 ••• 4412', channel: 'whatsapp', body: 'شكرا لكم', receivedAt: '2026-12-11T09:00:00.000Z', unknownNumber: false, assignable: true, earlierIds: ['7'] },
+  { id: '8', maskedPhone: '+970 59 ••• 6620', channel: 'sms', body: 'Who is this?', receivedAt: '2026-12-10T09:00:00.000Z', unknownNumber: true, assignable: true, earlierIds: [] },
+  { id: '7', maskedPhone: '+970 59 ••• 4412', channel: 'whatsapp', body: 'متى التوزيع القادم؟', receivedAt: '2026-12-09T09:00:00.000Z', unknownNumber: false, assignable: true, earlierIds: [] },
+  { id: '6', maskedPhone: '+970 56 ••• 2297', channel: 'sms', body: 'Received, thank you', receivedAt: '2026-12-08T09:00:00.000Z', unknownNumber: false, assignable: false, earlierIds: [] },
 ];
+const HOUSEHOLDS = [
+  { id: 'hh1', refCode: 'TP-GZ-00418', head: { nameAr: 'سارة علي', nameEn: 'Sara Ali' }, familyType: null, dependents: 3, programs: [], zakat: null, status: 'active', approvedAt: null },
+  { id: 'hh2', refCode: 'TP-GZ-00502', head: { nameAr: 'منى حسن', nameEn: 'Mona Hassan' }, familyType: null, dependents: 2, programs: [], zakat: null, status: 'active', approvedAt: null },
+];
+const TYPES = [
+  { purpose: 'invitation', enabled: true, timing: 'immediate', templateMapped: true },
+  { purpose: 'application_received', enabled: true, timing: 'immediate', templateMapped: true },
+  { purpose: 'approval_digital_id', enabled: true, timing: 'next_morning', templateMapped: true },
+  { purpose: 'distribution_reminder', enabled: false, timing: 'd2', repeat: 'day', templateMapped: true },
+  { purpose: 'waiting_list', enabled: false, timing: 'immediate', templateMapped: false },
+  { purpose: 'not_approved', enabled: false, timing: 'next_morning', templateMapped: true },
+  { purpose: 'additional_document', enabled: false, timing: 'immediate', templateMapped: true },
+];
+const SUMMARY = { sent: 1486, delivered: 1397, failed: 89, whatsapp: 1055, sms: 431, costMicros: 86_400_000, sentByPurpose: { application_received: 31, approval_digital_id: 142, distribution_reminder: 360, invitation: 27 }, quietStart: '21:00', quietEnd: '07:00', paused: false, providers: { whatsapp: 'connected', sms: 'connected' } };
 const byTab = (r: Request) => {
   const tab = new URL(r.url()).searchParams.get('tab');
   return { items: tab === 'attention' ? ATTENTION : tab === 'queued' ? [] : SENT, nextCursor: null };
 };
 const routes = {
   'GET /api/messages': byTab,
+  'GET /api/messages/summary': SUMMARY,
   'GET /api/messages/replies': { items: REPLIES, nextCursor: null },
   'GET /api/messaging/templates': TEMPLATES,
+  'GET /api/messaging/types': TYPES,
+  'GET /api/households': { items: HOUSEHOLDS, nextCursor: null },
   ...Object.fromEntries([...SENT, ...ATTENTION].map((row) => [`GET /api/messages/${row.id}`, detailOf(row)])),
 };
 
@@ -69,6 +88,14 @@ test('Messages opens from the sidebar; each tab asks the API for its own list in
   expect(list.every((r) => r.headers['x-country-id'] === GZ)).toBe(true);
 });
 
+test('on a phone the page does not scroll sideways; the table scrolls in its own box', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, manager, routes);
+  await page.goto('/messages');
+  await expect(page.locator('.msg-row')).toHaveCount(3);
+  await expectNoPageOverflow(page);
+});
+
 test('a failed message opens with its timeline and can be sent again; an unconfirmed one offers no resend', async ({ page }) => {
   const seen = await mockApi(page, manager, { ...routes, 'POST /api/messages/a1/resend': { outboxId: 'n1', status: 'queued' } });
   await page.goto('/messages');
@@ -85,7 +112,8 @@ test('a failed message opens with its timeline and can be sent again; an unconfi
 test('templates show the language, approval state and an Edit in Twilio link that leaves the app', async ({ page }) => {
   await mockApi(page, manager, routes);
   await page.goto('/messages');
-  await page.getByRole('tab', { name: T.tabs.templates }).click();
+  await page.getByRole('link', { name: T.editTemplates }).click();
+  await expect(page).toHaveURL(/\/messages\?tab=templates$/);
   await expect(page.getByRole('row').filter({ hasText: 'invitation_en' })).toContainText(T.templates.states.pending);
   const link = page.getByRole('link', { name: T.templates.edit }).first();
   await expect(link).toHaveAttribute('href', 'https://console.twilio.com/us1/develop/sms/content-template-builder');
@@ -103,6 +131,7 @@ for (const lang of ['en', 'ar'] as const satisfies readonly Lang[]) {
       await page.goto('/messages');
       await expect(page.locator('.page-header h1')).toHaveText(L.messages.title);
       await expect(page.locator('.msg-row')).toHaveCount(3);
+      await expect(page.locator('.msg-type')).toHaveCount(7);
       const check = async () => {
         await expectNoPageOverflow(page);
         await expectNoClippedText(page, '.msg-page .card *:not(.msg-sr), .msg-page .badge, .msg-filters *');
@@ -116,10 +145,21 @@ for (const lang of ['en', 'ar'] as const satisfies readonly Lang[]) {
       await expect(page.locator('.msg-detail .msg-timeline li')).toHaveCount(3);
       await check();
       await snap(page, `messages-attention-${lang}-1280`, { fullPage: true });
-      await page.getByRole('tab', { name: L.messages.tabs.templates }).click();
+      await page.getByRole('link', { name: L.messages.editTemplates }).click();
       await expect(page.locator('.msg-table tbody tr')).toHaveCount(3);
       await check();
       await snap(page, `messages-templates-${lang}-1280`, { fullPage: true });
+      await page.getByRole('link', { name: L.messages.templates.back }).click();
+      // Replies to assign (Task 9): a shared number's earlier reply is offered unticked
+      await page.getByRole('tab', { name: L.messages.tabs.replies }).click();
+      const assign = page.locator('.msg-assign');
+      await expect(assign.locator('tbody > tr')).toHaveCount(3);
+      await assign.getByRole('button', { name: L.messages.assign.open }).first().click();
+      await assign.getByLabel(L.messages.assign.search).fill('TP-GZ');
+      await assign.getByLabel(L.messages.assign.household, { exact: true }).selectOption('hh1');
+      await expect(assign.getByRole('checkbox')).not.toBeChecked();
+      await check();
+      await snap(page, `messages-replies-${lang}-1280`, { fullPage: true });
     });
   });
 }

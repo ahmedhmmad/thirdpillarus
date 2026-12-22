@@ -10,9 +10,13 @@ export function adminTabs(me: Me | undefined): Tab[] {
   const tabs: Tab[] = [];
   if (hasPermission(me, 'users')) tabs.push({ to: '/users', labelKey: 'nav.users' });
   tabs.push({ to: '/countries', labelKey: 'nav.countries' });
+  if (hasPermission(me, 'programs')) tabs.push({ to: '/program-settings', labelKey: 'nav.programSettings' });
   if (hasPermission(me, 'zakat_settings')) tabs.push({ to: '/zakat-settings', labelKey: 'nav.zakatSettings' });
   if (hasPermission(me, 'partners')) tabs.push({ to: '/partners', labelKey: 'nav.partners' });
   if (hasPermission(me, 'rates')) tabs.push({ to: '/rates', labelKey: 'nav.rates' });
+  if (hasPermission(me, 'document_types')) tabs.push({ to: '/document-types', labelKey: 'nav.documentTypes' });
+  if (hasPermission(me, 'form_editor')) tabs.push({ to: '/form-settings', labelKey: 'nav.formSettings' });
+  if (hasPermission(me, 'tags')) tabs.push({ to: '/tags', labelKey: 'nav.tags' });
   if (hasPermission(me, 'messaging_settings')) tabs.push({ to: '/settings/messaging', labelKey: 'nav.messaging' });
   if (hasPermission(me, 'consent_migration')) tabs.push({ to: '/consent-migration', labelKey: 'nav.consentMigration' });
   if (hasPermission(me, 'audit')) tabs.push({ to: '/audit', labelKey: 'nav.audit' });
@@ -31,19 +35,27 @@ const meCanSeeMoney = (me: Me | undefined) => MONEY_PERMS.some((p) => hasPermiss
 /** The Distributions view of Needs review (collected twice, families added at the table, closed without a sheet): Country Managers (approve_overrides). */
 export const canSeeDistributions = (perms: readonly string[]): boolean => perms.includes('approve_overrides');
 
-/** Beneficiary views, with today's gates. Completed reviews is the review queue's `?view=done`. */
+/**
+ * Beneficiary views, the mockup's five tabs. Completed reviews is the review queue's `?view=done`. Money, Distributions, Messaging and
+ * Possible same home are filters inside Needs review, so they keep that tab current; Finance, without the queue, starts at Money.
+ */
 export function viewTabs(me: Me | undefined): Tab[] {
   const tabs: Tab[] = [];
   const beneficiaries = hasPermission(me, 'beneficiaries');
   if (beneficiaries) tabs.push({ to: '/beneficiaries', labelKey: 'nav.allBeneficiaries' });
+  if (beneficiaries) tabs.push({ to: '/beneficiaries/by-program', labelKey: 'nav.byProgram' });
   if (beneficiaries || hasPermission(me, 'zakat_review')) {
     tabs.push({ to: '/review', labelKey: 'nav.review' });
     tabs.push({ to: '/review?view=done', labelKey: 'nav.reviewDone' });
-  }
+  } else if (meCanSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.review' });
   if (hasPermission(me, 'invitations')) tabs.push({ to: '/invitations', labelKey: 'nav.invitations' });
-  if (meCanSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.reviewMoney' });
-  if (hasPermission(me, 'approve_overrides')) tabs.push({ to: '/review?view=distributions', labelKey: 'nav.reviewDistributions' });
-  if (hasPermission(me, 'messages')) tabs.push({ to: '/review?view=messaging', labelKey: 'nav.reviewMessaging' });
+  return tabs;
+}
+
+/** The pages behind "More" at the end of the tab row: used now and then, and not in the mockup. */
+export function moreViews(me: Me | undefined): Tab[] {
+  const tabs: Tab[] = [];
+  if (hasPermission(me, 'beneficiaries')) tabs.push({ to: '/program-backlog', labelKey: 'nav.programBacklog' });
   if (canImport(me)) tabs.push({ to: '/import', labelKey: 'nav.import' });
   // consent follow-up items of the legacy migration: a System Admin, or a Country Manager of the country
   if (hasPermission(me, 'consent_migration') || hasPermission(me, 'approve_overrides')) tabs.push({ to: '/consent-exceptions', labelKey: 'nav.consentFollowUp' });
@@ -71,16 +83,11 @@ export function moneyReviewHome(me: Me | undefined): string | null {
   return meCanSeeMoney(me) && beneficiariesHome(me) === null ? '/review?view=money' : null;
 }
 
-/** The Review page's reading of `view`: `done`, `money` or `distributions`, or anything else as open (''). */
-const viewOf = (params: URLSearchParams): string => {
-  const v = params.get('view');
-  return v === 'done' || v === 'money' || v === 'distributions' ? v : '';
-};
-
-/** A tab is current when the path matches and so does its `view` (Needs review vs Completed reviews). */
+/** A tab is current when the path matches and both are, or both are not, Completed reviews (`view=done`). */
 export function isCurrentTab(to: string, pathname: string, search: string): boolean {
   const target = new URL(to, 'http://x');
-  return target.pathname === pathname && viewOf(target.searchParams) === viewOf(new URLSearchParams(search));
+  const done = (params: URLSearchParams) => params.get('view') === 'done';
+  return target.pathname === pathname && done(target.searchParams) === done(new URLSearchParams(search));
 }
 
 /**
@@ -92,7 +99,7 @@ export function tabHref(to: string, pathname: string, search: string): string {
   if (target.pathname !== pathname) return to;
   const next = new URLSearchParams(search);
   next.delete('country'); // the workspace carries the country; a views link never fights it
-  const view = viewOf(target.searchParams);
+  const view = target.searchParams.get('view');
   if (view) next.set('view', view);
   else next.delete('view');
   const query = next.toString();
@@ -115,9 +122,18 @@ export function logAssistanceHome(me: Me | undefined): string | null {
   return hasPermission(me, 'assistance_log') ? '/assistance/new' : null;
 }
 
-/** Where "Distributions" leads, or null when the item is hidden (it needs the `distributions` permission). */
+/**
+ * Where "Distributions" leads, or null when the item is hidden (it needs `distributions`, or `distributions_view` for System Admin's
+ * view-only screens). Someone given only `locations` starts at the locations, which are otherwise reached from the list.
+ */
 export function distributionsHome(me: Me | undefined): string | null {
-  return hasPermission(me, 'distributions') ? '/distributions' : null;
+  if (hasPermission(me, 'distributions') || hasPermission(me, 'distributions_view')) return '/distributions';
+  return hasPermission(me, 'locations') ? '/locations' : null;
+}
+
+/** Where "Programs" leads, or null when the item is hidden (`programs`, or `programs_view` for the view-only page of a Case Worker or Country Manager). */
+export function programsHome(me: Me | undefined): string | null {
+  return hasPermission(me, 'programs') || hasPermission(me, 'programs_view') ? '/programs' : null;
 }
 
 /** Where "Messages" leads, or null when the item is hidden (it needs the `messages` permission in some country). */

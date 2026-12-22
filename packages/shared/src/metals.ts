@@ -17,9 +17,14 @@ function parsePositive(s: string, what: string): Decimal {
   return d;
 }
 
-/** Feed quotes metal as ounces-of-metal per USD; returns USD per gram (24k), 10 dp half-even. */
-export function feedMetalToUsdPerGram(unitsPerUsd: string): string {
+/** Feed quotes metal as ounces-of-metal per USD; returns USD per gram (24k), 10 dp half-even: (1 / x) / 31.1034768. The one function for the daily feed (spec 7). */
+export function feedMetalUsdPerGram(unitsPerUsd: string): string {
   return fix(new D(1).div(parsePositive(unitsPerUsd, 'feed value')).div(GRAMS_PER_TROY_OUNCE));
+}
+
+/** Feed quotes FX as units of currency per USD; returns USD per 1 unit, 10 dp half-even: 1 / x. */
+export function feedFxUsdPerUnit(unitsPerUsd: string): string {
+  return fix(new D(1).div(parsePositive(unitsPerUsd, 'feed value')));
 }
 
 /**

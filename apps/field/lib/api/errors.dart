@@ -48,9 +48,21 @@ class ApiUnreachable implements Exception {
 String _param(AppLocalizations t, ApiError e, String name) {
   final v = e.params[name];
   if (v == null) return '';
-  // A role code reads as the role's name; everything else is shown as the server sent it.
-  if (name == 'needsRole' && v == 'country_manager') {
-    return t.field_role_countryManager;
+  // Role and permission codes read as their names; everything else is shown as the server sent it.
+  if (name == 'needsRole') {
+    return '$v'
+        .split(', ')
+        .map(
+          (role) => switch (role) {
+            'country_manager' => t.field_role_countryManager,
+            'case_worker' => t.field_role_caseWorker,
+            _ => role,
+          },
+        )
+        .join(', ');
+  }
+  if (name == 'missingPermission' && v == 'distributions') {
+    return t.field_role_editDistributions;
   }
   if (name == 'needsPermission' && v == 'approve_overrides') {
     return t.field_role_approveOverrides;

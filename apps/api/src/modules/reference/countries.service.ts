@@ -56,7 +56,7 @@ export class CountriesService {
       }
       const r = await sql<Raw>`update countries set settings = settings || ${JSON.stringify(patch.settings)}::jsonb
         where id = ${id} returning ${COLS}`.execute(tx);
-      await sql`select app.audit_business('country_settings', ${patch.reason}, ${JSON.stringify({ countryId: id, keys: Object.keys(patch.settings) })}::jsonb)`.execute(tx);
+      await sql`select app.audit_business('country_settings', ${patch.reason ?? null}, ${JSON.stringify({ countryId: id, keys: Object.keys(patch.settings) })}::jsonb)`.execute(tx);
       const notices: CountrySettingsNotice[] = [];
       const budget = patch.settings.monthlyBudgetUsd;
       if (typeof budget === 'number') {
@@ -73,10 +73,12 @@ export class CountriesService {
 
   lock(ctx: RequestCtx, id: string, input: CountryLockInput): Promise<{ locked: true }> {
     return withTx(ctx, async (tx) => {
+      // Before the country's row, in the order a change of someone's access takes them: the other way round the two could deadlock.
+      const admins = await countActiveAdmins(tx);
       const r = await sql<{ locked_at: Date | null }>`select locked_at from countries where id = ${id} for update`.execute(tx);
       if (!r.rows[0]) throw new NotFoundException('country not found');
       if (r.rows[0].locked_at) throw new ConflictException('country is already locked');
-      if ((await countActiveAdmins(tx)) < MIN_SYSTEM_ADMINS) {
+      if (admins < MIN_SYSTEM_ADMINS) {
         throw new ConflictException(`locking needs at least ${MIN_SYSTEM_ADMINS} active system admins so the country can be unlocked`);
       }
       await sql`update countries set locked_at = now() where id = ${id}`.execute(tx);

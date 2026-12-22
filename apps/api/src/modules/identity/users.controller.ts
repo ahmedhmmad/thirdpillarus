@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Query, Req } from '@nestjs/common';
+import { ApiBody, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import {
-  CreateUserSchema, DeactivateSchema, GrantRoleSchema, GrantSystemAdminSchema, InviteUserSchema, OverrideSchema, PERMISSIONS, RevokeRoleSchema, ROLES, uuidSchema,
+  CreateUserSchema, DeactivateSchema, GrantRoleSchema, GrantSystemAdminSchema, InviteUserSchema, OverrideSchema, PERMISSIONS, RevokeRoleSchema, ROLES, UserAccessSchema, uuidSchema,
   type CreateUserInput, type DeactivateInput, type GrantRoleInput, type GrantSystemAdminInput, type InviteUserInput, type OverrideInput, type Page, type PageQuery,
-  type RevokeRoleInput, type Role,
+  type RevokeRoleInput, type Role, type UserAccessInput,
 } from '@bms/shared';
 import { z } from 'zod';
 import { pageQueryPipe } from '../../platform/pagination';
@@ -12,8 +12,10 @@ import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { UsersService, type UserRow } from './users.service';
 
-const uuidParam = new ZodPipe(uuidSchema);
+const uuidParam = new ZodPipe(uuidSchema.toLowerCase()); // compared with the caller's own id, which the database writes in lower case
 const roleParam = new ZodPipe(z.enum(ROLES));
+
+const CONFIRM = { type: Boolean, required: false, description: 'Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged' } as const;
 
 class InviteDoc {
   @ApiProperty({ type: String, format: 'email' }) email!: string;
@@ -28,24 +30,42 @@ class RoleGrantDoc {
 class CreateUserDoc extends InviteDoc {
   @ApiProperty({ type: [RoleGrantDoc], description: 'May be empty only when systemAdmin is true' }) roles!: RoleGrantDoc[];
   @ApiPropertyOptional({ type: Boolean, default: false, description: 'System Admin in every country' }) systemAdmin?: boolean;
+  @ApiProperty(CONFIRM) confirmDuties?: boolean;
   @ApiProperty({
     type: String, format: 'password', writeOnly: true,
     description: 'Temporary password (Cognito pool policy: 12+ characters, upper and lower case, digit, symbol). Never stored or returned; 422 weak_password otherwise.',
   }) temporaryPassword!: string;
 }
+class CountryAccessDoc {
+  @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
+  @ApiProperty({ type: [String], enum: [...ROLES] }) roles!: string[];
+  @ApiProperty({ type: [String], enum: [...PERMISSIONS], description: 'Everything the person holds there; an edit permission brings its view one' }) permissions!: string[];
+}
+class UserAccessDoc {
+  @ApiProperty({ type: [CountryAccessDoc], description: 'Replaces what the person had; a country left out loses its roles' }) access!: CountryAccessDoc[];
+  @ApiProperty({ type: [CountryAccessDoc], required: false, description: 'What the form showed when it was opened; 409 access_changed when the person has changed since' }) opened?: CountryAccessDoc[];
+  @ApiProperty(CONFIRM) confirmDuties?: boolean;
+  @ApiProperty({ type: String, required: false, description: 'Optional; recorded in the business audit log' }) reason?: string;
+}
 class GrantRoleDoc {
   @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
   @ApiProperty({ type: String, enum: [...ROLES] }) role!: string;
-  @ApiProperty({ type: String, description: 'Recorded in the business audit log' }) reason!: string;
+  @ApiProperty(CONFIRM) confirmDuties?: boolean;
+  @ApiProperty({ type: String, required: false, description: 'Optional; recorded in the business audit log' }) reason?: string;
+}
+class SystemAdminDoc {
+  @ApiProperty(CONFIRM) confirmDuties?: boolean;
+  @ApiProperty({ type: String, required: false, description: 'Optional; recorded in the business audit log' }) reason?: string;
 }
 class ReasonDoc {
-  @ApiProperty({ type: String, description: 'Recorded in the business audit log' }) reason!: string;
+  @ApiProperty({ type: String, required: false, description: 'Optional; recorded in the business audit log' }) reason?: string;
 }
 class OverrideDoc {
   @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
   @ApiProperty({ type: String, enum: [...PERMISSIONS] }) permission!: string;
   @ApiProperty({ type: String, enum: ['grant', 'revoke'] }) effect!: string;
-  @ApiProperty({ type: String }) reason!: string;
+  @ApiProperty(CONFIRM) confirmDuties?: boolean;
+  @ApiProperty({ type: String, required: false }) reason?: string;
 }
 
 @Controller('api/users')
@@ -76,6 +96,17 @@ export class UsersController {
     return this.users.create(req.ctx, body);
   }
 
+  /** The Edit user form: the person's roles and permissions in every country, replaced as a whole. Not your own. */
+  @Put(':id/access')
+  @Permission('users', 'global')
+  @ApiBody({ type: UserAccessDoc })
+  @ApiOkResponse({ schema: { type: 'object', required: ['ok'], properties: { ok: { type: 'boolean', enum: [true] } } } })
+  @ApiResponse({ status: 403, description: 'own_permissions: another System Admin must change your permissions' })
+  @ApiResponse({ status: 409, description: 'permission_not_givable, duties_confirmation_required or admin_floor' })
+  setAccess(@Param('id', uuidParam) id: string, @Body(new ZodPipe(UserAccessSchema)) body: UserAccessInput, @Req() req: { ctx: RequestCtx }) {
+    return this.users.setAccess(req.ctx, id, body);
+  }
+
   @Post(':id/roles')
   @Permission('users', 'global')
   @ApiBody({ type: GrantRoleDoc })
@@ -86,7 +117,7 @@ export class UsersController {
   @Post(':id/system-admin')
   @HttpCode(200)
   @Permission('users', 'global')
-  @ApiBody({ type: ReasonDoc })
+  @ApiBody({ type: SystemAdminDoc })
   @ApiOkResponse({
     schema: { type: 'object', required: ['ok', 'added'], properties: { ok: { type: 'boolean', enum: [true] }, added: { type: 'integer', minimum: 0 } } },
   })

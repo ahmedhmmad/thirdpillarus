@@ -6,10 +6,9 @@ import { IMPORT_FIELDS, type ImportField } from '@bms/shared';
 import { api } from '../../api/client';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
-import { WorkspaceGate } from '../../app/WorkspaceGate';
+import { BeneficiaryGate, BeneficiaryHeader } from '../../app/BeneficiaryHeader';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
-import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { formatNumber, type Lang } from '../../i18n/format';
 import { useMe } from '../auth/me';
@@ -40,7 +39,7 @@ export function Import() {
   // An import creates households that skip the intake form, so it needs both permissions in the same country.
   const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('beneficiaries') && c.permissions.includes('approve_applications'));
   const at = screenCountry(useWorkspace().value, allowed);
-  if (at.kind !== 'ok') return <WorkspaceGate className="im-page" title={t('import.title')} kind={at.kind} forbidden={t('import.forbidden')} />;
+  if (at.kind !== 'ok') return <BeneficiaryGate className="im-page" title={t('import.title')} kind={at.kind} forbidden={t('import.forbidden')} />;
   // Keyed by country: a workspace switch drops the chosen file, the mapping and the batch, so nothing is sent under the new country.
   return <ImportFlow key={at.country.countryId} country={at.country} />;
 }
@@ -127,8 +126,7 @@ function ImportFlow({ country }: { country: { countryId: string } }) {
 
   return (
     <section className="im-page">
-      <PageHeader title={t('import.title')} />
-      <p className="im-intro">{t('import.intro')}</p>
+      <BeneficiaryHeader title={t('import.title')} subtitle={t('import.intro')} />
       <ol className="chips im-steps" aria-label={t('import.title')}>
         {STEPS.map((s) => <li key={s} aria-current={s === step ? 'step' : undefined}>{s === step ? <strong>{t(`import.steps.${s}`)}</strong> : t(`import.steps.${s}`)}</li>)}
       </ol>

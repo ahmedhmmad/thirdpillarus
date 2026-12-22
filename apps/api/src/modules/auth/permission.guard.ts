@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Inject, Injectable } from '@nestjs/common';
 import { ContextIdFactory, ModuleRef, Reflector } from '@nestjs/core';
-import { AUTHENTICATED_KEY, PERMISSION_KEY, PUBLIC_KEY, type PermissionMeta } from '../../platform/permission';
+import { namedPermission } from '@bms/shared';
+import { AUTHENTICATED_KEY, PERMISSION_KEY, PUBLIC_KEY, permissionDenied, type PermissionMeta } from '../../platform/permission';
 import { sql, type Kysely } from 'kysely';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { PermissionsService } from '../identity/permissions.service';
@@ -49,9 +50,11 @@ export class PermissionGuard implements CanActivate {
     // The review queue lists its kinds by these (a Sharia Reviewer holds zakat_review but not beneficiaries).
     ctx.zakatReviewCountryIds = (await perms.countriesWith(ctx.userId, 'zakat_review')).filter((c) => open.has(c));
     ctx.beneficiariesCountryIds = (await perms.countriesWith(ctx.userId, 'beneficiaries')).filter((c) => open.has(c));
+    ctx.exportCountryIds = (await perms.countriesWith(ctx.userId, 'export')).filter((c) => open.has(c));
+    ctx.recordsCountryIds = (await perms.countriesWith(ctx.userId, 'records')).filter((c) => open.has(c));
     ctx.programsCountryIds = (await perms.countriesWith(ctx.userId, 'programs')).filter((c) => open.has(c));
-    // Read-only program readers: approvers, and (for Log assistance) assistance_log and ledger_record_spend holders.
-    const readers = await Promise.all((['approve_applications', 'assistance_log', 'ledger_record_spend'] as const).map((p) => perms.countriesWith(ctx.userId, p)));
+    // Read-only program readers: approvers, beneficiaries holders (the By program picker), and (for Log assistance) assistance_log and ledger_record_spend holders.
+    const readers = await Promise.all((['approve_applications', 'assistance_log', 'ledger_record_spend', 'beneficiaries', 'programs_view'] as const).map((p) => perms.countriesWith(ctx.userId, p)));
     ctx.programReadCountryIds = [...new Set(readers.flat())].filter((c) => open.has(c));
 
     if (meta.scope === 'global') {
@@ -60,10 +63,13 @@ export class PermissionGuard implements CanActivate {
       const held = await Promise.all(required.map(async (p) => new Set((await perms.countriesWith(ctx.userId, p)).filter((c) => open.has(c)))));
       // any-of: a country where any one is held; all-of: one country where every one is held.
       const ok = meta.anyOf ? held.some((s) => s.size > 0) : [...held[0]!].some((c) => held.every((s) => s.has(c)));
-      if (ok) return true;
+      if (ok) {
+        ctx.actingRole = (await perms.actingRole(ctx.userId, null, required)) ?? undefined;
+        return true;
+      }
       // Say what is missing (the web shows errors.permission_denied with it): the first required permission held in no open country.
-      const missing = meta.anyOf ? meta.permission : required[Math.max(0, held.findIndex((s) => s.size === 0))]!;
-      throw new ForbiddenException({ error: 'permission_denied', message: `You do not have the ${missing} permission. Ask a Country Manager or System Admin to grant it.`, missingPermission: missing });
+      const missing = meta.anyOf ? namedPermission(meta.anyOf) : required[Math.max(0, held.findIndex((s) => s.size === 0))]!;
+      throw permissionDenied(missing, false);
     }
 
     const fromParam = req.params?.countryId;
@@ -81,10 +87,13 @@ export class PermissionGuard implements CanActivate {
       throw new ForbiddenException({ error: 'country_not_allowed', message: 'You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there.', params: {} });
     }
     const has = await Promise.all(required.map((p) => perms.can(ctx.userId, countryId, p)));
-    if (meta.anyOf ? has.some(Boolean) : has.every(Boolean)) return true;
-    // Say what is missing (the web shows errors.permission_denied with it): the first permission the user lacks, or the first listed of an any-of.
-    const missing = meta.anyOf ? meta.permission : required[has.findIndex((h) => !h)]!;
-    throw new ForbiddenException({ error: 'permission_denied', message: `You do not have the ${missing} permission in this country. Ask a Country Manager or System Admin to grant it.`, missingPermission: missing });
+    if (meta.anyOf ? has.some(Boolean) : has.every(Boolean)) {
+      ctx.actingRole = (await perms.actingRole(ctx.userId, countryId, required)) ?? undefined;
+      return true;
+    }
+    // Say what is missing (the web shows errors.permission_denied with it): the first permission the user lacks, or the least one that would open an any-of route.
+    const missing = meta.anyOf ? namedPermission(meta.anyOf) : required[has.findIndex((h) => !h)]!;
+    throw permissionDenied(missing, true);
   }
 
   /**

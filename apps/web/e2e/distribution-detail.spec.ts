@@ -65,7 +65,7 @@ test('a 409 already_collected shows the time, the station and the staff name', a
   const alert = row(page, 'Aisha Farouk').getByRole('alert');
   await expect(alert).toContainText('Main table');
   await expect(alert).toContainText('Amina R.');
-  await expect(alert).toContainText(/Dec 12, 2026/);
+  await expect(alert).toContainText(/12 Dec 2026/);
   await expect(alert).toContainText(/\b(09|11):42\b/);
 });
 

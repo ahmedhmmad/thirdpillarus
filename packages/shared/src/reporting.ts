@@ -66,7 +66,7 @@ export function zeroFigures(): SnapshotFigures {
       activeFamilies: 0, activeAdults: 0, dependents: 0, ageUnknown: 0, applicationsPending: 0,
       attention: {
         openReview: { application: 0, missing_documents: 0, safeguarding_visit: 0, zakat_review: 0 },
-        assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 0,
+        assistanceNeedsReview: 0, duplicates: 0, pendingRateEvents: 0, reversalRequests: 0, distributionsWithoutSheet: 0, messageProblems: 0,
       },
     },
     period: {
@@ -114,7 +114,7 @@ export function combineFigures(list: SnapshotFigures[]): SnapshotFigures {
     c.activeFamilies += fc.activeFamilies; c.activeAdults += fc.activeAdults; c.dependents += fc.dependents;
     c.ageUnknown += fc.ageUnknown; c.applicationsPending += fc.applicationsPending;
     for (const k of ['application', 'missing_documents', 'safeguarding_visit', 'zakat_review'] as const) c.attention.openReview[k] += fc.attention.openReview[k];
-    for (const k of ['assistanceNeedsReview', 'duplicates', 'pendingRateEvents', 'reversalRequests', 'distributionsWithoutSheet'] as const) c.attention[k] += fc.attention[k];
+    for (const k of ['assistanceNeedsReview', 'duplicates', 'pendingRateEvents', 'reversalRequests', 'distributionsWithoutSheet', 'messageProblems'] as const) c.attention[k] += fc.attention[k];
 
     const p = out.period; const fp = f.period;
     p.registrations.newFamilies += fp.registrations.newFamilies; p.registrations.newAdults += fp.registrations.newAdults;

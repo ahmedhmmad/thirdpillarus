@@ -39,6 +39,7 @@ function setup(opts: Opts = {}) {
     'GET /api/zakat/settings': () => ({ status: 403, body: { message: 'Forbidden' } }),
     'GET /api/rates/for': () => ({ status: 403, body: { message: 'Forbidden' } }),
     'GET /api/document-types': () => ({ status: 403, body: { message: 'Forbidden' } }),
+    'GET /api/intake/form': () => ({ body: { version: null, overrides: {} } }),
     'POST /api/intake/drafts': () => ({ status: 201, body: { id: 'd1' } }),
     'PUT /api/intake/drafts/d1': () => ({ body: { id: 'd1' } }),
     'POST /api/intake/drafts/d1/submit': () => ({ status: 201, body: { householdIds: ['h1'] } }),
@@ -260,6 +261,57 @@ describe('intake form', () => {
   });
 });
 
+describe('the published form settings', () => {
+  const published = (version: number, overrides: object) => ({ 'GET /api/intake/form': () => ({ body: { version, overrides } }) });
+
+  it('labels follow the published version and the submit sends its number', async () => {
+    const { calls } = setup({ routes: published(4, { details: { labelEn: 'Apartment and street' }, housing: { required: false } }) });
+    await fillSingleMother();
+    expect(screen.getByLabelText('Apartment and street')).toBeTruthy();
+    expect(screen.getByLabelText('Area / neighbourhood')).toBeTruthy(); // no override: today's label
+    change(screen.getByLabelText('Current living situation'), ''); // optional in version 4
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    await screen.findByText(/family unit/);
+    expect(calls.find((c) => c.path.endsWith('/submit'))!.body).toEqual({ formVersion: 4 });
+    // read once when the entry opened, with the country: no refetch after edits, saves or the submit
+    const reads = calls.filter((c) => c.path === '/api/intake/form');
+    expect(reads).toHaveLength(1);
+    expect(reads[0]!.headers.get('x-country-id')).toBe(GZ);
+  });
+
+  it('an optional question can be left empty, and a required one cannot', async () => {
+    setup({ routes: published(5, { area: { required: false }, details: { required: true } }) });
+    await fillSingleMother();
+    change(screen.getByLabelText('Area / neighbourhood'), '');
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    const problems = await screen.findByTestId('problems');
+    expect(within(problems).getAllByText('Required')).toHaveLength(1);
+    expect(screen.getByLabelText('Area / neighbourhood').getAttribute('aria-invalid')).not.toBe('true');
+    expect(screen.getByLabelText('Street, building, floor, apartment').getAttribute('aria-invalid')).toBe('true');
+  });
+});
+
+describe('the form version must be in before a submit', () => {
+  it('submit stays disabled until the version loads; a failed load shows an error with a retry, and nothing is submitted', async () => {
+    let fail = true;
+    const { calls } = setup({ routes: { 'GET /api/intake/form': () => (fail ? { status: 503, body: {} } : { body: { version: 6, overrides: {} } }) } });
+    await fillSingleMother();
+    const failed = await screen.findByTestId('form-version-failed');
+    expect(within(failed).getByText('The form settings could not be loaded. Retry before submitting.')).toBeTruthy();
+    const submit = screen.getByRole('button', { name: 'Submit intake' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(submit);
+    expect(calls.some((c) => c.path.endsWith('/submit'))).toBe(false);
+    fail = false;
+    fireEvent.click(within(failed).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    expect(screen.queryByTestId('form-version-failed')).toBeNull();
+    fireEvent.click(submit);
+    await screen.findByText(/family unit/);
+    expect(calls.find((c) => c.path.endsWith('/submit'))!.body).toEqual({ formVersion: 6 });
+  });
+});
+
 describe('autosave races', () => {
   const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   const puts = (calls: Call[]) => calls.filter((c) => c.method === 'PUT');
@@ -391,6 +443,16 @@ describe('payload and validation', () => {
     f = setRelation(f, f.adults[1]!.key, 'wife');
     return f;
   };
+
+  it('monthly income: answer No → can be left empty; answer Yes → required', () => {
+    const income = (hasWealth: 'yes' | 'no') => {
+      const f = base();
+      f.adults[0] = { ...f.adults[0]!, hasWealth, wealth: { ...f.adults[0]!.wealth, monthlyIncome: '' } };
+      return validateForm(f, { phoneCode: '+970', currency: 'USD', includeMedical: false }).filter((p) => p.path.join('.') === 'units.0.members.0.wealth.monthlyIncome');
+    };
+    expect(income('no')).toEqual([]);
+    expect(income('yes')).toEqual([{ path: ['units', 0, 'members', 0, 'wealth', 'monthlyIncome'], key: 'intake.err.incomeRequired' }]);
+  });
 
   it('sends Latin digits for names of numbers, phones and amounts', () => {
     const f = base();

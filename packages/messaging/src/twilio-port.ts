@@ -10,7 +10,7 @@ export interface TwilioCreds { accountSid: string; apiKeySid: string; apiKeySecr
 export type SenderKind = 'whatsapp' | 'sms_number' | 'sms_alpha' | 'messaging_service';
 export interface SenderRecord { sid: string; kind: SenderKind; address: string | null }
 
-export type TemplateWhatsappState = 'approved' | 'pending' | 'rejected' | 'paused' | 'disabled' | 'missing';
+export type TemplateWhatsappState = 'approved' | 'pending' | 'rejected' | 'paused' | 'disabled' | 'missing' | 'not_submitted';
 export interface TemplateRecord {
   contentSid: string;
   name: string;
@@ -26,6 +26,10 @@ export interface TemplateRecord {
  */
 export const isTwilioUnreachableStatus = (status: number): boolean => status === 408 || status === 429 || status >= 500;
 
+/** One message to send: a template with its variables, or a free text. */
+export type SendMessage = { from: string; to: string; statusCallback: string; channel: 'whatsapp' | 'sms' }
+  & ({ contentSid: string; variables: Record<string, string>; body?: undefined } | { body: string; contentSid?: undefined; variables?: undefined });
+
 export interface TwilioPort {
   /** Calls every endpoint 4b relies on with the API key (one page each); one that answers 401/403 shows as not ok. */
   checkApiKey(c: TwilioCreds): Promise<PermissionReport>;
@@ -37,11 +41,19 @@ export interface TwilioPort {
   listSenders(c: TwilioCreds): Promise<SenderRecord[]>;
   /** Content templates with their WhatsApp approval state. Throws when Twilio refuses or cannot be reached. */
   listTemplates(c: TwilioCreds): Promise<TemplateRecord[]>;
-  send(c: TwilioCreds, m: { from: string; to: string; contentSid: string; variables: Record<string, string>; statusCallback: string; channel: 'whatsapp' | 'sms' }): Promise<{ sid: string; status: string }>;
+  /** A template (ContentSid and its variables) or, inside WhatsApp's 24-hour window, a staff free-text reply (`body`). */
+  send(c: TwilioCreds, m: SendMessage): Promise<{ sid: string; status: string }>;
   fetchMessage(c: TwilioCreds, sid: string): Promise<{ sid: string; status: string; price: string | null; priceUnit: string | null; errorCode: number | null }>;
   /** `to` and `from` are addresses as the message was sent (no `whatsapp:` prefix); `channel` tells the client to add it. */
-  listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string }>>;
+  listMessages(c: TwilioCreds, q: { to: string; from: string; after: Date; before: Date; channel?: 'whatsapp' | 'sms' }): Promise<Array<{ sid: string; status: string; dateCreated: Date; contentSid?: string; body?: string }>>;
+  /** The bytes of one attachment of a family's reply (`MediaUrl<n>` of the webhook). Only an https://api.twilio.com URL is fetched. */
+  fetchMedia(c: TwilioCreds, url: string, maxBytes: number): Promise<MediaFetch>;
+  /** Deletes the attachment from Twilio once it is kept (or refused). Already gone (404) is done. */
+  deleteMedia(c: TwilioCreds, url: string): Promise<void>;
 }
+
+/** An attachment, or `tooLarge` when it passed `maxBytes` (stopped there, never read whole). */
+export type MediaFetch = { body: Buffer; contentType: string | null } | { tooLarge: true };
 
 /** What an admin does when Twilio refuses one endpoint for the API key (English; the page shows the endpoint code in the user's language). */
 export const ENDPOINT_HINTS: Record<TwilioEndpoint, string> = {

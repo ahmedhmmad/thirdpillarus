@@ -15,7 +15,7 @@ async function openDevices(page: Page, state: { d: ReturnType<typeof device> }) 
     [`POST /api/devices/${state.d.id}/revoke`]: () => { state.d = device({ revokedAt: '2026-12-11T10:00:00Z', revokeReason: 'Phone lost' }); return state.d; },
   });
   await page.goto('/users');
-  await page.getByRole('button', { name: 'Manage' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('tab', { name: 'Devices' }).click();
   return seen;
 }

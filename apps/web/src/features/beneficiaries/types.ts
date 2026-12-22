@@ -2,6 +2,7 @@ export interface HeadName { nameAr: string | null; nameEn: string | null }
 
 export interface HouseholdRow {
   id: string;
+  countryId: string;
   refCode: string | null;
   head: HeadName | null;
   familyType: string | null;
@@ -10,6 +11,11 @@ export interface HouseholdRow {
   zakat: string | null;
   status: string;
   approvedAt: string | null;
+  /** The day of the approval in the family's country. */
+  approvedOn: string | null;
+  /** Aid received this calendar year, "150.00" in USD; null when the caller may not see money. */
+  receivedYtdUsd: string | null;
+  lastAssistanceOn: string | null;
 }
 
 export interface Determination { status: string; reason: string | null; validFrom: string; validTo: string | null; expired: boolean }
@@ -29,7 +35,11 @@ export interface Member {
   phones: string[];
   determination: Determination | null;
   wakalahScopes: string[];
+  /** Automatic tags (the API sends them to everyone who opens the profile). */
+  tags?: MemberTag[];
 }
+
+export interface MemberTag { key: string; nameEn: string; nameAr: string }
 
 export interface DocumentRow {
   id: string;
@@ -51,6 +61,8 @@ export interface MedicalNeed {
   urgency: string | null;
   mobility: string | null;
   evacuated: boolean;
+  /** YYYY-MM-DD, or null: an evacuated person with no date shows "Evacuation date missing". */
+  evacuatedOn?: string | null;
   monthlyCost: { minor: string; currency: string } | null;
 }
 
@@ -64,6 +76,8 @@ export interface Household {
   createdAt: string;
   /** A second collection at a distribution was recorded for this family (cleared by the Country Manager's decision). */
   collectedTwice?: boolean;
+  /** True only for an enrolment that began after the family's first tag history row. */
+  tagsChangedSinceEnrolment?: boolean;
   members: Member[];
   links: Array<{ id: string; direction: string; householdId: string; refCode: string | null; head: HeadName | null; reason: string }>;
   notes: Array<{ id: string; personId: string | null; body: string; createdAt: string }>;
@@ -91,10 +105,16 @@ export type ReachChannel = 'whatsapp' | 'sms' | 'email';
 export interface ReachContact { kind: 'phone' | 'email'; key: string; masked: string }
 export interface ReachPerson { id: string; nameAr: string | null; nameEn: string | null; role: string; deceased: boolean; contacts: ReachContact[] }
 export interface ReachConsent { personId: string; contactKey: string; channel: ReachChannel; purpose: string; status: 'granted' | 'withdrawn'; source: string; recordedAt: string }
-export interface ReachMessage {
-  id: string; personId: string | null; purpose: string | null; channel: ReachChannel; status: string; suppressReason: string | null;
-  digitalIdId: string | null; createdAt: string; sentAt: string | null;
+/** One row of the household thread: a message sent (`out`, never with its text) or a reply from the family (`in`, with its text). */
+export interface ThreadItem {
+  id: string; direction: 'out' | 'in'; at: string; personId: string | null; channel: ReachChannel; purpose: string | null; status: string | null;
+  suppressReason: string | null; digitalIdId: string | null; sentAt: string | null; body: string | null;
+  /** A staff free-text reply (no purpose; its text is not shown). */
+  freeText: boolean;
+  /** A reply's attachments: a kept one opens through GET /api/inbound-media/:id/url; a refused one was not kept. */
+  media?: Array<{ id: string; contentType: string } | { refused: 'type' | 'size'; contentType: string }>;
 }
+export interface ThreadPage { items: ThreadItem[]; nextCursor: string | null }
 export interface ReachDigitalId {
   id: string; holderPersonId: string | null; holderRole: string | null; issuedAt: string; revokedAt: string | null; revokeReason: string | null;
   lastMessage: { status: string; suppressReason: string | null; channel: ReachChannel; createdAt: string } | null;
@@ -106,5 +126,7 @@ export interface HouseholdReach {
   persons: ReachPerson[];
   consent: ReachConsent[];
   digitalIds: ReachDigitalId[];
-  messages: ReachMessage[];
+  thread: ThreadPage;
+  /** Quiet hours in the country now: a staff reply still goes at once, with a warning above Send. */
+  quietHoursNow: boolean;
 }

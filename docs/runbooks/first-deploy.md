@@ -14,7 +14,7 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    changes the identity stack together with the API or web (for example optional two-step sign-in), follow the deploy
    order in "Optional two-step sign-in (2026-12-14)" below: identity first, then API, then web.
    The host AMI is pinned in the committed `infra/cdk.context.json` (a new AMI would otherwise replace the host on any infra deploy). A new account (prod) gets its entry on its first `cdk synth`/`deploy`: commit that change. To move to a newer AMI deliberately (OS patches, about quarterly), `npx cdk context --reset <key>` and deploy: this replaces the host, so update the `INSTANCE_ID` environment variable afterwards.
-2. The `bms-<env>-deploy` stack creates the GitHub OIDC deploy role (`bms-<env>-github-deploy`) and prints the stack outputs the pipeline needs. Deploy it with `-c githubRepo=ahmedhmmad@9095455/thirdpillarus@1491001273` (the SHA-1 repo; never the archived `thirdpillarus-sha256-old`). The repo uses GitHub immutable OIDC subjects (`gh api repos/<owner>/<repo>/actions/oidc/customization/sub` shows the prefix), so trust is `repo:<owner>@<owner id>/<repo>@<repo id>:environment:<env>` and a renamed or re-created repo cannot take the role over; if staging and prod share an account, pass `-c githubOidcProviderArn=<arn>` to the second one). In GitHub Settings > Environments create `staging` and `prod`, and **require reviewers on `prod`** (it is also the only gate on the role, since the trust condition is the environment name). Set environment variables from the stack outputs: `AWS_DEPLOY_ROLE_ARN` (DeployRoleArn), `INSTANCE_ID`, `WEB_BUCKET`, `DISTRIBUTION_ID`, and `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REGION` (identity stack outputs). The role is scoped to this environment's ECR repos, `ssm:SendCommand` on this instance and AWS-RunShellScript, the web bucket and one distribution. Prod can be dispatched manually only from `main`.
+2. The `bms-<env>-deploy` stack creates the GitHub OIDC deploy role (`bms-<env>-github-deploy`) and prints the stack outputs the pipeline needs. Deploy it with `-c githubRepo=ahmedhmmad@9095455/thirdpillarus@1491001273` (the SHA-1 repo; never the archived `thirdpillarus-sha256-old`). The repo uses GitHub immutable OIDC subjects (`gh api repos/<owner>/<repo>/actions/oidc/customization/sub` shows the prefix), so trust is `repo:<owner>@<owner id>/<repo>@<repo id>:environment:<env>` and a renamed or re-created repo cannot take the role over; if staging and prod share an account, pass `-c githubOidcProviderArn=<arn>` to the second one). In GitHub Settings > Environments create `staging` and `prod`, and **require reviewers on `prod`** (it is also the only gate on the role, since the trust condition is the environment name). Set environment variables from the stack outputs: `AWS_DEPLOY_ROLE_ARN` (DeployRoleArn), `INSTANCE_ID`, `DB_INSTANCE_ID` (DbInstanceId; prod deploys snapshot this database before migrating), `WEB_BUCKET`, `DISTRIBUTION_ID`, and `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REGION` (identity stack outputs). The role is scoped to this environment's ECR repos, `ssm:SendCommand` on this instance and AWS-RunShellScript, the web bucket and one distribution. Deploys run by hand only (no tag deploy). Prod can be dispatched only from `main`, and waits for the `prod` reviewer's approval.
 3. `infra/scripts/seed-params.sh`, then set `/bms/db/host`, `/bms/cognito/*`, `/bms/audit-bucket` (data stack output `AuditBucketName`), `/bms/app-base-url` (`https://` + the app or CloudFront domain), `/bms/email-from`, `/bms/origin-protocol` (`https`), `/bms/origin-domain`, `/bms/origin-tls/{cert,key}`.
    `/bms/id-number-key-id` and `/bms/files-bucket` (Phase 2) are **not** set by hand: the data stack creates them from
    its ID-number KMS key and its files bucket. An environment deployed before Phase 2 gets them by redeploying
@@ -24,6 +24,11 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    always fully verified against the RDS CA bundle in the repo, so the client must use the **RDS endpoint name**, not
    `localhost`: add `127.0.0.1 <rds endpoint>` to your hosts file for the session, then
    `DATABASE_URL="postgres://bms_master:<pw>@<rds endpoint>:15432/bms?sslmode=verify-full&sslrootcert=infra/certs/rds-global-bundle.pem" pnpm tsx db/run-migrate.ts`.
+   **It stops at `0081_tags_rules.sql`** with "Role app_medical_facts is missing..." (0001-0080 are applied; 0081 changes nothing).
+   Then, still as the master over the same tunnel, run
+   `psql "host=<rds endpoint> hostaddr=127.0.0.1 port=15432 dbname=bms user=bms_master" -v ON_ERROR_STOP=1 -f infra/scripts/medical-facts-role.sql`
+   (with the TLS settings of step 5) and run the same `db/run-migrate.ts` command again: it applies 0081 onward. Do this
+   before step 5, while the master still owns `schema_migrations`; see docs/runbooks/medical-facts-role.md.
 5. Run `db-bootstrap.sql` as the master with `psql -v` passwords from SSM (see its header), with
    `PGSSLMODE=verify-full PGSSLROOTCERT=infra/certs/rds-global-bundle.pem` and
    `host=<rds endpoint> hostaddr=127.0.0.1 port=15432` (libpq verifies the name, connects to the tunnel). Idempotent.
@@ -126,7 +131,7 @@ Parameter names follow the existing convention (`/bms/...`, one environment per 
    `npx cdk deploy bms-<env>-identity` with approval. The pipeline does not deploy infrastructure.
 4. **Roll out the API.** The next API deploy renders `FIELD_SIGNING_KEY` and `FIELD_APP_MIN_VERSION` into the API env file.
    In production the API refuses to start without `FIELD_SIGNING_KEY` (a missing key shows in the container log at boot).
-   `FIELD_ONLINE_TIMEOUT_MS` is not an SSM parameter and `infra/scripts/render-env.sh` does not render it, so the default of 3000 ms applies; a manual edit of the API env file is reset at the next deploy until render-env supports it. To force an upgrade, raise
+   Optionally set `/bms/field-online-timeout-ms` to a positive whole number for `FIELD_ONLINE_TIMEOUT_MS` (default 3000 ms). To force an upgrade, raise
    `/bms/field-app-min-version` and redeploy the API (or re-run render-env); older apps are then refused with a clear message.
 5. **Build the APK** from `apps/field` with this environment's values: the `FieldClientId` output (identity stack), the Cognito
    domain (`VITE_COGNITO_DOMAIN` output, no `https://`), the API base URL and the public key from step 1, for example
@@ -140,9 +145,7 @@ Parameter names follow the existing convention (`/bms/...`, one environment per 
 7. **Checklist before the first 3c deploy to an environment** (nothing here is done by the pipeline):
    (a) `/bms/field-signing-key` exists (step 2: the API will not boot without it); (b) the identity stack was reviewed with
    `cdk diff` and deployed (step 3); (c) `/bms/field-app-min-version` is `0.0.0` until a build is out, then the build's version;
-   (d) `FIELD_ONLINE_TIMEOUT_MS` stays at its default of 3000 ms: render-env does not render it, so a manual edit of the API env file
-   is not persistent (reset at the next deploy) until render-env supports it (a follow-up, see the rulings); phones read the value
-   from `GET /api/field/config`;
+   (d) verify the configured timeout or the 3000 ms default from `GET /api/field/config`;
    (e) the APK is built with this environment's `FIELD_SIGNING_PUBLIC_KEY` (step 5): an app with another key refuses every package
    with "the package signature did not verify". The parameter names carry no environment segment (`/bms/...`) because each
    environment has its own account.

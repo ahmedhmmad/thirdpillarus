@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
-import { CountryReachSettingsSchema, type Channel, type ConsentPurpose, type ConsentSource, type ConsentStatus, type MessagePurpose } from '@bms/shared';
+import { CountryReachSettingsSchema, type Channel, type ConsentPurpose, type ConsentSource, type ConsentStatus, type HouseholdReplyInput, type MessagePurpose } from '@bms/shared';
 import type { DB } from '../../platform/db';
+import { invalidCursor } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { DistributionError } from '../distributions/distributions.errors';
 import { TokensService } from '../distributions/tokens.service';
@@ -26,6 +27,33 @@ export interface ProfileMessage {
   id: string; personId: string | null; purpose: MessagePurpose | null; channel: Channel; status: string; suppressReason: string | null;
   digitalIdId: string | null; createdAt: string; sentAt: string | null;
 }
+/**
+ * One row of the household thread: a message sent to the family (`out`, never with its text) or a reply from the family (`in`, with its text).
+ * `id` is `o:<outbox id>` or `i:<inbound id>`; `at` is when it was queued or received.
+ */
+export interface ThreadItem {
+  id: string; direction: 'out' | 'in'; at: string; personId: string | null; channel: Channel;
+  purpose: MessagePurpose | null; status: string | null; suppressReason: string | null; digitalIdId: string | null; sentAt: string | null; body: string | null;
+  /** A staff free-text reply (no purpose): the page labels it "Reply from staff". Its text is not shown either. */
+  freeText: boolean;
+  /** A reply's attachments (Task 8): a kept one opens through GET /api/inbound-media/:id/url; a refused one only says so. */
+  media?: ThreadMedia[];
+}
+export type ThreadMedia = { id: string; contentType: string } | { refused: 'type' | 'size'; contentType: string };
+export interface ThreadPage { items: ThreadItem[]; nextCursor: string | null }
+const THREAD_PAGE = 50;
+
+/** The thread cursor: base64url JSON { at, id } of the last row shown (at with microseconds, so no row is skipped or repeated). */
+const encodeThreadCursor = (at: string, id: string): string => Buffer.from(JSON.stringify({ at, id })).toString('base64url');
+function decodeThreadCursor(cursor: string | undefined): { at: string; id: string } | null {
+  if (cursor === undefined) return null;
+  if (cursor.length > 512) throw invalidCursor();
+  let o: { at?: unknown; id?: unknown } | null = null;
+  try { o = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as typeof o; } catch { throw invalidCursor(); }
+  if (!o || typeof o.at !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(o.at) || typeof o.id !== 'string' || !/^(o:[0-9a-f-]{36}|i:\d{19})$/.test(o.id)) throw invalidCursor();
+  return { at: o.at, id: o.id };
+}
+
 export interface ProfileDigitalId {
   id: string; holderPersonId: string | null; holderRole: string | null; issuedAt: string; revokedAt: string | null; revokeReason: string | null;
   /** The newest approval/resend message that carried this ID's link. */
@@ -38,7 +66,10 @@ export interface HouseholdReach {
   persons: Array<{ id: string; nameAr: string | null; nameEn: string | null; role: string; deceased: boolean; contacts: ProfileContact[] }>;
   consent: ProfileConsent[];
   digitalIds: ProfileDigitalId[];
-  messages: ProfileMessage[];
+  /** The first page of the thread; `GET /api/households/:id/thread` gives the next ones. */
+  thread: ThreadPage;
+  /** Quiet hours in the country right now: a staff reply still goes at once, and the page warns above Send. */
+  quietHoursNow: boolean;
 }
 
 const maskEmail = (e: string): string => {
@@ -66,16 +97,22 @@ export class DigitalIdService {
 
   /** The head who holds the default card, and (when the country allows spouse cards) each living spouse, in the order the card holders are chosen. */
   private async holders(tx: Kysely<DB>, countryId: string, householdId: string, spouseCards: boolean): Promise<Array<{ personId: string; role: 'head' | 'spouse' }>> {
-    const head = (await sql<{ id: string }>`select id from persons where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid
-      and role_in_household = 'head' and not deceased order by id::text limit 1`.execute(tx)).rows[0];
+    const head = await this.livingHead(tx, countryId, householdId);
     if (!head) return [];
-    const out: Array<{ personId: string; role: 'head' | 'spouse' }> = [{ personId: head.id, role: 'head' }];
+    const out: Array<{ personId: string; role: 'head' | 'spouse' }> = [{ personId: head, role: 'head' }];
     if (spouseCards) {
       const spouses = (await sql<{ id: string }>`select id from persons where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid
         and role_in_household = 'spouse' and not deceased order by created_at, id`.execute(tx)).rows;
       for (const s of spouses) out.push({ personId: s.id, role: 'spouse' });
     }
     return out;
+  }
+
+  /** The household's living head: the default card holder, and who gets the waiting list / not approved messages. */
+  async livingHead(tx: Kysely<DB>, countryId: string, householdId: string): Promise<string | null> {
+    const head = (await sql<{ id: string }>`select id from persons where household_id = ${householdId}::uuid and country_id = ${countryId}::uuid
+      and role_in_household = 'head' and not deceased order by id::text limit 1`.execute(tx)).rows[0];
+    return head?.id ?? null;
   }
 
   /** Queues the approval message of one digital ID for its holder: the phone message, and the family email where the country allows it. */
@@ -165,7 +202,7 @@ export class DigitalIdService {
   profile(ctx: RequestCtx, countryId: string, householdId: string): Promise<HouseholdReach> {
     return withTx(ctx, async (tx) => {
       await this.requireHousehold(tx, countryId, householdId);
-      const c = (await sql<{ settings: unknown }>`select settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0];
+      const c = (await sql<{ settings: unknown; time_zone: string }>`select settings, time_zone from countries where id = ${countryId}::uuid`.execute(tx)).rows[0];
       const settings = CountryReachSettingsSchema.parse(c?.settings ?? {});
 
       const people = (await sql<{ id: string; name_ar: string | null; name_en: string | null; role: string; deceased: boolean }>`
@@ -211,14 +248,7 @@ export class DigitalIdService {
         where d.household_id = ${householdId}::uuid and d.country_id = ${countryId}::uuid and d.kind = 'digital'
         order by d.revoked_at is not null, d.issued_at desc, d.id limit 20`.execute(tx)).rows;
 
-      const messages = (await sql<{
-        id: string; person_id: string | null; purpose: MessagePurpose | null; channel: Channel; status: string; suppress_reason: string | null;
-        link_ref: string | null; created_at: Date; sent_at: Date | null;
-      }>`
-        select o.id, o.person_id, o.purpose, o.channel, o.status, o.suppress_reason, o.vars ->> 'linkRef' as link_ref, o.created_at, o.sent_at
-        from outbox_messages o
-        where o.household_id = ${householdId}::uuid and o.country_id = ${countryId}::uuid and o.recipient_kind = 'household'
-        order by o.created_at desc, o.id desc limit 50`.execute(tx)).rows;
+      const thread = await this.threadPage(tx, countryId, householdId, null);
 
       return {
         familyEmailAllowed: settings.familyEmailAllowed,
@@ -230,11 +260,64 @@ export class DigitalIdService {
           id: d.id, holderPersonId: d.holder_person_id, holderRole: d.holder_role, issuedAt: d.issued_at.toISOString(), revokedAt: d.revoked_at ? d.revoked_at.toISOString() : null, revokeReason: d.revoke_reason,
           lastMessage: d.m_status && d.m_channel && d.m_at ? { status: d.m_status, suppressReason: d.m_suppress, channel: d.m_channel, createdAt: d.m_at.toISOString() } : null,
         })),
-        messages: messages.map((m) => ({
-          id: m.id, personId: m.person_id, purpose: m.purpose, channel: m.channel, status: m.status, suppressReason: m.suppress_reason,
-          digitalIdId: m.link_ref?.startsWith('digital:') ? m.link_ref.slice(8) : null, createdAt: m.created_at.toISOString(), sentAt: m.sent_at ? m.sent_at.toISOString() : null,
-        })),
+        thread,
+        quietHoursNow: c ? this.outbox.quietNow(c.time_zone, c.settings) : false,
       };
     });
+  }
+
+  /** Staff answer one of the family's replies in free text (Task 7): see OutboxService.queueReply. */
+  reply(ctx: RequestCtx, countryId: string, householdId: string, input: HouseholdReplyInput): Promise<{ outboxId: string; quietHoursWarning: boolean; segments: number }> {
+    return withTx(ctx, async (tx) => {
+      await this.requireHousehold(tx, countryId, householdId);
+      return this.outbox.queueReply(tx, { countryId, householdId, inboundId: String(BigInt(input.inboundId.replace(/^i:/, ''))), body: input.body });
+    });
+  }
+
+  /** The household thread after `cursor`: messages sent and replies received, newest first. */
+  thread(ctx: RequestCtx, countryId: string, householdId: string, cursor: string | undefined): Promise<ThreadPage> {
+    const after = decodeThreadCursor(cursor);
+    return withTx(ctx, async (tx) => {
+      await this.requireHousehold(tx, countryId, householdId);
+      return this.threadPage(tx, countryId, householdId, after);
+    });
+  }
+
+  private async threadPage(tx: Kysely<DB>, countryId: string, householdId: string, after: { at: string; id: string } | null): Promise<ThreadPage> {
+    // Inbound ids are zero-padded so the (at, id) order of the text key is the order of the number.
+    const rows = (await sql<{
+      key: string; dir: 'out' | 'in'; at: string; person_id: string | null; channel: Channel; purpose: MessagePurpose | null; status: string | null;
+      suppress_reason: string | null; link_ref: string | null; sent_at: Date | null; body: string | null; free_text: boolean;
+      media: Array<{ id: string; contentType: string; refused: 'type' | 'size' | null }> | null;
+    }>`
+      select t.key, t.dir, to_char(t.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at, t.person_id, t.channel, t.purpose, t.status,
+             t.suppress_reason, t.link_ref, t.sent_at, t.body, t.free_text,
+             (select json_agg(json_build_object('id', x.id::text, 'contentType', x.content_type, 'refused', x.refused) order by x.n)
+              from inbound_media x where x.inbound_id = t.inbound_id) as media
+      from (
+        -- a staff reply that failed at send time shows why (its window closed) in place of a suppress reason
+        select 'o:' || o.id::text as key, 'out' as dir, o.created_at as at, o.person_id, o.channel, o.purpose, o.status,
+               case when o.template = 'free_text' and o.status = 'failed' then o.last_error else o.suppress_reason end as suppress_reason,
+               o.vars ->> 'linkRef' as link_ref, o.sent_at, null::text as body, o.template = 'free_text' as free_text, null::bigint as inbound_id
+        from outbox_messages o
+        where o.household_id = ${householdId}::uuid and o.country_id = ${countryId}::uuid and o.recipient_kind = 'household'
+        union all
+        select 'i:' || lpad(m.id::text, 19, '0'), 'in', m.received_at, m.person_id, m.channel, null, null, null, null, null, m.body, false, m.id
+        from inbound_messages m
+        where m.household_id = ${householdId}::uuid and m.country_id = ${countryId}::uuid
+      ) t
+      where ${after === null}::boolean or (t.at, t.key) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::text)
+      order by t.at desc, t.key desc
+      limit ${THREAD_PAGE + 1}`.execute(tx)).rows;
+    const page = rows.slice(0, THREAD_PAGE);
+    const last = page[page.length - 1];
+    return {
+      items: page.map((r) => ({
+        id: r.key, direction: r.dir, at: r.at, personId: r.person_id, channel: r.channel, purpose: r.purpose, status: r.status, suppressReason: r.suppress_reason,
+        digitalIdId: r.link_ref?.startsWith('digital:') ? r.link_ref.slice(8) : null, sentAt: r.sent_at ? r.sent_at.toISOString() : null, body: r.body, freeText: r.free_text,
+        ...(r.media ? { media: r.media.map((x): ThreadMedia => (x.refused ? { refused: x.refused, contentType: x.contentType } : { id: x.id, contentType: x.contentType })) } : {}),
+      })),
+      nextCursor: rows.length > THREAD_PAGE && last ? encodeThreadCursor(last.at, last.key) : null,
+    };
   }
 }

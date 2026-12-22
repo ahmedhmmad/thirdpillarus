@@ -69,6 +69,10 @@ export interface StatusForm {
   status: '' | ParentStatus;
   explanation: string;
 }
+/** One person's medical answers. `evacuated` is '' until answered; the date exists only for Yes. */
+export interface MedicalForm { condition: string; urgency: string; evacuated?: '' | 'yes' | 'no'; evacuatedOn?: string }
+export const newMedical = (): MedicalForm => ({ condition: '', urgency: 'routine', evacuated: '', evacuatedOn: '' });
+
 export interface IntakeForm {
   familyType: '' | FamilyType;
   adults: PersonForm[];
@@ -81,7 +85,7 @@ export interface IntakeForm {
   father: StatusForm;
   caretaker: { relationship: string; mother: StatusForm; careSince: string; expectedLength: '' | 'temporary' | 'long_term'; description: string };
   /** personKey -> medical answers; a key present means the person needs medical support. */
-  medical: Record<string, { condition: string; urgency: string }>;
+  medical: Record<string, MedicalForm>;
   caseWorkerNotes: string;
   missing: Array<{ personKey: string; documentTypeId: string; reason: string }>;
   preferredLanguage: 'ar' | 'en';
@@ -207,7 +211,8 @@ function memberPayload(f: IntakeForm, p: PersonForm, role: string, ctx: PayloadC
       sayyid: isChild ? fatherSayyidOf(f) : p.sayyid, roleInHousehold: role, relationToHead: p.relation, attachedTo: p.attachedTo,
     }),
     ...(id !== undefined ? { idNumber: id } : {}),
-    ...(wealthPayload(p, ctx.currency) ? { wealth: wealthPayload(p, ctx.currency) } : {}),
+    // a blank monthly income after Yes goes up blank (the server refuses it), never as 0
+    ...(wealthPayload(p, ctx.currency) ? { wealth: { ...wealthPayload(p, ctx.currency), ...(p.hasWealth === 'yes' && !p.wealth.monthlyIncome.trim() ? { monthlyIncome: '' } : {}) } } : {}),
     ...(!isChild && p.relation && p.ownUnit ? { ownUnit: true } : {}),
     ...(isChild && p.hasChildrenWithThem ? { hasChildrenWithThem: true } : {}),
   };
@@ -240,7 +245,10 @@ export function toPayload(f: IntakeForm, ctx: PayloadContext): Record<string, un
     ...f.children.map((c) => ({ p: c, role: roleOf(c, true, false) })),
   ].map(({ p, role }) => memberPayload(f, p, role, ctx));
   const medical = ctx.includeMedical && Object.keys(f.medical).length > 0
-    ? { persons: Object.entries(f.medical).map(([personKey, m]) => ({ personKey, condition: m.condition.trim(), urgency: m.urgency })) }
+    ? { persons: Object.entries(f.medical).map(([personKey, m]) => ({
+        personKey, condition: m.condition.trim(), urgency: m.urgency,
+        ...(m.evacuated === 'yes' ? { evacuated: true, ...(m.evacuatedOn ? { evacuatedOn: m.evacuatedOn } : {}) } : m.evacuated === 'no' ? { evacuated: false } : {}),
+      })) }
     : undefined;
   const t = f.familyType;
   const caretaker = t === 'kin' || t === 'nonkin'

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
-import { localeFor, type Lang } from '../../i18n/format';
+import { dateText, type Lang } from '../../i18n/format';
 import { Notice } from '../../ui/Field';
 import { PillGroup } from '../../ui/PillGroup';
 import { asOfText, STANDARD_PERIODS } from './dashboard-model';
@@ -166,7 +166,7 @@ export function ExportDialog({ options, initialIds, initialPeriod, page, lang, r
             {recent.data.map((r) => (
               <li key={r.id}>
                 <span className="exp-file" dir="ltr">{r.fileName}</span>
-                <span className="exp-when">{t('exports.createdAt', { time: new Intl.DateTimeFormat(localeFor(lang), { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' }).format(new Date(r.createdAt)) })}</span>
+                <span className="exp-when">{t('exports.createdAt', { time: dateText(new Date(r.createdAt), lang, undefined, true) })}</span>
                 <span className="exp-state">{t(`exports.status.${r.status}`)}</span>
                 {r.status === 'done' && (
                   <button type="button" className="compact" onClick={() => { setRecentError(''); downloadExport(r.id).catch((e) => setRecentError(e instanceof ApiError ? apiErrorText(e, t) : t('exports.downloadFailed'))); }}>

@@ -1,4 +1,4 @@
-import { makeValidatedIntakeSchema } from '@bms/shared';
+import { EVACUATION_DATE_FUTURE, EVACUATION_DATE_NOT_EVACUATED, EVACUATION_DATE_REQUIRED, MONTHLY_INCOME_REQUIRED, makeValidatedIntakeSchema, type ResolvedQuestion } from '@bms/shared';
 import type { ApiError } from '../../api/client';
 import { idState, toPayload, type IntakeForm } from './model';
 
@@ -36,8 +36,13 @@ const EXACT: Record<string, string> = {
 
 /** Maps one Zod issue (path and English message) to an i18n key. Unknown messages fall back to a generic localized one. */
 export function issueKey(path: ReadonlyArray<string | number>, message: string): string {
+  if (message === MONTHLY_INCOME_REQUIRED) return 'intake.err.incomeRequired';
+  if (message === EVACUATION_DATE_REQUIRED) return 'intake.err.evacuatedOnRequired';
+  if (message === EVACUATION_DATE_NOT_EVACUATED) return 'intake.err.evacuatedOnNotEvacuated';
+  if (message === EVACUATION_DATE_FUTURE) return 'intake.err.evacuatedOnFuture';
   if (path.includes('wealth')) return 'intake.err.amount';
   if (path.includes('scopes')) return 'intake.err.scopes';
+  if (message === 'required' && path[path.length - 1] === 'evacuated') return 'intake.err.evacuatedRequired';
   if (EXACT[message]) return EXACT[message]!;
   if (message.startsWith('consent entry missing')) return 'intake.err.consent';
   if (message.endsWith('has no children')) return 'intake.err.noChildren';
@@ -47,11 +52,13 @@ export function issueKey(path: ReadonlyArray<string | number>, message: string):
 }
 
 /** Client-side check of a submit, with the same schema the API uses. IDs are checked separately (the API seals them at draft save). */
-export function validateForm(f: IntakeForm, ctx: { phoneCode: string | undefined; currency: string; includeMedical: boolean }): Problem[] {
+export function validateForm(f: IntakeForm, ctx: { phoneCode: string | undefined; currency: string; includeMedical: boolean; resolved?: Record<string, ResolvedQuestion> | undefined }): Problem[] {
   const out: Problem[] = [];
   if (!f.familyType) out.push({ path: ['familyType'], key: 'intake.err.required' });
   const payload = toPayload(f, { currency: ctx.currency, includeMedical: ctx.includeMedical, withIds: false });
-  const r = makeValidatedIntakeSchema(ctx.phoneCode).safeParse(payload);
+  // the payload checked here carries no ID numbers: a person with one typed counts as answered
+  const withId = new Set([...f.adults, ...f.children].filter((p) => p.idNumber.trim() !== '').map((p) => p.key));
+  const r = makeValidatedIntakeSchema(ctx.phoneCode, ctx.resolved, withId).safeParse(payload);
   if (!r.success) for (const i of r.error.issues) out.push({ path: i.path, key: issueKey(i.path, i.message) });
   const members = [...f.adults, ...f.children];
   members.forEach((p, idx) => {
@@ -87,6 +94,8 @@ export function classifyApiError(e: unknown): ApiFailure {
   if (code === 'consent_missing') return { kind: 'consent', personKeys: Array.isArray(body.personKeys) ? (body.personKeys as string[]) : [] };
   if (code === 'invalid_id_number') return { kind: 'id', memberKey: typeof body.memberKey === 'string' ? body.memberKey : '' };
   if (code === 'invalid_document_type') return { kind: 'message', key: 'intake.api.invalidDocumentType' };
+  if (status === 429 && code === 'staff_intake_rate') return { kind: 'message', key: 'intake.api.tooManyRequests' };
+  if (code === 'form_version_unknown') return { kind: 'message', key: 'intake.api.formVersionUnknown' };
   if (code === 'validation_failed' && Array.isArray(body.issues)) {
     return {
       kind: 'validation',

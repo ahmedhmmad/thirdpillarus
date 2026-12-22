@@ -64,10 +64,13 @@ describe('Needs review items for messaging', () => {
     await h.admin(`insert into messaging_country_senders (country_id, whatsapp_sender_sid) values ($1, 'XEgone') on conflict (country_id) do update set whatsapp_sender_sid = 'XEgone'`, [gz]);
     expect(of(await items(sysAdmin), 'sender_missing')).toEqual([{ kind: 'sender_missing', key: 'whatsapp', action: 'open_messaging_settings', actionAllowed: true, params: { channel: 'whatsapp', sender: 'XEgone', state: 'removed' } }]);
     await h.admin(`update messaging_country_senders set whatsapp_sender_sid = null where country_id = $1`, [gz]);
-    expect(of(await items(sysAdmin), 'sender_missing')).toEqual([]); // paused (the default): no sender is expected yet
-    await h.admin(`update countries set settings = settings || '{"messagingPaused": false}'::jsonb where id = $1`, [gz]);
+    expect(of(await items(sysAdmin), 'sender_missing')).toEqual([]); // the global switch is paused (the default): no sender is expected yet
+    await h.admin(`update messaging_config set global_paused = false where id = 1`);
     expect(of(await items(sysAdmin), 'sender_missing')).toMatchObject([{ key: 'none', params: { channel: 'none', state: 'not_set' } }]);
     await h.admin(`update countries set settings = settings || '{"messagingPaused": true}'::jsonb where id = $1`, [gz]);
+    expect(of(await items(sysAdmin), 'sender_missing')).toEqual([]); // a paused country expects no sender either
+    await h.admin(`update messaging_config set global_paused = true where id = 1`);
+    await h.admin(`update countries set settings = settings - 'messagingPaused' where id = $1`, [gz]);
   });
 
   it('awaiting_investigation lists household and invitation messages with a link to Messages', async () => {
