@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  blockReason, EMPTY_FORM, fundNote, newIdempotencyKey, rowFundBadge, toCreatePayload, toUpdatePayload, totalMinor, listStatus, type DistributionForm,
+  blockReason, EMPTY_FORM, fundNote, newIdempotencyKey, rowFundBadge, toCreatePayload, toUpdatePayload, totalMinor, withProgram, listStatus, type DistributionForm, type ProgramDefaults,
 } from './distribution-model';
 
 const base: DistributionForm = {
@@ -31,6 +31,27 @@ describe('toCreatePayload', () => {
     const p = toCreatePayload(base);
     expect(p).not.toHaveProperty('lateUntil');
     expect(p).not.toHaveProperty('startTime');
+  });
+});
+
+describe('withProgram', () => {
+  const start = EMPTY_FORM('EGP');
+  const vouchers: ProgramDefaults = { aidKind: 'clothing_voucher', aidUnit: 'person', amount: { amount: '50.00', currency: 'USD' } };
+  const cash: ProgramDefaults = { aidKind: 'cash', aidUnit: 'household', amount: null };
+  const pick = (f: DistributionForm, id: string, next?: ProgramDefaults, prev?: ProgramDefaults) => withProgram(f, id, next, prev, ['EGP', 'USD']);
+  it('fills in the usual kind, amount, currency and recipient, and follows a second choice', () => {
+    const a = pick(start, 'p1', vouchers);
+    expect(a).toMatchObject({ programId: 'p1', kinds: ['clothing_voucher'], amounts: { clothing_voucher: '50.00' }, currency: 'USD', unit: 'person' });
+    expect(pick(a, 'p2', cash, vouchers)).toMatchObject({ programId: 'p2', kinds: ['cash'], amounts: {}, unit: 'household' });
+    expect(pick(a, '', undefined, vouchers)).toMatchObject({ programId: '', kinds: ['cash'], amounts: {} });
+  });
+  it('never replaces what staff typed or picked', () => {
+    expect(pick({ ...start, amounts: { cash: '75' } }, 'p1', vouchers)).toMatchObject({ programId: 'p1', kinds: ['cash'], amounts: { cash: '75' }, unit: 'household' });
+    expect(pick({ ...start, kinds: ['cash', 'blankets'] }, 'p1', vouchers).kinds).toEqual(['cash', 'blankets']);
+    expect(pick({ ...pick(start, 'p1', vouchers), amounts: { clothing_voucher: '40' } }, 'p2', cash, vouchers).amounts).toEqual({ clothing_voucher: '40' });
+  });
+  it('leaves out an amount in a currency this country does not use here', () => {
+    expect(pick(start, 'p1', { ...vouchers, amount: { amount: '9.00', currency: 'ILS' } })).toMatchObject({ amounts: {}, currency: 'EGP' });
   });
 });
 

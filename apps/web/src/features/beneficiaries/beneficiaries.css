@@ -42,7 +42,7 @@ button.bn-invite { border-color: var(--c-navy); color: var(--c-navy); font-weigh
 .bn-nowrap, .bn-date { white-space: nowrap; }
 .bn-date { color: var(--c-slate); }
 .bn-programs { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
-.bn-programs .chip { padding: var(--sp-3) var(--sp-8); font-size: var(--fs-small); font-weight: 600; white-space: nowrap; }
+.bn-programs .prog-tag { padding: var(--sp-3) var(--sp-8); font-size: var(--fs-small); white-space: nowrap; }
 .bn-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-12); padding: var(--sp-14) var(--sp-16); border-block-start: 1px solid var(--c-line); font-size: var(--fs-control); color: var(--c-slate); }
 .bn-pager { display: flex; gap: var(--sp-8); }
 

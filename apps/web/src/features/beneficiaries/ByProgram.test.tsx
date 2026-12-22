@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     const url = new URL(input, 'http://localhost');
     calls.push(url.pathname + url.search);
-    if (url.pathname === '/api/programs') return new Response(JSON.stringify({ items: [{ id: P1, code: 'food', nameAr: 'غذاء', nameEn: 'Food', active: true, oneOff: false, countryIds: [GZ] }], nextCursor: null }));
+    if (url.pathname === '/api/programs') return new Response(JSON.stringify({ items: [{ id: P1, code: 'food', nameAr: 'غذاء', nameEn: 'Food', active: true, oneOff: false, countryIds: [GZ], settings: [{ countryId: GZ, frequency: 'quarterly', amount: { amount: '150.00', currency: 'USD' }, slots: null, startMonth: null, endMonth: null }] }], nextCursor: null }));
     if (url.pathname.endsWith('/members.csv')) return new Response('name\r\n', { status: 200 });
     if (url.pathname === '/api/programs/active-counts') return new Response(JSON.stringify({ counts: { [P1]: 1 } }));
     if (url.pathname === '/api/countries') return new Response(JSON.stringify({ items: [{ id: GZ, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة' }], nextCursor: null }));
@@ -43,7 +43,7 @@ describe('By program', () => {
     mount();
     expect(await screen.findByRole('heading', { name: 'Food' })).toBeTruthy();
     expect(await screen.findByRole('button', { name: /Food.*1 active/ })).toBeTruthy();
-    expect(await screen.findByText('Monthly · Gaza')).toBeTruthy();
+    expect(await screen.findByText('Every 3 months · $150 · Gaza')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'All · 4' })).toBeTruthy();
     expect(screen.queryByText(/paused/i)).toBeNull();
   });

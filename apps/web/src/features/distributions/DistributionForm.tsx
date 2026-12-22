@@ -19,13 +19,14 @@ import { NumberInput, TextInput } from '../../ui/inputs';
 import { useMe } from '../auth/me';
 import { EMPTY_LOCATION, locationBody, locationReady, mapNote, searchUrl, type LocationForm, type LocationRow } from '../locations/locations-model';
 import {
-  blockReason, EMPTY_FORM, fundNote, newIdempotencyKey, rowFundBadge, sortKinds, suggestTitle, toCreatePayload, toUpdatePayload, totalMinor, type DistributionForm,
+  blockReason, EMPTY_FORM, fundNote, newIdempotencyKey, rowFundBadge, sortKinds, suggestTitle, toCreatePayload, toUpdatePayload, totalMinor, withProgram,
+  type DistributionForm, type ProgramDefaults,
 } from './distribution-model';
+import { settingsIn, type ProgramRow } from '../programs/program-model';
 import { FamilyPicker, type Listed, type Picked } from './FamilyPicker';
 import '../locations/locations.css';
 import './distributions.css';
 
-interface ProgramRow { id: string; nameAr: string; nameEn: string; active: boolean; countryIds?: string[] }
 interface ItemView { kind: AidKind; money: { amount: string; currency: CurrencyCode }; item: string | null }
 interface PickedLocation { id: string; name: string; address: string; directions: string | null; mapUrl: string }
 interface DistributionView {
@@ -119,17 +120,28 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
   const locked = view?.status === 'closed' || view?.status === 'cancelled';
   const itemsEditable = !editing || (view.status === 'pending' && view.recipientsTotal === 0);
 
+  const currencies = [...new Set<CurrencyCode>([localCurrency, 'USD'])];
+  const defaultsOf = (pid: string): ProgramDefaults | undefined => {
+    const p = programs.find((x) => x.id === pid);
+    return p && { ...(p.aidKind ? { aidKind: p.aidKind } : {}), ...(p.aidUnit ? { aidUnit: p.aidUnit } : {}), amount: settingsIn(p, countryId)?.amount ?? null };
+  };
   const [form, setForm] = useState<DistributionForm>(() => {
     const start = initialForm(view, localCurrency, { en: t('distributions.form.defaultDisclaimerEn'), ar: t('distributions.form.defaultDisclaimerAr') });
     // "New distribution for this program" (By program) links here with the program chosen.
     const linked = new URLSearchParams(nav.search).get('program');
-    return !view && programs.some((p) => p.id === linked) ? { ...start, programId: linked! } : start;
+    return !view && programs.some((p) => p.id === linked) ? withProgram(start, linked!, defaultsOf(linked!), undefined, currencies) : start;
   });
   const [picked, setPicked] = useState<Picked[]>([]);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = useState<Refused[]>(() => (nav.state as { refused?: Refused[] } | null)?.refused ?? []);
   const [location, setLocation] = useState<PickedLocation | null>(view?.location ?? null);
   const set = <K extends keyof DistributionForm>(k: K, v: DistributionForm[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  const chooseProgram = (pid: string) => {
+    const next = withProgram(form, pid, defaultsOf(pid), defaultsOf(form.programId), currencies);
+    if (next.unit !== form.unit) setPicked([]); // as the unit's own select: people and families are different lists
+    setForm(next);
+  };
 
   const program = programs.find((p) => p.id === form.programId);
   const programName = view ? nameFor({ nameAr: view.programNameAr, nameEn: view.programNameEn }, lang) : program ? nameFor(program, lang) : '';
@@ -191,7 +203,6 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
     const next = f.kinds.includes(k) ? f.kinds.filter((x) => x !== k) : [...f.kinds, k];
     return next.length ? { ...f, kinds: sortKinds(next) } : f;
   });
-  const currencies = [...new Set<CurrencyCode>([localCurrency, 'USD'])];
   const blockVars = block ? {
     ...block.vars,
     ...(block.key === 'noFamilies' ? { status: t(`distributions.list.status.${block.vars.status}`) } : {}),
@@ -244,7 +255,7 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
               ) : (
                 <Field id="dl-program" label={t('distributions.form.programRequired')} required>
                   {(fid, a) => (
-                    <select id={fid} {...a} value={form.programId} onChange={(e) => set('programId', e.target.value)}>
+                    <select id={fid} {...a} value={form.programId} onChange={(e) => chooseProgram(e.target.value)}>
                       <option value="">{t('distributions.form.chooseProgram')}</option>
                       {programs.map((p) => <option key={p.id} value={p.id}>{nameFor(p, lang)}</option>)}
                     </select>
