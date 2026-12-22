@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Headers, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
+import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
 import {
   ApplicationNeededSchema,
   CountryIdsQuerySchema,
@@ -36,7 +37,7 @@ const ListQuerySchema = ReviewListQuerySchema.merge(PageQuerySchema.extend({ cur
 const DoneCountsQuerySchema = ReviewListQuerySchema.pick({ since: true, until: true });
 const CountsQuerySchema = z.object({ mine: z.enum(['true', 'false']).optional(), countryIds: CountryIdsQuerySchema });
 
-const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object' as const, properties, required });
+const obj = (properties: Record<string, SchemaObject>, required: string[] = []): SchemaObject => ({ type: 'object', properties, required });
 const str = { type: 'string' };
 const uuid = { type: 'string', format: 'uuid' };
 const meeting = obj({ date: { type: 'string', example: '2026-12-11' }, method: { type: 'string', enum: ['in_person', 'video'] } }, ['date', 'method']);

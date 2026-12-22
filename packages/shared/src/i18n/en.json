@@ -1131,6 +1131,8 @@
       "message_problem": "Message problem",
       "reply": "New reply",
       "outside_aid": "Outside aid review",
+      "program_suggestion": "Program suggestion",
+      "application_needed": "Application needed",
       "same_home": "Possible same home"
     },
     "scope": "Show",
@@ -1256,6 +1258,8 @@
       "zakat": "Zakat decided",
       "handled": "Handled",
       "outside_aid": "Outside aid reviewed",
+      "application_needed": "Application dealt with",
+      "not_needed": "No longer needed",
       "documents": "Documents complete"
     },
     "err": {
@@ -1274,6 +1278,11 @@
       "undo_window_closed": "A decision can only be undone on the day it was made.",
       "not_decided": "This item has not been decided.",
       "wrong_kind": "This item is decided in a different way.",
+      "not_active": "This family is no longer active, so it cannot join a program. Reload the list.",
+      "already_enrolled": "This family is already in the program or on its waiting list. Reload the list.",
+      "suggestion_needs_details": "This program asks for the children or the cash details first. Intake staff fill them in at Program fit, then an approver approves it here.",
+      "person_not_in_family": "Choose a living member of this family. Reload the page if the family has changed.",
+      "application_needed_open": "Needs review already has an open item for this person. Staff who can edit this family can close it there.",
       "not_found": "This item was not found."
     },
     "money": {
@@ -1431,6 +1440,23 @@
     "people": "{n, plural, one {# person} other {# people}}",
     "missing": "{doc} missing for {n, plural, one {# person} other {# people}}",
     "safeguardingWhat": "Home visit and safeguarding check before approval",
+    "suggested": "Suggested for {program}",
+    "suggestionNeedsIntake": "Intake staff must fill in this program's details at Program fit before it can be approved.",
+    "applicant": "{person} (family of {head})",
+    "applicationWhat": "Needs their own application",
+    "applicationNote": "note: {note}",
+    "startApplication": "Start application",
+    "shareApplication": "Share application link",
+    "closeShare": "Close",
+    "applicationDone": "Done",
+    "applicationAdd": {
+      "title": "Application needed",
+      "help": "Add someone who lives with this family but needs their own application, for example a married son. It appears in Needs review.",
+      "person": "Person",
+      "note": "Note (optional)",
+      "add": "Add to Needs review",
+      "added": "Added to Needs review."
+    },
     "aid": {
       "last": "Outside aid last reviewed {date}",
       "never": "Outside aid not reviewed since approval",
@@ -4764,6 +4790,7 @@
     "saved": "Decisions saved.",
     "sent": "Sent for approval. The Country Manager approves the intake and the confirmed programs together.",
     "closed": "This application has been decided, so program fit can no longer change.",
+    "detailsOnly": "This family is already approved. Fill in what the suggested program asks for and save, then an approver decides it in Needs review.",
     "whereTitle": "Where suggestions come from",
     "whereBody": "Each program’s rules are set by HQ in Eligibility rules. The household is re-checked at every yearly review, for example when a child turns 18.",
     "outsideAid": "Outside aid reported",

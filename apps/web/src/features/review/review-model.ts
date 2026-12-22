@@ -1,6 +1,6 @@
 import { ApiError } from '../../api/client';
 import { canSeeDistributions, canSeeMoney } from '../../app/nav';
-import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason, type OutsideAidReview } from '@bms/shared';
+import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason, type OutsideAidReview, type SuggestedProgram } from '@bms/shared';
 import type { TFunction } from 'i18next';
 import { apiErrorText, refusal } from '../../api/error-text';
 import { formatDate, formatDay, localeFor, type Lang } from '../../i18n/format';
@@ -35,9 +35,9 @@ export function zakatBody(outcome: string, reason: string) {
   return { outcome, reason: text(reason) };
 }
 
-/** Undo is offered only on an application decided today (UTC) by the signed-in user. The server checks all of it again. */
+/** Undo is offered only on an application or a program suggestion decided today (UTC) by the signed-in user. The server checks all of it again. */
 export function canUndo(item: { kind: string; status: string; decidedBy: string | null; decidedAt: string | null }, userId: string | undefined, now: Date = new Date()): boolean {
-  return item.kind === 'application' && item.status === 'done' && Boolean(userId) && item.decidedBy === userId && item.decidedAt !== null && item.decidedAt.slice(0, 10) === now.toISOString().slice(0, 10);
+  return (item.kind === 'application' || item.kind === 'program_suggestion') && item.status === 'done' && Boolean(userId) && item.decidedBy === userId && item.decidedAt !== null && item.decidedAt.slice(0, 10) === now.toISOString().slice(0, 10);
 }
 
 const DAY_MS = 86_400_000;
@@ -66,7 +66,9 @@ function aidText(a: OutsideAidReview, t: TFunction, lang: Lang): string {
 }
 
 /** What a queue row is about: how the application came in and who it is for, or the documents still missing. */
-export function itemText(i: { kind: string; household: { source: string; people: number; familyType: string | null }; missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null; outsideAid?: OutsideAidReview | null }, t: TFunction, lang: Lang): string {
+export function itemText(i: { kind: string; household: { source: string; people: number; familyType: string | null }; missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null; outsideAid?: OutsideAidReview | null; program?: SuggestedProgram | null; note?: string | null }, t: TFunction, lang: Lang): string {
+  if (i.program) return t('review.suggested', { program: lang === 'ar' ? i.program.nameAr : i.program.nameEn });
+  if (i.kind === 'application_needed') return [t('review.applicationWhat'), i.note ? t('review.applicationNote', { note: i.note }) : ''].filter(Boolean).join(' · ');
   if (i.outsideAid) return aidText(i.outsideAid, t, lang);
   const family = i.household.familyType ? t(`beneficiaries.familyShort.${i.household.familyType}`, { defaultValue: '' }) : '';
   const parts = i.kind === 'missing_documents' && i.missingDocuments?.length
@@ -118,6 +120,7 @@ const CODES = new Set([
   'safeguarding_pending', 'own_intake', 'already_decided', 'changed_since', 'stale_assessment', 'no_settings', 'not_pending_review', 'program_unavailable',
   'visit_in_future', 'not_decider', 'undo_window_closed', 'not_decided', 'wrong_kind',
   'program_fit_not_sent', 'program_fit_changed',
+  'not_active', 'already_enrolled', 'suggestion_needs_details', 'person_not_in_family', 'application_needed_open',
 ]);
 
 /** The i18n key for a review failure. Never the server's English text. */
