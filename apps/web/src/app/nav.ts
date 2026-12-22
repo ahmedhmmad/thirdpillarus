@@ -121,9 +121,13 @@ export function logAssistanceHome(me: Me | undefined): string | null {
   return hasPermission(me, 'assistance_log') ? '/assistance/new' : null;
 }
 
-/** Where "Distributions" leads, or null when the item is hidden (it needs `distributions`, or `distributions_view` for System Admin's view-only screens). */
+/**
+ * Where "Distributions" leads, or null when the item is hidden (it needs `distributions`, or `distributions_view` for System Admin's
+ * view-only screens). Someone given only `locations` starts at the locations, which are otherwise reached from the list.
+ */
 export function distributionsHome(me: Me | undefined): string | null {
-  return hasPermission(me, 'distributions') || hasPermission(me, 'distributions_view') ? '/distributions' : null;
+  if (hasPermission(me, 'distributions') || hasPermission(me, 'distributions_view')) return '/distributions';
+  return hasPermission(me, 'locations') ? '/locations' : null;
 }
 
 /** Where "Programs" leads, or null when the item is hidden (`programs`, or `programs_view` for Case Worker's view-only page). */

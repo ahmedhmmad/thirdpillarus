@@ -254,6 +254,33 @@ void main() {
   );
 
   testWidgets(
+    'a file refused for a missing permission names the permission and the roles that bring it',
+    (tester) async {
+      await tester.runAsync(() async {
+        await queueHandover(h.db, n: 1);
+        final f = await addFile(
+          h.db,
+          h.filesRoot,
+          collectionId: uuid(1),
+          status: FileStatus.blocked,
+        );
+        await (h.db.update(h.db.files)..where((t) => t.id.equals(f.id))).write(
+          const FilesCompanion(lastError: Value('permission_denied')),
+        );
+      });
+      await show(tester);
+      expect(
+        find.textContaining('the Edit distributions permission'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Country Manager, Case Worker'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
     'the distributions list links to the queue only when something is saved',
     (tester) async {
       h.handler = (r) async => r.url.path == '/api/field/distributions'

@@ -1,10 +1,11 @@
 import {
-  BadGatewayException, ConflictException, Inject, Injectable, Logger, NotFoundException, UnprocessableEntityException,
+  BadGatewayException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, UnprocessableEntityException,
 } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  LOCKED, TemporaryPasswordSchema, type CreateUserInput, type DeactivateInput, type GrantRoleInput, type GrantSystemAdminInput, type InviteUserInput,
-  type OverrideInput, type Page, type PageQuery, type RevokeRoleInput, type Role,
+  combinesDuties, defaultPermissions, effectivePermissions, notGivableTo, ORG_WIDE, overridesFor, PERMISSIONS, takenEverywhere, TemporaryPasswordSchema, VIEW_OF, withViews,
+  type CreateUserInput, type DeactivateInput, type GrantRoleInput, type GrantSystemAdminInput, type InviteUserInput, type OverrideInput, type Page, type PageQuery,
+  type PermissionName, type PermissionOverride, type RevokeRoleInput, type Role, type UserAccessInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
@@ -35,7 +36,11 @@ export interface UserRow {
   deactivatedAt: Date | null;
   createdAt: Date;
   roles?: Array<{ countryId: string; role: string }>;
+  /** What the person can do in each country: their roles with the per-person changes applied. */
+  access?: CountryAccess[];
 }
+
+export interface CountryAccess { countryId: string; roles: Role[]; permissions: PermissionName[] }
 
 interface RawUser { id: string; email: string; name_en: string; name_ar: string | null; locale: 'ar' | 'en'; deactivated_at: Date | null; created_at: Date }
 const toUser = (r: RawUser): UserRow => ({
@@ -48,7 +53,56 @@ async function identityRefOf(tx: Kysely<DB>, userId: string): Promise<IdentityRe
   return r.rows[0];
 }
 
-const ADMIN_FLOOR_MSG = `at least ${MIN_SYSTEM_ADMINS} active system admins must remain`;
+const adminFloor = () => new ConflictException({
+  error: 'admin_floor',
+  message: `At least ${MIN_SYSTEM_ADMINS} active System Admins who can manage users must remain. Make someone else a System Admin first.`,
+});
+const ownPermissions = () => new ForbiddenException({ error: 'own_permissions', message: 'Another System Admin must change your permissions', params: {} });
+
+/** Refused until the admin confirms: one person could register, approve and pay a family alone. */
+function dutiesUnconfirmed(countryIds: string[]): ConflictException {
+  return new ConflictException({
+    error: 'duties_confirmation_required',
+    message: 'This person could register, approve and pay a family alone. Confirm it (confirmDuties) to save, or untick one of these permissions.',
+    params: { countryIds },
+  });
+}
+
+const accessChanged = () => new ConflictException({
+  error: 'access_changed',
+  message: "This person's access was changed after you opened the form, so nothing was saved. Check what they have now, then make your change again.",
+  params: {},
+});
+/** The same roles and permissions in the same countries, in whatever order. */
+const accessKey = (access: Iterable<CountryAccess>): string =>
+  [...access].map((a) => `${a.countryId}|${[...a.roles].sort().join()}|${withViews(a.permissions).join()}`).sort().join('\n');
+
+/** Roles, per-person changes and the resulting permissions of each person in each country. A System Admin has every country. */
+async function accessOf(tx: Kysely<DB>, userIds: string[]): Promise<Map<string, Map<string, CountryAccess & { overrides: PermissionOverride[] }>>> {
+  const roles = (await sql<{ user_id: string; country_id: string; role: Role }>`
+    select user_id, country_id, role from user_country_roles where user_id = any(${userIds}::uuid[])
+    union select r.user_id, c.id, 'system_admin' from user_country_roles r cross join countries c where r.user_id = any(${userIds}::uuid[]) and r.role = 'system_admin'
+    order by country_id, role`.execute(tx)).rows;
+  const changes = (await sql<{ user_id: string; country_id: string; permission: PermissionName; effect: 'grant' | 'revoke' }>`
+    select user_id, country_id, permission, effect from user_permission_overrides
+    where user_id = any(${userIds}::uuid[]) and permission = any(${[...PERMISSIONS]}::text[])`.execute(tx)).rows;
+  const out = new Map(userIds.map((u) => [u, new Map<string, CountryAccess & { overrides: PermissionOverride[] }>()]));
+  for (const r of roles) {
+    const mine = out.get(r.user_id)!;
+    const at = mine.get(r.country_id) ?? { countryId: r.country_id, roles: [], permissions: [], overrides: [] };
+    at.roles.push(r.role);
+    mine.set(r.country_id, at);
+  }
+  for (const [u, mine] of out) {
+    const own = changes.filter((c) => c.user_id === u);
+    const off = [...mine.values()].some((at) => at.roles.includes('system_admin')) ? takenEverywhere(own) : [];
+    for (const at of mine.values()) {
+      at.overrides = own.filter((c) => c.country_id === at.countryId).map(({ permission, effect }) => ({ permission, effect }));
+      at.permissions = effectivePermissions(at.roles, at.overrides).filter((p) => !off.includes(p));
+    }
+  }
+  return out;
+}
 
 @Injectable()
 export class UsersService {
@@ -73,6 +127,8 @@ export class UsersService {
         for (const u of page.items) {
           u.roles = roles.rows.filter((r) => r.user_id === u.id).map((r) => ({ countryId: r.country_id, role: r.role }));
         }
+        const access = await accessOf(tx, page.items.map((u) => u.id));
+        for (const u of page.items) u.access = [...access.get(u.id)!.values()].map(({ countryId, roles: held, permissions }) => ({ countryId, roles: held, permissions }));
       }
       return page;
     });
@@ -99,6 +155,10 @@ export class UsersService {
     const ids = [...new Set(grants.map((g) => g.countryId))];
     const known = await withTx(ctx, (tx) => sql<{ id: string }>`select id from countries where id = any(${ids}::uuid[])`.execute(tx));
     if (known.rows.length !== ids.length || ids.some((c) => !ctx.countryIds.includes(c))) throw new NotFoundException('unknown country');
+    // System Admin in one country is System Admin in all of them, so it counts next to a role in another one too.
+    const admin = input.systemAdmin || grants.some((g) => g.role === 'system_admin');
+    const combined = ids.filter((c) => combinesDuties(defaultPermissions([...grants.filter((g) => g.countryId === c).map((g) => g.role), ...(admin ? ['system_admin' as const] : [])])));
+    if (combined.length && !input.confirmDuties) throw dutiesUnconfirmed(combined);
     const row = await this.provision(ctx, input, input.temporaryPassword, async (tx, u) => {
       for (const g of grants) {
         await sql`insert into user_country_roles (user_id, country_id, role, created_by)
@@ -108,6 +168,7 @@ export class UsersService {
           ${JSON.stringify({ action: 'grant', userId: u.id, countryId: g.countryId, role: g.role })}::jsonb)`.execute(tx);
       }
       if (input.systemAdmin) await this.grantSystemAdminEverywhere(tx, ctx, u.id, CREATED_REASON);
+      for (const countryId of combined) await this.logDutiesConfirmed(tx, u.id, countryId, CREATED_REASON);
     });
     const roles = await withTx(ctx, async (tx) => (await sql<{ country_id: string; role: string }>`
       select country_id, role from user_country_roles where user_id = ${row.id} order by country_id, role`.execute(tx)).rows);
@@ -182,8 +243,113 @@ export class UsersService {
     });
   }
 
-  grantRole(ctx: RequestCtx, userId: string, input: GrantRoleInput): Promise<{ ok: true }> {
+  /**
+   * Every change of what a person may do runs through here: nobody changes their own; enough System Admins remain; a person who
+   * would newly combine duties needs the admin's confirmation; and each permission changed for this person alone is logged with its
+   * old and new value. What a role brings or takes is told by the role's own entry, so a permission ticked or unticked together with
+   * a new role is logged against what that role brings.
+   */
+  private changeAccess<T>(ctx: RequestCtx, userId: string, input: { reason?: string | undefined; confirmDuties?: boolean | undefined; opened?: CountryAccess[] | undefined }, change: (tx: Kysely<DB>) => Promise<T>): Promise<T> {
+    if (userId === ctx.userId) throw ownPermissions();
     return withTx(ctx, async (tx) => {
+      const admins = await countActiveAdmins(tx); // also makes changes of access wait for each other
+      const before = (await accessOf(tx, [userId])).get(userId)!;
+      if (input.opened && accessKey(input.opened) !== accessKey(before.values())) throw accessChanged();
+      // Changes made for a role the person no longer has: they must not come back with the next one.
+      await sql`delete from user_permission_overrides where user_id = ${userId} and country_id <> all (${[...before.keys()]}::uuid[])`.execute(tx);
+      const result = await change(tx);
+      const left = await countActiveAdmins(tx);
+      if (left < admins && left < MIN_SYSTEM_ADMINS) throw adminFloor();
+      const after = (await accessOf(tx, [userId])).get(userId)!;
+      const combined = [...after.values()].filter((a) => combinesDuties(a.permissions) && !combinesDuties(before.get(a.countryId)?.permissions ?? [])).map((a) => a.countryId);
+      if (combined.length && !input.confirmDuties) throw dutiesUnconfirmed(combined);
+      for (const countryId of new Set([...before.keys(), ...after.keys()])) {
+        const [was, is] = [before.get(countryId), after.get(countryId)];
+        const [wasDefault, isDefault] = [defaultPermissions(was?.roles ?? []), defaultPermissions(is?.roles ?? [])];
+        for (const permission of PERMISSIONS) {
+          const [from, to] = [was?.permissions.includes(permission) ?? false, is?.permissions.includes(permission) ?? false];
+          const [wasOwn, isOwn] = [from !== wasDefault.includes(permission), to !== isDefault.includes(permission)];
+          if (from === to ? wasOwn || !isOwn : !wasOwn && !isOwn) continue;
+          await sql`select app.audit_business('role_change', ${input.reason ?? null},
+            ${JSON.stringify({ action: 'permission', userId, countryId, permission, from: !to, to })}::jsonb)`.execute(tx);
+        }
+      }
+      for (const countryId of combined) await this.logDutiesConfirmed(tx, userId, countryId, input.reason);
+      return result;
+    });
+  }
+
+  private async logDutiesConfirmed(tx: Kysely<DB>, userId: string, countryId: string, reason: string | undefined): Promise<void> {
+    await sql`select app.audit_business('role_change', ${reason ?? null}, ${JSON.stringify({ action: 'duties_confirmed', userId, countryId })}::jsonb)`.execute(tx);
+  }
+
+  /** The Edit user form: replaces the person's roles and permissions in every country. */
+  setAccess(ctx: RequestCtx, userId: string, input: UserAccessInput): Promise<{ ok: true }> {
+    return this.changeAccess(ctx, userId, input, async (tx) => {
+      await this.requireUser(tx, userId);
+      const countries = (await sql<{ id: string }>`select id from countries`.execute(tx)).rows.map((r) => r.id);
+      if (input.access.some((a) => !countries.includes(a.countryId))) throw new NotFoundException('unknown country');
+      const admin = input.access.some((a) => a.roles.includes('system_admin'));
+      const wanted = input.access.map((a) => ({ countryId: a.countryId, roles: [...new Set<Role>([...a.roles, ...(admin ? ['system_admin' as const] : [])])], permissions: withViews(a.permissions) }));
+      for (const w of wanted) {
+        for (const p of w.permissions) this.requireGivable(w.roles, p);
+      }
+      if (admin) {
+        for (const countryId of countries) {
+          if (!wanted.some((w) => w.countryId === countryId)) wanted.push({ countryId, roles: ['system_admin'], permissions: defaultPermissions(['system_admin']) });
+        }
+        const off = ORG_WIDE.filter((p) => wanted.some((w) => !w.permissions.includes(p)));
+        for (const w of wanted) w.permissions = w.permissions.filter((p) => !off.includes(p));
+      }
+      const held = (await sql<{ country_id: string; role: Role }>`select country_id, role from user_country_roles where user_id = ${userId}`.execute(tx)).rows;
+      for (const r of held) {
+        const keep = r.role === 'system_admin' ? admin : wanted.some((w) => w.countryId === r.country_id && w.roles.includes(r.role));
+        if (keep) continue;
+        await sql`delete from user_country_roles where user_id = ${userId} and country_id = ${r.country_id} and role = ${r.role}`.execute(tx);
+        await this.logRole(tx, 'revoke', userId, r.country_id, r.role, input.reason);
+      }
+      if (admin) await this.grantSystemAdminEverywhere(tx, ctx, userId, input.reason);
+      for (const w of wanted) {
+        for (const role of w.roles) {
+          if (role === 'system_admin' || held.some((r) => r.country_id === w.countryId && r.role === role)) continue;
+          await sql`insert into user_country_roles (user_id, country_id, role, created_by) values (${userId}, ${w.countryId}, ${role}, ${ctx.userId})`.execute(tx);
+          await this.logRole(tx, 'grant', userId, w.countryId, role, input.reason);
+        }
+      }
+      const changes = wanted.flatMap((w) => overridesFor(w.roles, w.permissions).map((o) => ({ country_id: w.countryId, ...o })));
+      await sql`delete from user_permission_overrides o where o.user_id = ${userId}
+        and not exists (select 1 from jsonb_to_recordset(${JSON.stringify(changes)}::jsonb) as c(country_id uuid, permission text) where c.country_id = o.country_id and c.permission = o.permission)`.execute(tx);
+      for (const c of changes) await this.putOverride(tx, ctx, userId, c.country_id, c);
+      return { ok: true } as const;
+    });
+  }
+
+  private requireGivable(roles: readonly Role[], permission: PermissionName): void {
+    const why = notGivableTo(roles, permission);
+    if (!why) return;
+    throw new ConflictException({
+      error: 'permission_not_givable',
+      message: 'onlyRoles' in why
+        ? `'${permission}' is locked to ${why.onlyRoles.join(', ')}, so it cannot be given to this person.`
+        : `A person whose role is ${why.limitedRole} cannot be given '${permission}'. Change their role first.`,
+      params: { missingPermission: permission, ...('onlyRoles' in why ? { needsRole: why.onlyRoles.join(', ') } : { limitedRole: why.limitedRole }) },
+    });
+  }
+
+  private async putOverride(tx: Kysely<DB>, ctx: RequestCtx, userId: string, countryId: string, o: PermissionOverride): Promise<void> {
+    await sql`
+      insert into user_permission_overrides (user_id, country_id, permission, effect, created_by)
+      values (${userId}, ${countryId}, ${o.permission}, ${o.effect}, ${ctx.userId})
+      on conflict (user_id, country_id, permission) do update set effect = excluded.effect
+      where user_permission_overrides.effect <> excluded.effect`.execute(tx);
+  }
+
+  private async logRole(tx: Kysely<DB>, action: 'grant' | 'revoke', userId: string, countryId: string, role: Role, reason: string | undefined): Promise<void> {
+    await sql`select app.audit_business('role_change', ${reason ?? null}, ${JSON.stringify({ action, userId, countryId, role })}::jsonb)`.execute(tx);
+  }
+
+  grantRole(ctx: RequestCtx, userId: string, input: GrantRoleInput): Promise<{ ok: true }> {
+    return this.changeAccess(ctx, userId, input, async (tx) => {
       await this.requireUser(tx, userId);
       const ins = await sql`
         insert into user_country_roles (user_id, country_id, role, created_by)
@@ -192,17 +358,14 @@ export class UsersService {
         if (pgCode(e) === '23503') throw new NotFoundException('unknown country');
         throw e;
       });
-      if (ins.rows.length) {
-        await sql`select app.audit_business('role_change', ${input.reason ?? null},
-          ${JSON.stringify({ action: 'grant', userId, countryId: input.countryId, role: input.role })}::jsonb)`.execute(tx);
-      }
+      if (ins.rows.length) await this.logRole(tx, 'grant', userId, input.countryId, input.role, input.reason);
       return { ok: true } as const;
     });
   }
 
   /** System Admin in every country the user lacks it in; answers how many were added. */
   grantSystemAdmin(ctx: RequestCtx, userId: string, input: GrantSystemAdminInput): Promise<{ ok: true; added: number }> {
-    return withTx(ctx, async (tx) => {
+    return this.changeAccess(ctx, userId, input, async (tx) => {
       const r = await sql`select 1 from users where id = ${userId}::uuid and deactivated_at is null`.execute(tx);
       if (!r.rows.length) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
       return { ok: true, added: await this.grantSystemAdminEverywhere(tx, ctx, userId, input.reason) } as const;
@@ -223,40 +386,29 @@ export class UsersService {
   }
 
   revokeRole(ctx: RequestCtx, userId: string, countryId: string, role: Role, input: RevokeRoleInput): Promise<{ ok: true }> {
-    return withTx(ctx, async (tx) => {
-      if (role === 'system_admin') {
-        const before = await countActiveAdmins(tx);
-        const after = await countActiveAdmins(tx, { exceptRole: { userId, countryId } });
-        if (after < before && after < MIN_SYSTEM_ADMINS) throw new ConflictException(ADMIN_FLOOR_MSG);
-      }
+    return this.changeAccess(ctx, userId, input, async (tx) => {
       const del = await sql`delete from user_country_roles
         where user_id = ${userId} and country_id = ${countryId} and role = ${role} returning id`.execute(tx);
       if (!del.rows.length) throw new NotFoundException('role not found');
-      await sql`select app.audit_business('role_change', ${input.reason ?? null},
-        ${JSON.stringify({ action: 'revoke', userId, countryId, role })}::jsonb)`.execute(tx);
+      await this.logRole(tx, 'revoke', userId, countryId, role, input.reason);
       return { ok: true } as const;
     });
   }
 
   setOverride(ctx: RequestCtx, userId: string, input: OverrideInput): Promise<{ ok: true }> {
-    return withTx(ctx, async (tx) => {
+    return this.changeAccess(ctx, userId, input, async (tx) => {
       await this.requireUser(tx, userId);
-      const held = (await sql<{ role: Role }>`
-        select role from user_country_roles where user_id = ${userId} and country_id = ${input.countryId}`.execute(tx)).rows.map((r) => r.role);
+      const all = (await sql<{ country_id: string; role: Role }>`select country_id, role from user_country_roles where user_id = ${userId}
+        and (country_id = ${input.countryId}::uuid or role = 'system_admin')`.execute(tx)).rows;
+      const held = [...new Set(all.map((r) => r.role))];
       if (!held.length) throw new ConflictException('the user holds no role in that country');
-      const allowed = LOCKED[input.permission];
-      if (input.effect === 'grant' && allowed && !held.some((r) => allowed.includes(r))) {
-        throw new ConflictException(`'${input.permission}' is locked to ${allowed.join(', ')}`);
-      }
-      const cur = await sql<{ effect: string }>`select effect from user_permission_overrides
-        where user_id = ${userId} and country_id = ${input.countryId} and permission = ${input.permission}`.execute(tx);
-      if (cur.rows[0]?.effect === input.effect) return { ok: true } as const; // unchanged: nothing to audit
-      await sql`
-        insert into user_permission_overrides (user_id, country_id, permission, effect, created_by)
-        values (${userId}, ${input.countryId}, ${input.permission}, ${input.effect}, ${ctx.userId})
-        on conflict (user_id, country_id, permission) do update set effect = excluded.effect`.execute(tx);
-      await sql`select app.audit_business('role_change', ${input.reason ?? null},
-        ${JSON.stringify({ action: 'override', userId, countryId: input.countryId, permission: input.permission, effect: input.effect })}::jsonb)`.execute(tx);
+      if (input.effect === 'grant') this.requireGivable(held, input.permission);
+      const everywhere = held.includes('system_admin') && ORG_WIDE.includes(input.permission);
+      const at = everywhere ? (await sql<{ id: string }>`select id from countries`.execute(tx)).rows.map((r) => r.id) : [input.countryId];
+      for (const countryId of at) await this.putOverride(tx, ctx, userId, countryId, input);
+      // Edit includes view, so giving edit undoes taking view away.
+      const view = input.effect === 'grant' ? VIEW_OF[input.permission] : undefined;
+      if (view) await sql`delete from user_permission_overrides where user_id = ${userId} and country_id = ${input.countryId} and permission = ${view} and effect = 'revoke'`.execute(tx);
       return { ok: true } as const;
     });
   }
@@ -268,9 +420,9 @@ export class UsersService {
       if (!cur.rows[0]) throw new NotFoundException('user not found');
       if (cur.rows[0].deactivated_at) return { ok: true } as const; // already deactivated: nothing to audit
       const before = await countActiveAdmins(tx);
-      const after = await countActiveAdmins(tx, { exceptUser: userId });
-      if (after < before && after < MIN_SYSTEM_ADMINS) throw new ConflictException(ADMIN_FLOOR_MSG);
       await sql`update users set deactivated_at = now() where id = ${userId}`.execute(tx);
+      const after = await countActiveAdmins(tx);
+      if (after < before && after < MIN_SYSTEM_ADMINS) throw adminFloor();
       await sql`update sessions set ended_at = now() where user_id = ${userId} and ended_at is null`.execute(tx);
       await sql`select app.audit_business('user_deactivation', ${input.reason ?? null}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
       return { ok: true } as const;

@@ -46,11 +46,12 @@ export function DistributionsList() {
   const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('distributions') || c.permissions.includes('distributions_view'));
   const at = screenCountry(useWorkspace().value, allowed);
   if (at.kind !== 'ok') return <WorkspaceGate className="page dl-page" title={t('distributions.list.title')} kind={at.kind} />;
-  // View only (System Admin): no new, locations, attach or print controls.
-  return <ListScreen key={at.country.countryId} countryId={at.country.countryId} readOnly={!at.country.permissions.includes('distributions')} />;
+  // View only (System Admin): no new, attach or print controls; Locations is a permission of its own.
+  const readOnly = !at.country.permissions.includes('distributions');
+  return <ListScreen key={at.country.countryId} countryId={at.country.countryId} readOnly={readOnly} locations={!readOnly || at.country.permissions.includes('locations')} />;
 }
 
-function ListScreen({ countryId, readOnly }: { countryId: string; readOnly: boolean }) {
+function ListScreen({ countryId, readOnly, locations }: { countryId: string; readOnly: boolean; locations: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const qc = useQueryClient();
@@ -106,10 +107,10 @@ function ListScreen({ countryId, readOnly }: { countryId: string; readOnly: bool
         eyebrow={t('distributions.list.eyebrow', { country: country ? nameFor(country, i18n.language) : '' })}
         title={t('distributions.list.title')}
         subtitle={t('distributions.list.intro')}
-        actions={readOnly ? undefined : (
+        actions={!locations ? undefined : (
           <>
             <Link to="/locations" className="dl-btn-outline">{t('distributions.list.locations')}</Link>
-            <Link to="/distributions/new" className="dl-btn-primary"><IconPlus />{t('distributions.list.new')}</Link>
+            {!readOnly && <Link to="/distributions/new" className="dl-btn-primary"><IconPlus />{t('distributions.list.new')}</Link>}
           </>
         )}
       />

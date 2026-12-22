@@ -8,11 +8,9 @@ export const MIN_SYSTEM_ADMINS = 2;
 const ADMIN_FLOOR_LOCK_KEY = 7_310_001;
 
 /**
- * Distinct active (not deactivated) users holding system_admin, optionally ignoring one user or one role row. */
-export async function countActiveAdmins(
-  tx: Kysely<DB>,
-  except: { exceptUser?: string; exceptRole?: { userId: string; countryId: string } } = {},
-): Promise<number> {
+ * Distinct active (not deactivated) users holding system_admin and the Users permission that goes with it (one whose `users` was
+ * unticked, in whichever country, cannot let anyone back in). */
+export async function countActiveAdmins(tx: Kysely<DB>): Promise<number> {
   // Taken first, held to commit: concurrent revoke/deactivate/lock transactions queue here, so each
   // sees the other's committed result (READ COMMITTED re-reads on each statement after the lock).
   await sql`select pg_advisory_xact_lock(${ADMIN_FLOOR_LOCK_KEY})`.execute(tx);
@@ -20,8 +18,7 @@ export async function countActiveAdmins(
     select count(distinct r.user_id)::text as n
     from user_country_roles r join users u on u.id = r.user_id
     where r.role = 'system_admin' and u.deactivated_at is null
-      and (${except.exceptUser ?? null}::uuid is null or r.user_id <> ${except.exceptUser ?? null}::uuid)
-      and (${except.exceptRole?.userId ?? null}::uuid is null
-           or not (r.user_id = ${except.exceptRole?.userId ?? null}::uuid and r.country_id = ${except.exceptRole?.countryId ?? null}::uuid))`.execute(tx);
+      and not exists (select 1 from user_permission_overrides o
+        where o.user_id = r.user_id and o.permission = 'users' and o.effect = 'revoke')`.execute(tx);
   return Number(r.rows[0]!.n);
 }

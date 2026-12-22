@@ -1,4 +1,5 @@
 import type { Page, Request } from '@playwright/test';
+import { defaultPermissions } from '@bms/shared';
 
 export const GZ = '11111111-1111-4111-8111-111111111111';
 export const EG = '22222222-2222-4222-8222-222222222222';
@@ -26,7 +27,7 @@ export const countries = {
   nextCursor: null,
 };
 export const users = {
-  items: [{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', email: 'w@example.org', nameEn: 'Worker', nameAr: null, locale: 'ar', deactivatedAt: null, createdAt: '2026-01-01T00:00:00Z', roles: [{ countryId: GZ, role: 'case_worker' }] }],
+  items: [{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', email: 'w@example.org', nameEn: 'Worker', nameAr: null, locale: 'ar', deactivatedAt: null, createdAt: '2026-01-01T00:00:00Z', roles: [{ countryId: GZ, role: 'case_worker' }], access: [{ countryId: GZ, roles: ['case_worker'], permissions: defaultPermissions(['case_worker']) }] }],
   nextCursor: null,
 };
 export const programs = { items: [{ id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', code: 'food', nameAr: 'غذاء', nameEn: 'Food', active: true, countryIds: [GZ] }], nextCursor: null };

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { startTestDb, type TestDb } from '@bms/test-db';
-import { PERMISSIONS, ROLES } from '@bms/shared';
+import { ORG_WIDE, PERMISSIONS, ROLES, VIEW_OF } from '@bms/shared';
 import { createDb } from '../../platform/db';
 import { PermissionsService } from '../identity/permissions.service';
 
@@ -70,12 +70,32 @@ describe('app.staff_has_permission matches the API permission decision', () => {
     });
   }
 
+  it('edit and view changed one at a time, for every role', async () => {
+    for (const role of ROLES) {
+      for (const [edit, view] of Object.entries(VIEW_OF)) {
+        for (const o of [[[edit, 'grant']], [[edit, 'revoke']], [[view, 'grant']], [[view, 'revoke']], [[edit, 'grant'], [view, 'revoke']], [[edit, 'revoke'], [view, 'grant']]] as [string, 'grant' | 'revoke'][][]) {
+          const u = await mkUser([[eg, role]], o.map(([p, e]) => [eg, p, e] as [string, string, 'grant' | 'revoke']));
+          expect(await differences(u, [eg]), `${role} ${JSON.stringify(o)}`).toEqual([]);
+        }
+      }
+    }
+  });
+
   it('mixed roles, a global system admin, overrides with no role, and a user with nothing', async () => {
     const mixed = await mkUser([[eg, 'case_worker'], [eg, 'finance'], [gz, 'country_manager']], [[eg, 'export', 'grant'], [eg, 'approve_applications', 'grant'], [gz, 'dashboard', 'revoke']]);
     const globalAdmin = await mkUser([[gz, 'system_admin'], [wb, 'view_only']], [[wb, 'export', 'revoke'], [eg, 'rates', 'grant']]);
     const noRole = await mkUser([], []);
     const overrideOnly = await mkUser([[gz, 'case_worker']], PERMISSIONS.map((p) => [eg, p, 'grant'] as [string, string, 'grant']));
     for (const u of [mixed, globalAdmin, noRole, overrideOnly]) expect(await differences(u, [eg, gz, wb])).toEqual([]);
+  });
+
+  it('an organisation-wide permission unticked for a System Admin in one country is unticked in all; for anyone else it stays per country', async () => {
+    const admin = await mkUser([[gz, 'system_admin']], [...ORG_WIDE.map((p) => [gz, p, 'revoke'] as [string, string, 'revoke']), [gz, 'audit', 'revoke']]);
+    for (const p of ORG_WIDE) expect([await sqlAnswer(admin, gz, p), await sqlAnswer(admin, eg, p)], p).toEqual([false, false]);
+    expect([await sqlAnswer(admin, gz, 'audit'), await sqlAnswer(admin, eg, 'audit')]).toEqual([false, true]);
+    const sharia = await mkUser([[gz, 'sharia_reviewer'], [eg, 'sharia_reviewer']], [[gz, 'zakat_settings', 'revoke']]);
+    expect([await sqlAnswer(sharia, gz, 'zakat_settings'), await sqlAnswer(sharia, eg, 'zakat_settings')]).toEqual([false, true]);
+    for (const u of [admin, sharia]) expect(await differences(u, [eg, gz, wb])).toEqual([]);
   });
 
   it('a locked permission is never granted outside its roles, and is honoured for a role on the list', async () => {

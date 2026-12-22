@@ -6,6 +6,7 @@ import { refuseLockedExport } from '../../platform/country-ids';
 import { csvCell, csvDocument } from '../../platform/csv';
 import { pgCode } from '../../platform/errors';
 import { decodeCursor, toPage } from '../../platform/pagination';
+import { permissionDenied } from '../../platform/permission';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { TagsService } from './tags.service';
 
@@ -80,6 +81,7 @@ export class ProgramsService {
   }
 
   async create(ctx: RequestCtx, input: CreateProgramInput): Promise<ProgramRow> {
+    this.requireProgramsIn(ctx, input.countryIds);
     try {
       return await withTx(ctx, async (tx) => {
         // its own colour: the one the fewest programs use
@@ -114,8 +116,9 @@ export class ProgramsService {
         aid_kind = coalesce(${input.aidKind ?? null}, aid_kind)
         where id = ${programId}::uuid returning ${COLS}`.execute(tx);
       if (!r.rows[0]) throw programNotFound(programId);
-      // the frequency per country says the same (0092 keeps one_off in step the other way)
+      // the frequency per country says the same (0092 keeps one_off in step the other way), so it needs the permission in every country
       if (input.oneOff !== undefined) {
+        this.requireProgramsIn(ctx, (await sql<{ id: string }>`select id from countries`.execute(tx)).rows.map((c) => c.id));
         await sql`update program_countries set frequency = ${input.oneOff ? 'one_time' : 'monthly'}
           where program_id = ${programId}::uuid and (frequency = 'one_time') <> ${input.oneOff}::boolean`.execute(tx);
       }
@@ -181,7 +184,8 @@ export class ProgramsService {
   }
 
   /**
-   * "Duplicate program": the same settings, rules, partners and countries under a new name, never its enrollments. The copy starts
+   * "Duplicate program": the same settings, rules, partners and countries under a new name, never its enrollments. Only the countries
+   * where the caller holds `programs`: offering a program needs the permission there. The copy starts
    * inactive with its schedules off, so nothing uses it before a System Admin has named it and switched it on.
    */
   duplicate(ctx: RequestCtx, programId: string): Promise<ProgramRow> {
@@ -193,14 +197,18 @@ export class ProgramsService {
       let code = `${base}_copy`;
       for (let n = 2; taken.has(code); n += 1) code = `${base}_copy${n}`;
       const p = toProgram((await sql<Raw>`insert into programs (code, name_ar, name_en, active, one_off, choose_children, extra_cash_details, category, label_colour, aid_unit, aid_kind, created_by)
-        select ${code}, left(name_ar, 190) || ' (نسخة)', left(name_en, 190) || ' (copy)', false, one_off, choose_children, extra_cash_details, category, label_colour, aid_unit, aid_kind, ${ctx.userId}::uuid
+        select ${code}, left(name_ar, 190) || ' (نسخة)', left(name_en, 190) || ' (copy)', false,
+          -- one-off only while every country it is offered in runs it one time (0092), and the copy may have fewer countries
+          coalesce((select bool_and(c.frequency = 'one_time') from program_countries c where c.program_id = programs.id and c.country_id = any (${ctx.programsCountryIds ?? []}::uuid[])), one_off),
+          choose_children, extra_cash_details, category, label_colour, aid_unit, aid_kind, ${ctx.userId}::uuid
         from programs where id = ${programId}::uuid returning ${COLS}`.execute(tx)).rows[0]!);
       await sql`insert into program_countries (program_id, country_id, frequency, amount_minor, currency, slots, start_month, end_month, created_by)
-        select ${p.id}::uuid, country_id, frequency, amount_minor, currency, slots, start_month, end_month, ${ctx.userId}::uuid from program_countries where program_id = ${programId}::uuid`.execute(tx);
+        select ${p.id}::uuid, country_id, frequency, amount_minor, currency, slots, start_month, end_month, ${ctx.userId}::uuid from program_countries
+        where program_id = ${programId}::uuid and country_id = any (${ctx.programsCountryIds ?? []}::uuid[])`.execute(tx);
       await sql`insert into program_partners (program_id, partner_id) select ${p.id}::uuid, partner_id from program_partners where program_id = ${programId}::uuid`.execute(tx);
       await sql`insert into distribution_schedules (program_id, country_id, active, first_month, day, on_date, start_time, end_time, location_id, fund_rule, late_days, days_before, add_families, title_lang)
         select ${p.id}::uuid, country_id, false, first_month, day, on_date, start_time, end_time, location_id, fund_rule, late_days, days_before, add_families, title_lang
-        from distribution_schedules where program_id = ${programId}::uuid`.execute(tx);
+        from distribution_schedules where program_id = ${programId}::uuid and country_id = any (${ctx.programsCountryIds ?? []}::uuid[])`.execute(tx);
       const rules = (await sql<{ rules: Condition[] }>`select rules from program_rules where program_id = ${programId}::uuid`.execute(tx)).rows[0]?.rules ?? [];
       // a rule about this program itself ("not enrolled in it") is about the copy now
       if (rules.length) await this.tags.saveProgramRules(tx, ctx, p.id, rules.map((c) => (c.value === programId ? { ...c, value: p.id } : c)));
@@ -209,7 +217,13 @@ export class ProgramsService {
   }
 
   attachCountry(ctx: RequestCtx, programId: string, countryId: string): Promise<{ ok: true }> {
+    this.requireProgramsIn(ctx, [countryId]);
     return withTx(ctx, (tx) => this.attachIn(tx, ctx, programId, countryId));
+  }
+
+  /** Programs are shared, but offering one in a country needs the permission there (it can now be given in one country only). */
+  private requireProgramsIn(ctx: RequestCtx, countryIds: string[]): void {
+    if (countryIds.some((c) => !(ctx.programsCountryIds ?? []).includes(c))) throw permissionDenied('programs', true);
   }
 
   private async attachIn(tx: Kysely<DB>, ctx: RequestCtx, programId: string, countryId: string): Promise<{ ok: true }> {

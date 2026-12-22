@@ -83,6 +83,28 @@ describe('Programs catalogue', () => {
     expect(screen.queryAllByRole('link')).toEqual([]);
   });
 
+  it('edit in one country and view in another: Settings only where it can be used', async () => {
+    const who = me('case_worker', ['programs_view']);
+    who.countries[0]!.permissions = ['programs_view', 'programs'];
+    show(who);
+    await screen.findByText('Tag: Orphan');
+    expect(screen.getAllByRole('link', { name: /^Settings of/ })).toHaveLength(2);
+    expect(screen.queryByText(en.programs.viewOnly)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Egypt (1)' }));
+    await screen.findByText(en.programs.viewOnly);
+    expect(screen.queryAllByRole('link', { name: /^Settings of/ })).toEqual([]);
+    expect(screen.queryByRole('link', { name: /New program/ })).toBeNull();
+  });
+
+  it('the country at work has no programs permission: says which one is missing, instead of an empty table', async () => {
+    const who = me('case_worker', ['programs_view']);
+    who.countries[1]!.permissions = [];
+    localStorage.setItem('bms.workspace.u1', EG);
+    show(who);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/View programs permission in this country.*Ask a System Admin/);
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
   it('reads in Arabic with Latin digits', async () => {
     show(me('system_admin', ['programs']), 'ar');
     await screen.findByText('وسم: يتيم');

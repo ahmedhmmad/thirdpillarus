@@ -33,10 +33,11 @@ export function Locations() {
   const at = screenCountry(useWorkspace().value, viewCountries(me?.countries));
   if (at.kind !== 'ok') return <WorkspaceGate className="page lc-page" title={t('locations.title')} kind={at.kind} />;
   // Keyed by country: a workspace switch starts the list afresh.
-  return <LocationsScreen key={at.country.countryId} countryId={at.country.countryId} canWrite={at.country.permissions.includes('locations')} />;
+  return <LocationsScreen key={at.country.countryId} countryId={at.country.countryId} canWrite={at.country.permissions.includes('locations')} back={at.country.permissions.some((p) => p === 'distributions' || p === 'distributions_view')} />;
 }
 
-function LocationsScreen({ countryId, canWrite }: { countryId: string; canWrite: boolean }) {
+/** `back`: whether they can open Distributions, where the back link leads. */
+function LocationsScreen({ countryId, canWrite, back }: { countryId: string; canWrite: boolean; back: boolean }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const country = useCountries().data?.items.find((c) => c.id === countryId);
@@ -81,7 +82,7 @@ function LocationsScreen({ countryId, canWrite }: { countryId: string; canWrite:
 
   return (
     <section className="page lc-page">
-      <Link to="/distributions" className="back-link"><Chevron back />{t('locations.back')}</Link>
+      {back && <Link to="/distributions" className="back-link"><Chevron back />{t('locations.back')}</Link>}
       <PageHeader
         eyebrow={t('locations.eyebrow', { country: fallbackPlace })}
         title={t('locations.title')}

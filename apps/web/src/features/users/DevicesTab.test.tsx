@@ -146,7 +146,7 @@ describe('the tab on the Users page', () => {
   it('is not offered to a case worker', async () => {
     const { calls } = setup('users', { 'GET /api/me': () => ({ body: workerMe }) });
     fireEvent.click(await screen.findByRole('button', { name: en.users.manage }));
-    await screen.findByText(en.users.grantTitle);
+    await screen.findByText(en.users.editTitle);
     expect(screen.queryByRole('tab', { name: en.users.devicesTab })).toBeNull();
     expect(calls.some((c) => c.path.endsWith('/devices'))).toBe(false);
   });

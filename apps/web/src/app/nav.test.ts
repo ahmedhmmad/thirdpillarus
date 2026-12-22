@@ -144,6 +144,8 @@ describe('partners tab', () => {
   it('Distributions is offered only with the distributions permission', () => {
     expect(distributionsHome(withPerms(['distributions']))).toBe('/distributions');
     expect(distributionsHome(withPerms(['beneficiaries']))).toBeNull();
+    expect(distributionsHome(withPerms(['locations', 'distributions_view']))).toBe('/distributions');
+    expect(distributionsHome(withPerms(['locations']))).toBe('/locations'); // given to one person alone: otherwise nothing leads there
   });
 });
 

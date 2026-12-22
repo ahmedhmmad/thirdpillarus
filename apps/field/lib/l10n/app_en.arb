@@ -464,11 +464,11 @@
       "maxDays": {}
     }
   },
-  "errors_permission_denied": "Only {needsRole} can do this. You do not have the {missingPermission} permission in this country; ask a System Admin if you need it.",
+  "errors_permission_denied": "You do not have the {missingPermission} permission in this country. It usually comes with: {needsRole}. Ask a System Admin if you need it.",
   "@errors_permission_denied": {
     "placeholders": {
-      "needsRole": {},
-      "missingPermission": {}
+      "missingPermission": {},
+      "needsRole": {}
     }
   },
   "errors_permission_needed": "You need the {needsPermission} permission in {countryName} to see this. Ask a Country Manager or System Admin of that country to grant it, or remove that country from your selection.",
@@ -949,7 +949,9 @@
   "field_receipt_tabThumbprint": "Thumbprint",
   "field_receipt_takePhoto": "Take photo",
   "field_role_approveOverrides": "Approve overrides (Country Manager or System Admin)",
+  "field_role_caseWorker": "Case Worker",
   "field_role_countryManager": "Country Manager",
+  "field_role_editDistributions": "Edit distributions",
   "field_scan_backToScanner": "Back to scanner",
   "field_scan_cameraDenied": "The camera could not be opened. Allow camera access for this app in the phone settings, or type the code from the card below.",
   "field_scan_cancel": "Cancel – wrong person",

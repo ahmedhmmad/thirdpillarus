@@ -92,7 +92,7 @@ export class DistributionsController {
 
   @Get('distributions/staff')
   @AnyPermission(['distributions', 'distributions_view'], 'country')
-  @ApiOkResponse({ schema: { type: 'array', items: { type: 'object', required: ['id', 'name'], properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } } } }, description: 'Staff of the country whose role holds the distributions permission: id and display name only, for the assigned-staff list of a held-trust distribution.' })
+  @ApiOkResponse({ schema: { type: 'array', items: { type: 'object', required: ['id', 'name'], properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } } } }, description: 'Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a held-trust distribution.' })
   staff(@Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<StaffView[]> {
     return this.distributions.staff(req.ctx, country(c));
   }

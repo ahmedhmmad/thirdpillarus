@@ -470,6 +470,51 @@
         }
       }
     },
+    "/api/users/{id}/access": {
+      "put": {
+        "operationId": "UsersController_setAccess",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserAccessDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "own_permissions: another System Admin must change your permissions"
+          },
+          "409": {
+            "description": "permission_not_givable, duties_confirmation_required or admin_floor"
+          }
+        }
+      }
+    },
     "/api/users/{id}/roles": {
       "post": {
         "operationId": "UsersController_grant",
@@ -500,7 +545,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReasonDoc"
+                "$ref": "#/components/schemas/SystemAdminDoc"
               }
             }
           }
@@ -1157,6 +1202,9 @@
           }
         },
         "responses": {
+          "403": {
+            "description": "permission_denied: also needs beneficiaries in the family's country"
+          },
           "404": {
             "description": "program_not_found or household_not_found"
           }
@@ -8827,7 +8875,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Staff of the country whose role holds the distributions permission: id and display name only, for the assigned-staff list of a held-trust distribution.",
+            "description": "Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a held-trust distribution.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14811,6 +14859,10 @@
             "default": false,
             "description": "System Admin in every country"
           },
+          "confirmDuties": {
+            "type": "boolean",
+            "description": "Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged"
+          },
           "temporaryPassword": {
             "type": "string",
             "format": "password",
@@ -14823,6 +14875,106 @@
           "nameEn",
           "roles",
           "temporaryPassword"
+        ]
+      },
+      "CountryAccessDoc": {
+        "type": "object",
+        "properties": {
+          "countryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "system_admin",
+                "country_manager",
+                "finance",
+                "case_worker",
+                "intake_only",
+                "view_only",
+                "sharia_reviewer"
+              ]
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "description": "Everything the person holds there; an edit permission brings its view one",
+            "items": {
+              "type": "string",
+              "enum": [
+                "dashboard",
+                "intake",
+                "beneficiaries",
+                "records",
+                "records_edit",
+                "medical",
+                "distributions",
+                "locations",
+                "messages",
+                "zakat_assessment",
+                "export",
+                "audit",
+                "form_editor",
+                "country_settings",
+                "programs",
+                "tags",
+                "document_types",
+                "zakat_settings",
+                "approve_applications",
+                "approve_overrides",
+                "rates",
+                "ledger_record_spend",
+                "ledger_payout_revoke",
+                "users",
+                "zakat_review",
+                "assistance_log",
+                "partners",
+                "invitations",
+                "messaging_settings",
+                "consent_migration",
+                "distributions_view",
+                "programs_view"
+              ]
+            }
+          }
+        },
+        "required": [
+          "countryId",
+          "roles",
+          "permissions"
+        ]
+      },
+      "UserAccessDoc": {
+        "type": "object",
+        "properties": {
+          "access": {
+            "description": "Replaces what the person had; a country left out loses its roles",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryAccessDoc"
+            }
+          },
+          "opened": {
+            "description": "What the form showed when it was opened; 409 access_changed when the person has changed since",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryAccessDoc"
+            }
+          },
+          "confirmDuties": {
+            "type": "boolean",
+            "description": "Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Optional; recorded in the business audit log"
+          }
+        },
+        "required": [
+          "access"
         ]
       },
       "GrantRoleDoc": {
@@ -14844,6 +14996,10 @@
               "sharia_reviewer"
             ]
           },
+          "confirmDuties": {
+            "type": "boolean",
+            "description": "Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged"
+          },
           "reason": {
             "type": "string",
             "description": "Optional; recorded in the business audit log"
@@ -14853,6 +15009,19 @@
           "countryId",
           "role"
         ]
+      },
+      "SystemAdminDoc": {
+        "type": "object",
+        "properties": {
+          "confirmDuties": {
+            "type": "boolean",
+            "description": "Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Optional; recorded in the business audit log"
+          }
+        }
       },
       "ReasonDoc": {
         "type": "object",
@@ -14913,6 +15082,10 @@
               "grant",
               "revoke"
             ]
+          },
+          "confirmDuties": {
+            "type": "boolean",
+            "description": "Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged"
           },
           "reason": {
             "type": "string"

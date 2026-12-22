@@ -192,8 +192,8 @@ String? errorTextFor(
     'pending_rate_events' => t.errors_pending_rate_events(p('count')),
     'period_invalid' => t.errors_period_invalid(p('maxDays')),
     'permission_denied' => t.errors_permission_denied(
-      p('needsRole'),
       p('missingPermission'),
+      p('needsRole'),
     ),
     'permission_needed' => t.errors_permission_needed(
       p('needsPermission'),

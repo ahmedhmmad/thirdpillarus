@@ -2,6 +2,7 @@ import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import type { FileCompleteInput, FilePresignInput } from '@bms/shared';
 import { pgCode } from '../../platform/errors';
+import { rolesWith } from '../../platform/permission';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { type CollectionFileKind } from '../distributions/collection-files';
 import { FILE_STORE, PRESIGN_SECONDS, type FileStore } from '../families/file-store';
@@ -70,7 +71,7 @@ export class FilesService {
       throw new FieldError('file_not_expected', 'This file was not declared by the handover it is for, so it was not accepted. Send the handover first, then its files.');
     }
     if (!(await this.perms.can(ctx.userId, f.country_id, 'distributions'))) {
-      throw new ForbiddenException({ error: 'permission_denied', message: 'You do not have the permission for this. Ask a Country Manager to grant it.', params: { missingPermission: 'distributions' } });
+      throw new ForbiddenException({ error: 'permission_denied', message: 'You do not have the distributions permission in this country. Ask a System Admin if you need it.', params: { missingPermission: 'distributions', needsRole: rolesWith('distributions') } });
     }
     if (ctx.userId !== f.staff_user_id && !(await this.perms.can(ctx.userId, f.country_id, 'approve_overrides'))) {
       throw new FieldError('queue_owner_only', `These saved handovers belong to ${f.staff_name}, so only they, or a ${MANAGER} of this country, can send them. Ask ${f.staff_name} to sign in and send, or ask a ${MANAGER}.`, { ownerName: f.staff_name, needsRole: MANAGER });

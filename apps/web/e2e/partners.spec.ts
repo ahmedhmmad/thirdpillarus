@@ -12,8 +12,8 @@ test('a Case Worker sees no Partners tab and /partners names the missing permiss
   await expect(page.getByRole('navigation', { name: 'Admin and settings' }).getByRole('link', { name: 'Partners' })).toHaveCount(0);
   await page.goto('/partners');
   await expect(page.getByRole('alert')).toContainText('Partners (System Admin or Country Manager) permission');
-  await expect(page.getByRole('alert')).toContainText('Only System admin, Country manager can do this'); // who can, then who to ask
-  await expect(page.getByRole('alert')).toContainText('ask a System Admin');
+  await expect(page.getByRole('alert')).toContainText('It usually comes with: System admin, Country manager.'); // which roles bring it, then who to ask
+  await expect(page.getByRole('alert')).toContainText('Ask a System Admin');
   expect(seen.filter((r) => r.path.startsWith('/api/partners'))).toHaveLength(0);
 });
 

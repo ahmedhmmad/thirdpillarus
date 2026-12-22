@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UsersController_setAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{id}/roles": {
         parameters: {
             query?: never;
@@ -3431,17 +3447,44 @@ export interface components {
              * @default false
              */
             systemAdmin: boolean;
+            /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
+            confirmDuties?: boolean;
             /**
              * Format: password
              * @description Temporary password (Cognito pool policy: 12+ characters, upper and lower case, digit, symbol). Never stored or returned; 422 weak_password otherwise.
              */
             temporaryPassword: string;
         };
+        CountryAccessDoc: {
+            /** Format: uuid */
+            countryId: string;
+            roles: ("system_admin" | "country_manager" | "finance" | "case_worker" | "intake_only" | "view_only" | "sharia_reviewer")[];
+            /** @description Everything the person holds there; an edit permission brings its view one */
+            permissions: ("dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view")[];
+        };
+        UserAccessDoc: {
+            /** @description Replaces what the person had; a country left out loses its roles */
+            access: components["schemas"]["CountryAccessDoc"][];
+            /** @description What the form showed when it was opened; 409 access_changed when the person has changed since */
+            opened?: components["schemas"]["CountryAccessDoc"][];
+            /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
+            confirmDuties?: boolean;
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
+        };
         GrantRoleDoc: {
             /** Format: uuid */
             countryId: string;
             /** @enum {string} */
             role: "system_admin" | "country_manager" | "finance" | "case_worker" | "intake_only" | "view_only" | "sharia_reviewer";
+            /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
+            confirmDuties?: boolean;
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
+        };
+        SystemAdminDoc: {
+            /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
+            confirmDuties?: boolean;
             /** @description Optional; recorded in the business audit log */
             reason?: string;
         };
@@ -3456,6 +3499,8 @@ export interface components {
             permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view";
             /** @enum {string} */
             effect: "grant" | "revoke";
+            /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
+            confirmDuties?: boolean;
             reason?: string;
         };
         SettingsDoc: {
@@ -3975,6 +4020,46 @@ export interface operations {
             };
         };
     };
+    UsersController_setAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserAccessDoc"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description own_permissions: another System Admin must change your permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description permission_not_givable, duties_confirmation_required or admin_floor */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     UsersController_grant: {
         parameters: {
             query?: never;
@@ -4005,7 +4090,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReasonDoc"];
+                "application/json": components["schemas"]["SystemAdminDoc"];
             };
         };
         responses: {
@@ -4586,6 +4671,13 @@ export interface operations {
             };
         };
         responses: {
+            /** @description permission_denied: also needs beneficiaries in the family's country */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description program_not_found or household_not_found */
             404: {
                 headers: {
@@ -8637,7 +8729,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Staff of the country whose role holds the distributions permission: id and display name only, for the assigned-staff list of a held-trust distribution. */
+            /** @description Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a held-trust distribution. */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -37,7 +37,7 @@ export class PartnersController {
   ) {}
 
   @Get('partners')
-  @AnyPermission(['partners', 'distributions'], 'country')
+  @AnyPermission(['partners', 'distributions', 'programs'], 'country') // programs: who funds a program is part of its settings
   @ApiQuery({ name: 'q', required: false, description: 'Words of the name' })
   @ApiQuery({ name: 'status', required: false, enum: ['draft', 'active'] })
   @ApiQuery({ name: 'cursor', required: false })

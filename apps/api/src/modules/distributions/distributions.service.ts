@@ -1,7 +1,7 @@
 import { Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  Money, ROLES, ROLE_PERMISSIONS, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type UpdateDistributionInput,
+  effectivePermissions, Money, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type PermissionOverride, type Role, type UpdateDistributionInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
@@ -298,12 +298,15 @@ export class DistributionsService {
     });
   }
 
-  /** Active users with a role in the country whose role holds `distributions` (per-user overrides are not read here). */
+  /** Active users who hold `distributions` in the country: by their role, with the changes made for them alone. */
   staff(ctx: RequestCtx, countryId: string): Promise<StaffView[]> {
-    const roles = ROLES.filter((r) => ROLE_PERMISSIONS[r].includes('distributions'));
-    return withTx(ctx, async (tx) => (await sql<{ id: string; name_en: string; name_ar: string | null }>`
-      select distinct u.id, u.name_en, u.name_ar from users u join user_country_roles r on r.user_id = u.id
-      where r.country_id = ${countryId}::uuid and r.role = any (${roles}::text[]) and u.deactivated_at is null order by u.name_en, u.id`.execute(tx)).rows
+    return withTx(ctx, async (tx) => (await sql<{ id: string; name_en: string; roles: Role[]; changes: PermissionOverride[] }>`
+      select u.id, u.name_en, array_agg(r.role) as roles,
+        coalesce((select jsonb_agg(jsonb_build_object('permission', o.permission, 'effect', o.effect)) from user_permission_overrides o
+          where o.user_id = u.id and o.country_id = ${countryId}::uuid), '[]') as changes
+      from users u join user_country_roles r on r.user_id = u.id
+      where r.country_id = ${countryId}::uuid and u.deactivated_at is null group by u.id, u.name_en order by u.name_en, u.id`.execute(tx)).rows
+      .filter((u) => effectivePermissions(u.roles, u.changes).includes('distributions'))
       .map((u) => ({ id: u.id, name: u.name_en })));
   }
 

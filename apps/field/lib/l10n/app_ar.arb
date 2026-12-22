@@ -464,11 +464,11 @@
       "maxDays": {}
     }
   },
-  "errors_permission_denied": "لا يقوم بهذا إلا: {needsRole}. ليست لديك صلاحية {missingPermission} في هذا البلد؛ اطلب من مدير النظام إن كنت تحتاجها.",
+  "errors_permission_denied": "ليست لديك صلاحية {missingPermission} في هذا البلد. تأتي عادةً مع دور: {needsRole}. اطلبها من مدير النظام إن كنت تحتاجها.",
   "@errors_permission_denied": {
     "placeholders": {
-      "needsRole": {},
-      "missingPermission": {}
+      "missingPermission": {},
+      "needsRole": {}
     }
   },
   "errors_permission_needed": "تحتاج إلى صلاحية {needsPermission} في {countryName} لعرض هذا. اطلب من مدير الدولة أو مدير النظام منحها لك، أو أزل هذه الدولة من اختيارك.",
@@ -949,7 +949,9 @@
   "field_receipt_tabThumbprint": "بصمة الإبهام",
   "field_receipt_takePhoto": "التقاط صورة",
   "field_role_approveOverrides": "الموافقة على الاستثناءات (مدير الدولة أو مدير النظام)",
+  "field_role_caseWorker": "أخصائي الحالات",
   "field_role_countryManager": "مدير الدولة",
+  "field_role_editDistributions": "تعديل التوزيعات",
   "field_scan_backToScanner": "العودة إلى الماسح",
   "field_scan_cameraDenied": "تعذّر فتح الكاميرا. اسمح للتطبيق باستخدام الكاميرا من إعدادات الهاتف، أو اكتب الرمز الموجود على البطاقة في الحقل أدناه.",
   "field_scan_cancel": "إلغاء – شخص آخر",

@@ -10,9 +10,31 @@ export const InviteUserSchema = z.object({
 });
 export type InviteUserInput = z.output<typeof InviteUserSchema>;
 
+/** The admin has seen "This person could register, approve and pay a family alone." and saves anyway; it is logged. */
+const confirmDutiesSchema = z.boolean().optional();
+
+const countryAccessSchema = z.object({
+  countryId: uuidSchema,
+  roles: z.array(z.enum(ROLES)).min(1).max(ROLES.length),
+  permissions: z.array(z.enum(PERMISSIONS)).max(PERMISSIONS.length),
+}).strict();
+/**
+ * Everything one person may do (the Edit user form): their role or roles and their ticked permissions per country. It replaces
+ * what they had: a country left out loses its roles. System Admin in one country means System Admin in all of them.
+ */
+export const UserAccessSchema = z.object({
+  access: z.array(countryAccessSchema).min(1).max(50).refine((a) => new Set(a.map((x) => x.countryId)).size === a.length, { message: 'Send each country once.' }),
+  /** What the form showed when it was opened. When the person has changed since, the save is refused (`access_changed`). */
+  opened: z.array(countryAccessSchema).max(50).optional(),
+  confirmDuties: confirmDutiesSchema,
+  reason: optionalReasonSchema,
+}).strict();
+export type UserAccessInput = z.output<typeof UserAccessSchema>;
+
 export const GrantRoleSchema = z.object({
   countryId: uuidSchema,
   role: z.enum(ROLES),
+  confirmDuties: confirmDutiesSchema,
   reason: optionalReasonSchema,
 });
 export type GrantRoleInput = z.output<typeof GrantRoleSchema>;
@@ -24,12 +46,13 @@ export const OverrideSchema = z.object({
   countryId: uuidSchema,
   permission: z.enum(PERMISSIONS),
   effect: z.enum(['grant', 'revoke']),
+  confirmDuties: confirmDutiesSchema,
   reason: optionalReasonSchema,
 });
 export type OverrideInput = z.output<typeof OverrideSchema>;
 
 /** System Admin in every country for an existing user. */
-export const GrantSystemAdminSchema = z.object({ reason: optionalReasonSchema });
+export const GrantSystemAdminSchema = z.object({ confirmDuties: confirmDutiesSchema, reason: optionalReasonSchema });
 export type GrantSystemAdminInput = z.output<typeof GrantSystemAdminSchema>;
 
 export const DeactivateSchema = z.object({ reason: optionalReasonSchema });
@@ -44,6 +67,7 @@ export const CreateUserSchema = InviteUserSchema.extend({
   roles: z.array(z.object({ countryId: uuidSchema, role: z.enum(ROLES) })).min(0).max(50),
   /** System Admin in every country, on top of any per-country roles. */
   systemAdmin: z.boolean().default(false),
+  confirmDuties: confirmDutiesSchema,
   temporaryPassword: z.string().max(1024),
 }).refine((v) => v.roles.length > 0 || v.systemAdmin, {
   path: ['roles'],
