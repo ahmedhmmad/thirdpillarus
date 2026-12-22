@@ -30,7 +30,7 @@ const EMPTY = { items: [], nextCursor: null };
 // Every route of src/app/routes.tsx that renders a screen, with the data its screen reads.
 const ROUTES = [
   '/', '/beneficiaries', `/beneficiaries/${H1}?country=${EG}`, '/review', '/import', '/intake', '/zakat-settings',
-  '/users', '/countries', '/programs', '/rates', '/audit', '/locations', '/partners', '/distributions', '/distributions/new', '/__ui',
+  '/users', '/countries', '/programs', '/program-settings', '/rates', '/audit', '/locations', '/partners', '/distributions', '/distributions/new', '/__ui',
 ];
 
 /** Presses Tab up to 15 times; every stop that lands on an element has a visible focus outline. */

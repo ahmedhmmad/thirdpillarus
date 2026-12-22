@@ -119,7 +119,7 @@ forEachLook('shell', async ({ page, lang, vp }) => {
   // --- An admin page: the admin row shows Users as current; "Admin & settings" is current in the sidebar.
   await page.goto('/users');
   const adminRow = page.getByRole('navigation', { name: T.nav.adminLabel, exact: true });
-  await expect(adminRow.getByRole('link')).toHaveText([T.nav.users, T.nav.countries, T.nav.audit]);
+  await expect(adminRow.getByRole('link')).toHaveText([T.nav.users, T.nav.countries, T.nav.programSettings, T.nav.audit]);
   const users = adminRow.getByRole('link', { name: T.nav.users, exact: true });
   await expect(users).toHaveAttribute('aria-current', 'page');
   await expect(users).toHaveCSS('border-bottom-width', '3px');

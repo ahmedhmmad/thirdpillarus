@@ -2,12 +2,13 @@ import { expect } from '@playwright/test';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { dashboard, figures, fullMe, RECENT } from '../dashboard-fixtures';
-import { adminMe, caseWorkerMe, countries, EG, GZ, mockApi, programs } from '../helpers';
+import { adminMe, caseWorkerMe, countries, EG, GZ, mockApi } from '../helpers';
+import { allRules, catalogue, orphanSettings } from '../program-fixtures';
 import { expectContrast } from './a11y';
 import { LONG_AR_NAME, REF } from './fixtures';
 import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
 
-// The Phase 5b screens, checked in en and ar at desktop and mobile widths: the tags screen and the program rules editor, the evacuation edit
+// The Phase 5b screens, checked in en and ar at desktop and mobile widths: the tags screen and the program settings page, the evacuation edit
 // and the outside aid tab on the profile, the program fit step of intake, and the dashboard's By tag / Outside aid / Possible same home blocks.
 // (Possible same home has its own spec, home-matches.spec.ts.)
 const PROG = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
@@ -19,7 +20,7 @@ const TAGS = [
   tag('a1000000-0000-4000-8000-000000000004', 'amputee', 'Amputee', 'مبتور الأطراف', [{ field: 'conditions', op: 'includes', value: 'amputee' }], 21, false),
 ];
 const programsList = { items: [{ id: PROG, code: 'gca_w', nameEn: 'General Cash - Widows', nameAr: 'نقد عام للأرامل', active: true, countryIds: [GZ] }], nextCursor: null };
-const tagsMe = { ...adminMe, countries: [{ ...adminMe.countries[0]!, permissions: [...adminMe.countries[0]!.permissions, 'tags', 'beneficiaries', 'records'] }] };
+const tagsMe = { ...adminMe, countries: [{ ...adminMe.countries[0]!, permissions: [...adminMe.countries[0]!.permissions, 'tags', 'beneficiaries', 'records', 'partners', 'locations'] }] };
 
 forEachLook('tags screen', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
@@ -38,19 +39,39 @@ forEachLook('tags screen', async ({ page, lang, vp }) => {
   await snap(page, `tags-${lang}-${vp}`, { fullPage: true });
 });
 
-forEachLook('program rules editor', async ({ page, lang, vp }) => {
+forEachLook('program settings', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
-  await mockApi(page, withLang(tagsMe, lang), {
-    'GET /api/programs': programs, 'GET /api/tags': TAGS, 'GET /api/countries': countries,
-    [`GET /api/programs/${PROG}/rules`]: { programId: PROG, rules: [{ field: 'tags', op: 'includes', value: 'widow' }, { field: 'memberCount', op: 'at_least', value: 3 }], updatedAt: null },
+  const seen = await mockApi(page, withLang(tagsMe, lang), {
+    'GET /api/programs': catalogue, 'GET /api/programs/rules': allRules, 'GET /api/tags': TAGS, 'GET /api/countries': countries,
+    [`GET /api/programs/${PROG}/rules`]: { programId: PROG, rules: [{ field: 'tags', op: 'includes', value: 'orphan' }, { field: 'memberCount', op: 'at_least', value: 3 }], updatedAt: null },
+    [`GET /api/programs/${PROG}/settings`]: orphanSettings,
+    'GET /api/partners': { items: [{ id: 'm1', name: 'Masjid Al-Noor', status: 'active', programIds: [PROG] }, { id: 'm2', name: 'Hope Relief', status: 'active', programIds: [] }], nextCursor: null },
+    'GET /api/locations': { items: [{ id: orphanSettings.schedule.locationId, name: 'Gaza City office', active: true }], nextCursor: null },
   });
-  await page.goto('/programs');
-  await expect(page.locator('.page-header h1')).toHaveText(T.programs.title);
-  await page.locator('section[aria-labelledby="pr-h"] select').first().selectOption(PROG);
-  await expect(page.getByTestId('rule-row').first()).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-12T10:00:00Z'));
+  await page.goto(`/program-settings?in=${GZ}&program=${PROG}`);
+  await expect(page.locator('.page-header h1')).toHaveText(T.programs.settings.title);
+  await expect(page.locator('a[aria-current="page"]', { hasText: T.nav.programSettings })).toBeVisible();
+  await expect(page.getByTestId('rule-row')).toHaveCount(2);
+  await expect(page.locator('.ps-next li')).toHaveCount(4);
+  await expect(page.locator('.ps-swatch')).toHaveCount(8);
   await expectNoPageOverflow(page);
-  await expectNoClippedText(page, '.table td, .badge, .tg-card label, .tg-card h2');
-  await snap(page, `program-rules-${lang}-${vp}`, { fullPage: true });
+  await expectNoClippedText(page, '.tg-card label, .tg-card h2, .ps-tile *, .ps-next li, .ps-funder');
+  await expectContrast(page, 'main.app-main *');
+  await snap(page, `program-settings-${lang}-${vp}`, { fullPage: true });
+  expect(seen.filter((r) => r.method !== 'GET')).toEqual([]); // looking changes nothing
+});
+
+forEachLook('new program', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(tagsMe, lang), { 'GET /api/programs': catalogue, 'GET /api/programs/rules': allRules, 'GET /api/countries': countries, 'GET /api/tags': TAGS, 'GET /api/partners': { items: [], nextCursor: null }, 'GET /api/locations': { items: [], nextCursor: null } });
+  await page.goto(`/program-settings?in=${GZ}&new=1`);
+  await expect(page.locator('form.pg-create')).toBeVisible();
+  await expect(page.locator('.page-header h1')).toHaveText(T.programs.settings.title);
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.pg-create label, .pg-create h2');
+  await expectContrast(page, 'main.app-main *');
+  await snap(page, `program-new-${lang}-${vp}`, { fullPage: true });
 });
 
 // The profile: the household fixture of household.spec.ts, trimmed to the head and one child with a medical need.

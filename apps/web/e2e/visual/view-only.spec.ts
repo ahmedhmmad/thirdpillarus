@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { countries, GZ, mockApi } from '../helpers';
+import { allRules, catalogue } from '../program-fixtures';
 import { DET_ID, DET_RECIPIENTS, DET_SHEET, detailRoutes, distributionRoutes, LIST, manager } from '../distributions-fixtures';
 import { expectContrast } from './a11y';
 import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
@@ -14,13 +15,6 @@ const sysAdmin = {
 const worker = {
   id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', email: 'cw@example.org', name_ar: 'أمل', name_en: 'Amal', locale: 'en', isSystemAdmin: false,
   countries: [{ countryId: GZ, code: 'GZ', roles: ['case_worker'], permissions: ['dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'distributions', 'assistance_log', 'programs_view'] }],
-};
-const PROGRAMS = {
-  items: [
-    { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', code: 'orphan_sponsorship', nameAr: 'كفالة أيتام', nameEn: 'Orphan Sponsorship', active: true, oneOff: false, chooseChildren: true, extraCashDetails: false, countryIds: [GZ] },
-    { id: 'dddddddd-dddd-4ddd-8ddd-ddddddddddde', code: 'general_cash', nameAr: 'مساعدة نقدية عامة', nameEn: 'General Cash', active: true, oneOff: true, chooseChildren: false, extraCashDetails: true, countryIds: [GZ] },
-  ],
-  nextCursor: null,
 };
 
 forEachLook('distributions-list-view-only', async ({ page, lang, vp }) => {
@@ -56,13 +50,14 @@ forEachLook('distribution-detail-view-only', async ({ page, lang, vp }) => {
 
 forEachLook('programs-view-only', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
-  await mockApi(page, withLang(worker, lang), { 'GET /api/programs': PROGRAMS, 'GET /api/countries': countries });
+  await mockApi(page, withLang(worker, lang), { 'GET /api/programs': catalogue, 'GET /api/programs/rules': allRules, 'GET /api/countries': countries });
   await page.goto('/programs');
   await expect(page.locator('.page-header h1')).toHaveText(T.programs.title);
   await expect(page.locator('.pg-view-only')).toHaveText(T.programs.viewOnly);
-  await expect(page.locator('form.pg-create')).toHaveCount(0);
-  await expect(page.locator('.pg-table input, .pg-table select, .pg-table button')).toHaveCount(0);
-  await expect(page.locator('.pg-table tbody tr')).toHaveCount(2);
+  await expect(page.locator('.page-header a, .page-header button')).toHaveCount(0);
+  await expect(page.locator('.pg-table a, .pg-table input, .pg-table select, .pg-table button')).toHaveCount(0);
+  await expect(page.locator('.pg-table tbody tr')).toHaveCount(4);
+  await expect(page.locator('.pg-rule').first()).toBeVisible();
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.table td');
   await expectContrast(page, 'main.app-main *');

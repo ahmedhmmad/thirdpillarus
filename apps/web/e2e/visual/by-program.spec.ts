@@ -9,7 +9,7 @@ import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang 
 const me = { ...caseWorkerMe, countries: caseWorkerMe.countries.map((c) => ({ ...c, permissions: ['dashboard', 'beneficiaries', 'export'] })) };
 const COUNTRY = me.countries[0]!.countryId;
 const P1 = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-const PROGRAMS = { items: [{ id: P1, code: 'food', nameAr: 'طرود غذائية', nameEn: 'Food parcels', active: true, countryIds: [COUNTRY] }], nextCursor: null };
+const PROGRAMS = { items: [{ id: P1, code: 'food', nameAr: 'طرود غذائية', nameEn: 'Food parcels', active: true, countryIds: [COUNTRY], settings: [{ countryId: COUNTRY, frequency: 'quarterly', amount: { amount: '900.00', currency: 'EGP' }, slots: null, startMonth: null, endMonth: null }] }], nextCursor: null };
 const row = (n: number, status: string, name: string, over: Record<string, unknown> = {}) => ({ householdId: `a${n}000000-0000-4000-8000-000000000000`, familyId: `FAM-00${n}`, name, covers: 3 + n, status, enrolledOn: '2026-11-02', lastAidOn: n === 1 ? '2026-12-01' : null, caseWorker: 'Amal Haddad', ...over });
 const VIEW = {
   program: { id: P1, nameEn: 'Food parcels', nameAr: 'طرود غذائية', activeCount: 2 },
@@ -22,7 +22,7 @@ forEachLook('by program', async ({ page, lang, vp }) => {
   await page.goto('/beneficiaries/by-program');
   await expect(page.locator('.page-header h1')).toHaveText(T.beneficiaries.title);
   await expect(page.locator('.bp-name')).toHaveText(lang === 'ar' ? 'طرود غذائية' : 'Food parcels');
-  await expect(page.locator('.bp-count')).toHaveText(lang === 'ar' ? 'شهري · مصر' : 'Monthly · Egypt');
+  await expect(page.locator('.bp-count')).toHaveText(lang === 'ar' ? /^كل 3 أشهر · .*900.* · مصر$/ : /^Every 3 months · .*900.* · Egypt$/);
   await expect(page.locator('.bp-chips .pill')).toHaveCount(5);
   await expect(page.locator('.bp-chips .pill[aria-pressed="true"]')).toHaveText(T.byProgram.all);
   await expect(page.getByRole('button', { name: T.byProgram.csv })).toBeVisible();
