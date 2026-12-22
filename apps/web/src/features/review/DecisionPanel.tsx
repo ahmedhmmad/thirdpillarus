@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DENY_REASONS, type OutsideAidReview, type ProgramFit, type ReviewKind, type SuggestedProgram } from '@bms/shared';
+import { DENY_REASONS, type OutsideAidReview, type ProgramFit, type CallLog, type NextDistribution, type ReviewKind, type SuggestedProgram } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, type Page } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
@@ -20,6 +20,9 @@ export interface QueueItem {
   program?: SuggestedProgram | null;
   /** On application_needed items, for records holders. */
   note?: string | null;
+  /** On message_problem items ("Call needed"). */
+  calls?: CallLog[] | null;
+  nextDistribution?: NextDistribution | null;
   assignee: { nameAr: string | null; nameEn: string | null } | null;
   decider: { nameAr: string | null; nameEn: string | null } | null;
   person: { id: string; nameAr: string | null; nameEn: string | null } | null;
@@ -28,7 +31,7 @@ export interface QueueItem {
   createdAt: string;
   decidedAt: string | null;
   decidedBy: string | null;
-  decision: { decision?: string; outcome?: string; handled?: boolean; auto?: string; reason?: string; programIds?: string[] } | null;
+  decision: { decision?: string; outcome?: string; handled?: boolean; auto?: string; call?: string; reason?: string; programIds?: string[] } | null;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);

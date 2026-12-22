@@ -22,14 +22,14 @@ import { homeErrorKey, type HomeMatch, type HomeMatchesView } from '../home-matc
 import { CompletedReviews } from './CompletedReviews';
 import { ApplicationPanel, SafeguardingPanel, ZakatPanel, type QueueItem } from './DecisionPanel';
 import { InvitePanel } from '../invitations/InvitePanel';
-import { AidReviewed, ApplicationNeededDone, DenySuggestionPanel, OutsideAidPanel, SuggestionActions } from './KindPanels';
+import { AidReviewed, ApplicationNeededDone, CallInfo, DenySuggestionPanel, LogCallPanel, OutsideAidPanel, SuggestionActions } from './KindPanels';
 import './review.css';
 import { DistributionItems } from './DistributionItems';
 import { MessagingItems } from './MessagingItems';
 import { MoneyItems } from './MoneyItems';
 import { canReviewQueue, canSeeDistributions, canSeeMessaging, canSeeMoney, daysWaiting, isLate, isOverdue, itemText, reviewErrorKey } from './review-model';
 
-type Mode = 'approve' | 'waiting_list' | 'deny' | 'visit' | 'zakat' | 'aid' | 'deny_suggestion' | 'share';
+type Mode = 'approve' | 'waiting_list' | 'deny' | 'visit' | 'zakat' | 'aid' | 'deny_suggestion' | 'share' | 'call';
 type Country = { countryId: string; permissions: string[] };
 /** The queue, and the lists with their own screens: money, distributions, messaging. */
 type View = 'queue' | 'money' | 'distributions' | 'messaging';
@@ -173,6 +173,7 @@ export function Queue({ country, kind, mine, lang }: { country: Country; kind: s
                   </div>
                   <p className="rv-what">{itemText(i, t, lang)}</p>
                   {i.person && i.kind !== 'application_needed' && <p className="rv-meta">{t('review.person')}: <span dir="auto">{nameOf(i.person, lang)}</span></p>}
+                  {i.kind === 'message_problem' && <CallInfo item={i} countryId={countryId} records={records} lang={lang} />}
                   {i.zakat && <p className="rv-meta">{t('review.zakatNow')}: <ZakatStatus status={i.zakat.status} /></p>}
                   <Waiting since={i.createdAt} who={nameOf(i.assignee, lang)} />
                 </div>
@@ -181,8 +182,8 @@ export function Queue({ country, kind, mine, lang }: { country: Country; kind: s
                   {i.kind === 'message_problem' && perms.includes('messages') && <Link className="rv-open" to="/messages?tab=attention">{t('review.openMessages')}</Link>}
                   {i.kind === 'reply' && perms.includes('beneficiaries') && <Link className="rv-open" to={`${record(i)}&tab=reach`}>{t('review.readReply')}</Link>}
                   {records && (
-                    <Link className={i.kind === 'missing_documents' ? 'rv-open rv-open-main' : 'rv-open'} to={record(i)}>
-                      {t(i.kind === 'application' || i.kind === 'safeguarding_visit' || i.kind === 'program_suggestion' ? 'review.view' : 'review.openRecord')}
+                    <Link className={i.kind === 'missing_documents' ? 'rv-open rv-open-main' : 'rv-open'} to={i.kind === 'message_problem' ? `${record(i)}&tab=reach` : record(i)}>
+                      {t(i.kind === 'application' || i.kind === 'safeguarding_visit' || i.kind === 'program_suggestion' ? 'review.view' : i.kind === 'message_problem' ? 'review.call.contact' : 'review.openRecord')}
                     </Link>
                   )}
                   {i.kind === 'application' && isApprover && (
@@ -195,8 +196,9 @@ export function Queue({ country, kind, mine, lang }: { country: Country; kind: s
                   {i.kind === 'safeguarding_visit' && isApprover && <button type="button" className="primary compact" onClick={() => setPanel({ id: i.id, mode: 'visit' })}>{t('review.recordVisit')}</button>}
                   {i.kind === 'zakat_review' && perms.includes('zakat_review') && <button type="button" className="primary compact" onClick={() => setPanel({ id: i.id, mode: 'zakat' })}>{t('review.decideZakat')}</button>}
                   {((i.kind === 'message_problem' && perms.includes('messages')) || (i.kind === 'reply' && perms.includes('beneficiaries'))) && (
-                    <button type="button" className="primary compact" disabled={handled.isPending} onClick={() => handled.mutate({ id: i.id, kind: i.kind as 'message_problem' | 'reply' })}>{t('review.markHandled')}</button>
+                    <button type="button" className={i.kind === 'message_problem' ? 'compact' : 'primary compact'} disabled={handled.isPending} onClick={() => handled.mutate({ id: i.id, kind: i.kind as 'message_problem' | 'reply' })}>{t('review.markHandled')}</button>
                   )}
+                  {i.kind === 'message_problem' && canEdit && <button type="button" className="primary compact" onClick={() => setPanel({ id: i.id, mode: 'call' })}>{t('review.call.log')}</button>}
                   {i.kind === 'program_suggestion' && isApprover && <SuggestionActions item={i} countryId={countryId} canIntake={perms.includes('intake')} onDeny={() => setPanel({ id: i.id, mode: 'deny_suggestion' })} />}
                   {i.kind === 'application_needed' && perms.includes('intake') && <Link className="rv-open rv-open-main" to="/intake">{t('review.startApplication')}</Link>}
                   {i.kind === 'application_needed' && perms.includes('invitations') && (
@@ -209,7 +211,7 @@ export function Queue({ country, kind, mine, lang }: { country: Country; kind: s
                   {i.kind === 'outside_aid' && canEdit && <AidReviewed item={i} countryId={countryId} label={t('review.aid.noChanges')} />}
                 </div>
               </div>
-              {panel?.id === i.id && (panel.mode === 'aid' ? <OutsideAidPanel item={i} countryId={countryId} canEdit={canEdit} lang={lang} /> : panel.mode === 'deny_suggestion' ? <DenySuggestionPanel item={i} countryId={countryId} onClose={close} /> : panel.mode === 'share' ? <InvitePanel countryIds={[countryId]} onClose={close} /> : panel.mode === 'visit' ? <SafeguardingPanel item={i} countryId={countryId} onClose={close} /> : panel.mode === 'zakat' ? <ZakatPanel item={i} countryId={countryId} onClose={close} /> : <ApplicationPanel item={i} countryId={countryId} mode={panel.mode} onClose={close} />)}
+              {panel?.id === i.id && (panel.mode === 'aid' ? <OutsideAidPanel item={i} countryId={countryId} canEdit={canEdit} lang={lang} /> : panel.mode === 'deny_suggestion' ? <DenySuggestionPanel item={i} countryId={countryId} onClose={close} /> : panel.mode === 'call' ? <LogCallPanel item={i} countryId={countryId} name={titleOf(i)} onClose={close} /> : panel.mode === 'share' ? <InvitePanel countryIds={[countryId]} onClose={close} /> : panel.mode === 'visit' ? <SafeguardingPanel item={i} countryId={countryId} onClose={close} /> : panel.mode === 'zakat' ? <ZakatPanel item={i} countryId={countryId} onClose={close} /> : <ApplicationPanel item={i} countryId={countryId} mode={panel.mode} onClose={close} />)}
             </article>
           ))}
         </div>

@@ -3,6 +3,7 @@ import { ApiBody, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
 import {
   ApplicationNeededSchema,
+  CallLogSchema,
   CountryIdsQuerySchema,
   PageQuerySchema,
   REVIEW_KINDS,
@@ -14,6 +15,7 @@ import {
   ZakatReviewSchema,
   uuidSchema,
   type ApplicationNeededInput,
+  type CallLogInput,
   type PageQuery,
   type ReviewCounts,
   type ReviewDecisionInput,
@@ -117,6 +119,15 @@ export class ReviewController {
   @ApiBody({ schema: obj({ note: str }) })
   messageProblemHandled(@Param('id', uuidParam) id: string, @Body(new ZodPipe(z.object({ note: z.string().trim().max(500).optional() }))) body: { note?: string }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.review.messageProblemHandled(req.ctx, countryId.toLowerCase(), id, body.note);
+  }
+
+  /** A call to the family of a "Call needed" item: reached closes the item, not reached keeps it open. Needs `records_edit`: the call is part of the family's record. */
+  @Post('review/:id/calls')
+  @Permission('records_edit', 'country')
+  @Idempotent()
+  @ApiBody({ schema: obj({ reached: { type: 'boolean' }, note: str }, ['reached']) })
+  logCall(@Param('id', uuidParam) id: string, @Body(new ZodPipe(CallLogSchema)) body: CallLogInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.logCall(req.ctx, countryId.toLowerCase(), id, body);
   }
 
   /** A family's reply read and dealt with. Needs `beneficiaries`: the reply is read on the household profile. */

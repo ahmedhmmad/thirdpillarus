@@ -69,6 +69,7 @@ function aidText(a: OutsideAidReview, t: TFunction, lang: Lang): string {
 export function itemText(i: { kind: string; household: { source: string; people: number; familyType: string | null }; missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null; outsideAid?: OutsideAidReview | null; program?: SuggestedProgram | null; note?: string | null }, t: TFunction, lang: Lang): string {
   if (i.program) return t('review.suggested', { program: lang === 'ar' ? i.program.nameAr : i.program.nameEn });
   if (i.kind === 'application_needed') return [t('review.applicationWhat'), i.note ? t('review.applicationNote', { note: i.note }) : ''].filter(Boolean).join(' · ');
+  if (i.kind === 'message_problem') return t('review.call.what');
   if (i.outsideAid) return aidText(i.outsideAid, t, lang);
   const family = i.household.familyType ? t(`beneficiaries.familyShort.${i.household.familyType}`, { defaultValue: '' }) : '';
   const parts = i.kind === 'missing_documents' && i.missingDocuments?.length
@@ -120,7 +121,7 @@ const CODES = new Set([
   'safeguarding_pending', 'own_intake', 'already_decided', 'changed_since', 'stale_assessment', 'no_settings', 'not_pending_review', 'program_unavailable',
   'visit_in_future', 'not_decider', 'undo_window_closed', 'not_decided', 'wrong_kind',
   'program_fit_not_sent', 'program_fit_changed',
-  'not_active', 'already_enrolled', 'suggestion_needs_details', 'person_not_in_family', 'application_needed_open',
+  'message_problem_not_open', 'not_active', 'already_enrolled', 'suggestion_needs_details', 'person_not_in_family', 'application_needed_open',
 ]);
 
 /** The i18n key for a review failure. Never the server's English text. */

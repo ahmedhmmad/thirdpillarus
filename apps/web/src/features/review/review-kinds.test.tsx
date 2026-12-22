@@ -218,3 +218,49 @@ describe('completed reviews', () => {
     expect(await done({ kind: 'outside_aid', decision: { handled: true } })).toBe(en.review.result.outside_aid);
   });
 });
+
+describe('call needed', () => {
+  const next = { title: 'Winter food parcels', date: '2026-12-16', startTime: '09:00', endTime: '15:00', lateUntil: '2026-12-23', place: 'Community centre', address: 'Block 4, Deir al-Balah' };
+  const call = (o: object = {}) => ({ kind: 'message_problem', calls: [], nextDistribution: next, ...o });
+
+  it('shows what to tell the family and where to find their number', async () => {
+    mount(call());
+    const box = await screen.findByRole('group', { name: en.review.call.next });
+    expect(box.textContent).toBe('Winter food parcels16 Dec 2026 · 09:00–15:00Community centre · Block 4, Deir al-BalahBring the Family ID Card or digital ID · late collection until 23 Dec 2026');
+    expect(screen.getByText(en.review.kinds.message_problem)).toBeTruthy();
+    expect(screen.getByRole('link', { name: en.review.call.contact }).getAttribute('href')).toBe(`/beneficiaries/${HH}?country=${GZ}&tab=reach`);
+    none(en.review.markHandled); // needs `messages`
+  });
+
+  it('nothing scheduled is said, and earlier attempts are listed', async () => {
+    mount(call({ nextDistribution: null, calls: [{ id: 'c1', at: new Date().toISOString(), by: { nameAr: null, nameEn: 'Amina' }, reached: false, note: 'Rang out' }] }));
+    expect(await screen.findByText(en.review.call.none)).toBeTruthy();
+    expect(screen.getByRole('list', { name: en.review.call.attempts }).textContent).toBe('Not reached · Today · Amina · Rang out');
+  });
+
+  it('Log call needs an outcome and sends it with the note', async () => {
+    mount(call());
+    fireEvent.click(await button(en.review.call.log));
+    const save = (await button(en.review.call.save)) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(en.review.call.notReached));
+    fireEvent.change(screen.getByLabelText(en.review.call.note), { target: { value: 'Rang out ' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    expect(posted()[0]).toMatchObject({ path: `/api/review/${I}/calls`, body: { reached: false, note: 'Rang out' } });
+    expect(posted()[0]!.headers.get('idempotency-key')).toBeTruthy();
+  });
+
+  it('someone who may not edit the record sees no Log call; Arabic reads right to left with Latin digits', async () => {
+    mount(call(), ['beneficiaries', 'records', 'messages'], 'ar');
+    expect((await screen.findByRole('group', { name: ar.review.call.next })).textContent).toMatch(/16.*2026.*09:00–15:00.*23.*2026/);
+    none(ar.review.call.log);
+    expect(await button(ar.review.markHandled)).toBeTruthy();
+  });
+
+  it('a reached call shows in Completed reviews', async () => {
+    items = [{ ...base, status: 'done', decidedAt: new Date().toISOString(), kind: 'message_problem', decision: { call: 'reached' } }];
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><I18nextProvider i18n={createI18n('en')}><CompletedReviews country={{ countryId: GZ, permissions: CASE_WORKER }} /></I18nextProvider></QueryClientProvider></MemoryRouter>);
+    expect((await screen.findByTestId('review-result')).textContent).toBe(en.review.result.reached);
+  });
+});

@@ -6,10 +6,14 @@ import { NOT_NOW_REASONS } from '@bms/shared';
 import { api } from '../../api/client';
 import { useCountries } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
-import type { Lang } from '../../i18n/format';
+import { TextInput } from '../../ui/inputs';
+import { Ltr } from '../../ui/Ltr';
+import { PillGroup } from '../../ui/PillGroup';
+import { formatDay, type Lang } from '../../i18n/format';
+import { nameOf } from '../beneficiaries/types';
 import { OutsideAid } from '../beneficiaries/OutsideAid';
 import { PanelForm, type QueueItem } from './DecisionPanel';
-import { denyBody, keyFor, reviewErrorKey } from './review-model';
+import { daysAgoText, denyBody, keyFor, reviewErrorKey } from './review-model';
 
 /** One POST on a review item: one Idempotency-Key per distinct body, and the queue and its counts are read again after it. */
 export function useItemPost(countryId: string, itemId: string, path: string, onDone?: () => void) {
@@ -103,5 +107,55 @@ export function ApplicationNeededDone({ item, countryId }: { item: QueueItem; co
       {m.isError && <Notice kind="error">{t(reviewErrorKey(m.error))}</Notice>}
       <button type="button" className="compact" disabled={m.isPending} onClick={() => m.mutate({})}>{t('review.applicationDone')}</button>
     </>
+  );
+}
+
+/** What to tell the family on the call: their next distribution, and the calls made so far. */
+export function CallInfo({ item, countryId, records, lang }: { item: QueueItem; countryId: string; records: boolean; lang: Lang }) {
+  const { t } = useTranslation();
+  const timeZone = useCountries().data?.items.find((c) => c.id === countryId)?.timeZone;
+  const d = item.nextDistribution;
+  const time = d?.startTime ? [d.startTime, d.endTime].filter(Boolean).join('–') : '';
+  return (
+    <>
+      {records && (
+        <div className="rv-next" role="group" aria-label={t('review.call.next')}>
+          {d ? (
+            <>
+              <strong dir="auto">{d.title}</strong>
+              <span>{formatDay(d.date, lang)}{time && <> · <Ltr>{time}</Ltr></>}</span>
+              <span dir="auto">{d.place} · {d.address}</span>
+              <span className="rv-meta">{t('review.call.bring')}{d.lateUntil && ` · ${t('review.call.late', { date: formatDay(d.lateUntil, lang) })}`}</span>
+            </>
+          ) : <span>{t('review.call.none')}</span>}
+        </div>
+      )}
+      {!!item.calls?.length && (
+        <ul className="rv-calls" aria-label={t('review.call.attempts')}>
+          {item.calls.map((c) => (
+            <li key={c.id}>
+              {t(c.reached ? 'review.call.reached' : 'review.call.notReached')} · {daysAgoText(c.at, lang, timeZone)}
+              {nameOf(c.by, lang) && <> · <bdi>{nameOf(c.by, lang)}</bdi></>}
+              {c.note && <> · <bdi>{c.note}</bdi></>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** Reached closes the item; Not reached keeps it in the queue with the attempt listed. */
+export function LogCallPanel({ item, countryId, name, onClose }: { item: QueueItem; countryId: string; name: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const [reached, setReached] = useState('');
+  const [note, setNote] = useState('');
+  const body = reached ? { reached: reached === 'yes', ...(note.trim() ? { note: note.trim() } : {}) } : null;
+  const m = useItemPost(countryId, item.id, 'calls', onClose);
+  return (
+    <PanelForm id={`panel-${item.id}`} title={t('review.call.title', { name })} confirm={t('review.call.save')} body={body} mutation={{ ...m, mutate: () => m.mutate(body!) }} onClose={onClose} mode="waiting_list">
+      <PillGroup name={`reached-${item.id}`} legend={t('review.call.outcome')} value={reached} options={[['yes', t('review.call.reached')], ['no', t('review.call.notReached')]]} onChange={setReached} />
+      <Field id={`note-${item.id}`} label={t('review.call.note')}>{(id) => <TextInput id={id} maxLength={500} value={note} onValueChange={setNote} />}</Field>
+    </PanelForm>
   );
 }

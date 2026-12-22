@@ -61,6 +61,7 @@ export function CompletedReviews({ country }: { country: { countryId: string; pe
   const result = (i: QueueItem): string => {
     const d = i.decision;
     if (d?.auto === 'not_needed') return t('review.result.not_needed');
+    if (d?.call) return t('review.result.reached');
     if (i.kind === 'program_suggestion') return `${t(`review.result.${d?.decision ?? 'approve'}`)}${i.program ? ` · ${nameFor(i.program, lang)}` : ''}${d?.decision === 'deny' && d.reason ? ` · ${t(`programFit.reasons.${d.reason}`)}` : ''}`;
     if (i.kind !== 'application') return t(`review.result.${i.kind === 'safeguarding_visit' ? 'visit' : i.kind === 'zakat_review' ? 'zakat' : i.kind === 'missing_documents' ? 'documents' : i.kind === 'outside_aid' || i.kind === 'application_needed' ? i.kind : 'handled'}`);
     const more = d?.decision === 'deny' ? [d.reason ? t(`review.denyReasons.${d.reason}`) : ''] : (d?.programIds ?? []).map((id) => { const p = programs?.find((x) => x.id === id); return p ? nameFor(p, lang) : ''; });

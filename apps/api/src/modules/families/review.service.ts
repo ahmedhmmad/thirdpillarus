@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { sql, type Kysely } from 'kysely';
 import {
   asksCash, asksChildren, decisionKey, decisionPrefix, fitExtrasOf, suggestionFactsKey,
-  type ApplicationNeededInput, type OutsideAidReview, type Page, type PageQuery, type ReviewCounts, type ReviewDecisionInput, type ReviewDoneCounts, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type SuggestedProgram, type SuggestionDecisionInput, type ZakatOutcome, type ZakatReviewInput,
+  type ApplicationNeededInput, type CallLog, type CallLogInput, type NextDistribution, type OutsideAidReview, type Page, type PageQuery, type ReviewCounts, type ReviewDecisionInput, type ReviewDoneCounts, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type SuggestedProgram, type SuggestionDecisionInput, type ZakatOutcome, type ZakatReviewInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
@@ -35,6 +35,10 @@ export interface ReviewItemDto {
   program: SuggestedProgram | null;
   /** On application_needed items, for a viewer who holds `records`. */
   note: string | null;
+  /** On message_problem items: the calls made, newest first. */
+  calls: CallLog[] | null;
+  /** On message_problem items, for a viewer who holds `records`: null when nothing is scheduled. */
+  nextDistribution: NextDistribution | null;
   assignedTo: string | null;
   /** Who it waits for: the assignee, else the family's case worker. */
   assignee: { nameAr: string | null; nameEn: string | null } | null;
@@ -170,7 +174,7 @@ export class ReviewService {
         id: string; kind: ReviewKind; status: 'open' | 'done'; household_id: string; person_id: string | null; assigned_to: string | null; stamp: string; created_at: Date; decided_at: Date | null;
         decided_by: string | null; decision: unknown; ref_code: string | null; h_status: string; family_type: string | null; head_ar: string | null; head_en: string | null;
         p_ar: string | null; p_en: string | null; z_status: string | null; z_reason: string | null;
-        intake_source: string; people: number; missing: Array<{ nameAr: string; nameEn: string; people: number }> | null; aid: OutsideAidReview | null; note: string | null;
+        intake_source: string; people: number; missing: Array<{ nameAr: string; nameEn: string; people: number }> | null; aid: OutsideAidReview | null; note: string | null; calls: CallLog[] | null; next_dist: NextDistribution | null;
         pg_id: string | null; pg_ar: string; pg_en: string; pg_kids: boolean; pg_cash: boolean; pg_ready: boolean;
         a_id: string | null; a_ar: string | null; a_en: string | null; d_id: string | null; d_ar: string | null; d_en: string | null;
       }>`
@@ -190,6 +194,17 @@ export class ReviewService {
                    from (select app.outside_aid_due(h.outside_aid_reviewed_on, h.approved_at, h.created_at, c.time_zone) as due, (now() at time zone c.time_zone)::date as today
                            from countries c where c.id = h.country_id) x) end as aid,
                case when ${records}::boolean then r.note end as note,
+               case when r.kind = 'message_problem' then (
+                 select coalesce(jsonb_agg(jsonb_build_object('id', cl.id, 'at', cl.created_at, 'by', case when cu.id is not null then jsonb_build_object('nameAr', cu.name_ar, 'nameEn', cu.name_en) end,
+                          'reached', cl.reached, 'note', case when ${records}::boolean then cl.note end) order by cl.created_at desc, cl.id), '[]'::jsonb)
+                   from call_logs cl left join users cu on cu.id = cl.created_by where cl.review_item_id = r.id) end as calls,
+               case when r.kind = 'message_problem' and r.status = 'open' and ${records}::boolean then (
+                 select jsonb_build_object('title', ds.title, 'date', ds.date, 'startTime', to_char(ds.start_time, 'HH24:MI'), 'endTime', to_char(ds.end_time, 'HH24:MI'), 'lateUntil', ds.late_until,
+                          'place', l.name, 'address', l.address)
+                   from distribution_recipients dr join distributions ds on ds.id = dr.distribution_id join locations l on l.id = ds.location_id join countries dc on dc.id = ds.country_id
+                  where dr.household_id = r.household_id and dr.status = 'waiting' and ds.status = 'scheduled'
+                    and coalesce(ds.late_until, ds.date) >= (now() at time zone dc.time_zone)::date
+                  order by ds.date, ds.start_time nulls last, ds.id limit 1) end as next_dist,
                pg.id as pg_id, pg.name_ar as pg_ar, pg.name_en as pg_en, pg.choose_children as pg_kids, pg.extra_cash_details as pg_cash,
                exists (select 1 from program_fit_decisions f where f.household_id = r.household_id and f.program_id = r.program_id and f.decision = 'confirm') as pg_ready,
                au.id as a_id, au.name_ar as a_ar, au.name_en as a_en, du.id as d_id, du.name_ar as d_ar, du.name_en as d_en
@@ -224,6 +239,8 @@ export class ReviewService {
           outsideAid: r.aid,
           program: r.pg_id ? { id: r.pg_id, nameEn: r.pg_en, nameAr: r.pg_ar, extras: fitExtrasOf({ chooseChildren: r.pg_kids, extraCashDetails: r.pg_cash }), ready: r.pg_ready } : null,
           note: r.note,
+          calls: r.calls,
+          nextDistribution: r.next_dist,
           assignedTo: r.assigned_to,
           assignee: r.a_id ? { nameAr: r.a_ar, nameEn: r.a_en } : null,
           createdAt: r.created_at.toISOString(),
@@ -490,6 +507,19 @@ export class ReviewService {
   /** Marks a message problem as dealt with (the staff resent, called, or fixed the contact). The household's next problem opens a new item. */
   messageProblemHandled(ctx: RequestCtx, countryId: string, id: string, note: string | undefined): Promise<{ id: string; status: 'done' }> {
     return this.markHandled(ctx, countryId, id, 'message_problem', note);
+  }
+
+  /** A call to the family. Reached closes the item, not reached keeps it open. The note stays on the call's own row, never in the decision (which the audit trail keeps). */
+  async logCall(ctx: RequestCtx, countryId: string, id: string, input: CallLogInput): Promise<{ id: string; status: 'open' | 'done' }> {
+    return withTx(ctx, async (tx) => {
+      const item = await this.lockItem(tx, countryId, id, 'message_problem');
+      if (item.status !== 'open') throw new MessagingError('message_problem_not_open', 'This message problem was already marked as handled. Reload the list to see its current state.');
+      await sql`insert into call_logs (country_id, household_id, review_item_id, reached, note) values (${countryId}::uuid, ${item.household_id}::uuid, ${id}::uuid, ${input.reached}, ${input.note || null})`.execute(tx);
+      if (!input.reached) return { id, status: 'open' };
+      await sql`
+        update review_items set status = 'done', decision = '{"call": "reached"}'::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
+      return { id, status: 'done' };
+    });
   }
 
   /** Marks a family's reply as read and dealt with. The family's next reply opens a new item. */
