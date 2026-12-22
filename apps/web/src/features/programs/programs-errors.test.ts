@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/client';
 import { createI18n } from '../../i18n';
-import { programError } from './Programs';
+import { programError } from './program-model';
 
 describe('programError', () => {
   const en = createI18n('en');

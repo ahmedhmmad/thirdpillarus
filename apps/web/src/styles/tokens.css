@@ -132,6 +132,16 @@
   --line-height-body: var(--lh-body);
   --line-height-head: var(--lh-head);
 
+  /* Program label colours (EligibilityRules.dc.html): edge, background, text */
+  --prog-plum: #6B3E8E; --prog-plum-bg: #E6DAF0; --prog-plum-fg: #3E1F57;
+  --prog-teal: #0F6E6E; --prog-teal-bg: #D2ECEA; --prog-teal-fg: #0A4747;
+  --prog-blue: #1F4FA8; --prog-blue-bg: #D6E2F7; --prog-blue-fg: #15336B;
+  --prog-rose: #B23A48; --prog-rose-bg: #F6DADD; --prog-rose-fg: #6E1E28;
+  --prog-green: #2F7A3F; --prog-green-bg: #DAEEDD; --prog-green-fg: #1D4D27;
+  --prog-navy: #02155A; --prog-navy-bg: #D3DCF2; --prog-navy-fg: #02155A;
+  --prog-amber: #B26A00; --prog-amber-bg: #F6E3C4; --prog-amber-fg: #4D3008;
+  --prog-slate: #4A5068; --prog-slate-bg: #E4E6EC; --prog-slate-fg: #2B3150;
+
   /* Sizes */
   --h-control: 44px;
   --h-control-sm: 40px;

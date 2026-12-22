@@ -10,6 +10,7 @@ export function adminTabs(me: Me | undefined): Tab[] {
   const tabs: Tab[] = [];
   if (hasPermission(me, 'users')) tabs.push({ to: '/users', labelKey: 'nav.users' });
   tabs.push({ to: '/countries', labelKey: 'nav.countries' });
+  if (hasPermission(me, 'programs')) tabs.push({ to: '/program-settings', labelKey: 'nav.programSettings' });
   if (hasPermission(me, 'zakat_settings')) tabs.push({ to: '/zakat-settings', labelKey: 'nav.zakatSettings' });
   if (hasPermission(me, 'partners')) tabs.push({ to: '/partners', labelKey: 'nav.partners' });
   if (hasPermission(me, 'rates')) tabs.push({ to: '/rates', labelKey: 'nav.rates' });

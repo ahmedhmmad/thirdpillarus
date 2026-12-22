@@ -17,7 +17,12 @@ describe('admin tab row', () => {
 
   it('the admin gets Users then Countries (and Audit log)', () => {
     expect(keys(adminTabs(adminMe as Me)).slice(0, 2)).toEqual(['nav.users', 'nav.countries']);
-    expect(keys(adminTabs(adminMe as Me))).toEqual(['nav.users', 'nav.countries', 'nav.audit']);
+    expect(keys(adminTabs(adminMe as Me))).toEqual(['nav.users', 'nav.countries', 'nav.programSettings', 'nav.audit']);
+  });
+
+  it('Program settings is for those who may change programs, not for the view-only page', () => {
+    expect(keys(adminTabs(withPerms(['programs'])))).toEqual(['nav.countries', 'nav.programSettings']);
+    expect(keys(adminTabs(withPerms(['programs_view'])))).toEqual(['nav.countries']);
   });
 
   it('keeps the order Users, Countries, Zakat settings, Rates, Audit log', () => {

@@ -230,6 +230,46 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   font-weight: 600;
 }
 
+/* A program's name in its label colour (ui/ProgramTag.tsx); the settings page's swatches use the same colours. */
+[data-colour='plum'] { --prog-edge: var(--prog-plum); --prog-bg: var(--prog-plum-bg); --prog-fg: var(--prog-plum-fg); }
+[data-colour='teal'] { --prog-edge: var(--prog-teal); --prog-bg: var(--prog-teal-bg); --prog-fg: var(--prog-teal-fg); }
+[data-colour='blue'] { --prog-edge: var(--prog-blue); --prog-bg: var(--prog-blue-bg); --prog-fg: var(--prog-blue-fg); }
+[data-colour='rose'] { --prog-edge: var(--prog-rose); --prog-bg: var(--prog-rose-bg); --prog-fg: var(--prog-rose-fg); }
+[data-colour='green'] { --prog-edge: var(--prog-green); --prog-bg: var(--prog-green-bg); --prog-fg: var(--prog-green-fg); }
+[data-colour='navy'] { --prog-edge: var(--prog-navy); --prog-bg: var(--prog-navy-bg); --prog-fg: var(--prog-navy-fg); }
+[data-colour='amber'] { --prog-edge: var(--prog-amber); --prog-bg: var(--prog-amber-bg); --prog-fg: var(--prog-amber-fg); }
+[data-colour='slate'] { --prog-edge: var(--prog-slate); --prog-bg: var(--prog-slate-bg); --prog-fg: var(--prog-slate-fg); }
+.prog-tag {
+  display: inline-block;
+  padding: var(--sp-4) var(--sp-10);
+  border-inline-start: 4px solid var(--prog-edge);
+  border-radius: var(--r-sm);
+  background: var(--prog-bg);
+  color: var(--prog-fg);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* A link drawn as a button (page actions, a row's Settings). */
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-block-size: var(--h-control);
+  padding-inline: var(--sp-16);
+  border: 1px solid var(--c-navy);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  color: var(--c-navy);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: pre;
+}
+.btn-link:hover { text-decoration: underline; }
+.btn-link.primary { background: var(--c-navy); color: var(--c-cream); }
+
 /* ---------- Tables ---------- */
 /* position: a visually hidden column label is absolute; without this it would sit outside the scroll box and widen the page. */
 .table-wrap { position: relative; overflow-x: auto; max-inline-size: 100%; }

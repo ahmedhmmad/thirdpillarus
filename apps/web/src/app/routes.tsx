@@ -7,7 +7,6 @@ import { RequirePermission } from '../features/auth/RequirePermission';
 import { RequireAuth } from '../features/auth/RequireAuth';
 import { hasPermission, useMe } from '../features/auth/me';
 import { Countries } from '../features/countries/Countries';
-import { Programs } from '../features/programs/Programs';
 import { Rates } from '../features/rates/Rates';
 import { Users } from '../features/users/Users';
 import { PageHeader } from '../ui/PageHeader';
@@ -54,6 +53,8 @@ const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((
 // The dashboard (Phase 4a) stays out of the starting bundle.
 const Dashboard = lazy(() => import('../features/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })));
 // The Twilio settings page (System Admin, Phase 4b) stays out of the starting bundle.
+const Programs = lazy(() => import('../features/programs/Programs').then((m) => ({ default: m.Programs })));
+const ProgramSettings = lazy(() => import('../features/programs/ProgramSettings').then((m) => ({ default: m.ProgramSettings })));
 const FormSettings = lazy(() => import('../features/form-settings/FormSettings').then((m) => ({ default: m.FormSettings })));
 const Tags = lazy(() => import('../features/tags/Tags').then((m) => ({ default: m.Tags })));
 const TwilioSettings = lazy(() => import('../features/messaging-settings/TwilioSettings').then((m) => ({ default: m.TwilioSettings })));
@@ -139,7 +140,8 @@ export const routes: RouteObject[] = [
           { path: '/zakat-settings', handle: ADMIN, element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
           { path: '/users', handle: ADMIN, element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
           { path: '/countries', handle: ADMIN, element: <Countries /> },
-          { path: '/programs', element: <RequirePermission permission={['programs', 'programs_view']} title="programs.title"><Programs /></RequirePermission> },
+          { path: '/programs', element: <RequirePermission permission={['programs', 'programs_view']} title="programs.title"><Suspense fallback={<Loading />}><Programs /></Suspense></RequirePermission> },
+          { path: '/program-settings', handle: ADMIN, element: <RequirePermission permission="programs" title="programs.settings.title"><Suspense fallback={<Loading />}><ProgramSettings /></Suspense></RequirePermission> },
           { path: '/rates', handle: ADMIN, element: <Rates /> },
           { path: '/audit', handle: ADMIN, element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
           { path: '/messages', element: <RequirePermission permission="messages" title="messages.title" naming><Suspense fallback={<Loading />}><MessagesPage /></Suspense></RequirePermission> },
