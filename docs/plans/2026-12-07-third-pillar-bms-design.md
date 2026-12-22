@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-07
 - **Status:** **Approved 2026-12-08.** Sections 1–9 were approved one by one. The "my call" items from the final review were approved as listed in §13.
-- **Source mockup:** `Third Pillar – Beneficiary Management System-project/`. It contains 47 screens and `canvas.json`, and it is the visual reference for every screen. Where this document and the mockup disagree, **this document wins.**
+- **Source mockup:** `Third Pillar – Beneficiary Management System-project/dc/` (pictures of the screens are in `png/` next to it). It contains 47 screens and `canvas.json`, and it is the visual reference for every screen. Where this document and the mockup disagree, **this document wins.**
 
 ---
 

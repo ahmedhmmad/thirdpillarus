@@ -9,7 +9,7 @@ import { chromium } from '@playwright/test';
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(web, '..', '..');
-const source = join(repo, 'Third Pillar – Beneficiary Management System-project', 'assets', '487cdb38a5d33590a263c03a5220d437.png');
+const source = join(repo, 'Third Pillar – Beneficiary Management System-project', 'dc', 'assets', '487cdb38a5d33590a263c03a5220d437.png');
 const out = join(web, 'public', 'brand');
 const SIZES = [352, 600];
 const QUALITY = 0.9;
