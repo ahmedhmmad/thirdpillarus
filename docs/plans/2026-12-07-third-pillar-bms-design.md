@@ -203,7 +203,7 @@ Each action must pass all three checks:
 | Role | Purpose |
 |---|---|
 | System Admin | Global: all countries and all settings. Creates users and grants roles. |
-| Country Manager | Runs their countries. Approves, waitlists or denies applications. Approves overrides, reversals and resolutions. Manages distributions, locations and messages. Exports reports and reads the audit log. |
+| Country Manager | Runs their countries. Approves, waitlists or denies applications. Approves overrides, reversals and resolutions. Manages distributions, locations and messages. Exports reports and reads the audit log. Sees programs read-only. *(Amended 2026-12-22: `programs_view` by default, as for a Case Worker; a System Admin can add `programs` per person.)* |
 | Finance *(new)* | Enters and confirms rates. Records held-zakat receipts and spends. Pays out balances when a wakalah is revoked. Runs ledger statements. Clears the `pending_rate` flag. |
 | Case Worker | Intake, family records, case notes, zakat assessments, logging assistance, and creating and running distributions. |
 | Intake Only | Intake forms and invitations. Sees only the invitations they sent. |
@@ -299,6 +299,12 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
 
 ### Programs
 - `programs`, `program_countries`, `enrollments`
+- **Program matches of approved families (added 2026-12-22):**
+  - A nightly job checks every approved family against the program rules (`program_suggestions`). What a family matches the first time it is checked is recorded without opening a review item. A program it newly matches later opens a "Program suggestion" in Needs review.
+  - Every current match, the quiet first ones too, shows in two places: on the family's yearly outside aid review, and in the **program backlog**, one list per country, opened from More → Program matches. The backlog links to Program fit, adds to no count and notifies nobody.
+  - **A program is never suggested to a family that is enrolled in it, on its waiting list, or was told "Not now" for it.** A match denied in Needs review comes back only when the family's facts change.
+  - On an approved family's Program fit, staff with `intake` answer a match: "Confirm" opens a Program suggestion for an approver, who is never the person who registered the family; "Not now" needs a reason and can be taken back there.
+  - Programs whose rules use medical answers are left out, because everyone with `beneficiaries` can read these lists.
 - `program_rules`, `tags`, `person_tags` (Phase 5; until then staff add families by hand)
 
 ### Money (§5)

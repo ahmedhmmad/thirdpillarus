@@ -7,6 +7,7 @@ import {
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { OutsideAidService } from './outside-aid.service';
+import { programMatches } from './program-matches';
 import { householdRuleFacts } from './tagging';
 
 type Tx = Kysely<DB>;
@@ -20,6 +21,7 @@ const BY_HAND: FitReason = { textEn: 'Added by staff; the rules did not suggest 
 
 interface ProgramRow { id: string; code: string; name_en: string; name_ar: string; rules: Condition[] | null; choose_children: boolean; extra_cash_details: boolean }
 interface DecisionRow { program_id: string; decision: FitDecision; reason: NotNowReason | null; reason_text: string | null; extra: { purpose?: string; amount?: string }; child_person_ids: string[]; added_by_hand: boolean; submitted_at: Date | null }
+type Enrolment = NonNullable<FitProgram['enrolment']>;
 interface Suggestion { program: ProgramRow; strength: FitProgram['strength']; reasons: FitReason[] }
 
 const extrasOf = (p: ProgramRow) => fitExtrasOf({ chooseChildren: p.choose_children, extraCashDetails: p.extra_cash_details });
@@ -33,6 +35,7 @@ const fitError = (error: string, message: string, params?: Record<string, unknow
  * Strong = every condition met; Possible = none failed and at least one unknown (a ?); Available = no rules, or added by hand.
  * A program whose rules fail is not suggested; staff may still add it by hand. Decisions are saved per program; "Send for
  * approval" (submit) needs a decision on every suggested program, and the approval then enrols the confirmed and waitlisted ones.
+ * For an approved family the page is where a match recorded by the nightly job is put forward (Needs review decides) or told "Not now".
  */
 @Injectable()
 export class ProgramFitService {
@@ -43,6 +46,11 @@ export class ProgramFitService {
       const hh = await this.household(tx, countryId, householdId, false);
       const { suggested, programs } = await this.suggestions(tx, ctx, countryId, householdId);
       const decisions = await this.decisions(tx, householdId);
+      const enrolments = await this.enrolments(tx, householdId);
+      const openSuggestions = await this.openSuggestions(tx, householdId, hh.status);
+      const decidable = await this.decidable(tx, householdId, suggested);
+      // An answer from before the approval was carried out then: only a "Not now" still speaks for a program that can be decided again.
+      const answer = (id: string) => { const d = decisions.get(id); return d && decidable.includes(id) && d.decision !== 'not_now' ? undefined : d; };
       const names = await this.tagNames(tx);
       const snap = (await sql<{ family_type: string | null; governorate: string | null; housing: string | null; members: number }>`
         select family_type, address ->> 'governorate' as governorate, housing ->> 'type' as housing,
@@ -56,14 +64,14 @@ export class ProgramFitService {
       const listed = new Set<string>();
       for (const s of suggested) {
         listed.add(s.program.id);
-        list.push(this.shape(s.program, s.strength, s.reasons, false, decisions.get(s.program.id)));
+        list.push(this.shape(s.program, s.strength, s.reasons, false, answer(s.program.id), enrolments.get(s.program.id)));
       }
       for (const d of decisions.values()) {
         if (listed.has(d.program_id)) continue;
         const p = programs.get(d.program_id);
         if (!p) continue;
         listed.add(p.id);
-        list.push(this.shape(p, 'available', [BY_HAND], true, d));
+        list.push(this.shape(p, 'available', [BY_HAND], true, d, enrolments.get(p.id)));
       }
       const submitted = [...decisions.values()].find((d) => d.submitted_at)?.submitted_at ?? null;
       return {
@@ -74,7 +82,8 @@ export class ProgramFitService {
         },
         programs: list,
         others: [...programs.values()].filter((p) => !listed.has(p.id)).map((p) => ({ programId: p.id, nameEn: p.name_en, nameAr: p.name_ar })),
-        openSuggestions: await this.openSuggestions(tx, householdId, hh.status),
+        openSuggestions,
+        decidable,
         orphanChildren: (await this.orphanChildren(tx, householdId)).map((c) => ({ personId: c.id, nameEn: c.name_en, nameAr: c.name_ar, ageYears: c.age })),
       };
     });
@@ -84,15 +93,21 @@ export class ProgramFitService {
 
   /**
    * Replaces the household's decisions with the list sent (a program left out is open again). Any change takes back "Send for approval".
-   * For an approved family only a program with an open suggestion can be saved, and only Confirm with what it asks: the suggestion
-   * itself is decided in Needs review. Its other decisions stay as they are.
+   * For an approved family only two kinds of program can be saved, and its other decisions stay as they are: one with an open suggestion
+   * (only Confirm with what it asks: the suggestion itself is decided in Needs review), and one it matches that nobody has put forward.
+   * There Confirm opens the suggestion for an approver, and "Not now" keeps the program from being suggested until it is taken back (left out).
    */
   async save(ctx: RequestCtx, countryId: string, householdId: string, input: SaveProgramFitInput): Promise<ProgramFit> {
     await withTx(ctx, async (tx) => {
       const hh = await this.household(tx, countryId, householdId, true, true);
       const only = hh.status === 'pending_review' ? null : await this.openSuggestions(tx, householdId, hh.status);
-      if (only && (only.length === 0 || input.decisions.some((d) => d.decision !== 'confirm' || !only.includes(d.programId)))) throw this.closed(hh.status);
       const { suggested, programs } = await this.suggestions(tx, ctx, countryId, householdId);
+      const decidable = only ? await this.decidable(tx, householdId, suggested) : [];
+      if (only) {
+        if (only.length + decidable.length === 0) throw this.closed(hh.status);
+        const allowed = (d: { programId: string; decision: FitDecision }) => (only.includes(d.programId) ? d.decision === 'confirm' : decidable.includes(d.programId) && d.decision !== 'waitlist');
+        if (!input.decisions.every(allowed)) throw this.notOpen();
+      }
       const suggestedIds = new Set(suggested.map((s) => s.program.id));
       const orphans = new Set((await this.orphanChildren(tx, householdId)).map((c) => c.id));
       for (const d of input.decisions) {
@@ -113,7 +128,7 @@ export class ProgramFitService {
       }
       await sql`delete from program_fit_decisions where household_id = ${householdId}::uuid
         and not (program_id = any (${input.decisions.map((d) => d.programId)}::uuid[]))
-        and (${only === null}::boolean or program_id = any (${only ?? []}::uuid[]))`.execute(tx);
+        and (${only === null}::boolean or program_id = any (${only ?? []}::uuid[]) or (decision = 'not_now' and program_id = any (${decidable}::uuid[])))`.execute(tx);
       for (const d of input.decisions) {
         const extras = extrasOf(programs.get(d.programId)!);
         const extra = d.decision === 'confirm' && asksCash(extras) ? d.extra ?? {} : {};
@@ -130,6 +145,10 @@ export class ProgramFitService {
           where (program_fit_decisions.decision, program_fit_decisions.reason, program_fit_decisions.reason_text, program_fit_decisions.extra,
                  program_fit_decisions.child_person_ids, program_fit_decisions.added_by_hand)
             is distinct from (excluded.decision, excluded.reason, excluded.reason_text, excluded.extra, excluded.child_person_ids, excluded.added_by_hand)`.execute(tx);
+      }
+      for (const d of input.decisions) {
+        if (d.decision !== 'confirm' || !decidable.includes(d.programId)) continue;
+        await sql`insert into review_items (country_id, kind, household_id, program_id) values (${countryId}::uuid, 'program_suggestion', ${householdId}::uuid, ${d.programId}::uuid) on conflict do nothing`.execute(tx);
       }
       if (!only) await sql`update program_fit_decisions set submitted_at = null where household_id = ${householdId}::uuid and submitted_at is not null`.execute(tx);
     });
@@ -167,6 +186,22 @@ export class ProgramFitService {
     return new ConflictException({ error: 'program_fit_closed', params: { status }, message: 'Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.' });
   }
 
+  private notOpen(): ConflictException {
+    return new ConflictException({ error: 'program_fit_not_open', message: 'This family is already approved, so only programs it matches can be put forward or marked Not now here. This one was decided already, waits for an approver in Needs review, or no longer matches. Reload the page to see where it stands.' });
+  }
+
+  /** What the family matches and nobody has put forward: recorded by the nightly job, and still suggested by the rules now. Empty until it is approved. */
+  private async decidable(tx: Tx, householdId: string, suggested: Suggestion[]): Promise<string[]> {
+    const rows = (await programMatches(sql`s.household_id = ${householdId}::uuid`).execute(tx)).rows;
+    return rows.filter((m) => !m.in_review && suggested.some((s) => s.program.id === m.program_id)).map((m) => m.program_id);
+  }
+
+  private async enrolments(tx: Tx, householdId: string): Promise<Map<string, Enrolment>> {
+    const rows = (await sql<{ program_id: string; status: Enrolment }>`
+      select program_id, status from enrollments where household_id = ${householdId}::uuid and status in ('active', 'waiting_list')`.execute(tx)).rows;
+    return new Map(rows.map((r) => [r.program_id, r.status]));
+  }
+
   private async openSuggestions(tx: Tx, householdId: string, status: string): Promise<string[]> {
     if (status !== 'active' && status !== 'active_imported') return [];
     return (await sql<{ id: string }>`
@@ -202,9 +237,9 @@ export class ProgramFitService {
     return { suggested, programs };
   }
 
-  private shape(p: ProgramRow, strength: FitProgram['strength'], reasons: FitReason[], addedByHand: boolean, d: DecisionRow | undefined): FitProgram {
+  private shape(p: ProgramRow, strength: FitProgram['strength'], reasons: FitReason[], addedByHand: boolean, d: DecisionRow | undefined, enrolment: Enrolment | undefined): FitProgram {
     return {
-      programId: p.id, code: p.code, nameEn: p.name_en, nameAr: p.name_ar, strength, addedByHand, extras: extrasOf(p), reasons,
+      programId: p.id, code: p.code, nameEn: p.name_en, nameAr: p.name_ar, strength, addedByHand, extras: extrasOf(p), reasons, enrolment: enrolment ?? null,
       decision: d ? { decision: d.decision, reason: d.reason, reasonText: d.reason_text, extra: d.extra ?? {}, childPersonIds: d.child_person_ids } : null,
     };
   }

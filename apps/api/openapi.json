@@ -3546,6 +3546,38 @@
         }
       }
     },
+    "/api/program-backlog": {
+      "get": {
+        "operationId": "ProgramFitController_families",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "program",
+            "required": false,
+            "in": "query",
+            "description": "Only families that match this program",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ProgramBacklog: the families with every program they match, how many families there are without the filter, and how many per program"
+          }
+        }
+      }
+    },
     "/api/households/{id}/program-fit": {
       "get": {
         "operationId": "ProgramFitController_get",

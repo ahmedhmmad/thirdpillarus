@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { sql, type Kysely } from 'kysely';
 import {
   asksCash, asksChildren, decisionKey, decisionPrefix, fitExtrasOf, suggestionFactsKey,
-  type ApplicationNeededInput, type CallLog, type CallLogInput, type NextDistribution, type OutsideAidReview, type Page, type PageQuery, type ReviewCounts, type ReviewDecisionInput, type ReviewDoneCounts, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type SuggestedProgram, type SuggestionDecisionInput, type ZakatOutcome, type ZakatReviewInput,
+  type ApplicationNeededInput, type CallLog, type CallLogInput, type NextDistribution, type OutsideAidReview, type Page, type PageQuery, type ProgramMatch, type ReviewCounts, type ReviewDecisionInput, type ReviewDoneCounts, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type SuggestedProgram, type SuggestionDecisionInput, type ZakatOutcome, type ZakatReviewInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
@@ -13,6 +13,7 @@ import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
 import { DigitalIdService, type ApprovalDigitalId } from './digital-id.service';
+import { programMatches } from './program-matches';
 import { openReviewItem, type ReviewRefs } from './review-items';
 
 const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents', 'message_problem', 'reply', 'outside_aid', 'program_suggestion', 'application_needed'];
@@ -31,6 +32,8 @@ export interface ReviewItemDto {
   missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null;
   /** Set on outside_aid items. */
   outsideAid: OutsideAidReview | null;
+  /** Set on open outside_aid items (the yearly review): every program the family matches and is not in, also those no item was opened for. */
+  programMatches: ProgramMatch[] | null;
   /** Set on program_suggestion items: the program only, never why it was suggested. */
   program: SuggestedProgram | null;
   /** On application_needed items, for a viewer who holds `records`. */
@@ -174,7 +177,7 @@ export class ReviewService {
         id: string; kind: ReviewKind; status: 'open' | 'done'; household_id: string; person_id: string | null; assigned_to: string | null; stamp: string; created_at: Date; decided_at: Date | null;
         decided_by: string | null; decision: unknown; ref_code: string | null; h_status: string; family_type: string | null; head_ar: string | null; head_en: string | null;
         p_ar: string | null; p_en: string | null; z_status: string | null; z_reason: string | null;
-        intake_source: string; people: number; missing: Array<{ nameAr: string; nameEn: string; people: number }> | null; aid: OutsideAidReview | null; note: string | null; calls: CallLog[] | null; next_dist: NextDistribution | null;
+        intake_source: string; people: number; missing: Array<{ nameAr: string; nameEn: string; people: number }> | null; aid: OutsideAidReview | null; matches: ProgramMatch[] | null; note: string | null; calls: CallLog[] | null; next_dist: NextDistribution | null;
         pg_id: string | null; pg_ar: string; pg_en: string; pg_kids: boolean; pg_cash: boolean; pg_ready: boolean;
         a_id: string | null; a_ar: string | null; a_en: string | null; d_id: string | null; d_ar: string | null; d_en: string | null;
       }>`
@@ -193,6 +196,9 @@ export class ReviewService {
                              where e.household_id = h.id and (e.to_date is null or e.to_date >= x.today)), '[]'::jsonb) end)
                    from (select app.outside_aid_due(h.outside_aid_reviewed_on, h.approved_at, h.created_at, c.time_zone) as due, (now() at time zone c.time_zone)::date as today
                            from countries c where c.id = h.country_id) x) end as aid,
+               case when r.kind = 'outside_aid' and r.status = 'open' then (
+                 select coalesce(jsonb_agg(jsonb_build_object('id', m.program_id, 'nameEn', m.name_en, 'nameAr', m.name_ar, 'inReview', m.in_review) order by m.name_en, m.program_id), '[]'::jsonb)
+                   from (${programMatches(sql`s.household_id = r.household_id`)}) m where not m.not_now) end as matches,
                case when ${records}::boolean then r.note end as note,
                case when r.kind = 'message_problem' then (
                  select coalesce(jsonb_agg(jsonb_build_object('id', cl.id, 'at', cl.created_at, 'by', case when cu.id is not null then jsonb_build_object('nameAr', cu.name_ar, 'nameEn', cu.name_en) end,
@@ -237,6 +243,7 @@ export class ReviewService {
           zakat: r.kind === 'zakat_review' && r.z_status !== null ? { status: r.z_status, reason: r.z_reason } : null,
           missingDocuments: r.missing,
           outsideAid: r.aid,
+          programMatches: r.matches,
           program: r.pg_id ? { id: r.pg_id, nameEn: r.pg_en, nameAr: r.pg_ar, extras: fitExtrasOf({ chooseChildren: r.pg_kids, extraCashDetails: r.pg_cash }), ready: r.pg_ready } : null,
           note: r.note,
           calls: r.calls,

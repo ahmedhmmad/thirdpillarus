@@ -56,8 +56,9 @@ describe('beneficiary views row', () => {
     expect(keys(viewTabs(withPerms(['zakat_review'])))).toEqual(['nav.review', 'nav.reviewDone']);
     const importer = withPerms(['beneficiaries', 'approve_applications', 'invitations']);
     expect(keys(viewTabs(importer))).toEqual(['nav.allBeneficiaries', 'nav.byProgram', 'nav.review', 'nav.reviewDone', 'nav.invitations']);
-    expect(moreViews(importer)).toEqual([{ to: '/import', labelKey: 'nav.import' }]);
-    expect(moreViews(withPerms(['beneficiaries']))).toEqual([]);
+    expect(moreViews(importer)).toEqual([{ to: '/program-backlog', labelKey: 'nav.programBacklog' }, { to: '/import', labelKey: 'nav.import' }]);
+    expect(moreViews(withPerms(['beneficiaries']))).toEqual([{ to: '/program-backlog', labelKey: 'nav.programBacklog' }]);
+    expect(moreViews(withPerms(['zakat_review']))).toEqual([]);
   });
 });
 
@@ -156,8 +157,8 @@ describe('the consent migration tabs', () => {
   });
   it('Consent follow-up is under More for a System Admin or a Country Manager (approve_overrides), last', () => {
     expect(keys(moreViews(withPerms(['consent_migration'])))).toEqual(['nav.consentFollowUp']);
-    expect(keys(moreViews(withPerms(['beneficiaries', 'approve_applications', 'approve_overrides'])))).toEqual(['nav.import', 'nav.consentFollowUp']);
-    expect(moreViews(caseWorkerMe as Me)).toEqual([]);
+    expect(keys(moreViews(withPerms(['beneficiaries', 'approve_applications', 'approve_overrides'])))).toEqual(['nav.programBacklog', 'nav.import', 'nav.consentFollowUp']);
+    expect(keys(moreViews(caseWorkerMe as Me))).toEqual(['nav.programBacklog']);
   });
 });
 

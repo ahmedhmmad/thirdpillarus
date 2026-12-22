@@ -520,6 +520,7 @@
       "programs": {}
     }
   },
+  "errors_program_fit_not_open": "This family is already approved, so only programs it matches can be put forward or marked Not now here. This one was decided already, waits for an approver in Needs review, or no longer matches. Reload the page to see where it stands.",
   "errors_program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
   "errors_program_fit_program_unavailable": "This program is not active in this country, so it cannot be chosen. Reload the page; a System Admin can switch the program on for this country.",
   "errors_program_not_found": "This program does not exist. Reload the program list; ask a System Admin if it should be there.",

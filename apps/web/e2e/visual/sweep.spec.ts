@@ -29,7 +29,7 @@ const EMPTY = { items: [], nextCursor: null };
 
 // Every route of src/app/routes.tsx that renders a screen, with the data its screen reads.
 const ROUTES = [
-  '/', '/beneficiaries', `/beneficiaries/${H1}?country=${EG}`, '/review', '/import', '/intake', '/zakat-settings',
+  '/', '/beneficiaries', `/beneficiaries/${H1}?country=${EG}`, '/review', '/program-backlog', '/import', '/intake', '/zakat-settings',
   '/users', '/countries', '/programs', '/program-settings', '/rates', '/audit', '/locations', '/partners', '/distributions', '/distributions/new', '/__ui',
 ];
 

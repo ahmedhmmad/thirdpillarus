@@ -124,8 +124,8 @@ describe('program suggestions and application needed', () => {
     const save = (decisions: object[]) => inGz(h.put(fitPath, worker, { decisions }));
     // an approved family: nothing else can change here, and "Not now" is said in Needs review
     const other = await program();
-    expect((await save([{ programId: other, decision: 'confirm' }]).expect(409)).body.error).toBe('program_fit_closed');
-    expect((await save([{ programId: p, decision: 'not_now', reason: 'criteria' }]).expect(409)).body.error).toBe('program_fit_closed');
+    expect((await save([{ programId: other, decision: 'confirm' }]).expect(409)).body.error).toBe('program_fit_not_open');
+    expect((await save([{ programId: p, decision: 'not_now', reason: 'criteria' }]).expect(409)).body.error).toBe('program_fit_not_open');
     await h.admin(`insert into program_fit_decisions (household_id, program_id, country_id, decision, submitted_at) values ($1,$2,$3,'confirm', now())`, [s.householdId, other, gz]);
     await save([{ programId: p, decision: 'confirm', extra: { purpose: 'Rent', amount: '150' } }]).expect(200);
     expect(await h.admin(`select submitted_at is not null as sent from program_fit_decisions where household_id = $1 and program_id = $2`, [s.householdId, other])).toEqual([{ sent: true }]);

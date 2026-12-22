@@ -1,13 +1,17 @@
-import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Put, Req } from '@nestjs/common';
-import { ApiBody, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { FIT_DECISIONS, NOT_NOW_REASONS, SaveProgramFitSchema, uuidSchema, type SaveProgramFitInput } from '@bms/shared';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Put, Query, Req } from '@nestjs/common';
+import { ApiBody, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
+import { FIT_DECISIONS, NOT_NOW_REASONS, PageQuerySchema, SaveProgramFitSchema, uuidSchema, type PageQuery, type ProgramBacklog, type SaveProgramFitInput } from '@bms/shared';
+import { z } from 'zod';
 import { AnyPermission, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { statementLang } from '../money/ledger.controller';
+import { ProgramBacklogService } from './program-backlog.service';
 import { ProgramFitService } from './program-fit.service';
 
 const uuidParam = new ZodPipe(uuidSchema);
+// The cursor carries a timestamp, so it can be longer than the plain id cursor.
+const BacklogQuerySchema = PageQuerySchema.extend({ program: uuidSchema.optional(), cursor: z.string().min(1).max(2048).optional() });
 
 class FitExtraDoc {
   @ApiProperty({ type: String, description: 'What the cash is for' }) purpose!: string;
@@ -28,7 +32,21 @@ class SaveProgramFitDoc {
 /** Step 2 of 3 after intake. The country comes from x-country-id; another country's household answers 404. */
 @Controller('api')
 export class ProgramFitController {
-  constructor(@Inject(ProgramFitService) private readonly fit: ProgramFitService) {}
+  constructor(
+    @Inject(ProgramFitService) private readonly fit: ProgramFitService,
+    @Inject(ProgramBacklogService) private readonly backlog: ProgramBacklogService,
+  ) {}
+
+  /** Approved families of x-country-id that match a program they are not in, oldest first. Recorded every night; nobody is notified. */
+  @Get('program-backlog')
+  @Permission('beneficiaries', 'country')
+  @ApiQuery({ name: 'program', required: false, description: 'Only families that match this program' })
+  @ApiQuery({ name: 'cursor', required: false })
+  @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
+  @ApiOkResponse({ description: 'ProgramBacklog: the families with every program they match, how many families there are without the filter, and how many per program' })
+  families(@Query(new ZodPipe(BacklogQuerySchema)) q: PageQuery & { program?: string; cursor?: string }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }): Promise<ProgramBacklog> {
+    return this.backlog.list(req.ctx, countryId.toLowerCase(), q.program, q);
+  }
 
   /** Intake staff (intake) fill it in; reviewers (records) read it before approving. */
   @Get('households/:id/program-fit')
@@ -37,6 +55,7 @@ export class ProgramFitController {
     return this.fit.get(req.ctx, countryId, id);
   }
 
+  /** An approved family: only the programs it matches (`decidable`: Confirm puts one forward in Needs review) and the details of an open suggestion. */
   @Put('households/:id/program-fit')
   @Permission('intake', 'country')
   @ApiBody({ type: SaveProgramFitDoc })
