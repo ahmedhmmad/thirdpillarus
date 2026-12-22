@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReviewDoneCounts } from '@bms/shared';
 import { api } from '../../api/client';
-import { nameFor, type Page } from '../../api/hooks';
+import { nameFor, useCountries, type Page } from '../../api/hooks';
 import { BeneficiaryHeader } from '../../app/BeneficiaryHeader';
 import { Badge, reviewTone, zakatTone } from '../../ui/Badge';
 import { EmptyState } from '../../ui/EmptyState';
@@ -38,14 +38,17 @@ export function CompletedReviews({ country }: { country: { countryId: string; pe
   }, { replace: true });
   const periodKey = JSON.stringify(period);
   // Fixed while the period stays chosen, so "the last 7 days" does not ask again on every render.
-  const bounds = useMemo(() => new URLSearchParams(periodBounds(period)).toString(), [periodKey]);
+  const timeZone = useCountries().data?.items.find((c) => c.id === countryId)?.timeZone;
+  const bounds = useMemo(() => new URLSearchParams(periodBounds(period, timeZone ?? 'UTC')).toString(), [periodKey, period.kind === 'custom' ? timeZone : '']);
+  const enabled = period.kind !== 'custom' || timeZone !== undefined; // custom days start at the country's midnight
 
-  const totals = useQuery({ queryKey: ['review', 'done-counts', countryId, bounds], queryFn: () => api<ReviewDoneCounts>(`/api/review/done-counts?${bounds}`, { headers }), retry: false }).data;
+  const totals = useQuery({ queryKey: ['review', 'done-counts', countryId, bounds], queryFn: () => api<ReviewDoneCounts>(`/api/review/done-counts?${bounds}`, { headers }), enabled, retry: false }).data;
   const list = useInfiniteQuery({
     queryKey: ['review', countryId, 'done', bounds],
     initialPageParam: '',
     queryFn: ({ pageParam }) => api<Page<QueueItem>>(`/api/review?view=done&${bounds}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`, { headers }),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled,
     retry: false,
   });
   const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<{ id: string; nameAr: string; nameEn: string }>>('/api/programs?limit=200'), staleTime: 30 * 60_000, retry: false }).data?.items;
@@ -96,7 +99,7 @@ export function CompletedReviews({ country }: { country: { countryId: string; pe
                   </div>
                   <p className="rv-meta">
                     {i.kind !== 'application' && `${t(`review.kinds.${i.kind}`)} · `}
-                    {nameOf(i.decider, lang) ? t('review.done.by', { name: nameOf(i.decider, lang) }) : t('review.done.bySystem')} · {i.decidedAt && daysAgoText(i.decidedAt, lang)}
+                    {nameOf(i.decider, lang) ? t('review.done.by', { name: nameOf(i.decider, lang) }) : t('review.done.bySystem')} · {i.decidedAt && daysAgoText(i.decidedAt, lang, timeZone)}
                   </p>
                 </div>
                 <div className="rv-actions">

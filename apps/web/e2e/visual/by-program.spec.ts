@@ -20,9 +20,9 @@ forEachLook('by program', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
   await mockApi(page, withLang(me, lang), { 'GET /api/programs': PROGRAMS, [`GET /api/programs/${P1}/members`]: VIEW });
   await page.goto('/beneficiaries/by-program');
-  await expect(page.locator('.page-header h1')).toHaveText(T.byProgram.title);
+  await expect(page.locator('.page-header h1')).toHaveText(T.beneficiaries.title);
   await expect(page.locator('.bp-name')).toHaveText(lang === 'ar' ? 'طرود غذائية' : 'Food parcels');
-  await expect(page.locator('.bp-count')).toHaveText(T.byProgram.activeCount.replace('{count}', '2'));
+  await expect(page.locator('.bp-count')).toHaveText(lang === 'ar' ? 'شهري · مصر' : 'Monthly · Egypt');
   await expect(page.locator('.bp-chips .pill')).toHaveCount(5);
   await expect(page.locator('.bp-chips .pill[aria-pressed="true"]')).toHaveText(T.byProgram.all);
   await expect(page.getByRole('button', { name: T.byProgram.csv })).toBeVisible();

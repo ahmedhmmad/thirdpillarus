@@ -17,6 +17,7 @@ import {
   type PersonPatchInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
+import { refuseLockedExport } from '../../platform/country-ids';
 import { csvCell, csvDocument } from '../../platform/csv';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
@@ -43,6 +44,8 @@ export interface HouseholdRow {
   zakat: string | null;
   status: string;
   approvedAt: string | null;
+  /** The approval's day in the country's time zone. */
+  approvedOn: string | null;
   /** Aid this calendar year (the country's), USD, reversals netted, without events waiting for a rate. Null without `records` there. */
   receivedYtdUsd: string | null;
   /** The latest recorded aid. Null when none, or without `records` there. */
@@ -61,8 +64,8 @@ class PossibleDuplicateError extends ConflictException {
 export interface ListQueryArgs {
   countryIds: string[];
   filter: HouseholdListQuery;
-  /** E.164 of q, when it normalizes to a phone number. */
-  phone: string | null;
+  /** E.164 of q: a local number once per phone code of the countries. Empty when q is not a phone number. */
+  phones: string[];
   /** id_hmac of q, when q is a valid ID number (5 to 32 digits or letters). */
   idHmac: Buffer | null;
   after: { values: (string | null)[]; id: string } | null;
@@ -122,7 +125,8 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
                       where en.household_id = x.id and en.status in ('active', 'waiting_list')), '[]'::jsonb) as programs,
            (select count(*)::int from persons d
              where d.household_id = x.id and d.role_in_household in ('child', 'other_child') and not d.deceased) as dependents,
-           aid.ytd_minor, aid.last_on
+           aid.ytd_minor, aid.last_on,
+           (select to_char(x.approved_at at time zone co.time_zone, 'YYYY-MM-DD') from countries co where co.id = x.country_id) as approved_on
     from (select * from (${page}) u order by u.sort_name collate "ar-x-icu" asc nulls last, u.id limit ${n}) x
     left join lateral (${headOf(sql`x`)}) hd on true
     left join lateral (select cd.status from (${currentDeterminationOf(sql`hd.id`)}) cd) zd on true
@@ -131,7 +135,7 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
 }
 
 /** What the filter keeps, for the list and its total: the CTE of the search matches (or nothing) and the conditions on `h`, its country aside. */
-function listFilter(a: Pick<ListQueryArgs, 'countryIds' | 'filter' | 'phone' | 'idHmac'>): { matches: RawBuilder<unknown>; where: RawBuilder<unknown>[] } {
+function listFilter(a: Pick<ListQueryArgs, 'countryIds' | 'filter' | 'phones' | 'idHmac'>): { matches: RawBuilder<unknown>; where: RawBuilder<unknown>[] } {
   const f = a.filter;
   const where: RawBuilder<unknown>[] = [sql`true`];
   if (f.status) where.push(sql`h.status = ${f.status}`);
@@ -156,13 +160,13 @@ function listFilter(a: Pick<ListQueryArgs, 'countryIds' | 'filter' | 'phone' | '
       ...a.countryIds.map((c) => sql`select m.id from app.household_ids_by_name(${c}::uuid, ${q}::text) as m (id)`),
       ...a.countryIds.map((c) => sql`select h2.id from households h2 where h2.country_id = ${c}::uuid and h2.ref_code = upper(${q}::text)`),
     ];
-    if (a.phone) {
+    for (const phone of a.phones) {
       // number -> its contacts -> their persons, each step a lookup by key: the number's id first (one value), so
       // person_contacts_phone serves the contacts, then each person by primary key. As one three-way join, empty statistics
       // let the planner walk every contact of the country and probe persons for each (1,080 probes per search). The country
       // is enforced by h.country_id below (and RLS), so the branch does not repeat it.
       branches.push(sql`select p.household_id from person_contacts c join persons p on p.id = c.person_id
-          where c.phone_number_id = (select n.id from phone_numbers n where n.e164 = ${a.phone})`);
+          where c.phone_number_id = (select n.id from phone_numbers n where n.e164 = ${phone})`);
     }
     if (a.idHmac) {
       for (const c of a.countryIds) branches.push(sql`select p.household_id from persons p where p.country_id = ${c}::uuid and p.id_hmac = ${a.idHmac}`);
@@ -175,7 +179,7 @@ function listFilter(a: Pick<ListQueryArgs, 'countryIds' | 'filter' | 'phone' | '
 }
 
 /** How many families the filter matches. */
-function buildTotalQuery(a: Pick<ListQueryArgs, 'countryIds' | 'filter' | 'phone' | 'idHmac'>): RawBuilder<{ n: number }> {
+function buildTotalQuery(a: Pick<ListQueryArgs, 'countryIds' | 'filter' | 'phones' | 'idHmac'>): RawBuilder<{ n: number }> {
   const { matches, where } = listFilter(a);
   return sql`${matches} select count(*)::int as n from households h where h.country_id = any (${a.countryIds}::uuid[]) and ${sql.join(where, sql` and `)}`;
 }
@@ -231,6 +235,9 @@ interface DbPerson {
 
 @Injectable()
 export class HouseholdsService {
+  /** A field, so a test can lower it. */
+  csvMaxRows = CSV_MAX_ROWS;
+
   constructor(
     @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
     @Inject(WakalahService) private readonly wakalah: WakalahService,
@@ -259,10 +266,15 @@ export class HouseholdsService {
     });
   }
 
-  /** The filtered list as CSV (BOM, CRLF; headers in `lang`), at most CSV_MAX_ROWS. No phone and no ID numbers. Audited. */
+  /** The filtered list as CSV (BOM, CRLF; headers in `lang`). No phone and no ID numbers. More than csvMaxRows families is refused: a file cut short would pass for the whole list. Audited. */
   async csv(ctx: RequestCtx, countryIds: string[], filter: HouseholdListQuery, lang: 'en' | 'ar'): Promise<string> {
     return withTx(ctx, async (tx) => {
-      const rows = (await this.rows(ctx, tx, { countryIds, filter, ...(await this.searchKeys(tx, countryIds, filter.q)), after: null, limit: CSV_MAX_ROWS })).slice(0, CSV_MAX_ROWS);
+      await refuseLockedExport(tx, countryIds, lang);
+      const rows = await this.rows(ctx, tx, { countryIds, filter, ...(await this.searchKeys(tx, countryIds, filter.q)), after: null, limit: this.csvMaxRows }); // one more than the limit, when there are more
+      if (rows.length > this.csvMaxRows) {
+        const max = this.csvMaxRows.toLocaleString('en-US');
+        throw new UnprocessableEntityException({ error: 'export_too_large', message: `One CSV file holds at most ${max} families, and this list has more. Choose a program, status or country to narrow the list, then export each part.`, params: { max } });
+      }
       const countries = new Map((await sql<{ id: string; name_ar: string; name_en: string }>`select id, name_ar, name_en from countries where id = any (${countryIds}::uuid[])`.execute(tx)).rows.map((c) => [c.id, lang === 'ar' ? c.name_ar : c.name_en]));
       const programs = new Map((await sql<{ id: string; name_ar: string; name_en: string }>`select id, name_ar, name_en from programs`.execute(tx)).rows.map((p) => [p.id, lang === 'ar' ? p.name_ar : p.name_en]));
       // never the search text: it can be a name, a phone or an ID number
@@ -272,15 +284,15 @@ export class HouseholdsService {
         CSV_HEADERS[lang].map((x) => csvCell(x)).join(','),
         ...rows.map((r) => [
           csvCell(r.refCode ?? '', true), csvCell(name(r.head), true), csvCell(countries.get(r.countryId) ?? ''), csvCell(r.programs.map((p) => programs.get(p.id) ?? '').filter(Boolean).join('; '), true),
-          String(r.dependents), r.receivedYtdUsd ?? '', r.lastAssistanceOn ?? '', r.approvedAt?.slice(0, 10) ?? '', CSV_ZAKAT[lang][r.zakat ?? ''] ?? '', CSV_STATUS[lang][r.status] ?? r.status,
+          String(r.dependents), r.receivedYtdUsd ?? '', r.lastAssistanceOn ?? '', r.approvedOn ?? '', CSV_ZAKAT[lang][r.zakat ?? ''] ?? '', CSV_STATUS[lang][r.status] ?? r.status,
         ].join(',')),
       ]);
     });
   }
 
-  /** What a search text can also be: a phone number (local numbers read with the country's code when the countries share one) or a full ID number. */
-  private async searchKeys(tx: Kysely<DB>, countryIds: string[], q: string | undefined): Promise<{ phone: string | null; idHmac: Buffer | null }> {
-    if (!q) return { phone: null, idHmac: null };
+  /** What a search text can also be: a phone number (a local number is read with each country's code) or a full ID number. */
+  private async searchKeys(tx: Kysely<DB>, countryIds: string[], q: string | undefined): Promise<{ phones: string[]; idHmac: Buffer | null }> {
+    if (!q) return { phones: [], idHmac: null };
     const c = await sql<{ phone_code: string }>`select distinct phone_code from countries where id = any (${countryIds}::uuid[])`.execute(tx);
     let idHmac: Buffer | null = null;
     try {
@@ -288,11 +300,12 @@ export class HouseholdsService {
     } catch {
       idHmac = null;
     }
-    return { phone: normalizePhone(q, c.rows.length === 1 ? c.rows[0]!.phone_code : undefined), idHmac };
+    const phones = new Set(c.rows.map((r) => normalizePhone(q, r.phone_code)).filter((p) => p !== null));
+    return { phones: [...phones], idHmac };
   }
 
   private async rows(ctx: RequestCtx, tx: Kysely<DB>, a: ListQueryArgs): Promise<Array<HouseholdRow & { sortName: string | null }>> {
-    type R = { id: string; country_id: string; ref_code: string | null; family_type: string | null; status: string; approved_at: Date | null; name_ar: string | null; name_en: string | null; sort_name: string | null; dependents: number; zakat: string | null; programs: Array<{ id: string; status: string }>; ytd_minor: string; last_on: string | null };
+    type R = { id: string; country_id: string; ref_code: string | null; family_type: string | null; status: string; approved_at: Date | null; name_ar: string | null; name_en: string | null; sort_name: string | null; dependents: number; zakat: string | null; programs: Array<{ id: string; status: string }>; ytd_minor: string; last_on: string | null; approved_on: string | null };
     return ((await buildListQuery(a).execute(tx)).rows as R[]).map((r) => {
       const money = ctx.recordsCountryIds?.includes(r.country_id) ?? false;
       return {
@@ -306,6 +319,7 @@ export class HouseholdsService {
         zakat: r.zakat,
         status: r.status,
         approvedAt: r.approved_at ? r.approved_at.toISOString() : null,
+        approvedOn: r.approved_on,
         receivedYtdUsd: money ? Money.fromMinor(BigInt(r.ytd_minor), 'USD').toString() : null,
         lastAssistanceOn: money ? r.last_on : null,
         sortName: r.sort_name,

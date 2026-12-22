@@ -68,7 +68,7 @@ export class ReviewController {
   @ApiOkResponse({ schema: obj({ total: { type: 'integer' }, kinds: { type: 'object', additionalProperties: { type: 'integer' } } }, ['total', 'kinds']) })
   counts(@Query(new ZodPipe(CountsQuerySchema)) q: { mine?: 'true' | 'false'; countryIds?: string[] }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }): Promise<ReviewCounts> {
     const allowed = [...(req.ctx.beneficiariesCountryIds ?? []), ...(req.ctx.zakatReviewCountryIds ?? [])];
-    return this.review.counts(req.ctx, readCountries(q.countryIds, countryId, allowed), q.mine === 'true');
+    return this.review.counts(req.ctx, readCountries(req.ctx, q.countryIds, countryId, 'beneficiaries', allowed), q.mine === 'true');
   }
 
   /** The summary line of Completed reviews: what was decided in the period, only the kinds the caller may see. */

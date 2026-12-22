@@ -727,7 +727,8 @@
       "forbidden": "You need the Beneficiaries permission in this country to review same-home matches. Ask your Country Manager to give it to you.",
       "generic": "The change could not be saved. Try again; if it keeps failing, tell your System Admin."
     },
-    "eyebrowIn": "{country} · staff review"
+    "eyebrowIn": "{country} · staff review",
+    "back": "Back to Needs review"
   },
   "byProgram": {
     "title": "By program",
@@ -2177,7 +2178,7 @@
     "invitation_cancelled": "This invitation was cancelled. Invite the person again instead.",
     "invitation_link_closed": "This link no longer works (it expired, was cancelled or was already used). Send a new link instead.",
     "country_required": "This request needs a country. Choose the country you are working in, then try again.",
-    "country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there.",
+    "country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there. If you could open it before, it may have been locked: reload the page.",
     "country_mismatch": "The country in the address and the x-country-id header differ. Send the same country id in both.",
     "location_not_found": "This location does not exist in this country. Reload the list; it may belong to another country, or ask a Country Manager to check it.",
     "partner_not_found": "This partner does not exist. Reload the partner list; ask a Country Manager or System Admin if it should be there.",
@@ -2293,7 +2294,8 @@
     "inbound_media_not_found": "This attachment is not kept. Ask the family to send it again as a picture, PDF or voice note.",
     "inbound_not_assignable": "This reply was not found, is already linked to a household, or comes from a number nobody knows (a System Admin assigns those). Reload the replies.",
     "household_country_mismatch": "The household is not in the selected country. Choose a household of this country.",
-    "person_not_in_household": "The person is not a living member of this household. Choose a member of the household."
+    "person_not_in_household": "The person is not a living member of this household. Choose a member of the household.",
+    "export_too_large": "One CSV file holds at most {max} families, and this list has more. Choose a program, status or country to narrow the list, then export each part."
   },
   "distributions": {
     "overrideReasons": {

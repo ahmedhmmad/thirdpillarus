@@ -175,13 +175,15 @@ export class MessagesService {
       const parsed = CountryReachSettingsSchema.safeParse(c.settings);
       const reach = parsed.success ? parsed.data : CountryReachSettingsSchema.parse({});
       const rows = (await sql<{ purpose: MessagePurpose | null; channel: 'whatsapp' | 'sms'; n: number; delivered: number; failed: number; cost: string }>`
-        select purpose, channel, count(*)::int as n,
+        select purpose, channel, count(*) filter (where sent_at is not null)::int as n,
           count(*) filter (where status in ('delivered', 'read'))::int as delivered,
           count(*) filter (where status in ('failed', 'undelivered'))::int as failed,
           coalesce(sum(cost_micros), 0)::text as cost
         from outbox_messages
         where recipient_kind = 'household' and country_id = ${countryId}::uuid and channel in ('whatsapp', 'sms')
-          and sent_at >= date_trunc('month', now() at time zone ${c.time_zone}) at time zone ${c.time_zone}
+          -- a message the provider refused outright was never sent, but it did fail
+          and (sent_at is not null or status = 'failed')
+          and coalesce(sent_at, updated_at) >= date_trunc('month', now() at time zone ${c.time_zone}) at time zone ${c.time_zone}
         group by purpose, channel`.execute(tx)).rows;
       const total = (pick: (r: (typeof rows)[number]) => number) => rows.reduce((sum, r) => sum + pick(r), 0);
       const sentByPurpose: Partial<Record<MessagePurpose, number>> = {};

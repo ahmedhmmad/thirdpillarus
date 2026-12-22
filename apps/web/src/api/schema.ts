@@ -4398,6 +4398,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description country_locked (countryName), for every role */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     FormSettingsController_get: {
@@ -5031,6 +5038,20 @@ export interface operations {
                 content: {
                     "text/csv": string;
                 };
+            };
+            /** @description export_too_large (max): the filter matches more families than one file holds */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description country_locked (countryName), for every role */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

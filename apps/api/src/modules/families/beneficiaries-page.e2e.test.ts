@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startHarness, type Session } from '../../../test/harness';
+import { HouseholdsService } from './households.service';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 
@@ -74,6 +75,53 @@ describe('beneficiaries page', () => {
     expect(names(await get(`/api/households?countryIds=${gz},${eg}&q=TP-EG-70001`, admin).expect(200))).toEqual(['Basma']);
   });
 
+  it('finds a local phone number in every listed country, whatever their phone codes', async () => {
+    const f = await family(gz, 'Phoned', { status: 'inactive' });
+    const [n] = await h.admin<{ id: string }>(`insert into phone_numbers (e164) values ('+970599777001') returning id`);
+    await h.admin(`insert into person_contacts (country_id, person_id, phone_number_id, contact_role) values ($1,$2,$3,'own')`, [gz, f.head, n!.id]);
+    for (const q of ['0599777001', '%2B970599777001']) {
+      expect(names(await get(`/api/households?countryIds=${gz},${eg}&q=${q}`, admin).expect(200))).toEqual(['Phoned']);
+    }
+  });
+
+  it('gives the approval day of the country, not the UTC day', async () => {
+    const f = await family(gz, 'Late approval', { status: 'inactive', ref: 'TP-GZ-70099' });
+    await h.admin(`update households set approved_at = '2026-12-31T22:30:00Z' where id = $1`, [f.id]); // 00:30 on 1 January in Gaza
+    expect((await get('/api/households?q=TP-GZ-70099', admin).expect(200)).body.items[0]).toMatchObject({ approvedOn: '2027-01-01' });
+    expect((await get('/api/households.csv?q=TP-GZ-70099', admin).expect(200)).text).toContain(',2027-01-01,');
+  });
+
+  it('exports nothing from a locked country, for any role, and names it in the language asked', async () => {
+    await h.admin(`update countries set locked_at = now() where id = $1`, [eg]);
+    try {
+      for (const path of [`/api/households.csv?countryIds=${gz},${eg}`, `/api/programs/${program}/members.csv`]) {
+        const r = await get(path, admin, path.includes('members') ? eg : gz).set('Accept-Language', 'ar').expect(423);
+        expect(r.body).toMatchObject({ error: 'country_locked', params: { countryName: 'مصر' } });
+      }
+      await get('/api/households.csv', admin).expect(200);
+    } finally {
+      await h.admin(`update countries set locked_at = null where id = $1`, [eg]);
+    }
+  });
+
+  it('refuses a CSV that would leave families out, instead of cutting it short', async () => {
+    const svc = h.app.get(HouseholdsService);
+    const max = svc.csvMaxRows;
+    svc.csvMaxRows = 1;
+    try {
+      const r = await get('/api/households.csv', admin).expect(422);
+      expect(r.body).toMatchObject({ error: 'export_too_large', params: { max: '1' } });
+      await get('/api/households.csv?q=TP-GZ-70001', admin).expect(200);
+    } finally {
+      svc.csvMaxRows = max;
+    }
+  });
+
+  it('names the missing permission when the user has a role in the country but may not export it', async () => {
+    const mixed = await h.login(await h.newUser([[gz, 'country_manager'], [eg, 'case_worker']]));
+    expect((await get(`/api/households.csv?countryIds=${gz},${eg}`, mixed).expect(403)).body).toMatchObject({ error: 'permission_denied', missingPermission: 'export' });
+  });
+
   it('refuses a country the user cannot read, and without countryIds stays in the header country', async () => {
     for (const path of ['/api/households', '/api/households/summary', '/api/review/counts']) {
       const r = await get(`${path}?countryIds=${gz},${eg}`, cw).expect(403);
@@ -94,11 +142,13 @@ describe('beneficiaries page', () => {
   });
 
   it('exports the filtered list as CSV to holders of export only, and audits it', async () => {
+    const audited = async () => (await h.admin(`select 1 from audit_log where action = 'households_exported'`)).length;
+    const before = await audited();
     const res = await get('/api/households.csv?status=active', cm).expect(200);
     expect(res.headers['content-type']).toContain('text/csv');
     expect(res.text).toContain('Alia');
     expect(res.text).not.toContain('Chadia');
-    expect((await h.admin(`select 1 from audit_log where action = 'households_exported'`)).length).toBe(1);
+    expect(await audited()).toBe(before + 1);
     await get('/api/households.csv', viewer).expect(403);
     await get(`/api/households.csv?countryIds=${gz},${eg}`, cm).expect(403);
   });

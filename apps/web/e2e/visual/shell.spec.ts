@@ -224,7 +224,8 @@ forEachLook('workspace', async ({ page, lang, vp }) => {
   await expect(select).toHaveCSS('outline-color', GOLD);
   await expect(select).toHaveCSS('border-top-color', GOLD); // focus keeps the gold border on navy
 
-  // "All countries": the screen asks for a country in the page's empty-state tile.
+  // "All countries": a screen that works in one country asks for it in the page's empty-state tile.
+  await page.goto('/review');
   await select.selectOption('all');
   await expect(mainOf(page).locator('.empty')).toHaveText(T.shell.pickCountry);
   await expectContrast(page, 'main.app-main *');

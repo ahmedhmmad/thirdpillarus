@@ -1,8 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Inject, Injectable } from '@nestjs/common';
 import { ContextIdFactory, ModuleRef, Reflector } from '@nestjs/core';
-import { AUTHENTICATED_KEY, PERMISSION_KEY, PUBLIC_KEY, type PermissionMeta } from '../../platform/permission';
+import { AUTHENTICATED_KEY, PERMISSION_KEY, PUBLIC_KEY, permissionDenied, type PermissionMeta } from '../../platform/permission';
 import { sql, type Kysely } from 'kysely';
-import { ROLE_PERMISSIONS, ROLES, type PermissionName } from '@bms/shared';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { PermissionsService } from '../identity/permissions.service';
 import type { AuthedRequest } from './session.guard';
@@ -15,22 +14,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * PermissionsService is request-scoped, so it is resolved per request with the request's own
  * contextId (the guard itself stays a singleton, keeping the rest of the pipeline cheap).
  */
-/**
- * The 403 for a missing permission. `needsRole` lists the roles that hold it, as role codes the web and the app show in
- * the user's language. A permission no role holds (medical: granted per person) names System Admin, who grants it.
- */
-function denied(missing: PermissionName, inCountry: boolean): ForbiddenException {
-  const roles = ROLES.filter((r) => ROLE_PERMISSIONS[r].includes(missing));
-  const needsRole = (roles.length ? roles : ['system_admin']).join(', ');
-  const where = inCountry ? ' in this country' : '';
-  return new ForbiddenException({
-    error: 'permission_denied',
-    message: `Only ${needsRole} can do this. You do not have the ${missing} permission${where}; ask a System Admin if you need it.`,
-    missingPermission: missing,
-    params: { needsRole },
-  });
-}
-
 @Injectable()
 export class PermissionGuard implements CanActivate {
   constructor(
@@ -85,7 +68,7 @@ export class PermissionGuard implements CanActivate {
       }
       // Say what is missing (the web shows errors.permission_denied with it): the first required permission held in no open country.
       const missing = meta.anyOf ? meta.permission : required[Math.max(0, held.findIndex((s) => s.size === 0))]!;
-      throw denied(missing, false);
+      throw permissionDenied(missing, false);
     }
 
     const fromParam = req.params?.countryId;
@@ -109,7 +92,7 @@ export class PermissionGuard implements CanActivate {
     }
     // Say what is missing (the web shows errors.permission_denied with it): the first permission the user lacks, or the first listed of an any-of.
     const missing = meta.anyOf ? meta.permission : required[has.findIndex((h) => !h)]!;
-    throw denied(missing, true);
+    throw permissionDenied(missing, true);
   }
 
   /**

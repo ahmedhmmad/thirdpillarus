@@ -104,7 +104,7 @@ describe('households list and search plans without statistics', () => {
   const args = (filter: ListQueryArgs['filter'], after: ListQueryArgs['after'] = null): ListQueryArgs => ({
     countryIds: [gz],
     filter,
-    phone: filter.q ? normalizePhone(filter.q, phoneCode) : null,
+    phones: [filter.q ? normalizePhone(filter.q, phoneCode) : null].filter((p) => p !== null),
     idHmac: filter.q ? createHash('sha256').update(filter.q).digest() : null,
     after,
     limit: 50,

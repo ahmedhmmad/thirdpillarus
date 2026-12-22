@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Headers, Inject, Param, Patch, Post, Query, Req, Res, applyDecorators } from '@nestjs/common';
-import { ApiBody, ApiHeader, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
+import { ApiBody, ApiHeader, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import { AddNoteSchema, ChangeHeadSchema, CountryIdsQuerySchema, EvacuationUpdateSchema, HouseholdListQuerySchema, PageQuerySchema, uuidSchema, type AddNoteInput, type ChangeHeadInput, type EvacuationUpdate, type HouseholdListQuery, type HouseholdSummary, type PageQuery } from '@bms/shared';
 import { z } from 'zod';
 import { readCountries } from '../../platform/country-ids';
@@ -61,7 +61,7 @@ export class HouseholdsController {
   @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
   list(@Query(new ZodPipe(ListQuerySchema)) q: FilterQuery & PageQuery, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     const { cursor, limit, countryIds, ...filter } = q;
-    return this.households.list(req.ctx, readCountries(countryIds, countryId, req.ctx.beneficiariesCountryIds), filter, { limit, ...(cursor !== undefined ? { cursor } : {}) });
+    return this.households.list(req.ctx, readCountries(req.ctx, countryIds, countryId, 'beneficiaries', req.ctx.beneficiariesCountryIds), filter, { limit, ...(cursor !== undefined ? { cursor } : {}) });
   }
 
   @Get('households/summary')
@@ -70,7 +70,7 @@ export class HouseholdsController {
   @ApiOkResponse({ description: 'HouseholdSummarySchema: people on record in the countries (whatever the filter), and the number of families the filter matches' })
   summary(@Query(new ZodPipe(FilterQuerySchema)) q: FilterQuery, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }): Promise<HouseholdSummary> {
     const { countryIds, ...filter } = q;
-    return this.households.summary(req.ctx, readCountries(countryIds, countryId, req.ctx.beneficiariesCountryIds), filter);
+    return this.households.summary(req.ctx, readCountries(req.ctx, countryIds, countryId, 'beneficiaries', req.ctx.beneficiariesCountryIds), filter);
   }
 
   @Get('households.csv')
@@ -78,6 +78,8 @@ export class HouseholdsController {
   @FilterDocs()
   @ApiHeader({ name: 'Accept-Language', required: false, description: 'ar for Arabic headers and labels; English otherwise' })
   @ApiOkResponse({ description: 'The filtered list as CSV: UTF-8 with a BOM, CRLF lines, no phone or ID numbers; sent as an attachment. Audited.', content: { 'text/csv': { schema: { type: 'string' } } } })
+  @ApiResponse({ status: 422, description: 'export_too_large (max): the filter matches more families than one file holds' })
+  @ApiResponse({ status: 423, description: 'country_locked (countryName), for every role' })
   async csv(
     @Query(new ZodPipe(FilterQuerySchema)) q: FilterQuery,
     @Headers('x-country-id') countryId: string,
@@ -86,7 +88,7 @@ export class HouseholdsController {
     @Res({ passthrough: true }) res: { setHeader(name: string, value: string): unknown },
   ): Promise<string> {
     const { countryIds, ...filter } = q;
-    const body = await this.households.csv(req.ctx, readCountries(countryIds, countryId, req.ctx.exportCountryIds), filter, statementLang(acceptLanguage));
+    const body = await this.households.csv(req.ctx, readCountries(req.ctx, countryIds, countryId, 'export', req.ctx.exportCountryIds), filter, statementLang(acceptLanguage));
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="beneficiaries.csv"');
     return body;

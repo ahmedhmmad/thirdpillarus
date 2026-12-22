@@ -127,8 +127,6 @@ describe('the lists inside Needs review', () => {
       expect(isCurrentTab('/review?view=done', '/review', `?view=${view}`)).toBe(false);
     }
     expect(isCurrentTab('/review?view=money', '/review', '?view=money')).toBe(true);
-    expect(isCurrentTab('/review', '/home-matches', '')).toBe(true);
-    expect(isCurrentTab('/review?view=done', '/home-matches', '')).toBe(false);
   });
 });
 

@@ -97,12 +97,14 @@ describe('Messages page API', () => {
     await h.admin(`update outbox_messages set sent_at = now() - interval '40 days' where id = $1`, [old]);
     const waiting = await message(f, { status: 'queued', sid: null });
     await h.admin(`update outbox_messages set sent_at = null where id = $1`, [waiting]);
+    const refused = await message(f, { status: 'failed', sid: null, cost: 0 }); // never accepted by the provider: failed, not sent
+    await h.admin(`update outbox_messages set sent_at = null where id = $1`, [refused]);
     await message(await family(eg, 'TP-EG-00021'));
     const get = (s: Session, country: string) => at(h.get('/api/messages/summary', s), country);
 
     const before = (await get(gzStaff, gz).expect(200)).body;
     expect(before).toMatchObject({
-      sent: 3, delivered: 2, failed: 1, whatsapp: 2, sms: 1, costMicros: 43000,
+      sent: 3, delivered: 2, failed: 2, whatsapp: 2, sms: 1, costMicros: 43000,
       sentByPurpose: { application_received: 1, distribution_reminder: 2 }, quietStart: '21:00', quietEnd: '07:00',
       providers: { whatsapp: 'not_set', sms: 'not_set' },
     });

@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { HOUSEHOLD_INTAKE_SOURCES, HOUSEHOLD_STATUSES, type HouseholdSummary } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
+import { apiErrorText } from '../../api/error-text';
 import { downloadFile } from '../../api/download';
 import { nameFor, useCountries, type Page } from '../../api/hooks';
 import { BeneficiaryGate, BeneficiaryHeader } from '../../app/BeneficiaryHeader';
@@ -47,10 +48,15 @@ function BeneficiaryList({ allowed }: { allowed: string[] }) {
   const [sp, setSp] = useSearchParams();
   const [inviting, setInviting] = useState(false);
   const [csvError, setCsvError] = useState<string | null>(null);
-  const filter = Object.fromEntries(FILTERS.map((k) => [k, sp.get(k) ?? ''])) as Filter;
   // `in`, not `country`: that one switches the workspace.
   const only = allowed.includes(sp.get('in') ?? '') ? sp.get('in')! : '';
   const ids = only ? [only] : allowed;
+  const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<ProgramRow>>('/api/programs?limit=200'), staleTime: 30 * 60_000, retry: false });
+  const programList = programs.data?.items ?? [];
+  const offered = programList.filter((p) => !p.countryIds || p.countryIds.some((id) => ids.includes(id)));
+  const filter = Object.fromEntries(FILTERS.map((k) => [k, sp.get(k) ?? ''])) as Filter;
+  // A program not offered in these countries is not in the dropdown, so it must not go on filtering unseen.
+  if (programs.data && !offered.some((p) => p.id === filter.programId)) filter.programId = '';
 
   const setParam = (k: string, v: string) =>
     setSp((prev) => {
@@ -68,8 +74,6 @@ function BeneficiaryList({ allowed }: { allowed: string[] }) {
     return () => clearTimeout(id);
   }, [text]);
 
-  const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<ProgramRow>>('/api/programs?limit=200'), staleTime: 30 * 60_000, retry: false });
-  const programList = programs.data?.items ?? [];
   const params = new URLSearchParams();
   for (const k of FILTERS) if (filter[k]) params.set(k, filter[k]);
   if (ids.length > 1) params.set('countryIds', ids.join(','));
@@ -89,10 +93,9 @@ function BeneficiaryList({ allowed }: { allowed: string[] }) {
     try {
       await downloadFile(`/api/households.csv${query ? `?${query}` : ''}`, { countryId: ids[0]!, lang, name: 'beneficiaries.csv' });
     } catch (e) {
-      setCsvError(e instanceof ApiError && e.status !== 0 ? errorKey(e) : 'beneficiaries.exportFailed');
+      setCsvError(e instanceof ApiError && e.status !== 0 ? apiErrorText(e, t) : t('beneficiaries.exportFailed'));
     }
   };
-  const offered = programList.filter((p) => !p.countryIds || p.countryIds.some((id) => ids.includes(id)));
 
   return (
     <section className="bn-page">
@@ -106,7 +109,7 @@ function BeneficiaryList({ allowed }: { allowed: string[] }) {
           </>
         )}
       >
-        {csvError && <Notice kind="error">{t(csvError)}</Notice>}
+        {csvError && <Notice kind="error">{csvError}</Notice>}
         {inviting && invitable.length > 0 && <InvitePanel key={invitable.join()} countryIds={invitable} onClose={() => setInviting(false)} />}
       </BeneficiaryHeader>
       <form className="card bn-filters" role="search" onSubmit={(e) => e.preventDefault()}>
@@ -204,7 +207,7 @@ function Rows({ countryId, query, total, programs }: { countryId: string; query:
                 <td className="bn-center bn-strong">{formatNumber(r.dependents, lang)}</td>
                 <td className="num bn-strong">{r.receivedYtdUsd ? <Ltr>{usdText(r.receivedYtdUsd.replace('.', ''), lang, false)}</Ltr> : '—'}</td>
                 <td className="bn-date">{r.lastAssistanceOn ? <DateText>{formatDay(r.lastAssistanceOn, lang)}</DateText> : '—'}</td>
-                <td className="bn-date">{r.approvedAt ? <DateText>{formatDay(r.approvedAt, lang)}</DateText> : '—'}</td>
+                <td className="bn-date">{r.approvedOn ? <DateText>{formatDay(r.approvedOn, lang)}</DateText> : '—'}</td>
                 <td><ZakatStatus status={r.zakat} short /></td>
                 <td><Badge tone={householdTone(r.status)} compact>{t(`beneficiaries.statuses.${r.status}`, { defaultValue: t('beneficiaries.other') })}</Badge></td>
               </tr>

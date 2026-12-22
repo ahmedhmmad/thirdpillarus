@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../../platform/db';
 import { normalizePhone, type CreateProgramInput, type Page, type PageQuery, type PatchProgramInput, type ProgramActiveCounts, type ProgramMember, type ProgramMemberStatus, type ProgramMembersQuery, type ProgramMembersView } from '@bms/shared';
+import { refuseLockedExport } from '../../platform/country-ids';
 import { csvCell, csvDocument } from '../../platform/csv';
 import { pgCode } from '../../platform/errors';
 import { decodeCursor, toPage } from '../../platform/pagination';
@@ -160,6 +161,7 @@ export class ProgramsService {
   async membersCsv(ctx: RequestCtx, programId: string, countryId: string, filter: ProgramMembersQuery, lang: MembersLang): Promise<{ body: string; code: string }> {
     // One transaction: the audited row count is the count of the rows sent.
     const { view, code: prog } = await withTx(ctx, async (tx) => {
+      await refuseLockedExport(tx, [countryId], lang);
       const view = await this.membersIn(tx, programId, countryId, filter, lang);
       const code = (await sql<{ code: string }>`select code from programs where id = ${programId}::uuid`.execute(tx)).rows[0]!.code;
       // never the search text: it can be a name or a phone

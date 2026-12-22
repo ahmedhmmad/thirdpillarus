@@ -19,7 +19,7 @@ const one = { ...two(), countries: [two().countries[0]!] };
 const country = (r: Request) => r.headers()['x-country-id'];
 const rowFor = (r: Request) => ({
   id: 'b2000000-0000-4000-8000-000000000000', refCode: country(r) === GZ ? 'TP-GZ-00001' : 'TP-EG-00001', head: { nameAr: null, nameEn: country(r) === GZ ? 'Gaza family' : 'Egypt family' },
-  countryId: country(r), receivedYtdUsd: null, lastAssistanceOn: null, familyType: 'single_mother', dependents: 1, programs: [], zakat: 'needs_review', status: 'active', approvedAt: null,
+  countryId: country(r), receivedYtdUsd: null, lastAssistanceOn: null, familyType: 'single_mother', dependents: 1, programs: [], zakat: 'needs_review', status: 'active', approvedAt: null, approvedOn: null,
 });
 const item = { id: I1, kind: 'application', status: 'open', household: { id: H1, refCode: null, status: 'pending_review', familyType: 'single_mother', head: { nameAr: null, nameEn: 'Fatima' } }, person: null, zakat: null, assignedTo: null, createdAt: '2026-12-01T10:00:00Z', decidedAt: null, decidedBy: null, decision: null };
 const household = { id: H1, refCode: 'TP-EG-00418', status: 'active', familyType: 'single_mother', intakeSource: 'staff', approvedAt: null, createdAt: '2026-11-01T00:00:00Z', members: [], links: [], notes: [], documents: [] };

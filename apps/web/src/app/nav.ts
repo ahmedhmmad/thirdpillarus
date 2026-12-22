@@ -81,11 +81,11 @@ export function moneyReviewHome(me: Me | undefined): string | null {
   return meCanSeeMoney(me) && beneficiariesHome(me) === null ? '/review?view=money' : null;
 }
 
-/** A tab is current when the path matches and both are, or both are not, Completed reviews (`view=done`). Possible same home is part of Needs review. */
+/** A tab is current when the path matches and both are, or both are not, Completed reviews (`view=done`). */
 export function isCurrentTab(to: string, pathname: string, search: string): boolean {
   const target = new URL(to, 'http://x');
   const done = (params: URLSearchParams) => params.get('view') === 'done';
-  return target.pathname === (pathname === '/home-matches' ? '/review' : pathname) && done(target.searchParams) === done(new URLSearchParams(search));
+  return target.pathname === pathname && done(target.searchParams) === done(new URLSearchParams(search));
 }
 
 /**

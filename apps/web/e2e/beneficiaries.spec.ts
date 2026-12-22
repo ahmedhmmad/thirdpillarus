@@ -29,7 +29,7 @@ const STAFF = ['dashboard', 'beneficiaries', 'records', 'records_edit', 'intake'
 const SHELL = ['/api/me', '/api/countries', '/api/notifications'];
 const screenCalls = (seen: Recorded[]) => seen.filter((r) => !SHELL.includes(r.path.split('?')[0]!));
 
-const row = (i: number, name: string) => ({ countryId: EG, receivedYtdUsd: '150.00', lastAssistanceOn: '2026-11-20', id: `b${i}000000-0000-4000-8000-000000000000`, refCode: `TP-EG-${String(i).padStart(5, '0')}`, head: { nameAr: name, nameEn: null }, familyType: 'single_mother', dependents: 2, programs: [], zakat: 'needs_review', status: 'active', approvedAt: null });
+const row = (i: number, name: string) => ({ countryId: EG, receivedYtdUsd: '150.00', lastAssistanceOn: '2026-11-20', id: `b${i}000000-0000-4000-8000-000000000000`, refCode: `TP-EG-${String(i).padStart(5, '0')}`, head: { nameAr: name, nameEn: null }, familyType: 'single_mother', dependents: 2, programs: [], zakat: 'needs_review', status: 'active', approvedAt: null, approvedOn: null });
 
 test('typing a name sends q, renders the rows in Arabic RTL, and the page costs four calls', async ({ page }) => {
   const seen = await mockApi(page, meWith(STAFF), {
@@ -269,6 +269,26 @@ test('the list shows program names and a programId filter to everyone who reads 
   await page.getByLabel('Program').selectOption('c1111111-1111-4111-8111-111111111111');
   await expect(page).toHaveURL(/programId=c1111111/);
   await expect.poll(() => seen.some((r) => r.path.includes('/api/households') && r.path.includes('programId=c1111111-1111-4111-8111-111111111111'))).toBe(true);
+});
+
+test('a program not offered in the chosen country stops filtering, as the dropdown shows', async ({ page }) => {
+  const seen = await mockApi(page, hq(), { 'GET /api/households': { items: [row(1, 'Mona')], nextCursor: null }, 'GET /api/programs': PROGRAMS });
+  await page.goto('/beneficiaries');
+  const search = page.getByRole('search');
+  await search.getByLabel('Program').selectOption('c1111111-1111-4111-8111-111111111111');
+  await expect.poll(() => seen.some((r) => r.path.startsWith('/api/households?') && r.path.includes('programId='))).toBe(true);
+  await search.getByLabel('Country', { exact: true }).selectOption(GZ); // Food is offered in Egypt only
+  await expect(search.getByLabel('Program')).toHaveValue('');
+  await expect.poll(() => seen.filter((r) => r.path.startsWith('/api/households?')).at(-1)!.headers['x-country-id']).toBe(GZ);
+  expect(seen.filter((r) => r.headers['x-country-id'] === GZ && r.path.includes('programId='))).toEqual([]);
+});
+
+test('a refused CSV says why and what to do', async ({ page }) => {
+  await mockApi(page, hq(), { 'GET /api/households': { items: [row(1, 'Mona')], nextCursor: null } });
+  await page.route('**/api/households.csv**', (r) => r.fulfill({ status: 422, json: { error: 'export_too_large', message: 'x', params: { max: '10,000' } } }));
+  await page.goto('/beneficiaries');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  await expect(page.getByRole('alert')).toContainText('One CSV file holds at most 10,000 families');
 });
 
 test('a notification with a countryId opens the household with ?country= and makes no failed lookups for a multi-country user', async ({ page }) => {

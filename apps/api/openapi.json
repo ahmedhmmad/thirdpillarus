@@ -1150,6 +1150,9 @@
           },
           "404": {
             "description": "program_not_found (programId)"
+          },
+          "423": {
+            "description": "country_locked (countryName), for every role"
           }
         }
       }
@@ -2010,6 +2013,12 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "export_too_large (max): the filter matches more families than one file holds"
+          },
+          "423": {
+            "description": "country_locked (countryName), for every role"
           }
         }
       }

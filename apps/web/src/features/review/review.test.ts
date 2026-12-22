@@ -239,16 +239,17 @@ describe('the period of Completed reviews', () => {
     expect(readDonePeriod(new URLSearchParams('from=2026-12-01&to=2026-12-10'))).toEqual({ kind: 'custom', from: '2026-12-01', to: '2026-12-10' });
   });
   it('covers both custom days whole, across a month end', () => {
-    expect(periodBounds({ kind: '7' }, now)).toEqual({ since: '2026-12-13T12:00:00.000Z' });
-    const b = periodBounds({ kind: 'custom', from: '2026-11-30', to: '2026-11-30' });
-    expect(b.since).toBe(new Date(2026, 10, 30).toISOString());
-    expect(b.until).toBe(new Date(2026, 11, 1).toISOString());
+    expect(periodBounds({ kind: '7' }, 'Asia/Gaza', now)).toEqual({ since: '2026-12-13T12:00:00.000Z' });
+    expect(periodBounds({ kind: 'custom', from: '2026-11-30', to: '2026-11-30' }, 'Asia/Gaza')).toEqual({ since: '2026-11-29T22:00:00.000Z', until: '2026-11-30T22:00:00.000Z' });
+    // Cairo in summer time; and the night the clocks jump from 00:00 to 01:00, when the day starts at the jump.
+    expect(periodBounds({ kind: 'custom', from: '2026-07-01', to: '2026-07-01' }, 'Africa/Cairo').since).toBe('2026-06-30T21:00:00.000Z');
+    expect(periodBounds({ kind: 'custom', from: '2026-04-24', to: '2026-04-24' }, 'Africa/Cairo')).toEqual({ since: '2026-04-23T22:00:00.000Z', until: '2026-04-24T21:00:00.000Z' });
   });
-  it('says when in words, by the calendar day', () => {
-    const at = new Date(2026, 11, 20, 9);
-    expect(daysAgoText(new Date(2026, 11, 20, 1).toISOString(), 'en', at)).toBe('Today');
-    expect(daysAgoText(new Date(2026, 11, 19, 23).toISOString(), 'en', at)).toBe('Yesterday');
-    expect(daysAgoText(new Date(2026, 11, 17, 23).toISOString(), 'en', at)).toBe('3 days ago');
-    expect(daysAgoText(new Date(2026, 11, 17, 23).toISOString(), 'ar', at)).toContain('3');
+  it('says when in words, by the calendar day of the country', () => {
+    const at = new Date('2026-12-20T07:00:00Z'); // 09:00 in Gaza
+    expect(daysAgoText('2026-12-19T22:30:00Z', 'en', 'Asia/Gaza', at)).toBe('Today');
+    expect(daysAgoText('2026-12-19T21:30:00Z', 'en', 'Asia/Gaza', at)).toBe('Yesterday');
+    expect(daysAgoText('2026-12-17T21:00:00Z', 'en', 'Asia/Gaza', at)).toBe('3 days ago');
+    expect(daysAgoText('2026-12-17T21:00:00Z', 'ar', 'Asia/Gaza', at)).toContain('3');
   });
 });

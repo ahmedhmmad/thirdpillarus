@@ -66,7 +66,8 @@ export function HomeMatchesList({ countryId }: { countryId: string }) {
 
   return (
     <section className="hm-page">
-      <PageHeader eyebrow={useBeneficiaryPlace('homeMatches.eyebrowIn', 'homeMatches.eyebrow')} title={t('homeMatches.title')} subtitle={t('homeMatches.lede')} />
+      <PageHeader eyebrow={useBeneficiaryPlace('homeMatches.eyebrowIn', 'homeMatches.eyebrow')} title={t('homeMatches.title')} subtitle={t('homeMatches.lede')}
+        actions={<Link to="/review">{t('homeMatches.back')}</Link>} />
       <p className="hm-privacy">{t('homeMatches.privacy')}</p>
       {totals && (
         <section aria-label={t('homeMatches.totals')} className="hm-kpis">

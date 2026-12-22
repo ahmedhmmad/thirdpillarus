@@ -164,7 +164,7 @@ describe('beneficiaries list, search and household records', () => {
       await h.admin(`update persons set deceased = true where household_id = $1 and name_en = 'Gone'`, [r.householdId]);
       const res = await list(worker, '?q=TP-GZ-91002').expect(200);
       expect(res.body.items).toEqual([
-        { id: r.householdId, countryId: gz, refCode: 'TP-GZ-91002', head: { nameAr: 'نور الهدى', nameEn: 'Nour' }, familyType: 'two_parents', dependents: 1, programs: [], zakat: null, status: 'active', approvedAt: null, receivedYtdUsd: '0.00', lastAssistanceOn: null },
+        { id: r.householdId, countryId: gz, refCode: 'TP-GZ-91002', head: { nameAr: 'نور الهدى', nameEn: 'Nour' }, familyType: 'two_parents', dependents: 1, programs: [], zakat: null, status: 'active', approvedAt: null, approvedOn: null, receivedYtdUsd: '0.00', lastAssistanceOn: null },
       ]);
     });
 
@@ -467,7 +467,7 @@ describe('beneficiaries list, search and household records', () => {
       await h.admin('analyze persons');
       const db = h.db.asRole('app_api', [gz], workerUser.id);
       type After = { values: (string | null)[]; id: string } | null;
-      const args = (filter: Record<string, string>, after: After) => ({ countryIds: [gz], filter, phone: null, idHmac: null, after, limit: 50 });
+      const args = (filter: Record<string, string>, after: After) => ({ countryIds: [gz], filter, phones: [], idHmac: null, after, limit: 50 });
       let page20: After = null;
       for (let i = 0; i < 19; i++) {
         const rows = (await buildListQuery(args({}, page20)).execute(db)).rows as Array<{ id: string; sort_name: string | null }>;
@@ -506,7 +506,7 @@ describe('beneficiaries list, search and household records', () => {
       await h.admin('analyze households');
       const [target] = await h.admin<{ name_en: string }>(`select name_en from persons where name_en like 'Perf %' limit 1`);
       const db = h.db.asRole('app_api', [gz], workerUser.id);
-      const query = buildListQuery({ countryIds: [gz], filter: { q: target!.name_en }, phone: null, idHmac: null, after: null, limit: 50 });
+      const query = buildListQuery({ countryIds: [gz], filter: { q: target!.name_en }, phones: [], idHmac: null, after: null, limit: 50 });
 
       // 1. The plan the planner picks on its own, as the API role (RLS applies): it must run far under 500 ms.
       const natural = await sql<{ 'QUERY PLAN': Array<{ 'Execution Time': number }> }>`explain (analyze, format json) ${query}`.execute(db);

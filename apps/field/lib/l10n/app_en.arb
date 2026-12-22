@@ -108,7 +108,7 @@
     }
   },
   "errors_country_mismatch": "The country in the address and the x-country-id header differ. Send the same country id in both.",
-  "errors_country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there.",
+  "errors_country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there. If you could open it before, it may have been locked: reload the page.",
   "errors_country_required": "This request needs a country. Choose the country you are working in, then try again.",
   "errors_country_setting_invalid": "The setting {setting} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.",
   "@errors_country_setting_invalid": {
@@ -211,6 +211,12 @@
   "@errors_export_not_ready": {
     "placeholders": {
       "status": {}
+    }
+  },
+  "errors_export_too_large": "One CSV file holds at most {max} families, and this list has more. Choose a program, status or country to narrow the list, then export each part.",
+  "@errors_export_too_large": {
+    "placeholders": {
+      "max": {}
     }
   },
   "errors_family_token_not_found": "This household has no active family card to revoke. If the card was lost, issue a new one instead.",

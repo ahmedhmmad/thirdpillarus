@@ -16,7 +16,7 @@ export function useBeneficiaryPlace(inKey: string, allKey: string): string {
 
 /**
  * The top of every beneficiary view (Beneficiaries.dc.html): "Country · records", the title, a line under it, the actions, then the tab row.
- * `children` go between the header and the tabs (the invite panel). `title` is for the pages behind "More" and Possible same home.
+ * `children` go between the header and the tabs (the invite panel). `title` is for the pages behind "More".
  */
 export function BeneficiaryHeader({ eyebrow, title, subtitle, actions, children }: { eyebrow?: string; title?: string; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   const { t } = useTranslation();

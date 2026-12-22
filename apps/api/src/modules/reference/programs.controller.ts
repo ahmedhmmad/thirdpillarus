@@ -149,6 +149,7 @@ export class ProgramsController {
   @ApiHeader({ name: 'Accept-Language', required: false, description: 'ar for Arabic headers and labels; English otherwise' })
   @ApiOkResponse({ description: 'The members as CSV: UTF-8 with a BOM, CRLF lines, no phone or ID numbers; sent as an attachment. Audited.', content: { 'text/csv': { schema: { type: 'string' } } } })
   @ApiResponse({ status: 404, description: 'program_not_found (programId)' })
+  @ApiResponse({ status: 423, description: 'country_locked (countryName), for every role' })
   async membersCsv(
     @Param('id', new ZodPipe(uuidSchema)) id: string,
     @Query(new ZodPipe(ProgramMembersQuerySchema)) q: ProgramMembersQuery,

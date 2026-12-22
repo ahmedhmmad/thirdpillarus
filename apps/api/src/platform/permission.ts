@@ -1,6 +1,6 @@
-import { applyDecorators, SetMetadata } from '@nestjs/common';
+import { applyDecorators, ForbiddenException, SetMetadata } from '@nestjs/common';
 import { ApiHeader } from '@nestjs/swagger';
-import type { PermissionName } from '@bms/shared';
+import { ROLE_PERMISSIONS, ROLES, type PermissionName } from '@bms/shared';
 
 export const PERMISSION_KEY = 'bms:permission';
 export const PUBLIC_KEY = 'bms:public';
@@ -50,3 +50,19 @@ export const Idempotent = (opts: IdempotentOptions = {}) =>
 export const AUTHENTICATED_KEY = 'bms:authenticated';
 /** Route needs a valid session but no specific permission (e.g. logout). */
 export const Authenticated = () => SetMetadata(AUTHENTICATED_KEY, true);
+
+/**
+ * The 403 for a missing permission. `needsRole` lists the roles that hold it, as role codes the web and the app show in
+ * the user's language. A permission no role holds (medical: granted per person) names System Admin, who grants it.
+ */
+export function permissionDenied(missing: PermissionName, inCountry: boolean): ForbiddenException {
+  const roles = ROLES.filter((r) => ROLE_PERMISSIONS[r].includes(missing));
+  const needsRole = (roles.length ? roles : ['system_admin']).join(', ');
+  const where = inCountry ? ' in this country' : '';
+  return new ForbiddenException({
+    error: 'permission_denied',
+    message: `Only ${needsRole} can do this. You do not have the ${missing} permission${where}; ask a System Admin if you need it.`,
+    missingPermission: missing,
+    params: { needsRole },
+  });
+}

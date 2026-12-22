@@ -11,6 +11,8 @@ export interface HouseholdRow {
   zakat: string | null;
   status: string;
   approvedAt: string | null;
+  /** The day of the approval in the family's country. */
+  approvedOn: string | null;
   /** Aid received this calendar year, "150.00" in USD; null when the caller may not see money. */
   receivedYtdUsd: string | null;
   lastAssistanceOn: string | null;
