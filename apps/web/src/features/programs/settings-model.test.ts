@@ -8,7 +8,7 @@ const saved = draftFrom(
   { id: 'p', code: 'p', nameEn: 'P', nameAr: 'ب', active: true, category: 'cash', labelColour: 'teal', aidUnit: 'person', aidKind: 'cash' },
   {
     countryId: 'c', frequency: 'quarterly', amount: { amount: '50.00', currency: 'USD' }, slots: 20, startMonth: 1, endMonth: 12,
-    schedule: { active: true, firstMonth: 1, day: 5, onDate: null, startTime: '10:00', endTime: '13:00', locationId: LOC, fundRule: 'zakat_only', lateDays: 14, daysBefore: 7, addFamilies: true, locationName: 'Office', locationActive: true },
+    schedule: { active: true, firstMonth: 1, day: 5, onDate: null, startTime: '10:00', endTime: '13:00', locationId: LOC, fundRule: 'zakat_only', lateDays: 14, daysBefore: 7, addFamilies: true, locationName: 'Office', locationActive: true, createdMonths: [] },
   }, ['m1', 'm2'], [{ field: 'tags', op: 'includes', value: 'orphan' }], 'EGP',
 );
 const with_ = (x: Partial<SettingsDraft>): SettingsDraft => ({ ...saved, ...x });
