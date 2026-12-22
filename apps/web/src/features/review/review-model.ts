@@ -1,9 +1,9 @@
 import { ApiError } from '../../api/client';
 import { canSeeDistributions, canSeeMoney } from '../../app/nav';
-import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason } from '@bms/shared';
+import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason, type OutsideAidReview } from '@bms/shared';
 import type { TFunction } from 'i18next';
 import { apiErrorText, refusal } from '../../api/error-text';
-import { formatDate, localeFor, type Lang } from '../../i18n/format';
+import { formatDate, formatDay, localeFor, type Lang } from '../../i18n/format';
 import { reversalErrorText } from '../assistance/money-model';
 import type { Text } from '../assistance/log-model';
 import { bodyOf, errorKey } from '../beneficiaries/errors';
@@ -52,8 +52,22 @@ export function daysAgoText(iso: string, lang: Lang, timeZone: string | undefine
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** An outside aid review is late once its due date is past; every other item after a week. */
+export const isLate = (i: { createdAt: string; outsideAid?: OutsideAidReview | null }): boolean => (i.outsideAid ? i.outsideAid.days < 0 : isOverdue(i.createdAt));
+
+/** "Outside aid last reviewed 20 Nov 2025 · review due 20 Nov 2026 (in 14 days) · receives Food parcels (Zakat committee)". */
+function aidText(a: OutsideAidReview, t: TFunction, lang: Lang): string {
+  const list = a.current?.map((e) => t('review.aid.entry', { type: e.aidType, from: e.organisation })).join(lang === 'ar' ? '، ' : ', ');
+  return [
+    a.reviewedOn ? t('review.aid.last', { date: formatDay(a.reviewedOn, lang) }) : t('review.aid.never'),
+    a.days < 0 ? t('review.aid.past', { date: formatDay(a.dueOn, lang) }) : t('review.aid.due', { date: formatDay(a.dueOn, lang), n: a.days }),
+    a.current ? (list ? t('review.aid.receives', { list }) : t('review.aid.none')) : '',
+  ].filter(Boolean).join(' · ');
+}
+
 /** What a queue row is about: how the application came in and who it is for, or the documents still missing. */
-export function itemText(i: { kind: string; household: { source: string; people: number; familyType: string | null }; missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null }, t: TFunction, lang: Lang): string {
+export function itemText(i: { kind: string; household: { source: string; people: number; familyType: string | null }; missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null; outsideAid?: OutsideAidReview | null }, t: TFunction, lang: Lang): string {
+  if (i.outsideAid) return aidText(i.outsideAid, t, lang);
   const family = i.household.familyType ? t(`beneficiaries.familyShort.${i.household.familyType}`, { defaultValue: '' }) : '';
   const parts = i.kind === 'missing_documents' && i.missingDocuments?.length
     ? i.missingDocuments.map((d) => t('review.missing', { doc: lang === 'ar' ? d.nameAr : d.nameEn, n: d.people }))

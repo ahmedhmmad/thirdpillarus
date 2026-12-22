@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { sql, type Kysely } from 'kysely';
 import {
   decisionKey, decisionPrefix,
-  type Page, type PageQuery, type ReviewCounts, type ReviewDecisionInput, type ReviewDoneCounts, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type ZakatOutcome, type ZakatReviewInput,
+  type OutsideAidReview, type Page, type PageQuery, type ReviewCounts, type ReviewDecisionInput, type ReviewDoneCounts, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type ZakatOutcome, type ZakatReviewInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
@@ -15,7 +15,7 @@ import { currentDeterminationOf } from '../zakat/zakat.sql';
 import { DigitalIdService, type ApprovalDigitalId } from './digital-id.service';
 import { openReviewItem, type ReviewRefs } from './review-items';
 
-const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents', 'message_problem', 'reply'];
+const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents', 'message_problem', 'reply', 'outside_aid'];
 
 export interface ReviewItemDto {
   id: string;
@@ -29,6 +29,8 @@ export interface ReviewItemDto {
   zakat: { status: string; reason: string | null } | null;
   /** On missing_documents items: the types still missing or requested, and for how many people. */
   missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null;
+  /** Set on outside_aid items. */
+  outsideAid: OutsideAidReview | null;
   assignedTo: string | null;
   /** Who it waits for: the assignee, else the family's case worker. */
   assignee: { nameAr: string | null; nameEn: string | null } | null;
@@ -150,6 +152,7 @@ export class ReviewService {
     const kinds = this.kindsFor(ctx, countryId).filter((k) => q.kind === undefined || k === q.kind);
     if (kinds.length === 0) return { items: [], nextCursor: null };
     const open = q.view === 'open';
+    const records = ctx.recordsCountryIds?.includes(countryId) ?? false;
     return withTx(ctx, async (tx) => {
       // oldest first while open, newest first once done; both are unique with the id and never null
       const stamp = open ? sql`r.created_at` : sql`r.decided_at`;
@@ -162,7 +165,7 @@ export class ReviewService {
         id: string; kind: ReviewKind; status: 'open' | 'done'; household_id: string; person_id: string | null; assigned_to: string | null; stamp: string; created_at: Date; decided_at: Date | null;
         decided_by: string | null; decision: unknown; ref_code: string | null; h_status: string; family_type: string | null; head_ar: string | null; head_en: string | null;
         p_ar: string | null; p_en: string | null; z_status: string | null; z_reason: string | null;
-        intake_source: string; people: number; missing: Array<{ nameAr: string; nameEn: string; people: number }> | null;
+        intake_source: string; people: number; missing: Array<{ nameAr: string; nameEn: string; people: number }> | null; aid: OutsideAidReview | null;
         a_id: string | null; a_ar: string | null; a_en: string | null; d_id: string | null; d_ar: string | null; d_en: string | null;
       }>`
         select r.id, r.kind, r.status, r.household_id, r.person_id, r.assigned_to, ${stamp}::text as stamp, r.created_at, r.decided_at, r.decided_by, r.decision,
@@ -173,6 +176,13 @@ export class ReviewService {
                  select coalesce(jsonb_agg(jsonb_build_object('nameAr', x.name_ar, 'nameEn', x.name_en, 'people', x.people) order by x.name_en), '[]'::jsonb)
                    from (select dt.name_ar, dt.name_en, count(distinct d.person_id)::int as people from documents d join document_types dt on dt.id = d.document_type_id
                           where d.household_id = h.id and d.status in ('missing', 'requested') group by dt.id, dt.name_ar, dt.name_en) x) end as missing,
+               case when r.kind = 'outside_aid' then (
+                 select jsonb_build_object('reviewedOn', h.outside_aid_reviewed_on, 'dueOn', x.due, 'days', x.due - x.today,
+                          'current', case when ${records}::boolean then coalesce((
+                            select jsonb_agg(jsonb_build_object('organisation', e.organisation, 'aidType', e.aid_type) order by e.from_date desc, e.id) from outside_aid_entries e
+                             where e.household_id = h.id and (e.to_date is null or e.to_date >= x.today)), '[]'::jsonb) end)
+                   from (select app.outside_aid_due(h.outside_aid_reviewed_on, h.approved_at, h.created_at, c.time_zone) as due, (now() at time zone c.time_zone)::date as today
+                           from countries c where c.id = h.country_id) x) end as aid,
                au.id as a_id, au.name_ar as a_ar, au.name_en as a_en, du.id as d_id, du.name_ar as d_ar, du.name_en as d_en
         from review_items r
         join households h on h.id = r.household_id
@@ -201,6 +211,7 @@ export class ReviewService {
           person: r.person_id ? { id: r.person_id, nameAr: r.p_ar, nameEn: r.p_en } : null,
           zakat: r.kind === 'zakat_review' && r.z_status !== null ? { status: r.z_status, reason: r.z_reason } : null,
           missingDocuments: r.missing,
+          outsideAid: r.aid,
           assignedTo: r.assigned_to,
           assignee: r.a_id ? { nameAr: r.a_ar, nameEn: r.a_en } : null,
           createdAt: r.created_at.toISOString(),
@@ -394,6 +405,20 @@ export class ReviewService {
       await sql`
         update review_items set status = 'done', decision = ${JSON.stringify({ handled: true, ...(note ? { note } : {}) })}::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
       return { id, status: 'done' as const };
+    });
+  }
+
+  /** The family's outside aid was looked at: done, and the next review is 12 months from today on the country's calendar. Saving an entry never closes it by itself. */
+  async outsideAidReviewed(ctx: RequestCtx, countryId: string, id: string): Promise<{ id: string; status: 'done'; reviewedOn: string }> {
+    return withTx(ctx, async (tx) => {
+      const item = await this.lockItem(tx, countryId, id, 'outside_aid');
+      if (item.status !== 'open') throw new ConflictException({ error: 'already_decided' });
+      const reviewedOn = (await sql<{ d: string }>`
+        update households h set outside_aid_reviewed_on = (now() at time zone c.time_zone)::date from countries c
+         where h.id = ${item.household_id}::uuid and c.id = h.country_id returning h.outside_aid_reviewed_on::text as d`.execute(tx)).rows[0]!.d;
+      await sql`
+        update review_items set status = 'done', decision = '{"reviewed": true}'::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
+      return { id, status: 'done', reviewedOn };
     });
   }
 

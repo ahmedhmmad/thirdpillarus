@@ -2409,7 +2409,8 @@
                 "missing_documents",
                 "zakat_review",
                 "message_problem",
-                "reply"
+                "reply",
+                "outside_aid"
               ],
               "type": "string"
             }
@@ -2754,6 +2755,27 @@
             }
           }
         },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/{id}/outside-aid": {
+      "post": {
+        "operationId": "ReviewController_outsideAidReviewed",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": ""

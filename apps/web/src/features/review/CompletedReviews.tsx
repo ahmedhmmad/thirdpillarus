@@ -60,7 +60,7 @@ export function CompletedReviews({ country }: { country: { countryId: string; pe
 
   const result = (i: QueueItem): string => {
     const d = i.decision;
-    if (i.kind !== 'application') return t(`review.result.${i.kind === 'safeguarding_visit' ? 'visit' : i.kind === 'zakat_review' ? 'zakat' : i.kind === 'missing_documents' ? 'documents' : 'handled'}`);
+    if (i.kind !== 'application') return t(`review.result.${i.kind === 'safeguarding_visit' ? 'visit' : i.kind === 'zakat_review' ? 'zakat' : i.kind === 'missing_documents' ? 'documents' : i.kind === 'outside_aid' ? 'outside_aid' : 'handled'}`);
     const more = d?.decision === 'deny' ? [d.reason ? t(`review.denyReasons.${d.reason}`) : ''] : (d?.programIds ?? []).map((id) => { const p = programs?.find((x) => x.id === id); return p ? nameFor(p, lang) : ''; });
     const names = more.filter(Boolean).join(lang === 'ar' ? '، ' : ', ');
     return `${t(`review.result.${d?.decision ?? 'approve'}`)}${names ? ` · ${names}` : ''}`;

@@ -3,6 +3,7 @@ import { ApiBody, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import {
   CountryIdsQuerySchema,
   PageQuerySchema,
+  REVIEW_KINDS,
   ReviewDecisionSchema,
   ReviewListQuerySchema,
   SafeguardingSchema,
@@ -50,7 +51,7 @@ export class ReviewController {
   @Get('review')
   @AnyPermission(['beneficiaries', 'zakat_review'], 'country')
   @ApiQuery({ name: 'view', required: false, enum: ['open', 'done'], description: 'open (default): oldest first; done: newest first' })
-  @ApiQuery({ name: 'kind', required: false, enum: ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review', 'message_problem', 'reply'] })
+  @ApiQuery({ name: 'kind', required: false, enum: REVIEW_KINDS })
   @ApiQuery({ name: 'mine', required: false, description: "'true': assigned to me or on a household I am case worker of" })
   @ApiQuery({ name: 'since', required: false, description: 'ISO timestamp' })
   @ApiQuery({ name: 'until', required: false, description: 'ISO timestamp, exclusive' })
@@ -112,6 +113,14 @@ export class ReviewController {
   @ApiBody({ schema: obj({ note: str }) })
   replyHandled(@Param('id', uuidParam) id: string, @Body(new ZodPipe(z.object({ note: z.string().trim().max(500).optional() }))) body: { note?: string }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.review.replyHandled(req.ctx, countryId.toLowerCase(), id, body.note);
+  }
+
+  /** "Reviewed": the family's outside aid is up to date as of today; the next review is due in 12 months. Needs `records_edit`, like outside aid itself. */
+  @Post('review/:id/outside-aid')
+  @Permission('records_edit', 'country')
+  @Idempotent()
+  outsideAidReviewed(@Param('id', uuidParam) id: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.outsideAidReviewed(req.ctx, countryId.toLowerCase(), id);
   }
 
   @Post('review/:id/zakat')

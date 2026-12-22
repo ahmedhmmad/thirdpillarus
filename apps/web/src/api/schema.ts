@@ -1156,6 +1156,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/review/{id}/outside-aid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_outsideAidReviewed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/review/{id}/zakat": {
         parameters: {
             query?: never;
@@ -5381,7 +5397,7 @@ export interface operations {
                 since?: unknown;
                 /** @description 'true': assigned to me or on a household I am case worker of */
                 mine?: unknown;
-                kind?: "application" | "safeguarding_visit" | "missing_documents" | "zakat_review" | "message_problem" | "reply";
+                kind?: "application" | "safeguarding_visit" | "missing_documents" | "zakat_review" | "message_problem" | "reply" | "outside_aid";
                 /** @description open (default): oldest first; done: newest first */
                 view?: "open" | "done";
             };
@@ -5568,6 +5584,26 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReviewController_outsideAidReviewed: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             201: {
                 headers: {

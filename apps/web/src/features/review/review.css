@@ -26,6 +26,11 @@
 .rv-open-main:hover { color: var(--c-cream); }
 .rv-more { align-self: center; }
 
+.rv-item[data-kind='outside_aid'] .badge.tone-warn { background: var(--tone-aid-bg); color: var(--tone-aid-fg); }
+/* The outside aid of a family opened inside its row: the profile's own table and form, and the button that ends the review. */
+.rv-aid { display: flex; flex-direction: column; gap: var(--sp-12); min-inline-size: 0; }
+.rv-aid-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-12); }
+
 /* Completed reviews: the period, then its totals on navy. */
 .rv-within { font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
 .rv-custom .icon { inline-size: 14px; block-size: 14px; }

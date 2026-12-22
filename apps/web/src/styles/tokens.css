@@ -44,6 +44,9 @@
   --tone-warn-fg: #6E4209;
   --tone-warn-line: #F0D3A6;
   --tone-warn-strong: #4D3008;
+  /* The Outside aid review chip (NeedsReview.dc.html). */
+  --tone-aid-bg: #FFE2A8;
+  --tone-aid-fg: #4A3300;
   --tone-danger-bg: #FBE3DE;
   --tone-danger-fg: #7A2414;
   --tone-danger-line: #F0C2B8;

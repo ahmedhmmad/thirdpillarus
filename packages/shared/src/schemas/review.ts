@@ -4,7 +4,7 @@ import { reasonSchema, uuidSchema } from './common';
 import { ZAKAT_OUTCOMES } from './zakat';
 
 export const DENY_REASONS = ['criteria', 'duplicate', 'unverified', 'moved', 'other'] as const;
-export const REVIEW_KINDS = ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review', 'message_problem', 'reply'] as const;
+export const REVIEW_KINDS = ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review', 'message_problem', 'reply', 'outside_aid'] as const;
 export type DenyReason = (typeof DENY_REASONS)[number];
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 
@@ -51,6 +51,9 @@ export const ReviewListQuerySchema = z.object({
   until: z.string().datetime({ offset: true }).optional(),
 });
 export type ReviewListQuery = z.output<typeof ReviewListQuerySchema>;
+
+/** On outside_aid items: the last review and the next one's due date (days from today, negative once past), and what the family receives now (null without `records`). */
+export interface OutsideAidReview { reviewedOn: string | null; dueOn: string; days: number; current: Array<{ organisation: string; aidType: string }> | null }
 
 /** GET /api/review/counts: open items per kind (only the kinds the caller may see); `same_home` counts possible-same-home pairs. */
 export interface ReviewCounts { total: number; kinds: Partial<Record<ReviewKind | 'same_home', number>> }

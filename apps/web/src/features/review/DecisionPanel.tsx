@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DENY_REASONS, type ProgramFit } from '@bms/shared';
+import { DENY_REASONS, type OutsideAidReview, type ProgramFit, type ReviewKind } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, type Page } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
@@ -9,11 +9,13 @@ import { approveBody, denyBody, keyFor, reviewErrorKey, safeguardingBody, zakatB
 
 export interface QueueItem {
   id: string;
-  kind: 'application' | 'safeguarding_visit' | 'missing_documents' | 'zakat_review' | 'message_problem' | 'reply';
+  kind: ReviewKind;
   status: 'open' | 'done';
   household: { id: string; refCode: string | null; status: string; familyType: string | null; head: { nameAr: string | null; nameEn: string | null } | null; source: string; people: number };
   /** On missing_documents items: what is missing, and for how many people. */
   missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null;
+  /** On outside_aid items. */
+  outsideAid?: OutsideAidReview | null;
   assignee: { nameAr: string | null; nameEn: string | null } | null;
   decider: { nameAr: string | null; nameEn: string | null } | null;
   person: { id: string; nameAr: string | null; nameEn: string | null } | null;

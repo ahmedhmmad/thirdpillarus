@@ -15,24 +15,25 @@ import { EmptyState } from '../../ui/EmptyState';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { formatNumber, type Lang } from '../../i18n/format';
-import { hasPermission, useMe } from '../auth/me';
+import { useMe } from '../auth/me';
 import { nameOf } from '../beneficiaries/types';
 import { ZakatStatus } from '../beneficiaries/zakat';
 import { homeErrorKey, type HomeMatch, type HomeMatchesView } from '../home-matches/HomeMatches';
 import { CompletedReviews } from './CompletedReviews';
 import { ApplicationPanel, SafeguardingPanel, ZakatPanel, type QueueItem } from './DecisionPanel';
+import { AidReviewed, OutsideAidPanel } from './KindPanels';
 import './review.css';
 import { DistributionItems } from './DistributionItems';
 import { MessagingItems } from './MessagingItems';
 import { MoneyItems } from './MoneyItems';
-import { canReviewQueue, canSeeDistributions, canSeeMessaging, canSeeMoney, daysWaiting, isOverdue, itemText, reviewErrorKey } from './review-model';
+import { canReviewQueue, canSeeDistributions, canSeeMessaging, canSeeMoney, daysWaiting, isLate, isOverdue, itemText, reviewErrorKey } from './review-model';
 
-type Mode = 'approve' | 'waiting_list' | 'deny' | 'visit' | 'zakat';
+type Mode = 'approve' | 'waiting_list' | 'deny' | 'visit' | 'zakat' | 'aid';
 type Country = { countryId: string; permissions: string[] };
 /** The queue, and the lists with their own screens: money, distributions, messaging. */
 type View = 'queue' | 'money' | 'distributions' | 'messaging';
 
-const KIND_TONE: Record<QueueItem['kind'], Tone> = { application: 'solid', safeguarding_visit: 'danger', missing_documents: 'warn', zakat_review: 'tag', message_problem: 'warn', reply: 'info' };
+const KIND_TONE: Record<QueueItem['kind'], Tone> = { application: 'solid', safeguarding_visit: 'danger', missing_documents: 'warn', zakat_review: 'tag', message_problem: 'warn', reply: 'info', outside_aid: 'warn' };
 
 export function Review() {
   const me = useMe().data;
@@ -71,7 +72,7 @@ function OpenReviews({ country, view }: { country: Country; view: View }) {
   }, { replace: true });
 
   // The kinds the user may see; the counts say the same once they are here.
-  const kinds = (['application', 'same_home', 'missing_documents', 'safeguarding_visit', 'zakat_review', 'message_problem', 'reply'] as const)
+  const kinds = (['application', 'same_home', 'missing_documents', 'safeguarding_visit', 'zakat_review', 'message_problem', 'outside_aid', 'reply'] as const)
     .filter((k) => perms.includes(k === 'zakat_review' ? 'zakat_review' : 'beneficiaries'));
   const views = ([['money', canSeeMoney(perms)], ['distributions', canSeeDistributions(perms)], ['messaging', canSeeMessaging(perms)]] as const).filter(([, on]) => on).map(([v]) => v);
   const withCount = (label: string, n: number | undefined) => (n === undefined ? label : `${label} · ${formatNumber(n, lang)}`);
@@ -105,10 +106,9 @@ function OpenReviews({ country, view }: { country: Country; view: View }) {
 }
 
 /** One white card of rows. Pairs that may share a home come from their own list and are compared on their own page. */
-function Queue({ country, kind, mine, lang }: { country: Country; kind: string; mine: boolean; lang: Lang }) {
+export function Queue({ country, kind, mine, lang }: { country: Country; kind: string; mine: boolean; lang: Lang }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const me = useMe().data;
   const { countryId, permissions: perms } = country;
   const headers = { 'x-country-id': countryId };
   const [panel, setPanel] = useState<{ id: string; mode: Mode } | null>(null);
@@ -140,9 +140,12 @@ function Queue({ country, kind, mine, lang }: { country: Country; kind: string; 
   const pairs = (homes.data?.items ?? []).filter((m) => (m.status === 'open' || m.status === 'visit') && (!mine || m.mine));
   const loading = (list.isLoading || homes.isLoading) && items.length + pairs.length === 0;
   const isApprover = perms.includes('approve_applications');
-  const records = hasPermission(me, 'records');
+  const records = perms.includes('records');
   const record = (i: QueueItem) => `/beneficiaries/${i.household.id}?country=${countryId}`;
   const close = () => setPanel(null);
+  const canEdit = perms.includes('records_edit');
+  const toggle = (id: string, mode: Mode) => setPanel((p) => (p?.id === id && p.mode === mode ? null : { id, mode }));
+  const isOpen = (id: string, mode: Mode) => panel?.id === id && panel.mode === mode;
 
   return (
     <>
@@ -169,7 +172,7 @@ function Queue({ country, kind, mine, lang }: { country: Country; kind: string; 
                   <Waiting since={i.createdAt} who={nameOf(i.assignee, lang)} />
                 </div>
                 <div className="rv-actions">
-                  {isOverdue(i.createdAt) && <Badge tone="danger" compact>{t('review.overdue')}</Badge>}
+                  {isLate(i) && <Badge tone="danger" compact>{t('review.overdue')}</Badge>}
                   {i.kind === 'message_problem' && perms.includes('messages') && <Link className="rv-open" to="/messages?tab=attention">{t('review.openMessages')}</Link>}
                   {i.kind === 'reply' && perms.includes('beneficiaries') && <Link className="rv-open" to={`${record(i)}&tab=reach`}>{t('review.readReply')}</Link>}
                   {records && (
@@ -189,9 +192,13 @@ function Queue({ country, kind, mine, lang }: { country: Country; kind: string; 
                   {((i.kind === 'message_problem' && perms.includes('messages')) || (i.kind === 'reply' && perms.includes('beneficiaries'))) && (
                     <button type="button" className="primary compact" disabled={handled.isPending} onClick={() => handled.mutate({ id: i.id, kind: i.kind as 'message_problem' | 'reply' })}>{t('review.markHandled')}</button>
                   )}
+                  {i.kind === 'outside_aid' && records && (
+                    <button type="button" className="primary compact" aria-expanded={isOpen(i.id, 'aid')} onClick={() => toggle(i.id, 'aid')}>{t(isOpen(i.id, 'aid') ? 'review.aid.close' : 'review.aid.open')}</button>
+                  )}
+                  {i.kind === 'outside_aid' && canEdit && <AidReviewed item={i} countryId={countryId} label={t('review.aid.noChanges')} />}
                 </div>
               </div>
-              {panel?.id === i.id && (panel.mode === 'visit' ? <SafeguardingPanel item={i} countryId={countryId} onClose={close} /> : panel.mode === 'zakat' ? <ZakatPanel item={i} countryId={countryId} onClose={close} /> : <ApplicationPanel item={i} countryId={countryId} mode={panel.mode} onClose={close} />)}
+              {panel?.id === i.id && (panel.mode === 'aid' ? <OutsideAidPanel item={i} countryId={countryId} canEdit={canEdit} lang={lang} /> : panel.mode === 'visit' ? <SafeguardingPanel item={i} countryId={countryId} onClose={close} /> : panel.mode === 'zakat' ? <ZakatPanel item={i} countryId={countryId} onClose={close} /> : <ApplicationPanel item={i} countryId={countryId} mode={panel.mode} onClose={close} />)}
             </article>
           ))}
         </div>

@@ -1130,6 +1130,7 @@
       "zakat_review": "Zakat review",
       "message_problem": "Message problem",
       "reply": "New reply",
+      "outside_aid": "Outside aid review",
       "same_home": "Possible same home"
     },
     "scope": "Show",
@@ -1254,6 +1255,7 @@
       "visit": "Visit done",
       "zakat": "Zakat decided",
       "handled": "Handled",
+      "outside_aid": "Outside aid reviewed",
       "documents": "Documents complete"
     },
     "err": {
@@ -1429,6 +1431,20 @@
     "people": "{n, plural, one {# person} other {# people}}",
     "missing": "{doc} missing for {n, plural, one {# person} other {# people}}",
     "safeguardingWhat": "Home visit and safeguarding check before approval",
+    "aid": {
+      "last": "Outside aid last reviewed {date}",
+      "never": "Outside aid not reviewed since approval",
+      "due": "review due {date} ({n, plural, =0 {today} one {in # day} other {in # days}})",
+      "past": "review was due {date}",
+      "none": "no outside aid recorded",
+      "receives": "receives {list}",
+      "entry": "{type} ({from})",
+      "open": "Open outside aid",
+      "close": "Close outside aid",
+      "noChanges": "Reviewed · no changes",
+      "complete": "Complete review",
+      "completeHelp": "Saving an entry does not finish the review. Press Complete review when everything is up to date; the next review is due in 12 months."
+    },
     "source": {
       "staff": "Entered by staff",
       "import": "Imported from a file",
