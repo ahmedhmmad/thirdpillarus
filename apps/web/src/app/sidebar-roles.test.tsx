@@ -60,7 +60,7 @@ describe('the sidebar shows what each role may open (Sidebar.dc.html)', () => {
 
   it('Country Manager: everything their permissions allow', async () => {
     mount(meFor('country_manager', [GZ]));
-    expect(await items()).toEqual([en.nav.home, en.nav.beneficiaries, en.nav.intake, en.nav.logAssistance, en.nav.distributionsQr, en.nav.messages, en.nav.admin]);
+    expect(await items()).toEqual([en.nav.home, en.nav.beneficiaries, en.nav.intake, en.nav.logAssistance, en.nav.distributionsQr, en.nav.messages, en.nav.programs, en.nav.admin]);
   });
 
   it('the item reads Dashboard, and the same role in every country shows once as "all countries"', async () => {

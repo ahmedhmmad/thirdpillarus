@@ -242,6 +242,16 @@ describe('per-person permissions', () => {
       const me = (await h.get('/api/me', await h.login(u)).expect(200)).body;
       expect(me.countries[0].permissions).toEqual(expect.arrayContaining(['programs', 'programs_view']));
     });
+    it('a Country Manager reads programs and changes none, until a System Admin gives them the edit permission', async () => {
+      const u = await h.newUser([[gz, 'country_manager']]);
+      const s = await h.login(u);
+      const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en) values ('cm_view','ب','CM view') returning id`);
+      const patch = () => h.patch(`/api/programs/${p!.id}`, s, { nameEn: 'Renamed' });
+      expect((await h.get('/api/programs/rules', s).expect(200)).body).toHaveProperty('rules');
+      expect((await patch().expect(403)).body).toMatchObject({ error: 'permission_denied', missingPermission: 'programs' });
+      await put(u.id, [entry(gz, 'country_manager', ['programs'])]).expect(200);
+      await patch().expect(200);
+    });
     it('only a System Admin reaches it', async () => {
       const cm = await h.login(await h.newUser([[gz, 'country_manager']]));
       const u = await h.newUser([[gz, 'view_only']]);

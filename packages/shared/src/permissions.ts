@@ -11,7 +11,8 @@ export const PERMISSIONS = [
   'partners',
   // Added in Phase 4b: invitations; Twilio messaging settings and the legacy consent migration (System Admin only, locked).
   'invitations', 'messaging_settings', 'consent_migration',
-  // Added 2026-12-21 (roles decision): read-only distributions for System Admin, the read-only Programs page for Case Worker.
+  // Added 2026-12-21 (roles decision): read-only distributions for System Admin, the read-only Programs page for Case Worker
+  // (and, since 2026-12-22, Country Manager).
   'distributions_view', 'programs_view',
 ] as const;
 export type PermissionName = (typeof PERMISSIONS)[number];
@@ -31,7 +32,7 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionName[]> = {
   ],
   country_manager: [
     'dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'distributions', 'locations', 'messages', 'export',
-    'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides', 'assistance_log', 'partners', 'invitations',
+    'audit', 'tags', 'zakat_assessment', 'zakat_review', 'approve_applications', 'approve_overrides', 'assistance_log', 'partners', 'invitations', 'programs_view',
   ],
   finance: ['dashboard', 'rates', 'ledger_record_spend', 'ledger_payout_revoke'],
   case_worker: ['dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'zakat_assessment', 'distributions', 'assistance_log', 'invitations', 'programs_view'],
