@@ -25,8 +25,11 @@ export type AttachProgramCountryInput = z.output<typeof AttachProgramCountrySche
 export const PROGRAM_MEMBER_STATUSES = ['active', 'waiting_list', 'completed', 'ended'] as const;
 export type ProgramMemberStatus = (typeof PROGRAM_MEMBER_STATUSES)[number];
 
-/** GET /api/programs/:id/members and members.csv: optionally only one enrollment status. */
-export const ProgramMembersQuerySchema = z.object({ status: z.enum(PROGRAM_MEMBER_STATUSES).optional() });
+/** GET /api/programs/:id/members and members.csv: optionally only one enrollment status, and only the families whose name, family ID or phone match `q`. */
+export const ProgramMembersQuerySchema = z.object({
+  status: z.enum(PROGRAM_MEMBER_STATUSES).optional(),
+  q: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().trim().max(100).optional()),
+});
 export type ProgramMembersQuery = z.output<typeof ProgramMembersQuerySchema>;
 
 /** One enrolled household. `covers` is the number of people in the household; `lastAidOn` the latest aid given under this program. */
@@ -44,6 +47,11 @@ export type ProgramMember = z.output<typeof ProgramMemberSchema>;
 
 export const ProgramMembersViewSchema = z.object({
   program: z.object({ id: uuidSchema, nameEn: z.string(), nameAr: z.string(), activeCount: z.number().int() }),
+  /** Families per status, whatever the list is filtered by. */
+  counts: z.object({ all: z.number().int(), active: z.number().int(), waiting_list: z.number().int(), completed: z.number().int(), ended: z.number().int() }),
   rows: z.array(ProgramMemberSchema),
 });
 export type ProgramMembersView = z.output<typeof ProgramMembersViewSchema>;
+
+/** GET /api/programs/active-counts: families with an active enrollment in the country, by program id. A program with none is left out. */
+export interface ProgramActiveCounts { counts: Record<string, number> }

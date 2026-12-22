@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Patch, Post, P
 import { ApiBody, ApiHeader, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import {
   AttachProgramCountrySchema, CreateProgramSchema, PatchProgramSchema, ProgramMembersQuerySchema, ProgramRulesBodySchema, TestProgramRulesSchema, uuidSchema,
-  type AttachProgramCountryInput, type ProgramRules, type ProgramRulesBody, type RuleTestResult, type TestProgramRulesInput, type CreateProgramInput, type Page, type PageQuery, type PatchProgramInput, type ProgramMembersQuery, type ProgramMembersView,
+  type AttachProgramCountryInput, type ProgramRules, type ProgramRulesBody, type RuleTestResult, type TestProgramRulesInput, type CreateProgramInput, type Page, type PageQuery, type PatchProgramInput, type ProgramActiveCounts, type ProgramMembersQuery, type ProgramMembersView,
 } from '@bms/shared';
 import { pageQueryPipe } from '../../platform/pagination';
 import { AnyPermission, Permission } from '../../platform/permission';
@@ -118,9 +118,17 @@ export class ProgramsController {
     return this.rules.testProgramRules(req.ctx, id, body.householdId, body.rules);
   }
 
+  @Get('active-counts')
+  @Permission('beneficiaries', 'country')
+  @ApiOkResponse({ description: 'Families of x-country-id with an active enrollment, by program id; a program with none is left out', schema: { type: 'object', required: ['counts'], properties: { counts: { type: 'object', additionalProperties: { type: 'integer' } } } } })
+  activeCounts(@Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }): Promise<ProgramActiveCounts> {
+    return this.programs.activeCounts(req.ctx, countryId.toLowerCase());
+  }
+
   @Get(':id/members')
   @Permission('beneficiaries', 'country')
   @ApiQuery({ name: 'status', required: false, enum: ['active', 'waiting_list', 'completed', 'ended'] })
+  @ApiQuery({ name: 'q', required: false, description: 'Name, family ID or phone' })
   @ApiHeader({ name: 'Accept-Language', required: false, description: 'ar for Arabic names; English otherwise' })
   @ApiOkResponse({ description: 'ProgramMembersViewSchema: the households of x-country-id enrolled in the program, by name' })
   @ApiResponse({ status: 404, description: 'program_not_found (programId)' })
@@ -131,12 +139,13 @@ export class ProgramsController {
     @Headers('accept-language') acceptLanguage: string | undefined,
     @Req() req: { ctx: RequestCtx },
   ): Promise<ProgramMembersView> {
-    return this.programs.members(req.ctx, id, countryId.toLowerCase(), q.status, statementLang(acceptLanguage));
+    return this.programs.members(req.ctx, id, countryId.toLowerCase(), q, statementLang(acceptLanguage));
   }
 
   @Get(':id/members.csv')
   @Permission('export', 'country')
   @ApiQuery({ name: 'status', required: false, enum: ['active', 'waiting_list', 'completed', 'ended'] })
+  @ApiQuery({ name: 'q', required: false, description: 'Name, family ID or phone' })
   @ApiHeader({ name: 'Accept-Language', required: false, description: 'ar for Arabic headers and labels; English otherwise' })
   @ApiOkResponse({ description: 'The members as CSV: UTF-8 with a BOM, CRLF lines, no phone or ID numbers; sent as an attachment. Audited.', content: { 'text/csv': { schema: { type: 'string' } } } })
   @ApiResponse({ status: 404, description: 'program_not_found (programId)' })
@@ -148,7 +157,7 @@ export class ProgramsController {
     @Req() req: { ctx: RequestCtx },
     @Res({ passthrough: true }) res: { setHeader(name: string, value: string): unknown },
   ): Promise<string> {
-    const { body, code } = await this.programs.membersCsv(req.ctx, id, countryId.toLowerCase(), q.status, statementLang(acceptLanguage));
+    const { body, code } = await this.programs.membersCsv(req.ctx, id, countryId.toLowerCase(), q, statementLang(acceptLanguage));
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="members-${code}.csv"`);
     return body;

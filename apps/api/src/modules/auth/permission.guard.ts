@@ -66,6 +66,8 @@ export class PermissionGuard implements CanActivate {
     // The review queue lists its kinds by these (a Sharia Reviewer holds zakat_review but not beneficiaries).
     ctx.zakatReviewCountryIds = (await perms.countriesWith(ctx.userId, 'zakat_review')).filter((c) => open.has(c));
     ctx.beneficiariesCountryIds = (await perms.countriesWith(ctx.userId, 'beneficiaries')).filter((c) => open.has(c));
+    ctx.exportCountryIds = (await perms.countriesWith(ctx.userId, 'export')).filter((c) => open.has(c));
+    ctx.recordsCountryIds = (await perms.countriesWith(ctx.userId, 'records')).filter((c) => open.has(c));
     ctx.programsCountryIds = (await perms.countriesWith(ctx.userId, 'programs')).filter((c) => open.has(c));
     // Read-only program readers: approvers, beneficiaries holders (the By program picker), and (for Log assistance) assistance_log and ledger_record_spend holders.
     const readers = await Promise.all((['approve_applications', 'assistance_log', 'ledger_record_spend', 'beneficiaries', 'programs_view'] as const).map((p) => perms.countriesWith(ctx.userId, p)));

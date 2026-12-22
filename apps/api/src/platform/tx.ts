@@ -11,6 +11,9 @@ export type RequestCtx = {
   /** Countries (within countryIds) where the user effectively holds `zakat_review` / `beneficiaries`; the review queue lists its kinds by these. Absent means none. */
   zakatReviewCountryIds?: string[];
   beneficiariesCountryIds?: string[];
+  /** Countries (within countryIds) where the user effectively holds `export` / `records`. Absent means none. */
+  exportCountryIds?: string[];
+  recordsCountryIds?: string[];
   /** Countries (within countryIds) where the user holds `programs`; with any, the program list shows every program. */
   programsCountryIds?: string[];
   /** Countries (within countryIds) where the user holds `approve_applications`, `assistance_log` or `ledger_record_spend`: read-only program readers (active programs of these countries). */

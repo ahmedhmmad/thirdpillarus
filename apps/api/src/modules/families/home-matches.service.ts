@@ -25,6 +25,9 @@ export interface HomeMatchDto {
   reasons: HomeMatchReason[];
   status: HomeMatchStatus;
   assignedTo: string | null;
+  /** The visit is assigned to the caller. */
+  mine: boolean;
+  createdAt: string;
   decidedAt: string | null;
   families: [HomeMatchFamilyDto, HomeMatchFamilyDto];
 }
@@ -76,7 +79,7 @@ export class HomeMatchesService {
         where country_id = ${countryId}::uuid and (status in ('open', 'visit') or decided_at >= now() - interval '30 days')
         order by (status in ('open', 'visit')) desc, (strength = 'high') desc, created_at, id
         limit 200`.execute(tx)).rows.map((r) => r.id);
-      return { totals: { waiting: t.waiting, linkedThisMonth: t.linked, familiesSharing: t.sharing }, items: await this.load(tx, ids) };
+      return { totals: { waiting: t.waiting, linkedThisMonth: t.linked, familiesSharing: t.sharing }, items: await this.load(ctx, tx, ids) };
     });
   }
 
@@ -113,17 +116,17 @@ export class HomeMatchesService {
             address_hash_b = (select app.home_address_hash(h.address) from households h where h.id = m.household_b)
           where id = ${id}::uuid`.execute(tx);
       }
-      return (await this.load(tx, [id]))[0]!;
+      return (await this.load(ctx, tx, [id]))[0]!;
     });
   }
 
-  private async load(tx: Kysely<DB>, ids: string[]): Promise<HomeMatchDto[]> {
+  private async load(ctx: RequestCtx, tx: Kysely<DB>, ids: string[]): Promise<HomeMatchDto[]> {
     if (ids.length === 0) return [];
     const rows = await sql<{
-      id: string; strength: HomeStrength; reasons: HomeMatchReason[]; status: HomeMatchStatus; assigned_to: string | null; decided_at: Date | null;
+      id: string; strength: HomeStrength; reasons: HomeMatchReason[]; status: HomeMatchStatus; assigned_to: string | null; mine: boolean; created_at: Date; decided_at: Date | null;
       families: Array<{ id: string; ref_code: string | null; name_ar: string | null; name_en: string | null; address: HomeMatchFamilyDto['address']; people: number; created_at: string; shares_with: string | null; case_worker: string | null }>;
     }>`
-      select m.id, m.strength, m.reasons, m.status, au.name_en as assigned_to, m.decided_at,
+      select m.id, m.strength, m.reasons, m.status, au.name_en as assigned_to, m.assigned_to is not distinct from ${ctx.userId}::uuid as mine, m.created_at, m.decided_at,
         (select json_agg(json_build_object('id', h.id, 'ref_code', h.ref_code, 'name_ar', hd.name_ar, 'name_en', hd.name_en, 'address', h.address,
                   'people', (select count(*) from persons p where p.household_id = h.id and p.country_id = h.country_id and not p.deceased),
                   'created_at', h.created_at, 'shares_with', h.housing ->> 'sharesWith', 'case_worker', cw.name_en) order by h.id)
@@ -143,7 +146,7 @@ export class HomeMatchesService {
         id: f.id, refCode: f.ref_code, headNameAr: f.name_ar, headNameEn: f.name_en, address: f.address, people: Number(f.people),
         registeredAt: new Date(f.created_at).toISOString(), sharesWith: SHARES.has(f.shares_with ?? '') ? (f.shares_with as HomeSharesWith) : null, caseWorker: f.case_worker,
       }));
-      return [{ id: r.id, strength: r.strength, reasons: r.reasons, status: r.status, assignedTo: r.assigned_to, decidedAt: r.decided_at ? r.decided_at.toISOString() : null, families: [fam[0]!, fam[1]!] }];
+      return [{ id: r.id, strength: r.strength, reasons: r.reasons, status: r.status, assignedTo: r.assigned_to, mine: r.mine, createdAt: r.created_at.toISOString(), decidedAt: r.decided_at ? r.decided_at.toISOString() : null, families: [fam[0]!, fam[1]!] }];
     });
   }
 }

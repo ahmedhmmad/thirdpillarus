@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HOUSEHOLD_INTAKE_SOURCES } from './public';
 import { reasonSchema, uuidSchema } from './common';
 import { HOUSEHOLD_STATUSES, IsoDateSchema, ROLE_IN_HOUSEHOLD, SCHOOLING } from './families';
 import { normalizePhone } from '../phone';
@@ -11,10 +12,23 @@ export const HouseholdListQuerySchema = z.object({
   status: z.enum(HOUSEHOLD_STATUSES).optional(),
   zakat: z.string().trim().min(1).max(50).optional(),
   programId: uuidSchema.optional(),
-  source: z.enum(INTAKE_SOURCES).optional(),
+  source: z.enum(HOUSEHOLD_INTAKE_SOURCES).optional(),
   q: z.string().trim().max(200).optional(),
 });
 export type HouseholdListQuery = z.output<typeof HouseholdListQuerySchema>;
+
+/**
+ * `countryIds` of the Beneficiaries reads (list, summary, CSV, review counts): one or more country ids, comma separated or repeated.
+ * Left out, the read stays in the country of the x-country-id header.
+ */
+export const CountryIdsQuerySchema = z.preprocess(
+  (v) => (v === undefined ? undefined : [...new Set((Array.isArray(v) ? v : [v]).flatMap((x) => String(x).split(',')).map((x) => x.trim().toLowerCase()).filter(Boolean))]),
+  z.array(uuidSchema).min(1).max(50).optional(),
+);
+
+/** GET /api/households/summary: people on record in the countries, and how many families match the list's filter. */
+export const HouseholdSummarySchema = z.object({ adults: z.number().int(), dependents: z.number().int(), total: z.number().int() });
+export type HouseholdSummary = z.output<typeof HouseholdSummarySchema>;
 
 const name = z.string().trim().min(1).max(200);
 /** '' and null clear a value. */

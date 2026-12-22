@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { sql, type Kysely } from 'kysely';
 import {
   decisionKey, decisionPrefix,
-  type Page, type PageQuery, type ReviewDecisionInput, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type ZakatOutcome, type ZakatReviewInput,
+  type Page, type PageQuery, type ReviewCounts, type ReviewDecisionInput, type ReviewDoneCounts, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type ZakatOutcome, type ZakatReviewInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
@@ -21,15 +21,21 @@ export interface ReviewItemDto {
   id: string;
   kind: ReviewKind;
   status: 'open' | 'done';
-  household: { id: string; refCode: string | null; status: string; familyType: string | null; head: { nameAr: string | null; nameEn: string | null } | null };
+  /** `source`: how the application came in; `people`: living members on record. */
+  household: { id: string; refCode: string | null; status: string; familyType: string | null; head: { nameAr: string | null; nameEn: string | null } | null; source: string; people: number };
   /** Set on zakat_review items. */
   person: { id: string; nameAr: string | null; nameEn: string | null } | null;
   /** The person's current zakat standing, on zakat_review items only (an expired determination reads needs_review / expired). */
   zakat: { status: string; reason: string | null } | null;
+  /** On missing_documents items: the types still missing or requested, and for how many people. */
+  missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null;
   assignedTo: string | null;
+  /** Who it waits for: the assignee, else the family's case worker. */
+  assignee: { nameAr: string | null; nameEn: string | null } | null;
   createdAt: string;
   decidedAt: string | null;
   decidedBy: string | null;
+  decider: { nameAr: string | null; nameEn: string | null } | null;
   decision: unknown;
 }
 
@@ -97,15 +103,51 @@ export class ReviewService {
     });
   }
 
+  /** Open items per kind the caller may see, across `countryIds` (the caller has checked them); `same_home` counts the pairs still to decide. */
+  async counts(ctx: RequestCtx, countryIds: string[], mine: boolean): Promise<ReviewCounts> {
+    const family = countryIds.filter((c) => ctx.beneficiariesCountryIds?.includes(c));
+    const zakat = countryIds.filter((c) => ctx.zakatReviewCountryIds?.includes(c));
+    const kinds: ReviewCounts['kinds'] = {};
+    if (family.length) for (const k of [...HOUSEHOLD_KINDS, 'same_home'] as const) kinds[k] = 0;
+    if (zakat.length) kinds.zakat_review = 0;
+    const rows = await withTx(ctx, async (tx) => (await sql<{ kind: ReviewKind | 'same_home'; n: number }>`
+      select r.kind, count(*)::int as n from review_items r join households h on h.id = r.household_id
+       where r.status = 'open'
+         and ((r.kind = any (${HOUSEHOLD_KINDS}::text[]) and r.country_id = any (${family}::uuid[])) or (r.kind = 'zakat_review' and r.country_id = any (${zakat}::uuid[])))
+         and (${!mine}::boolean or r.assigned_to = ${ctx.userId}::uuid or h.case_worker_id = ${ctx.userId}::uuid)
+       group by r.kind
+      union all
+      select 'same_home', count(*)::int from home_match_reviews m
+       where m.status in ('open', 'visit') and m.country_id = any (${family}::uuid[]) and (${!mine}::boolean or m.assigned_to = ${ctx.userId}::uuid)`.execute(tx)).rows);
+    for (const r of rows) if (r.kind in kinds) kinds[r.kind] = r.n;
+    return { total: Object.values(kinds).reduce((a, b) => a + b, 0), kinds };
+  }
+
   // ---- list
+
+  /** The household kinds need `beneficiaries`, zakat_review items need `zakat_review`; a Sharia Reviewer holds only the second. */
+  private kindsFor(ctx: RequestCtx, countryId: string): ReviewKind[] {
+    return [
+      ...(ctx.beneficiariesCountryIds?.includes(countryId) ? HOUSEHOLD_KINDS : []),
+      ...(ctx.zakatReviewCountryIds?.includes(countryId) ? (['zakat_review'] as ReviewKind[]) : []),
+    ];
+  }
+
+  async doneCounts(ctx: RequestCtx, countryId: string, q: { since?: string; until?: string }): Promise<ReviewDoneCounts> {
+    return withTx(ctx, async (tx) => (await sql<ReviewDoneCounts>`
+      select count(*)::int as total,
+             count(*) filter (where kind = 'application' and decision ->> 'decision' = 'approve')::int as approve,
+             count(*) filter (where kind = 'application' and decision ->> 'decision' = 'waiting_list')::int as waiting_list,
+             count(*) filter (where kind = 'application' and decision ->> 'decision' = 'deny')::int as deny
+        from review_items
+       where country_id = ${countryId}::uuid and status = 'done' and kind = any (${this.kindsFor(ctx, countryId)}::text[])
+         and (${q.since ?? null}::timestamptz is null or decided_at >= ${q.since ?? null}::timestamptz)
+         and (${q.until ?? null}::timestamptz is null or decided_at < ${q.until ?? null}::timestamptz)`.execute(tx)).rows[0]!);
+  }
 
   async list(ctx: RequestCtx, countryId: string, q: ReviewListQuery, page: PageQuery & { cursor?: string }): Promise<Page<ReviewItemDto>> {
     const after = decodeKeyCursor(page.cursor, 1);
-    // The household kinds need `beneficiaries`, zakat_review items need `zakat_review`; a Sharia Reviewer holds only the second.
-    const kinds: ReviewKind[] = [
-      ...(ctx.beneficiariesCountryIds?.includes(countryId) ? HOUSEHOLD_KINDS : []),
-      ...(ctx.zakatReviewCountryIds?.includes(countryId) ? (['zakat_review'] as ReviewKind[]) : []),
-    ].filter((k) => q.kind === undefined || k === q.kind);
+    const kinds = this.kindsFor(ctx, countryId).filter((k) => q.kind === undefined || k === q.kind);
     if (kinds.length === 0) return { items: [], nextCursor: null };
     const open = q.view === 'open';
     return withTx(ctx, async (tx) => {
@@ -120,20 +162,31 @@ export class ReviewService {
         id: string; kind: ReviewKind; status: 'open' | 'done'; household_id: string; person_id: string | null; assigned_to: string | null; stamp: string; created_at: Date; decided_at: Date | null;
         decided_by: string | null; decision: unknown; ref_code: string | null; h_status: string; family_type: string | null; head_ar: string | null; head_en: string | null;
         p_ar: string | null; p_en: string | null; z_status: string | null; z_reason: string | null;
+        intake_source: string; people: number; missing: Array<{ nameAr: string; nameEn: string; people: number }> | null;
+        a_id: string | null; a_ar: string | null; a_en: string | null; d_id: string | null; d_ar: string | null; d_en: string | null;
       }>`
         select r.id, r.kind, r.status, r.household_id, r.person_id, r.assigned_to, ${stamp}::text as stamp, r.created_at, r.decided_at, r.decided_by, r.decision,
                h.ref_code, h.status as h_status, h.family_type, hd.name_ar as head_ar, hd.name_en as head_en,
-               pp.name_ar as p_ar, pp.name_en as p_en, zd.status as z_status, zd.reason as z_reason
+               pp.name_ar as p_ar, pp.name_en as p_en, zd.status as z_status, zd.reason as z_reason,
+               h.intake_source, (select count(*)::int from persons m where m.household_id = h.id and not m.deceased) as people,
+               case when r.kind = 'missing_documents' then (
+                 select coalesce(jsonb_agg(jsonb_build_object('nameAr', x.name_ar, 'nameEn', x.name_en, 'people', x.people) order by x.name_en), '[]'::jsonb)
+                   from (select dt.name_ar, dt.name_en, count(distinct d.person_id)::int as people from documents d join document_types dt on dt.id = d.document_type_id
+                          where d.household_id = h.id and d.status in ('missing', 'requested') group by dt.id, dt.name_ar, dt.name_en) x) end as missing,
+               au.id as a_id, au.name_ar as a_ar, au.name_en as a_en, du.id as d_id, du.name_ar as d_ar, du.name_en as d_en
         from review_items r
         join households h on h.id = r.household_id
         left join lateral (select p.name_ar, p.name_en from persons p
                             where p.household_id = h.id and p.country_id = h.country_id and p.role_in_household = 'head'
                             order by p.created_at, p.id limit 1) hd on true
         left join persons pp on pp.id = r.person_id
+        left join users au on au.id = coalesce(r.assigned_to, h.case_worker_id)
+        left join users du on du.id = r.decided_by
         left join lateral (select cd.status, cd.reason from (${currentDeterminationOf(sql`r.person_id`)}) cd) zd on r.kind = 'zakat_review'
         where r.country_id = ${countryId}::uuid and r.status = ${q.view} and r.kind = any (${kinds}::text[])
           and (${q.mine !== 'true'}::boolean or r.assigned_to = ${ctx.userId}::uuid or h.case_worker_id = ${ctx.userId}::uuid)
           and (${q.since ?? null}::timestamptz is null or ${stamp} >= ${q.since ?? null}::timestamptz)
+          and (${q.until ?? null}::timestamptz is null or ${stamp} < ${q.until ?? null}::timestamptz)
           and ${cursor}
         order by ${open ? sql`r.created_at asc, r.id asc` : sql`r.decided_at desc, r.id desc`}
         limit ${page.limit + 1}`.execute(tx);
@@ -144,13 +197,16 @@ export class ReviewService {
           id: r.id,
           kind: r.kind,
           status: r.status,
-          household: { id: r.household_id, refCode: r.ref_code, status: r.h_status, familyType: r.family_type, head: r.head_ar !== null || r.head_en !== null ? { nameAr: r.head_ar, nameEn: r.head_en } : null },
+          household: { id: r.household_id, refCode: r.ref_code, status: r.h_status, familyType: r.family_type, head: r.head_ar !== null || r.head_en !== null ? { nameAr: r.head_ar, nameEn: r.head_en } : null, source: r.intake_source, people: r.people },
           person: r.person_id ? { id: r.person_id, nameAr: r.p_ar, nameEn: r.p_en } : null,
           zakat: r.kind === 'zakat_review' && r.z_status !== null ? { status: r.z_status, reason: r.z_reason } : null,
+          missingDocuments: r.missing,
           assignedTo: r.assigned_to,
+          assignee: r.a_id ? { nameAr: r.a_ar, nameEn: r.a_en } : null,
           createdAt: r.created_at.toISOString(),
           decidedAt: r.decided_at ? r.decided_at.toISOString() : null,
           decidedBy: r.decided_by,
+          decider: r.d_id ? { nameAr: r.d_ar, nameEn: r.d_en } : null,
           decision: r.decision,
         } satisfies ReviewItemDto,
       }));

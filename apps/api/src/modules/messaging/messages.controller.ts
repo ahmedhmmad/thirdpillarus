@@ -7,7 +7,7 @@ import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { toSchema } from '../distributions/distributions.openapi';
 import { PermissionsService } from '../identity/permissions.service';
-import { MESSAGE_STATUSES, MESSAGE_TABS, MessagesService, type MessageDetail, type MessageRow, type ReplyRow, type TemplateRow } from './messages.service';
+import { MESSAGE_STATUSES, MESSAGE_TABS, MessagesService, type MessageDetail, type MessageRow, type MessagesSummary, type ReplyRow, type TemplateRow } from './messages.service';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => !Number.isNaN(Date.parse(s)), 'not a date');
 const ListQuery = PageQuerySchema.extend({
@@ -59,6 +59,13 @@ export class MessagesController {
     }
     const { tab, status, purpose, channel, from, to } = q;
     return this.messages.list(req.ctx, country, { tab, status, purpose, channel, from, to }, { limit: q.limit, cursor: q.cursor });
+  }
+
+  /** This month's totals, the quiet hours and the senders, for the top of the page. Declared before `messages/:id`, like "replies". */
+  @Get('messages/summary')
+  @Permission('messages', 'country')
+  summary(@Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<MessagesSummary> {
+    return this.messages.summary(req.ctx, c.toLowerCase());
   }
 
   /** Replies that are not STOP or START. Declared before `messages/:id` so "replies" is never read as an id. */

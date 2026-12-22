@@ -87,6 +87,39 @@ describe('Messages page API', () => {
     expect(l.body.items[0].maskedPhone).toBe('+970 59 ••• 4412');
   });
 
+  it('summary: this month, families only, one country, with the quiet hours and the senders', async () => {
+    await clear();
+    const f = await family(gz, 'TP-GZ-00021');
+    await message(f, { status: 'read', cost: 5000 });
+    await message(f, { status: 'delivered', channel: 'sms', purpose: 'distribution_reminder', cost: 38000 });
+    await message(f, { status: 'failed', purpose: 'distribution_reminder', cost: 0 });
+    const old = await message(f, { status: 'delivered', cost: 9000 });
+    await h.admin(`update outbox_messages set sent_at = now() - interval '40 days' where id = $1`, [old]);
+    const waiting = await message(f, { status: 'queued', sid: null });
+    await h.admin(`update outbox_messages set sent_at = null where id = $1`, [waiting]);
+    await message(await family(eg, 'TP-EG-00021'));
+    const get = (s: Session, country: string) => at(h.get('/api/messages/summary', s), country);
+
+    const before = (await get(gzStaff, gz).expect(200)).body;
+    expect(before).toMatchObject({
+      sent: 3, delivered: 2, failed: 1, whatsapp: 2, sms: 1, costMicros: 43000,
+      sentByPurpose: { application_received: 1, distribution_reminder: 2 }, quietStart: '21:00', quietEnd: '07:00',
+      providers: { whatsapp: 'not_set', sms: 'not_set' },
+    });
+    await h.admin(`insert into twilio_senders (sid, kind, address, state) values ('XEsum1','whatsapp','whatsapp:+15550001111','available'), ('PNsum1','sms_number','+15550001111','missing')`);
+    await h.admin(`insert into messaging_country_senders (country_id, whatsapp_sender_sid, sms_sender_sid) values ($1,'XEsum1','PNsum1')`, [gz]);
+    await h.admin(`update messaging_config set global_paused = false`);
+    const after = (await get(gzStaff, gz).expect(200)).body;
+    expect(after).toMatchObject({ paused: false, providers: { whatsapp: 'connected', sms: 'unavailable' } });
+    expect(JSON.stringify(after)).not.toContain('+1555');
+    await h.admin(`update messaging_config set global_paused = true`);
+    expect((await get(gzStaff, gz).expect(200)).body.paused).toBe(true);
+    await h.admin(`delete from messaging_country_senders where country_id = $1`, [gz]);
+
+    expect((await get(noPerm, gz)).body).toMatchObject({ error: 'permission_denied', missingPermission: 'messages' });
+    expect((await get(gzStaff, eg)).status).toBe(403);
+  });
+
   it('staff email rows (including the admin test message) are not in the family list or its detail', async () => {
     await clear();
     const admin = (await h.admin<{ id: string }>(`select id from users limit 1`))[0]!.id;
