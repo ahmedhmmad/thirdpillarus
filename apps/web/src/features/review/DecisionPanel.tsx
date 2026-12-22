@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DENY_REASONS, type OutsideAidReview, type ProgramFit, type CallLog, type NextDistribution, type ReviewKind, type SuggestedProgram } from '@bms/shared';
+import { DENY_REASONS, type OutsideAidReview, type ProgramFit, type ProgramMatch, type CallLog, type NextDistribution, type ReviewKind, type SuggestedProgram } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, type Page } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
@@ -18,6 +18,8 @@ export interface QueueItem {
   missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null;
   /** On outside_aid items. */
   outsideAid?: OutsideAidReview | null;
+  /** On outside_aid items: every program the family matches and is not in. */
+  programMatches?: ProgramMatch[] | null;
   /** On program_suggestion items. */
   program?: SuggestedProgram | null;
   /** On application_needed items, for records holders. */

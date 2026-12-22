@@ -60,6 +60,8 @@ export interface FitProgram {
   addedByHand: boolean;
   extras: FitExtras;
   reasons: FitReason[];
+  /** The family is in the program or on its waiting list: the page says so and suggests nothing. */
+  enrolment: 'active' | 'waiting_list' | null;
   decision: {
     decision: FitDecision; reason: NotNowReason | null; reasonText: string | null;
     extra: { purpose?: string; amount?: string }; childPersonIds: string[];
@@ -78,4 +80,12 @@ export interface ProgramFit {
   outsideAid: OutsideAidEntry[];
   /** An approved family's programs with an open suggestion: only what they ask on Confirm can still be filled in. */
   openSuggestions: string[];
+  /** An approved family's other matches: Confirm puts the program forward in Needs review, "Not now" keeps it out. */
+  decidable: string[];
 }
+
+/** A program an approved family matches and is not in, does not wait for and was not told "Not now" for. `inReview`: it already waits in Needs review. */
+export interface ProgramMatch { id: string; nameEn: string; nameAr: string; inReview: boolean }
+export interface BacklogFamily { householdId: string; refCode: string | null; head: { nameAr: string | null; nameEn: string | null } | null; people: number; programs: ProgramMatch[] }
+/** GET /api/program-backlog: one country's approved families with a match. `families` counts them all and `programs` those of each program, whatever the filter. */
+export interface ProgramBacklog { items: BacklogFamily[]; nextCursor: string | null; families: number; programs: Array<{ id: string; nameEn: string; nameAr: string; families: number }> }

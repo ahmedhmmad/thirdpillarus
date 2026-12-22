@@ -172,8 +172,8 @@ describe('program fit', () => {
     expect(res.body.household.status).toBe('active');
     const enr = await h.admin<{ program_id: string; status: string }>(`select program_id, status from enrollments where household_id = $1 order by status`, [f.id]);
     expect(enr).toEqual([{ program_id: a, status: 'active' }, { program_id: b, status: 'waiting_list' }]);
-    // fit is closed once decided
-    expect((await save(f.id, []).expect(409)).body.error).toBe('program_fit_closed');
+    // once approved, only a match can be answered, and there is none
+    expect((await save(f.id, []).expect(409)).body.error).toBe('program_fit_not_open');
     await inGz(h.post(`/api/review/${f.item}/undo`, mgr, {})).expect(201);
     expect(await h.admin(`select 1 from enrollments where household_id = $1`, [f.id])).toEqual([]);
     // the household waiting list puts every chosen program on the waiting list

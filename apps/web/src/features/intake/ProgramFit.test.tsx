@@ -10,7 +10,7 @@ import { ProgramFitView, draftProblem, toInput } from './ProgramFit';
 
 const T = en.programFit;
 const prog = (programId: string, nameEn: string, strength: 'strong' | 'possible' | 'available', extras: 'general_cash' | 'orphan' | null = null) => ({
-  programId, code: programId, nameEn, nameAr: nameEn, strength, addedByHand: false, extras, decision: null,
+  programId, code: programId, nameEn, nameAr: nameEn, strength, addedByHand: false, extras, decision: null, enrolment: null,
   reasons: strength === 'possible' ? [{ textEn: 'Family type is two_parents', textAr: 'x', met: true as const }, { textEn: 'Anyone has a medical condition is yes', textAr: 'y', met: 'unknown' as const }]
     : [{ textEn: 'Family type is two_parents', textAr: 'x', met: true as const }],
 });
@@ -21,14 +21,15 @@ const FIT: ProgramFit = {
   others: [{ programId: 'food', nameEn: 'Food Parcels', nameAr: 'طرود' }],
   orphanChildren: [{ personId: 'k1', nameEn: 'Omar', nameAr: null, ageYears: 13 }],
   openSuggestions: [],
+  decidable: [],
   outsideAid: [{ id: 'a1', organisation: 'Red Crescent', aidType: 'Food parcel', amount: null, currency: null, fromDate: '2026-01-10', toDate: null, note: null, createdAt: '2026-01-10T00:00:00Z' }],
 };
 let calls: Array<{ method: string; path: string; body: unknown }>;
 let fit: ProgramFit;
 
-const mount = () => {
+const mount = (canEdit = true) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<MemoryRouter><QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><ProgramFitView countryId="c1" householdId="h1" /></I18nextProvider></QueryClientProvider></MemoryRouter>);
+  render(<MemoryRouter><QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><ProgramFitView countryId="c1" householdId="h1" canEdit={canEdit} /></I18nextProvider></QueryClientProvider></MemoryRouter>);
 };
 
 beforeEach(() => {
@@ -137,9 +138,83 @@ describe('Program fit of an approved family', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ decisions: [{ programId: 'orph', decision: 'confirm', childPersonIds: ['k1'] }] }));
   });
 
-  it('without a suggestion it stays closed', async () => {
-    approved([]);
-    expect(await screen.findByText(T.closed)).toBeTruthy();
+  const matched = (over: Partial<ProgramFit>, canEdit = true) => { cleanup(); calls = []; fit = { ...FIT, householdStatus: 'active', ...over }; mount(canEdit); };
+  const isOn = (name: string, label: string) => !(within(card(name)).getByRole('button', { name: label }) as HTMLButtonElement).disabled;
+
+  it('a program it matches can be put forward or told "Not now", never put on the waiting list here; only that is sent', async () => {
+    matched({ decidable: ['housing', 'cash'], programs: [{ ...FIT.programs[0]!, decision: { decision: 'confirm', reason: null, reasonText: null, extra: {}, childPersonIds: [] } }, ...FIT.programs.slice(1)] });
+    expect(await screen.findByText(T.decidable)).toBeTruthy();
+    expect(screen.queryByText(T.approvalNote)).toBeNull();
+    expect([isOn('Housing Support', T.decision.confirm), isOn('Housing Support', T.decision.waitlist), isOn('Housing Support', T.decision.not_now)]).toEqual([true, false, true]);
+    expect(isOn('Orphan Sponsorship', T.decision.confirm)).toBe(false);
+    pickIn('Housing Support', T.decision.confirm);
+    pickIn('General Cash Assistance', T.decision.not_now);
+    fireEvent.change(within(card('General Cash Assistance')).getByLabelText(T.reason), { target: { value: 'no_funding' } });
+    fireEvent.click(screen.getByRole('button', { name: T.save }));
+    // an old answer on a closed program (no children chosen) neither blocks the save nor travels with it
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ decisions: [{ programId: 'housing', decision: 'confirm' }, { programId: 'cash', decision: 'not_now', reason: 'no_funding' }] }));
+    expect(await screen.findByText(T.putForward)).toBeTruthy();
+  });
+
+  it('a program the family is in says so and suggests nothing; one put forward says where it waits', async () => {
+    matched({ openSuggestions: ['housing'], programs: [{ ...FIT.programs[0]!, enrolment: 'active' }, FIT.programs[1]!, { ...FIT.programs[2]!, enrolment: 'waiting_list' }] });
+    await screen.findByText('Housing Support');
+    expect(within(card('Orphan Sponsorship')).getByText(T.enrolment.active)).toBeTruthy();
+    expect(within(card('Orphan Sponsorship')).queryByText(T.strength.strong)).toBeNull();
+    expect(within(card('Orphan Sponsorship')).queryByRole('button')).toBeNull();
+    expect(within(card('General Cash Assistance')).getByText(T.enrolment.waiting_list)).toBeTruthy();
+    expect(within(card('Housing Support')).getByText(T.inReview)).toBeTruthy();
+  });
+
+  it('an old answer on a program that is closed raises no error; an application still waiting keeps every choice', async () => {
+    matched({ decidable: ['housing'], programs: [{ ...FIT.programs[0]!, decision: { decision: 'confirm', reason: null, reasonText: null, extra: {}, childPersonIds: [] } }, ...FIT.programs.slice(1)] });
+    await screen.findByText('Housing Support');
+    pickIn('Housing Support', T.decision.not_now);
+    fireEvent.click(screen.getByRole('button', { name: T.save }));
+    expect(await screen.findByText(T.err.reason)).toBeTruthy();
+    expect(screen.queryByText(T.err.kids)).toBeNull();
+    matched({ householdStatus: 'pending_review', programs: [{ ...FIT.programs[1]!, enrolment: 'active' }] });
+    await screen.findByText('Housing Support');
+    expect(isOn('Housing Support', T.decision.waitlist)).toBe(true);
+    expect(screen.getByRole('button', { name: T.decideFirst })).toBeTruthy();
+  });
+
+  it('someone without intake reads the page: every choice is off and it says who can give the permission', async () => {
+    matched({ decidable: ['housing'] }, false);
+    expect(await screen.findByText(T.viewOnly)).toBeTruthy();
+    expect(isOn('Housing Support', T.decision.confirm)).toBe(false);
     expect(screen.queryByRole('button', { name: T.save })).toBeNull();
+    expect(screen.queryByText(T.decidable)).toBeNull();
+  });
+
+  it('with nothing to answer it says so, never that program fit can no longer change; a denied application stays closed', async () => {
+    approved([]);
+    expect(await screen.findByText(T.nothingOpen)).toBeTruthy();
+    expect(screen.queryByText(T.closed)).toBeNull();
+    expect(screen.queryByRole('button', { name: T.save })).toBeNull();
+    expect(screen.queryByRole('region', { name: T.yourDecisions })).toBeNull();
+    matched({ householdStatus: 'denied' });
+    expect(await screen.findByText(T.closed)).toBeTruthy();
+    expect(screen.queryByText(T.locked)).toBeNull();
+  });
+
+  it('says why a program with grey buttons cannot be answered, and only when there is one', async () => {
+    matched({ decidable: ['housing'] });
+    expect(await screen.findByText(T.locked)).toBeTruthy();
+    matched({ decidable: ['housing', 'cash'], openSuggestions: ['orph'] }); // the last one waits in Needs review, and its card says so
+    await screen.findByText('Housing Support');
+    expect(screen.queryByText(T.locked)).toBeNull();
+  });
+
+  it('without a child to put forward it offers only what is possible: Not now here, or the approver in Needs review', async () => {
+    matched({ decidable: ['orph'], orphanChildren: [] });
+    await screen.findByText('Housing Support');
+    pickIn('Orphan Sponsorship', T.decision.confirm);
+    expect(screen.getByText(T.noKidsApproved)).toBeTruthy();
+    matched({ openSuggestions: ['orph'], orphanChildren: [] });
+    await screen.findByText('Housing Support');
+    pickIn('Orphan Sponsorship', T.decision.confirm);
+    expect(screen.getByText(T.noKidsSuggested)).toBeTruthy();
+    expect(screen.queryByText(T.noKids)).toBeNull();
   });
 });

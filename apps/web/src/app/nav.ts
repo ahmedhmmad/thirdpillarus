@@ -55,6 +55,7 @@ export function viewTabs(me: Me | undefined): Tab[] {
 /** The pages behind "More" at the end of the tab row: used now and then, and not in the mockup. */
 export function moreViews(me: Me | undefined): Tab[] {
   const tabs: Tab[] = [];
+  if (hasPermission(me, 'beneficiaries')) tabs.push({ to: '/program-backlog', labelKey: 'nav.programBacklog' });
   if (canImport(me)) tabs.push({ to: '/import', labelKey: 'nav.import' });
   // consent follow-up items of the legacy migration: a System Admin, or a Country Manager of the country
   if (hasPermission(me, 'consent_migration') || hasPermission(me, 'approve_overrides')) tabs.push({ to: '/consent-exceptions', labelKey: 'nav.consentFollowUp' });
@@ -130,7 +131,7 @@ export function distributionsHome(me: Me | undefined): string | null {
   return hasPermission(me, 'locations') ? '/locations' : null;
 }
 
-/** Where "Programs" leads, or null when the item is hidden (`programs`, or `programs_view` for Case Worker's view-only page). */
+/** Where "Programs" leads, or null when the item is hidden (`programs`, or `programs_view` for the view-only page of a Case Worker or Country Manager). */
 export function programsHome(me: Me | undefined): string | null {
   return hasPermission(me, 'programs') || hasPermission(me, 'programs_view') ? '/programs' : null;
 }

@@ -17,6 +17,9 @@ describe('naming what is missing', () => {
   it('the roles that bring a view include those that bring its edit', () => {
     expect(rolesHolding('distributions_view')).toEqual(['system_admin', 'country_manager', 'case_worker']);
     expect(rolesHolding('distributions')).toEqual(['country_manager', 'case_worker']);
+    expect(rolesHolding('programs_view')).toEqual(['system_admin', 'country_manager', 'case_worker']);
+    expect(rolesHolding('programs')).toEqual(['system_admin']); // anyone else is given it per person
+    expect(notGivableTo(['country_manager'], 'programs')).toBeNull();
     expect(rolesHolding('medical')).toEqual([]);
   });
 });

@@ -49,7 +49,7 @@ function jsonBody(req: Request): unknown {
 
 const FIT_EMPTY = {
   householdId: 'a1111111-1111-4111-8111-111111111111', householdStatus: 'pending_review', submittedAt: null,
-  snapshot: { familyType: null, memberCount: 0, governorate: null, housing: null, tags: [] }, programs: [], others: [], orphanChildren: [], openSuggestions: [], outsideAid: [],
+  snapshot: { familyType: null, memberCount: 0, governorate: null, housing: null, tags: [] }, programs: [], others: [], orphanChildren: [], openSuggestions: [], decidable: [], outsideAid: [],
 };
 /**
  * Empty 5b answers only for GETs that a screen older than 5b makes on its own while rendering: the review decision panel reads
@@ -70,6 +70,8 @@ const FIVE_B_DEFAULTS: Array<[RegExp, unknown]> = [
     sent: 0, delivered: 0, failed: 0, whatsapp: 0, sms: 0, costMicros: 0, sentByPurpose: {},
     quietStart: '22:00', quietEnd: '06:30', paused: false, providers: { whatsapp: 'connected', sms: 'connected' },
   }],
+  // Program matches: nothing to work through.
+  [/^\/api\/program-backlog$/, { items: [], nextCursor: null, families: 0, programs: [] }],
   [/^\/api\/home-matches$/, { totals: { waiting: 0, linkedThisMonth: 0, familiesSharing: 0 }, items: [] }],
   [/^\/api\/households\/[^/]+\/program-fit$/, FIT_EMPTY],
 ];

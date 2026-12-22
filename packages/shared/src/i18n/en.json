@@ -35,6 +35,7 @@
     "ledger": "Wakalah & held zakat",
     "partners": "Partners",
     "consentMigration": "Consent migration",
+    "programBacklog": "Program matches",
     "consentFollowUp": "Consent follow-up",
     "messaging": "Messaging",
     "messages": "Messages",
@@ -949,6 +950,16 @@
     "eyebrowIn": "{country} · staff review",
     "back": "Back to Needs review"
   },
+  "programBacklog": {
+    "title": "Families who match a program",
+    "subtitle": "Approved families that match a program they are not in. The list is updated every night, and nobody is notified.",
+    "medical": "Programs whose rules use medical answers are not listed here.",
+    "empty": "No approved family matches a program it is not in.",
+    "filter": "Program",
+    "all": "All",
+    "inReview": "{program} · in Needs review",
+    "fit": "Open program fit"
+  },
   "byProgram": {
     "title": "By program",
     "eyebrow": "Records",
@@ -1710,6 +1721,7 @@
       "none": "no outside aid recorded",
       "receives": "receives {list}",
       "entry": "{type} ({from})",
+      "matches": "Matches programs it is not in: {list}",
       "open": "Open outside aid",
       "close": "Close outside aid",
       "noChanges": "Reviewed · no changes",
@@ -2381,6 +2393,7 @@
     "program_fit_cash_details": "Confirming {program} needs what the cash is for and the amount requested. Fill in both, then save.",
     "program_fit_children": "Confirming {program} needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check the father’s status on the profile.",
     "program_fit_program_unavailable": "This program is not active in this country, so it cannot be chosen. Reload the page; a System Admin can switch the program on for this country.",
+    "program_fit_not_open": "This family is already approved, so only programs it matches in the nightly check can be put forward or marked Not now here. This one was decided already, waits for an approver in Needs review, no longer matches, or is not part of the nightly check because its rules use medical answers or it is open to every family. Reload the page to see where it stands.",
     "program_fit_closed": "Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.",
     "program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
     "program_fit_changed": "The programs sent from program fit changed after you opened this page, so nothing was decided. Reload the page and decide again.",
@@ -5040,7 +5053,7 @@
     "closed": "This application has been decided, so program fit can no longer change.",
     "detailsOnly": "This family is already approved. Fill in what the suggested program asks for and save, then an approver decides it in Needs review.",
     "whereTitle": "Where suggestions come from",
-    "whereBody": "Each program’s rules are set by HQ in Eligibility rules. The household is re-checked at every yearly review, for example when a child turns 18.",
+    "whereBody": "Each program’s rules are set by HQ in Eligibility rules. Approved families are checked again every night, for example when a child turns 18, and the yearly review shows what they match.",
     "outsideAid": "Outside aid reported",
     "noOutsideAid": "No outside aid recorded for this family.",
     "err": {
@@ -5054,6 +5067,18 @@
     "nextPlain": "Next: program fit",
     "reviewFromFit": "Programs from program fit",
     "reviewFromFitHelp": "Sent for approval by intake staff. Approving enrols the confirmed programs and puts the waitlisted ones on the waiting list.",
-    "noneChosen": "No program was confirmed or waitlisted, so approving adds the family with no enrolments. Programs can be added later from the family profile."
+    "noneChosen": "No program was confirmed or waitlisted, so approving adds the family with no enrolments. Programs can be added later from the family profile.",
+    "decidable": "This family is approved. Confirm a program it matches to send it to an approver in Needs review, or mark it Not now with a reason. Not now takes effect at once, and you can take it back here.",
+    "putForward": "Saved. The programs you confirmed now wait in Needs review for an approver.",
+    "enrolment": {
+      "active": "Already in this program",
+      "waiting_list": "On the waiting list"
+    },
+    "inReview": "In Needs review",
+    "viewOnly": "View only. People with the Intake permission decide here, usually a Case Worker or a Country Manager. Ask one of them about this family.",
+    "nothingOpen": "This family is approved, and it has no program match to answer now.",
+    "locked": "Programs with grey buttons cannot be answered here. An approver denied them, the nightly check has not reached them yet, or it leaves them out because their rules use medical answers or they are open to every family.",
+    "noKidsApproved": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile, or choose Not now.",
+    "noKidsSuggested": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile, or ask an approver to deny the suggestion in Needs review."
   }
 }

@@ -19,6 +19,7 @@
 .rv-ref { font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-small); color: var(--c-slate-2); }
 .rv-meta { margin: 0; font-size: var(--fs-meta); color: var(--c-slate); overflow-wrap: anywhere; }
 .rv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.rv-matches { display: flex; flex-wrap: wrap; gap: var(--sp-6); margin: 0; padding: 0; list-style: none; }
 .rv-deny { border-color: var(--c-red); color: var(--c-red); }
 .rv-open { display: inline-flex; align-items: center; min-block-size: var(--h-control-sm); padding-inline: var(--sp-12); border: 1px solid var(--c-control-line); border-radius: var(--r-md); font-size: var(--fs-control); font-weight: 700; text-decoration: none; }
 .rv-open .chevron { margin-inline-start: var(--sp-8); }

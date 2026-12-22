@@ -71,7 +71,7 @@ This is the Third Pillar Beneficiary Management System (BMS). It records familie
   - every user-facing string exists in both `en.json` and `ar.json` (`packages/shared/src/i18n`);
   - Arabic screens are RTL;
   - numbers use Latin digits.
-- **The UI must match the mockup** in `Third Pillar – Beneficiary Management System-project/*.dc.html`.
+- **The UI must match the mockup** in `Third Pillar – Beneficiary Management System-project/dc/*.dc.html` (pictures of the same screens are in `png/`).
 - **Money:** amounts in minor units, no edits; corrections are reversals (spec §5).
 - **The phone app is offline-first:**
   - the local database is encrypted (SQLCipher);

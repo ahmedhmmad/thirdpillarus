@@ -1,6 +1,6 @@
 import { ApiError } from '../../api/client';
 import { canSeeDistributions, canSeeMoney } from '../../app/nav';
-import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason, type OutsideAidReview, type SuggestedProgram } from '@bms/shared';
+import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason, type OutsideAidReview, type ProgramMatch, type SuggestedProgram } from '@bms/shared';
 import type { TFunction } from 'i18next';
 import { apiErrorText, refusal } from '../../api/error-text';
 import { formatDate, formatDay, localeFor, type Lang } from '../../i18n/format';
@@ -63,6 +63,14 @@ function aidText(a: OutsideAidReview, t: TFunction, lang: Lang): string {
     a.days < 0 ? t('review.aid.past', { date: formatDay(a.dueOn, lang) }) : t('review.aid.due', { date: formatDay(a.dueOn, lang), n: a.days }),
     a.current ? (list ? t('review.aid.receives', { list }) : t('review.aid.none')) : '',
   ].filter(Boolean).join(' · ');
+}
+
+/** Program fit of a family, opened in its country. */
+export const fitPath = (householdId: string, countryId: string): string => `/intake/program-fit/${encodeURIComponent(householdId)}?country=${countryId}`;
+/** A program an approved family matches, and whether it already waits for an approver: "Food Parcels · in Needs review". */
+export function matchName(m: ProgramMatch, t: TFunction, lang: Lang): string {
+  const program = (lang === 'ar' && m.nameAr) || m.nameEn;
+  return m.inReview ? t('programBacklog.inReview', { program }) : program;
 }
 
 /** What a queue row is about: how the application came in and who it is for, or the documents still missing. */

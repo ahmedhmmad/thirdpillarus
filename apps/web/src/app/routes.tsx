@@ -54,6 +54,7 @@ const LedgerPerson = lazy(() => import('../features/ledger/LedgerPerson').then((
 const Dashboard = lazy(() => import('../features/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })));
 // The Twilio settings page (System Admin, Phase 4b) stays out of the starting bundle.
 const Programs = lazy(() => import('../features/programs/Programs').then((m) => ({ default: m.Programs })));
+const ProgramBacklog = lazy(() => import('../features/review/ProgramBacklog').then((m) => ({ default: m.ProgramBacklog })));
 const ProgramSettings = lazy(() => import('../features/programs/ProgramSettings').then((m) => ({ default: m.ProgramSettings })));
 const FormSettings = lazy(() => import('../features/form-settings/FormSettings').then((m) => ({ default: m.FormSettings })));
 const Tags = lazy(() => import('../features/tags/Tags').then((m) => ({ default: m.Tags })));
@@ -118,9 +119,10 @@ export const routes: RouteObject[] = [
           { path: '/home-matches', handle: BENEFICIARIES, element: <RequirePermission permission="beneficiaries" title="homeMatches.title"><Suspense fallback={<Loading />}><HomeMatches /></Suspense></RequirePermission> },
           { path: '/review', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Review /></Suspense> },
           { path: '/invitations', handle: BENEFICIARIES, element: <RequirePermission permission="invitations" title="invitations.title" naming><Suspense fallback={<Loading />}><InvitationsPage /></Suspense></RequirePermission> },
+          { path: '/program-backlog', handle: BENEFICIARIES, element: <RequirePermission permission="beneficiaries" title="programBacklog.title" naming><Suspense fallback={<Loading />}><ProgramBacklog /></Suspense></RequirePermission> },
           { path: '/import', handle: BENEFICIARIES, element: <Suspense fallback={<Loading />}><Import /></Suspense> },
           { path: '/intake', element: <RequirePermission permission="intake" title="intake.title"><Suspense fallback={<Loading />}><Intake /></Suspense></RequirePermission> },
-          { path: '/intake/program-fit/:id', element: <RequirePermission permission="intake" title="programFit.title"><Suspense fallback={<Loading />}><ProgramFit /></Suspense></RequirePermission> },
+          { path: '/intake/program-fit/:id', element: <RequirePermission permission={['intake', 'records']} title="programFit.title" naming><Suspense fallback={<Loading />}><ProgramFit /></Suspense></RequirePermission> },
           { path: '/assistance/new', element: <RequirePermission permission="assistance_log" title="assistance.title"><Suspense fallback={<Loading />}><LogAssistance /></Suspense></RequirePermission> },
           { path: '/ledger', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><Ledger /></Suspense></RequirePermission> },
           { path: '/ledger/:personId', element: <RequirePermission permission={LEDGER_PERMISSIONS} title="ledger.title"><Suspense fallback={<Loading />}><LedgerPerson /></Suspense></RequirePermission> },

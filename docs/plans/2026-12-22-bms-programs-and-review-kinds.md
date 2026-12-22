@@ -37,6 +37,12 @@ Each has a recommendation. "OK to all" is enough.
 9. **Outside aid is reviewed every 12 months,** counted from the last review, or from approval if there was none. The item appears 30 days before.
 10. **"Application needed" is added by staff** from the family profile, with a note. The system does not guess it from age. *Recommended:* a wrong guess would tell staff to split a family.
 
+### Follow-up decisions (owner, 2026-12-22)
+
+11. **Country Managers see programs read-only by default** (`programs_view`). A System Admin can add `programs` for one person.
+12. **The first night stays quiet.** The yearly review shows every current match, the quiet ones too, and a backlog per country lists approved families that match a program they are not in. It links to Program fit and notifies nobody.
+13. **Never suggest** a program the family is enrolled in, on the waiting list for, or was told "Not now" for.
+
 ## Tasks
 
 New migrations start at **0092**: draft PR #39 uses 0090 and 0091. Each task starts with a failing test and ends with a commit.

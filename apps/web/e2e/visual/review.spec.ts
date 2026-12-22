@@ -218,13 +218,15 @@ forEachLook('review-kinds', async ({ page, lang, vp }) => {
         calls: [{ id: 'k1', at: recent, by: { nameAr: 'أمينة', nameEn: 'Amina' }, reached: false, note: null }],
       }),
       row(3, { kind: 'application_needed', person: { id: 'p1', nameAr: 'أحمد', nameEn: 'Ahmad' }, note: lang === 'ar' ? 'يفضل الاتصال مساءً' : 'best reached in the evening' }),
-      row(4, { kind: 'outside_aid', outsideAid: { reviewedOn: '2025-11-20', dueOn: '2026-11-20', days: -21, current: [{ organisation: lang === 'ar' ? 'لجنة الزكاة' : 'Zakat committee', aidType: lang === 'ar' ? 'طرود غذائية' : 'Food parcels' }] } }),
+      row(4, { kind: 'outside_aid', outsideAid: { reviewedOn: '2025-11-20', dueOn: '2026-11-20', days: -21, current: [{ organisation: lang === 'ar' ? 'لجنة الزكاة' : 'Zakat committee', aidType: lang === 'ar' ? 'طرود غذائية' : 'Food parcels' }] },
+        programMatches: [{ id: 'm1', nameEn: 'Housing Support', nameAr: 'دعم السكن', inReview: false }, { id: 'm2', nameEn: 'Food Parcels', nameAr: 'طرود غذائية', inReview: true }] }),
     ], nextCursor: null },
   });
   await page.goto('/review');
   const rows = page.getByTestId('review-item');
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(3).locator('.badge.compact')).toHaveText([T.review.kinds.outside_aid, T.review.overdue]);
+  await expect(rows.nth(3).getByRole('link', { name: T.programBacklog.fit })).toBeVisible();
   await expect(rows.nth(1).getByRole('group', { name: T.review.call.next })).toContainText('09:00–15:00');
   await rows.nth(1).getByRole('button', { name: T.review.call.log }).click();
   await page.getByLabel(T.review.call.notReached).check();

@@ -121,7 +121,7 @@ forEachLook('outside aid', async ({ page, lang, vp }) => {
 });
 
 const prog = (programId: string, nameEn: string, nameAr: string, strength: string, extras: string | null) => ({
-  programId, code: programId, nameEn, nameAr, strength, addedByHand: false, extras, decision: null,
+  programId, code: programId, nameEn, nameAr, strength, addedByHand: false, extras, decision: null, enrolment: null,
   reasons: strength === 'possible'
     ? [{ textEn: 'Family type is two_parents', textAr: 'نوع الأسرة: والدان', met: true }, { textEn: 'Anyone has a medical condition is yes', textAr: 'أي فرد لديه حالة طبية: نعم', met: 'unknown' }]
     : [{ textEn: 'Family type is two_parents', textAr: 'نوع الأسرة: والدان', met: true }],
@@ -132,6 +132,7 @@ const FIT = {
   programs: [prog('orph', 'Orphan Sponsorship', 'كفالة يتيم', 'strong', 'orphan'), prog('housing', 'Housing Support', 'دعم السكن', 'possible', null), prog('cash', 'General Cash Assistance', 'مساعدة نقدية عامة', 'available', 'general_cash')],
   others: [{ programId: 'food', nameEn: 'Food Parcels', nameAr: 'طرود غذائية' }],
   orphanChildren: [{ personId: P2, nameEn: 'Omar', nameAr: 'عمر', ageYears: 13 }],
+  openSuggestions: [], decidable: [],
   outsideAid: [{ id: 'a1', organisation: 'Red Crescent', aidType: 'Food parcel', amount: null, currency: null, fromDate: '2026-01-10', toDate: null, note: null, createdAt: '2026-01-10T00:00:00Z' }],
 };
 forEachLook('program fit', async ({ page, lang, vp }) => {
@@ -145,6 +146,26 @@ forEachLook('program fit', async ({ page, lang, vp }) => {
   await expectNoClippedText(page, '.pf-page h2, .pf-page h3, .pf-fact, .badge, .pf-page button');
   await expectContrast(page, 'main.app-main *');
   await snap(page, `program-fit-${lang}-${vp}`, { fullPage: true });
+});
+
+// After approval: the family is in one program, another was put forward and waits for an approver, and one it matches can be answered here.
+forEachLook('program fit approved', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const me = { ...caseWorkerMe, countries: [{ countryId: EG, code: 'EG', roles: ['case_worker'], permissions: ['dashboard', 'beneficiaries', 'records', 'intake'] }] };
+  const [orph, housing, cash] = FIT.programs;
+  await mockApi(page, withLang(me, lang), { [`GET /api/households/${H1}/program-fit`]: {
+    ...FIT, householdStatus: 'active', openSuggestions: ['food'], decidable: ['housing', 'cash'], others: [],
+    programs: [{ ...orph, enrolment: 'active' }, prog('food', 'Food Parcels', 'طرود غذائية', 'strong', null), housing, { ...cash, decision: { decision: 'not_now', reason: 'no_funding', reasonText: null, extra: {}, childPersonIds: [] } }],
+  } });
+  await page.goto(`/intake/program-fit/${H1}`);
+  await expect(page.getByText(T.programFit.decidable)).toBeVisible();
+  const card = (name: string) => page.getByRole('region', { name });
+  await expect(card(lang === 'ar' ? 'كفالة يتيم' : 'Orphan Sponsorship').locator('.badge')).toHaveText([T.programFit.enrolment.active]);
+  await expect(card(lang === 'ar' ? 'طرود غذائية' : 'Food Parcels').locator('.badge')).toHaveText([T.programFit.inReview, T.programFit.strength.strong]);
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.pf-page h2, .pf-page h3, .pf-fact, .badge, .pf-page button');
+  await expectContrast(page, 'main.app-main *');
+  await snap(page, `program-fit-approved-${lang}-${vp}`, { fullPage: true });
 });
 
 forEachLook('dashboard 5b blocks', async ({ page, lang, vp }) => {

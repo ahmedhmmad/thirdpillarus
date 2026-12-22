@@ -27,7 +27,7 @@ import './review.css';
 import { DistributionItems } from './DistributionItems';
 import { MessagingItems } from './MessagingItems';
 import { MoneyItems } from './MoneyItems';
-import { canReviewQueue, canSeeDistributions, canSeeMessaging, canSeeMoney, daysWaiting, isLate, isOverdue, itemText, reviewErrorKey } from './review-model';
+import { canReviewQueue, canSeeDistributions, canSeeMessaging, canSeeMoney, daysWaiting, fitPath, isLate, isOverdue, itemText, matchName, reviewErrorKey } from './review-model';
 
 type Mode = 'approve' | 'waiting_list' | 'deny' | 'visit' | 'zakat' | 'aid' | 'deny_suggestion' | 'share' | 'call';
 type Country = { countryId: string; permissions: string[] };
@@ -172,6 +172,7 @@ export function Queue({ country, kind, mine, lang }: { country: Country; kind: s
                     <span className="rv-ref">{i.household.refCode ? <Ltr>{i.household.refCode}</Ltr> : <span>({t('review.noRef')})</span>}</span>
                   </div>
                   <p className="rv-what">{itemText(i, t, lang)}</p>
+                  {!!i.programMatches?.length && <p className="rv-meta">{t('review.aid.matches', { list: i.programMatches.map((m) => matchName(m, t, lang)).join(lang === 'ar' ? '، ' : ', ') })}</p>}
                   {i.person && i.kind !== 'application_needed' && <p className="rv-meta">{t('review.person')}: <span dir="auto">{nameOf(i.person, lang)}</span></p>}
                   {i.kind === 'message_problem' && <CallInfo item={i} countryId={countryId} records={records} lang={lang} />}
                   {i.zakat && <p className="rv-meta">{t('review.zakatNow')}: <ZakatStatus status={i.zakat.status} /></p>}
@@ -205,6 +206,7 @@ export function Queue({ country, kind, mine, lang }: { country: Country; kind: s
                     <button type="button" className="compact" aria-expanded={isOpen(i.id, 'share')} onClick={() => toggle(i.id, 'share')}>{t(isOpen(i.id, 'share') ? 'review.closeShare' : 'review.shareApplication')}</button>
                   )}
                   {i.kind === 'application_needed' && canEdit && <ApplicationNeededDone item={i} countryId={countryId} />}
+                  {!!i.programMatches?.length && (records || perms.includes('intake')) && <Link className="rv-open" to={fitPath(i.household.id, countryId)}>{t('programBacklog.fit')}</Link>}
                   {i.kind === 'outside_aid' && records && (
                     <button type="button" className="primary compact" aria-expanded={isOpen(i.id, 'aid')} onClick={() => toggle(i.id, 'aid')}>{t(isOpen(i.id, 'aid') ? 'review.aid.close' : 'review.aid.open')}</button>
                   )}

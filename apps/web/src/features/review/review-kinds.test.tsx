@@ -82,6 +82,20 @@ describe('outside aid review', () => {
     expect(posted()[0]!.headers.get('idempotency-key')).toBeTruthy();
   });
 
+  it('the yearly review shows the programs the family matches, the quiet ones too, with the way to Program fit', async () => {
+    const programMatches = [{ id: 'p1', nameEn: 'Housing Support', nameAr: 'دعم السكن', inReview: false }, { id: 'p2', nameEn: 'Food Parcels', nameAr: 'طرود', inReview: true }];
+    mount({ ...aid(), programMatches });
+    expect(await screen.findByText('Matches programs it is not in: Housing Support, Food Parcels · in Needs review')).toBeTruthy();
+    expect(screen.getByRole('link', { name: en.programBacklog.fit }).getAttribute('href')).toBe(`/intake/program-fit/${HH}?country=${GZ}`);
+  });
+
+  it('no match: nothing is said about programs, and nothing links to Program fit', async () => {
+    mount({ ...aid(), programMatches: [] });
+    expect(await button(en.review.aid.open)).toBeTruthy();
+    expect(screen.queryByText(/Matches programs/)).toBeNull();
+    expect(screen.queryByRole('link', { name: en.programBacklog.fit })).toBeNull();
+  });
+
   it('someone who may not edit the family sees the item without the review button', async () => {
     mount(aid(), ['beneficiaries', 'records', 'approve_applications']);
     expect(await button(en.review.aid.open)).toBeTruthy();

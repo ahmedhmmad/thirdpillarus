@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Money, NOT_NOW_REASONS, asksCash, asksChildren, type CurrencyCode, type FitDecision, type FitDecisionInput, type FitProgram, type NotNowReason, type OutsideAidEntry, type ProgramFit as Fit } from '@bms/shared';
+import { Money, NOT_NOW_REASONS, asksCash, asksChildren, namedPermission, type CurrencyCode, type FitDecision, type FitDecisionInput, type FitProgram, type NotNowReason, type OutsideAidEntry, type ProgramFit as Fit } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
 import { screenCountry } from '../../app/workspace-model';
@@ -13,7 +13,8 @@ import { Notice } from '../../ui/Field';
 import { NumberInput, TextInput } from '../../ui/inputs';
 import { PageHeader } from '../../ui/PageHeader';
 import { formatDay, formatMoney, type Lang } from '../../i18n/format';
-import { countriesWith, useMe } from '../auth/me';
+import { useMe } from '../auth/me';
+import { permissionMissing } from '../auth/RequirePermission';
 import './program-fit.css';
 
 interface Draft { decision: FitDecision | ''; reason: NotNowReason | ''; reasonText: string; purpose: string; amount: string; kids: string[] }
@@ -52,12 +53,13 @@ export function ProgramFit() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
   const me = useMe().data;
-  const at = screenCountry(useWorkspace().value, countriesWith(me, 'intake'));
-  if (at.kind !== 'ok') return <WorkspaceGate className="pf-page" eyebrow={t('programFit.eyebrow')} title={t('programFit.title')} kind={at.kind} />;
-  return <ProgramFitView key={`${at.country.countryId}-${id}`} countryId={at.country.countryId} householdId={id} />;
+  // Intake staff decide; whoever may open the family's record reads the page.
+  const at = screenCountry(useWorkspace().value, (me?.countries ?? []).filter((c) => c.permissions.includes('intake') || c.permissions.includes('records')));
+  if (at.kind !== 'ok') return <WorkspaceGate className="pf-page" eyebrow={t('programFit.eyebrow')} title={t('programFit.title')} kind={at.kind} forbidden={permissionMissing(t, namedPermission(['intake', 'records']))} />;
+  return <ProgramFitView key={`${at.country.countryId}-${id}`} countryId={at.country.countryId} householdId={id} canEdit={at.country.permissions.includes('intake')} />;
 }
 
-export function ProgramFitView({ countryId, householdId }: { countryId: string; householdId: string }) {
+export function ProgramFitView({ countryId, householdId, canEdit }: { countryId: string; householdId: string; canEdit: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const qc = useQueryClient();
@@ -82,16 +84,26 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
   if (!q.data) return <section className="pf-page"><PageHeader eyebrow={t('programFit.eyebrow')} title={t('programFit.title')} /><p>{t('common.loading')}</p></section>;
   const fit = q.data;
   const closed = fit.householdStatus !== 'pending_review';
-  // An approved family's suggested programs (Needs review): only what they ask on Confirm is filled in here; an approver decides there.
+  const approved = fit.householdStatus === 'active' || fit.householdStatus === 'active_imported';
+  // An approved family has two kinds of program left to answer. A suggested one (Needs review) takes only what it asks on Confirm; an approver
+  // decides there. One it matches that nobody has put forward takes Confirm, which puts it forward, or "Not now".
   const detailsOnly = closed ? fit.programs.filter((p) => p.extras && fit.openSuggestions?.includes(p.programId)).map((p) => p.programId) : [];
-  const lockedFor = (id: string) => closed && !detailsOnly.includes(id);
+  const decidable = closed ? fit.decidable : [];
+  const answerable = (id: string) => !closed || detailsOnly.includes(id) || decidable.includes(id);
+  const lockedFor = (id: string) => !canEdit || !answerable(id);
+  // Once approved, a program the family is in or waits for is a fact, not a question.
+  const placeOf = (p: FitProgram) => (closed ? p.enrolment : null);
+  const offFor = (id: string, v: FitDecision) => lockedFor(id) || (closed && v !== 'confirm' && !(v === 'not_now' && decidable.includes(id)));
   const programs = [...fit.programs, ...added.filter((a) => !fit.programs.some((p) => p.programId === a.programId))];
   const draftOf = (id: string) => drafts[id] ?? EMPTY;
   const set = (id: string, patch: Partial<Draft>) => setDrafts((d) => ({ ...d, [id]: { ...(d[id] ?? EMPTY), ...patch } }));
   const name = (x: { nameEn: string | null; nameAr: string | null }) => (lang === 'ar' ? x.nameAr || x.nameEn : x.nameEn || x.nameAr) ?? '';
-  const count = (v: FitDecision) => programs.filter((p) => draftOf(p.programId).decision === v).length;
-  const open = programs.filter((p) => !draftOf(p.programId).decision).length;
-  const problems = programs.map((p) => draftProblem(p, draftOf(p.programId))).filter((x): x is string => !!x);
+  const counted = programs.filter((p) => !placeOf(p) && answerable(p.programId));
+  const count = (v: FitDecision) => counted.filter((p) => draftOf(p.programId).decision === v).length;
+  const open = counted.filter((p) => !draftOf(p.programId).decision).length;
+  // On an approved family a card can stay locked for a reason its badges do not show.
+  const unexplained = approved && programs.some((p) => !placeOf(p) && !answerable(p.programId) && !fit.openSuggestions.includes(p.programId));
+  const problems = programs.filter((p) => answerable(p.programId)).map((p) => draftProblem(p, draftOf(p.programId))).filter((x): x is string => !!x);
   const others = fit.others.filter((o) => !programs.some((p) => p.programId === o.programId));
 
   const persist = async (): Promise<boolean> => {
@@ -99,17 +111,20 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
     setFailure(null);
     setNotice(null);
     if (problems.length) return false;
-    const decisions = programs.filter((p) => !closed || (detailsOnly.includes(p.programId) && draftOf(p.programId).decision === 'confirm')).map((p) => toInput(p, draftOf(p.programId))).filter((x): x is FitDecisionInput => !!x);
+    const decisions = programs.filter((p) => !closed || decidable.includes(p.programId) || (detailsOnly.includes(p.programId) && draftOf(p.programId).decision === 'confirm')).map((p) => toInput(p, draftOf(p.programId))).filter((x): x is FitDecisionInput => !!x);
     await api<Fit>(path, { method: 'PUT', headers, json: { decisions } });
     return true;
   };
   const run = async (kind: 'save' | 'send') => {
     setBusy(kind);
+    const forward = decidable.some((id) => draftOf(id).decision === 'confirm');
     try {
       if (!(await persist())) return;
       if (kind === 'send') await api<Fit>(`${path}/submit`, { headers, json: {} });
       setAdded([]);
-      setNotice(t(kind === 'send' ? 'programFit.sent' : 'programFit.saved'));
+      setNotice(t(kind === 'send' ? 'programFit.sent' : forward ? 'programFit.putForward' : 'programFit.saved'));
+      // the lists that lead here show the change when the person goes back
+      if (closed) for (const list of ['program-backlog', 'review']) void qc.invalidateQueries({ queryKey: [list] });
       await qc.invalidateQueries({ queryKey: key });
     } catch (e) {
       setFailure(apiErrorText(e, t));
@@ -120,7 +135,7 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
   const addProgram = () => {
     const o = fit.others.find((x) => x.programId === pick);
     if (!o) return;
-    setAdded((a) => [...a, { programId: o.programId, code: '', nameEn: o.nameEn, nameAr: o.nameAr, strength: 'available', addedByHand: true, extras: null, reasons: [], decision: null }]);
+    setAdded((a) => [...a, { programId: o.programId, code: '', nameEn: o.nameEn, nameAr: o.nameAr, strength: 'available', addedByHand: true, extras: null, reasons: [], enrolment: null, decision: null }]);
     setAdding(false);
     setPick('');
   };
@@ -136,28 +151,37 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
   return (
     <section className="pf-page">
       <Link className="pf-back" to={`/beneficiaries/${encodeURIComponent(householdId)}`}>{t('programFit.back')}</Link>
-      <PageHeader eyebrow={t('programFit.eyebrow')} title={t('programFit.title')} />
+      <PageHeader eyebrow={closed ? undefined : t('programFit.eyebrow')} title={t('programFit.title')} />
       <p className="pf-lede">{t('programFit.lede')}</p>
       <section aria-label={t('programFit.snapshot')} className="pf-snapshot">
         {facts.map((f) => <span key={f} className="pf-fact" dir="auto">{f}</span>)}
       </section>
-      {closed && <Notice kind="ok">{t(detailsOnly.length ? 'programFit.detailsOnly' : 'programFit.closed')}</Notice>}
+      {!canEdit && <Notice kind="ok">{t('programFit.viewOnly')}</Notice>}
+      {canEdit && closed && decidable.length > 0 && <Notice kind="ok">{t('programFit.decidable')}</Notice>}
+      {canEdit && closed && detailsOnly.length > 0 && <Notice kind="ok">{t('programFit.detailsOnly')}</Notice>}
+      {canEdit && closed && decidable.length + detailsOnly.length === 0 && <Notice kind="ok">{t(approved ? 'programFit.nothingOpen' : 'programFit.closed')}</Notice>}
+      {canEdit && unexplained && <p className="pf-note">{t('programFit.locked')}</p>}
       {failure && <Notice kind="error">{failure}</Notice>}
       {notice && <Notice kind="ok">{notice}</Notice>}
       <div className="pf-layout">
         <div className="pf-main">
           {programs.map((p) => {
             const d = draftOf(p.programId);
-            const problem = attempted ? draftProblem(p, d) : null;
+            const problem = attempted && answerable(p.programId) ? draftProblem(p, d) : null;
+            const place = placeOf(p);
             const pname = name(p);
             const locked = lockedFor(p.programId);
             return (
               <section key={p.programId} className={`card pf-card pf-${d.decision || 'open'}`} aria-label={pname}>
                 <div className="pf-card-head">
                   <span className="pf-name" dir="auto">{pname}</span>
-                  <Badge tone={STRENGTH_TONE[p.strength] ?? 'neutral'}>{t(`programFit.strength.${p.strength}`)}</Badge>
+                  <span className="pf-actions">
+                    {closed && fit.openSuggestions.includes(p.programId) && <Badge tone="info">{t('programFit.inReview')}</Badge>}
+                    {place ? <Badge tone={place === 'active' ? 'solid' : 'warn'}>{t(`programFit.enrolment.${place}`)}</Badge>
+                      : <Badge tone={STRENGTH_TONE[p.strength] ?? 'neutral'}>{t(`programFit.strength.${p.strength}`)}</Badge>}
+                  </span>
                 </div>
-                <ul className="pf-reasons">
+                {!place && <ul className="pf-reasons">
                   {p.reasons.map((r, i) => (
                     <li key={i}>
                       <span aria-hidden="true" className={r.met === true ? 'pf-ok' : 'pf-q'}>{r.met === true ? '✓' : '?'}</span>
@@ -165,24 +189,24 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
                       <span dir="auto">{lang === 'ar' ? r.textAr : r.textEn}</span>
                     </li>
                   ))}
-                </ul>
-                <div role="group" aria-label={t('programFit.decisionFor', { name: pname })} className="pf-actions">
+                </ul>}
+                {!place && <div role="group" aria-label={t('programFit.decisionFor', { name: pname })} className="pf-actions">
                   {(['confirm', 'waitlist', 'not_now'] as const).map((v) => (
-                    <button key={v} type="button" disabled={locked || (closed && v !== 'confirm')} aria-pressed={d.decision === v} className={`pf-btn pf-btn-${v}${d.decision === v ? ' on' : ''}`}
+                    <button key={v} type="button" disabled={offFor(p.programId, v)} aria-pressed={d.decision === v} className={`pf-btn pf-btn-${v}${d.decision === v ? ' on' : ''}`}
                       onClick={() => set(p.programId, { decision: d.decision === v ? '' : v })}>{t(`programFit.decision.${v}`)}</button>
                   ))}
-                </div>
-                {d.decision === 'not_now' && (
+                </div>}
+                {!place && d.decision === 'not_now' && (
                   <div className="pf-fields">
                     <label className="pf-label">{t('programFit.reason')}
-                      <select value={d.reason} disabled={closed} onChange={(e) => set(p.programId, { reason: e.target.value as NotNowReason })}>
+                      <select value={d.reason} disabled={locked} onChange={(e) => set(p.programId, { reason: e.target.value as NotNowReason })}>
                         <option value="">{t('programFit.chooseReason')}</option>
                         {NOT_NOW_REASONS.map((r) => <option key={r} value={r}>{t(`programFit.reasons.${r}`)}</option>)}
                       </select>
                     </label>
                     {d.reason === 'other' && (
                       <label className="pf-label">{t('programFit.reasonText')}
-                        <TextInput value={d.reasonText} disabled={closed} maxLength={500} onValueChange={(v) => set(p.programId, { reasonText: v })} />
+                        <TextInput value={d.reasonText} disabled={locked} maxLength={500} onValueChange={(v) => set(p.programId, { reasonText: v })} />
                       </label>
                     )}
                   </div>
@@ -203,7 +227,7 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
                 {d.decision === 'confirm' && asksChildren(p.extras) && (
                   <div className="pf-module">
                     <span className="pf-module-title"><span aria-hidden="true">✓</span> {t('programFit.orphanTitle')}</span>
-                    {fit.orphanChildren.length === 0 ? <p className="pf-note">{t('programFit.noKids')}</p> : (
+                    {fit.orphanChildren.length === 0 ? <p className="pf-note">{t(!closed ? 'programFit.noKids' : decidable.includes(p.programId) ? 'programFit.noKidsApproved' : 'programFit.noKidsSuggested')}</p> : (
                       <div role="group" aria-label={t('programFit.kidsQuestion')} className="pf-kids">
                         <span className="pf-label">{t('programFit.kidsQuestion')}</span>
                         <div className="pf-actions">
@@ -225,7 +249,7 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
               </section>
             );
           })}
-          {!closed && (adding ? (
+          {canEdit && !closed && (adding ? (
             <div className="pf-add">
               {others.length === 0 ? <p className="pf-note">{t('programFit.noOthers')}</p> : (
                 <label className="pf-label">{t('programFit.addChoose')}
@@ -245,12 +269,12 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
           ))}
         </div>
         <aside className="pf-aside">
-          <section className="pf-summary" aria-label={t('programFit.yourDecisions')}>
+          {(!closed || counted.length > 0) && <section className="pf-summary" aria-label={t('programFit.yourDecisions')}>
             <span className="pf-summary-eyebrow">{t('programFit.yourDecisions')}</span>
             <span>{t('programFit.counts', { confirm: count('confirm'), wait: count('waitlist'), notNow: count('not_now'), open })}</span>
-            <span className="pf-summary-note">{t('programFit.approvalNote')}</span>
-            {programs.length > 0 && open === 0 && count('confirm') + count('waitlist') === 0 && <p className="pf-none" role="status">{t('programFit.noneChosen')}</p>}
-            {(!closed || detailsOnly.length > 0) && (
+            {!closed && <span className="pf-summary-note">{t('programFit.approvalNote')}</span>}
+            {!closed && programs.length > 0 && open === 0 && count('confirm') + count('waitlist') === 0 && <p className="pf-none" role="status">{t('programFit.noneChosen')}</p>}
+            {canEdit && (!closed || decidable.length + detailsOnly.length > 0) && (
               <>
                 {!closed && <button type="button" className="pf-send" disabled={open > 0 || busy !== null} onClick={() => void run('send')}>
                   {busy === 'send' ? t('programFit.sending') : open > 0 ? t('programFit.decideFirst') : t('programFit.send')}
@@ -258,7 +282,7 @@ export function ProgramFitView({ countryId, householdId }: { countryId: string; 
                 <button type="button" className="neutral" disabled={busy !== null} onClick={() => void run('save')}>{busy === 'save' ? t('programFit.saving') : t('programFit.save')}</button>
               </>
             )}
-          </section>
+          </section>}
           <section className="card pf-side" aria-label={t('programFit.outsideAid')}>
             <span className="pf-side-title">{t('programFit.outsideAid')}</span>
             {fit.outsideAid.length === 0 ? <span>{t('programFit.noOutsideAid')}</span> : (
