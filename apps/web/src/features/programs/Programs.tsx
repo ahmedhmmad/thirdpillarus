@@ -111,11 +111,11 @@ export function Programs() {
                       </div>
                     </td>
                     <td>
-                      {readOnly ? <span>{t(p.oneOff ? 'programs.oneOff' : 'programs.monthly')}</span> : <label className="pg-check pg-freq">
-                        <input type="checkbox" aria-label={t('programs.oneOffToggle', { name: nameFor(p, i18n.language) })} checked={p.oneOff ?? false} disabled={frequency.isPending}
-                          onChange={(e) => frequency.mutate({ id: p.id, oneOff: e.target.checked })} />
-                        <span>{t(p.oneOff ? 'programs.oneOff' : 'programs.monthly')}</span>
-                      </label>}
+                      {readOnly ? <span>{t(p.oneOff ? 'programs.oneOff' : 'programs.monthly')}</span> : <select aria-label={t('programs.frequencyOf', { name: nameFor(p, i18n.language) })} value={p.oneOff ? 'one' : 'monthly'} disabled={frequency.isPending}
+                        onChange={(e) => frequency.mutate({ id: p.id, oneOff: e.target.value === 'one' })}>
+                        <option value="monthly">{t('programs.monthly')}</option>
+                        <option value="one">{t('programs.oneOff')}</option>
+                      </select>}
                     </td>
                     <td>
                       {(['chooseChildren', 'extraCashDetails'] as const).map((k) => readOnly ? (

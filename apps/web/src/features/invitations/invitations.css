@@ -7,12 +7,11 @@
 
 .inv-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10); }
 .inv-pills { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
-.inv-search { flex: 1 1 240px; min-inline-size: 0; }
+input.inv-search { flex: 1 1 240px; min-inline-size: 0; min-block-size: var(--h-control-sm); }
 
-.inv-card { padding: 0; }
+.card.inv-card { gap: 0; padding: var(--sp-4) var(--sp-20); }
 .inv-table { min-inline-size: 60rem; }
-.inv-table th:first-child, .inv-table td:first-child { padding-inline-start: var(--sp-16); }
-.inv-table th:last-child, .inv-table td:last-child { padding-inline-end: var(--sp-16); }
+.inv-table td { vertical-align: middle; }
 .inv-row:hover { background: var(--c-tile); }
 .inv-who { font-weight: 700; color: var(--c-navy); }
 .inv-nowrap { white-space: nowrap; color: var(--c-slate); }
@@ -26,6 +25,8 @@
 .inv-copybox { display: flex; flex-direction: column; gap: var(--sp-4); font-size: var(--fs-meta); }
 .inv-copybox input { inline-size: 100%; }
 
+.card.inv-panel { border: 2px solid var(--c-navy); padding: var(--sp-22); }
+.inv-country { max-inline-size: 24rem; }
 .inv-panel { display: flex; flex-direction: column; gap: var(--sp-14); }
 .inv-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-10); }
 .inv-panel-head h2 { margin: 0; }

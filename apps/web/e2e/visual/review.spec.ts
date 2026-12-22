@@ -87,7 +87,7 @@ forEachLook('review', async ({ page, lang, vp }) => {
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.card h3, .badge, .table td');
   // The clock is fixed (forEachLook) and so is the decided date, so the meta line is in the baseline, unmasked.
-  await expect(page.getByTestId('review-item').first().locator('.rv-meta')).toContainText(lang === 'ar' ? '2026' : 'Dec 12, 2026');
+  await expect(page.getByTestId('review-item').first().locator('.rv-meta')).toContainText(lang === 'ar' ? '2026' : '12 Dec 2026');
   await snap(page, `review-done-${lang}-${vp}`, { fullPage: true });
 });
 
@@ -133,8 +133,7 @@ forEachLook('review-money', async ({ page, lang, vp }) => {
   });
   await page.goto('/review?view=money');
   await expect(page.getByTestId('money-reversal-item')).toHaveCount(2);
-  const tab = page.getByRole('navigation', { name: T.nav.viewsLabel }).getByRole('link', { name: T.nav.reviewMoney });
-  await expect(tab).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: T.nav.viewsLabel }).getByRole('link', { name: T.nav.review })).toHaveAttribute('aria-current', 'page');
 
   // The Money tab uses the same card, tile and compact badge classes as the queue; approvals are chips.
   await expect(page.getByTestId('money-flagged-item').first()).toHaveClass(/\bcard\b/);
@@ -170,8 +169,8 @@ forEachLook('review-distributions', async ({ page, lang, vp }) => {
   await page.goto('/review?view=distributions');
   await expect(page.getByTestId('distribution-review-item')).toHaveCount(3);
   for (const k of ['duplicate', 'override', 'missing_sheet'] as const) await expect(page.getByRole('heading', { level: 2, name: D.sections[k] })).toBeVisible();
-  // The tab is the current one in the views row; the missing-sheet chip is the warn tone, the added family's is info.
-  await expect(page.getByRole('navigation', { name: T.nav.viewsLabel }).getByRole('link', { name: T.nav.reviewDistributions })).toHaveAttribute('aria-current', 'page');
+  // Its pill is the pressed one in Needs review; the missing-sheet chip is the warn tone, the added family's is info.
+  await expect(page.getByRole('group', { name: T.review.kindsLabel }).getByRole('button', { name: T.review.views.distributions, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('distribution-missing_sheet').locator('.badge')).toHaveCSS('background-color', 'rgb(251, 235, 211)');
   await expect(page.getByTestId('distribution-override').getByRole('button', { name: D.acknowledge })).toHaveClass(/primary/);
 

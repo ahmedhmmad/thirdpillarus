@@ -20,26 +20,31 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     const url = new URL(input, 'http://localhost');
     calls.push(url.pathname + url.search);
-    if (url.pathname === '/api/programs') return new Response(JSON.stringify({ items: [{ id: P1, code: 'food', nameAr: 'غذاء', nameEn: 'Food', active: true, countryIds: [GZ] }], nextCursor: null }));
+    if (url.pathname === '/api/programs') return new Response(JSON.stringify({ items: [{ id: P1, code: 'food', nameAr: 'غذاء', nameEn: 'Food', active: true, oneOff: false, countryIds: [GZ] }], nextCursor: null }));
     if (url.pathname.endsWith('/members.csv')) return new Response('name\r\n', { status: 200 });
+    if (url.pathname === '/api/programs/active-counts') return new Response(JSON.stringify({ counts: { [P1]: 1 } }));
+    if (url.pathname === '/api/countries') return new Response(JSON.stringify({ items: [{ id: GZ, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة' }], nextCursor: null }));
     const st = url.searchParams.get('status');
-    const rows = empty ? [] : ROWS.filter((r) => !st || r.status === st);
-    return new Response(JSON.stringify({ program: { id: P1, nameEn: 'Food', nameAr: 'غذاء', activeCount: 1 }, rows }));
+    const q = url.searchParams.get('q');
+    const rows = empty ? [] : ROWS.filter((r) => (!st || r.status === st) && (!q || r.name.includes(q)));
+    return new Response(JSON.stringify({ program: { id: P1, nameEn: 'Food', nameAr: 'غذاء', activeCount: 1 }, counts: { all: 4, active: 1, waiting_list: 1, completed: 1, ended: 1 }, rows }));
   }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const mount = (canExport = false) => render(
+const mount = (canExport = false, canDistribute = false) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <I18nextProvider i18n={createI18n('en')}><MemoryRouter><ByProgramList countryId={GZ} canExport={canExport} /></MemoryRouter></I18nextProvider>
+    <I18nextProvider i18n={createI18n('en')}><MemoryRouter><ByProgramList countryId={GZ} canExport={canExport} canDistribute={canDistribute} /></MemoryRouter></I18nextProvider>
   </QueryClientProvider>,
 );
 
 describe('By program', () => {
-  it('shows the program name and the active count only', async () => {
+  it('lists the programs with their active count, and heads the families with how often it pays and the country', async () => {
     mount();
     expect(await screen.findByRole('heading', { name: 'Food' })).toBeTruthy();
-    expect(await screen.findByText('1 active')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /Food.*1 active/ })).toBeTruthy();
+    expect(await screen.findByText('Monthly · Gaza')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'All · 4' })).toBeTruthy();
     expect(screen.queryByText(/paused/i)).toBeNull();
   });
 
@@ -47,7 +52,7 @@ describe('By program', () => {
     mount();
     await screen.findByText('Family 1');
     expect(screen.getAllByRole('row')).toHaveLength(5);
-    fireEvent.click(screen.getByRole('button', { name: en.byProgram.status.completed }));
+    fireEvent.click(screen.getByRole('button', { name: 'Completed · 1' }));
     await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(2));
     expect(screen.getByText('Family 3')).toBeTruthy();
     expect(calls.some((c) => c.includes('/members?status=completed'))).toBe(true);
@@ -56,10 +61,31 @@ describe('By program', () => {
   it('Pending shows waiting_list rows', async () => {
     mount();
     await screen.findByText('Family 1');
-    fireEvent.click(screen.getByRole('button', { name: 'Pending' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Pending/ }));
     await screen.findByText('Family 2');
-    expect(screen.queryByText('Family 1')).toBeNull();
+    // the old rows stay until the new ones are here
+    await waitFor(() => expect(screen.queryByText('Family 1')).toBeNull());
     expect(calls.some((c) => c.includes('status=waiting_list'))).toBe(true);
+  });
+
+  it('the search asks the server, keeps the pill counts and says when nothing matches', async () => {
+    mount();
+    await screen.findByText('Family 1');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Family 3' } });
+    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(2));
+    expect(calls.some((c) => c.includes('q=Family+3'))).toBe(true);
+    expect(screen.getByRole('button', { name: 'All · 4' })).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nobody' } });
+    expect(await screen.findByText(en.byProgram.noMatch)).toBeTruthy();
+  });
+
+  it('New distribution for this program needs the distributions permission and names the program', async () => {
+    mount();
+    await screen.findByText('Family 1');
+    expect(screen.queryByRole('link', { name: en.byProgram.newDistribution })).toBeNull();
+    cleanup();
+    mount(false, true);
+    expect((await screen.findByRole('link', { name: en.byProgram.newDistribution })).getAttribute('href')).toBe(`/distributions/new?program=${P1}&country=${GZ}`);
   });
 
   it('CSV button hidden without export', async () => {
@@ -73,7 +99,7 @@ describe('By program', () => {
     URL.revokeObjectURL = vi.fn();
     mount(true);
     await screen.findByText('Family 1');
-    fireEvent.click(screen.getByRole('button', { name: 'Pending' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Pending/ }));
     await screen.findByText('Family 2');
     fireEvent.click(screen.getByRole('button', { name: en.byProgram.csv }));
     await waitFor(() => expect(calls.some((c) => c.includes('/members.csv?status=waiting_list'))).toBe(true));

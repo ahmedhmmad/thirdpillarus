@@ -3,7 +3,7 @@ import { canSeeDistributions, canSeeMoney } from '../../app/nav';
 import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason } from '@bms/shared';
 import type { TFunction } from 'i18next';
 import { apiErrorText, refusal } from '../../api/error-text';
-import { formatDate, type Lang } from '../../i18n/format';
+import { formatDate, localeFor, type Lang } from '../../i18n/format';
 import { reversalErrorText } from '../assistance/money-model';
 import type { Text } from '../assistance/log-model';
 import { bodyOf, errorKey } from '../beneficiaries/errors';
@@ -38,6 +38,44 @@ export function zakatBody(outcome: string, reason: string) {
 /** Undo is offered only on an application decided today (UTC) by the signed-in user. The server checks all of it again. */
 export function canUndo(item: { kind: string; status: string; decidedBy: string | null; decidedAt: string | null }, userId: string | undefined, now: Date = new Date()): boolean {
   return item.kind === 'application' && item.status === 'done' && Boolean(userId) && item.decidedBy === userId && item.decidedAt !== null && item.decidedAt.slice(0, 10) === now.toISOString().slice(0, 10);
+}
+
+const DAY_MS = 86_400_000;
+export const OVERDUE_DAYS = 7;
+export const daysWaiting = (iso: string, now: Date = new Date()): number => Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / DAY_MS));
+export const isOverdue = (iso: string, now: Date = new Date()): boolean => daysWaiting(iso, now) > OVERDUE_DAYS;
+
+/** "Today", "Yesterday", "3 days ago", by the viewer's calendar. */
+export function daysAgoText(iso: string, lang: Lang, now: Date = new Date()): string {
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS;
+  const text = new Intl.RelativeTimeFormat(localeFor(lang), { numeric: 'auto' }).format(Math.min(0, day(new Date(iso)) - day(now)), 'day');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** What a queue row is about: how the application came in and who it is for, or the documents still missing. */
+export function itemText(i: { kind: string; household: { source: string; people: number; familyType: string | null }; missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null }, t: TFunction, lang: Lang): string {
+  const family = i.household.familyType ? t(`beneficiaries.familyShort.${i.household.familyType}`, { defaultValue: '' }) : '';
+  const parts = i.kind === 'missing_documents' && i.missingDocuments?.length
+    ? i.missingDocuments.map((d) => t('review.missing', { doc: lang === 'ar' ? d.nameAr : d.nameEn, n: d.people }))
+    : i.kind === 'safeguarding_visit' ? [family, t('review.safeguardingWhat')]
+    : [i.kind === 'application' ? t(`review.source.${i.household.source}`, { defaultValue: '' }) : '', t('review.people', { n: i.household.people }), family];
+  return parts.filter(Boolean).join(' · ');
+}
+
+/** The period of Completed reviews: the last 24 hours, 7 days (the start) or 30 days, or two calendar dates. */
+export type DonePeriod = { kind: '1' | '7' | '30' } | { kind: 'custom'; from: string; to: string };
+const isDate = (s: string | null): s is string => /^\d{4}-\d{2}-\d{2}$/.test(s ?? '') && !Number.isNaN(Date.parse(s!));
+export function readDonePeriod(sp: URLSearchParams): DonePeriod {
+  const from = sp.get('from'), to = sp.get('to');
+  if (isDate(from) && isDate(to) && from <= to) return { kind: 'custom', from, to };
+  const w = sp.get('within');
+  return { kind: w === '1' || w === '30' ? w : '7' };
+}
+/** The API's `since` (and `until`, exclusive). Custom dates are whole days of the viewer's calendar, both included. */
+export function periodBounds(p: DonePeriod, now: Date = new Date()): Record<string, string> {
+  if (p.kind !== 'custom') return { since: new Date(now.getTime() - Number(p.kind) * DAY_MS).toISOString() };
+  const [y, m, d] = p.to.split('-').map(Number) as [number, number, number];
+  return { since: new Date(`${p.from}T00:00:00`).toISOString(), until: new Date(y, m - 1, d + 1).toISOString() };
 }
 
 /** One Idempotency-Key per distinct request body: a retry of the same body replays, an edited body gets a fresh key. */

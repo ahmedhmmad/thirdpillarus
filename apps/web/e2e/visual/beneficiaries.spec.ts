@@ -26,7 +26,7 @@ forEachLook('beneficiaries', async ({ page, lang, vp }) => {
   await expect(cells.first()).toHaveText(REF);
   await expect(cells.first().locator('bdi, [dir="ltr"]').first()).toHaveCSS('direction', 'ltr');
   const approved = page.locator('.table tbody tr').first().locator('td.bn-approved');
-  await expect(approved).toHaveText(lang === 'ar' ? '1 ديسمبر 2026' : 'Dec 1, 2026');
+  await expect(approved).toHaveText(lang === 'ar' ? '1 ديسمبر 2026' : '01 Dec 2026');
   // The date keeps its language's direction and order (day, month, year in Arabic, read right to left), with Latin
   // digits; the column aligns to the end like a number column.
   const date = approved.locator('bdi');

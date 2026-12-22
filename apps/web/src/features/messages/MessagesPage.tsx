@@ -1,7 +1,7 @@
-import { Fragment, useMemo, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiErrorText } from '../../api/error-text';
 import { nameFor, useCountries } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
@@ -16,13 +16,13 @@ import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { useMe } from '../auth/me';
 import { MessageDetail, statusNote } from './MessageDetail';
-import { MessageTypes } from './MessageTypes';
+import { MessagesOverview } from './MessagesOverview';
 import { TemplatesPage } from './TemplatesPage';
 import { assignReply, costText, NO_FILTERS, PURPOSES, statusTone, TAB_STATUSES, TABS, useHouseholdSearch, useMessages, useReplies, whenText, type Filters, type ReplyRow, type Tab } from './messages-api';
 import { nameOf } from '../beneficiaries/types';
 import './messages.css';
 
-/** Messages (Communications.dc.html): what went to families by WhatsApp and SMS, what is waiting, what needs a person, and the templates. */
+/** Messages (Communications.dc.html): the month's figures, the message types and safeguards, then what went out, what waits and what needs a person. */
 export function MessagesPage() {
   const { t } = useTranslation();
   const me = useMe().data;
@@ -38,11 +38,35 @@ function Screen({ countryId, canTypes }: { countryId: string; canTypes: boolean 
   const { t, i18n } = useTranslation();
   const lang: Lang = i18n.language === 'ar' ? 'ar' : 'en';
   const country = useCountries().data?.items.find((c) => c.id === countryId);
-  // A link from Needs review or the dashboard can open a tab: /messages?tab=attention
   const [sp] = useSearchParams();
-  // Message types belongs to whoever may change messaging settings; everyone else sees the other five tabs.
-  const tabs = TABS.filter((k) => k !== 'types' || canTypes);
-  const [tab, setTab] = useState<Tab>(() => tabs.find((k) => k === sp.get('tab')) ?? 'sent');
+  const eyebrow = country ? `${t('messages.eyebrow')} · ${nameFor(country, i18n.language)}` : t('messages.eyebrow');
+  if (sp.get('tab') === 'templates') {
+    return (
+      <section className="page msg-page">
+        <PageHeader eyebrow={eyebrow} title={t('messages.templates.title')} subtitle={t('messages.templates.help')} actions={<Link className="msg-headlink msg-headlink-quiet" to="/messages">{t('messages.templates.back')}</Link>} />
+        <TemplatesPage countryId={countryId} />
+      </section>
+    );
+  }
+  return (
+    <section className="page msg-page">
+      <PageHeader eyebrow={eyebrow} title={t('messages.title')} subtitle={t('messages.intro')} actions={<Link className="msg-headlink" to="/messages?tab=templates">{t('messages.editTemplates')}</Link>} />
+      <MessagesOverview countryId={countryId} canTypes={canTypes} lang={lang} />
+      <Recent countryId={countryId} lang={lang} />
+    </section>
+  );
+}
+
+/** Recent messages: the lists as pills inside one card. */
+function Recent({ countryId, lang }: { countryId: string; lang: Lang }) {
+  const { t } = useTranslation();
+  const tabs = TABS;
+  // A link from Needs review or the dashboard can open one list: /messages?tab=attention. The card is below the figures, so it is brought into view.
+  const [sp] = useSearchParams();
+  const linked = tabs.find((k) => k === sp.get('tab'));
+  const [tab, setTab] = useState<Tab>(linked ?? 'sent');
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => { if (linked) card.current?.scrollIntoView?.(); }, [linked]);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [open, setOpen] = useState<string | null>(null);
 
@@ -59,9 +83,11 @@ function Screen({ countryId, canTypes }: { countryId: string; canTypes: boolean 
   };
 
   return (
-    <section className="page msg-page">
-      <PageHeader eyebrow={country ? `${t('messages.eyebrow')} · ${nameFor(country, i18n.language)}` : t('messages.eyebrow')} title={t('messages.title')} />
-      <p className="msg-help">{t('messages.intro')}</p>
+    <section ref={card} className="card msg-recent" aria-labelledby="msg-recent">
+      <div className="msg-recent-head">
+        <h2 id="msg-recent">{t('messages.recent.title')}</h2>
+        <span className="msg-recent-note">{t('messages.recent.note')}</span>
+      </div>
       <div role="tablist" aria-label={t('messages.tabsLabel')} className="tabs-pills">
         {tabs.map((k) => (
           <button key={k} type="button" role="tab" id={`msg-tab-${k}`} aria-selected={tab === k} aria-controls="msg-panel" tabIndex={tab === k ? 0 : -1} onClick={() => go(k)} onKeyDown={onKey}>
@@ -70,13 +96,14 @@ function Screen({ countryId, canTypes }: { countryId: string; canTypes: boolean 
         ))}
       </div>
       <div id="msg-panel" role="tabpanel" aria-labelledby={`msg-tab-${tab}`} className="msg-panel">
-        {tab === 'templates' ? <TemplatesPage countryId={countryId} />
-          : tab === 'types' ? <MessageTypes countryId={countryId} />
-          : tab === 'replies' ? <Replies countryId={countryId} lang={lang} />
+        {tab === 'replies' ? <Replies countryId={countryId} lang={lang} />
           : (
             <>
               {open && <MessageDetail key={open} countryId={countryId} id={open} lang={lang} onClose={() => setOpen(null)} />}
-              <FilterBar tab={tab} filters={filters} onChange={setFilters} />
+              <details className="msg-filterbox">
+                <summary>{t('messages.filter.label')}</summary>
+                <FilterBar tab={tab} filters={filters} onChange={setFilters} />
+              </details>
               <MessageList countryId={countryId} tab={tab} filters={filters} lang={lang} onOpen={setOpen} />
             </>
           )}
@@ -134,7 +161,7 @@ function MessageList({ countryId, tab, filters, lang, onOpen }: { countryId: str
   if (q.isError) return <Notice kind="error">{apiErrorText(q.error, t)}</Notice>;
   if (rows.length === 0) return <EmptyState>{Object.values(filters).some(Boolean) ? t('messages.empty.filtered') : t(`messages.empty.${tab}`)}</EmptyState>;
   return (
-    <div className="card msg-card">
+    <div>
       <TableWrap label={t(`messages.tabs.${tab}`)}>
         <table className="table msg-table">
           <thead>
@@ -193,7 +220,7 @@ function Replies({ countryId, lang }: { countryId: string; lang: Lang }) {
     <div className="msg-stack">
       {toAssign.length > 0 && <ToAssign countryId={countryId} lang={lang} rows={toAssign} all={rows} />}
       <p className="msg-help">{t('messages.replies.help')}</p>
-      <div className="card msg-card">
+      <div>
         <TableWrap label={t('messages.tabs.replies')}>
           <table className="table msg-table">
             <thead>
@@ -229,7 +256,7 @@ function ToAssign({ countryId, lang, rows, all }: { countryId: string; lang: Lan
   const [open, setOpen] = useState<string | null>(null);
   const [done, setDone] = useState<number | null>(null);
   return (
-    <div className="card msg-card msg-assign">
+    <div className="msg-assign">
       <h2 className="msg-assign-title">{t('messages.assign.title')}</h2>
       <p className="msg-help">{t('messages.assign.help')}</p>
       {done !== null && <Notice kind="ok">{t('messages.assign.done', { count: done })}</Notice>}

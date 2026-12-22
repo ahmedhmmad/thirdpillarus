@@ -56,6 +56,17 @@ const FIT_EMPTY = {
  * behaviour (tags, outside aid, program fit, rules) mock those routes themselves, so a forgotten mock fails instead of passing on empty data.
  */
 const FIVE_B_DEFAULTS: Array<[RegExp, unknown]> = [
+  // The Needs review badge and pills, the people line and the program counts: on every beneficiary page. Empty unless a spec says otherwise.
+  [/^\/api\/review\/counts$/, { total: 0, kinds: {} }],
+  [/^\/api\/review\/done-counts$/, { total: 0, approve: 0, waiting_list: 0, deny: 0 }],
+  [/^\/api\/households\/summary$/, { adults: 0, dependents: 0, total: 0 }],
+  [/^\/api\/programs\/active-counts$/, { counts: {} }],
+  // The cards at the top of the Messages page: a quiet month.
+  [/^\/api\/messages\/summary$/, {
+    sent: 0, delivered: 0, failed: 0, whatsapp: 0, sms: 0, costMicros: 0, sentByPurpose: {},
+    quietStart: '22:00', quietEnd: '06:30', paused: false, providers: { whatsapp: 'connected', sms: 'connected' },
+  }],
+  [/^\/api\/home-matches$/, { totals: { waiting: 0, linkedThisMonth: 0, familiesSharing: 0 }, items: [] }],
   [/^\/api\/households\/[^/]+\/program-fit$/, FIT_EMPTY],
 ];
 

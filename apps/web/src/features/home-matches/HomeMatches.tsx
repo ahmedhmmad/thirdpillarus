@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { HomeMatchReason } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
+import { useBeneficiaryPlace } from '../../app/BeneficiaryHeader';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
 import { WorkspaceGate } from '../../app/WorkspaceGate';
@@ -22,7 +23,7 @@ interface Family {
   address: { governorate?: string; area?: string; details?: string } | null; people: number; registeredAt: string;
   sharesWith: 'none' | 'related' | 'unrelated' | null; caseWorker: string | null;
 }
-export interface HomeMatch { id: string; strength: 'high' | 'medium'; reasons: HomeMatchReason[]; status: Status; assignedTo: string | null; decidedAt: string | null; families: [Family, Family] }
+export interface HomeMatch { id: string; strength: 'high' | 'medium'; reasons: HomeMatchReason[]; status: Status; assignedTo: string | null; mine: boolean; createdAt: string; decidedAt: string | null; families: [Family, Family] }
 export interface HomeMatchesView { totals: { waiting: number; linkedThisMonth: number; familiesSharing: number }; items: HomeMatch[] }
 
 /** The server's refusal as an i18n key: each says why and who can act. */
@@ -57,15 +58,15 @@ export function HomeMatchesList({ countryId }: { countryId: string }) {
   const view = useQuery({ queryKey: key, queryFn: () => api<HomeMatchesView>('/api/home-matches', { headers }), retry: false });
   const act = useMutation({
     mutationFn: ({ id, action }: { id: string; action: Action }) => api<HomeMatch>(`/api/home-matches/${id}/${action}`, { method: 'POST', headers, json: {} }),
-    onSettled: () => qc.invalidateQueries({ queryKey: key }),
+    // The pairs are also rows, and a count, of Needs review.
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: key }), qc.invalidateQueries({ queryKey: ['review'] })]),
   });
   const n = (v: number) => formatNumber(v, lang);
   const totals = view.data?.totals;
 
   return (
     <section className="hm-page">
-      <PageHeader eyebrow={t('homeMatches.eyebrow')} title={t('homeMatches.title')} />
-      <p className="hm-lede">{t('homeMatches.lede')}</p>
+      <PageHeader eyebrow={useBeneficiaryPlace('homeMatches.eyebrowIn', 'homeMatches.eyebrow')} title={t('homeMatches.title')} subtitle={t('homeMatches.lede')} />
       <p className="hm-privacy">{t('homeMatches.privacy')}</p>
       {totals && (
         <section aria-label={t('homeMatches.totals')} className="hm-kpis">
@@ -110,7 +111,7 @@ export function HomeMatchesList({ countryId }: { countryId: string }) {
               {m.status === 'open' ? (
                 <div className="hm-actions">
                   <button type="button" className="primary" disabled={busy} onClick={() => run('link')}>{t('homeMatches.action.link')}</button>
-                  <button type="button" className="neutral" disabled={busy} onClick={() => run('visit')}>{t('homeMatches.action.visit')}</button>
+                  <button type="button" disabled={busy} onClick={() => run('visit')}>{t('homeMatches.action.visit')}</button>
                   <button type="button" className="neutral" disabled={busy} onClick={() => run('dismiss')}>{t('homeMatches.action.dismiss')}</button>
                 </div>
               ) : (

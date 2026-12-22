@@ -72,12 +72,15 @@ export function IconLedger() {
   );
 }
 
-/** A parcel (Distributions). */
-export function IconBox() {
+/** A QR code (Distributions & QR). */
+export function IconQr() {
   return (
     <Icon>
-      <path d="M21 8l-9-5-9 5v8l9 5 9-5z" />
-      <path d="M3 8l9 5 9-5M12 13v8" />
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <path d="M14 14h3v3h-3z" />
+      <path d="M21 14v7h-7" />
     </Icon>
   );
 }
@@ -130,6 +133,17 @@ export function IconBell() {
  * A small directional chevron (12 px). It points forward (`>` in LTR), or backward with `back`;
  * `[dir='rtl'] .chevron` mirrors it, so it always points the reading way.
  */
+export function IconCalendar() {
+  return (
+    <Icon>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18" />
+      <path d="M8 3v4" />
+      <path d="M16 3v4" />
+    </Icon>
+  );
+}
+
 /** The mockup's 16 px plus (stroke 2.2) used on header actions. */
 export function IconPlus() {
   return (

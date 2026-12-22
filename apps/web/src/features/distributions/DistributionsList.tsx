@@ -105,6 +105,7 @@ function ListScreen({ countryId, readOnly }: { countryId: string; readOnly: bool
       <PageHeader
         eyebrow={t('distributions.list.eyebrow', { country: country ? nameFor(country, i18n.language) : '' })}
         title={t('distributions.list.title')}
+        subtitle={t('distributions.list.intro')}
         actions={readOnly ? undefined : (
           <>
             <Link to="/locations" className="dl-btn-outline">{t('distributions.list.locations')}</Link>
@@ -112,7 +113,6 @@ function ListScreen({ countryId, readOnly }: { countryId: string; readOnly: bool
           </>
         )}
       />
-      <p className="dl-intro">{t('distributions.list.intro')}</p>
       <div className="dl-tools">
         <div role="group" aria-label={t('distributions.list.statusLabel')} className="dl-pills">
           {FILTERS.filter((f) => f !== 'without_sheet' || filter === f).map((f) => (
@@ -124,7 +124,7 @@ function ListScreen({ countryId, readOnly }: { countryId: string; readOnly: bool
         <input type="search" className="dl-search" aria-label={t('distributions.list.searchLabel')} placeholder={t('distributions.list.searchPlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
       </div>
       {list.isPending ? <p>{t('common.loading')}</p> : list.isError ? (isCountryLocked(list.error) ? null : <Notice kind="error">{apiErrorText(list.error, t)}</Notice>) : rows.length === 0 ? (
-        <EmptyState>{t(all.length === 0 ? 'distributions.list.none' : 'distributions.list.noMatch')}</EmptyState>
+        <EmptyState>{t(all.length > 0 ? 'distributions.list.noMatch' : readOnly ? 'distributions.list.noneViewOnly' : 'distributions.list.none')}</EmptyState>
       ) : (
         <div className="card dl-card">
           <TableWrap label={t('distributions.list.title')}>

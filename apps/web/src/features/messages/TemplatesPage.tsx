@@ -17,9 +17,8 @@ export function TemplatesPage({ countryId }: { countryId: string }) {
   if (q.isError) return <Notice kind="error">{apiErrorText(q.error, t)}</Notice>;
   return (
     <div className="msg-stack">
-      <p className="msg-help">{t('messages.templates.help')}</p>
       {q.data.length === 0 ? <EmptyState>{t('messages.templates.empty')}</EmptyState> : (
-        <TableWrap label={t('messages.tabs.templates')}>
+        <div className="card msg-card"><TableWrap label={t('messages.templates.title')}>
           <table className="table msg-table">
             <thead>
               <tr>
@@ -39,7 +38,7 @@ export function TemplatesPage({ countryId }: { countryId: string }) {
               ))}
             </tbody>
           </table>
-        </TableWrap>
+        </TableWrap></div>
       )}
     </div>
   );

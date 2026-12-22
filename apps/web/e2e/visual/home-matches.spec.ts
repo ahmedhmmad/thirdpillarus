@@ -32,7 +32,7 @@ forEachLook('home matches', async ({ page, lang, vp }) => {
   await expect(page.locator('.hm-card')).toHaveCount(3);
   await expect(page.locator('.hm-card').first().getByRole('button', { name: T.homeMatches.action.link })).toBeVisible();
   await expect(page.locator('.hm-result-visit')).toHaveText(T.homeMatches.result.visit.replace('{name}', 'Amal Haddad'));
-  await expect(page.locator('a[aria-current="page"]', { hasText: T.nav.homeMatches })).toBeVisible();
+  await expect(page.locator('a[aria-current="page"]', { hasText: T.nav.beneficiaries })).toBeVisible();
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.hm-card p, .hm-card button, .badge');
   await expectFocusVisible(page, page.locator('.hm-card button').first());

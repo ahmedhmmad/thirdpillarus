@@ -9,7 +9,7 @@ import { clearAccessToken } from '../features/auth/cognitoToken';
 import { getSignInAdapter } from '../features/auth/signin';
 import { nameFor, useCountries } from '../api/hooks';
 import { hasPermission, useMe, type Me } from '../features/auth/me';
-import { IconBox, IconDashboard, IconHeart, IconIntake, IconLedger, IconLock, IconMessage, IconReview, IconPeople, IconPrograms } from '../ui/icons';
+import { IconDashboard, IconHeart, IconIntake, IconLedger, IconLock, IconMessage, IconPeople, IconPrograms, IconQr, IconReview } from '../ui/icons';
 import { NotificationBell } from './NotificationBell';
 import { SectionNav } from './SectionNav';
 import { adminHome, adminTabs, beneficiariesHome, distributionsHome, ledgerHome, logAssistanceHome, messagesHome, moneyReviewHome, programsHome, type Section } from './nav';
@@ -145,8 +145,8 @@ function ShellLayout() {
             )}
             {distHome && (
               <NavLink to={distHome}>
-                <IconBox />
-                {t('nav.distributions')}
+                <IconQr />
+                {t('nav.distributionsQr')}
               </NavLink>
             )}
             {msgHome && (
@@ -202,7 +202,7 @@ function ShellLayout() {
         </div>
       </aside>
       <main className="app-main">
-        {section && <SectionNav section={section} />}
+        {section === 'admin' && <SectionNav section="admin" />}
         {locked && (
           <p role="status" className="notice error app-locked">
             {apiErrorText(locked, t)}{' '}

@@ -50,17 +50,17 @@ const items = async () => {
 describe('the sidebar shows what each role may open (Sidebar.dc.html)', () => {
   it('System Admin: setup and view only, with no New intake or Log assistance', async () => {
     mount(meFor('system_admin', [EG, GZ, WB]));
-    expect(await items()).toEqual([en.nav.home, en.nav.beneficiaries, en.nav.distributions, en.nav.messages, en.nav.programs, en.nav.admin]);
+    expect(await items()).toEqual([en.nav.home, en.nav.beneficiaries, en.nav.distributionsQr, en.nav.messages, en.nav.programs, en.nav.admin]);
   });
 
   it('Case Worker in Gaza: the six field items, no Messages and no Admin', async () => {
     mount(meFor('case_worker', [GZ]));
-    expect(await items()).toEqual([en.nav.home, en.nav.beneficiaries, en.nav.intake, en.nav.logAssistance, en.nav.distributions, en.nav.programs]);
+    expect(await items()).toEqual([en.nav.home, en.nav.beneficiaries, en.nav.intake, en.nav.logAssistance, en.nav.distributionsQr, en.nav.programs]);
   });
 
   it('Country Manager: everything their permissions allow', async () => {
     mount(meFor('country_manager', [GZ]));
-    expect(await items()).toEqual([en.nav.home, en.nav.beneficiaries, en.nav.intake, en.nav.logAssistance, en.nav.distributions, en.nav.messages, en.nav.admin]);
+    expect(await items()).toEqual([en.nav.home, en.nav.beneficiaries, en.nav.intake, en.nav.logAssistance, en.nav.distributionsQr, en.nav.messages, en.nav.admin]);
   });
 
   it('the item reads Dashboard, and the same role in every country shows once as "all countries"', async () => {

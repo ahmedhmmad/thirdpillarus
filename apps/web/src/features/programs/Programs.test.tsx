@@ -31,6 +31,16 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+describe('Programs: frequency', () => {
+  it('names both choices and saves the one picked', async () => {
+    const select = await screen.findByLabelText('Frequency of Orphan Sponsorship') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual([en.programs.monthly, en.programs.oneOff]);
+    expect(select.selectedOptions[0]!.textContent).toBe(en.programs.monthly);
+    fireEvent.change(select, { target: { value: 'one' } });
+    await waitFor(() => expect(patches).toEqual([{ oneOff: true }]));
+  });
+});
+
 describe('Programs: program fit settings', () => {
   it('shows both toggles and saves a change', async () => {
     const kids = await screen.findByLabelText(`${en.programs.chooseChildren} – Orphan Sponsorship`) as HTMLInputElement;

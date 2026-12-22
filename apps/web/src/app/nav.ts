@@ -34,21 +34,26 @@ const meCanSeeMoney = (me: Me | undefined) => MONEY_PERMS.some((p) => hasPermiss
 /** The Distributions view of Needs review (collected twice, families added at the table, closed without a sheet): Country Managers (approve_overrides). */
 export const canSeeDistributions = (perms: readonly string[]): boolean => perms.includes('approve_overrides');
 
-/** Beneficiary views, with today's gates. Completed reviews is the review queue's `?view=done`. */
+/**
+ * Beneficiary views, the mockup's five tabs. Completed reviews is the review queue's `?view=done`. Money, Distributions, Messaging and
+ * Possible same home are filters inside Needs review, so they keep that tab current; Finance, without the queue, starts at Money.
+ */
 export function viewTabs(me: Me | undefined): Tab[] {
   const tabs: Tab[] = [];
   const beneficiaries = hasPermission(me, 'beneficiaries');
   if (beneficiaries) tabs.push({ to: '/beneficiaries', labelKey: 'nav.allBeneficiaries' });
   if (beneficiaries) tabs.push({ to: '/beneficiaries/by-program', labelKey: 'nav.byProgram' });
-  if (beneficiaries) tabs.push({ to: '/home-matches', labelKey: 'nav.homeMatches' });
   if (beneficiaries || hasPermission(me, 'zakat_review')) {
     tabs.push({ to: '/review', labelKey: 'nav.review' });
     tabs.push({ to: '/review?view=done', labelKey: 'nav.reviewDone' });
-  }
+  } else if (meCanSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.review' });
   if (hasPermission(me, 'invitations')) tabs.push({ to: '/invitations', labelKey: 'nav.invitations' });
-  if (meCanSeeMoney(me)) tabs.push({ to: '/review?view=money', labelKey: 'nav.reviewMoney' });
-  if (hasPermission(me, 'approve_overrides')) tabs.push({ to: '/review?view=distributions', labelKey: 'nav.reviewDistributions' });
-  if (hasPermission(me, 'messages')) tabs.push({ to: '/review?view=messaging', labelKey: 'nav.reviewMessaging' });
+  return tabs;
+}
+
+/** The pages behind "More" at the end of the tab row: used now and then, and not in the mockup. */
+export function moreViews(me: Me | undefined): Tab[] {
+  const tabs: Tab[] = [];
   if (canImport(me)) tabs.push({ to: '/import', labelKey: 'nav.import' });
   // consent follow-up items of the legacy migration: a System Admin, or a Country Manager of the country
   if (hasPermission(me, 'consent_migration') || hasPermission(me, 'approve_overrides')) tabs.push({ to: '/consent-exceptions', labelKey: 'nav.consentFollowUp' });
@@ -76,16 +81,11 @@ export function moneyReviewHome(me: Me | undefined): string | null {
   return meCanSeeMoney(me) && beneficiariesHome(me) === null ? '/review?view=money' : null;
 }
 
-/** The Review page's reading of `view`: `done`, `money` or `distributions`, or anything else as open (''). */
-const viewOf = (params: URLSearchParams): string => {
-  const v = params.get('view');
-  return v === 'done' || v === 'money' || v === 'distributions' ? v : '';
-};
-
-/** A tab is current when the path matches and so does its `view` (Needs review vs Completed reviews). */
+/** A tab is current when the path matches and both are, or both are not, Completed reviews (`view=done`). Possible same home is part of Needs review. */
 export function isCurrentTab(to: string, pathname: string, search: string): boolean {
   const target = new URL(to, 'http://x');
-  return target.pathname === pathname && viewOf(target.searchParams) === viewOf(new URLSearchParams(search));
+  const done = (params: URLSearchParams) => params.get('view') === 'done';
+  return target.pathname === (pathname === '/home-matches' ? '/review' : pathname) && done(target.searchParams) === done(new URLSearchParams(search));
 }
 
 /**
@@ -97,7 +97,7 @@ export function tabHref(to: string, pathname: string, search: string): string {
   if (target.pathname !== pathname) return to;
   const next = new URLSearchParams(search);
   next.delete('country'); // the workspace carries the country; a views link never fights it
-  const view = viewOf(target.searchParams);
+  const view = target.searchParams.get('view');
   if (view) next.set('view', view);
   else next.delete('view');
   const query = next.toString();
