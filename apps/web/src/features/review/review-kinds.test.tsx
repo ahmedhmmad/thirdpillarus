@@ -226,7 +226,7 @@ describe('call needed', () => {
   it('shows what to tell the family and where to find their number', async () => {
     mount(call());
     const box = await screen.findByRole('group', { name: en.review.call.next });
-    expect(box.textContent).toBe('Winter food parcels16 Dec 2026 · 09:00–15:00Community centre · Block 4, Deir al-BalahBring the Family ID Card or digital ID · late collection until 23 Dec 2026');
+    expect(box.textContent).toBe('Next distribution · Winter food parcelsWed 16 Dec 2026 · 09:00–15:00Community centreBlock 4, Deir al-BalahBring the Family ID Card or digital ID · late collection until 23 Dec 2026');
     expect(screen.getByText(en.review.kinds.message_problem)).toBeTruthy();
     expect(screen.getByRole('link', { name: en.review.call.contact }).getAttribute('href')).toBe(`/beneficiaries/${HH}?country=${GZ}&tab=reach`);
     none(en.review.markHandled); // needs `messages`

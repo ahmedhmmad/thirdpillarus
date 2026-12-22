@@ -6,15 +6,18 @@ import { NOT_NOW_REASONS } from '@bms/shared';
 import { api } from '../../api/client';
 import { useCountries } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
+import { IconCalendar, IconPin } from '../../ui/icons';
 import { TextInput } from '../../ui/inputs';
 import { Ltr } from '../../ui/Ltr';
 import { PillGroup } from '../../ui/PillGroup';
-import { formatDay, type Lang } from '../../i18n/format';
+import { formatDay, localeFor, type Lang } from '../../i18n/format';
 import { nameOf } from '../beneficiaries/types';
 import { OutsideAid } from '../beneficiaries/OutsideAid';
 import { PanelForm, type QueueItem } from './DecisionPanel';
 import { PlacesFull } from './PlacesFull';
 import { daysAgoText, denyBody, keyFor, reviewErrorKey } from './review-model';
+
+const weekday = (iso: string, lang: Lang): string => new Intl.DateTimeFormat(lang === 'ar' ? localeFor(lang) : 'en-GB', { weekday: lang === 'ar' ? 'long' : 'short', timeZone: 'UTC' }).format(new Date(iso));
 
 /** One POST on a review item: one Idempotency-Key per distinct body, and the queue and its counts are read again after it. */
 export function useItemPost(countryId: string, itemId: string, path: string, onDone?: () => void) {
@@ -124,9 +127,9 @@ export function CallInfo({ item, countryId, records, lang }: { item: QueueItem; 
         <div className="rv-next" role="group" aria-label={t('review.call.next')}>
           {d ? (
             <>
-              <strong dir="auto">{d.title}</strong>
-              <span>{formatDay(d.date, lang)}{time && <> · <Ltr>{time}</Ltr></>}</span>
-              <span dir="auto">{d.place} · {d.address}</span>
+              <span className="rv-next-title">{t('review.call.next')} · <bdi>{d.title}</bdi></span>
+              <span className="rv-next-line"><IconCalendar /><strong>{weekday(d.date, lang)} {formatDay(d.date, lang)}{time && <> · <Ltr>{time}</Ltr></>}</strong></span>
+              <span className="rv-next-line"><IconPin /><span><strong dir="auto">{d.place}</strong><span className="rv-next-address" dir="auto">{d.address}</span></span></span>
               <span className="rv-meta">{t('review.call.bring')}{d.lateUntil && ` · ${t('review.call.late', { date: formatDay(d.lateUntil, lang) })}`}</span>
             </>
           ) : <span>{t('review.call.none')}</span>}
