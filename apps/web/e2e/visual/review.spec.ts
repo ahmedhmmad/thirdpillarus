@@ -39,16 +39,17 @@ forEachLook('review', async ({ page, lang, vp }) => {
   await page.goto('/review');
   await expect(page.getByTestId('review-item')).toHaveCount(1);
 
-  // NeedsReview.dc.html: the kind filters are pills; the chosen one is navy; each item is a card.
-  const all = page.getByRole('button', { name: T.review.allKinds });
+  // NeedsReview.dc.html: the kind filters are pills; the chosen one is navy; the items are rows of one card.
+  const kinds = page.getByRole('group', { name: T.review.kindsLabel });
+  const all = kinds.getByRole('button', { name: new RegExp(`^${T.review.allKinds} ·`) });
   await expect(all).toHaveAttribute('aria-pressed', 'true');
   await expect(all).toHaveCSS('background-color', NAVY);
   await expect(all).toHaveCSS('min-block-size', '40px');
-  await expect(page.getByRole('button', { name: T.review.kinds.safeguarding_visit })).not.toHaveCSS('background-color', NAVY);
+  await expect(kinds.getByRole('button', { name: T.review.kinds.safeguarding_visit })).not.toHaveCSS('background-color', NAVY);
   await expect(page.getByRole('button', { name: T.review.mine })).toHaveCSS('border-radius', '999px');
   const card = page.getByTestId('review-item');
-  await expect(card).toHaveClass(/\bcard\b/);
-  await expect(card.locator('.badge.compact')).toHaveCount(1);
+  await expect(page.locator('.card.rv-list')).toHaveCount(1);
+  await expect(card.locator('.badge.compact')).toHaveText([T.review.kinds.application, T.review.overdue]);
 
   // The decision panel is a tile tinted by mode; the programs are pills (real checkboxes); Confirm is primary.
   const panel = page.locator('form.tile');
@@ -86,8 +87,8 @@ forEachLook('review', async ({ page, lang, vp }) => {
   await expect(page.getByRole('button', { name: T.review.undo })).toHaveCount(1);
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.card h3, .badge, .table td');
-  // The clock is fixed (forEachLook) and so is the decided date, so the meta line is in the baseline, unmasked.
-  await expect(page.getByTestId('review-item').first().locator('.rv-meta')).toContainText(lang === 'ar' ? '2026' : 'Dec 12, 2026');
+  // The clock is fixed (forEachLook) and so is the decided date, so the meta line ("Today") is in the baseline, unmasked.
+  await expect(page.getByTestId('review-item').first().locator('.rv-meta')).toContainText(lang === 'ar' ? 'اليوم' : 'Today');
   await snap(page, `review-done-${lang}-${vp}`, { fullPage: true });
 });
 
@@ -117,7 +118,7 @@ forEachLook('review-reply', async ({ page, lang, vp }) => {
   await page.goto('/review');
   const card = page.getByTestId('review-item');
   await expect(card).toHaveAttribute('data-kind', 'reply');
-  await expect(card.locator('.badge.compact')).toHaveText(T.review.kinds.reply);
+  await expect(card.locator('.badge.compact')).toHaveText([T.review.kinds.reply, T.review.overdue]);
   await expect(card.getByRole('link', { name: T.review.readReply })).toHaveAttribute('href', /tab=reach/);
   await expect(card.getByRole('button', { name: T.review.markHandled })).toHaveCSS('background-color', NAVY);
   await expectNoPageOverflow(page);
@@ -133,8 +134,7 @@ forEachLook('review-money', async ({ page, lang, vp }) => {
   });
   await page.goto('/review?view=money');
   await expect(page.getByTestId('money-reversal-item')).toHaveCount(2);
-  const tab = page.getByRole('navigation', { name: T.nav.viewsLabel }).getByRole('link', { name: T.nav.reviewMoney });
-  await expect(tab).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: T.nav.viewsLabel }).getByRole('link', { name: T.nav.review })).toHaveAttribute('aria-current', 'page');
 
   // The Money tab uses the same card, tile and compact badge classes as the queue; approvals are chips.
   await expect(page.getByTestId('money-flagged-item').first()).toHaveClass(/\bcard\b/);
@@ -170,8 +170,8 @@ forEachLook('review-distributions', async ({ page, lang, vp }) => {
   await page.goto('/review?view=distributions');
   await expect(page.getByTestId('distribution-review-item')).toHaveCount(3);
   for (const k of ['duplicate', 'override', 'missing_sheet'] as const) await expect(page.getByRole('heading', { level: 2, name: D.sections[k] })).toBeVisible();
-  // The tab is the current one in the views row; the missing-sheet chip is the warn tone, the added family's is info.
-  await expect(page.getByRole('navigation', { name: T.nav.viewsLabel }).getByRole('link', { name: T.nav.reviewDistributions })).toHaveAttribute('aria-current', 'page');
+  // Its pill is the pressed one in Needs review; the missing-sheet chip is the warn tone, the added family's is info.
+  await expect(page.getByRole('group', { name: T.review.kindsLabel }).getByRole('button', { name: T.review.views.distributions, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('distribution-missing_sheet').locator('.badge')).toHaveCSS('background-color', 'rgb(251, 235, 211)');
   await expect(page.getByTestId('distribution-override').getByRole('button', { name: D.acknowledge })).toHaveClass(/primary/);
 

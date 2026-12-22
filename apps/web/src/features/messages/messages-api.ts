@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import type { Page } from '../../api/hooks';
-import { formatDate, localeFor, type Lang } from '../../i18n/format';
+import { formatDate, formatNumber, localeFor, type Lang } from '../../i18n/format';
 import type { Tone } from '../../ui/Badge';
 import type { HouseholdRow } from '../beneficiaries/types';
 
@@ -34,7 +34,8 @@ export interface ReplyRow { id: string; maskedPhone: string | null; channel: 'wh
 export interface TemplateRow { contentSid: string; name: string; language: string; variables: string[]; whatsappState: string; usedFor: Array<{ purpose: string; language: string }> }
 export interface QueueResult { outboxId: string; status: 'queued' | 'suppressed'; reason?: string }
 
-export const TABS = ['sent', 'queued', 'attention', 'replies', 'templates', 'types'] as const;
+/** The lists inside the Recent messages card. The templates are a view of their own (/messages?tab=templates). */
+export const TABS = ['sent', 'queued', 'attention', 'replies'] as const;
 export type Tab = (typeof TABS)[number];
 export const PURPOSES = ['invitation', 'application_received', 'approval_digital_id', 'waiting_list', 'not_approved', 'additional_document', 'distribution_reminder'] as const;
 export const TAB_STATUSES: Record<'sent' | 'queued' | 'attention', readonly string[]> = {
@@ -65,6 +66,11 @@ export function costText(micros: number | null, lang: Lang): string {
   return `$${new Intl.NumberFormat(localeFor(lang), { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(micros / 1_000_000)}`;
 }
 
+/** A month's total: whole cents are enough. */
+export const dollarsText = (micros: number, lang: Lang): string => `$${new Intl.NumberFormat(localeFor(lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(micros / 1_000_000)}`;
+/** A whole percentage; nothing sent yet is an em dash, not 0%. */
+export const percentText = (part: number, of: number, lang: Lang): string => (of === 0 ? '—' : `${formatNumber(Math.round((part / of) * 100), lang)}%`);
+
 /** A time in the viewer's zone. */
 export function whenText(iso: string, lang: Lang): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -88,6 +94,16 @@ export function useMessages(countryId: string, tab: 'sent' | 'queued' | 'attenti
     retry: false,
   });
 }
+
+/** What GET /api/messages/summary answers: this month in the country's own zone. */
+export interface MessagesSummary {
+  sent: number; delivered: number; failed: number; whatsapp: number; sms: number; costMicros: number;
+  sentByPurpose: Record<string, number>;
+  quietStart: string; quietEnd: string; paused: boolean;
+  providers: Record<'whatsapp' | 'sms', 'connected' | 'unavailable' | 'not_set'>;
+}
+export const useMessagesSummary = (countryId: string) =>
+  useQuery({ queryKey: ['messages-summary', countryId], queryFn: () => api<MessagesSummary>('/api/messages/summary', { headers: headers(countryId) }), retry: false });
 
 export function useReplies(countryId: string, enabled: boolean) {
   return useInfiniteQuery({

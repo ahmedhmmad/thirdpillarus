@@ -484,6 +484,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/programs/active-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProgramsController_activeCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/programs/{id}/members": {
         parameters: {
             query?: never;
@@ -788,6 +804,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/households/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HouseholdsController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HouseholdsController_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/households/{id}": {
         parameters: {
             query?: never;
@@ -1004,6 +1052,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["ReviewController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReviewController_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/done-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReviewController_doneCounts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2916,6 +2996,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/messages/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MessagesController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/messages/replies": {
         parameters: {
             query?: never;
@@ -4214,9 +4310,35 @@ export interface operations {
             };
         };
     };
+    ProgramsController_activeCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Families of x-country-id with an active enrollment, by program id; a program with none is left out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        counts: {
+                            [key: string]: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
     ProgramsController_members: {
         parameters: {
             query?: {
+                /** @description Name, family ID or phone */
+                q?: unknown;
                 status?: "active" | "waiting_list" | "completed" | "ended";
             };
             header?: {
@@ -4247,6 +4369,8 @@ export interface operations {
     ProgramsController_membersCsv: {
         parameters: {
             query?: {
+                /** @description Name, family ID or phone */
+                q?: unknown;
                 status?: "active" | "waiting_list" | "completed" | "ended";
             };
             header?: {
@@ -4269,6 +4393,13 @@ export interface operations {
             };
             /** @description program_not_found (programId) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description country_locked (countryName), for every role */
+            423: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4822,14 +4953,16 @@ export interface operations {
                 /** @description Default 50, max 200 */
                 limit?: unknown;
                 cursor?: unknown;
-                /** @description Name, phone, reference code or full ID number */
-                q?: unknown;
-                source?: unknown;
-                /** @description Households with a current enrollment (active or waiting list) in this program */
-                programId?: unknown;
+                /** @description Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read */
+                countryIds?: string;
+                status?: unknown;
                 /** @description The head's current zakat outcome (an expired determination counts as needs_review) */
                 zakat?: unknown;
-                status?: unknown;
+                /** @description Households with a current enrollment (active or waiting list) in this program */
+                programId?: unknown;
+                source?: unknown;
+                /** @description Name, phone, reference code or full ID number */
+                q?: unknown;
             };
             header?: never;
             path?: never;
@@ -4838,6 +4971,83 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    HouseholdsController_summary: {
+        parameters: {
+            query?: {
+                /** @description Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read */
+                countryIds?: string;
+                status?: unknown;
+                /** @description The head's current zakat outcome (an expired determination counts as needs_review) */
+                zakat?: unknown;
+                /** @description Households with a current enrollment (active or waiting list) in this program */
+                programId?: unknown;
+                source?: unknown;
+                /** @description Name, phone, reference code or full ID number */
+                q?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description HouseholdSummarySchema: people on record in the countries (whatever the filter), and the number of families the filter matches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    HouseholdsController_csv: {
+        parameters: {
+            query?: {
+                /** @description Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read */
+                countryIds?: string;
+                status?: unknown;
+                /** @description The head's current zakat outcome (an expired determination counts as needs_review) */
+                zakat?: unknown;
+                /** @description Households with a current enrollment (active or waiting list) in this program */
+                programId?: unknown;
+                source?: unknown;
+                /** @description Name, phone, reference code or full ID number */
+                q?: unknown;
+            };
+            header?: {
+                /** @description ar for Arabic headers and labels; English otherwise */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The filtered list as CSV: UTF-8 with a BOM, CRLF lines, no phone or ID numbers; sent as an attachment. Audited. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description export_too_large (max): the filter matches more families than one file holds */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description country_locked (countryName), for every role */
+            423: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5165,6 +5375,8 @@ export interface operations {
                 /** @description Default 50, max 200 */
                 limit?: unknown;
                 cursor?: unknown;
+                /** @description ISO timestamp, exclusive */
+                until?: unknown;
                 /** @description ISO timestamp */
                 since?: unknown;
                 /** @description 'true': assigned to me or on a household I am case worker of */
@@ -5184,6 +5396,64 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ReviewController_counts: {
+        parameters: {
+            query?: {
+                /** @description Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read */
+                countryIds?: string;
+                /** @description 'true': assigned to me or on a household I am case worker of */
+                mine?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        total: number;
+                        kinds: {
+                            [key: string]: number;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ReviewController_doneCounts: {
+        parameters: {
+            query?: {
+                /** @description ISO timestamp, exclusive */
+                until?: unknown;
+                /** @description ISO timestamp */
+                since?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        total: number;
+                        approve: number;
+                        waiting_list: number;
+                        deny: number;
+                    };
+                };
             };
         };
     };
@@ -10814,6 +11084,23 @@ export interface operations {
                 /** @description sent: accepted to read; queued: queued and processing; attention: failed, undelivered, suppressed, awaiting_investigation */
                 tab?: "sent" | "queued" | "attention";
             };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MessagesController_summary: {
+        parameters: {
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;

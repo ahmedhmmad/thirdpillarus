@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Headers, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { ApiBody, ApiQuery } from '@nestjs/swagger';
+import { ApiBody, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import {
+  CountryIdsQuerySchema,
   PageQuerySchema,
   ReviewDecisionSchema,
   ReviewListQuerySchema,
@@ -8,7 +9,9 @@ import {
   ZakatReviewSchema,
   uuidSchema,
   type PageQuery,
+  type ReviewCounts,
   type ReviewDecisionInput,
+  type ReviewDoneCounts,
   type ReviewListQuery,
   type SafeguardingInput,
   type ZakatReviewInput,
@@ -16,12 +19,16 @@ import {
 import { z } from 'zod';
 import { AnyPermission, Idempotent, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
+import { readCountries } from '../../platform/country-ids';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { ReviewService } from './review.service';
 
 const uuidParam = new ZodPipe(uuidSchema);
 // Composite cursors carry a timestamp, so they can be longer than the 200 characters of the plain id cursor.
 const ListQuerySchema = ReviewListQuerySchema.merge(PageQuerySchema.extend({ cursor: z.string().min(1).max(2048).optional() }));
+
+const DoneCountsQuerySchema = ReviewListQuerySchema.pick({ since: true, until: true });
+const CountsQuerySchema = z.object({ mine: z.enum(['true', 'false']).optional(), countryIds: CountryIdsQuerySchema });
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object' as const, properties, required });
 const str = { type: 'string' };
@@ -46,10 +53,32 @@ export class ReviewController {
   @ApiQuery({ name: 'kind', required: false, enum: ['application', 'safeguarding_visit', 'missing_documents', 'zakat_review', 'message_problem', 'reply'] })
   @ApiQuery({ name: 'mine', required: false, description: "'true': assigned to me or on a household I am case worker of" })
   @ApiQuery({ name: 'since', required: false, description: 'ISO timestamp' })
+  @ApiQuery({ name: 'until', required: false, description: 'ISO timestamp, exclusive' })
   @ApiQuery({ name: 'cursor', required: false })
   @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
   list(@Query(new ZodPipe(ListQuerySchema)) q: ReviewListQuery & PageQuery & { cursor?: string }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.review.list(req.ctx, countryId.toLowerCase(), q, q);
+  }
+
+  /** Open items per kind, for the tab badge and the filter pills; only the kinds the caller may see. */
+  @Get('review/counts')
+  @AnyPermission(['beneficiaries', 'zakat_review'], 'country')
+  @ApiQuery({ name: 'mine', required: false, description: "'true': assigned to me or on a household I am case worker of" })
+  @ApiQuery({ name: 'countryIds', required: false, type: String, description: 'Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read' })
+  @ApiOkResponse({ schema: obj({ total: { type: 'integer' }, kinds: { type: 'object', additionalProperties: { type: 'integer' } } }, ['total', 'kinds']) })
+  counts(@Query(new ZodPipe(CountsQuerySchema)) q: { mine?: 'true' | 'false'; countryIds?: string[] }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }): Promise<ReviewCounts> {
+    const allowed = [...(req.ctx.beneficiariesCountryIds ?? []), ...(req.ctx.zakatReviewCountryIds ?? [])];
+    return this.review.counts(req.ctx, readCountries(req.ctx, q.countryIds, countryId, 'beneficiaries', allowed), q.mine === 'true');
+  }
+
+  /** The summary line of Completed reviews: what was decided in the period, only the kinds the caller may see. */
+  @Get('review/done-counts')
+  @AnyPermission(['beneficiaries', 'zakat_review'], 'country')
+  @ApiQuery({ name: 'since', required: false, description: 'ISO timestamp' })
+  @ApiQuery({ name: 'until', required: false, description: 'ISO timestamp, exclusive' })
+  @ApiOkResponse({ schema: obj({ total: { type: 'integer' }, approve: { type: 'integer' }, waiting_list: { type: 'integer' }, deny: { type: 'integer' } }, ['total', 'approve', 'waiting_list', 'deny']) })
+  doneCounts(@Query(new ZodPipe(DoneCountsQuerySchema)) q: { since?: string; until?: string }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }): Promise<ReviewDoneCounts> {
+    return this.review.doneCounts(req.ctx, countryId.toLowerCase(), q);
   }
 
   @Post('review/:id/decision')

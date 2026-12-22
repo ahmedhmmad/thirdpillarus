@@ -1,7 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../../platform/db';
-import type { CreateProgramInput, Page, PageQuery, PatchProgramInput, ProgramMember, ProgramMemberStatus, ProgramMembersView } from '@bms/shared';
+import { normalizePhone, type CreateProgramInput, type Page, type PageQuery, type PatchProgramInput, type ProgramActiveCounts, type ProgramMember, type ProgramMemberStatus, type ProgramMembersQuery, type ProgramMembersView } from '@bms/shared';
+import { refuseLockedExport } from '../../platform/country-ids';
 import { csvCell, csvDocument } from '../../platform/csv';
 import { pgCode } from '../../platform/errors';
 import { decodeCursor, toPage } from '../../platform/pagination';
@@ -94,16 +95,38 @@ export class ProgramsService {
    * The households enrolled in a program in one country (one row each: their current enrollment, else the latest), by name.
    * Row security limits the rows to the caller's countries. `lastAidOn` is the latest recorded aid under this program.
    */
-  members(ctx: RequestCtx, programId: string, countryId: string, status: ProgramMemberStatus | undefined, lang: MembersLang): Promise<ProgramMembersView> {
-    return withTx(ctx, (tx) => this.membersIn(tx, programId, countryId, status, lang));
+  members(ctx: RequestCtx, programId: string, countryId: string, filter: ProgramMembersQuery, lang: MembersLang): Promise<ProgramMembersView> {
+    return withTx(ctx, (tx) => this.membersIn(tx, programId, countryId, filter, lang));
   }
 
-  private async membersIn(tx: Kysely<DB>, programId: string, countryId: string, status: ProgramMemberStatus | undefined, lang: MembersLang): Promise<ProgramMembersView> {
+  /** Families with an active enrollment in the country, per program. */
+  activeCounts(ctx: RequestCtx, countryId: string): Promise<ProgramActiveCounts> {
+    return withTx(ctx, async (tx) => {
+      const r = await sql<{ program_id: string; n: number }>`select program_id, count(distinct household_id)::int as n from enrollments
+        where country_id = ${countryId}::uuid and status = 'active' group by program_id`.execute(tx);
+      return { counts: Object.fromEntries(r.rows.map((x) => [x.program_id, x.n])) };
+    });
+  }
+
+  private async membersIn(tx: Kysely<DB>, programId: string, countryId: string, { status, q }: ProgramMembersQuery, lang: MembersLang): Promise<ProgramMembersView> {
     {
       const p = (await sql<Raw>`select id, code, name_ar, name_en, active, one_off, choose_children, extra_cash_details from programs where id = ${programId}::uuid`.execute(tx)).rows[0];
       if (!p) throw programNotFound(programId);
-      const active = (await sql<{ n: number }>`select count(distinct household_id)::int as n from enrollments
-        where program_id = ${programId}::uuid and country_id = ${countryId}::uuid and status = 'active'`.execute(tx)).rows[0]!.n;
+      const counts = (await sql<ProgramMembersView['counts']>`
+        select count(distinct household_id)::int as "all",
+               count(distinct household_id) filter (where status = 'active')::int as active,
+               count(distinct household_id) filter (where status = 'waiting_list')::int as waiting_list,
+               count(distinct household_id) filter (where status = 'completed')::int as completed,
+               count(distinct household_id) filter (where status = 'ended')::int as ended
+          from enrollments where program_id = ${programId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+      const phoneCode = q ? (await sql<{ phone_code: string }>`select phone_code from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]?.phone_code : undefined;
+      const phone = q ? normalizePhone(q, phoneCode) : null;
+      const match = q
+        ? sql`(position(lower(${q}::text) in lower(coalesce(hd.name_ar, ''))) > 0 or position(lower(${q}::text) in lower(coalesce(hd.name_en, ''))) > 0
+               or position(upper(${q}::text) in coalesce(h.ref_code, '')) > 0
+               or exists (select 1 from persons cp join person_contacts c on c.person_id = cp.id join phone_numbers n on n.id = c.phone_number_id
+                           where cp.household_id = h.id and n.e164 = ${phone}::text))`
+        : sql`true`;
       const rows = (await sql<{
         household_id: string; ref_code: string | null; name_ar: string | null; name_en: string | null; covers: number; status: ProgramMemberStatus;
         enrolled_on: string; last_aid_on: string | null; case_worker_ar: string | null; case_worker_en: string | null;
@@ -120,10 +143,12 @@ export class ProgramsService {
          left join lateral (select p.name_ar, p.name_en from persons p where p.household_id = h.id and p.role_in_household = 'head'
                              order by p.created_at, p.id limit 1) hd on true
          left join users u on u.id = h.case_worker_id
+        where ${match}
         order by coalesce(hd.name_ar, hd.name_en) collate "ar-x-icu", h.id`.execute(tx)).rows;
       const pick = (ar: string | null, en: string | null) => (lang === 'ar' ? ar ?? en : en ?? ar);
       return {
-        program: { id: p.id, nameEn: p.name_en, nameAr: p.name_ar, activeCount: active },
+        program: { id: p.id, nameEn: p.name_en, nameAr: p.name_ar, activeCount: counts.active },
+        counts,
         rows: rows.map((r): ProgramMember => ({
           householdId: r.household_id, familyId: r.ref_code, name: pick(r.name_ar, r.name_en) ?? '', covers: r.covers, status: r.status,
           enrolledOn: r.enrolled_on, lastAidOn: r.last_aid_on, caseWorker: pick(r.case_worker_ar, r.case_worker_en),
@@ -133,12 +158,14 @@ export class ProgramsService {
   }
 
   /** The members as CSV (BOM, CRLF; headers in `lang`). No phone and no ID numbers. Audited. Names and case workers are untrusted text. */
-  async membersCsv(ctx: RequestCtx, programId: string, countryId: string, status: ProgramMemberStatus | undefined, lang: MembersLang): Promise<{ body: string; code: string }> {
+  async membersCsv(ctx: RequestCtx, programId: string, countryId: string, filter: ProgramMembersQuery, lang: MembersLang): Promise<{ body: string; code: string }> {
     // One transaction: the audited row count is the count of the rows sent.
     const { view, code: prog } = await withTx(ctx, async (tx) => {
-      const view = await this.membersIn(tx, programId, countryId, status, lang);
+      await refuseLockedExport(tx, [countryId], lang);
+      const view = await this.membersIn(tx, programId, countryId, filter, lang);
       const code = (await sql<{ code: string }>`select code from programs where id = ${programId}::uuid`.execute(tx)).rows[0]!.code;
-      await sql`select app.audit_business('program_members_exported', null, ${JSON.stringify({ programId, countryId, status: status ?? null, rows: view.rows.length })}::jsonb)`.execute(tx);
+      // never the search text: it can be a name or a phone
+      await sql`select app.audit_business('program_members_exported', null, ${JSON.stringify({ programId, countryId, status: filter.status ?? null, ...(filter.q ? { q: true } : {}), rows: view.rows.length })}::jsonb)`.execute(tx);
       return { view, code };
     });
     const lines = [CSV_HEADERS[lang].map((x) => csvCell(x)).join(',')];

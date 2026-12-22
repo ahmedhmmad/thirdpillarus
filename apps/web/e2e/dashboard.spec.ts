@@ -130,7 +130,7 @@ test('each section shows its scope label', async ({ page }) => {
   await open(page);
   const kpis = page.getByRole('region', { name: T.dashboard.kpi.title });
   await expect(kpis.locator('.dash-scope').filter({ hasText: T.dashboard.scope.current }).first()).toBeVisible();
-  await expect(kpis.locator('.dash-scope').filter({ hasText: 'Dec 1, 2026 – Dec 12, 2026' }).first()).toBeVisible();
+  await expect(kpis.locator('.dash-scope').filter({ hasText: '01 Dec 2026 – 12 Dec 2026' }).first()).toBeVisible();
   const apps = page.getByRole('region', { name: T.dashboard.applications });
   await expect(apps.locator('.dash-scope').first()).toBeVisible();
   await expect(apps.locator('.dash-scope').filter({ hasText: T.dashboard.scope.current })).toHaveCount(1);
@@ -139,14 +139,14 @@ test('each section shows its scope label', async ({ page }) => {
 test('when ranges differ, each country shows its own range', async ({ page }) => {
   await open(page, twoCountryMe, dashboard({ sameRange: false, countries: [EG_ROW, { ...GZ_ROW, to: '2026-12-11' }] }));
   const t = page.getByRole('table', { name: T.dashboard.rangeTable });
-  await expect(t).toContainText('Dec 12, 2026');
-  await expect(t).toContainText('Dec 11, 2026');
+  await expect(t).toContainText('12 Dec 2026');
+  await expect(t).toContainText('11 Dec 2026');
 });
 
 test('stale shows the banner', async ({ page }) => {
   await open(page, twoCountryMe, dashboard({ stale: true }));
   await expect(page.locator('.dash-stale')).toBeVisible();
-  await expect(page.locator('.dash-stale')).toContainText('Dec 12, 2026');
+  await expect(page.locator('.dash-stale')).toContainText('12 Dec 2026');
 });
 
 test('reversals add the gross / reversed line, and pending-rate events add the note', async ({ page }) => {
@@ -211,7 +211,7 @@ test('people served shows three separate numbers, gender and age bars relative t
   for (const w of widths) expect(parseFloat(w)).toBeLessThanOrEqual(100);
   expect(widths[0]).toBe('100%'); // female is the largest gender band
   expect(widths[6]).toBe('100%'); // a18_35 is the largest age band (1,100)
-  await expect(r).toContainText(T.dashboard.scope.selected_period.replace('{period}', 'Dec 1, 2026 – Dec 12, 2026'));
+  await expect(r).toContainText(T.dashboard.scope.selected_period.replace('{period}', '01 Dec 2026 – 12 Dec 2026'));
 });
 
 test('people served with nobody reached shows zeros and "· —", never NaN', async ({ page }) => {
@@ -468,7 +468,7 @@ test('queued, running, done shows the file, the countries, the as-of time and a 
   await expect(dialog.getByRole('status')).toBeVisible();
   const ready = dialog.getByRole('status').filter({ hasText: 'third-pillar-metrics-2026-12-12.pdf is ready · Egypt, Gaza' });
   await expect(ready).toBeVisible({ timeout: 10_000 });
-  await expect(ready).toContainText(/As of Dec 12, 2026/);
+  await expect(ready).toContainText(/As of 12 Dec 2026/);
   const download = page.waitForEvent('download');
   await ready.getByRole('button', { name: T.exports.download, exact: true }).click();
   expect((await download).suggestedFilename()).toBe('metrics.pdf');

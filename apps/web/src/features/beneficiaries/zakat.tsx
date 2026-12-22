@@ -10,13 +10,14 @@ export function zakatKey(status: string | null | undefined, expired = false): st
   return `intake.zakat.outcome.${status}`;
 }
 
-export function ZakatStatus({ status, expired }: { status: string | null | undefined; expired?: boolean }) {
+/** `short` is the list's chip ("Owns nisab"); elsewhere the outcome is written out. */
+export function ZakatStatus({ status, expired, short }: { status: string | null | undefined; expired?: boolean; short?: boolean }) {
   const { t } = useTranslation();
   const key = zakatKey(status, expired);
   const state = key.split('.').pop();
   return (
     <span data-testid="zakat-status" data-state={state}>
-      <Badge tone={zakatTone(state === 'none' ? undefined : state, expired)}>{t(key)}</Badge>
+      <Badge tone={zakatTone(state === 'none' ? undefined : state, expired)} compact={short}>{t(short ? `beneficiaries.zakat.short.${state}` : key)}</Badge>
     </span>
   );
 }

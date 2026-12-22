@@ -19,7 +19,7 @@ const one = { ...two(), countries: [two().countries[0]!] };
 const country = (r: Request) => r.headers()['x-country-id'];
 const rowFor = (r: Request) => ({
   id: 'b2000000-0000-4000-8000-000000000000', refCode: country(r) === GZ ? 'TP-GZ-00001' : 'TP-EG-00001', head: { nameAr: null, nameEn: country(r) === GZ ? 'Gaza family' : 'Egypt family' },
-  familyType: 'single_mother', dependents: 1, programs: [], zakat: 'needs_review', status: 'active', approvedAt: null,
+  countryId: country(r), receivedYtdUsd: null, lastAssistanceOn: null, familyType: 'single_mother', dependents: 1, programs: [], zakat: 'needs_review', status: 'active', approvedAt: null, approvedOn: null,
 });
 const item = { id: I1, kind: 'application', status: 'open', household: { id: H1, refCode: null, status: 'pending_review', familyType: 'single_mother', head: { nameAr: null, nameEn: 'Fatima' } }, person: null, zakat: null, assignedTo: null, createdAt: '2026-12-01T10:00:00Z', decidedAt: null, decidedBy: null, decision: null };
 const household = { id: H1, refCode: 'TP-EG-00418', status: 'active', familyType: 'single_mother', intakeSource: 'staff', approvedAt: null, createdAt: '2026-11-01T00:00:00Z', members: [], links: [], notes: [], documents: [] };
@@ -43,13 +43,13 @@ test('a two-country user switches to Gaza: the list reloads under GZ, and the ch
   await expect(picker(page)).toHaveValue('all'); // the HQ default for two or more countries
   await picker(page).selectOption(EG);
   await expect(page.getByRole('link', { name: 'Egypt family' })).toBeVisible();
-  await expect(page.getByText('HQ view · switch to work inside one country')).toBeVisible();
-  // The old per-screen select is gone.
+  await expect(page.getByText('Showing Egypt only')).toBeVisible();
+  // One country is the workspace: the list has no Country filter of its own.
   await expect(page.locator('#bn-country')).toHaveCount(0);
 
   await picker(page).selectOption(GZ);
   await expect(page.getByRole('link', { name: 'Gaza family' })).toBeVisible();
-  const lists = seen.filter((r) => r.path.startsWith('/api/households'));
+  const lists = seen.filter((r) => r.path.startsWith('/api/households?'));
   expect(lists.at(-1)!.headers['x-country-id']).toBe(GZ);
 
   await page.reload();
@@ -100,7 +100,7 @@ test('a household link with a foreign ?country= never sends it and finds the rec
   expect(sentCountries(seen).every((c) => c === EG || c === GZ)).toBe(true);
 });
 
-test('"All countries" on the review queue asks for a country and makes no review call', async ({ page }) => {
+test('"All countries" on the review queue asks for a country and reads only the counts', async ({ page }) => {
   const seen = await mockApi(page, two(), API);
   await page.goto('/review');
   await picker(page).selectOption(EG);
@@ -111,7 +111,7 @@ test('"All countries" on the review queue asks for a country and makes no review
   await expect(picker(page)).toHaveValue('all');
   await expect(page.getByText('Choose a country in the sidebar to see this page.')).toBeVisible();
   await page.waitForLoadState('networkidle');
-  const reviewsAfterReload = seen.filter((r) => r.path.startsWith('/api/review'));
+  const reviewsAfterReload = seen.filter((r) => r.path.startsWith('/api/review?'));
   expect(reviewsAfterReload).toHaveLength(1); // only the first load, under Egypt
   expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe('all');
 });

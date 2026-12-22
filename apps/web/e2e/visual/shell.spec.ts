@@ -147,7 +147,7 @@ forEachLook('shell', async ({ page, lang, vp }) => {
   await expect(mainNav(page, T).getByRole('link')).toHaveText([T.nav.home, T.nav.beneficiaries]);
   await expect(mainNav(page, T).getByRole('link', { name: T.nav.beneficiaries, exact: true })).toHaveAttribute('aria-current', 'page');
   const views = page.getByRole('navigation', { name: T.nav.viewsLabel, exact: true });
-  await expect(views.getByRole('link')).toHaveText([T.nav.allBeneficiaries, T.nav.byProgram, T.nav.homeMatches, T.nav.review, T.nav.reviewDone]);
+  await expect(views.getByRole('link')).toHaveText([T.nav.allBeneficiaries, T.nav.byProgram, T.nav.review, T.nav.reviewDone]);
   await expect(views.getByRole('link', { name: T.nav.allBeneficiaries, exact: true })).toHaveAttribute('aria-current', 'page');
   await expectLayout(page, vp);
 
@@ -224,7 +224,8 @@ forEachLook('workspace', async ({ page, lang, vp }) => {
   await expect(select).toHaveCSS('outline-color', GOLD);
   await expect(select).toHaveCSS('border-top-color', GOLD); // focus keeps the gold border on navy
 
-  // "All countries": the screen asks for a country in the page's empty-state tile.
+  // "All countries": a screen that works in one country asks for it in the page's empty-state tile.
+  await page.goto('/review');
   await select.selectOption('all');
   await expect(mainOf(page).locator('.empty')).toHaveText(T.shell.pickCountry);
   await expectContrast(page, 'main.app-main *');

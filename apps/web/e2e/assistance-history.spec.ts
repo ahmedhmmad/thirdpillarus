@@ -26,7 +26,7 @@ test('the totals tiles show the local total, the USD value with the rate note an
   await expect(tile).toContainText('≈ $1,860.00');
   await expect(tile).toContainText('since intake · 1 USD = 3.70 ILS');
   await expect(page.getByTestId('total-events')).toContainText('14');
-  await expect(page.getByTestId('total-events')).toContainText('last on Oct 26, 2026');
+  await expect(page.getByTestId('total-events')).toContainText('last on 26 Oct 2026');
 });
 
 test('the pending-rate note shows only when the count is above zero', async ({ page }) => {

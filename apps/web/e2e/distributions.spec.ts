@@ -244,3 +244,11 @@ for (const [lang, T] of [['en', en], ['ar', ar]] as const) {
     expect(seen.find((r) => r.method === 'POST' && r.path === '/api/distributions')?.body).toMatchObject({ fundingSource: 'held_trust', fundRule: 'zakat_only', staffIds: [STAFF[1]!.id] });
   });
 }
+
+test('a view-only user with no distributions is told who creates them, not to use a button they do not have', async ({ page }) => {
+  const viewer = { ...manager, countries: manager.countries.map((c) => ({ ...c, roles: ['system_admin'], permissions: ['distributions_view'] })) };
+  await mockApi(page, viewer, { ...distributionRoutes, 'GET /api/distributions': { items: [], nextCursor: null } });
+  await page.goto('/distributions');
+  await expect(page.getByText(en.distributions.list.noneViewOnly)).toBeVisible();
+  await expect(page.getByRole('link', { name: en.distributions.list.new })).toHaveCount(0);
+});

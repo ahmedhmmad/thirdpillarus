@@ -3,20 +3,43 @@
 .rv-page { display: flex; flex-direction: column; gap: var(--sp-20); min-inline-size: 0; }
 .rv-intro { margin: 0; color: var(--c-slate); }
 .rv-scope { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
-.rv-kinds { gap: var(--sp-8); }
+.rv-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 
-/* One card per item: the kind chip, name and reference on the first line, meta under it, actions at the inline end. */
-.rv-item { gap: var(--sp-12); padding-block: var(--sp-16); padding-inline: var(--sp-20); }
+/* The queue is one card with a line between items; Money, Distributions and Messaging keep a card per item (.card.rv-item).
+   An item: the kind chip, name and reference on the first line, what it is and how long it waits under it, actions at the inline end. */
+.card.rv-list { gap: 0; padding: var(--sp-8) var(--sp-20); }
+.rv-list > .rv-item { display: flex; flex-direction: column; gap: var(--sp-12); padding-block: var(--sp-14); border-block-end: 1px solid var(--c-line-soft); }
+.rv-list > .rv-item:last-child { border-block-end: 0; }
+.rv-what { margin: 0; font-size: var(--fs-control); color: var(--c-ink); overflow-wrap: anywhere; }
+.card.rv-item { gap: var(--sp-12); padding-block: var(--sp-16); padding-inline: var(--sp-20); }
 .rv-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-12); }
 .rv-main { display: flex; flex-direction: column; gap: var(--sp-4); flex: 1 1 22rem; min-inline-size: 0; }
 .rv-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 .rv-name { margin: 0; font-family: inherit; font-size: var(--fs-body); font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
-.rv-ref { font-size: var(--fs-small); color: var(--c-slate-2); }
+.rv-ref { font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-small); color: var(--c-slate-2); }
 .rv-meta { margin: 0; font-size: var(--fs-meta); color: var(--c-slate); overflow-wrap: anywhere; }
 .rv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 .rv-deny { border-color: var(--c-red); color: var(--c-red); }
 .rv-open { display: inline-flex; align-items: center; min-block-size: var(--h-control-sm); padding-inline: var(--sp-12); border: 1px solid var(--c-control-line); border-radius: var(--r-md); font-size: var(--fs-control); font-weight: 700; text-decoration: none; }
+.rv-open .chevron { margin-inline-start: var(--sp-8); }
+.rv-open-main { border-color: var(--c-navy); background: var(--c-navy); color: var(--c-cream); }
+.rv-open-main:hover { color: var(--c-cream); }
 .rv-more { align-self: center; }
+
+/* Completed reviews: the period, then its totals on navy. */
+.rv-within { font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+.rv-custom .icon { inline-size: 14px; block-size: 14px; }
+.rv-custom .pill { gap: var(--sp-6); }
+.rv-custom { position: relative; display: inline-flex; }
+.rv-pop { position: absolute; z-index: 20; inset-block-start: calc(100% + var(--sp-8)); inset-inline-start: 0; box-sizing: border-box; inline-size: min(280px, 80vw); display: flex; flex-direction: column; gap: var(--sp-12); padding: var(--sp-16); border: 1px solid var(--c-divider); border-radius: var(--r-xl); background: var(--c-surface); box-shadow: var(--shadow-pop); }
+.rv-totals { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10); padding: var(--sp-14) var(--sp-18); border-radius: var(--r-xl); background: var(--c-navy); color: var(--c-cream); }
+.rv-totals-n { font-family: var(--font-latin-head); font-size: var(--fs-h2); font-weight: var(--fw-display); }
+:root[lang='ar'] .rv-totals-n { font-family: var(--font-arabic), var(--font-latin-head); }
+.rv-totals-range { flex: 1 1 auto; font-size: var(--fs-control); color: var(--c-on-navy-meta); }
+.rv-totals-chip { padding: var(--sp-4) var(--sp-10); border-radius: var(--r-pill); font-size: var(--fs-meta); font-weight: 700; }
+.rv-totals-chip[data-kind='approve'] { background: var(--c-cream); color: var(--c-navy); }
+.rv-totals-chip[data-kind='waiting_list'] { background: var(--c-gold); color: var(--tone-warn-strong); }
+.rv-totals-chip[data-kind='deny'] { background: var(--tone-danger-bg); color: var(--tone-danger-fg); }
 
 /* The decision panel: a tile inside the card. */
 .rv-panel { display: flex; flex-direction: column; gap: var(--sp-14); padding: var(--sp-16); }

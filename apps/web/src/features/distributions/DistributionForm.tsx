@@ -119,7 +119,12 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
   const locked = view?.status === 'closed' || view?.status === 'cancelled';
   const itemsEditable = !editing || (view.status === 'pending' && view.recipientsTotal === 0);
 
-  const [form, setForm] = useState<DistributionForm>(() => initialForm(view, localCurrency, { en: t('distributions.form.defaultDisclaimerEn'), ar: t('distributions.form.defaultDisclaimerAr') }));
+  const [form, setForm] = useState<DistributionForm>(() => {
+    const start = initialForm(view, localCurrency, { en: t('distributions.form.defaultDisclaimerEn'), ar: t('distributions.form.defaultDisclaimerAr') });
+    // "New distribution for this program" (By program) links here with the program chosen.
+    const linked = new URLSearchParams(nav.search).get('program');
+    return !view && programs.some((p) => p.id === linked) ? { ...start, programId: linked! } : start;
+  });
   const [picked, setPicked] = useState<Picked[]>([]);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = useState<Refused[]>(() => (nav.state as { refused?: Refused[] } | null)?.refused ?? []);

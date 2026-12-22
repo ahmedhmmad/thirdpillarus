@@ -1028,6 +1028,35 @@
         }
       }
     },
+    "/api/programs/active-counts": {
+      "get": {
+        "operationId": "ProgramsController_activeCounts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Families of x-country-id with an active enrollment, by program id; a program with none is left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "counts"
+                  ],
+                  "properties": {
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/programs/{id}/members": {
       "get": {
         "operationId": "ProgramsController_members",
@@ -1040,6 +1069,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, family ID or phone",
+            "schema": {}
           },
           {
             "name": "status",
@@ -1080,6 +1116,13 @@
             }
           },
           {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, family ID or phone",
+            "schema": {}
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -1107,6 +1150,9 @@
           },
           "404": {
             "description": "program_not_found (programId)"
+          },
+          "423": {
+            "description": "country_locked (countryName), for every role"
           }
         }
       }
@@ -1798,23 +1844,18 @@
             "schema": {}
           },
           {
-            "name": "q",
+            "name": "countryIds",
             "required": false,
             "in": "query",
-            "description": "Name, phone, reference code or full ID number",
-            "schema": {}
+            "description": "Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read",
+            "schema": {
+              "type": "string"
+            }
           },
           {
-            "name": "source",
+            "name": "status",
             "required": false,
             "in": "query",
-            "schema": {}
-          },
-          {
-            "name": "programId",
-            "required": false,
-            "in": "query",
-            "description": "Households with a current enrollment (active or waiting list) in this program",
             "schema": {}
           },
           {
@@ -1825,15 +1866,159 @@
             "schema": {}
           },
           {
-            "name": "status",
+            "name": "programId",
             "required": false,
             "in": "query",
+            "description": "Households with a current enrollment (active or waiting list) in this program",
+            "schema": {}
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, phone, reference code or full ID number",
             "schema": {}
           }
         ],
         "responses": {
           "200": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/summary": {
+      "get": {
+        "operationId": "HouseholdsController_summary",
+        "parameters": [
+          {
+            "name": "countryIds",
+            "required": false,
+            "in": "query",
+            "description": "Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "zakat",
+            "required": false,
+            "in": "query",
+            "description": "The head's current zakat outcome (an expired determination counts as needs_review)",
+            "schema": {}
+          },
+          {
+            "name": "programId",
+            "required": false,
+            "in": "query",
+            "description": "Households with a current enrollment (active or waiting list) in this program",
+            "schema": {}
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, phone, reference code or full ID number",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HouseholdSummarySchema: people on record in the countries (whatever the filter), and the number of families the filter matches"
+          }
+        }
+      }
+    },
+    "/api/households.csv": {
+      "get": {
+        "operationId": "HouseholdsController_csv",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar for Arabic headers and labels; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "countryIds",
+            "required": false,
+            "in": "query",
+            "description": "Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "zakat",
+            "required": false,
+            "in": "query",
+            "description": "The head's current zakat outcome (an expired determination counts as needs_review)",
+            "schema": {}
+          },
+          {
+            "name": "programId",
+            "required": false,
+            "in": "query",
+            "description": "Households with a current enrollment (active or waiting list) in this program",
+            "schema": {}
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Name, phone, reference code or full ID number",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The filtered list as CSV: UTF-8 with a BOM, CRLF lines, no phone or ID numbers; sent as an attachment. Audited.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "export_too_large (max): the filter matches more families than one file holds"
+          },
+          "423": {
+            "description": "country_locked (countryName), for every role"
           }
         }
       }
@@ -2193,6 +2378,13 @@
             "schema": {}
           },
           {
+            "name": "until",
+            "required": false,
+            "in": "query",
+            "description": "ISO timestamp, exclusive",
+            "schema": {}
+          },
+          {
             "name": "since",
             "required": false,
             "in": "query",
@@ -2239,6 +2431,109 @@
         "responses": {
           "200": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/review/counts": {
+      "get": {
+        "operationId": "ReviewController_counts",
+        "parameters": [
+          {
+            "name": "countryIds",
+            "required": false,
+            "in": "query",
+            "description": "Comma separated; left out: the x-country-id country. 403 country_not_allowed for one the caller cannot read",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "'true': assigned to me or on a household I am case worker of",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "kinds": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "kinds"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/review/done-counts": {
+      "get": {
+        "operationId": "ReviewController_doneCounts",
+        "parameters": [
+          {
+            "name": "until",
+            "required": false,
+            "in": "query",
+            "description": "ISO timestamp, exclusive",
+            "schema": {}
+          },
+          {
+            "name": "since",
+            "required": false,
+            "in": "query",
+            "description": "ISO timestamp",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "approve": {
+                      "type": "integer"
+                    },
+                    "waiting_list": {
+                      "type": "integer"
+                    },
+                    "deny": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "approve",
+                    "waiting_list",
+                    "deny"
+                  ]
+                }
+              }
+            }
           }
         }
       }
@@ -13398,6 +13693,17 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/messages/summary": {
+      "get": {
+        "operationId": "MessagesController_summary",
+        "parameters": [],
         "responses": {
           "200": {
             "description": ""

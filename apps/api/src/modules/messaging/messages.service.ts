@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
-import type { MessagePurpose, Page, PageQuery } from '@bms/shared';
+import { CountryReachSettingsSchema, type MessagePurpose, type Page, type PageQuery } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, invalidCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
@@ -88,6 +88,26 @@ export interface TemplateRow {
   usedFor: Array<{ purpose: string; language: string }>;
 }
 
+/** The top of the Messages page: this month's figures (the country's own month), its quiet hours, and what it can send with. */
+export interface MessagesSummary {
+  /** Handed to WhatsApp or SMS this month, whatever happened after. */
+  sent: number;
+  delivered: number;
+  failed: number;
+  whatsapp: number;
+  sms: number;
+  /** Micro-dollars charged so far for those messages (a price Twilio has not given yet counts as nothing). */
+  costMicros: number;
+  sentByPurpose: Partial<Record<MessagePurpose, number>>;
+  quietStart: string;
+  quietEnd: string;
+  /** Sending is held, for this country or for every country. */
+  paused: boolean;
+  providers: Record<'whatsapp' | 'sms', ProviderState>;
+}
+/** connected: a sender is chosen and Twilio still has it; unavailable: Twilio no longer has it; not_set: no sender chosen for the country. */
+export type ProviderState = 'connected' | 'unavailable' | 'not_set';
+
 interface Raw {
   id: string; e164: string | null; purpose: MessagePurpose | null; channel: MessageRow['channel']; status: string; suppress_reason: string | null;
   hold_reason: string | null; not_before: Date | null; outcome_unknown: boolean; cost_micros: string | null; est_cost_micros: string | null;
@@ -145,6 +165,44 @@ export class MessagesService {
         order by o.created_at desc, o.id desc limit ${q.limit + 1}`.execute(tx)).rows;
       const page = toKeyPage(rows, q, (r) => [r.created_key]);
       return { items: page.items.map(toRow), nextCursor: page.nextCursor };
+    });
+  }
+
+  /** This month's figures for families' WhatsApp and SMS messages (staff email never counts), with the country's quiet hours and senders. */
+  summary(ctx: RequestCtx, countryId: string): Promise<MessagesSummary> {
+    return withTx(ctx, async (tx) => {
+      const c = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+      const parsed = CountryReachSettingsSchema.safeParse(c.settings);
+      const reach = parsed.success ? parsed.data : CountryReachSettingsSchema.parse({});
+      const rows = (await sql<{ purpose: MessagePurpose | null; channel: 'whatsapp' | 'sms'; n: number; delivered: number; failed: number; cost: string }>`
+        select purpose, channel, count(*) filter (where sent_at is not null)::int as n,
+          count(*) filter (where status in ('delivered', 'read'))::int as delivered,
+          count(*) filter (where status in ('failed', 'undelivered'))::int as failed,
+          coalesce(sum(cost_micros), 0)::text as cost
+        from outbox_messages
+        where recipient_kind = 'household' and country_id = ${countryId}::uuid and channel in ('whatsapp', 'sms')
+          -- a message the provider refused outright was never sent, but it did fail
+          and (sent_at is not null or status = 'failed')
+          and coalesce(sent_at, updated_at) >= date_trunc('month', now() at time zone ${c.time_zone}) at time zone ${c.time_zone}
+        group by purpose, channel`.execute(tx)).rows;
+      const total = (pick: (r: (typeof rows)[number]) => number) => rows.reduce((sum, r) => sum + pick(r), 0);
+      const sentByPurpose: Partial<Record<MessagePurpose, number>> = {};
+      for (const r of rows) if (r.purpose) sentByPurpose[r.purpose] = (sentByPurpose[r.purpose] ?? 0) + r.n;
+      const p = (await sql<{ global_paused: boolean | null; wa: string | null; wa_state: string | null; sms: string | null; sms_state: string | null }>`
+        select (select global_paused from messaging_config where id = 1) as global_paused,
+          s.whatsapp_sender_sid as wa, w.state as wa_state, s.sms_sender_sid as sms, m.state as sms_state
+        from (select 1) one
+        left join messaging_country_senders s on s.country_id = ${countryId}::uuid
+        left join twilio_senders w on w.sid = s.whatsapp_sender_sid
+        left join twilio_senders m on m.sid = s.sms_sender_sid`.execute(tx)).rows[0]!;
+      const provider = (sid: string | null, state: string | null): ProviderState => (!sid ? 'not_set' : state === 'available' ? 'connected' : 'unavailable');
+      return {
+        sent: total((r) => r.n), delivered: total((r) => r.delivered), failed: total((r) => r.failed),
+        whatsapp: total((r) => (r.channel === 'whatsapp' ? r.n : 0)), sms: total((r) => (r.channel === 'sms' ? r.n : 0)),
+        costMicros: total((r) => Number(r.cost)), sentByPurpose,
+        quietStart: reach.quietStart, quietEnd: reach.quietEnd, paused: p.global_paused !== false || reach.messagingPaused,
+        providers: { whatsapp: provider(p.wa, p.wa_state), sms: provider(p.sms, p.sms_state) },
+      };
     });
   }
 

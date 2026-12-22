@@ -23,8 +23,8 @@ describe('percentText', () => {
 
 describe('asOfText', () => {
   it('reads the instant in the given zone (the browser zone by default)', () => {
-    expect(asOfText('2026-12-12T10:05:00Z', 'en', 'UTC')).toBe('Dec 12, 2026, 10:05 AM');
-    expect(asOfText('2026-12-12T22:05:00Z', 'en', 'Asia/Gaza')).toBe('Dec 13, 2026, 12:05 AM');
+    expect(asOfText('2026-12-12T10:05:00Z', 'en', 'UTC')).toBe('12 Dec 2026, 10:05');
+    expect(asOfText('2026-12-12T22:05:00Z', 'en', 'Asia/Gaza')).toBe('13 Dec 2026, 00:05');
   });
   it('uses Latin digits in Arabic', () => {
     expect(asOfText('2026-12-12T10:05:00Z', 'ar', 'UTC')).toMatch(/^[^٠-٩]*$/);
@@ -77,15 +77,15 @@ describe('rangeInfo', () => {
   it('one range text when all countries share it', () => {
     const r = rangeInfo(resp(true, [country('Egypt', '2026-12-01', '2026-12-12'), country('Gaza', '2026-12-01', '2026-12-12')]), 'en');
     expect(r.same).toBe(true);
-    expect(r.text).toBe('Dec 1, 2026 – Dec 12, 2026');
+    expect(r.text).toBe('01 Dec 2026 – 12 Dec 2026');
     expect(r.perCountry).toEqual([]);
   });
   it('sameRange false lists each country with its own range', () => {
     const r = rangeInfo(resp(false, [country('Egypt', '2026-12-01', '2026-12-12'), country('Gaza', '2026-12-01', '2026-12-11')]), 'en');
     expect(r.same).toBe(false);
     expect(r.perCountry).toEqual([
-      { name: 'Egypt', range: 'Dec 1, 2026 – Dec 12, 2026' },
-      { name: 'Gaza', range: 'Dec 1, 2026 – Dec 11, 2026' },
+      { name: 'Egypt', range: '01 Dec 2026 – 12 Dec 2026' },
+      { name: 'Gaza', range: '01 Dec 2026 – 11 Dec 2026' },
     ]);
   });
 });

@@ -37,6 +37,7 @@ function setup(me = admin) {
     const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
     if (url.pathname === '/api/countries') return json({ items: [{ id: GZ, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة' }], nextCursor: null });
     if (url.pathname === '/api/messages') return json({ items: [], nextCursor: null });
+    if (url.pathname === '/api/messages/summary') return json({ sent: 200, delivered: 188, failed: 9, whatsapp: 150, sms: 50, costMicros: 8_640_000, sentByPurpose: { application_received: 31 }, quietStart: '22:00', quietEnd: '06:30', paused: true, providers: { whatsapp: 'connected', sms: 'not_set' } });
     if (url.pathname === '/api/messaging/types' && method === 'PUT') {
       const body = JSON.parse(String(init.body));
       puts.push(body);
@@ -50,28 +51,31 @@ function setup(me = admin) {
   qc.setQueryData(['me'], me);
   render(<QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><MemoryRouter><MessagesPage /></MemoryRouter></I18nextProvider></QueryClientProvider>);
 }
-const open = async () => { fireEvent.click(await screen.findByRole('tab', { name: en.messages.tabs.types })); await screen.findByText(T.names.invitation); };
+const open = async () => { await screen.findByRole('switch', { name: T.names.invitation }); };
 const rule = (name: string) => screen.getByRole('switch', { name }).closest('li')!;
 
 beforeEach(() => { views = base(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Message types panel', () => {
-  it('is offered only to people who can change messaging settings', async () => {
+  it('is shown only to people who can change messaging settings', async () => {
     setup(viewer);
-    await screen.findByRole('tab', { name: en.messages.tabs.sent });
-    expect(screen.queryByRole('tab', { name: en.messages.tabs.types })).toBeNull();
+    await screen.findByText(en.messages.providers.title);
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(calls.some((c) => c.includes('/api/messaging/types'))).toBe(false);
   });
 
   it('lists the seven types with the mockup names and triggers, asking the API for the working country', async () => {
     setup();
     await open();
-    const names = [T.names.invitation, T.names.application_received, T.names.approval_digital_id, T.names.distribution_reminder, T.names.waiting_list, T.names.not_approved, T.names.additional_document];
+    const names = [T.names.application_received, T.names.approval_digital_id, T.names.distribution_reminder, T.names.waiting_list, T.names.not_approved, T.names.additional_document, T.names.invitation];
     expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(names);
     for (const k of ['application_received', 'approval_digital_id', 'distribution_reminder', 'waiting_list', 'not_approved', 'additional_document'] as const) {
       expect(within(rule(T.names[k])).getByText(T.triggers[k])).toBeTruthy();
     }
     expect(calls).toContain(`GET /api/messaging/types?countryId=${GZ}`);
+    expect(await within(rule(T.names.application_received)).findByText('31 sent this month')).toBeTruthy();
+    expect(within(rule(T.names.waiting_list)).getByText('0 sent this month')).toBeTruthy();
   });
 
   it('shows the invitation as manual, with no timing select', async () => {
@@ -119,13 +123,13 @@ describe('Message types panel', () => {
     const li = rule(T.names.waiting_list);
     expect((within(li).getByRole('switch') as HTMLButtonElement).disabled).toBe(true);
     expect(within(li).getByText(T.noTemplate)).toBeTruthy();
-    expect(T.noTemplate).toBe('No approved template is mapped. Map one under Templates.');
+    expect(T.noTemplate).toBe('No approved template is mapped, so this cannot be switched on. A System Admin can map one in Admin & settings → Messaging.');
   });
 
-  it('makes at most two API calls when the page loads', async () => {
+  it('makes one API call for each part of the page: the country, the figures, the types and the list', async () => {
     setup();
-    await screen.findByRole('tab', { name: en.messages.tabs.types });
+    await open();
     await waitFor(() => expect(calls.filter((c) => c.startsWith('GET /api/messages')).length).toBeGreaterThan(0));
-    expect(calls.length).toBeLessThanOrEqual(2);
+    expect(calls.length).toBeLessThanOrEqual(4);
   });
 });

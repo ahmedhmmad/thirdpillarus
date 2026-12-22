@@ -47,5 +47,13 @@ export const ReviewListQuerySchema = z.object({
   mine: z.enum(['true', 'false']).optional(),
   /** ISO timestamp: open items created at or after it, done items decided at or after it. */
   since: z.string().datetime({ offset: true }).optional(),
+  /** ISO timestamp, exclusive: the other end of `since`. */
+  until: z.string().datetime({ offset: true }).optional(),
 });
 export type ReviewListQuery = z.output<typeof ReviewListQuerySchema>;
+
+/** GET /api/review/counts: open items per kind (only the kinds the caller may see); `same_home` counts possible-same-home pairs. */
+export interface ReviewCounts { total: number; kinds: Partial<Record<ReviewKind | 'same_home', number>> }
+
+/** GET /api/review/done-counts: decided items in the period; the outcomes count applications, `total` every kind the caller may see. */
+export interface ReviewDoneCounts { total: number; approve: number; waiting_list: number; deny: number }

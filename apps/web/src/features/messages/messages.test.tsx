@@ -33,7 +33,7 @@ const reply = (over: Partial<ReplyRow>): ReplyRow => ({
   id: '5', maskedPhone: '+970 59 ••• 4412', channel: 'whatsapp', body: 'hello', receivedAt: '2026-12-12T09:00:00.000Z', unknownNumber: false, assignable: true, earlierIds: [], ...over,
 });
 
-function setup() {
+function setup(path = '/messages') {
   posts = [];
   puts = [];
   calls = [];
@@ -56,6 +56,7 @@ function setup() {
     }
     if (url.pathname === '/api/countries') return json({ items: [{ id: GZ, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة' }], nextCursor: null });
     if (url.pathname === '/api/messages') return json({ items: lists[url.searchParams.get('tab') ?? 'sent'] ?? [], nextCursor: null });
+    if (url.pathname === '/api/messages/summary') return json({ sent: 200, delivered: 188, failed: 9, whatsapp: 150, sms: 50, costMicros: 8_640_000, sentByPurpose: { application_received: 31 }, quietStart: '22:00', quietEnd: '06:30', paused: true, providers: { whatsapp: 'connected', sms: 'not_set' } });
     if (url.pathname === '/api/messages/replies') return json({ items: replies, nextCursor: null });
     if (url.pathname === '/api/messaging/templates') return json(templates);
     const id = url.pathname.split('/').pop()!;
@@ -64,7 +65,7 @@ function setup() {
   }));
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(['me'], me);
-  render(<QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><MemoryRouter><MessagesPage /></MemoryRouter></I18nextProvider></QueryClientProvider>);
+  render(<QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><MemoryRouter initialEntries={[path]}><MessagesPage /></MemoryRouter></I18nextProvider></QueryClientProvider>);
 }
 
 beforeEach(() => {
@@ -89,10 +90,28 @@ describe('Messages page', () => {
     expect(document.body.textContent).not.toMatch(/\+970\s?59\d{5}/);
   });
 
-  it('shows the five tabs and asks the API for the open one with the working country', async () => {
+  it('shows the month, the safeguards with the country\'s own quiet hours, and the providers', async () => {
+    setup();
+    const month = await screen.findByRole('region', { name: T.month.label });
+    await waitFor(() => expect(month.textContent).toContain('200'));
+    for (const text of ['94%', '9 failed', '75%', '25% by SMS', '$8.64']) expect(month.textContent).toContain(text);
+    expect(screen.getByText('Quiet hours 22:00–06:30 local time. Messages wait until they end.')).toBeTruthy();
+    const providers = screen.getByRole('region', { name: T.providers.title });
+    expect(within(providers).getByText(T.providers.state.connected)).toBeTruthy();
+    expect(within(providers).getByText(T.providers.state.not_set)).toBeTruthy();
+    expect(within(providers).getByText(T.providers.paused)).toBeTruthy();
+  });
+
+  it('a link to one list opens it: /messages?tab=attention', async () => {
+    setup('/messages?tab=attention');
+    await screen.findByText(T.empty.attention);
+    expect(screen.getByRole('tab', { name: T.tabs.attention }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('shows the four lists and asks the API for the open one with the working country', async () => {
     setup();
     await screen.findByText(T.empty.sent);
-    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual([T.tabs.sent, T.tabs.queued, T.tabs.attention, T.tabs.replies, T.tabs.templates]);
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual([T.tabs.sent, T.tabs.queued, T.tabs.attention, T.tabs.replies]);
     fireEvent.click(screen.getByRole('tab', { name: T.tabs.queued }));
     await screen.findByText(T.empty.queued);
     expect(calls.some((c) => c.includes('/api/messages?') && c.includes('tab=queued'))).toBe(true);
@@ -169,7 +188,8 @@ describe('Messages page', () => {
       details.m1 = detail(r);
       setup();
       await open();
-      const items = await screen.findAllByRole('listitem');
+      await screen.findByText(T.timeline.queued);
+      const items = screen.getAllByRole('listitem');
       expect(items.map((i) => i.textContent).join('|')).toContain(T.timeline.queued);
       expect(items.map((i) => i.textContent).join('|')).toContain('Twilio reported: Delivered');
     });
@@ -178,7 +198,7 @@ describe('Messages page', () => {
   it('templates show language, approval state and an Edit in Twilio link', async () => {
     templates = [{ contentSid: 'HX1', name: 'invite_ar', language: 'ar', variables: ['1'], whatsappState: 'approved', usedFor: [{ purpose: 'invitation', language: 'ar' }] }];
     setup();
-    fireEvent.click(await screen.findByRole('tab', { name: T.tabs.templates }));
+    fireEvent.click(await screen.findByRole('link', { name: T.editTemplates }));
     const link = await screen.findByRole('link', { name: T.templates.edit });
     expect(link.getAttribute('href')).toBe('https://console.twilio.com/us1/develop/sms/content-template-builder');
     expect(screen.getByText(T.templates.states.approved)).toBeTruthy();
@@ -193,10 +213,10 @@ describe('Messages page', () => {
     expect(screen.getByText(T.replies.unknown)).toBeTruthy();
   });
 
-  it('loads with at most 2 API calls', async () => {
+  it('loads with at most 3 API calls: the country, the figures and the list', async () => {
     setup();
     await screen.findByText(T.empty.sent);
-    expect(calls.filter((c) => c.startsWith('GET')).length).toBeLessThanOrEqual(2);
+    expect(calls.filter((c) => c.startsWith('GET')).length).toBeLessThanOrEqual(3);
   });
 
   describe('replies to assign', () => {

@@ -92,6 +92,7 @@ String? errorTextFor(
     'export_limit' => t.errors_export_limit(p('max')),
     'export_not_found' => t.errors_export_not_found,
     'export_not_ready' => t.errors_export_not_ready(p('status')),
+    'export_too_large' => t.errors_export_too_large(p('max')),
     'family_token_not_found' => t.errors_family_token_not_found,
     'file_already_uploaded' => t.errors_file_already_uploaded(p('kind')),
     'file_mismatch' => t.errors_file_mismatch(p('kind')),

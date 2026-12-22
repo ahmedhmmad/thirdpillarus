@@ -40,7 +40,7 @@ forEachLook('audit', async ({ page, lang, vp }) => {
   await expect(when).toHaveCSS('direction', lang === 'ar' ? 'rtl' : 'ltr');
   // 10:00Z is 12:00 in Gaza; the zone label follows when the viewer's zone differs.
   const zone = (await when.textContent())?.includes('(') ? [lang === 'ar' ? 'بتوقيت غزة' : 'Gaza time'] : [];
-  await expectReadsInOrder(page, when, [...(lang === 'ar' ? ['10', 'ديسمبر', '2026', '12:00'] : ['Dec', '10', '2026', '12:00']), ...zone]);
+  await expectReadsInOrder(page, when, [...(lang === 'ar' ? ['10', 'ديسمبر', '2026', '12:00'] : ['10', 'Dec', '2026', '12:00']), ...zone]);
   const update = rows.first().locator('.badge');
   await expect(update).toHaveText('UPDATE');
   await expect(update).toHaveClass(/tone-warn/);

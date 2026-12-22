@@ -35,7 +35,7 @@ describe('ledgerRows', () => {
       entry({ entryId: 'e2', kind: 'spend', amount: '-60.00', heldBalance: '516.00', donorRef: null, scope: 'school', memo: null, eventId: 'ev' }),
       entry({ entryId: 'e3', kind: 'payout', amount: '-516.00', heldBalance: '0.00', donorRef: null, scope: null, memo: { reason: 'Left the program', method: 'cash', reference: 'PAY-1' } }),
     ], 'Asia/Gaza', 'en');
-    expect(rows[0]).toMatchObject({ date: 'Sep 1, 2026', received: { amount: '576.00', currency: 'USD' }, spent: null, balance: { amount: '576.00' }, scope: 'orphan' });
+    expect(rows[0]).toMatchObject({ date: '01 Sep 2026', received: { amount: '576.00', currency: 'USD' }, spent: null, balance: { amount: '576.00' }, scope: 'orphan' });
     expect(rows[0]!.notes).toEqual([{ key: 'ledger.note.donor', vars: { ref: 'D-2214' } }]);
     expect(rows[1]).toMatchObject({ received: null, spent: { amount: '60.00', currency: 'USD' }, balance: { amount: '516.00' } });
     expect(rows[2]!.spent).toEqual({ amount: '516.00', currency: 'USD' });
@@ -54,7 +54,7 @@ describe('ledgerRows', () => {
   it('formats the posting day in the country zone, not UTC', () => {
     // 22:30 UTC on 1 Sep is already 2 Sep in Gaza (UTC+3 in summer).
     const r = ledgerRows([entry({ memo: null, createdAt: '2026-09-01T22:30:00Z' })], 'Asia/Gaza', 'en');
-    expect(r[0]!.date).toBe('Sep 2, 2026');
+    expect(r[0]!.date).toBe('02 Sep 2026');
   });
 });
 
@@ -147,7 +147,7 @@ describe('ledgerErrorText: every refusal says why and what is needed, in en and 
   it('names the currencies of a failed conversion and the date of a refused spend', () => {
     const t = (e: ApiError, action: 'convert' | 'spend') => { const r = ledgerErrorText(e, action, 'en', tEn, { from: 'ILS', to: 'JOD', date: '2026-12-01' }); return en.t(r.key, r.vars); };
     expect(t(new ApiError(422, { error: 'no_rate' }), 'convert')).toBe('There is no confirmed rate for ILS or JOD on or before today, so the conversion cannot be priced. Enter and confirm the missing rate under Rates, then try again.');
-    expect(t(new ApiError(422, { error: 'no_wakalah' }), 'spend')).toMatch(/^No wakalah was in force for this person on Dec 1, 2026/);
+    expect(t(new ApiError(422, { error: 'no_wakalah' }), 'spend')).toMatch(/^No wakalah was in force for this person on 01 Dec 2026/);
     expect(t(new ApiError(409, { error: 'insufficient_balance' }), 'convert')).toMatch(/^The held balance in ILS is smaller/);
   });
 

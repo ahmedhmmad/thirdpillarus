@@ -1,47 +1,62 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { HOUSEHOLD_STATUSES } from '@bms/shared';
-import { api } from '../../api/client';
-import { nameFor, type Page } from '../../api/hooks';
-import { screenCountry } from '../../app/workspace-model';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { HOUSEHOLD_INTAKE_SOURCES, HOUSEHOLD_STATUSES, type HouseholdSummary } from '@bms/shared';
+import { api, ApiError } from '../../api/client';
+import { apiErrorText } from '../../api/error-text';
+import { downloadFile } from '../../api/download';
+import { nameFor, useCountries, type Page } from '../../api/hooks';
+import { BeneficiaryGate, BeneficiaryHeader } from '../../app/BeneficiaryHeader';
 import { useWorkspace } from '../../app/workspace';
-import { WorkspaceGate } from '../../app/WorkspaceGate';
 import { EmptyState } from '../../ui/EmptyState';
 import { Badge, householdTone } from '../../ui/Badge';
-import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { Notice } from '../../ui/Field';
 import { DateText, Ltr } from '../../ui/Ltr';
 import { formatDay, formatNumber, type Lang } from '../../i18n/format';
-import { countriesWith, hasPermission, useMe } from '../auth/me';
+import { countriesWith, useMe } from '../auth/me';
+import { usdText } from '../dashboard/dashboard-model';
+import { InvitePanel } from '../invitations/InvitePanel';
 import { errorKey } from './errors';
 import { nameOf, type HouseholdRow } from './types';
 import { ZakatStatus } from './zakat';
 import './beneficiaries.css';
 
 const ZAKAT_FILTERS = ['eligible', 'not_eligible_nisab', 'not_eligible_banu_hashim', 'not_eligible_non_muslim', 'needs_review'] as const;
-interface ProgramRow { id: string; nameAr: string; nameEn: string }
-const SOURCES = ['staff', 'import'] as const;
+interface ProgramRow { id: string; nameAr: string; nameEn: string; countryIds?: string[] }
 const FILTERS = ['q', 'status', 'zakat', 'source', 'programId'] as const;
+type Filter = Record<(typeof FILTERS)[number], string>;
+const PAGE_SIZE = 10;
 export const SEARCH_DEBOUNCE_MS = 300;
 
+/** Works in one country, or under "All countries" in every country whose records the user may see. */
 export function Beneficiaries() {
-  const { t } = useTranslation();
   const me = useMe().data;
-  const at = screenCountry(useWorkspace().value, countriesWith(me, 'beneficiaries'));
-  if (at.kind !== 'ok') return <WorkspaceGate className="bn-page" eyebrow={t('beneficiaries.eyebrow')} title={t('beneficiaries.title')} kind={at.kind} />;
-  // Keyed by country: a workspace switch starts the list afresh, so nothing from one country is sent under another.
-  return <BeneficiaryList key={at.country.countryId} country={at.country} />;
+  const ws = useWorkspace().value;
+  const ids = countriesWith(me, 'beneficiaries').map((c) => c.countryId).filter((id) => ws === 'all' || id === ws);
+  if (ids.length === 0) return <BeneficiaryGate className="bn-page" kind="forbidden" />;
+  // Keyed by workspace: a switch starts the list afresh, so nothing from one country is sent under another.
+  return <BeneficiaryList key={ws} allowed={ids} />;
 }
 
-function BeneficiaryList({ country }: { country: { countryId: string } }) {
+function BeneficiaryList({ allowed }: { allowed: string[] }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const me = useMe().data;
+  const countries = useCountries().data?.items;
   const [sp, setSp] = useSearchParams();
-  const filter = Object.fromEntries(FILTERS.map((k) => [k, sp.get(k) ?? ''])) as Record<(typeof FILTERS)[number], string>;
+  const [inviting, setInviting] = useState(false);
+  const [csvError, setCsvError] = useState<string | null>(null);
+  // `in`, not `country`: that one switches the workspace.
+  const only = allowed.includes(sp.get('in') ?? '') ? sp.get('in')! : '';
+  const ids = only ? [only] : allowed;
+  const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<ProgramRow>>('/api/programs?limit=200'), staleTime: 30 * 60_000, retry: false });
+  const programList = programs.data?.items ?? [];
+  const offered = programList.filter((p) => !p.countryIds || p.countryIds.some((id) => ids.includes(id)));
+  const filter = Object.fromEntries(FILTERS.map((k) => [k, sp.get(k) ?? ''])) as Filter;
+  // A program not offered in these countries is not in the dropdown, so it must not go on filtering unseen.
+  if (programs.data && !offered.some((p) => p.id === filter.programId)) filter.programId = '';
 
   const setParam = (k: string, v: string) =>
     setSp((prev) => {
@@ -59,85 +74,120 @@ function BeneficiaryList({ country }: { country: { countryId: string } }) {
     return () => clearTimeout(id);
   }, [text]);
 
-  const countryId = country.countryId;
-  // Program names need the global `programs` permission; without it the list shows only a count.
-  const canPrograms = hasPermission(me, 'programs');
-  const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<ProgramRow>>('/api/programs?limit=200'), enabled: canPrograms, staleTime: 30 * 60_000, retry: false });
-  const programList = programs.data?.items ?? [];
-  const programNames = (r: HouseholdRow) => r.programs.map((p) => programList.find((x) => x.id === p.id)).filter((x): x is ProgramRow => Boolean(x)).map((x) => nameFor(x, lang));
-  const list = useInfiniteQuery({
-    queryKey: ['households', countryId, filter],
-    initialPageParam: '',
-    queryFn: ({ pageParam }) => {
-      const p = new URLSearchParams();
-      for (const k of FILTERS) if (filter[k]) p.set(k, filter[k]);
-      if (pageParam) p.set('cursor', pageParam);
-      return api<Page<HouseholdRow>>(`/api/households?${p}`, { headers: { 'x-country-id': countryId } });
-    },
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  const params = new URLSearchParams();
+  for (const k of FILTERS) if (filter[k]) params.set(k, filter[k]);
+  if (ids.length > 1) params.set('countryIds', ids.join(','));
+  const query = params.toString();
+  const summary = useQuery({
+    queryKey: ['households', 'summary', ids[0], query],
+    queryFn: () => api<HouseholdSummary>(`/api/households/summary${query ? `?${query}` : ''}`, { headers: { 'x-country-id': ids[0]! } }),
+    placeholderData: keepPreviousData,
     retry: false,
   });
-  const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
+
+  const holds = (p: string) => ids.filter((id) => me?.countries.some((c) => c.countryId === id && c.permissions.includes(p)));
+  const canExport = holds('export').length === ids.length;
+  const invitable = holds('invitations');
+  const download = async () => {
+    setCsvError(null);
+    try {
+      await downloadFile(`/api/households.csv${query ? `?${query}` : ''}`, { countryId: ids[0]!, lang, name: 'beneficiaries.csv' });
+    } catch (e) {
+      setCsvError(e instanceof ApiError && e.status !== 0 ? apiErrorText(e, t) : t('beneficiaries.exportFailed'));
+    }
+  };
 
   return (
     <section className="bn-page">
-      <PageHeader
-        eyebrow={t('beneficiaries.eyebrow')}
-        title={t('beneficiaries.title')}
-        actions={hasPermission(me, 'intake') ? <Link className="bn-new" to="/intake">{t('nav.intake')}</Link> : undefined}
-      />
+      <BeneficiaryHeader
+        subtitle={summary.data ? t('beneficiaries.people', { adults: summary.data.adults, dependents: summary.data.dependents }) : undefined}
+        actions={(
+          <>
+            {canExport && <button type="button" className="neutral" onClick={() => void download()}>{t('beneficiaries.exportCsv')}</button>}
+            {invitable.length > 0 && <button type="button" className="neutral bn-invite" aria-expanded={inviting} onClick={() => setInviting(!inviting)}>{t('invitations.invite')}</button>}
+            {holds('intake').length > 0 && <Link className="bn-new" to="/intake">{t('beneficiaries.newIntake')}</Link>}
+          </>
+        )}
+      >
+        {csvError && <Notice kind="error">{csvError}</Notice>}
+        {inviting && invitable.length > 0 && <InvitePanel key={invitable.join()} countryIds={invitable} onClose={() => setInviting(false)} />}
+      </BeneficiaryHeader>
       <form className="card bn-filters" role="search" onSubmit={(e) => e.preventDefault()}>
         <div className="field">
           <label className="label" htmlFor="bn-q">{t('beneficiaries.search')}</label>
-          <input id="bn-q" type="search" dir="auto" value={text} onChange={(e) => setText(e.target.value)} />
+          <input id="bn-q" type="search" dir="auto" placeholder={t('beneficiaries.searchHint')} value={text} onChange={(e) => setText(e.target.value)} />
         </div>
-        <div className="field">
-          <label className="label" htmlFor="bn-status">{t('beneficiaries.status')}</label>
-          <select id="bn-status" value={filter.status} onChange={(e) => setParam('status', e.target.value)}>
-            <option value="">{t('beneficiaries.any')}</option>
-            {HOUSEHOLD_STATUSES.map((s) => <option key={s} value={s}>{t(`beneficiaries.statuses.${s}`)}</option>)}
-          </select>
-        </div>
-        <div className="field">
-          <label className="label" htmlFor="bn-zakat">{t('beneficiaries.zakat.label')}</label>
-          <select id="bn-zakat" value={filter.zakat} onChange={(e) => setParam('zakat', e.target.value)}>
-            <option value="">{t('beneficiaries.any')}</option>
-            {ZAKAT_FILTERS.map((z) => <option key={z} value={z}>{t(`intake.zakat.outcome.${z}`)}</option>)}
-          </select>
-        </div>
-        {canPrograms && programList.length > 0 && (
-          <div className="field">
-            <label className="label" htmlFor="bn-program">{t('beneficiaries.program')}</label>
-            <select id="bn-program" value={filter.programId} onChange={(e) => setParam('programId', e.target.value)}>
-              <option value="">{t('beneficiaries.any')}</option>
-              {programList.map((p) => <option key={p.id} value={p.id}>{nameFor(p, lang)}</option>)}
-            </select>
-          </div>
+        {allowed.length > 1 && (
+          <Choice id="bn-country" label={t('beneficiaries.country')} any={t('beneficiaries.allCountries')} value={only} onChange={(v) => setParam('in', v)}
+            options={allowed.map((id) => { const c = countries?.find((x) => x.id === id); return [id, c ? nameFor(c, lang) : (me?.countries.find((x) => x.countryId === id)?.code ?? '')]; })} />
         )}
-        <div className="field">
-          <label className="label" htmlFor="bn-source">{t('beneficiaries.source')}</label>
-          <select id="bn-source" value={filter.source} onChange={(e) => setParam('source', e.target.value)}>
-            <option value="">{t('beneficiaries.any')}</option>
-            {SOURCES.map((s) => <option key={s} value={s}>{t(`beneficiaries.sources.${s}`)}</option>)}
-          </select>
-        </div>
+        <Choice id="bn-program" label={t('beneficiaries.program')} any={t('beneficiaries.allPrograms')} value={filter.programId} onChange={(v) => setParam('programId', v)}
+          options={offered.map((p) => [p.id, nameFor(p, lang)])} />
+        <Choice id="bn-status" label={t('beneficiaries.status')} any={t('beneficiaries.anyStatus')} value={filter.status} onChange={(v) => setParam('status', v)}
+          options={HOUSEHOLD_STATUSES.map((s) => [s, t(`beneficiaries.statuses.${s}`)])} />
+        <Choice id="bn-source" label={t('beneficiaries.source')} any={t('beneficiaries.anySource')} value={filter.source} onChange={(v) => setParam('source', v)}
+          options={(['staff', 'public_link', 'invitation', 'import'] satisfies Array<(typeof HOUSEHOLD_INTAKE_SOURCES)[number]>).map((s) => [s, t(`beneficiaries.sources.${s}`)])} />
+        <Choice id="bn-zakat" label={t('beneficiaries.zakatStatus')} any={t('beneficiaries.any')} value={filter.zakat} onChange={(v) => setParam('zakat', v)}
+          options={ZAKAT_FILTERS.map((z) => [z, t(`beneficiaries.zakat.filter.${z}`)])} />
       </form>
+      {/* Keyed by the filter: a new one starts at its first page. */}
+      <Rows key={`${ids[0]}?${query}`} countryId={ids[0]!} query={query} total={summary.isPlaceholderData ? undefined : summary.data?.total} programs={programs.data ? programList : undefined} />
+    </section>
+  );
+}
 
-      {list.isError && <Notice kind="error">{t(errorKey(list.error))}</Notice>}
-      {list.isPending && !list.isError && <p>{t('common.loading')}</p>}
-      {list.data && rows.length === 0 && <EmptyState>{t('beneficiaries.empty')}</EmptyState>}
-      {rows.length > 0 && (
-        <div className="card bn-list">
-        <TableWrap>
+function Choice({ id, label, any, value, options, onChange }: { id: string; label: string; any: string; value: string; options: string[][]; onChange: (v: string) => void }) {
+  return (
+    <div className="field">
+      <label className="label" htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{any}</option>
+        {options.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+      </select>
+    </div>
+  );
+}
+
+/** One page of the list at a time; the cursors of the pages before it make "Previous" work. */
+function Rows({ countryId, query, total, programs }: { countryId: string; query: string; total: number | undefined; programs: ProgramRow[] | undefined }) {
+  const { t, i18n } = useTranslation();
+  const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
+  const countries = useCountries().data?.items;
+  const [cursors, setCursors] = useState<string[]>([]);
+  const cursor = cursors.at(-1);
+  const list = useQuery({
+    queryKey: ['households', 'list', countryId, query, cursor ?? ''],
+    queryFn: () => {
+      const p = new URLSearchParams(query);
+      p.set('limit', String(PAGE_SIZE));
+      if (cursor) p.set('cursor', cursor);
+      return api<Page<HouseholdRow>>(`/api/households?${p}`, { headers: { 'x-country-id': countryId } });
+    },
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+  if (list.isError) return <Notice kind="error">{t(errorKey(list.error))}</Notice>;
+  if (!list.data) return <p>{t('common.loading')}</p>;
+  const rows = list.data.items;
+  if (rows.length === 0) return <EmptyState>{t('beneficiaries.empty')}</EmptyState>;
+  const next = list.data.nextCursor;
+  const from = cursors.length * PAGE_SIZE + 1;
+  const range = { from: formatNumber(from, lang), to: formatNumber(from + rows.length - 1, lang) };
+  const countryOf = (id: string) => { const c = countries?.find((x) => x.id === id); return c ? nameFor(c, lang) : ''; };
+  return (
+    <div className="card bn-list" aria-busy={list.isPlaceholderData || undefined}>
+      <TableWrap label={t('beneficiaries.title')}>
         <table className="table bn-table">
           <thead>
             <tr>
               <th>{t('beneficiaries.col.ref')}</th>
               <th>{t('beneficiaries.col.head')}</th>
-              <th>{t('beneficiaries.col.familyType')}</th>
-              <th>{t('beneficiaries.col.dependents')}</th>
+              <th>{t('beneficiaries.col.country')}</th>
               <th>{t('beneficiaries.col.programs')}</th>
-              <th className="num">{t('beneficiaries.col.approved')}</th>
+              <th className="bn-center">{t('beneficiaries.col.dependents')}</th>
+              <th className="num">{t('beneficiaries.col.received')}</th>
+              <th>{t('beneficiaries.col.lastAssistance')}</th>
+              <th>{t('beneficiaries.col.approved')}</th>
               <th>{t('beneficiaries.col.zakat')}</th>
               <th>{t('beneficiaries.col.status')}</th>
             </tr>
@@ -146,28 +196,46 @@ function BeneficiaryList({ country }: { country: { countryId: string } }) {
             {rows.map((r) => (
               <tr key={r.id}>
                 <td className="bn-ref">{r.refCode ? <Ltr>{r.refCode}</Ltr> : t('beneficiaries.noRef')}</td>
-                <td dir="auto"><Link className="bn-name" to={`/beneficiaries/${r.id}?country=${country.countryId}`}>{nameOf(r.head, lang) || t('beneficiaries.noHead')}</Link></td>
-                <td>{r.familyType ? t(`intake.familyType.${r.familyType}`, { defaultValue: t('beneficiaries.other') }) : ''}</td>
-                <td className="num">{formatNumber(r.dependents, lang)}</td>
-                <td data-testid="programs-cell">{canPrograms && programs.data ? <ProgramChips names={programNames(r)} /> : formatNumber(r.programs.length, lang)}</td>
-                <td className="num bn-approved">{r.approvedAt ? <DateText>{formatDay(r.approvedAt, lang)}</DateText> : '—'}</td>
-                <td><ZakatStatus status={r.zakat} /></td>
-                <td><Badge tone={householdTone(r.status)}>{t(`beneficiaries.statuses.${r.status}`, { defaultValue: t('beneficiaries.other') })}</Badge></td>
+                <td>
+                  <Link className="bn-name" dir="auto" to={`/beneficiaries/${r.id}?country=${r.countryId}`}>{nameOf(r.head, lang) || t('beneficiaries.noHead')}</Link>
+                  <div className="bn-meta">{familyLine(r, t)}</div>
+                </td>
+                <td className="bn-nowrap">{countryOf(r.countryId)}</td>
+                <td data-testid="programs-cell">
+                  {programs ? <ProgramChips names={r.programs.map((p) => programs.find((x) => x.id === p.id)).filter((x): x is ProgramRow => Boolean(x)).map((x) => nameFor(x, lang))} /> : formatNumber(r.programs.length, lang)}
+                </td>
+                <td className="bn-center bn-strong">{formatNumber(r.dependents, lang)}</td>
+                <td className="num bn-strong">{r.receivedYtdUsd ? <Ltr>{usdText(r.receivedYtdUsd.replace('.', ''), lang, false)}</Ltr> : '—'}</td>
+                <td className="bn-date">{r.lastAssistanceOn ? <DateText>{formatDay(r.lastAssistanceOn, lang)}</DateText> : '—'}</td>
+                <td className="bn-date">{r.approvedOn ? <DateText>{formatDay(r.approvedOn, lang)}</DateText> : '—'}</td>
+                <td><ZakatStatus status={r.zakat} short /></td>
+                <td><Badge tone={householdTone(r.status)} compact>{t(`beneficiaries.statuses.${r.status}`, { defaultValue: t('beneficiaries.other') })}</Badge></td>
               </tr>
             ))}
           </tbody>
         </table>
-        </TableWrap>
+      </TableWrap>
+      <div className="bn-foot">
+        <span aria-live="polite">{total === undefined ? t('beneficiaries.showingUnknown', range) : t('beneficiaries.showing', { ...range, total: formatNumber(total, lang) })}</span>
+        <div className="bn-pager">
+          <button type="button" className="neutral" disabled={cursors.length === 0 || list.isPlaceholderData} onClick={() => setCursors(cursors.slice(0, -1))}>{t('beneficiaries.previous')}</button>
+          <button type="button" className="neutral" disabled={!next || list.isPlaceholderData} onClick={() => setCursors([...cursors, next!])}>{t('beneficiaries.next')}</button>
         </div>
-      )}
-      {list.hasNextPage && (
-        <button type="button" className="neutral bn-more" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>{t('common.loadMore')}</button>
-      )}
-    </section>
+      </div>
+    </div>
   );
 }
 
+const WITH_CHILDREN = ['two_parents', 'single_mother', 'single_father', 'kin', 'nonkin'];
+
+/** "Single mother · 2 children": the family type, and the dependents where that type has children. */
+function familyLine(r: HouseholdRow, t: ReturnType<typeof useTranslation>['t']): string {
+  if (!r.familyType) return '';
+  const type = t(`beneficiaries.familyShort.${r.familyType}`, { defaultValue: t('beneficiaries.other') });
+  return WITH_CHILDREN.includes(r.familyType) && r.dependents > 0 ? `${type} · ${t('beneficiaries.children', { n: r.dependents })}` : type;
+}
+
 function ProgramChips({ names }: { names: string[] }) {
-  if (names.length === 0) return <>-</>;
+  if (names.length === 0) return <>—</>;
   return <span className="bn-programs">{names.map((n) => <span key={n} className="chip" dir="auto">{n}</span>)}</span>;
 }

@@ -18,8 +18,10 @@ main { padding-block: var(--sp-32) var(--sp-56); padding-inline: var(--sp-40); }
 }
 .page-header-text { display: flex; flex-direction: column; gap: var(--sp-4); min-inline-size: 0; }
 .page-header h1 { margin: 0; overflow-wrap: anywhere; }
+:root:not([lang='ar']) .page-header h1:not([dir='auto']) { line-height: 1; }
 /* A title that is user data (a name, dir=auto) may be Arabic with diacritics on an English page: give it body line spacing. */
 .page-header h1[dir='auto'] { line-height: var(--lh-body); }
+.page-subtitle { margin: 0; max-inline-size: 48.75rem; font-size: var(--fs-large); line-height: 1.4; color: var(--c-slate); }
 .page-header-actions { display: flex; flex-wrap: wrap; gap: var(--sp-12); }
 
 .eyebrow {
@@ -160,7 +162,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 /* A radio group drawn as pills (ui/PillGroup.tsx). The input covers the pill, so keyboard focus and clicks land on it. */
 .pill-group { display: flex; flex-direction: column; gap: var(--sp-8); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .pill-group > legend { padding: 0; margin-block-end: var(--sp-8); font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
-.pill-group > legend.visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.visually-hidden, .pill-group > legend.visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pill-group .field-error { margin-block-start: var(--sp-2); }
 .pill-choices { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 .pill-choice {
@@ -229,7 +231,8 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 }
 
 /* ---------- Tables ---------- */
-.table-wrap { overflow-x: auto; max-inline-size: 100%; }
+/* position: a visually hidden column label is absolute; without this it would sit outside the scroll box and widen the page. */
+.table-wrap { position: relative; overflow-x: auto; max-inline-size: 100%; }
 .table { inline-size: 100%; border-collapse: collapse; font-size: var(--fs-control); }
 .table th {
   padding: var(--sp-10) var(--sp-8);

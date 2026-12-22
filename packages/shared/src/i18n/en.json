@@ -7,7 +7,6 @@
     "tags": "Tags",
     "home": "Dashboard",
     "beneficiaries": "Beneficiaries",
-    "distributions": "Distributions",
     "settings": "Settings",
     "next": "Next",
     "back": "Back",
@@ -29,19 +28,18 @@
     "viewsLabel": "Beneficiary views",
     "allBeneficiaries": "All beneficiaries",
     "byProgram": "By program",
-    "homeMatches": "Possible same home",
     "reviewDone": "Completed reviews",
     "invitations": "Invitations",
     "logAssistance": "Log assistance",
     "ledger": "Wakalah & held zakat",
-    "reviewMoney": "Money",
     "partners": "Partners",
-    "reviewDistributions": "Distributions",
     "consentMigration": "Consent migration",
     "consentFollowUp": "Consent follow-up",
-    "reviewMessaging": "Messaging",
     "messaging": "Messaging",
-    "messages": "Messages"
+    "messages": "Messages",
+    "more": "More",
+    "reviewWaiting": "{n} waiting",
+    "distributionsQr": "Distributions & QR"
   },
   "shell": {
     "logoHome": "Third Pillar home",
@@ -50,7 +48,8 @@
     "roleAllCountries": "all countries",
     "workspaceHint": "HQ view · switch to work inside one country",
     "workspaceLocked": "You only see {country} records",
-    "pickCountry": "Choose a country in the sidebar to see this page."
+    "pickCountry": "Choose a country in the sidebar to see this page.",
+    "workspaceOne": "Showing {country} only"
   },
   "lang": {
     "switch": "العربية"
@@ -303,7 +302,6 @@
     "oneOff": "One time",
     "monthly": "Monthly",
     "oneOffField": "One-time program (logged as one-off aid; no enrollment needed)",
-    "oneOffToggle": "One time: {name}",
     "err": {
       "notFound": "This program no longer exists. Reload the page to see the current list.",
       "codeExists": "A program with the code \"{code}\" already exists. Choose a different code for the new program.",
@@ -324,7 +322,8 @@
     "chooseChildren": "Choose children to put forward",
     "chooseChildrenHelp": "On Confirm in program fit, staff choose which children under 18 with the Orphan tag to put forward.",
     "extraCashDetails": "Ask for extra cash details",
-    "extraCashDetailsHelp": "On Confirm in program fit, staff record what the cash is for and the amount requested."
+    "extraCashDetailsHelp": "On Confirm in program fit, staff record what the cash is for and the amount requested.",
+    "frequencyOf": "Frequency of {name}"
   },
   "rates": {
     "title": "Rates",
@@ -727,7 +726,9 @@
       "notFound": "This pair is not in your country's list any more. It may have been removed; refresh the page.",
       "forbidden": "You need the Beneficiaries permission in this country to review same-home matches. Ask your Country Manager to give it to you.",
       "generic": "The change could not be saved. Try again; if it keeps failing, tell your System Admin."
-    }
+    },
+    "eyebrowIn": "{country} · staff review",
+    "back": "Back to Needs review"
   },
   "byProgram": {
     "title": "By program",
@@ -737,11 +738,20 @@
     "statusLabel": "Enrollment status",
     "all": "All",
     "status": {"active": "Active", "waiting_list": "Pending", "completed": "Completed", "ended": "Cancelled"},
-    "col": {"name": "Name", "familyId": "Family ID", "covers": "Covers", "status": "Status", "enrolled": "Enrolled", "lastAid": "Last aid", "caseWorker": "Case worker"},
+    "col": {"name": "Beneficiary", "familyId": "Family ID", "covers": "Covers", "status": "Status", "enrolled": "Enrolled", "lastAid": "Last aid", "caseWorker": "Case worker"},
     "empty": "No families are enrolled in this program with this status.",
     "noPrograms": "No programs are offered in this country yet.",
-    "csv": "Download CSV",
-    "csvFailed": "The CSV could not be downloaded. Try again."
+    "csv": "Export list",
+    "csvFailed": "The CSV could not be downloaded. Try again.",
+    "subtitle": "Choose a program to see every family enrolled, their status and when they joined.",
+    "programs": "Programs",
+    "countries": "Country workspace",
+    "oneOff": "One time",
+    "monthly": "Monthly",
+    "newDistribution": "New distribution for this program",
+    "searchLabel": "Search beneficiaries",
+    "search": "Search name, ID or phone",
+    "noMatch": "No family matches. Clear the search or choose another status."
   },
   "beneficiaries": {
     "tags": {
@@ -753,7 +763,7 @@
     "title": "Beneficiaries",
     "eyebrow": "Records",
     "household": "Family record",
-    "search": "Search by name, phone, reference or ID number",
+    "search": "Search",
     "status": "Status",
     "any": "Any",
     "source": "Intake source",
@@ -764,7 +774,22 @@
     "saved": "Saved.",
     "zakat": {
       "label": "Zakat",
-      "none": "not assessed"
+      "none": "not assessed",
+      "short": {
+        "eligible": "Eligible",
+        "not_eligible_nisab": "Owns nisab",
+        "not_eligible_banu_hashim": "Banu Hashim",
+        "not_eligible_non_muslim": "Sadaqah only",
+        "needs_review": "Needs review",
+        "none": "Not assessed"
+      },
+      "filter": {
+        "eligible": "Zakat eligible",
+        "not_eligible_nisab": "Not eligible – owns nisab",
+        "not_eligible_banu_hashim": "Not eligible – Banu Hashim",
+        "not_eligible_non_muslim": "Not eligible – sadaqah only",
+        "needs_review": "Needs review"
+      }
     },
     "statuses": {
       "draft": "Draft",
@@ -776,19 +801,24 @@
       "inactive": "Inactive"
     },
     "sources": {
-      "staff": "Staff",
+      "staff": "Staff (manual)",
+      "public_link": "Public form",
+      "invitation": "Invitation link",
       "import": "Import"
     },
     "col": {
-      "ref": "Reference",
-      "head": "Head of family",
+      "ref": "ID",
+      "head": "Head of household",
       "familyType": "Family type",
       "dependents": "Dependents",
       "programs": "Programs",
       "zakat": "Zakat",
       "status": "Status",
       "approved": "Approved",
-      "name": "Name"
+      "name": "Name",
+      "country": "Country",
+      "received": "Received (YTD)",
+      "lastAssistance": "Last assistance"
     },
     "roles": {
       "head": "Head",
@@ -922,7 +952,33 @@
       "invalidAnswers": "These answers cannot be assessed. Check the amounts."
     },
     "program": "Program",
-    "collectedTwice": "Collected twice"
+    "collectedTwice": "Collected twice",
+    "eyebrowIn": "{country} · records",
+    "searchHint": "Name, ID, phone or national ID",
+    "country": "Country",
+    "allCountries": "All countries",
+    "allPrograms": "All programs",
+    "anyStatus": "Any status",
+    "anySource": "Any source",
+    "zakatStatus": "Zakat status",
+    "people": "{adults, plural, one {# adult} other {# adults}} · {dependents, plural, one {# dependent} other {# dependents}}",
+    "exportCsv": "Export CSV",
+    "exportFailed": "The CSV could not be downloaded. Check the connection and try again.",
+    "newIntake": "+ New intake",
+    "showing": "Showing {from}–{to} of {total}",
+    "showingUnknown": "Showing {from}–{to}",
+    "previous": "Previous",
+    "next": "Next",
+    "children": "{n, plural, one {# child} other {# children}}",
+    "familyShort": {
+      "two_parents": "Two parents",
+      "single_mother": "Single mother",
+      "single_father": "Single father",
+      "kin": "Related caretaker",
+      "nonkin": "Non-related caretaker",
+      "no_children": "No children",
+      "elderly": "Elderly · lives alone"
+    }
   },
   "notifications": {
     "title": "Notifications",
@@ -1061,18 +1117,20 @@
     "title": "Needs review",
     "intro": "Everything waiting for a staff decision, in one queue.",
     "views": {
-      "open": "Open",
-      "done": "Completed"
+      "money": "Money",
+      "distributions": "Distributions",
+      "messaging": "Messaging"
     },
     "kindsLabel": "Type",
-    "allKinds": "All types",
+    "allKinds": "All",
     "kinds": {
-      "application": "Pending application review",
+      "application": "Pending Application Review",
       "safeguarding_visit": "Safeguarding visit",
       "missing_documents": "Missing documents",
       "zakat_review": "Zakat review",
       "message_problem": "Message problem",
-      "reply": "New reply"
+      "reply": "New reply",
+      "same_home": "Possible same home"
     },
     "scope": "Show",
     "allCountry": "Everything in this country",
@@ -1195,7 +1253,8 @@
       "deny": "Denied",
       "visit": "Visit done",
       "zakat": "Zakat decided",
-      "handled": "Handled"
+      "handled": "Handled",
+      "documents": "Documents complete"
     },
     "err": {
       "program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
@@ -1359,6 +1418,46 @@
       "decidedLine": "{outcome} on {date}",
       "decidedReason": "Reason: {reason}",
       "loadFailed": "The list could not be loaded. Reload to try again."
+    },
+    "allIn": "All in {country}",
+    "waiting": "{n, plural, =0 {Waiting since today} one {Waiting # day} other {Waiting # days}}",
+    "unassigned": "Unassigned",
+    "overdue": "Overdue",
+    "view": "View",
+    "compare": "Compare",
+    "pair": "{a} and {b}",
+    "people": "{n, plural, one {# person} other {# people}}",
+    "missing": "{doc} missing for {n, plural, one {# person} other {# people}}",
+    "safeguardingWhat": "Home visit and safeguarding check before approval",
+    "source": {
+      "staff": "Entered by staff",
+      "import": "Imported from a file",
+      "invitation": "Submitted via invitation link",
+      "public_link": "Submitted via the public form"
+    },
+    "done": {
+      "subtitle": "Reviews that have been decided: approved, added to a waiting list or denied.",
+      "within": "Completed within",
+      "range": {
+        "1": "Last 24 hours",
+        "7": "Last 7 days",
+        "30": "Last 30 days"
+      },
+      "in": {
+        "1": "in the last 24 hours",
+        "7": "in the last 7 days",
+        "30": "in the last 30 days"
+      },
+      "between": "from {from} to {to}",
+      "custom": "Custom dates",
+      "from": "From",
+      "to": "To",
+      "apply": "Apply",
+      "order": "The first date must be before the last one.",
+      "total": "{n, plural, one {# review completed} other {# reviews completed}}",
+      "by": "Decided by {name}",
+      "bySystem": "Closed by the system",
+      "empty": "No reviews were completed in this period."
     }
   },
   "import": {
@@ -2079,7 +2178,7 @@
     "invitation_cancelled": "This invitation was cancelled. Invite the person again instead.",
     "invitation_link_closed": "This link no longer works (it expired, was cancelled or was already used). Send a new link instead.",
     "country_required": "This request needs a country. Choose the country you are working in, then try again.",
-    "country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there.",
+    "country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there. If you could open it before, it may have been locked: reload the page.",
     "country_mismatch": "The country in the address and the x-country-id header differ. Send the same country id in both.",
     "location_not_found": "This location does not exist in this country. Reload the list; it may belong to another country, or ask a Country Manager to check it.",
     "partner_not_found": "This partner does not exist. Reload the partner list; ask a Country Manager or System Admin if it should be there.",
@@ -2195,7 +2294,8 @@
     "inbound_media_not_found": "This attachment is not kept. Ask the family to send it again as a picture, PDF or voice note.",
     "inbound_not_assignable": "This reply was not found, is already linked to a household, or comes from a number nobody knows (a System Admin assigns those). Reload the replies.",
     "household_country_mismatch": "The household is not in the selected country. Choose a household of this country.",
-    "person_not_in_household": "The person is not a living member of this household. Choose a member of the household."
+    "person_not_in_household": "The person is not a living member of this household. Choose a member of the household.",
+    "export_too_large": "One CSV file holds at most {max} families, and this list has more. Choose a program, status or country to narrow the list, then export each part."
   },
   "distributions": {
     "overrideReasons": {
@@ -2266,7 +2366,8 @@
         "fileType": "This file type is not accepted, so the sheet was not attached. Use a PDF, JPEG, PNG or WebP file.",
         "fileSize": "This file is larger than 10 MB, so the sheet was not attached. Scan it at a lower resolution and try again.",
         "uploadFailed": "The file could not be uploaded, so the sheet was not attached. Check the connection and try again."
-      }
+      },
+      "noneViewOnly": "There are no distributions yet. A Country Manager or a Case Worker creates them; they will show here."
     },
     "kinds": {
       "cash": "Cash",
@@ -3153,7 +3254,7 @@
     "footnote": "Resend sends a new link with a fresh period and cancels the old one. Expired and cancelled links show a friendly page asking the person to contact Third Pillar.",
     "closedBanner": "Applications are switched off for this country, so invitations cannot be sent. A Country Manager can switch them on in the country settings.",
     "form": {
-      "title": "Invite to apply",
+      "title": "Invite someone to apply",
       "close": "Close",
       "tabs": "How many people",
       "one": "One person",
@@ -3180,7 +3281,11 @@
       "sent": "The invitation to {name} is queued. It goes out when messaging allows.",
       "another": "Invite another person",
       "needName": "Enter the person’s name.",
-      "needContact": "Enter a WhatsApp or mobile number."
+      "needContact": "Enter a WhatsApp or mobile number.",
+      "intro": "Sends a personal application link to a potential beneficiary. It works for one application and expires after the country’s invitation period.",
+      "introIn": "Sends a personal {country} application link to a potential beneficiary. It works for one application and expires after the country’s invitation period.",
+      "country": "Country",
+      "pickCountry": "Choose a country"
     },
     "bulk": {
       "paste": "Paste one person per line: name, number, email (email is optional)",
@@ -3427,15 +3532,13 @@
   "messages": {
     "title": "Messages",
     "eyebrow": "Automatic SMS & WhatsApp",
-    "intro": "Sent in each family’s preferred language. WhatsApp first; SMS if WhatsApp fails or they have no WhatsApp. Phone numbers are partly hidden and message texts are never shown here.",
+    "intro": "Sent in each family’s preferred language. WhatsApp first; SMS if WhatsApp fails or they have no WhatsApp.",
     "tabsLabel": "Message views",
     "tabs": {
       "sent": "Sent",
       "queued": "Queued",
       "attention": "Needs attention",
-      "replies": "Replies",
-      "templates": "Templates",
-      "types": "Message types"
+      "replies": "Replies"
     },
     "awaiting": "We could not confirm whether this message was sent. Check before resending.",
     "noNumber": "No phone number",
@@ -3530,7 +3633,7 @@
       "distribution_reminder": "Distribution reminder"
     },
     "types": {
-      "help": "Choose which automatic messages this country sends, and when. A message goes only to families who agreed to it, and only when an approved template is mapped.",
+      "help": "Only families who agreed to a message receive it.",
       "names": {
         "invitation": "Invitation to apply",
         "application_received": "Application received",
@@ -3548,9 +3651,9 @@
         "not_approved": "When staff deny an application",
         "additional_document": "When a staff member rejects an upload or requests a new document"
       },
-      "manual": "Manual only. Sent by staff from Beneficiaries, Invite to apply, never automatically.",
+      "manual": "Sent ad hoc by staff from Beneficiaries → Invite to apply, never automatically",
       "timingLabel": "When to send",
-      "repeatLabel": "Also",
+      "repeatLabel": "then",
       "send": "send",
       "timing": {
         "immediate": "immediately",
@@ -3567,7 +3670,15 @@
         "late": "again on the day, and every 3 days during late collection"
       },
       "appliesToNew": "Applies to new schedules",
-      "noTemplate": "No approved template is mapped. Map one under Templates."
+      "noTemplate": "No approved template is mapped, so this cannot be switched on. A System Admin can map one in Admin & settings → Messaging.",
+      "title": "Messages",
+      "automated": "Automated",
+      "automatedHelp": "Sent by the system when something happens.",
+      "manualTitle": "Ad hoc / manual · sent by staff",
+      "manualHelp": "Never sent automatically. Staff send these when needed.",
+      "manualOnly": "Manual only",
+      "sentMonth": "{n} sent this month",
+      "by": "by WhatsApp, or SMS if it fails"
     },
     "detail": {
       "title": "Message details",
@@ -3610,7 +3721,7 @@
       "earlierUnknown": "This number is not on file: its earlier replies are ticked. Untick any this family did not send.",
       "submit": "Assign to this family",
       "cancel": "Cancel",
-      "done": "Linked {{count}} replies to the family."
+      "done": "Linked {count} replies to the family."
     },
     "replies": {
       "help": "Replies from families (other than STOP and START). Nobody answers them automatically: call or message the family if they need a response.",
@@ -3634,7 +3745,43 @@
         "disabled": "Disabled",
         "missing": "Missing in Twilio",
         "not_submitted": "Not sent to WhatsApp (SMS only)"
-      }
+      },
+      "title": "Message templates",
+      "back": "Back to Messages"
+    },
+    "editTemplates": "Edit Message Templates",
+    "month": {
+      "label": "This month",
+      "sent": "Sent this month",
+      "sentSub": "automatic and one-off",
+      "delivered": "Delivered",
+      "deliveredSub": "{n} failed",
+      "whatsapp": "By WhatsApp",
+      "whatsappSub": "{p} by SMS",
+      "cost": "Cost this month",
+      "costSub": "as charged so far"
+    },
+    "safeguards": {
+      "title": "Safeguards",
+      "quiet": "Quiet hours {from}–{to} local time. Messages wait until they end.",
+      "stop": "Families can reply STOP. They are then reached by phone call only.",
+      "content": "Messages never mention zakat status, ID numbers or amounts owed.",
+      "twice": "The same message is never sent twice to one family within 24 hours."
+    },
+    "providers": {
+      "title": "Providers",
+      "whatsapp": "WhatsApp Business",
+      "sms": "SMS",
+      "state": {
+        "connected": "Connected",
+        "unavailable": "Not found in Twilio",
+        "not_set": "No sender chosen"
+      },
+      "paused": "Sending is paused, so messages wait. A System Admin can resume it in Admin & settings."
+    },
+    "recent": {
+      "title": "Recent messages",
+      "note": "A failed WhatsApp message is tried once by SMS, then flagged for a phone call"
     }
   },
   "permissionLabels": {

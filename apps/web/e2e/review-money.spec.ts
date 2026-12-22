@@ -45,7 +45,7 @@ test('a Case Worker has no Money tab', async ({ page }) => {
   await page.goto('/review');
   const tabs = page.getByRole('navigation', { name: 'Beneficiary views' });
   await expect(tabs.getByRole('link', { name: 'Needs review' })).toBeVisible();
-  await expect(tabs.getByRole('link', { name: 'Money' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Money' })).toHaveCount(0);
 });
 
 test('a Country Manager approves a pool reversal and it leaves the list', async ({ page }) => {
@@ -53,7 +53,7 @@ test('a Country Manager approves a pool reversal and it leaves the list', async 
   const seen = await open(page, meWith(CM, ['country_manager']), state, {
     [`POST /api/reversals/${R1}/decision`]: () => { state.reversals = []; return reversal(R1, 'pool', { status: 'done' }); },
   });
-  await expect(page.getByRole('link', { name: 'Money' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: 'Money' })).toHaveAttribute('aria-pressed', 'true');
   const card = page.getByTestId('money-reversal-item');
   await expect(card).toContainText('Needs a Country Manager approval.');
   await expect(card).toContainText('Country Manager: waiting');

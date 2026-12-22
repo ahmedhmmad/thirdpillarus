@@ -11,14 +11,18 @@ export interface QueueItem {
   id: string;
   kind: 'application' | 'safeguarding_visit' | 'missing_documents' | 'zakat_review' | 'message_problem' | 'reply';
   status: 'open' | 'done';
-  household: { id: string; refCode: string | null; status: string; familyType: string | null; head: { nameAr: string | null; nameEn: string | null } | null };
+  household: { id: string; refCode: string | null; status: string; familyType: string | null; head: { nameAr: string | null; nameEn: string | null } | null; source: string; people: number };
+  /** On missing_documents items: what is missing, and for how many people. */
+  missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null;
+  assignee: { nameAr: string | null; nameEn: string | null } | null;
+  decider: { nameAr: string | null; nameEn: string | null } | null;
   person: { id: string; nameAr: string | null; nameEn: string | null } | null;
   zakat: { status: string; reason: string | null } | null;
   assignedTo: string | null;
   createdAt: string;
   decidedAt: string | null;
   decidedBy: string | null;
-  decision: { decision?: string; outcome?: string; handled?: boolean } | null;
+  decision: { decision?: string; outcome?: string; handled?: boolean; reason?: string; programIds?: string[] } | null;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);

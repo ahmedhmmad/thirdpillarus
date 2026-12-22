@@ -2,31 +2,31 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { apiErrorText } from '../../api/error-text';
-import { nameFor, useCountries } from '../../api/hooks';
+import { useCountries } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
-import { WorkspaceGate } from '../../app/WorkspaceGate';
+import { BeneficiaryGate, BeneficiaryHeader } from '../../app/BeneficiaryHeader';
 import { screenCountry } from '../../app/workspace-model';
 import type { Lang } from '../../i18n/format';
 import { Badge } from '../../ui/Badge';
 import { EmptyState } from '../../ui/EmptyState';
 import { Notice } from '../../ui/Field';
 import { DateText, Ltr } from '../../ui/Ltr';
-import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { useMe } from '../auth/me';
-import { BulkInvite } from './BulkInvite';
-import { InviteDialog } from './InviteDialog';
+import { InvitePanel } from './InvitePanel';
 import { canCopy, channelText, detailText, resendKey } from './invitation-text';
 import { cancelInvitation, dayText, fetchLink, resendInvitation, statusTone, STATUSES, useAction, useInvitationCounts, useInvitations, useRefreshInvitations, type InvitationRow } from './invitations-api';
 import './invitations.css';
 
+/** The mockup's pills. Queued and Delivered are steps between Sent and Opened: their rows show under All. */
+const PILLS = STATUSES.filter((s) => s !== 'queued' && s !== 'delivered');
+
 /** Invitations (Invitations.dc.html): who was invited to apply, what became of each link, and the actions on it. */
 export function InvitationsPage() {
-  const { t } = useTranslation();
   const me = useMe().data;
   const allowed = (me?.countries ?? []).filter((c) => c.permissions.includes('invitations'));
   const at = screenCountry(useWorkspace().value, allowed);
-  if (at.kind !== 'ok') return <WorkspaceGate className="page inv-page" eyebrow={t('invitations.eyebrow')} title={t('invitations.title')} kind={at.kind} />;
+  if (at.kind !== 'ok') return <BeneficiaryGate className="page inv-page" kind={at.kind} />;
   return <Screen key={at.country.countryId} countryId={at.country.countryId} />;
 }
 
@@ -38,7 +38,7 @@ function Screen({ countryId }: { countryId: string }) {
   const [status, setStatus] = useState('');
   const [text, setText] = useState('');
   const q = useDeferredValue(text);
-  const [panel, setPanel] = useState<'closed' | 'one' | 'many'>('closed');
+  const [panel, setPanel] = useState(false);
   const [cancelling, setCancelling] = useState<InvitationRow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const counts = useInvitationCounts(countryId).data ?? {};
@@ -49,30 +49,14 @@ function Screen({ countryId }: { countryId: string }) {
 
   return (
     <section className="page inv-page">
-      <PageHeader
-        eyebrow={country ? `${t('invitations.eyebrow')} · ${nameFor(country, i18n.language)}` : t('invitations.eyebrow')}
-        title={t('invitations.title')}
-        actions={<button type="button" className="primary" disabled={!open} onClick={() => setPanel(panel === 'closed' ? 'one' : 'closed')}>{`＋ ${t('invitations.invite')}`}</button>}
-      />
-      <p className="inv-help">{t('invitations.intro')}</p>
+      <BeneficiaryHeader
+        subtitle={t('invitations.intro')}
+        actions={<button type="button" className="primary" disabled={!open} aria-expanded={panel} onClick={() => setPanel(!panel)}>{`＋ ${t('invitations.invite')}`}</button>}
+      >
+        {panel && <InvitePanel countryIds={[countryId]} onClose={() => setPanel(false)} />}
+      </BeneficiaryHeader>
       {!open && <Notice kind="error">{t('invitations.closedBanner')}</Notice>}
       {notice && <Notice kind="ok">{notice}</Notice>}
-      {panel !== 'closed' && (
-        <section className="card inv-panel" aria-labelledby="inv-panel-h">
-          <div className="inv-panel-head">
-            <h2 id="inv-panel-h">{t('invitations.form.title')}</h2>
-            <button type="button" className="neutral compact" onClick={() => setPanel('closed')}>{t('invitations.form.close')}</button>
-          </div>
-          <div role="group" aria-label={t('invitations.form.tabs')} className="inv-modes">
-            {(['one', 'many'] as const).map((m) => (
-              <button key={m} type="button" className="pill" aria-pressed={panel === m} onClick={() => setPanel(m)}>{t(`invitations.form.${m}`)}</button>
-            ))}
-          </div>
-          {panel === 'one'
-            ? <InviteDialog countryId={countryId} onSent={() => void refresh()} />
-            : <BulkInvite countryId={countryId} onSent={() => void refresh()} />}
-        </section>
-      )}
       {cancelling && (
         <CancelPanel
           key={cancelling.id}
@@ -85,7 +69,7 @@ function Screen({ countryId }: { countryId: string }) {
       <div className="inv-filters">
         <div role="group" aria-label={t('invitations.statusLabel')} className="inv-pills">
           <button type="button" className="pill" aria-pressed={status === ''} onClick={() => setStatus('')}>{`${t('invitations.all')} · ${total}`}</button>
-          {STATUSES.map((s) => (
+          {PILLS.map((s) => (
             <button key={s} type="button" className="pill" aria-pressed={status === s} onClick={() => setStatus(s)}>{`${t(`invitations.status.${s}`)} · ${counts[s] ?? 0}`}</button>
           ))}
         </div>
@@ -150,7 +134,7 @@ function Row({ row: r, countryId, lang, onCancel, onDone }: { row: InvitationRow
           {r.status === 'submitted' && r.householdId && <Link className="inv-view" to={`/beneficiaries/${r.householdId}`}>{t('invitations.viewApplication')}</Link>}
           {r.canAct && (
             <>
-              <button type="button" className="neutral compact" disabled={resend.isPending} onClick={() => resend.mutate()}>{t(resendKey(r))}</button>
+              <button type="button" className="compact" disabled={resend.isPending} onClick={() => resend.mutate()}>{t(resendKey(r))}</button>
               {canCopy(r) && <button type="button" className="inv-linkbtn" disabled={copy.isPending} onClick={() => copy.mutate()}>{copied ? `${t('invitations.copied')} ✓` : t('invitations.copy')}</button>}
               {canCopy(r) && <button type="button" className="inv-linkbtn inv-danger" onClick={onCancel}>{t('invitations.cancel')}</button>}
             </>
