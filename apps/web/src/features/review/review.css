@@ -34,6 +34,7 @@
 .rv-next-title:lang(en) { letter-spacing: 0.06em; text-transform: uppercase; }
 .rv-next-line { display: flex; gap: var(--sp-8); align-items: flex-start; color: var(--c-navy); }
 .rv-next-line .icon { flex: none; margin-block-start: 2px; }
+.rv-next-line [dir='ltr'] { white-space: nowrap; }
 .rv-next-address { display: block; font-size: var(--fs-control); color: var(--c-slate); }
 .rv-calls { display: flex; flex-direction: column; gap: var(--sp-4); margin: 0 0 var(--sp-8); padding: 0; list-style: none; }
 .rv-aid-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-12); }
