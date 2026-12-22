@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Inject, Injectable } from '@nestjs/common';
 import { ContextIdFactory, ModuleRef, Reflector } from '@nestjs/core';
+import { namedPermission } from '@bms/shared';
 import { AUTHENTICATED_KEY, PERMISSION_KEY, PUBLIC_KEY, permissionDenied, type PermissionMeta } from '../../platform/permission';
 import { sql, type Kysely } from 'kysely';
 import { DB_TOKEN, type DB } from '../../platform/db';
@@ -67,7 +68,7 @@ export class PermissionGuard implements CanActivate {
         return true;
       }
       // Say what is missing (the web shows errors.permission_denied with it): the first required permission held in no open country.
-      const missing = meta.anyOf ? meta.permission : required[Math.max(0, held.findIndex((s) => s.size === 0))]!;
+      const missing = meta.anyOf ? namedPermission(meta.anyOf) : required[Math.max(0, held.findIndex((s) => s.size === 0))]!;
       throw permissionDenied(missing, false);
     }
 
@@ -90,8 +91,8 @@ export class PermissionGuard implements CanActivate {
       ctx.actingRole = (await perms.actingRole(ctx.userId, countryId, required)) ?? undefined;
       return true;
     }
-    // Say what is missing (the web shows errors.permission_denied with it): the first permission the user lacks, or the first listed of an any-of.
-    const missing = meta.anyOf ? meta.permission : required[has.findIndex((h) => !h)]!;
+    // Say what is missing (the web shows errors.permission_denied with it): the first permission the user lacks, or the least one that would open an any-of route.
+    const missing = meta.anyOf ? namedPermission(meta.anyOf) : required[has.findIndex((h) => !h)]!;
     throw permissionDenied(missing, true);
   }
 

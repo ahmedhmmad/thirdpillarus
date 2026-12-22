@@ -23,7 +23,7 @@ describe('apiErrorText', () => {
   });
   it('says who can do it: the roles from the guard, or worked out from the permission, in the user language', () => {
     const fromGuard = new ApiError(403, { error: 'permission_denied', missingPermission: 'intake', params: { needsRole: 'country_manager, case_worker, intake_only' } });
-    expect(apiErrorText(fromGuard, en.t)).toContain(`Only ${en.t('roles.country_manager')}, ${en.t('roles.case_worker')}, ${en.t('roles.intake_only')} can do this`);
+    expect(apiErrorText(fromGuard, en.t)).toContain(`It usually comes with: ${en.t('roles.country_manager')}, ${en.t('roles.case_worker')}, ${en.t('roles.intake_only')}. Ask a System Admin`);
     const derived = apiErrorText(new ApiError(403, { error: 'permission_denied', missingPermission: 'intake' }), ar.t);
     expect(derived).toContain(ar.t('roles.case_worker'));
     expect(derived).not.toContain('case_worker');

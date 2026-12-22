@@ -172,6 +172,7 @@ export class ProgramsController {
   @Permission('programs', 'global')
   @ApiBody({ description: 'TestProgramRulesSchema: {householdId, rules}' })
   @ApiResponse({ status: 404, description: 'program_not_found or household_not_found' })
+  @ApiResponse({ status: 403, description: 'permission_denied: also needs beneficiaries in the family\'s country' })
   testRules(@Param('id', new ZodPipe(uuidSchema)) id: string, @Body(new ZodPipe(TestProgramRulesSchema)) body: TestProgramRulesInput, @Req() req: { ctx: RequestCtx }): Promise<RuleTestResult> {
     return this.rules.testProgramRules(req.ctx, id, body.householdId, body.rules);
   }

@@ -215,12 +215,24 @@ Each action must pass all three checks:
 - **Added (5):** approve applications, approve overrides and corrections, rates, ledger record and spend, ledger payout and revoke.
 
 ### Locked permissions (no per-person override can grant them outside these roles)
-- **Document types, country settings, programs and users:** System Admin only.
+- **Document types, country settings and users:** System Admin only. *(Amended 2026-12-22: programs are no longer locked; see "Per-person permissions".)*
 - **Zakat settings:** a separate locked permission, held by System Admin and **Sharia Reviewer** only.
 - **Rates and ledger** (receipt, payout, reversal, opening balances): **Finance only**. System Admin does not hold them.
 - **Held-zakat spends at a distribution** are the exception. They are posted by the money service on the **distribution's authority**: a Case Worker assigned to that distribution can trigger the spend journal only through a collection, never directly.
 - **Approve applications, overrides and corrections:** Country Manager and System Admin.
 - **Medical:** off by default for every role, and granted per person.
+
+### Per-person permissions (added 2026-12-22)
+- **A role gives defaults.** A System Admin can tick or untick any permission for one person, per country, on Users → Edit user, except the locked ones above. Someone who differs from their role shows as "customised", with "Reset to role defaults".
+- **View and edit are separate** for programs, distributions and records. Edit includes view; taking view away takes edit away too. The codes are `programs_view`/`programs`, `distributions_view`/`distributions` and `records`/`records_edit`.
+- **Two roles have a ceiling.** View Only: dashboard, beneficiaries, records, medical, export. Intake Only: dashboard, intake, invitations.
+- **Programs are global.** Someone given `programs` in one country edits program rules for every country. They can offer or copy a program, or set its amounts and dates, only where they hold the permission. The one-off setting is shared, so changing it needs the permission in every country.
+- **Nobody changes their own permissions;** another System Admin must. Two active System Admins who can manage users must remain.
+- **A System Admin counts in every country.** For them, users, document types, zakat settings, messaging settings and the consent migration are one answer for the whole organisation: unticked in one country means unticked in all.
+- **An old form cannot undo a newer change.** If the person's access changed after the form was opened, saving is refused, and the form shows what they have now.
+- **Combined duties are warned about, not blocked.** Intake + log assistance + approve, or edit distributions + approve, needs a confirmation, and the confirmation is logged.
+- **Every change is logged:** who, whom, which permission, country, old and new value.
+- **The server decides** every request from the person's actual permissions, in the API and in `app.staff_has_permission`.
 
 ### Separation of duties
 - A Case Worker can't approve their own intake.

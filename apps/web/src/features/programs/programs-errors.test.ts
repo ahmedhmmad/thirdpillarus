@@ -16,8 +16,8 @@ describe('programError', () => {
     expect(text(ar, e)).toContain('food');
     expect(text(ar, e)).not.toMatch(/programs\.err|English for logs/);
   });
-  it('a forbidden write names the Programs permission and who to ask', () => {
-    expect(text(en, new ApiError(403, { error: 'forbidden' }))).toMatch(/Programs permission.*System Admin/);
+  it('a forbidden write names the Edit programs permission and who to ask', () => {
+    expect(text(en, new ApiError(403, { error: 'forbidden' }))).toMatch(/Edit programs permission.*System Admin/);
     expect(text(ar, new ApiError(403, { error: 'forbidden' }), 'patch')).not.toMatch(/programs\.err/);
   });
   it('unreachable server and unknown failures have their own text', () => {

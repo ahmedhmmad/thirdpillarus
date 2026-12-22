@@ -5,30 +5,32 @@ import type { AllProgramRules } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, useCountries, useList } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
+import { WorkspaceGate } from '../../app/WorkspaceGate';
 import { formatNumber, type Lang } from '../../i18n/format';
 import { Badge } from '../../ui/Badge';
 import { EmptyState } from '../../ui/EmptyState';
 import { Notice } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
-import { countriesWith, hasPermission, useMe } from '../auth/me';
+import { hasPermission, useMe } from '../auth/me';
+import { permissionMissing } from '../auth/RequirePermission';
 import { amountText, ruleChips, ruleNames, runsText, settingsIn, type ProgramRow } from './program-model';
 import './programs.css';
 
 export const settingsPath = (countryId: string, programId?: string): string => `/program-settings?in=${countryId}${programId ? `&program=${programId}` : ''}`;
 
-/** Programs (Programs.dc.html): the catalogue of one country. A Case Worker (programs_view) sees the same table without Settings. */
+/** Programs (Programs.dc.html): the catalogue of one country. Where the person holds only programs_view, the same table without Settings. */
 export function Programs() {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const me = useMe().data;
   const ws = useWorkspace().value;
   const [sp, setSp] = useSearchParams();
-  const readOnly = !hasPermission(me, 'programs');
-  const mine = countriesWith(me, readOnly ? 'programs_view' : 'programs');
+  const mine = (me?.countries ?? []).filter((c) => c.permissions.includes('programs') || c.permissions.includes('programs_view'));
   const allowed = ws === 'all' ? mine : mine.filter((c) => c.countryId === ws);
   const country = allowed.find((c) => c.countryId === sp.get('in')) ?? allowed[0];
   const countryId = country?.countryId ?? '';
+  const readOnly = !country?.permissions.includes('programs'); // it can be given in one country only
   const countries = useCountries().data?.items;
   const nameOfCountry = (id: string, code: string) => { const row = countries?.find((c) => c.id === id); return row ? nameFor(row, lang) : code; };
   const countryName = country ? nameOfCountry(country.countryId, country.code) : '';
@@ -40,6 +42,7 @@ export function Programs() {
   const rows = inCountry(countryId);
   const names = ruleNames(t, lang, rules.data?.tagNames ?? {}, all);
 
+  if (me && !country) return <WorkspaceGate className="page" title={t('programs.title')} kind="forbidden" forbidden={permissionMissing(t, 'programs_view')} />;
   return (
     <section className="page">
       <PageHeader eyebrow={readOnly ? undefined : t('nav.admin')} title={t('programs.title')} actions={readOnly ? undefined : (

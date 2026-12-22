@@ -7,6 +7,7 @@ import {
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
+import { permissionDenied } from '../../platform/permission';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { FormError } from './form-settings.errors';
 import { PARENT_STATUS, householdRuleFacts, readMedicalFacts } from '../families/tagging';
@@ -187,6 +188,8 @@ export class TagsService {
       if (!(await sql`select 1 from programs where id = ${programId}::uuid`.execute(tx)).rows[0]) throw programNotFound(programId);
       const loaded = await householdRuleFacts(tx, ctx, householdId);
       if (!loaded) throw householdNotFound();
+      // The answer tells about the family, so editing programs is not enough: Beneficiaries in its country too.
+      if (!ctx.beneficiariesCountryIds?.includes(loaded.countryId)) throw permissionDenied('beneficiaries', true);
       const { facts } = loaded;
       return { ...evaluate(rules, facts), facts };
     });

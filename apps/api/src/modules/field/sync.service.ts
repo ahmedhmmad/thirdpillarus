@@ -5,6 +5,7 @@ import {
 } from '@bms/shared';
 import { z } from 'zod';
 import { pgCode } from '../../platform/errors';
+import { rolesWith } from '../../platform/permission';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { CollectionsService } from '../distributions/collections.service';
 import type { OfflineOptions } from '../distributions/offline-policy';
@@ -87,7 +88,7 @@ export class SyncService {
       if (!d) {
         return { id, status: 'rejected', error: 'distribution_not_found', params: {} };
       }
-      if (!d.mayRecord) return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions' } };
+      if (!d.mayRecord) return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions', needsRole: rolesWith('distributions') } };
       // The staff member's own queue, or a Country Manager of the country (for a staff member who cannot sign in again), and then only
       // when the owner themselves holds the distributions permission in this country: nobody is credited with a country they do not work in.
       if (ctx.userId !== device.ownerId && !(d.lead && d.ownerMayRecord)) {

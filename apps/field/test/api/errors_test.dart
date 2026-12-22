@@ -74,6 +74,32 @@ void main() {
     expect(text, isNot(contains('country_manager')));
   });
 
+  testWidgets('a missing permission names it and the roles that bring it', (
+    tester,
+  ) async {
+    const refused = ApiError(
+      code: 'permission_denied',
+      status: 403,
+      params: {
+        'missingPermission': 'distributions',
+        'needsRole': 'country_manager, case_worker',
+      },
+    );
+    final en = await textFor(tester, refused, 'en');
+    expect(en, contains('the Edit distributions permission'));
+    expect(
+      en,
+      contains('It usually comes with: Country Manager, Case Worker.'),
+    );
+    expect(en, contains('Ask a System Admin'));
+    final ar = await textFor(tester, refused, 'ar');
+    expect(ar, contains('تعديل التوزيعات'));
+    expect(ar, contains('مدير الدولة'));
+    expect(ar, contains('أخصائي الحالات'));
+    expect(ar, isNot(contains('_')));
+    expect(ar, isNot(contains('{')));
+  });
+
   testWidgets('an unknown code shows the generic text, never the raw code', (
     tester,
   ) async {

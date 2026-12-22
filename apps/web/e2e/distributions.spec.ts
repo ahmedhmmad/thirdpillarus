@@ -186,7 +186,7 @@ test('Edit loads the distribution and its families (two calls), and a 409 on sav
 test('a Case Worker without the distributions permission gets the permission page', async ({ page }) => {
   await mockApi(page, { ...manager, countries: [{ ...manager.countries[0]!, permissions: ['dashboard', 'beneficiaries'] }] }, distributionRoutes);
   await page.goto('/distributions');
-  await expect(page.getByRole('alert')).toContainText('Distributions permission');
+  await expect(page.getByRole('alert')).toContainText('the View distributions permission');
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Distributions' })).toHaveCount(0);
 });
 

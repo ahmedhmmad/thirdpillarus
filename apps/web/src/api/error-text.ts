@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { ROLE_PERMISSIONS, ROLES } from '@bms/shared';
+import { rolesHolding, type PermissionName } from '@bms/shared';
 import { ApiError } from './client';
 
 const LABELED = new Set(['needsPermission', 'missingPermission', 'needsRole']);
@@ -34,7 +34,7 @@ export function refusal(e: unknown): Refusal {
   for (const [k, v] of Object.entries({ ...(typeof b.missingPermission === 'string' ? { missingPermission: b.missingPermission } : {}), ...params })) vars[k] = asText(v);
   // A 403 that names no roles (an older API): the roles holding the missing permission, so the text still says who can do it.
   if (vars.missingPermission && !vars.needsRole) {
-    const roles = ROLES.filter((r) => (ROLE_PERMISSIONS[r] as readonly string[]).includes(vars.missingPermission!));
+    const roles = rolesHolding(vars.missingPermission as PermissionName);
     vars.needsRole = (roles.length ? roles : ['system_admin']).join(', ');
   }
   return { code: typeof b.error === 'string' ? b.error : null, status: e.status, vars };

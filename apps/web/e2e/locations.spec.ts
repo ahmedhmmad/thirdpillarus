@@ -6,6 +6,15 @@ import { LOCATIONS } from './partners-fixtures';
 
 const manager = { ...financeMe, name_en: 'Manager', countries: [{ countryId: EG, code: 'EG', roles: ['country_manager'], permissions: ['dashboard', 'locations', 'distributions'] }] };
 
+test('someone given only Locations gets there from the sidebar, and no link leads to a page they cannot open', async ({ page }) => {
+  await mockApi(page, { ...manager, countries: [{ ...manager.countries[0]!, roles: ['finance'], permissions: ['dashboard', 'locations'] }] }, { 'GET /api/locations': LOCATIONS });
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Distributions' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: en.locations.title })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New location' })).toBeVisible();
+  await expect(page.getByRole('link', { name: en.locations.back })).toHaveCount(0);
+});
+
 test('an invalid map link shows the mockup note and disables Save; a valid one enables it', async ({ page }) => {
   await mockApi(page, manager, { 'GET /api/locations': LOCATIONS });
   await page.goto('/locations');

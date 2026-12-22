@@ -10,7 +10,7 @@ import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang 
 /** Roles decision (2026-12-21): System Admin sees distributions view only; Case Worker sees programs view only. */
 const sysAdmin = {
   ...manager, id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email: 'admin@example.org', name_en: 'Admin', name_ar: 'مدير', isSystemAdmin: true,
-  countries: manager.countries.map((c) => ({ ...c, roles: ['system_admin'], permissions: ['dashboard', 'beneficiaries', 'records', 'distributions_view', 'programs', 'audit'] })),
+  countries: manager.countries.map((c) => ({ ...c, roles: ['system_admin'], permissions: ['dashboard', 'beneficiaries', 'records', 'distributions_view', 'locations', 'programs', 'audit'] })),
 };
 const worker = {
   id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', email: 'cw@example.org', name_ar: 'أمل', name_en: 'Amal', locale: 'en', isSystemAdmin: false,
@@ -23,7 +23,7 @@ forEachLook('distributions-list-view-only', async ({ page, lang, vp }) => {
   await page.goto('/distributions');
   await expect(page.locator('.page-header h1')).toHaveText(T.distributions.list.title);
   await expect(page.getByRole('link', { name: T.distributions.list.new })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: T.distributions.list.locations })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: T.distributions.list.locations })).toHaveCount(1); // Locations is a permission of its own, which System Admin holds
   await expect(page.locator('.dl-attach')).toHaveCount(0);
   await expectNoPageOverflow(page);
   await expectContrast(page, 'main.app-main *');

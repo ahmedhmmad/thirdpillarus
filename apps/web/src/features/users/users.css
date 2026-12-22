@@ -8,13 +8,36 @@
 .us-hint { margin: 0; font-size: var(--fs-meta); color: var(--c-slate); }
 
 .us-list { padding-block: var(--sp-4); padding-inline: var(--sp-20); }
-.us-table { min-inline-size: 36rem; }
+.us-table { min-inline-size: 56rem; }
 .us-user-name { display: block; font-weight: 700; color: var(--c-navy); overflow-wrap: anywhere; }
 .us-user-email { display: block; font-size: var(--fs-meta); color: var(--c-slate-2); }
-.us-roles { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
+.us-line { display: block; }
+.us-held { font-size: var(--fs-meta); color: var(--c-slate); }
 .us-manage-cell { text-align: end; white-space: nowrap; }
 
-.manage { padding: var(--sp-16); background: var(--c-page); }
+/* Edit user: the navy-edged card above the list. */
+.us-panel { display: flex; flex-direction: column; gap: var(--sp-14); }
+.us-panel h2 { margin: 0; }
+.us-panel h2:focus { outline: none; }
+.manage, .us-edit, .us-fields { display: flex; flex-direction: column; gap: var(--sp-14); }
+.us-fields { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.us-edit .field > input[readonly] { background: var(--c-page); }
+.us-edit .label { font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
+.us-block { display: flex; flex-direction: column; gap: var(--sp-8); }
+.us-role { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); }
+.us-role > .field { inline-size: 100%; }
+button.us-quiet { align-self: flex-start; min-block-size: var(--h-button-quiet); padding-inline: 0; border: 0; background: transparent; color: var(--c-navy); font-size: var(--fs-meta); text-decoration: underline; }
+.us-perms-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10); }
+.us-perms-head > button.us-quiet { align-self: center; }
+.us-perms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--sp-12); }
+.us-perm { display: flex; align-items: flex-start; gap: var(--sp-10); font-size: var(--fs-body); }
+.us-perm > input { flex: none; inline-size: var(--sp-20); block-size: var(--sp-20); margin: var(--sp-2) 0 0; }
+.us-perm > span { display: flex; flex-direction: column; min-inline-size: 0; }
+.us-perm-name { font-weight: 600; }
+.us-perm-note { font-size: var(--fs-meta); color: var(--c-slate); }
+.us-perm-warn { display: block; color: var(--tone-warn-fg); }
+.us-duties { display: flex; flex-direction: column; gap: var(--sp-8); }
+.us-duties > p { margin: 0; }
 .manage .grid { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
 
 /* Shown once: the password is isolated left to right and large enough to read aloud. */

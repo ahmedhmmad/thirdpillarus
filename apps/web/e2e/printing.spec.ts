@@ -56,7 +56,7 @@ test('a refused sheet says why and who is needed', async ({ page }) => {
   const noDist = { ...manager, countries: [{ ...manager.countries[0]!, permissions: ['dashboard'] }] };
   await mockApi(page, noDist);
   await page.goto(`/distributions/${PRINT_ID}/print`);
-  await expect(page.getByText(/Distributions/)).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('the Edit distributions permission');
   await expect(page.locator('main')).not.toContainText('distributions_');
 });
 

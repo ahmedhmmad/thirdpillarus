@@ -78,7 +78,7 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
   const counts = tally(rows);
   const lateCount = rows.filter((r) => r.collection?.late).length;
   const afterMainDay = todayIn(tz) > d.date;
-  // View only (System Admin): the same screen with no create, edit, mark, print or close controls.
+  // View only (distributions_view): the same screen with no create, edit, mark, print or close controls.
   const readOnly = !permissions.includes('distributions');
   const perms = {
     collecting: d.status === 'scheduled' && !readOnly, afterMainDay,

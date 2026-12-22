@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { defaultPermissions } from '@bms/shared';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { adminMe, GZ, mockApi } from '../helpers';
@@ -10,8 +11,8 @@ const NAVY = 'rgb(2, 21, 90)';
 
 const USERS = {
   items: [
-    { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', email: 'long.name.worker@example.org', nameEn: 'Worker With A Rather Long English Name', nameAr: LONG_AR_NAME, locale: 'ar', deactivatedAt: null, createdAt: '2026-01-01T00:00:00Z', roles: [{ countryId: GZ, role: 'case_worker' }] },
-    { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccd', email: 'gone@example.org', nameEn: 'Gone Person', nameAr: null, locale: 'en', deactivatedAt: '2026-06-01T00:00:00Z', createdAt: '2026-01-01T00:00:00Z', roles: [] },
+    { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', email: 'long.name.worker@example.org', nameEn: 'Worker With A Rather Long English Name', nameAr: LONG_AR_NAME, locale: 'ar', deactivatedAt: null, createdAt: '2026-01-01T00:00:00Z', roles: [{ countryId: GZ, role: 'case_worker' }], access: [{ countryId: GZ, roles: ['case_worker'], permissions: [...defaultPermissions(['case_worker']), 'programs'] }] },
+    { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccd', email: 'gone@example.org', nameEn: 'Gone Person', nameAr: null, locale: 'en', deactivatedAt: '2026-06-01T00:00:00Z', createdAt: '2026-01-01T00:00:00Z', roles: [], access: [] },
   ],
   nextCursor: null,
 };
@@ -23,11 +24,11 @@ forEachLook('users', async ({ page, lang, vp }) => {
   await expect(page.locator('.page-header h1')).toHaveText(T.users.title);
   await expect(page.locator('.page-header .eyebrow')).toHaveText(T.nav.admin);
 
-  // The table sits in a card, inside .table-wrap; names and emails are stacked; roles and status are badges.
+  // The table sits in a card, inside .table-wrap; names and emails are stacked; the status is a badge, and a person who differs from their role says so.
   const wrap = page.locator('.card .table-wrap');
   await expect(wrap.locator('table.table')).toBeVisible();
   await expect(wrap).toHaveCSS('overflow-x', 'auto');
-  await expect(wrap.locator('.badge.tone-info').first()).toBeVisible();
+  await expect(wrap).toContainText(T.users.roleCustomised.replace('{role}', T.roles.case_worker));
   await expect(wrap.locator('.badge.tone-neutral')).toHaveText(T.users.deactivated);
   await expect(wrap.locator('.us-user-name').first()).toHaveText(lang === 'ar' ? LONG_AR_NAME : USERS.items[0]!.nameEn);
   await expect(wrap.locator('.us-user-email').first()).toHaveText(USERS.items[0]!.email);
@@ -47,12 +48,7 @@ forEachLook('users', async ({ page, lang, vp }) => {
   await expect(page.locator('.us-add .grid').first()).toHaveCSS('grid-template-columns', /px/);
   await expectFocusVisible(page, invite);
 
-  // Manage: the grant, override and full-access sections are tiles; the first role select shows a focus ring.
-  await page.getByRole('button', { name: T.users.manage, exact: true }).first().click();
-  await expect(page.locator('.manage .tile')).toHaveCount(3);
-  await expectFocusVisible(page, page.locator('.manage select').nth(1));
   await expectNoClippedText(page, '.table td, .badge');
-  await expectNoPageOverflow(page);
   await expectContrast(page, 'main.app-main *');
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `users-${lang}-${vp}`);
@@ -91,4 +87,33 @@ forEachLook('users', async ({ page, lang, vp }) => {
   await expectFocusVisible(page, shown.getByRole('button').first());
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `users-shown-${lang}-${vp}`, { mask: [pw] });
+});
+
+forEachLook('users-edit', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(adminMe, lang), { 'GET /api/users': USERS });
+  await page.goto('/users');
+  await page.getByRole('button', { name: T.users.manage, exact: true }).first().click();
+  const form = page.getByRole('form', { name: T.users.editTitle });
+  await expect(form.getByText(T.users.customised, { exact: true })).toBeVisible();
+  await expect(form.getByRole('button', { name: T.users.reset })).toBeVisible();
+  await expect(form.getByText(T.users.programsGlobal)).toBeVisible();
+  // What this role cannot be given is disabled, with who can have it.
+  for (const p of ['document_types', 'zakat_settings', 'users'] as const) await expect(form.getByRole('checkbox', { name: T.users.perms[p].label })).toBeDisabled();
+  await expectFocusVisible(page, form.locator('select').first());
+  await expectNoClippedText(page, '.us-edit label, .us-edit button, .badge');
+  await expectNoPageOverflow(page);
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `users-edit-${lang}-${vp}`, { fullPage: true });
+
+  // A role that registers, approves and pays: the warning, and the box to tick.
+  await form.locator('select').first().selectOption('country_manager');
+  const warning = form.getByRole('alert');
+  await expect(warning).toContainText(T.users.dutiesWarning);
+  await expect(warning.getByRole('checkbox')).not.toBeChecked();
+  await expectNoPageOverflow(page);
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `users-edit-duties-${lang}-${vp}`, { fullPage: true });
 });

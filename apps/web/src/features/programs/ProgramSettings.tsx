@@ -10,6 +10,7 @@ import { api, ApiError } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
 import { nameFor, useCountries, useList } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
+import { WorkspaceGate } from '../../app/WorkspaceGate';
 import { formatNumber, type Lang } from '../../i18n/format';
 import { EmptyState } from '../../ui/EmptyState';
 import { Field, Notice } from '../../ui/Field';
@@ -18,6 +19,7 @@ import { PillGroup } from '../../ui/PillGroup';
 import { ProgramTag } from '../../ui/ProgramTag';
 import { TextInput } from '../../ui/inputs';
 import { countriesWith, hasPermission, useMe } from '../auth/me';
+import { permissionMissing } from '../auth/RequirePermission';
 import { FamilySelect } from '../tags/Subject';
 import { RuleEditor } from '../tags/RuleEditor';
 import { toRules } from '../tags/rules-model';
@@ -29,7 +31,7 @@ import './programs.css';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
-/** Program settings (EligibilityRules.dc.html): a country, a program, and everything about how it runs. System Admin only. */
+/** Program settings (EligibilityRules.dc.html): a country, a program, and everything about how it runs. Only the countries where the person holds `programs`. */
 export function ProgramSettings() {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
@@ -73,6 +75,7 @@ export function ProgramSettings() {
     onSuccess: async (_r, id) => { setOffer(''); await qc.invalidateQueries({ queryKey: ['programs'] }); setSp({ in: countryId, program: id }, { replace: true }); },
   });
 
+  if (me && !country) return <WorkspaceGate className="page" title={t('programs.settings.title')} kind="forbidden" forbidden={permissionMissing(t, 'programs')} />;
   return (
     <section className="page">
       <PageHeader eyebrow={t('programs.settings.eyebrow')} title={t('programs.settings.title')} subtitle={t('programs.settings.intro')} />
@@ -159,19 +162,16 @@ interface FormProps {
 /** Loads what the form needs for one program in one country. */
 function Loaded(props: FormProps) {
   const { t } = useTranslation();
-  const me = useMe().data;
   const { program, countryId } = props;
   const headers = { 'x-country-id': countryId };
   const settings = useQuery({ queryKey: ['program-settings', program.id, countryId], queryFn: () => api<ProgramCountrySettingsView>(`/api/programs/${program.id}/settings`, { headers }), retry: false });
   const rules = useQuery({ queryKey: ['program-rules'], queryFn: () => api<AllProgramRules>('/api/programs/rules'), retry: false });
-  const canPartners = ['partners', 'distributions'].some((p) => countriesWith(me, p).some((c) => c.countryId === countryId));
-  const partners = useQuery({ queryKey: ['partners', countryId], queryFn: () => api<{ items: PartnerRef[] }>('/api/partners?limit=200', { headers }), enabled: canPartners, retry: false });
-  const canLocations = ['locations', 'distributions'].some((p) => countriesWith(me, p).some((c) => c.countryId === countryId));
-  const locations = useQuery({ queryKey: ['locations', countryId, 'all'], queryFn: () => api<{ items: LocationChoice[] }>('/api/locations?limit=200', { headers }), enabled: canLocations, retry: false });
+  const partners = useQuery({ queryKey: ['partners', countryId], queryFn: () => api<{ items: PartnerRef[] }>('/api/partners?limit=200', { headers }), retry: false });
+  const locations = useQuery({ queryKey: ['locations', countryId, 'all'], queryFn: () => api<{ items: LocationChoice[] }>('/api/locations?limit=200', { headers }), retry: false });
 
   // A failed reload keeps the form, and what was typed in it, on the last answer: only a first load that failed shows the error.
   if ((settings.isError && !settings.data) || (rules.isError && !rules.data) || (partners.isError && !partners.data)) return <Notice kind="error">{settings.error ? apiErrorText(settings.error, t) : t('programs.settings.loadFailed')}</Notice>;
-  if (!settings.data || !rules.data || (canPartners && !partners.data)) return <p>{t('common.loading')}</p>;
+  if (!settings.data || !rules.data || !partners.data) return <p>{t('common.loading')}</p>;
   return <SettingsForm {...props} settings={settings.data} allRules={rules.data} partners={partners.data?.items ?? []} locations={locations.data?.items ?? null} />;
 }
 
