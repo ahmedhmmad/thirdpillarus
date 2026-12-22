@@ -2,7 +2,7 @@
 
 This is an operator checklist. No submission or deployment has been made. The Android debug APK is for controlled evaluation only.
 
-Only staging evaluation is authorized. The first planned distribution is an internal Android APK. The reported staging schema stops at 0069, before the Field migrations 0090–0097. Confirm server compatibility before testing connected workflows. Keep signing on hold until the owner names a backup custodian and authorizes signing. An unused key already exists. Do not generate a replacement. Preserve any debug installation with unsent work.
+Only staging evaluation is authorized. The first planned distribution is an internal Android APK. This app needs the server of the same revision: migrations 0099 to 0106 and their API. Staging had migrations up to 0098 on 22 December 2026, so deploy the merged revision to staging before testing connected workflows. Keep signing on hold until the owner names a backup custodian and authorizes signing. An unused key already exists. Do not generate a replacement. Preserve any debug installation with unsent work.
 
 ## Before signing
 

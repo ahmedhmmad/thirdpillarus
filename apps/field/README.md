@@ -47,12 +47,13 @@ flutter run -d emulator-5554 \
 ## Build an APK
 
 ```
-flutter build apk --release \
+flutter build apk --debug \
   --dart-define=API_BASE_URL=... --dart-define=COGNITO_DOMAIN=... \
   --dart-define=COGNITO_CLIENT_ID=... --dart-define=FIELD_SIGNING_PUBLIC_KEY=...
 ```
 
-The APK is at `build/app/outputs/flutter-apk/app-release.apk`. Release signing is not set up yet (debug keys).
+The APK is at `build/app/outputs/flutter-apk/app-debug.apk`; use it for local testing. A release build stops unless
+`android/key.properties` names the signing key (not in the repository): see `docs/runbooks/field-app-release.md`.
 
 ## Tests
 
