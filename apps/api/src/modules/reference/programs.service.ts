@@ -137,16 +137,17 @@ export class ProgramsService {
     }
     const s = (await sql<{
       active: boolean; first_month: number; day: number; on_date: string | null; start_time: string | null; end_time: string | null; location_id: string; location_name: string;
-      location_active: boolean; fund_rule: FundRule; late_days: number; days_before: number; add_families: boolean;
+      location_active: boolean; fund_rule: FundRule; late_days: number; days_before: number; add_families: boolean; created_months: string[];
     }>`select s.active, s.first_month, s.day, to_char(s.on_date, 'YYYY-MM-DD') as on_date, to_char(s.start_time, 'HH24:MI') as start_time, to_char(s.end_time, 'HH24:MI') as end_time,
-          s.location_id, l.name as location_name, l.active as location_active, s.fund_rule, s.late_days, s.days_before, s.add_families
+          s.location_id, l.name as location_name, l.active as location_active, s.fund_rule, s.late_days, s.days_before, s.add_families,
+          array(select to_char(q.period, 'YYYY-MM') from distribution_schedule_runs q where q.schedule_id = s.id and q.distribution_id is not null and q.period >= date_trunc('month', now() - interval '1 day')::date order by q.period) as created_months
         from distribution_schedules s join locations l on l.id = s.location_id
         where s.program_id = ${programId}::uuid and s.country_id = ${countryId}::uuid`.execute(tx)).rows[0];
     return {
       ...toSettings(r),
       schedule: s ? {
         active: s.active, firstMonth: s.first_month, day: s.day, onDate: s.on_date, startTime: s.start_time, endTime: s.end_time, locationId: s.location_id,
-        locationName: s.location_name, locationActive: s.location_active, fundRule: s.fund_rule, lateDays: s.late_days, daysBefore: s.days_before, addFamilies: s.add_families,
+        locationName: s.location_name, locationActive: s.location_active, fundRule: s.fund_rule, lateDays: s.late_days, daysBefore: s.days_before, addFamilies: s.add_families, createdMonths: s.created_months,
       } : null,
     };
   }

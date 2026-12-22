@@ -142,15 +142,18 @@ export interface ProgramDefaults { aidKind?: AidKind; aidUnit?: RecipientUnit; a
 
 /**
  * The form after another program is chosen: its usual kind, amount, currency and recipient. A suggestion only: once staff have typed an
- * amount or picked other kinds of aid (`prev` is what the last program filled in), everything stays as they left it.
+ * amount or picked other kinds of aid (`prev` is what the last program filled in), everything stays as they left it. Who the aid is for
+ * stays too once staff chose it or picked families (`picked`); the usual amount is then left empty, as it is for the other recipient.
  */
-export function withProgram(f: DistributionForm, programId: string, next: ProgramDefaults | undefined, prev: ProgramDefaults | undefined, currencies: readonly CurrencyCode[]): DistributionForm {
+export function withProgram(f: DistributionForm, programId: string, next: ProgramDefaults | undefined, prev: ProgramDefaults | undefined, currencies: readonly CurrencyCode[], picked = false): DistributionForm {
   const chosen = { ...f, programId };
   const typed = Object.entries(f.amounts).some(([k, v]) => v.trim() !== '' && !(prev?.amount && k === (prev.aidKind ?? 'cash') && v === prev.amount.amount));
   const otherKinds = f.kinds.length !== 1 || f.kinds[0] !== (prev?.aidKind ?? 'cash');
   if (typed || otherKinds) return chosen;
-  if (!next) return { ...chosen, kinds: ['cash'], amounts: {} };
+  const keepUnit = picked || f.unit !== (prev?.aidUnit ?? 'household');
+  if (!next) return { ...chosen, kinds: ['cash'], amounts: {}, unit: keepUnit ? f.unit : 'household' };
   const kind = next.aidKind ?? 'cash';
-  const amount = next.amount && currencies.includes(next.amount.currency) ? next.amount : null;
-  return { ...chosen, kinds: [kind], amounts: amount ? { [kind]: amount.amount } : {}, currency: amount?.currency ?? f.currency, unit: next.aidUnit ?? f.unit };
+  const unit = keepUnit ? f.unit : next.aidUnit ?? 'household';
+  const amount = next.amount && currencies.includes(next.amount.currency) && unit === (next.aidUnit ?? 'household') ? next.amount : null;
+  return { ...chosen, kinds: [kind], amounts: amount ? { [kind]: amount.amount } : {}, currency: amount?.currency ?? f.currency, unit };
 }

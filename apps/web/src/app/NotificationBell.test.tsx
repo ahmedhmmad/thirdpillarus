@@ -29,7 +29,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('schedule notices', () => {
   it('names the distribution made, how many families, and links to it', async () => {
     await open([]);
-    const link = screen.getByRole('link', { name: 'The schedule created a distribution of Orphans for 05 Jan 2027: 12 families added. 2 enrolled families could not be added: check them.' });
+    const link = screen.getByRole('link', { name: 'The schedule created a distribution of Orphans for 05 Jan 2027: 12 families added. 2 enrolled families were left out fully or partly: check zakat status, dates of birth and children now 18.' });
     expect(link.getAttribute('href')).toBe(`/distributions/d1?country=${GZ}`);
   });
   it('a blocked one says why and who can fix it; only a System Admin gets the link', async () => {

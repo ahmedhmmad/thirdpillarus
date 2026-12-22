@@ -7,7 +7,7 @@
 --     opened), or 'denied' with a hash of the family's facts then: the same facts are never suggested again.
 --   * program_suggestion_baselines: the families the job has looked at. What a family matches the first time is recorded, not suggested.
 --   * review_items.note is private text, so its value stays out of the audit trail (audit_row masks it).
--- Recovery: forward fix only (add-only). To undo: drop the two functions, the two tables, the owner_read policy and the two columns,
+-- Recovery: forward fix only (add-only). To undo: drop the two functions, the two tables, the two columns,
 -- restore review_items_open_household (0022) and the kind check of 0094.
 
 alter table review_items add column program_id uuid references programs (id);
@@ -62,8 +62,7 @@ grant select, insert, update on program_suggestions to app_api;
 select app.attach_audit('program_suggestions', array['facts_hash']);
 select app.attach_audit('program_suggestion_baselines');
 
-create policy owner_read on program_fit_decisions for select to app_owner using (true);
-
+-- program_fit_decisions is read through the owner_read policy of 0093.
 -- What the job evaluates: each country's active programs and their rules.
 create function app.suggestion_programs()
 returns table (country_id uuid, program_id uuid, rules jsonb)

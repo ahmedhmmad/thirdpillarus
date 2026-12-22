@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  AID_KINDS, HOUSEHOLD_FIELDS, LABEL_COLOURS, PROGRAM_CATEGORIES, type AidKind, type AllProgramRules, type Condition, type CurrencyCode, type ProgramCategory,
+  AID_KINDS, HOUSEHOLD_FIELDS, LABEL_COLOURS, PROGRAM_CATEGORIES, nextRunDay, type AidKind, type AllProgramRules, type Condition, type CurrencyCode, type ProgramCategory,
   type ProgramCountrySettingsView, type RuleTestResult, type Tag,
 } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
@@ -87,7 +87,7 @@ export function ProgramSettings() {
         )}
         <span className="ps-hint">{t('programs.settings.countryNote', { country: countryName })}</span>
       </div>
-      {programs.isPending || countries.isPending ? <p>{t('common.loading')}</p> : programs.isError || countries.isError ? <Notice kind="error">{t('programs.settings.loadFailed')}</Notice> : (
+      {programs.isPending || countries.isPending ? <p>{t('common.loading')}</p> : (programs.isError && !programs.data) || (countries.isError && !countries.data) ? <Notice kind="error">{t('programs.settings.loadFailed')}</Notice> : (
         <>
           <div className="ps-pick">
             <Field id="ps-program" label={t('programs.settings.program')}>{(id) => (
@@ -169,7 +169,8 @@ function Loaded(props: FormProps) {
   const canLocations = ['locations', 'distributions'].some((p) => countriesWith(me, p).some((c) => c.countryId === countryId));
   const locations = useQuery({ queryKey: ['locations', countryId, 'all'], queryFn: () => api<{ items: LocationChoice[] }>('/api/locations?limit=200', { headers }), enabled: canLocations, retry: false });
 
-  if (settings.isError || rules.isError || partners.isError) return <Notice kind="error">{settings.error ? apiErrorText(settings.error, t) : t('programs.settings.loadFailed')}</Notice>;
+  // A failed reload keeps the form, and what was typed in it, on the last answer: only a first load that failed shows the error.
+  if ((settings.isError && !settings.data) || (rules.isError && !rules.data) || (partners.isError && !partners.data)) return <Notice kind="error">{settings.error ? apiErrorText(settings.error, t) : t('programs.settings.loadFailed')}</Notice>;
   if (!settings.data || !rules.data || (canPartners && !partners.data)) return <p>{t('common.loading')}</p>;
   return <SettingsForm {...props} settings={settings.data} allRules={rules.data} partners={partners.data?.items ?? []} locations={locations.data?.items ?? null} />;
 }
@@ -369,7 +370,7 @@ function SettingsForm({ program, programs, countryId, countryName, localCurrency
           </fieldset>
         </section>
 
-        <ScheduleCard d={d} set={set} locations={locations} localCurrency={localCurrency} name={name} today={new Date().toISOString().slice(0, 10)} />
+        <ScheduleCard d={d} set={set} locations={locations} localCurrency={localCurrency} name={name} today={nextRunDay(Date.now())} createdMonths={settings.schedule?.createdMonths ?? []} />
 
         <section className="card tg-card" aria-labelledby="pr-h">
           <div className="tg-card-head">

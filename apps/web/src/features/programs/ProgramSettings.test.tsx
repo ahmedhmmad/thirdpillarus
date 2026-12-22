@@ -23,9 +23,14 @@ let programs: object[];
 let settings: Record<string, unknown>;
 let testAnswer: object;
 let refuse: string | null;
+/** Every read fails (writes still get through), and how many did. */
+let offline: boolean;
+let failed: number;
 beforeEach(() => {
   writes = [];
   refuse = null;
+  offline = false;
+  failed = 0;
   programs = [row(PROG, 'Orphans', [GZ]), row(OTHER, 'Rent', [EG])];
   settings = { countryId: GZ, frequency: 'monthly', amount: { amount: '50.00', currency: 'USD' }, slots: 260, startMonth: null, endMonth: null, schedule: null };
   testAnswer = { ok: true, results: [{ cond: {}, met: true }], facts: { tags: ['widow'], headTags: ['widow'], memberCount: 4, housing: 'renting', enrolments: [], anyCondition: null, highestUrgency: null } };
@@ -44,6 +49,7 @@ beforeEach(() => {
       if (method === 'PATCH') programs = programs.map((p) => ((p as { id: string }).id === PROG ? { ...p, ...body } : p));
       return ok({});
     }
+    if (offline) { failed += 1; return new Response('{}', { status: 503 }); }
     if (url.pathname === '/api/me') return ok(me);
     if (url.pathname === '/api/countries') return ok({ items: [{ id: GZ, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة', currency: 'ILS' }, { id: EG, code: 'EG', nameEn: 'Egypt', nameAr: 'مصر', currency: 'EGP' }], nextCursor: null });
     if (url.pathname === '/api/programs') return ok({ items: programs, nextCursor: null });
@@ -157,6 +163,28 @@ describe('Program settings', () => {
     type('Offer a program that already runs in another country', OTHER);
     fireEvent.click(screen.getByRole('button', { name: 'Offer in Gaza' }));
     await waitFor(() => expect(writes.at(-1)).toMatchObject({ path: `/api/programs/${OTHER}/countries`, body: { countryId: GZ } }));
+  });
+
+  it('does not promise a month that already has its distribution', async () => {
+    settings = { ...settings, schedule: { active: true, firstMonth: 1, day: 5, onDate: null, startTime: null, endTime: null, locationId: LOC, locationName: 'Office', locationActive: true, fundRule: 'zakat_only', lateDays: 0, daysBefore: 7, addFamilies: true, createdMonths: ['2027-01'] } };
+    mount();
+    const next = await screen.findByRole('group', { name: 'Next distributions this will create' });
+    expect(within(next).getAllByRole('listitem').map((x) => x.querySelector('strong')!.textContent)).toEqual(['Orphans – February 2027', 'Orphans – March 2027', 'Orphans – April 2027', 'Orphans – May 2027']);
+    expect(next.textContent).toContain('Already created: January 2027.');
+  });
+
+  it('keeps what was typed when a reload fails', async () => {
+    refuse = `/api/programs/${PROG}/partners`;
+    mount();
+    await screen.findByLabelText('Name (English)');
+    type('Name (English)', 'Orphans 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Masjid' }));
+    offline = true;
+    save();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Some of the changes were saved/);
+    await waitFor(() => expect(failed).toBeGreaterThan(2));
+    expect((screen.getByLabelText('Name (English)') as HTMLInputElement).value).toBe('Orphans 2');
+    expect(screen.getByRole('alert').textContent).toMatch(/Some of the changes were saved/);
   });
 
   it('asks before leaving unsaved changes', async () => {

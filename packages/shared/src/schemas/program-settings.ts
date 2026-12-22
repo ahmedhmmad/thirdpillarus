@@ -61,7 +61,8 @@ export type ProgramCountrySettingsInput = z.output<typeof ProgramCountrySettings
 
 /** GET of the same path. `lastRun`: what the nightly job last did for this schedule. */
 export interface ProgramCountrySettingsView extends ProgramCountrySettings {
-  schedule: (DistributionScheduleInput & { locationName: string; locationActive: boolean }) | null;
+  /** `createdMonths` (YYYY-MM, this month on): months that already have their distribution, even one cancelled since. They get no other. */
+  schedule: (DistributionScheduleInput & { locationName: string; locationActive: boolean; createdMonths: string[] }) | null;
 }
 
 export interface ProgramSharedSettings { category: ProgramCategory | null; labelColour: LabelColour; aidUnit: RecipientUnit; aidKind: AidKind }
@@ -113,6 +114,9 @@ export function scheduleDates(s: ScheduleRule, from: string, count: number): str
 
 const DAY_MS = 86_400_000;
 const addDays = (iso: string, n: number): string => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+
+/** The day of the job's next run (daily 03:30 UTC, already past midnight in every country served): the first date a schedule saved now can create. */
+export const nextRunDay = (nowMs: number): string => new Date(nowMs + 20.5 * 3_600_000).toISOString().slice(0, 10);
 
 /** The dates whose distribution is due to exist by `today`: not past, and no more than `daysBefore` days ahead. */
 export function scheduleDue(s: ScheduleRule & { daysBefore: number }, today: string): string[] {

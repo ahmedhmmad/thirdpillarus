@@ -15,9 +15,13 @@ const LEADS = [3, 7, 14];
 const shortDay = (iso: string, lang: Lang): string =>
   new Intl.DateTimeFormat(lang === 'ar' ? localeFor(lang) : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`)).replace('Sept', 'Sep');
 
+const monthYear = (iso: string, lang: Lang): string => new Intl.DateTimeFormat(localeFor(lang), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
+
 /** Distribution schedule (EligibilityRules.dc.html). How often and how much belong to the program; the rest applies only while the schedule is on. */
-export function ScheduleCard({ d, set, locations, localCurrency, name, today }: {
-  d: SettingsDraft; set: (change: Partial<SettingsDraft>) => void; locations: LocationChoice[] | null; localCurrency: CurrencyCode; name: string; today: string;
+export function ScheduleCard({ d, set, locations, localCurrency, name, today, createdMonths }: {
+  d: SettingsDraft; set: (change: Partial<SettingsDraft>) => void; locations: LocationChoice[] | null; localCurrency: CurrencyCode; name: string;
+  /** The first day a distribution can still be created for, and the months that already have theirs. */
+  today: string; createdMonths: readonly string[];
 }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
@@ -26,7 +30,10 @@ export function ScheduleCard({ d, set, locations, localCurrency, name, today }: 
   const choices = (locations ?? []).filter((l) => l.active || l.id === d.locationId);
   const amount = amountOf(d);
   const ready = amount && d.locationId && (!once || d.onDate) ? amount : null;
-  const dates = ready ? scheduleDates(scheduleRule(d), today, 4) : [];
+  const made = (iso: string) => createdMonths.includes(iso.slice(0, 7));
+  const planned = ready ? scheduleDates(scheduleRule(d), today, 4 + createdMonths.length) : [];
+  const dates = planned.filter((x) => !made(x)).slice(0, 4);
+  const done = planned.filter(made);
   const time = d.startTime && d.endTime ? `⁦${d.startTime}–${d.endTime}⁩` : d.startTime || d.endTime;
   const late = Number(d.lateDays) || 0;
   return (
@@ -102,7 +109,8 @@ export function ScheduleCard({ d, set, locations, localCurrency, name, today }: 
           <div className="ps-next" role="group" aria-labelledby="ps-next-h">
             <h3 id="ps-next-h">{t('programs.schedule.next')}</h3>
             {!d.active && <p className="ps-inactive">{t('programs.schedule.inactive')}</p>}
-            {!ready ? <p>{t('programs.schedule.nextIncomplete')}</p> : dates.length === 0 ? <p>{t('programs.schedule.nextNone')}</p> : (
+            {done.length > 0 && <p>{t('programs.schedule.monthDone', { months: done.map((x) => monthYear(x, lang)).join(lang === 'ar' ? '، ' : ', ') })}</p>}
+            {!ready ? <p>{t('programs.schedule.nextIncomplete')}</p> : dates.length === 0 ? done.length === 0 && <p>{t('programs.schedule.nextNone')}</p> : (
               <ul>
                 {dates.map((iso) => (
                   <li key={iso}>

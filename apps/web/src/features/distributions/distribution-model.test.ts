@@ -50,6 +50,12 @@ describe('withProgram', () => {
     expect(pick({ ...start, kinds: ['cash', 'blankets'] }, 'p1', vouchers).kinds).toEqual(['cash', 'blankets']);
     expect(pick({ ...pick(start, 'p1', vouchers), amounts: { clothing_voucher: '40' } }, 'p2', cash, vouchers).amounts).toEqual({ clothing_voucher: '40' });
   });
+  it('keeps the recipient once staff chose it or picked families, and then leaves the amount for the other recipient empty', () => {
+    const a = pick(start, 'p2', cash);
+    expect(withProgram(a, 'p1', vouchers, cash, ['EGP', 'USD'], true)).toMatchObject({ programId: 'p1', kinds: ['clothing_voucher'], amounts: {}, unit: 'household' });
+    expect(pick({ ...start, unit: 'person' }, 'p2', cash).unit).toBe('person');
+    expect(pick(pick(start, 'p1', vouchers), '', undefined, vouchers).unit).toBe('household');
+  });
   it('leaves out an amount in a currency this country does not use here', () => {
     expect(pick(start, 'p1', { ...vouchers, amount: { amount: '9.00', currency: 'ILS' } })).toMatchObject({ amounts: {}, currency: 'EGP' });
   });

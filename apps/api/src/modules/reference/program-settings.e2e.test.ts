@@ -78,10 +78,13 @@ describe('program settings', () => {
     const amount = { amount: '50.00', currency: 'USD' };
     const schedule = { active: true, firstMonth: 1, day: 5, onDate: null, startTime: '10:00', endTime: '13:00', locationId: loc, fundRule: 'zakat_only', lateDays: 14, daysBefore: 7, addFamilies: true };
     const ok = await h.put(`/api/programs/${p.id}/settings`, admin, { ...base, amount, schedule }).set(inC(gz)).set('accept-language', 'ar').expect(200);
-    expect(ok.body.schedule).toEqual({ ...schedule, locationName: 'Hall', locationActive: true });
+    expect(ok.body.schedule).toEqual({ ...schedule, locationName: 'Hall', locationActive: true, createdMonths: [] });
     expect(await h.admin(`select title_lang from distribution_schedules where program_id = $1`, [p.id])).toEqual([{ title_lang: 'ar' }]);
     expect((await put(p.id, admin, { ...base, amount, schedule: { ...schedule, locationId: locEg } }).expect(404)).body.error).toBe('location_not_found');
     expect((await put(p.id, admin, { ...base, schedule }).expect(422)).body.error).toBe('validation_failed'); // no amount
+    // a month that has its distribution is named, so the page does not promise another
+    await h.admin(`select app.schedule_run((select id from distribution_schedules where program_id = $1), '2031-01-05', 'T')`, [p.id]);
+    expect((await get(p.id, admin).expect(200)).body.schedule.createdMonths).toEqual(['2031-01']);
     await h.admin(`update locations set active = false where id = $1`, [loc]);
     expect((await put(p.id, admin, { ...base, amount, schedule }).expect(422)).body.message).toContain('closed');
     await put(p.id, admin, { ...base, amount, schedule: { ...schedule, active: false } }).expect(200);

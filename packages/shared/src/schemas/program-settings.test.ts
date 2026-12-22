@@ -1,3 +1,4 @@
+import { nextRunDay } from './program-settings';
 import { describe, expect, it } from 'vitest';
 import { distributionTitle, ProgramCountrySettingsSchema, scheduleDates, scheduleDue, type ScheduleRule } from './program-settings';
 
@@ -62,4 +63,9 @@ describe('ProgramCountrySettingsSchema', () => {
     expect(ok({ slots: 0 })).toBe(false);
     expect(ok({ schedule: { ...schedule, startTime: '13:00', endTime: '10:00' } })).toBe(false);
   });
+});
+
+it('the next run is today until 03:30 UTC, then tomorrow', () => {
+  expect(nextRunDay(Date.parse('2026-12-31T03:29:00Z'))).toBe('2026-12-31');
+  expect(nextRunDay(Date.parse('2026-12-31T03:31:00Z'))).toBe('2027-01-01');
 });

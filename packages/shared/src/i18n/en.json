@@ -477,6 +477,7 @@
       "addFamilies": "Add every family with an Active enrollment automatically",
       "next": "Next distributions this will create",
       "nextIncomplete": "Fill in the schedule to see them.",
+      "monthDone": "Already created: {months}. Each month is created once. To replace a cancelled one, use New distribution.",
       "nextNone": "None: the date has passed, or no month of the cycle is inside the program’s months.",
       "inactive": "Nothing is created while the program is Inactive.",
       "perFamily": "{amount} per family",
@@ -1149,7 +1150,7 @@
     "override_added": "A family was added to a distribution at the table and needs your review",
     "export_threshold": "{name} requested {count} PDF exports in 24 hours",
     "schedule_created": "The schedule created a distribution of {program} for {date}: {count, plural, =0 {no families added} one {# family added} other {# families added}}.",
-    "schedule_left_out": "{count, plural, one {# enrolled family could not be added} other {# enrolled families could not be added}}: check them.",
+    "schedule_left_out": "{count, plural, one {# enrolled family was left out fully or partly} other {# enrolled families were left out fully or partly}}: check zakat status, dates of birth and children now 18.",
     "schedule_blocked": {
       "program_inactive": "The distribution of {program} for {date} was not created: the program is Inactive. A System Admin can switch it on or stop the schedule.",
       "location_closed": "The distribution of {program} for {date} was not created: its location is closed. A System Admin can choose another in Program settings.",

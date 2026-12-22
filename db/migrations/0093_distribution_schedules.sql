@@ -108,8 +108,8 @@ declare
   v_dist uuid;
   v_n int;
   v_ref text;
+  v_rows int := 0;
   v_added int := 0;
-  v_families int := 0;
   v_left int := 0;
   v_day_start timestamptz;
 begin
@@ -156,7 +156,9 @@ begin
   if s.add_families then
     v_day_start := p_date::timestamp at time zone s.time_zone;
     -- The families: approved, with an active enrollment in this program and country. The person the aid is for is the head, or each child:
-    -- the child the enrollment names, the children chosen in Program fit, or (when the program does not choose) every child under 18.
+    -- the child the enrollment names, the children chosen in Program fit, or (when the program does not choose) every child.
+    -- `fits`: under 18 on the day, unless staff named the person on the enrollment. A child with no date of birth, or one who has
+    -- turned 18, is not listed; the family then counts as left out, so staff look at it instead of the child going missing.
     with fam as (
       select e.household_id, array_agg(e.person_id) filter (where e.person_id is not null) as named, bool_or(e.person_id is null) as whole
       from public.enrollments e
@@ -164,40 +166,43 @@ begin
       where e.program_id = s.program_id and e.country_id = s.country_id and e.status = 'active' and h.status in ('active', 'active_imported')
       group by e.household_id
     ), who as (
-      select f.household_id, hd.id as person_id
+      select f.household_id, hd.id as person_id, true as fits
       from fam f
       left join lateral (select q.id from public.persons q where q.household_id = f.household_id and q.role_in_household = 'head' and not q.deceased
                           order by q.created_at, q.id limit 1) hd on true
       where s.aid_unit = 'household'
       union all
-      select f.household_id, q.id
+      select f.household_id, q.id, q.id = any (coalesce(f.named, '{}')) or coalesce(q.dob > (p_date - interval '18 years')::date, false)
       from fam f
       join public.persons q on q.household_id = f.household_id and not q.deceased
       where s.aid_unit = 'person' and (
         q.id = any (coalesce(f.named, '{}'))
         or (f.whole and case when s.choose_children
               then exists (select 1 from public.program_fit_decisions d where d.household_id = f.household_id and d.program_id = s.program_id and q.id = any (d.child_person_ids))
-              else q.role_in_household in ('child', 'other_child') and q.dob > (p_date - interval '18 years')::date end))
+              else q.role_in_household in ('child', 'other_child') and (q.dob is null or q.dob > (p_date - interval '18 years')::date) end))
     ), ok as (
       select w.household_id, w.person_id
       from who w
-      where s.fund_rule <> 'zakat_only' or exists (
+      where w.fits and (s.fund_rule <> 'zakat_only' or exists (
         select 1 from public.zakat_eligibility_determinations z
         where z.person_id = w.person_id and z.country_id = s.country_id and z.status = 'eligible'
-          and z.valid_from <= v_day_start and (z.valid_to is null or z.valid_to > v_day_start))
+          and z.valid_from <= v_day_start and (z.valid_to is null or z.valid_to > v_day_start)))
     ), ins as (
       insert into public.distribution_recipients (country_id, distribution_id, household_id, person_id, station_id, via, added_by)
       select s.country_id, v_dist, o.household_id, case when s.aid_unit = 'person' then o.person_id end, null, 'listed', null from ok o
       returning household_id
     )
-    select (select count(*) from ins), (select count(*) from fam), (select count(*) from fam f where not exists (select 1 from ok o where o.household_id = f.household_id))
-      into v_added, v_families, v_left;
-    update public.distributions set recipients_total = v_added where id = v_dist;
+    select (select count(*) from ins), (select count(distinct household_id) from ins),
+           (select count(*) from fam f where not exists (select 1 from ok o where o.household_id = f.household_id)
+              or exists (select 1 from who w where w.household_id = f.household_id and not exists (select 1 from ok o where o.household_id = w.household_id and o.person_id is not distinct from w.person_id)))
+      into v_rows, v_added, v_left;
+    update public.distributions set recipients_total = v_rows where id = v_dist;
   end if;
 
   insert into public.distribution_schedule_runs (schedule_id, period, country_id, date, distribution_id) values (p_schedule, v_period, s.country_id, p_date, v_dist)
   on conflict (schedule_id, period) do update set date = excluded.date, distribution_id = excluded.distribution_id, blocked = null;
-  -- leftOut: enrolled families with nobody who may be listed (no zakat eligibility on a Zakat only distribution, or no child to pay)
+  -- count: families listed. leftOut: enrolled families where nobody, or not every child, could be listed (no zakat eligibility on a
+  -- Zakat only distribution, no child to pay, a child without a date of birth or now 18)
   perform app.notify_schedule(s.country_id, 'schedule_created',
     jsonb_build_object('programId', s.program_id, 'distributionId', v_dist, 'date', p_date, 'count', v_added, 'leftOut', v_left));
   return 'created';

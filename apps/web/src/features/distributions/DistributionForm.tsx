@@ -138,9 +138,7 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
   const set = <K extends keyof DistributionForm>(k: K, v: DistributionForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const chooseProgram = (pid: string) => {
-    const next = withProgram(form, pid, defaultsOf(pid), defaultsOf(form.programId), currencies);
-    if (next.unit !== form.unit) setPicked([]); // as the unit's own select: people and families are different lists
-    setForm(next);
+    setForm(withProgram(form, pid, defaultsOf(pid), defaultsOf(form.programId), currencies, picked.length > 0));
   };
 
   const program = programs.find((p) => p.id === form.programId);

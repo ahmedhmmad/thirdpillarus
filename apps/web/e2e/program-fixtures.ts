@@ -30,6 +30,6 @@ export const orphanSettings = {
   ...terms('monthly', usd('50.00'), 260),
   schedule: {
     active: true, firstMonth: 1, day: 5, onDate: null, startTime: '10:00', endTime: '13:00', locationId: '44444444-4444-4444-8444-444444444444', locationName: 'Gaza City office', locationActive: true,
-    fundRule: 'zakat_and_sadaqah', lateDays: 14, daysBefore: 7, addFamilies: true,
+    fundRule: 'zakat_and_sadaqah', lateDays: 14, daysBefore: 7, addFamilies: true, createdMonths: [],
   },
 };

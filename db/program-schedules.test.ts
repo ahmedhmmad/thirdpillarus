@@ -43,7 +43,7 @@ describe('program settings and schedules (0092, 0093)', () => {
   afterAll(() => db?.stop());
 
   let n = 0;
-  const family = async (o: { program: string; status?: string; household?: string; children?: Array<{ dob: string; deceased?: boolean }>; eligible?: boolean }) => {
+  const family = async (o: { program: string; status?: string; household?: string; children?: Array<{ dob: string | null; deceased?: boolean }>; eligible?: boolean }) => {
     n += 1;
     const hh = (await one(`insert into households (country_id, status, intake_source, preferred_language) values ($1,$2,'staff','ar') returning id`, [gz, o.household ?? 'active'])).id as string;
     const head = (await one(`insert into persons (country_id, household_id, role_in_household, name_en) values ($1,$2,'head',$3) returning id`, [gz, hh, `P${n}`])).id as string;
@@ -137,6 +137,25 @@ describe('program settings and schedules (0092, 0093)', () => {
     const s = await schedule(p);
     await go(s, '2031-01-05');
     expect((await listed((await dists(p))[0]!.id)).map((x) => x.person_id)).toEqual([f.kids[0]]); // the other turns 18 that day
+  });
+
+  it('a chosen child who is now 18, or a child with no date of birth, is not listed and the family is reported', async () => {
+    const p = (await one(`insert into programs (code, name_ar, name_en, aid_unit, choose_children) values ('chosen','c','Chosen','person',true) returning id`)).id;
+    const q = (await one(`insert into programs (code, name_ar, name_en, aid_unit) values ('nodob','n','No date','person') returning id`)).id;
+    for (const x of [p, q]) await a(`insert into program_countries (program_id, country_id, amount_minor, currency) values ($1,$2,100,'USD')`, [x, gz]);
+    const f = await family({ program: p, children: [{ dob: '2013-01-01' }, { dob: '2020-01-01' }] });
+    await a(`insert into program_fit_decisions (household_id, program_id, country_id, decision, child_person_ids) values ($1,$2,$3,'confirm',$4)`, [f.hh, p, gz, f.kids]);
+    await go(await schedule(p), '2031-01-05');
+    expect((await listed((await dists(p))[0]!.id)).map((x) => x.person_id)).toEqual([f.kids[1]]);
+    const g = await family({ program: q, children: [{ dob: '2020-01-01' }, { dob: '2021-01-01' }, { dob: null }] });
+    await family({ program: q, children: [{ dob: '2020-01-01' }] });
+    await go(await schedule(q), '2031-01-05');
+    const [d] = await dists(q);
+    expect((await listed(d!.id)).filter((x) => x.household_id === g.hh).map((x) => x.person_id).sort()).toEqual([g.kids[0], g.kids[1]].sort());
+    expect(d!.recipients_total).toBe(3);
+    const told = async (x: string) => (await one(`select payload from staff_notifications where payload ->> 'programId' = $1`, [x])).payload;
+    expect(await told(p)).toMatchObject({ count: 1, leftOut: 1 });
+    expect(await told(q)).toMatchObject({ count: 2, leftOut: 1 }); // two families, three children
   });
 
   it('Zakat only lists the eligible only, and says how many were left out', async () => {
