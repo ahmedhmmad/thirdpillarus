@@ -1,13 +1,13 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  decisionKey, decisionPrefix,
-  type OutsideAidReview, type Page, type PageQuery, type ReviewCounts, type ReviewDecisionInput, type ReviewDoneCounts, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type ZakatOutcome, type ZakatReviewInput,
+  asksCash, asksChildren, decisionKey, decisionPrefix, fitExtrasOf, suggestionFactsKey,
+  type ApplicationNeededInput, type OutsideAidReview, type Page, type PageQuery, type ReviewCounts, type ReviewDecisionInput, type ReviewDoneCounts, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type SuggestedProgram, type SuggestionDecisionInput, type ZakatOutcome, type ZakatReviewInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
-import { retagHousehold } from './tagging';
+import { householdRuleFacts, retagHousehold } from './tagging';
 import { MessagingError } from '../messaging/messaging.errors';
 import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
@@ -15,7 +15,7 @@ import { currentDeterminationOf } from '../zakat/zakat.sql';
 import { DigitalIdService, type ApprovalDigitalId } from './digital-id.service';
 import { openReviewItem, type ReviewRefs } from './review-items';
 
-const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents', 'message_problem', 'reply', 'outside_aid'];
+const HOUSEHOLD_KINDS: ReviewKind[] = ['application', 'safeguarding_visit', 'missing_documents', 'message_problem', 'reply', 'outside_aid', 'program_suggestion', 'application_needed'];
 
 export interface ReviewItemDto {
   id: string;
@@ -31,6 +31,10 @@ export interface ReviewItemDto {
   missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null;
   /** Set on outside_aid items. */
   outsideAid: OutsideAidReview | null;
+  /** Set on program_suggestion items: the program only, never why it was suggested. */
+  program: SuggestedProgram | null;
+  /** On application_needed items, for a viewer who holds `records`. */
+  note: string | null;
   assignedTo: string | null;
   /** Who it waits for: the assignee, else the family's case worker. */
   assignee: { nameAr: string | null; nameEn: string | null } | null;
@@ -55,6 +59,7 @@ interface ItemRow {
   status: 'open' | 'done';
   household_id: string;
   person_id: string | null;
+  program_id: string | null;
   assessment_id: string | null;
   decision: Record<string, unknown> | null;
   decided_by: string | null;
@@ -138,9 +143,9 @@ export class ReviewService {
   async doneCounts(ctx: RequestCtx, countryId: string, q: { since?: string; until?: string }): Promise<ReviewDoneCounts> {
     return withTx(ctx, async (tx) => (await sql<ReviewDoneCounts>`
       select count(*)::int as total,
-             count(*) filter (where kind = 'application' and decision ->> 'decision' = 'approve')::int as approve,
-             count(*) filter (where kind = 'application' and decision ->> 'decision' = 'waiting_list')::int as waiting_list,
-             count(*) filter (where kind = 'application' and decision ->> 'decision' = 'deny')::int as deny
+             count(*) filter (where kind in ('application', 'program_suggestion') and decision ->> 'decision' = 'approve')::int as approve,
+             count(*) filter (where kind in ('application', 'program_suggestion') and decision ->> 'decision' = 'waiting_list')::int as waiting_list,
+             count(*) filter (where kind in ('application', 'program_suggestion') and decision ->> 'decision' = 'deny')::int as deny
         from review_items
        where country_id = ${countryId}::uuid and status = 'done' and kind = any (${this.kindsFor(ctx, countryId)}::text[])
          and (${q.since ?? null}::timestamptz is null or decided_at >= ${q.since ?? null}::timestamptz)
@@ -165,7 +170,8 @@ export class ReviewService {
         id: string; kind: ReviewKind; status: 'open' | 'done'; household_id: string; person_id: string | null; assigned_to: string | null; stamp: string; created_at: Date; decided_at: Date | null;
         decided_by: string | null; decision: unknown; ref_code: string | null; h_status: string; family_type: string | null; head_ar: string | null; head_en: string | null;
         p_ar: string | null; p_en: string | null; z_status: string | null; z_reason: string | null;
-        intake_source: string; people: number; missing: Array<{ nameAr: string; nameEn: string; people: number }> | null; aid: OutsideAidReview | null;
+        intake_source: string; people: number; missing: Array<{ nameAr: string; nameEn: string; people: number }> | null; aid: OutsideAidReview | null; note: string | null;
+        pg_id: string | null; pg_ar: string; pg_en: string; pg_kids: boolean; pg_cash: boolean; pg_ready: boolean;
         a_id: string | null; a_ar: string | null; a_en: string | null; d_id: string | null; d_ar: string | null; d_en: string | null;
       }>`
         select r.id, r.kind, r.status, r.household_id, r.person_id, r.assigned_to, ${stamp}::text as stamp, r.created_at, r.decided_at, r.decided_by, r.decision,
@@ -183,6 +189,9 @@ export class ReviewService {
                              where e.household_id = h.id and (e.to_date is null or e.to_date >= x.today)), '[]'::jsonb) end)
                    from (select app.outside_aid_due(h.outside_aid_reviewed_on, h.approved_at, h.created_at, c.time_zone) as due, (now() at time zone c.time_zone)::date as today
                            from countries c where c.id = h.country_id) x) end as aid,
+               case when ${records}::boolean then r.note end as note,
+               pg.id as pg_id, pg.name_ar as pg_ar, pg.name_en as pg_en, pg.choose_children as pg_kids, pg.extra_cash_details as pg_cash,
+               exists (select 1 from program_fit_decisions f where f.household_id = r.household_id and f.program_id = r.program_id and f.decision = 'confirm') as pg_ready,
                au.id as a_id, au.name_ar as a_ar, au.name_en as a_en, du.id as d_id, du.name_ar as d_ar, du.name_en as d_en
         from review_items r
         join households h on h.id = r.household_id
@@ -190,6 +199,7 @@ export class ReviewService {
                             where p.household_id = h.id and p.country_id = h.country_id and p.role_in_household = 'head'
                             order by p.created_at, p.id limit 1) hd on true
         left join persons pp on pp.id = r.person_id
+        left join programs pg on pg.id = r.program_id
         left join users au on au.id = coalesce(r.assigned_to, h.case_worker_id)
         left join users du on du.id = r.decided_by
         left join lateral (select cd.status, cd.reason from (${currentDeterminationOf(sql`r.person_id`)}) cd) zd on r.kind = 'zakat_review'
@@ -212,6 +222,8 @@ export class ReviewService {
           zakat: r.kind === 'zakat_review' && r.z_status !== null ? { status: r.z_status, reason: r.z_reason } : null,
           missingDocuments: r.missing,
           outsideAid: r.aid,
+          program: r.pg_id ? { id: r.pg_id, nameEn: r.pg_en, nameAr: r.pg_ar, extras: fitExtrasOf({ chooseChildren: r.pg_kids, extraCashDetails: r.pg_cash }), ready: r.pg_ready } : null,
+          note: r.note,
           assignedTo: r.assigned_to,
           assignee: r.a_id ? { nameAr: r.a_ar, nameEn: r.a_en } : null,
           createdAt: r.created_at.toISOString(),
@@ -228,14 +240,14 @@ export class ReviewService {
 
   // ---- decisions
 
-  private async lockItem(tx: Kysely<DB>, countryId: string, id: string, kind: ReviewKind): Promise<ItemRow> {
+  private async lockItem(tx: Kysely<DB>, countryId: string, id: string, ...kinds: ReviewKind[]): Promise<ItemRow> {
     const r = await sql<ItemRow>`
-      select id, kind, status, household_id, person_id, assessment_id, decision, decided_by, decided_at,
+      select id, kind, status, household_id, person_id, program_id, assessment_id, decision, decided_by, decided_at,
              (decided_at at time zone 'utc')::date = (now() at time zone 'utc')::date as decided_today
       from review_items where id = ${id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx);
     const item = r.rows[0];
     if (!item) throw new NotFoundException('review item not found');
-    if (item.kind !== kind) throw new ReviewError('wrong_kind', `This route decides ${kind} items`);
+    if (!kinds.includes(item.kind)) throw new ReviewError('wrong_kind', `This route decides ${kinds.join(' and ')} items`);
     return item;
   }
 
@@ -291,11 +303,7 @@ export class ReviewService {
         enrolments = fitRows.length
           ? fit.map((f) => ({ programId: f.program_id, status: approve && f.decision === 'confirm' ? 'active' : 'waiting_list' }))
           : asked.map((programId) => ({ programId, status: approve ? 'active' : 'waiting_list' }));
-        const programIds = enrolments.map((e) => e.programId);
-        const ok = await sql<{ id: string }>`
-          select p.id from programs p join program_countries pc on pc.program_id = p.id and pc.country_id = ${countryId}::uuid
-          where p.id = any (${programIds}::uuid[]) and p.active`.execute(tx);
-        if (ok.rows.length !== programIds.length) throw new ReviewError('program_unavailable', 'Every program must be active in this country');
+        await this.checkPrograms(tx, countryId, enrolments.map((e) => e.programId));
         status = approve ? 'active' : 'waiting_list';
         if (approve) {
           refCode = (await sql<{ c: string }>`select app.next_ref_code(${countryId}::uuid) as c`.execute(tx)).rows[0]!.c;
@@ -303,11 +311,7 @@ export class ReviewService {
         } else {
           await sql`update households set status = 'waiting_list' where id = ${hh.id}::uuid`.execute(tx);
         }
-        for (const e of enrolments) {
-          await sql`
-            insert into enrollments (country_id, household_id, program_id, status, review_item_id)
-            values (${countryId}::uuid, ${hh.id}::uuid, ${e.programId}::uuid, ${e.status}, ${id}::uuid)`.execute(tx);
-        }
+        await this.enroll(tx, countryId, hh.id, id, enrolments);
         if (approve) digitalId = await this.digitalIds.issueOnApproval(tx, countryId, hh.id);
       }
       await retagHousehold(tx, ctx, hh.id);
@@ -323,6 +327,104 @@ export class ReviewService {
     });
   }
 
+  private async checkPrograms(tx: Kysely<DB>, countryId: string, programIds: string[]): Promise<void> {
+    const ok = await sql<{ id: string }>`
+      select p.id from programs p join program_countries pc on pc.program_id = p.id and pc.country_id = ${countryId}::uuid
+      where p.id = any (${programIds}::uuid[]) and p.active`.execute(tx);
+    if (ok.rows.length !== programIds.length) throw new ReviewError('program_unavailable', 'Every program must be active in this country');
+  }
+
+  /** Each enrolment names the decision that made it, so an undo removes exactly its own rows. */
+  private async enroll(tx: Kysely<DB>, countryId: string, householdId: string, itemId: string, enrolments: Array<{ programId: string; status: string }>): Promise<void> {
+    for (const e of enrolments) {
+      await sql`
+        insert into enrollments (country_id, household_id, program_id, status, review_item_id)
+        values (${countryId}::uuid, ${householdId}::uuid, ${e.programId}::uuid, ${e.status}, ${itemId}::uuid)`.execute(tx);
+    }
+  }
+
+  /**
+   * A program suggested to an approved family: enrolled, on the waiting list, or denied. The rules of an application decision hold:
+   * nobody decides for a family they registered, and the program must be active in the country. A program that asks for children or
+   * cash details needs them saved at program fit before it can be approved. A denial keeps the family's facts of this moment, so the
+   * nightly job suggests the program again only once they change. No message goes to the family.
+   */
+  async decideSuggestion(ctx: RequestCtx, countryId: string, id: string, input: SuggestionDecisionInput): Promise<{ id: string; status: 'done' }> {
+    return withTx(ctx, async (tx) => {
+      const item = await this.lockItem(tx, countryId, id, 'program_suggestion');
+      const hh = await this.household(tx, countryId, item.household_id, ctx, true);
+      if (item.status !== 'open') throw new ConflictException({ error: 'already_decided' });
+      if (hh.status !== 'active' && hh.status !== 'active_imported') throw new ConflictException({ error: 'not_active', message: `The household is ${hh.status}` });
+      const programId = item.program_id!;
+      if (input.decision === 'deny') {
+        const facts = (await householdRuleFacts(tx, ctx, hh.id))!.facts;
+        await sql`
+          insert into program_suggestions as s (household_id, program_id, country_id, status, facts_hash) values (${hh.id}::uuid, ${programId}::uuid, ${countryId}::uuid, 'denied', md5(${suggestionFactsKey(facts)}))
+          on conflict (household_id, program_id) do update set status = 'denied', facts_hash = excluded.facts_hash, updated_at = now()`.execute(tx);
+      } else {
+        await this.checkPrograms(tx, countryId, [programId]);
+        const current = await sql`select 1 from enrollments where household_id = ${hh.id}::uuid and program_id = ${programId}::uuid and status in ('active', 'waiting_list')`.execute(tx);
+        if (current.rows.length > 0) throw new ConflictException({ error: 'already_enrolled', message: 'The family is already in this program or on its waiting list' });
+        if (input.decision === 'approve') await this.checkDetails(tx, hh.id, programId);
+        await this.enroll(tx, countryId, hh.id, id, [{ programId, status: input.decision === 'approve' ? 'active' : 'waiting_list' }]);
+      }
+      await sql`
+        update review_items set status = 'done', decision = ${JSON.stringify(input.decision === 'deny' ? input : { ...input, programIds: [programId] })}::jsonb,
+          decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
+      return { id, status: 'done' as const };
+    });
+  }
+
+  /** A program that asks for the children or the cash details is approved only once program fit has them. */
+  private async checkDetails(tx: Kysely<DB>, householdId: string, programId: string): Promise<void> {
+    const p = (await sql<{ kids: boolean; cash: boolean; f_kids: number | null; f_purpose: string | null }>`
+      select p.choose_children as kids, p.extra_cash_details as cash, cardinality(f.child_person_ids) as f_kids, f.extra ->> 'purpose' as f_purpose
+      from programs p left join program_fit_decisions f on f.program_id = p.id and f.household_id = ${householdId}::uuid and f.decision = 'confirm'
+      where p.id = ${programId}::uuid`.execute(tx)).rows[0]!;
+    const extras = fitExtrasOf({ chooseChildren: p.kids, extraCashDetails: p.cash });
+    if ((asksChildren(extras) && !p.f_kids) || (asksCash(extras) && !p.f_purpose)) {
+      throw new ConflictException({ error: 'suggestion_needs_details', message: 'This program asks for the children or the cash details first. Intake staff fill them in at Program fit, then an approver approves.' });
+    }
+  }
+
+  /** An approver's own same-day decision on a suggestion, taken back: its enrolment goes and the item is open again. */
+  private async undoSuggestion(tx: Kysely<DB>, countryId: string, item: ItemRow): Promise<{ id: string; status: 'open'; household: { id: string; status: string } }> {
+    const hh = (await sql<{ status: string }>`select status from households where id = ${item.household_id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx)).rows[0]!;
+    const decision = item.decision!.decision;
+    if (decision === 'deny') {
+      await sql`update program_suggestions set status = 'known', updated_at = now() where household_id = ${item.household_id}::uuid and program_id = ${item.program_id}::uuid`.execute(tx);
+    } else {
+      const gone = await sql`
+        delete from enrollments where review_item_id = ${item.id}::uuid and status = ${decision === 'approve' ? 'active' : 'waiting_list'} returning id`.execute(tx);
+      if (gone.rows.length !== 1) throw new ConflictException({ error: 'changed_since' });
+    }
+    await sql`update review_items set status = 'open', decision = null, decided_by = null, decided_at = null where id = ${item.id}::uuid`.execute(tx);
+    return { id: item.id, status: 'open', household: { id: item.household_id, status: hh.status } };
+  }
+
+  /** "Needs their own application": one open item per person, added by staff and never guessed. */
+  async applicationNeeded(ctx: RequestCtx, countryId: string, householdId: string, input: ApplicationNeededInput): Promise<{ id: string }> {
+    return withTx(ctx, async (tx) => {
+      await this.household(tx, countryId, householdId, ctx, false, false);
+      const p = await sql`select 1 from persons where id = ${input.personId}::uuid and household_id = ${householdId}::uuid and not deceased`.execute(tx);
+      if (p.rows.length === 0) throw new ReviewError('person_not_in_family', 'Choose a living member of this family');
+      const ins = await sql<{ id: string }>`
+        insert into review_items (country_id, kind, household_id, person_id, note) values (${countryId}::uuid, 'application_needed', ${householdId}::uuid, ${input.personId}::uuid, ${input.note || null})
+        on conflict do nothing returning id`.execute(tx);
+      if (!ins.rows[0]) throw new ConflictException({ error: 'application_needed_open', message: 'Needs review already has an open item for this person' });
+      return { id: ins.rows[0].id };
+    });
+  }
+
+  async applicationNeededDone(ctx: RequestCtx, countryId: string, id: string): Promise<{ id: string; status: 'done' }> {
+    return withTx(ctx, async (tx) => {
+      const item = await this.lockItem(tx, countryId, id, 'application_needed');
+      if (item.status !== 'open') throw new ConflictException({ error: 'already_decided' });
+      await sql`update review_items set status = 'done', decision = '{"handled": true}'::jsonb, decided_by = ${ctx.userId}::uuid, decided_at = now() where id = ${id}::uuid`.execute(tx);
+      return { id, status: 'done' as const };
+    });
+  }
+
   /**
    * Takes a decision back: the same UTC day, by the same decider, and only while nothing built on it has changed (the household still has the
    * status and code the decision gave it, its enrollments from this decision are untouched and no others were added). The ref-code counter is
@@ -330,10 +432,11 @@ export class ReviewService {
    */
   async undo(ctx: RequestCtx, countryId: string, id: string): Promise<{ id: string; status: 'open'; household: { id: string; status: string } }> {
     return withTx(ctx, async (tx) => {
-      const item = await this.lockItem(tx, countryId, id, 'application');
+      const item = await this.lockItem(tx, countryId, id, 'application', 'program_suggestion');
       if (item.status !== 'done' || !item.decision) throw new ConflictException({ error: 'not_decided' });
       if (item.decided_by !== ctx.userId) throw new ForbiddenException({ error: 'not_decider', message: 'Only the person who decided can undo' });
       if (!item.decided_today) throw new ReviewError('undo_window_closed', 'A decision can be undone on the day it was made');
+      if (item.kind === 'program_suggestion') return this.undoSuggestion(tx, countryId, item);
       const hh = await this.household(tx, countryId, item.household_id, ctx, false);
       const result = (item.decision.result ?? {}) as { householdStatus?: string; refCode?: string | null };
       if (hh.status !== result.householdStatus || hh.ref_code !== (result.refCode ?? null)) throw new ConflictException({ error: 'changed_since' });

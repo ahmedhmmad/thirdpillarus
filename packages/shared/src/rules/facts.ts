@@ -106,6 +106,15 @@ export function householdFacts(h: RuleHouseholdInput, tagsByPerson: Record<strin
   };
 }
 
+/**
+ * The facts a denied program suggestion is remembered by, as text: while they stay the same it is not suggested again. Medical answers
+ * and the programs the family is in are left out: the nightly job never reads the first, and a decision on another program is not news.
+ */
+export function suggestionFactsKey(facts: Record<string, unknown>): string {
+  const sorted = (v: unknown) => (Array.isArray(v) ? [...v].sort() : v ?? null);
+  return JSON.stringify(['familyType', 'governorate', 'memberCount', 'housing', 'headTags', 'tags'].map((k) => sorted(facts[k])));
+}
+
 /** The form questions a list of conditions reads (fields without a question, such as tags, add none). */
 export function ruleQuestionIds(conds: ReadonlyArray<{ field: string }>, scope: 'person' | 'household'): string[] {
   const fields = scope === 'person' ? PERSON_FIELDS : HOUSEHOLD_FIELDS;

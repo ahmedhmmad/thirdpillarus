@@ -1,20 +1,25 @@
 import { Body, Controller, Get, Headers, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import {
+  ApplicationNeededSchema,
   CountryIdsQuerySchema,
   PageQuerySchema,
   REVIEW_KINDS,
   ReviewDecisionSchema,
   ReviewListQuerySchema,
+  NOT_NOW_REASONS,
   SafeguardingSchema,
+  SuggestionDecisionSchema,
   ZakatReviewSchema,
   uuidSchema,
+  type ApplicationNeededInput,
   type PageQuery,
   type ReviewCounts,
   type ReviewDecisionInput,
   type ReviewDoneCounts,
   type ReviewListQuery,
   type SafeguardingInput,
+  type SuggestionDecisionInput,
   type ZakatReviewInput,
 } from '@bms/shared';
 import { z } from 'zod';
@@ -39,6 +44,13 @@ const decisionBody = {
   oneOf: [
     obj({ decision: { type: 'string', enum: ['approve', 'waiting_list'] }, programIds: { type: 'array', items: uuid, minItems: 1 }, meeting, comment: str }, ['decision', 'programIds', 'meeting']),
     obj({ decision: { type: 'string', enum: ['deny'] }, reason: { type: 'string', enum: ['criteria', 'duplicate', 'unverified', 'moved', 'other'] }, comment: { ...str, description: 'Required when reason is other' } }, ['decision', 'reason']),
+  ],
+};
+
+const suggestionBody = {
+  oneOf: [
+    obj({ decision: { type: 'string', enum: ['approve', 'waiting_list'] } }, ['decision']),
+    obj({ decision: { type: 'string', enum: ['deny'] }, reason: { type: 'string', enum: [...NOT_NOW_REASONS] }, comment: { ...str, description: 'Required when reason is other' } }, ['decision', 'reason']),
   ],
 };
 
@@ -121,6 +133,30 @@ export class ReviewController {
   @Idempotent()
   outsideAidReviewed(@Param('id', uuidParam) id: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.review.outsideAidReviewed(req.ctx, countryId.toLowerCase(), id);
+  }
+
+  /** An approved family into the suggested program, on its waiting list, or no. 409 suggestion_needs_details: the program asks for more at program fit first. */
+  @Post('review/:id/suggestion')
+  @Permission('approve_applications', 'country')
+  @Idempotent()
+  @ApiBody({ schema: suggestionBody })
+  decideSuggestion(@Param('id', uuidParam) id: string, @Body(new ZodPipe(SuggestionDecisionSchema)) body: SuggestionDecisionInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.decideSuggestion(req.ctx, countryId.toLowerCase(), id, body);
+  }
+
+  /** "This person needs their own application", from the family profile. 409 application_needed_open while one is open for the person. */
+  @Post('households/:id/application-needed')
+  @Permission('records_edit', 'country')
+  @ApiBody({ schema: obj({ personId: uuid, note: str }, ['personId']) })
+  applicationNeeded(@Param('id', uuidParam) id: string, @Body(new ZodPipe(ApplicationNeededSchema)) body: ApplicationNeededInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.applicationNeeded(req.ctx, countryId.toLowerCase(), id, body);
+  }
+
+  @Post('review/:id/application-needed/done')
+  @Permission('records_edit', 'country')
+  @Idempotent()
+  applicationNeededDone(@Param('id', uuidParam) id: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.applicationNeededDone(req.ctx, countryId.toLowerCase(), id);
   }
 
   @Post('review/:id/zakat')

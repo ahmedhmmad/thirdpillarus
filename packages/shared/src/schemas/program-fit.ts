@@ -76,4 +76,6 @@ export interface ProgramFit {
   /** Children under 18 with the Orphan tag. */
   orphanChildren: Array<{ personId: string; nameEn: string | null; nameAr: string | null; ageYears: number }>;
   outsideAid: OutsideAidEntry[];
+  /** An approved family's programs with an open suggestion: only what they ask on Confirm can still be filled in. */
+  openSuggestions: string[];
 }
