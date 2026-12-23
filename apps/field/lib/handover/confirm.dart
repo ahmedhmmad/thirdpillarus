@@ -12,6 +12,8 @@ import '../api/errors.dart';
 import '../data/db.dart';
 import '../scan/classify.dart';
 import '../scan/distribution_info.dart';
+import '../scan/scan_denial.dart';
+import '../sync/hub_decisions.dart';
 import '../util/uuid.dart';
 import 'handover_request.dart';
 import 'photo.dart';
@@ -45,8 +47,8 @@ class AlreadyCollected extends ConfirmOutcome {
 }
 
 /// A held-trust distribution (plan call 2) got no answer in time: it never falls back to offline, nothing was queued,
-/// and the screen stays so the staff member can try again with [collectionId] (the same UUID, in case the server did
-/// write the handover after all).
+/// and the screen stays so the staff member can try again. The next Save sends [collectionId] again (the same UUID, in
+/// case the server did write the handover after all).
 class HeldTrustNeedsConnection extends ConfirmOutcome {
   const HeldTrustNeedsConnection(this.collectionId);
   final String collectionId;
@@ -63,28 +65,34 @@ class ReceiptFileInvalid extends ConfirmOutcome {
 }
 
 /// The server answered with a refusal that is not "already collected" (the distribution closed, a station that is not
-/// on it, a collector who is not in the household...). Nothing was handed over or queued.
+/// on it, a collector who is not in the household...), or the hub or the PIN step did not let the handover through.
+/// Nothing was handed over or queued.
 class HandoverRefused extends ConfirmOutcome {
   const HandoverRefused(this.error);
   final ApiError error;
 }
 
-/// The handover could not be written on this phone (storage full, database error). Nothing was sent.
+/// The handover could not be written on this phone (storage full, database error). A handover that was already sent
+/// stays an open attempt, so the next Save repeats it.
 class HandoverNotSaved extends ConfirmOutcome {
   const HandoverNotSaved();
 }
 
 /// Confirms one handover, online or offline (plan calls 2, 7, 8 and 14).
 ///
-/// 1. It makes the collection UUID (the idempotency key everywhere) and writes the receipt files to the app's private
-///    storage (never the gallery).
+/// 1. It makes the collection UUID (the idempotency key everywhere), writes the receipt files to the app's private
+///    storage (never the gallery) and records the attempt with its exact body in [Attempts], all before anything is sent.
 /// 2. It posts `POST /api/distributions/:id/collections` with `mode: 'online'`. The API client gives up after the
 ///    config's `onlineTimeoutMs`.
-/// 3. With no answer in time (or a 5xx, or a refused token or old version, all of which only mean "not now") it saves
-///    the same handover, same UUID, as a `collection` queue item with `mode: 'offline'`. The server may well have
-///    written the first attempt after the phone gave up; the batch then comes back `replay`, which is success, and no
-///    second collection is made (Review Focus 1).
+/// 3. With no answer in time (or a 5xx, or a refused token or old version, all of which only mean "not now") the hub is
+///    asked, when the distribution has one, and the same handover, same UUID, is saved as a `collection` queue item with
+///    `mode: 'offline'`. A hub that cannot be reached is worked around: at once where it is optional, else after a
+///    supervisor approved it with their PIN. While the hub may hold handovers the server lacks, it is asked first. The server may well have written the first attempt after the phone gave up; the batch then comes
+///    back `replay`, which is success, and no second collection is made (Review Focus 1).
 /// 4. Held trust requires a signed review capability before offline queueing.
+///
+/// Until there is a definite answer (saved, refused for good, collected by someone else) the attempt stays, also when the
+/// app was closed: the next [run] for that family sends the same UUID, body and files again.
 class Confirm {
   Confirm({
     required this.db,
@@ -117,29 +125,37 @@ class Confirm {
 
   /// Told after every handover that was recorded, online or queued: the queue is sent at once if the phone can.
   final void Function()? onRecorded;
-  final Future<Map<String, dynamic>?> Function(
-    HandoverRequest,
-    Map<String, Object?>,
-  )?
-  hub;
 
-  /// [collectionId] is passed again when the same handover is retried after [HeldTrustNeedsConnection].
+  /// The distribution's hub; null in a build without one.
+  final AskHub? hub;
+
+  /// [receipt], [document] and [familyPhoto] are for a new handover; an attempt that is still without an answer is sent
+  /// again with the receipt it was saved with. [approve] asks a supervisor for a handover at another station,
+  /// [approveBypass] for working without the hub.
   Future<ConfirmOutcome> run(
     HandoverRequest request,
     Receipt? receipt, {
     Uint8List? document,
     Uint8List? familyPhoto,
-    String? collectionId,
     Future<String?> Function()? approve,
+    Future<String?> Function()? approveBypass,
   }) async {
-    final id = collectionId ?? _newId();
+    final open = await openAttempt(db, request);
+    final id = open?.collectionId ?? _newId();
     inFlight.add(id);
     final ConfirmOutcome outcome;
     try {
-      outcome = await _run(request, receipt, id, approve, [
-        if (document != null) ReceiptFile('document', document),
-        if (familyPhoto != null) ReceiptFile('family_photo', familyPhoto),
-      ]);
+      outcome = await _run(
+        request,
+        receipt,
+        open,
+        id,
+        (otherStation: approve, withoutHub: approveBypass),
+        [
+          if (document != null) ReceiptFile('document', document),
+          if (familyPhoto != null) ReceiptFile('family_photo', familyPhoto),
+        ],
+      );
     } finally {
       inFlight.remove(id);
     }
@@ -147,169 +163,271 @@ class Confirm {
     return outcome;
   }
 
+  /// The handover this person already tried to save for this family and has no answer for, or null.
+  static Future<AttemptRow?> openAttempt(
+    AppDatabase db,
+    HandoverRequest request,
+  ) async => (await db.openAttempts(
+    request.ownerUserId,
+    distributionId: request.distributionId,
+    recipientId: request.recipient.id,
+  )).firstOrNull;
+
   Future<ConfirmOutcome> _run(
     HandoverRequest request,
     Receipt? receipt,
+    AttemptRow? open,
     String id,
-    Future<String?> Function()? approve,
+    _Approvals approve,
     List<ReceiptFile> attachments,
   ) async {
-    final cash = request.recipient.items.any((i) => i.kind == 'cash');
-    if (cash && receipt == null) return const ReceiptRequired();
-    final files = [...?receipt?.files, ...attachments];
-    for (final f in files) {
-      if (f.bytes.isEmpty || f.bytes.length > maxReceiptFileBytes) {
-        return const ReceiptFileInvalid();
-      }
-    }
-
     final local = await ScanFacts.factsForRecipient(
       db,
       request.distributionId,
       request.recipient.id,
     );
-    if (local != null && local.status == 'collected') {
-      return AlreadyCollected(
-        at: local.collectedAt,
-        stationName: local.collectedStation,
-        staffName: local.collectedBy,
-      );
-    }
-
-    final collectedAt = _clock();
-    final deviceId = await api.deviceId();
-    final stored = <_Stored>[];
-    // An earlier attempt under this UUID that was never resolved (held trust, no answer) has rows and files the server
-    // may need. This attempt then writes to its own folder and touches the earlier ones only once its own rows are
-    // recorded; if it fails it removes only what it created.
-    final earlier = await (db.select(
-      db.files,
-    )..where((t) => t.collectionId.equals(id))).get();
-    final folder = earlier.isEmpty
-        ? ''
-        : 'try-${_clock().microsecondsSinceEpoch}';
-    try {
-      stored.addAll(await _write(id, files, folder));
-      // The file rows are durable BEFORE the POST (unconfirmed): whatever happens after the request leaves, a crash
-      // included, the files of a handover the server may hold are on record and can be uploaded or cleaned up later.
-      await _recordFiles(
-        stored,
-        id,
-        request.ownerUserId,
-        request.countryId,
-        request.distributionId,
-      );
-      for (final old in earlier) {
-        if (stored.every((n) => n.path != old.path)) {
-          await _deleteFile(old.path);
+    AttemptRow attempt;
+    if (open != null) {
+      attempt = open;
+      if (local?.status == 'collected' && local!.collectionId == id) {
+        // The changes feed already said so: the server holds this very handover.
+        return _saved(attempt);
+      }
+    } else {
+      final cash = request.recipient.items.any((i) => i.kind == 'cash');
+      if (cash && receipt == null) return const ReceiptRequired();
+      final files = [...?receipt?.files, ...attachments];
+      for (final f in files) {
+        if (f.bytes.isEmpty || f.bytes.length > maxReceiptFileBytes) {
+          return const ReceiptFileInvalid();
         }
       }
-    } on Object {
-      if (earlier.isEmpty) {
-        await _discard(id);
-      } else {
-        await _deleteFolder(id, folder);
+      Future<ConfirmOutcome> blocked(RecipientFacts by) async {
+        try {
+          await _logBlocked(request);
+        } on Object {
+          return const HandoverNotSaved();
+        }
+        return AlreadyCollected(
+          at: by.collectedAt,
+          stationName: by.collectedStation,
+          staffName: by.collectedBy,
+        );
       }
-      return const HandoverNotSaved();
+
+      if (local?.status == 'collected') return blocked(local!);
+      try {
+        attempt = await _begin(request, receipt, id, files);
+      } on Object {
+        await _discard(id);
+        return const HandoverNotSaved();
+      }
+      // From here the attempt keeps the family for this phone: as the hub it refuses other phones (see HubReceiver). One it
+      // took just before counts.
+      final now = await ScanFacts.factsForRecipient(
+        db,
+        request.distributionId,
+        request.recipient.id,
+      );
+      if (now?.status == 'collected') {
+        await _over(attempt, server: false, hub: false);
+        return blocked(now!);
+      }
     }
 
-    final collection = <String, Object?>{
-      'id': id,
-      'recipientId': request.recipient.id,
-      'stationId': ?request.stationId,
-      'method': request.method,
-      'mode': 'offline',
-      'deviceTime': collectedAt.toUtc().toIso8601String(),
-      'collectedByPersonId': request.collectedByPersonId,
-      'identityChecked': true,
-      'otherStationReason': ?request.otherStationReason,
-      'receipt': ?receipt?.kind,
-      if (stored.isNotEmpty)
-        'files': [
-          for (final s in stored)
-            {'kind': s.kind, 'sha256': s.sha256, 'size': s.size},
-        ],
-      'tokenHash': ?request.tokenHash,
-      'eligibilityId':
-          ?(request.recipient.eligibilityId ??
-          await _eligibilityOf(request.recipient.id)),
-      'deviceId': deviceId,
-    };
-
+    final collection = jsonDecode(attempt.bodyJson) as Map<String, dynamic>;
+    HubDecision? asked;
+    if (hub != null && await db.hubUsed(attempt.distributionId)) {
+      // The hub may hold handovers the server has not got yet, so it is asked first. Only what it says about the family
+      // counts: when it cannot be reached or cannot judge, the server decides.
+      if (open == null) {
+        attempt = attempt.copyWith(toServer: false);
+        await _update(id, const AttemptsCompanion(toServer: Value(false)));
+      }
+      final out = await _offline(
+        request,
+        attempt,
+        collection,
+        null,
+        approve,
+        first: (decision) => asked = decision,
+      );
+      if (out != null) return out;
+      await _update(id, const AttemptsCompanion(toServer: Value(true)));
+      attempt = (await db.attempt(id)) ?? attempt.copyWith(toServer: true);
+    }
     try {
       await api.post(
-        '/api/distributions/${request.distributionId}/collections',
-        body: {...collection, 'mode': 'online'},
-        headers: {'x-country-id': request.countryId},
+        '/api/distributions/${attempt.distributionId}/collections',
+        body: {...collection, 'mode': 'online'}..remove('supervisorId'),
+        headers: {'x-country-id': attempt.countryId},
         idempotencyKey: id,
       );
       onReachable?.call(true);
+      await _serverAnswered();
     } on ApiError catch (e) {
+      // Also after a 5xx: the queue is tried at once by [onRecorded], and that send reports a server that is down.
       onReachable?.call(true);
+      if (!_noAnswer(e)) await _serverAnswered();
       if (e.code == 'already_collected') {
-        await _discard(
-          id,
-        ); // a definite answer: this UUID does not exist on the server
         final at = e.params['at'] as String?;
         final station = e.params['stationName'] as String?;
         final staff = e.params['staffName'] as String?;
-        await _markCollected(request.recipient.id, at, station, staff);
+        await _over(attempt, server: false, hub: attempt.toHub);
+        await _markCollected(attempt.recipientId, at, station, staff);
         return AlreadyCollected(at: at, stationName: station, staffName: staff);
       }
-      if (!_noAnswer(e)) {
-        await _discard(id); // refused: the server did not write it
-        return HandoverRefused(e);
+      if (_noAnswer(e)) {
+        return (await _offline(
+          request,
+          attempt,
+          collection,
+          e,
+          approve,
+          asked: asked,
+        ))!;
       }
-      return _offline(request, collection, stored, id, collectedAt, e, approve);
+      // A first request that is refused was not written. A repeated one may have been the time before, unless the server
+      // looked at the handover itself and not only at who is asking.
+      if (open == null || !_beforeHandover(e)) {
+        await _over(attempt, server: false, hub: attempt.toHub);
+      }
+      return HandoverRefused(e);
     } on ApiUnreachable {
       onReachable?.call(false);
-      return _offline(
+      return (await _offline(
         request,
+        attempt,
         collection,
-        stored,
-        id,
-        collectedAt,
         null,
         approve,
-      );
+        asked: asked,
+      ))!;
     }
+    return _saved(attempt);
+  }
 
-    // The server has the handover. Its file rows turn `ready`, and the family is marked collected here. If the two together
-    // fail, each is tried on its own; a row that still cannot be flipped stays unconfirmed, which the uploader resolves
-    // (presign answers, or 409 file_not_expected). Nothing is lost silently.
-    final at = collectedAt.toUtc().toIso8601String();
+  /// Writes the files, their rows and the attempt. They are durable BEFORE the first request: whatever happens after it
+  /// leaves, a crash included, the same handover can be sent again and its files uploaded.
+  Future<AttemptRow> _begin(
+    HandoverRequest request,
+    Receipt? receipt,
+    String id,
+    List<ReceiptFile> files,
+  ) async {
+    final now = _clock();
+    final deviceId = await api.deviceId();
+    // The hub and the server refuse a longer one, and by then the aid is given.
+    final reason = request.otherStationReason;
+    final short = reason != null && reason.length > 500
+        ? reason.substring(0, 500)
+        : reason;
+    final stored = await _write(id, files);
+    final attempt = AttemptRow(
+      collectionId: id,
+      distributionId: request.distributionId,
+      recipientId: request.recipient.id,
+      ownerUserId: request.ownerUserId,
+      countryId: request.countryId,
+      bodyJson: jsonEncode({
+        'id': id,
+        'recipientId': request.recipient.id,
+        'stationId': ?request.stationId,
+        'method': request.method,
+        'mode': 'offline',
+        'deviceTime': now.toUtc().toIso8601String(),
+        'collectedByPersonId': request.collectedByPersonId,
+        'identityChecked': true,
+        'otherStationReason': ?short,
+        'receipt': ?receipt?.kind,
+        if (stored.isNotEmpty)
+          'files': [
+            for (final s in stored)
+              {'kind': s.kind, 'sha256': s.sha256, 'size': s.size},
+          ],
+        'tokenHash': ?request.tokenHash,
+        'eligibilityId':
+            ?(request.recipient.eligibilityId ??
+            (await _localData(request.recipient.id))?['eligibilityId']),
+        'deviceId': deviceId,
+      }),
+      stationName: request.stationName,
+      staffName: request.staffName,
+      toServer: true, // the first request leaves next
+      toHub: false,
+      answered: false,
+      createdAt: now,
+    );
+    await db.transaction(() async {
+      for (final s in stored) {
+        await db
+            .into(db.files)
+            .insert(
+              FilesCompanion.insert(
+                collectionId: id,
+                kind: s.kind,
+                path: s.path,
+                sha256: s.sha256,
+                size: s.size,
+                status: FileStatus.unconfirmed,
+                ownerUserId: Value(request.ownerUserId),
+                countryId: Value(request.countryId),
+                distributionId: Value(request.distributionId),
+              ),
+            );
+      }
+      await db.into(db.attempts).insert(attempt);
+    });
+    return attempt;
+  }
+
+  /// The server has the handover. Its file rows turn `ready`, the family is marked collected here and the attempt is over.
+  /// If these together fail, each is tried on its own; a row that still cannot be flipped stays unconfirmed, which the
+  /// uploader resolves (presign answers, or 409 file_not_expected). Nothing is lost silently.
+  Future<ConfirmOutcome> _saved(AttemptRow attempt) async {
+    final id = attempt.collectionId;
+    final at = _timeOf(attempt);
+    final steps = <Future<void> Function()>[
+      () => _setFileStatus(id, FileStatus.ready),
+      () => _markCollected(
+        attempt.recipientId,
+        at.toIso8601String(),
+        attempt.stationName,
+        attempt.staffName,
+        id,
+      ),
+      () => db.deleteAttempt(id),
+    ];
     try {
       await db.transaction(() async {
-        await _setFileStatus(id, FileStatus.ready);
-        await _markCollected(
-          request.recipient.id,
-          at,
-          request.stationName,
-          request.staffName,
-        );
+        for (final step in steps) {
+          await step();
+        }
       });
     } on Object {
-      try {
-        await _setFileStatus(id, FileStatus.ready);
-      } on Object {
-        // stays unconfirmed
-      }
-      try {
-        await _markCollected(
-          request.recipient.id,
-          at,
-          request.stationName,
-          request.staffName,
-        );
-      } on Object {
-        // the changes feed marks the family collected on its next pull
+      for (final step in steps) {
+        try {
+          await step();
+        } on Object {
+          // the uploader, the next changes pull or the next Save puts it right
+        }
       }
     }
-    return HandoverSaved(
-      collectionId: id,
-      online: true,
-      collectedAt: collectedAt,
-    );
+    return HandoverSaved(collectionId: id, online: true, collectedAt: at);
+  }
+
+  DateTime _timeOf(AttemptRow attempt) => DateTime.parse(
+    (jsonDecode(attempt.bodyJson) as Map<String, dynamic>)['deviceTime']
+        as String,
+  );
+
+  /// The server is back: an approval to work without the hub ends.
+  Future<void> _serverAnswered() async {
+    try {
+      await db.clearHubBypass();
+    } on Object {
+      // It ends with the next answer; what the server said about this handover comes first.
+    }
   }
 
   /// "Not now" answers: a 5xx or proxy page, a refused token (the queue survives signing in again) or an app that is
@@ -317,30 +435,39 @@ class Confirm {
   bool _noAnswer(ApiError e) =>
       e.status >= 500 || e.status == 401 || e.status == 426;
 
-  Future<ConfirmOutcome> _offline(
+  /// Refusals given before the server looks at the handover: the person or phone may not ask now, or asked too often.
+  bool _beforeHandover(ApiError e) =>
+      const {403, 408, 410, 423, 429}.contains(e.status);
+
+  /// No answer from the server. The attempt stays open on every way out of here that is not a definite answer.
+  ///
+  /// With [first] the hub is asked before the server: null means it did not decide, and its answer is given to [first],
+  /// to be passed back as [asked] when the server does not answer either.
+  Future<ConfirmOutcome?> _offline(
     HandoverRequest request,
-    Map<String, Object?> collection,
-    List<_Stored> stored,
-    String id,
-    DateTime collectedAt,
+    AttemptRow attempt,
+    Map<String, dynamic> collection,
     ApiError? error,
-    Future<String?> Function()? approve,
-  ) async {
+    _Approvals approve, {
+    void Function(HubDecision)? first,
+    HubDecision? asked,
+  }) async {
+    final id = attempt.collectionId;
     if (request.heldTrust &&
-        (await DistributionInfo.load(db, request.distributionId))?.heldReview !=
+        (await DistributionInfo.load(db, attempt.distributionId))?.heldReview !=
             true) {
-      // Not discarded: the server may have written this UUID after the phone stopped waiting, and its declared files
-      // would then be needed. They stay on disk and as unconfirmed rows until a definite answer (a retry with the same
-      // UUID, a refusal, or the uploader's presign saying file_not_expected).
+      if (first != null) return null;
       return error != null && !(error.status >= 500)
           ? HandoverRefused(error)
           : HeldTrustNeedsConnection(id);
     }
-    if (request.stationId != null &&
-        request.stationId != request.recipient.stationId) {
+    final station = collection['stationId'];
+    if (station != null &&
+        station != request.recipient.stationId &&
+        collection['supervisorId'] == null) {
       final active = await DistributionInfo.activePackage(
         db,
-        request.distributionId,
+        attempt.distributionId,
       );
       if (active == null) {
         return const HandoverRefused(
@@ -349,8 +476,10 @@ class Confirm {
       }
       final metadata = jsonDecode(active.manifestJson) as Map;
       if (metadata['fieldPolicy']?['supervisorPinRequired'] == true) {
+        // The server needs no PIN for this, so it is asked before a supervisor is.
+        if (first != null) return null;
         try {
-          final supervisor = await approve?.call();
+          final supervisor = await approve.otherStation?.call();
           if (supervisor == null) {
             return const HandoverRefused(
               ApiError(code: 'pin_denied', status: 403),
@@ -362,67 +491,258 @@ class Confirm {
         }
       }
     }
-    final decision = await hub?.call(request, collection);
-    if (decision != null) {
-      if (decision['id'] == id && decision['status'] == 'already_collected') {
-        final at = decision['at'] as String?;
-        final staff = decision['staff'] as String?;
-        await _discard(id);
-        await _markCollected(request.recipient.id, at, null, staff);
-        return AlreadyCollected(at: at, staffName: staff);
-      }
-      if (decision['id'] != id ||
-          !const {'accepted', 'replay'}.contains(decision['status'])) {
-        // The original API call may still finish. Leave its receipt unconfirmed.
-        return const HandoverRefused(
-          ApiError(code: 'hub_unavailable', status: 409),
-        );
-      }
-    }
+
+    var held = attempt;
+    HubDecision? decision = asked;
+    final ask = hub;
     try {
-      await db.transaction(() async {
-        // Exactly the SyncItem of `packages/shared/src/schemas/field.ts`: `collection` is a CollectionInput. The names for
-        // "collected at X by Y" on the scan screen sit beside it, not inside it (`ScanFacts` reads either).
-        await db.enqueue(
-          ownerUserId: request.ownerUserId,
-          payloadJson: jsonEncode({
-            'type': 'collection',
-            'distributionId': request.distributionId,
-            'collection': collection,
-            'stationName': request.stationName,
-            'staffName': request.staffName,
-            // Display only (the sender drops them): whose queue this is and which country a Country Manager must be of.
-            'ownerName': request.staffName,
-            'countryId': request.countryId,
-            'countryCode': request.countryCode,
-          }),
+      if (ask != null && decision == null) {
+        // Before it is asked: if the app stops now, the hub may hold the handover. The approval is kept with it.
+        await _update(
+          id,
+          AttemptsCompanion(
+            bodyJson: Value(jsonEncode(collection)),
+            toHub: const Value(true),
+          ),
         );
-        await _setFileStatus(id, FileStatus.pendingHandover);
-        await _markCollected(
-          request.recipient.id,
-          collectedAt.toUtc().toIso8601String(),
-          request.stationName,
-          request.staffName,
+        decision = await ask(request, collection);
+        held = attempt.copyWith(
+          toHub: switch (decision.status) {
+            HubStatus.accepted || HubStatus.replay => true,
+            HubStatus.alreadyCollected => false, // or it would say replay
+            _ => attempt.toHub || decision.mayHold,
+          },
         );
-      });
+        if (!held.toHub) {
+          await _update(id, const AttemptsCompanion(toHub: Value(false)));
+        }
+      }
+      if (first != null && !(decision?.decided ?? false)) {
+        if (decision != null) first(decision);
+        return null;
+      }
+      String? bypass;
+      switch (decision?.status) {
+        case HubStatus.accepted || HubStatus.replay:
+          if (decision!.collectionId != id) return _refusedHere(request, null);
+        // "Already collected" that names this very handover is a success, like "accepted".
+        case HubStatus.alreadyCollected when decision!.collectionId != id:
+          return await _collectedElsewhere(request, held, decision);
+        case HubStatus.refused || HubStatus.waiting:
+          return _refusedHere(request, decision);
+        case HubStatus.unreachable when decision!.required:
+          try {
+            bypass = await _bypass(attempt.distributionId, approve);
+          } on ApiError catch (e) {
+            return HandoverRefused(e);
+          }
+          if (bypass == null) return _refusedHere(request, null);
+        default:
+      }
+      return await _saveHere(
+        request,
+        held,
+        // Only what is queued says it: whoever may hold the handover already got it without.
+        {...collection, 'hubBypassBy': ?bypass},
+        decision,
+      );
     } on Object {
-      // The server may still hold it (an answer after the timeout): files and unconfirmed rows stay.
+      // The server may still hold it (an answer after the timeout): the attempt and its files stay.
       return const HandoverNotSaved();
     }
-    return HandoverSaved(
-      collectionId: id,
-      online: false,
-      collectedAt: collectedAt,
+  }
+
+  /// The supervisor who approved working without the hub: asked once per distribution, until the hub or the server
+  /// answers again. Null: nobody did.
+  Future<String?> _bypass(String distributionId, _Approvals approve) async {
+    final before = await db.hubBypass(distributionId);
+    if (before != null) return before;
+    final String? supervisor;
+    try {
+      supervisor = await approve.withoutHub?.call();
+    } on ApiError catch (e) {
+      if (e.code != 'pin_missing') rethrow;
+      throw const ApiError(code: 'hub_no_pin', status: 403);
+    }
+    if (supervisor != null) await db.setHubBypass(distributionId, supervisor);
+    return supervisor;
+  }
+
+  /// Queues the handover on this phone. When this phone is the hub, the same check decides as for a relayed one; without
+  /// a hub, a family that turned out collected since staff opened it (the changes feed) is not queued a second time.
+  Future<ConfirmOutcome> _saveHere(
+    HandoverRequest request,
+    AttemptRow attempt,
+    Map<String, dynamic> collection,
+    HubDecision? decision,
+  ) async {
+    final id = attempt.collectionId;
+    Future<void> persist() async {
+      // Exactly the SyncItem of `packages/shared/src/schemas/field.ts`: `collection` is a CollectionInput. The names for
+      // "collected at X by Y" on the scan screen sit beside it, not inside it (`ScanFacts` reads either).
+      await db.enqueue(
+        ownerUserId: attempt.ownerUserId,
+        payloadJson: jsonEncode({
+          'type': 'collection',
+          'distributionId': attempt.distributionId,
+          'collection': collection,
+          'stationName': attempt.stationName,
+          'staffName': attempt.staffName,
+          // Display only (the sender drops them): whose queue this is and which country a Country Manager must be of.
+          'ownerName': attempt.staffName,
+          'countryId': attempt.countryId,
+          'countryCode': request.countryCode,
+        }),
+      );
+      await _setFileStatus(id, FileStatus.pendingHandover);
+      await _markCollected(
+        attempt.recipientId,
+        _timeOf(attempt).toIso8601String(),
+        attempt.stationName,
+        attempt.staffName,
+        id,
+      );
+      await db.deleteAttempt(id);
+    }
+
+    final HubDecision result;
+    if (decision?.status == HubStatus.thisPhone) {
+      result = await decideHubCollection(
+        db,
+        distributionId: attempt.distributionId,
+        recipientId: attempt.recipientId,
+        collectionId: id,
+        staffUserId: attempt.ownerUserId,
+        persist: persist,
+      );
+    } else {
+      result = await db.transaction(() async {
+        final facts = decision != null && decision.decided
+            ? null // the hub decided
+            : await ScanFacts.factsForRecipient(
+                db,
+                attempt.distributionId,
+                attempt.recipientId,
+              );
+        if (facts?.status == 'collected') {
+          return HubDecision(
+            HubStatus.alreadyCollected,
+            collectionId: facts!.collectionId,
+            staff: facts.collectedBy,
+            at: facts.collectedAt,
+            station: facts.collectedStation,
+          );
+        }
+        await persist();
+        return HubDecision(HubStatus.accepted, collectionId: id);
+      });
+    }
+    switch (result.status) {
+      case HubStatus.alreadyCollected when result.collectionId == id:
+        return _saved(
+          attempt,
+        ); // the changes feed, meanwhile: the server has it
+      case HubStatus.alreadyCollected:
+        return _collectedElsewhere(request, attempt, result);
+      case HubStatus.accepted:
+        return HandoverSaved(
+          collectionId: id,
+          online: false,
+          collectedAt: _timeOf(attempt),
+        );
+      default:
+        return _refusedHere(request, result);
+    }
+  }
+
+  HandoverRefused _refusedHere(HandoverRequest request, HubDecision? d) =>
+      HandoverRefused(
+        ApiError(
+          code: d?.code ?? 'hub_unavailable',
+          status: 409,
+          params: {
+            'names': request.recipient.name,
+            'needsPermission': 'approve_overrides',
+          },
+        ),
+      );
+
+  /// The server did not see this attempt to collect a second time, so it is queued for the scan log.
+  Future<void> _logBlocked(HandoverRequest request) async {
+    final dist = await DistributionInfo.load(db, request.distributionId);
+    if (dist == null) return;
+    await queueScanDenial(
+      db,
+      dist: dist,
+      result: 'already_collected',
+      at: _clock(),
+      tokenHash: request.tokenHash,
+      householdId: request.recipient.householdId,
+      stationId: request.stationId ?? request.recipient.stationId,
+      ownerUserId: request.ownerUserId,
+      ownerName: request.staffName,
+      countryId: request.countryId,
+      countryCode: request.countryCode,
     );
+  }
+
+  /// The hub or this phone's own list says someone else handed over.
+  Future<ConfirmOutcome> _collectedElsewhere(
+    HandoverRequest request,
+    AttemptRow attempt,
+    HubDecision by,
+  ) async {
+    await db.transaction(() async {
+      await _markCollected(
+        attempt.recipientId,
+        by.at,
+        by.station,
+        by.staff,
+        by.collectionId,
+      );
+      await _logBlocked(request);
+    });
+    await _over(attempt, server: attempt.toServer, hub: attempt.toHub);
+    return AlreadyCollected(
+      at: by.at,
+      stationName: by.station,
+      staffName: by.staff,
+    );
+  }
+
+  Future<void> _update(String id, AttemptsCompanion values) => (db.update(
+    db.attempts,
+  )..where((t) => t.collectionId.equals(id))).write(values);
+
+  /// Staff got a definite no: this attempt is not sent again. [server] and [hub] say who may still hold it from an
+  /// earlier request without an answer; then the receipt files wait for the uploader to learn whether they are needed.
+  Future<void> _over(
+    AttemptRow attempt, {
+    required bool server,
+    required bool hub,
+  }) async {
+    final id = attempt.collectionId;
+    final files = await (db.select(
+      db.files,
+    )..where((t) => t.collectionId.equals(id))).get();
+    if (files.isNotEmpty && (server || hub)) {
+      await _update(
+        id,
+        AttemptsCompanion(
+          answered: const Value(true),
+          toServer: Value(server),
+          toHub: Value(hub),
+        ),
+      );
+      return;
+    }
+    await db.deleteAttempt(id);
+    await _discard(id);
   }
 
   // Files
 
-  Future<List<_Stored>> _write(
-    String id,
-    List<ReceiptFile> files,
-    String folder,
-  ) async {
+  Future<List<_Stored>> _write(String id, List<ReceiptFile> files) async {
     if (files.isEmpty) return const [];
     final root = await filesDir();
     final out = <_Stored>[];
@@ -430,13 +750,12 @@ class Confirm {
       final rel = p.posix.join(
         'receipts',
         id,
-        folder,
-        '${f.kind}.${f.extension}',
+        '${f.kind}.${f.extension}$sealedSuffix',
       );
       final file = File(p.join(root.path, rel));
       await file.parent.create(recursive: true);
       await file.writeAsBytes(
-        isAttachment(f.kind) ? await sealAttachment(db, rel, f.bytes) : f.bytes,
+        await sealAttachment(db, rel, f.bytes),
         flush: true,
       );
       out.add(
@@ -451,56 +770,21 @@ class Confirm {
     return out;
   }
 
-  Future<void> _deleteFile(String rel) async {
-    try {
-      final f = File(p.join((await filesDir()).path, rel));
-      if (await f.exists()) await f.delete();
-    } on Object {
-      // the folder is private; a stray file is harmless
-    }
-  }
-
-  Future<void> _deleteFolder(String id, String folder) async {
-    try {
-      final d = Directory(
-        p.join((await filesDir()).path, 'receipts', id, folder),
-      );
-      if (await d.exists()) await d.delete(recursive: true);
-    } on Object {
-      // as above
-    }
-  }
-
-  /// Drops the file rows of [id] (a definite answer: the server has no such handover).
-  Future<void> _forgetFiles(String id) =>
-      (db.delete(db.files)..where((t) => t.collectionId.equals(id))).go();
-
+  /// A file that already went up, or was refused for good, keeps its status.
   Future<void> _setFileStatus(String id, FileStatus status) =>
-      (db.update(db.files)..where((t) => t.collectionId.equals(id))).write(
-        FilesCompanion(status: Value(status)),
-      );
+      (db.update(db.files)..where(
+            (t) =>
+                t.collectionId.equals(id) &
+                t.status.isNotIn([
+                  FileStatus.uploaded.name,
+                  FileStatus.rejected.name,
+                ]),
+          ))
+          .write(FilesCompanion(status: Value(status)));
 
-  /// Writes the rows as unconfirmed, replacing those of an earlier try with the same UUID.
-  Future<void> _recordFiles(
-    List<_Stored> stored,
-    String id,
-    String owner,
-    String country,
-    String distribution,
-  ) => db.transaction(() async {
-    await _forgetFiles(id);
-    await _insertFiles(
-      stored,
-      id,
-      owner,
-      country,
-      distribution,
-      FileStatus.unconfirmed,
-    );
-  });
-
+  /// Drops the files of [id] (a definite answer: nobody has such a handover).
   Future<void> _discard(String id) async {
-    await _forgetFiles(id);
+    await (db.delete(db.files)..where((t) => t.collectionId.equals(id))).go();
     try {
       final dir = Directory(p.join((await filesDir()).path, 'receipts', id));
       if (await dir.exists()) await dir.delete(recursive: true);
@@ -509,67 +793,37 @@ class Confirm {
     }
   }
 
-  Future<void> _insertFiles(
-    List<_Stored> stored,
-    String id,
-    String owner,
-    String country,
-    String distribution,
-    FileStatus status,
-  ) async {
-    for (final s in stored) {
-      await db
-          .into(db.files)
-          .insert(
-            FilesCompanion.insert(
-              collectionId: id,
-              kind: s.kind,
-              path: s.path,
-              sha256: s.sha256,
-              size: s.size,
-              status: status,
-              ownerUserId: Value(owner),
-              countryId: Value(country),
-              distributionId: Value(distribution),
-            ),
-          );
-    }
-  }
-
   // The recipient on this phone
 
-  /// The same four fields the changes puller writes for a family collected elsewhere, so the scan screen reads one shape.
+  Future<Map<String, dynamic>?> _localData(String recipientId) async {
+    final row = await (db.select(
+      db.recipients,
+    )..where((t) => t.id.equals(recipientId))).getSingleOrNull();
+    return row == null
+        ? null
+        : jsonDecode(row.dataJson) as Map<String, dynamic>;
+  }
+
   Future<void> _markCollected(
     String recipientId,
     String? at,
     String? station,
-    String? staff,
-  ) async {
-    final row = await (db.select(
-      db.recipients,
-    )..where((t) => t.id.equals(recipientId))).getSingleOrNull();
-    if (row == null) return;
-    final data = jsonDecode(row.dataJson) as Map<String, dynamic>;
-    if (data['status'] == 'removed') return;
-    data['status'] = 'collected';
-    if (at != null && at.isNotEmpty) data['collectedAt'] = at;
-    if (station != null && station.isNotEmpty) {
-      data['collectedStation'] = station;
-    }
-    if (staff != null && staff.isNotEmpty) data['collectedBy'] = staff;
-    await (db.update(db.recipients)..where((t) => t.id.equals(recipientId)))
-        .write(RecipientsCompanion(dataJson: Value(jsonEncode(data))));
-  }
-
-  Future<String?> _eligibilityOf(String recipientId) async {
-    final row = await (db.select(
-      db.recipients,
-    )..where((t) => t.id.equals(recipientId))).getSingleOrNull();
-    if (row == null) return null;
-    return (jsonDecode(row.dataJson) as Map<String, dynamic>)['eligibilityId']
-        as String?;
-  }
+    String? staff, [
+    String? collectionId,
+  ]) => markCollected(
+    db,
+    recipientId,
+    at: at,
+    station: station,
+    staff: staff,
+    collectionId: collectionId,
+  );
 }
+
+typedef _Approvals = ({
+  Future<String?> Function()? otherStation,
+  Future<String?> Function()? withoutHub,
+});
 
 class _Stored {
   const _Stored({

@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 enum PinResult { accepted, wrong, locked, missing }
@@ -49,17 +50,30 @@ class SupervisorPins {
   static final _valid = RegExp(r'^[0-9]{6}$');
   static Future<void> _tail = Future.value();
 
+  /// Widget tests each run on their own clock, and a check waiting behind one of an earlier test would never start.
+  @visibleForTesting
+  static void newQueue() => _tail = Future.value();
+
   Future<T> _serial<T>(Future<T> Function() action) {
     final next = _tail.then((_) => action());
     _tail = next.then<void>((_) {}, onError: (Object _) {});
     return next;
   }
 
-  /// Only after online authorization. Re-downloading a distribution or
-  /// repeating enrollment must never reset the lockout.
+  /// Only after online authorization. Enrolling again replaces the record: the answer to the first time may have been
+  /// lost, or the supervisor has a new PIN. Repeating the same PIN must never reset the lockout (false); only a new one does.
   Future<bool> enroll(SupervisorScope scope, String pin) => _serial(() async {
-    if (!_valid.hasMatch(pin) || await _storage.read(key: scope.key) != null) {
-      return false;
+    if (!_valid.hasMatch(pin)) return false;
+    final saved = await _storage.read(key: scope.key);
+    final oldSalt = await _storage.read(key: '${scope.key}_salt');
+    if (saved != null && oldSalt != null) {
+      final record = jsonDecode(saved) as Map<String, dynamic>;
+      final locked = record['attempts'] as int >= 5;
+      if (locked &&
+          Mac(await _derive(pin, base64.decode(oldSalt))) ==
+              Mac(base64.decode(record['hash'] as String))) {
+        return false;
+      }
     }
     final random = Random.secure();
     final salt = List.generate(32, (_) => random.nextInt(256));

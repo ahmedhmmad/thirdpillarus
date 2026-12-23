@@ -10,6 +10,7 @@ import '../l10n/app_localizations.dart';
 import '../scan/distribution_info.dart';
 import '../scan/recipient_view.dart';
 import '../util/uuid.dart';
+import '../widgets/latin_digits.dart';
 
 Future<String?> assistanceProgram(AppDatabase db, String distribution) async {
   final row = await DistributionInfo.activePackage(db, distribution);
@@ -222,6 +223,7 @@ class _AssistanceScreenState extends State<AssistanceScreen> {
                 TextField(
                   controller: _quantity,
                   keyboardType: TextInputType.number,
+                  inputFormatters: const [LatinDigits()],
                   textDirection: TextDirection.ltr,
                   decoration: InputDecoration(
                     labelText: t.field_assistanceLog_quantity,
@@ -237,6 +239,7 @@ class _AssistanceScreenState extends State<AssistanceScreen> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
+                inputFormatters: const [LatinDigits()],
                 textDirection: TextDirection.ltr,
                 decoration: InputDecoration(
                   labelText: t.field_assistanceLog_amount,

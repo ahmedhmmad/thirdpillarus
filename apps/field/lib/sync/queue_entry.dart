@@ -114,13 +114,17 @@ class QueueEntry {
     }
   }
 
-  /// `accepted`, `replay`, `duplicate` or `rejected`, once the server has answered.
+  /// `accepted`, `replay`, `duplicate`, `rejected` or `retry` (it still waits), once the server has answered.
   String? get result => _result['result'] as String?;
   String? get error => _result['error'] as String?;
   Map<String, Object?> get params {
     final p = _result['params'];
     return p is Map ? Map<String, Object?>.from(p) : const {};
   }
+
+  /// The server took it and a manager reversed it since: it no longer counts as collected on this phone.
+  bool get reversed => _result['reversed'] == true;
+  String get reversedResultJson => jsonEncode({..._result, 'reversed': true});
 
   List<String> get flags => [
     for (final f in (_result['flags'] as List? ?? const [])) '$f',

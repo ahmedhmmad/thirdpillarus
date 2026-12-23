@@ -33,4 +33,28 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 2)),
   );
+
+  test('enrolling again replaces the record, so a lost answer or a new PIN is no dead end', () async {
+    final store = SupervisorPins();
+    expect(await store.enroll(scope, pin), isTrue);
+    expect(await store.enroll(scope, pin), isTrue, reason: 'same PIN again');
+    expect(await store.enroll(scope, '555111'), isTrue);
+    expect(await store.check(scope, pin), PinResult.wrong);
+    expect(await store.check(scope, '555111'), PinResult.accepted);
+  });
+
+  test(
+    'a replaced PIN opens a locked phone; the locked one does not',
+    () async {
+      final store = SupervisorPins();
+      await store.enroll(scope, pin);
+      for (var i = 0; i < 5; i++) {
+        await store.check(scope, '123456');
+      }
+      expect(await store.enroll(scope, pin), isFalse);
+      expect(await store.enroll(scope, '555111'), isTrue);
+      expect(await store.check(scope, '555111'), PinResult.accepted);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }

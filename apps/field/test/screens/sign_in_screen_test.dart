@@ -4,6 +4,7 @@ import 'package:bms_field/api/errors.dart';
 import 'package:bms_field/auth/sign_in.dart';
 import 'package:bms_field/l10n/app_localizations.dart';
 import 'package:bms_field/screens/sign_in_screen.dart';
+import 'package:bms_field/sync/queue_recovery.dart';
 import 'package:bms_field/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,60 @@ void phone(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets(
+    'sending the queue only: a save without an answer is named, and is no failure',
+    (tester) async {
+      for (final (done, texts, absent) in [
+        (
+          const RecoveryOutcome(ok: true, sent: true, open: 2),
+          ['Saved records sent', 'without an answer yet: 2'],
+          ['could not be sent'],
+        ),
+        (
+          const RecoveryOutcome(ok: true, open: 1),
+          ['without an answer yet: 1'],
+          ['could not be sent', 'Saved records sent'],
+        ),
+        (
+          const RecoveryOutcome(open: 1),
+          ['could not be sent', 'without an answer yet: 1'],
+          ['Saved records sent'],
+        ),
+        (
+          const RecoveryOutcome(ok: true, sent: true),
+          ['Saved records sent'],
+          ['could not be sent', 'without an answer'],
+        ),
+      ]) {
+        phone(tester);
+        await show(
+          tester,
+          MaterialApp(
+            key: UniqueKey(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: AppTheme.light(languageCode: 'en'),
+            home: SignInScreen(
+              onSignIn: () async {},
+              hasPending: () async => true,
+              onRecover: () async => done,
+            ),
+          ),
+        );
+        final button = find.text('Sign in to send my queue only');
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        for (final text in texts) {
+          expect(find.textContaining(text), findsOneWidget);
+        }
+        for (final text in absent) {
+          expect(find.textContaining(text), findsNothing);
+        }
+      }
+    },
+  );
+
   testWidgets('change language before authentication in both directions', (
     tester,
   ) async {
@@ -127,6 +182,37 @@ void main() {
     done.complete();
     await tester.pumpAndSettle();
     expect(find.text('Sign in'), findsWidgets);
+  });
+
+  testWidgets('a failed language change says so, not that sign-in failed', (
+    tester,
+  ) async {
+    phone(tester);
+    var full = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: SignInScreen(
+          onSignIn: () async {},
+          onLanguage: (_) async {
+            if (full) throw StateError('storage full');
+          },
+        ),
+      ),
+    );
+    final language = find.byIcon(Icons.language);
+    await tester.ensureVisible(language);
+    await tester.tap(language);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('language could not be saved'), findsOneWidget);
+    expect(find.textContaining('Sign-in failed'), findsNothing);
+    full = false;
+    await tester.ensureVisible(language);
+    await tester.tap(language);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sign-in-error')), findsNothing);
   });
 
   testWidgets('a refusal is shown as the sentence, never the code', (

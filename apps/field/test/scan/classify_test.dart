@@ -258,6 +258,31 @@ void main() {
       },
     );
 
+    test('a handover on this phone counts whatever the list says, until the server undid it', () async {
+      final id = await db.enqueue(
+        payloadJson: jsonEncode({
+          'type': 'collection',
+          'distributionId': dist,
+          'collection': {'id': 'mine', 'recipientId': 'r1'},
+        }),
+        ownerUserId: 'u1',
+      );
+      for (final status in ['absent', 'denied']) {
+        await db.customStatement(
+          "UPDATE recipients SET data_json = json_set(data_json, '\$.status', '$status') WHERE id = 'r1'",
+        );
+        expect((await scan(h)).result, 'already_collected', reason: status);
+      }
+      expect(
+        (await ScanFacts.factsForRecipient(db, dist, 'r1'))!.collectionId,
+        'mine',
+      );
+      await db.customStatement(
+        "UPDATE queue SET status = 'sent', result_json = '{\"result\":\"accepted\",\"reversed\":true}' WHERE id = $id",
+      );
+      expect((await scan(h)).result, 'on_list');
+    });
+
     test(
       'a rejected or other-distribution queue item does not count',
       () async {

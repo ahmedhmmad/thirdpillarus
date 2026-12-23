@@ -1,6 +1,40 @@
 import 'dart:convert';
 
 import '../data/db.dart';
+import '../l10n/app_localizations.dart';
+import '../sync/hub_token.dart';
+
+/// Why this phone cannot work with the distribution's hub, said before the first family is at the table.
+enum HubGap {
+  /// The list names another hub than the server does now.
+  changed,
+
+  /// This person is not on the staff list, so the hub does not take handovers from them.
+  notAssigned,
+
+  /// No phone was the hub when the list was downloaded.
+  none,
+
+  /// The permission to work with the hub ended.
+  expired;
+
+  /// Null when all is well, or when the country works without a hub.
+  static HubGap? of(Map<dynamic, dynamic> manifest, DateTime now) {
+    if (manifest['hubChanged'] == true) return changed;
+    if (manifest['fieldPolicy']?['hubRequired'] != true) return null;
+    if (manifest['hubState'] == 'not_assigned') return notAssigned;
+    if (manifest['hub'] == null) return none;
+    final end = hubTokenEnd(manifest['hubToken']);
+    return end == null || !now.isBefore(end) ? expired : null;
+  }
+
+  String text(AppLocalizations t) => switch (this) {
+    changed => t.field_hub_gap_changed,
+    notAssigned => t.field_hub_gap_notAssigned,
+    none => t.field_hub_gap_none,
+    expired => t.field_hub_gap_expired,
+  };
+}
 
 class StationInfo {
   const StationInfo({required this.id, required this.name});

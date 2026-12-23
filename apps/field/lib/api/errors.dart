@@ -3,6 +3,11 @@ import 'package:flutter/widgets.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/app_localizations_en.dart';
 import '../l10n/error_texts.dart';
+import '../widgets/latin_digits.dart' show isolatedDate;
+
+final _date = RegExp(
+  r'^\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$',
+);
 
 /// The API refused: `{ error, message, params }`. [message] is English for logs only; people see [errorText].
 class ApiError implements Exception {
@@ -67,7 +72,14 @@ String _param(AppLocalizations t, ApiError e, String name) {
   if (name == 'needsPermission' && v == 'approve_overrides') {
     return t.field_role_approveOverrides;
   }
-  return '$v';
+  if ((name == 'missingPermission' || name == 'needsPermission') &&
+      v == 'assistance_log') {
+    return t.field_role_logAssistance;
+  }
+  final text = '$v';
+  return t.localeName.startsWith('ar') && _date.hasMatch(text)
+      ? isolatedDate(text)
+      : text;
 }
 
 /// The text of [error] in the user's language, or null when the code has none (a proxy error, a code newer than this app).

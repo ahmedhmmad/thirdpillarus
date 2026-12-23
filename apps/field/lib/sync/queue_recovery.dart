@@ -6,6 +6,20 @@ import 'file_uploader.dart';
 import 'queue_entry.dart';
 import 'queue_sender.dart';
 
+/// What [QueueRecovery.send] did.
+class RecoveryOutcome {
+  const RecoveryOutcome({this.ok = false, this.sent = false, this.open = 0});
+
+  /// Everything that can be sent this way is with the server.
+  final bool ok;
+
+  /// Something was sent.
+  final bool sent;
+
+  /// Saves of this person without an answer: only the next Save for that family settles them, so they stay.
+  final int open;
+}
+
 /// A foreground attempt with a short-lived bearer. No session row, package
 /// access, personal details, background retries or ordinary sign-in hooks.
 class QueueRecovery {
@@ -41,10 +55,10 @@ class QueueRecovery {
 
   Future<bool> hasPending() async => (await _pending()).isNotEmpty;
 
-  Future<bool> send(String idToken) async {
+  Future<RecoveryOutcome> send(String idToken) async {
     final pending = await _pending();
     final ids = pending.values.expand((v) => v).take(1000).toSet();
-    if (ids.isEmpty) return false;
+    if (ids.isEmpty) return const RecoveryOutcome();
     final result = await api.post(
       '/api/auth/queue-exchange',
       auth: false,
@@ -59,7 +73,7 @@ class QueueRecovery {
     try {
       final owner = result['userId'] as String;
       final own = pending[owner]?.intersection(ids);
-      if (own == null || own.isEmpty) return false;
+      if (own == null || own.isEmpty) return const RecoveryOutcome();
       final scope = (owner: owner, token: token, ids: own);
       final files = FileUploader(
         db: db,
@@ -76,10 +90,19 @@ class QueueRecovery {
       try {
         await files.unblock();
         final sent = await queue.flush(force: true);
-        return sent.error == null &&
-            !sent.networkError &&
-            sent.rejected == 0 &&
-            !(await _pending()).containsKey(owner);
+        final left = (await _pending())[owner] ?? const <String>{};
+        final open = {
+          for (final a in await db.openAttempts(owner)) a.collectionId,
+        };
+        return RecoveryOutcome(
+          ok:
+              sent.error == null &&
+              !sent.networkError &&
+              sent.rejected == 0 &&
+              left.difference(open).isEmpty,
+          sent: own.difference(left).isNotEmpty,
+          open: open.length,
+        );
       } finally {
         queue.dispose();
         files.revision.dispose();

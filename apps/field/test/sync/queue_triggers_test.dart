@@ -66,8 +66,12 @@ void main() {
       null,
     );
     expect(out, isA<HandoverSaved>());
-    await pumpEventQueue();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // Until the send is done, not for a set time: a busy machine needs longer.
+    for (var i = 0; i < 500; i++) {
+      final row = (await h.db.queueFor('u1')).single;
+      if (row.status == QueueStatus.sent) break;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
 
     expect(syncs, hasLength(1));
     final item =

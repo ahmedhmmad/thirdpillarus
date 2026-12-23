@@ -22,6 +22,7 @@ class FlushResult {
   const FlushResult({
     this.sent = 0,
     this.rejected = 0,
+    this.failed = 0,
     this.heldBack = 0,
     this.networkError = false,
     this.error,
@@ -30,6 +31,9 @@ class FlushResult {
   /// Items the server took (accepted, replay or duplicate) and items it refused.
   final int sent;
   final int rejected;
+
+  /// Items the server had a fault with and saved nothing of: they wait and are sent again after a pause.
+  final int failed;
 
   /// Waiting items of another user that this user may not send (call 10): not sent, said on the queue screen.
   final int heldBack;
@@ -224,6 +228,7 @@ class QueueSender {
 
     var sent = 0;
     var rejected = 0;
+    var failed = 0;
     var network = false;
     ApiError? error;
     final deviceId = await api.deviceId();
@@ -243,13 +248,14 @@ class QueueSender {
         final counts = await _apply(batch.items, body);
         sent += counts.$1;
         rejected += counts.$2;
+        failed += counts.$3;
       } on ApiUnreachable {
         onReachable?.call(false);
         _retry = (id: batch.id, rows: [for (final i in batch.items) i.id]);
         network = true;
         break;
       } on ApiError catch (e) {
-        onReachable?.call(true);
+        onReachable?.call(e.status < 500);
         // A server that is down or busy (5xx), a request that timed out in front of it (408) or a rate limit (429) is not a refusal
         // of the batch: it is sent again, under the same id, with the backoff.
         if (e.status >= 500 || e.status == 408 || e.status == 429) {
@@ -271,16 +277,17 @@ class QueueSender {
       final up = await files!.flush();
       if (up.networkError) network = true;
     }
-    _settle(network);
+    _settle(network || failed > 0);
     final result = FlushResult(
       sent: sent,
       rejected: rejected,
+      failed: failed,
       heldBack: heldBack,
       networkError: network,
       error: error,
     );
     final changed =
-        sent + rejected > 0 ||
+        sent + rejected + failed > 0 ||
         result.networkError != lastResult?.networkError ||
         result.error?.code != lastResult?.error?.code;
     lastResult = result;
@@ -288,8 +295,8 @@ class QueueSender {
     return result;
   }
 
-  /// Applies each item's answer. Returns (taken, refused).
-  Future<(int, int)> _apply(
+  /// Applies each item's answer. Returns (taken, refused, failed on the server).
+  Future<(int, int, int)> _apply(
     List<QueueEntry> items,
     Map<String, dynamic> body,
   ) async {
@@ -301,12 +308,30 @@ class QueueSender {
     }
     var taken = 0;
     var refused = 0;
+    var failed = 0;
     for (final e in items) {
       final a = answers[e.itemId];
       if (a == null) continue;
       final status = a['status'];
       final ok =
           status == 'accepted' || status == 'replay' || status == 'duplicate';
+      if (status == 'retry') {
+        // The item and its files stay as they are; the queue screen says why it still waits.
+        await (db.update(db.queueItems)..where((t) => t.id.equals(e.id))).write(
+          QueueItemsCompanion(
+            attempts: Value(e.row.attempts + 1),
+            resultJson: Value(
+              jsonEncode({
+                'result': status,
+                'error': ?a['error'],
+                'params': ?a['params'],
+              }),
+            ),
+          ),
+        );
+        failed++;
+        continue;
+      }
       if (!ok && status != 'rejected') continue;
       await db.transaction(() async {
         await (db.update(db.queueItems)..where((t) => t.id.equals(e.id))).write(
@@ -343,7 +368,7 @@ class QueueSender {
       });
       ok ? taken++ : refused++;
     }
-    return (taken, refused);
+    return (taken, refused, failed);
   }
 
   /// A rejected item goes back to waiting, with its files, after whoever had to fix the cause did (a distribution

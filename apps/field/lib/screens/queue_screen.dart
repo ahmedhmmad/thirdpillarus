@@ -35,8 +35,23 @@ class _Row {
 
 class _QueueScreenState extends State<QueueScreen> {
   List<_Row> _rows = const [];
+
+  /// Handovers without an answer, with the family's name.
+  List<(AttemptRow, String?)> _open = const [];
   int _filesWaiting = 0;
   List<StoredFile> _filesRefused = const [];
+
+  /// Checks of the program, the date or the eligibility of one assistance record.
+  static const _assistanceChecks = {
+    'future_date',
+    'no_wakalah',
+    'not_eligible',
+    'not_enrolled',
+    'person_household',
+    'program_country',
+    'proof_document',
+    'wakalah_scope',
+  };
   bool _loaded = false;
   bool _sending = false;
 
@@ -62,23 +77,32 @@ class _QueueScreenState extends State<QueueScreen> {
     final rows = await (_s.db.select(
       _s.db.queueItems,
     )..orderBy([(t) => OrderingTerm.asc(t.id)])).get();
+    Future<String?> familyOf(String? id) async {
+      if (id == null) return null;
+      final rec = await (_s.db.select(
+        _s.db.recipients,
+      )..where((t) => t.id.equals(id))).getSingleOrNull();
+      return rec == null ? null : _familyOf(rec.dataJson);
+    }
+
     final out = <_Row>[];
     for (final r in rows) {
       final e = QueueEntry.fromRow(r);
-      String? family;
-      final rid = e.recipientId;
-      if (rid != null) {
-        final rec = await (_s.db.select(
-          _s.db.recipients,
-        )..where((t) => t.id.equals(rid))).getSingleOrNull();
-        if (rec != null) family = _familyOf(rec.dataJson);
-      }
-      out.add(_Row(e, family));
+      out.add(_Row(e, await familyOf(e.recipientId)));
     }
+    final open = [
+      for (final a
+          in await (_s.db.select(_s.db.attempts)
+                ..where((t) => t.answered.equals(false))
+                ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
+              .get())
+        (a, await familyOf(a.recipientId)),
+    ];
     final files = await _s.db.select(_s.db.files).get();
     if (!mounted) return;
     setState(() {
       _rows = out;
+      _open = open;
       _filesWaiting = files
           .where(
             (f) =>
@@ -90,9 +114,8 @@ class _QueueScreenState extends State<QueueScreen> {
       _filesRefused = files
           .where(
             (f) =>
-                (f.status == FileStatus.rejected ||
-                    f.status == FileStatus.blocked) &&
-                f.lastError != null,
+                f.status == FileStatus.rejected ||
+                f.status == FileStatus.blocked,
           )
           .toList();
       _loaded = true;
@@ -210,7 +233,7 @@ class _QueueScreenState extends State<QueueScreen> {
                           _Notice(
                             key: const Key('batch-refused'),
                             text: t.field_queue_batchRefused(
-                              errorText(context, last!.error!),
+                              _reason(t, last!.error!.code, last.error!.params),
                             ),
                             tone: _Tone.danger,
                           ),
@@ -224,18 +247,19 @@ class _QueueScreenState extends State<QueueScreen> {
                           ),
                           const SizedBox(height: 8),
                         ],
-                        if (_filesRefused.isNotEmpty) ...[
+                        for (final MapEntry(key: reason, value: n)
+                            in _refusedByReason(t).entries) ...[
                           _Notice(
-                            key: const Key('files-refused'),
-                            text: t.field_queue_filesRefused(
-                              _filesRefused.length,
-                              _fileReason(t, _filesRefused.first),
-                            ),
+                            key: Key('files-refused-$reason'),
+                            text: t.field_queue_filesRefused(n, reason),
                             tone: _Tone.danger,
                           ),
                           const SizedBox(height: 8),
                         ],
-                        if (entries.isEmpty)
+                        if (entries.isEmpty &&
+                            _open.isEmpty &&
+                            _filesWaiting == 0 &&
+                            _filesRefused.isEmpty)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 32),
                             child: Text(
@@ -246,6 +270,14 @@ class _QueueScreenState extends State<QueueScreen> {
                               ),
                             ),
                           ),
+                        if (_open.isNotEmpty) ...[
+                          _sectionTitle(t.field_queue_openTitle),
+                          for (final (a, family) in _open)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _openCard(t, a, family),
+                            ),
+                        ],
                         ..._section(t.field_queue_rejectedTitle, rejected, t),
                         ..._section(t.field_queue_lostTitle, lost, t),
                         ..._section(t.field_queue_waitingTitle, waiting, t),
@@ -272,8 +304,17 @@ class _QueueScreenState extends State<QueueScreen> {
         : t.field_queue_ownerWaiting(group.length, name, country);
   }
 
+  /// How many files were refused for each reason, in words.
+  Map<String, int> _refusedByReason(AppLocalizations t) {
+    final out = <String, int>{};
+    for (final f in _filesRefused) {
+      out.update(_fileReason(t, f), (n) => n + 1, ifAbsent: () => 1);
+    }
+    return out;
+  }
+
   String _fileReason(AppLocalizations t, StoredFile f) {
-    final code = f.lastError!;
+    final code = f.lastError ?? 'rejected';
     if (code == 'file_lost') return t.field_queue_fileLost;
     // queue_owner_only names whose handover it is: the queue item of that handover knows.
     final owner = _rows
@@ -283,6 +324,12 @@ class _QueueScreenState extends State<QueueScreen> {
         .firstOrNull;
     return _reason(t, code, {
       'ownerName': owner ?? t.field_queue_unknownOwner,
+      'kind': switch (f.kind) {
+        'family_photo' => t.field_queue_fileKindFamilyPhoto,
+        'document' => t.field_queue_fileKindDocument,
+        'thumbprint' => t.field_queue_fileKindThumbprint,
+        _ => t.field_queue_fileKindSignature,
+      },
       // The phone keeps only the code; a file is refused for one permission alone, and these roles bring it.
       if (code == 'permission_denied') ...{
         'missingPermission': 'distributions',
@@ -302,12 +349,31 @@ class _QueueScreenState extends State<QueueScreen> {
     return text ?? t.field_queue_reasonUnknown(code);
   }
 
+  String _itemReason(AppLocalizations t, QueueEntry e) {
+    final code = e.error ?? 'rejected';
+    if (e.isAssistance) {
+      if (code == 'possible_duplicate') return t.field_assistanceLog_conflict;
+      if (_assistanceChecks.contains(code)) {
+        return t.field_assistanceLog_rejected;
+      }
+    }
+    return _reason(t, code, e.params);
+  }
+
   List<Widget> _section(String title, List<_Row> rows, AppLocalizations t) {
     if (rows.isEmpty) return const [];
-    final arabic = Localizations.localeOf(context).languageCode == 'ar';
     return [
-      const SizedBox(height: 8),
-      Text(
+      _sectionTitle(title),
+      for (final r in rows)
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: _card(t, r)),
+    ];
+  }
+
+  Widget _sectionTitle(String title) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
         arabic ? title : title.toUpperCase(),
         style: TextStyle(
           fontFamily: arabic ? AppFonts.arabic : AppFonts.label,
@@ -317,10 +383,53 @@ class _QueueScreenState extends State<QueueScreen> {
           color: AppColors.brass,
         ),
       ),
-      const SizedBox(height: 8),
-      for (final r in rows)
-        Padding(padding: const EdgeInsets.only(bottom: 12), child: _card(t, r)),
-    ];
+    );
+  }
+
+  /// A handover without an answer: it is finished from the family's page, by the person who made it.
+  Widget _openCard(AppLocalizations t, AttemptRow a, String? family) {
+    final theme = Theme.of(context);
+    final mine = a.ownerUserId == _me.userId;
+    final owner = (a.staffName ?? '').isEmpty
+        ? t.field_queue_unknownOwner
+        : a.staffName!;
+    return Container(
+      key: Key('open-attempt-${a.collectionId}'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border.all(color: AppColors.line),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${t.field_queue_kindCollection} · ${family ?? t.field_queue_unknownFamily}',
+            style: theme.textTheme.titleMedium?.copyWith(color: AppColors.navy),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            [
+              formatClock(a.createdAt.toIso8601String()),
+              if ((a.stationName ?? '').isNotEmpty) a.stationName!,
+              if (!mine) owner,
+            ].join(' · '),
+            textDirection: TextDirection.ltr,
+            style: theme.textTheme.bodySmall?.copyWith(color: AppColors.slate2),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            mine ? t.field_queue_openHelp : t.field_queue_openHelpOther(owner),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: AppColors.warnFg,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _card(AppLocalizations t, _Row r) {
@@ -429,19 +538,23 @@ class _QueueScreenState extends State<QueueScreen> {
               ),
             ),
           ],
+          if (e.status == QueueStatus.waiting && e.error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _itemReason(t, e),
+              key: Key('queue-reason-${e.id}'),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: AppColors.warnFg,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
           if (e.status == QueueStatus.rejected) ...[
             const SizedBox(height: 10),
             Semantics(
               liveRegion: true,
               child: Text(
-                e.isAssistance
-                    ? const {
-                            'possible_duplicate',
-                            'field_assistance_conflict',
-                          }.contains(e.error)
-                          ? t.field_assistanceLog_conflict
-                          : t.field_assistanceLog_rejected
-                    : _reason(t, e.error ?? 'rejected', e.params),
+                _itemReason(t, e),
                 key: Key('queue-reason-${e.id}'),
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: AppColors.dangerFg,

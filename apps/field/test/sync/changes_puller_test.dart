@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bms_field/data/db.dart';
+import 'package:bms_field/scan/classify.dart';
 import 'package:bms_field/security/wiper.dart';
 import 'package:bms_field/sync/changes_puller.dart';
 import 'package:bms_field/sync/downloader.dart';
@@ -143,15 +144,26 @@ void main() {
     List<String> revoked = const [],
     List<String> removed = const [],
     List<String> reversed = const [],
+    List<(String, String, String)>? reversals,
     List<Map<String, Object?>> collected = const [],
     Map<String, Object?>? distribution,
     String? wipe,
     String? wipeReason,
+    Object? hub = 'not said',
   }) => {
+    if (hub != 'not said') 'hub': hub,
     'cursor': cursor,
     'revokedHashes': revoked,
     'removedRecipientIds': removed,
-    'reversedRecipientIds': reversed,
+    'reversedRecipientIds': [
+      ...reversed,
+      for (final (id, _, _) in reversals ?? const []) id,
+    ],
+    if (reversals != null)
+      'reversals': [
+        for (final (id, reversal, at) in reversals)
+          {'id': id, 'reversalId': reversal, 'at': at},
+      ],
     'collectedRecipientIds': collected,
     'distribution': ?distribution,
     'wipe': ?wipe,
@@ -338,6 +350,243 @@ void main() {
       Changes.fromJson(feed(reversed: ['r3'], cursor: 'cur-2')),
     );
     expect((await recipientData('r3'))['status'], 'collected');
+  });
+
+  Future<int> handover(String id, {QueueStatus? status}) async {
+    final row = await db.enqueue(
+      ownerUserId: 'u1',
+      payloadJson: jsonEncode({
+        'type': 'collection',
+        'distributionId': distId,
+        'collection': {
+          'id': id,
+          'recipientId': 'r3',
+          'deviceTime': '2026-12-20T09:00:00.000Z',
+        },
+      }),
+    );
+    if (status != null) await db.setQueueStatus(row, status);
+    return row;
+  }
+
+  Future<String?> statusOnPhone() async =>
+      (await ScanFacts.factsForRecipient(db, distId, 'r3'))?.status;
+
+  test(
+    'a reversal of a handover this phone sent lets the family collect again',
+    () async {
+      final id = (await package()).packageId;
+      await handover('a', status: QueueStatus.sent);
+      expect(await statusOnPhone(), 'collected');
+      final reversal = Changes.fromJson(
+        feed(reversed: ['r3'], cursor: 'cur-2'),
+      );
+      await puller.apply(id, reversal);
+      expect(await statusOnPhone(), 'waiting');
+
+      // They collect again here. The server keeps listing its newest reversal: it is not about this handover.
+      final again = await handover('b');
+      await puller.apply(id, reversal);
+      await db.setQueueStatus(again, QueueStatus.sent);
+      await puller.apply(id, reversal);
+      expect(await statusOnPhone(), 'collected');
+
+      // Reversed a second time, once the server stopped listing the first.
+      await puller.apply(id, Changes.fromJson(feed(cursor: 'cur-3')));
+      await puller.apply(
+        id,
+        Changes.fromJson(feed(reversed: ['r3'], cursor: 'cur-4')),
+      );
+      expect(await statusOnPhone(), 'waiting');
+    },
+  );
+
+  group('reversals with an id', () {
+    String at(int minute) =>
+        '2026-12-20T10:${minute.toString().padLeft(2, '0')}:00.000Z';
+    Map<String, Object?> collect(String collection, int minute) => {
+      'id': 'r3',
+      'at': at(minute),
+      'stationName': 'N',
+      'staffName': 'S',
+      'collectionId': collection,
+    };
+    Future<void> say(Map<String, Object?> answer) async =>
+        puller.apply((await package()).packageId, Changes.fromJson(answer));
+    final first = [('r3', 'rev-1', at(10))];
+    final second = [('r3', 'rev-2', at(30))];
+
+    test('a second reversal is noticed although the family never left the list; the first one again is not', () async {
+      await say(feed(collected: [collect('a', 0)]));
+      await say(feed(reversals: first));
+      expect(await statusOnPhone(), 'waiting');
+      // Another phone's handover, heard of from the hub: the server does not know it yet.
+      await markCollected(db, 'r3', at: at(20), collectionId: 'b');
+      await say(feed(reversals: first));
+      expect(await statusOnPhone(), 'collected');
+      await say(feed(reversals: second));
+      expect(await statusOnPhone(), 'waiting');
+      final once = await snapshot();
+      await say(feed(reversals: second));
+      expect(await snapshot(), once);
+    });
+
+    test('an older reversal first heard of now does not undo what this phone recorded since', () async {
+      await markCollected(db, 'r3', at: at(20), collectionId: 'b');
+      await say(feed(reversals: first));
+      expect(await statusOnPhone(), 'collected');
+      // The server lists it, so from now on it knows it: a reversal is about it whatever the clocks say.
+      await say(feed(collected: [collect('b', 59)]));
+      await say(feed(reversals: second));
+      expect(await statusOnPhone(), 'waiting');
+    });
+
+    test('a handover sent before the server was asked is undone, also when this phone’s clock is ahead', () async {
+      server.changes = (_) => feed(reversals: first);
+      final row = await handover('b');
+      await db.customStatement(
+        "UPDATE queue SET payload_json = replace(payload_json, '09:00', '23:00')",
+      );
+      await puller.pullAll('c1');
+      expect(await statusOnPhone(), 'collected', reason: 'still waiting here');
+      // The server took it (an earlier answer was lost) and a manager had already undone it.
+      await db.setQueueStatus(row, QueueStatus.sent);
+      await puller.pullAll('c1');
+      expect(await statusOnPhone(), 'waiting');
+    });
+
+    test(
+      'a handover the server took while it was making the answer is not undone',
+      () async {
+        final row = await handover('b');
+        await db.customStatement(
+          "UPDATE queue SET payload_json = replace(payload_json, '09:00', '23:00')",
+        );
+        final changes = Changes.fromJson(feed(reversals: first));
+        await db.setQueueStatus(row, QueueStatus.sent);
+        await puller.apply((await package()).packageId, changes);
+        expect(await statusOnPhone(), 'collected');
+      },
+    );
+
+    test('what an earlier version of the app noted does not hide a second reversal, nor undo a newer handover', () async {
+      await say(feed(collected: [collect('a', 0)]));
+      await db.customStatement("UPDATE distributions SET reversed_seen = 'r3'");
+      await say(feed(reversals: second));
+      expect(await statusOnPhone(), 'waiting');
+
+      // Saved by that version: nothing says who told it. The reversal it had noted is older.
+      await db.customStatement("UPDATE distributions SET reversed_seen = 'r3'");
+      final data = await recipientData('r3')
+        ..['status'] = 'collected'
+        ..['collectedAt'] = at(40)
+        ..['collectionId'] = 'c';
+      await db.customStatement(
+        'UPDATE recipients SET data_json = ? WHERE id = ?',
+        [jsonEncode(data), 'r3'],
+      );
+      await say(feed(reversals: second));
+      expect(await statusOnPhone(), 'collected');
+    });
+
+    test(
+      'a server that went back to sending no ids does not repeat the reversal',
+      () async {
+        await say(feed(reversals: first));
+        await handover('b', status: QueueStatus.sent);
+        await say(feed(reversed: ['r3']));
+        expect(await statusOnPhone(), 'collected');
+      },
+    );
+  });
+
+  test('a reversal first heard of while a new handover waits here never undoes the new one', () async {
+    final id = (await package()).packageId;
+    final mine = await handover('b');
+    final reversal = Changes.fromJson(feed(reversed: ['r3'], cursor: 'cur-2'));
+    await puller.apply(id, reversal);
+    await db.setQueueStatus(mine, QueueStatus.sent);
+    await puller.apply(id, reversal);
+    expect(await statusOnPhone(), 'collected');
+  });
+
+  test('the id of the recorded handover is kept with the family and goes with a reversal', () async {
+    final id = (await package()).packageId;
+    await puller.apply(
+      id,
+      Changes.fromJson(
+        feed(
+          collected: [
+            {
+              'id': 'r3',
+              'at': '2026-12-20T09:30:00.000Z',
+              'stationName': 'N',
+              'staffName': 'S',
+              'collectionId': 'a',
+            },
+          ],
+        ),
+      ),
+    );
+    expect((await recipientData('r3'))['collectionId'], 'a');
+    expect(
+      (await ScanFacts.factsForRecipient(db, distId, 'r3'))!.collectionId,
+      'a',
+    );
+    await puller.apply(
+      id,
+      Changes.fromJson(feed(reversed: ['r3'], cursor: 'cur-2')),
+    );
+    expect((await recipientData('r3')).containsKey('collectionId'), isFalse);
+  });
+
+  test('a list that names another hub than the server does is marked until they agree', () async {
+    Future<void> listed(Map<String, String>? hub) async {
+      final m = jsonDecode((await package()).manifestJson) as Map;
+      hub == null ? m.remove('hub') : m['hub'] = hub;
+      await db
+          .update(db.distributions)
+          .write(DistributionsCompanion(manifestJson: Value(jsonEncode(m))));
+    }
+
+    Future<bool> marked() async =>
+        (jsonDecode((await package()).manifestJson) as Map)['hubChanged'] ==
+        true;
+    final one = {'deviceId': 'one', 'fingerprint': '1' * 64};
+    final two = {'deviceId': 'two', 'fingerprint': '2' * 64};
+    final me = {
+      'deviceId': await puller.api.deviceId(),
+      'fingerprint': '3' * 64,
+    };
+    for (final (list, server_, changed, why) in [
+      (null, null, false, 'no hub either way'),
+      (null, one, true, 'a hub started after the download'),
+      (one, one, false, 'the same'),
+      (one, two, true, 'transferred'),
+      (one, null, true, 'released'),
+      (one, 'not said', true, 'an answer that says nothing changes nothing'),
+      (one, one, false, 'the first one again'),
+      (me, null, false, 'the hub phone itself keeps its list'),
+      (me, two, true, 'another phone took over'),
+    ]) {
+      await listed(list);
+      server.changes = (_) => feed(hub: server_);
+      await puller.pullAll('c1');
+      expect(await marked(), changed, reason: why);
+    }
+  });
+
+  test('the hub phone hears each answer before it is applied', () async {
+    final heard = <(String, String?, bool)>[];
+    puller.onFeed = (id, changes) async => heard.add((
+      id,
+      changes.wipe,
+      (await db.select(db.distributions).get()).isNotEmpty,
+    ));
+    server.changes = (_) => feed(wipe: 'distribution', wipeReason: 'closed');
+    await puller.pullAll('c1');
+    expect(heard, [(distId, 'distribution', true)]);
+    expect(await db.select(db.distributions).get(), isEmpty);
   });
 
   test('an unknown recipient or hash in the feed is ignored', () async {
@@ -717,6 +966,14 @@ void changeSignalTests() {
       server.offline = true;
       await puller.pullAll('c1');
       expect(reports, [true, false]);
+    });
+
+    test('a failing server (5xx) does not count as reached', () async {
+      final reports = <bool>[];
+      puller.onReachable = reports.add;
+      server.changesError = ('down', 503);
+      await puller.pullAll('c1');
+      expect(reports, [false]);
     });
 
     test('with no downloaded distribution nothing is reported (the server was not asked)', () async {

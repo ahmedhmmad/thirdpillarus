@@ -48,6 +48,7 @@
     }
   },
   "errors_applications_off": "Applications are switched off for this country, so invitations cannot be sent. A Country Manager can switch applications on in the country settings.",
+  "errors_assistance_not_on_list": "This person is not in a family on this distribution, or the program is not the one it pays for, so the aid was not saved. Ask a Country Manager to check the list, or log the aid on the web.",
   "errors_auth_token_invalid": "Twilio did not accept this Auth Token for the account, so nothing was saved and the current settings are unchanged. Copy the Auth Token again from the Twilio console and try again.",
   "errors_batch_not_applied": "This batch has not been applied (status: {status}), so there is nothing to undo.",
   "@errors_batch_not_applied": {
@@ -69,6 +70,7 @@
     }
   },
   "errors_close_files_reason_required": "Say why the distribution is being closed with files still missing (for example, a phone was lost), then close again.",
+  "errors_collection_file_not_found": "There is no such photo or document for this handover yet. If one was taken, it is still on the phone that recorded the handover: ask the staff member who recorded it to connect that phone to the internet, then try again.",
   "errors_collection_id_reused": "This collection id was already used for a different recipient. Reload the page and try again.",
   "errors_collection_not_found": "This collection does not exist in this country. Reload the review list; it may belong to another country.",
   "errors_collection_window_closed": "Collections for this distribution closed on {until}. Ask a Country Manager to reopen it if a collection is still needed.",
@@ -144,7 +146,7 @@
       "ownerName": {}
     }
   },
-  "errors_device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
+  "errors_device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent after a normal sign-in. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
   "errors_device_scope": "This account may not manage the devices of that user. Ask a {needsRole} of one of their countries, or a System Admin, to do it.",
   "@errors_device_scope": {
     "placeholders": {
@@ -220,6 +222,9 @@
     }
   },
   "errors_family_token_not_found": "This household has no active family card to revoke. If the card was lost, issue a new one instead.",
+  "errors_field_assistance_conflict": "Aid with this number was already recorded with other details, so this record was not saved and the first one stands. Ask a Country Manager to compare the two.",
+  "errors_field_distribution_over": "This distribution is closed, cancelled or past its last day, so its hub and supervisor PINs can no longer be changed. Ask a Country Manager to reopen it or give it a later last day if work continues.",
+  "errors_field_not_assigned": "You are not on the staff list of this distribution, so you cannot set up its hub or a supervisor PIN. Ask a Country Manager to add you to the staff list, then try again.",
   "errors_file_already_uploaded": "The {kind} file already reached the server, so nothing more needs to be sent for it.",
   "@errors_file_already_uploaded": {
     "placeholders": {
@@ -233,7 +238,7 @@
     }
   },
   "errors_file_not_expected": "This file was not declared by the handover it is for, so it was not accepted. Send the handover first, then its files.",
-  "errors_files_pending": "{count} signature or thumbprint files have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.",
+  "errors_files_pending": "Files still missing: {count} (signatures, thumbprints, family photos or documents of recorded handovers). They have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.",
   "@errors_files_pending": {
     "placeholders": {
       "count": {}
@@ -255,6 +260,13 @@
     }
   },
   "errors_held_duplicate_blocked": "A second collection cannot be recorded on a distribution paid from held zakat. Ask Finance to record the spend on the ledger page.",
+  "errors_held_handovers_waiting": "{names}: earlier handovers paid from their held zakat still wait for a decision ({count}), and what is left would not cover this aid. A Country Manager decides them in Needs review, and Finance posts the approved ones. Then try again, or leave them out.",
+  "@errors_held_handovers_waiting": {
+    "placeholders": {
+      "names": {},
+      "count": {}
+    }
+  },
   "errors_held_trust_online_only": "Aid from held trust funds can only be recorded while the phone is online, so this handover was not saved. Connect to the internet and record it again.",
   "errors_history_incomplete": "This earlier set of credentials was saved before the account details were recorded with it, so it cannot be restored safely and the current settings are unchanged. Enter the credentials again instead.",
   "errors_history_not_found": "That earlier set of credentials was not found. Reload the page and choose one from the list.",
@@ -284,8 +296,25 @@
     }
   },
   "errors_household_not_found": "A household in the request is not in this country. Check the reference codes, or ask a Country Manager if the family should be listed.",
-  "errors_hub_registration_denied": "This phone cannot host this distribution. Ask an assigned Country Manager to set up the hub on their registered Android phone.",
-  "errors_hub_unavailable": "The hub did not confirm this handover. Do not hand anything over. Join the hub’s Wi-Fi and ask the supervisor to check the queue before retrying.",
+  "errors_hub_card_not_valid": "The hub did not accept this card: it was cancelled, or it belongs to another person or distribution. Nothing was saved. Scan the card again, or find the family by name. If you are not sure who the card belongs to, ask a supervisor.",
+  "errors_hub_certificate_used": "This phone was already the hub of this distribution and gave it up, so it cannot be the hub again. Ask another Country Manager on the staff list to take over with their Android phone.",
+  "errors_hub_changed": "The hub of this distribution is not the one named in this phone’s list. Download the list again while online, check which phone is the hub, then try again.",
+  "errors_hub_clock_wrong": "The date or time on this phone or on the hub is wrong, so nothing was saved. Set both phones to automatic date and time, then save again.",
+  "errors_hub_credential_expired": "The permission of this phone or of the hub to work without internet has ended. It lasts up to 72 hours after the download, and not past the last day. Nothing was saved. Check the date and time on both phones, then connect them to the internet and download the distribution again.",
+  "errors_hub_family_open": "The hub’s host is saving a handover for this family on the hub, so nothing was saved here. Do not hand anything over. Wait a few seconds and save again. If this message comes back, ask the hub’s host to open the family on the hub and press Save confirmation.",
+  "errors_hub_in_use": "Another phone is still the hub of this distribution. Ask its host to release it on that phone. If that phone is lost or broken, say so and write the reason: a supervisor enrolled on this phone can then approve the transfer with their PIN.",
+  "errors_hub_key_gone": "This phone was the hub of this distribution, but someone signed out on it since, which deleted its hub key. To make it the hub again, choose Transfer hub, say that the hub phone is lost or broken and write this reason. A supervisor enrolled on this phone must approve with their PIN.",
+  "errors_hub_list_old": "The list on this phone and the list on the hub do not match, so nothing was saved. Connect to the internet and download the distribution again on this phone. If this message comes back, ask the hub’s host to stop the hub, download the distribution again and start it.",
+  "errors_hub_no_network": "This phone has no hotspot or Wi-Fi turned on, so other phones cannot reach it and the hub did not start. Turn on the Wi-Fi hotspot in the phone settings, then start the hub again.",
+  "errors_hub_no_pin": "The hub could not be reached, and no supervisor PIN is enrolled on this phone to approve working without it. This handover is not saved, so do not hand anything over. Join the hub’s Wi-Fi and save again, or connect to the internet: you can then save online, and an assigned supervisor can enroll their PIN on this phone.",
+  "errors_hub_not_assigned": "You are not on the staff list of this distribution that the hub or this phone holds, so without internet your handovers cannot be saved. Nothing was saved. Ask a Country Manager to add you to the staff list, then download the distribution again on this phone and on the hub.",
+  "errors_hub_not_registered": "This phone was never registered as the hub of this distribution, so it cannot send handovers made by other staff. Ask them to connect their own phones to the internet and send them.",
+  "errors_hub_queue_waiting": "This phone still holds handovers of this distribution that were not sent, so it was not released as the hub. Keep it connected to the internet, open Queue and press Send now, then try again.",
+  "errors_hub_record_invalid": "The hub could not take this handover the way it was sent, so it did not confirm it. Do not hand anything over. Connect to the internet and save again. If that is not possible, ask a supervisor to look for this family in the queue of the hub.",
+  "errors_hub_registration_denied": "This phone cannot be the hub of this distribution. The hub is the Android phone of a Country Manager who is on its staff list. Ask a Country Manager to add you to the staff list, or ask one who is on it to start the hub on their phone.",
+  "errors_hub_supervisor_unknown": "The hub does not know that this supervisor may approve on this phone: the PIN was enrolled after the hub downloaded its list. Nothing was saved. Ask the hub’s host to stop the hub, download the distribution again and start it, or send the family to their own station.",
+  "errors_hub_takeover_needed": "The earlier hub of this distribution has stopped. To make this phone the hub, choose Transfer hub: a supervisor enrolled on this phone must approve it with their PIN.",
+  "errors_hub_unavailable": "The hub could not be reached, so this handover is not saved. Do not hand anything over. Join the hub’s Wi-Fi and save again, or ask a supervisor enrolled on this phone to approve working without the hub with their PIN.",
   "errors_identity_not_checked": "Confirm that the person matches the record (photo or ID) before recording the collection.",
   "errors_inbound_media_not_found": "This attachment is not kept. Ask the family to send it again as a picture, PDF or voice note.",
   "errors_inbound_not_assignable": "This reply was not found, is already linked to a household, or comes from a number nobody knows (a System Admin assigns those). Reload the replies.",
@@ -494,9 +523,10 @@
   },
   "errors_person_not_found": "A person in the request is not in this country. This distribution lists people, so send person ids; check them with a Country Manager.",
   "errors_person_not_in_household": "The person is not a living member of this household. Choose a member of the household.",
-  "errors_pin_denied": "Supervisor approval was not verified. Ask an assigned supervisor to check their PIN and this distribution.",
-  "errors_pin_issued": "This PIN has already been issued or enrolled. Ask the supervisor to use their existing PIN.",
-  "errors_pin_locked": "Five incorrect attempts locked this supervisor’s PIN on this phone. Ask another assigned supervisor or serve the family at its assigned station.",
+  "errors_pin_denied": "The PIN is not right for this supervisor and distribution, so nothing was approved. Ask the supervisor to enter it again. Five wrong tries lock it on this phone.",
+  "errors_pin_issued": "You already have a PIN for this distribution, and it cannot be shown again. Use it, or replace it if you do not know it: every phone must then enroll the new PIN.",
+  "errors_pin_locked": "Five wrong tries locked this supervisor’s PIN on this phone. The supervisor can replace their PIN while online, or another assigned supervisor can approve instead.",
+  "errors_pin_locked_everywhere": "This supervisor’s PIN was entered wrongly 15 times, so it is locked on every phone for this distribution. The supervisor must replace their PIN while online and enroll the new one on each phone. Until then, another assigned supervisor can approve.",
   "errors_pin_missing": "No supervisor PIN is enrolled on this phone. Connect to the internet and ask an assigned supervisor to set it up.",
   "errors_production_not_authorized": "The legacy consent migration is switched off in production. It runs only after the platform owner (whoever can write the AWS setting /bms/consent-migration-authorized) sets it to true, at a System Admin’s request and after the dry run was reviewed. Nothing was changed.",
   "errors_program_country": "The program {programName} does not run in {countryName}. Choose another program, or ask a System Admin to attach it to this country.",
@@ -538,6 +568,7 @@
       "needsRole": {}
     }
   },
+  "errors_queue_signin_denied": "This sign-in can only send the records saved on this phone, and only the person who saved them can send them. Sign in as that person on this phone. If it still does not work, ask a Country Manager.",
   "errors_quiet_hours_invalid": "The quiet hours start and end at the same time, so there would be no time to send in. Choose different times: an end earlier than the start means the quiet time runs overnight. Only a System Admin can change country settings.",
   "errors_reason_required": "A withdrawal of messaging consent needs a reason. Write why the person is withdrawing, then save again.",
   "errors_receipt_required": "Cash handovers need a receipt: a signature, a thumbprint, or the paper sheet. Choose how the family confirmed receipt, then save again.",
@@ -548,6 +579,7 @@
       "status": {}
     }
   },
+  "errors_relay_not_verified": "The server could not verify who made this handover, so it was not taken from the hub. It is also saved on the phone that made it: ask that staff member to connect their phone to the internet and send it.",
   "errors_reopen_date_invalid": "The new last collection date cannot be before {minDate} (today or the distribution date). Choose {minDate} or later.",
   "@errors_reopen_date_invalid": {
     "placeholders": {
@@ -597,6 +629,13 @@
       "distributionRef": {}
     }
   },
+  "errors_staff_required": "A distribution paid from held zakat needs at least one assigned staff member, because only they and Country Managers can record its collections. Choose at least one person, then save again.",
+  "errors_staff_without_permission": "These people cannot be assigned, because they do not have the Edit distributions permission in this country or their account is closed: {names}. Choose other staff, or ask a System Admin to give them the permission.",
+  "@errors_staff_without_permission": {
+    "placeholders": {
+      "names": {}
+    }
+  },
   "errors_station_not_found": "This station is not on this distribution. Reload the distribution; it may have been changed.",
   "errors_station_reason_required": "This person is listed at a different station than {stationName}. Give the reason they are collecting here.",
   "@errors_station_reason_required": {
@@ -604,12 +643,14 @@
       "stationName": {}
     }
   },
+  "errors_supervisor_not_allowed": "This person cannot approve at this distribution. A supervisor must be on its staff list, have an open account, and hold the Edit distributions and Approve exceptions permissions. Choose another supervisor, or ask a Country Manager to check the staff list.",
   "errors_sync_failed": "Twilio senders and templates could not be refreshed ({detail}). Nothing was changed. Check the credentials and try again.",
   "@errors_sync_failed": {
     "placeholders": {
       "detail": {}
     }
   },
+  "errors_sync_item_failed": "The server had a problem with this saved item, so it is not saved there yet. It stays on this phone and is sent again automatically. If it keeps waiting, ask a System Admin to check the server.",
   "errors_sync_item_invalid": "The server could not read this saved item ({problem}), so it was not saved. Update the app and send again; if it keeps happening, ask a Country Manager to report it.",
   "@errors_sync_item_invalid": {
     "placeholders": {
@@ -668,13 +709,13 @@
   "field_assistanceLog_category": "Category",
   "field_assistanceLog_collector": "Received by",
   "field_assistanceLog_conflict": "A similar record already exists or details have changed. Keep this entry and ask a Country Manager to review it before resending.",
-  "field_assistanceLog_education": "Education",
+  "field_assistanceLog_education": "Education / school supplies",
   "field_assistanceLog_failed": "The record could not be saved. Check the downloaded list and phone storage, then try again.",
   "field_assistanceLog_food_parcel": "Food parcel",
   "field_assistanceLog_fund": "Fund",
   "field_assistanceLog_hint": "This record uses the selected distribution’s program. It does not mark the family as collected. Check the amount and recipient before saving.",
-  "field_assistanceLog_in_kind": "In kind",
-  "field_assistanceLog_invalid": "Complete all fields. Use a positive amount with the currency’s decimal places and a whole quantity from 1 to 100000.",
+  "field_assistanceLog_in_kind": "In-kind (goods)",
+  "field_assistanceLog_invalid": "Complete all fields. The amount must be more than zero, with no more decimals than the currency has. The quantity must be a whole number from 1 to 100000.",
   "field_assistanceLog_item": "Item",
   "field_assistanceLog_medical": "Medical",
   "field_assistanceLog_method": "Method",
@@ -684,7 +725,7 @@
   "field_assistanceLog_person": "For",
   "field_assistanceLog_quantity": "Quantity",
   "field_assistanceLog_rejected": "The program, date or eligibility check failed. Ask a Country Manager to review this record before resending.",
-  "field_assistanceLog_rent": "Rent",
+  "field_assistanceLog_rent": "Rent / shelter payment",
   "field_assistanceLog_sadaqah": "Sadaqah",
   "field_assistanceLog_save": "Save to queue",
   "field_assistanceLog_saved": "Saved on this phone. Check the queue for confirmation.",
@@ -724,6 +765,7 @@
   "field_dist_action_download": "Download",
   "field_dist_action_resume": "Resume",
   "field_dist_action_scan": "Open scanner",
+  "field_dist_mode_localNetwork": "Local network: connected to the hub",
   "field_dist_mode_offline": "Offline: showing what is on this phone",
   "field_dist_mode_online": "Online",
   "field_dist_noCountry": "This account has no distributions in any country. Ask a Country Manager or System Admin to assign you.",
@@ -836,7 +878,7 @@
   "field_home_details": "Distribution details",
   "field_home_english": "English",
   "field_home_language": "Language",
-  "field_home_languageError": "Language could not be saved. Try again or contact your administrator.",
+  "field_home_languageError": "The language could not be saved, so it was not changed. Try again. If it keeps failing, free some storage space or ask a System Admin.",
   "field_home_lastDay": "Collect through {date}",
   "@field_home_lastDay": {
     "placeholders": {
@@ -854,23 +896,67 @@
   "field_home_stations": "Stations",
   "field_home_title": "Home",
   "field_home_tools": "Tools",
-  "field_home_toolsHelp": "Download a distribution to see available tools. Hub setup requires an assigned Android lead. PIN setup requires an online connection and a downloaded policy.",
-  "field_home_unsent": "Unsent records",
+  "field_home_toolsHelp": "Download a distribution to see its tools. A Country Manager on its staff list starts the hub, on an Android phone. To set up a supervisor PIN, download the distribution and stay online.",
+  "field_home_unsent": "Unsent records and files",
   "field_home_version": "Version {version}",
   "@field_home_version": {
     "placeholders": {
       "version": {}
     }
   },
-  "field_hub_backupHelp": "First release the previous hub and connect to the internet. Start this phone’s hotspot. An enrolled supervisor must approve the transfer with their PIN. After the new hub starts, every scanner must download the list again.",
+  "field_hub_approveTransfer": "Approve transfer",
+  "field_hub_backupHelp": "This phone becomes the hub instead of the earlier one. Connect to the internet and turn on this phone’s hotspot. If the earlier hub phone works, choose Transfer hub on it first. If it is lost or broken, choose that here. An enrolled supervisor must approve with their PIN. After the new hub starts, download the distribution again on every scanning phone.",
+  "field_hub_bypassApprove": "Work without the hub",
+  "field_hub_bypassWhy": "The hub cannot be reached. A supervisor can approve working without it. This covers all handovers of this distribution on this phone until the hub or the internet is back. A family that collected at another station meanwhile is not shown here.",
+  "field_hub_dismiss": "Dismiss",
   "field_hub_failed": "This phone could not start the hub. Check the hotspot and connection, and ask the Country Manager to verify the assigned phone and distribution.",
+  "field_hub_gap_changed": "The hub of this distribution changed since this list was downloaded. Connect to the internet and download the distribution again before scanning.",
+  "field_hub_gap_expired": "The permission of this phone to work without internet has ended. Check the phone’s date and time, then connect to the internet and download the distribution again before scanning.",
+  "field_hub_gap_none": "No phone was the hub of this distribution when this list was downloaded. Without internet, a supervisor must approve with their PIN. Ask the Country Manager on the staff list to start the hub, then download the distribution again.",
+  "field_hub_gap_notAssigned": "You are not on the staff list of this distribution, so this phone cannot save handovers without internet. Ask a Country Manager to add you, then download the distribution again.",
   "field_hub_instructions": "Turn on this Android phone’s Wi-Fi hotspot. Start the hub while online, then have staff download the distribution again and join the hotspot. Keep this phone powered and the app open.",
-  "field_hub_releaseHelp": "Pause scanning on all phones and connect to the internet. This phone will stop hosting, send its records and retire its certificate. It cannot host this distribution again. Keep this phone online until release is confirmed.",
+  "field_hub_lost": "The hub phone is lost or broken",
+  "field_hub_lostReason": "What happened to the hub phone",
+  "field_hub_lostWarning": "Use this only when nobody can end the hub role on the old phone. Handovers still saved on it reach the server only if that phone connects later, and are then reviewed. Until then a family that already collected there may be shown as waiting. If the old phone is still running, stop scanning on it now.",
+  "field_hub_releaseHelp": "Stop scanning on all phones and connect this phone to the internet. It sends the handovers saved on it, then stops being the hub. It cannot be the hub of this distribution again. Keep it online until it says that its hub role has ended.",
+  "field_hub_released": "This phone is no longer the hub. On the phone that takes over, open Tools and choose Transfer hub.",
+  "field_hub_running": "This phone is the hub for “{title}”. Keep the app open, the hotspot on and the phone charging. The other phones depend on it.",
+  "@field_hub_running": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "field_hub_signInNeeded": "Your sign-in ended. The hub still works for the other phones, but this phone cannot send handovers to the server. Sign in again when there is internet.",
   "field_hub_start": "Start distribution hub",
+  "field_hub_startAgain": "Start again",
   "field_hub_stop": "Stop distribution hub",
+  "field_hub_stopped_closed": "The hub for “{title}” stopped because the distribution is closed or cancelled. If work continues, ask a Country Manager to reopen it.",
+  "@field_hub_stopped_closed": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "field_hub_stopped_countryChanged": "The hub for “{title}” stopped because you changed the country. To start it again, go back to that country and choose Start distribution hub.",
+  "@field_hub_stopped_countryChanged": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "field_hub_stopped_interrupted": "The hub for “{title}” stopped: the app was closed, or this phone’s hotspot or Wi-Fi was turned off or changed. The other phones cannot save through it. Turn the hotspot on, then start again.",
+  "@field_hub_stopped_interrupted": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "field_hub_stopped_replaced": "The hub for “{title}” stopped because another phone is the hub now. Download the distribution again on this phone, then join the new hub’s Wi-Fi.",
+  "@field_hub_stopped_replaced": {
+    "placeholders": {
+      "title": {}
+    }
+  },
   "field_hub_transfer": "Transfer hub",
-  "field_hub_transferFailed": "Transfer could not be confirmed. Pause scanning. Ask the lead to check the original queue and release, then refresh the list and retry online with an enrolled supervisor.",
-  "field_hub_transferred": "Hub registration updated. Wait for the new hub to start, then download the distribution again on all scanners.",
+  "field_hub_transferFailed": "Transfer could not be confirmed. Check the internet connection of this phone and try again. If it fails again, ask a Country Manager to check which phone is the hub.",
+  "field_hub_transferred": "The transfer to this phone is approved. When this phone says it is the hub, download the distribution again on every scanning phone and connect them to its hotspot.",
   "field_lock_failed": "Could not unlock. Use the phone screen lock (PIN, pattern, fingerprint or face) and try again.",
   "field_lock_prompt": "Unlock to continue handing out aid.",
   "field_lock_title": "Locked",
@@ -903,6 +989,7 @@
   "field_lookup_status_denied": "Denied",
   "field_lookup_status_waiting": "Waiting",
   "field_lookup_title": "Search manually",
+  "field_mode_localNetwork": "Local network: handovers are confirmed by the hub",
   "field_mode_offline": "Offline: scans are checked against the list on this phone",
   "field_mode_online": "Online",
   "field_pin_choose": "Select the supervisor who will enter their PIN on this phone.",
@@ -912,6 +999,8 @@
   "field_pin_issue": "Issue my PIN",
   "field_pin_keep": "Shown once. Memorize this PIN for this distribution. Do not share it with other staff.",
   "field_pin_ready": "Supervisor PIN enrolled on this phone.",
+  "field_pin_replace": "Replace my PIN",
+  "field_pin_replaceHelp": "For a PIN you forgot or that is locked. Every phone must then enroll the new PIN.",
   "field_pin_setup": "Supervisor PIN",
   "field_pin_verify": "Approve handover",
   "field_queue_batchRefused": "The server did not take the queue. {reason}",
@@ -921,6 +1010,10 @@
     }
   },
   "field_queue_empty": "Nothing is waiting. Everything saved on this phone has been sent.",
+  "field_queue_fileKindDocument": "document photo",
+  "field_queue_fileKindFamilyPhoto": "family photo",
+  "field_queue_fileKindSignature": "signature",
+  "field_queue_fileKindThumbprint": "thumbprint photo",
   "field_queue_fileLost": "The file is no longer on this phone, so it cannot be sent. Ask a Country Manager.",
   "field_queue_filesRefused": "Receipt files that could not be uploaded: {n}. {reason}",
   "@field_queue_filesRefused": {
@@ -942,6 +1035,14 @@
   "field_queue_lostHelp": "This phone deleted the distribution’s data before this could be sent, because the distribution is more than 14 days old or its country was locked. The server never received it. Tell a Country Manager so the handover can be recorded again.",
   "field_queue_lostTitle": "Deleted before they were sent",
   "field_queue_offlineNote": "The phone could not reach the server. It tries again by itself, or press Send now.",
+  "field_queue_openHelp": "The phone got no answer to this save. Open the family and press Save confirmation to finish it. Hand over nothing until it is saved.",
+  "field_queue_openHelpOther": "The phone got no answer to this save. {name} must sign in on this phone, open the family and press Save confirmation to finish it.",
+  "@field_queue_openHelpOther": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_queue_openTitle": "No answer yet",
   "field_queue_ownerWaiting": "{n} handovers by {name} are waiting. {name} must sign in on this phone to send them for {country}.",
   "@field_queue_ownerWaiting": {
     "placeholders": {
@@ -983,6 +1084,8 @@
   "field_queue_waitingTitle": "Waiting to be sent",
   "field_receipt_addDocument": "Document photo (optional)",
   "field_receipt_addFamilyPhoto": "Family photo (optional)",
+  "field_receipt_attachmentFailed": "The optional photo could not be taken. You can save the handover without it. To try again, check in the phone settings that this app may use the camera.",
+  "field_receipt_attachmentTooLarge": "The optional photo is still larger than 2 MB after shrinking it. Take it again, or save the handover without it.",
   "field_receipt_cancel": "Cancel",
   "field_receipt_cashNeedsReceipt": "Cash needs a receipt. Take a signature or a thumbprint photo, or tick the paper sheet, then save.",
   "field_receipt_clear": "Clear",
@@ -992,6 +1095,7 @@
       "amount": {}
     }
   },
+  "field_receipt_documentAttached": "Document photo attached",
   "field_receipt_doneLine": "{name} · {amount} · {how} · {time} · {staff}",
   "@field_receipt_doneLine": {
     "placeholders": {
@@ -1006,6 +1110,7 @@
   "field_receipt_doneOnline": "Saved to the family’s assistance history. The receipt files are uploaded when the phone is online.",
   "field_receipt_doneTitle": "Handover recorded",
   "field_receipt_eyebrow": "Confirm receipt",
+  "field_receipt_familyPhotoAttached": "Family photo attached",
   "field_receipt_how_none": "No receipt",
   "field_receipt_how_paper": "Signed on paper sheet",
   "field_receipt_how_signature": "Signed on screen",
@@ -1013,6 +1118,7 @@
   "field_receipt_inkCaptured": "Signature captured",
   "field_receipt_inkWaiting": "Waiting for signature",
   "field_receipt_nothingLogged": "Nothing was handed over or logged.",
+  "field_receipt_openAttempt": "An earlier save for this family has no answer yet. Go on and press Save confirmation to finish it: the same receipt is sent again, so nothing is recorded twice. Hand over nothing until it is saved.",
   "field_receipt_optionalNote": "A receipt is optional for this aid. If the family signs, add it here.",
   "field_receipt_padLabel": "Signature area",
   "field_receipt_paperCheck": "The recipient signed the printed sign sheet. The scanned sheet must be attached before this distribution can be closed.",
@@ -1021,6 +1127,10 @@
   "field_receipt_photoLabel": "Photo of inked thumbprint, or of the recipient holding their ID",
   "field_receipt_photoTooLarge": "The photo is still larger than 2 MB after shrinking it. Take it again, closer to the thumbprint or ID.",
   "field_receipt_photoWaiting": "Opens the camera on a phone",
+  "field_receipt_removeDocument": "Remove the document photo",
+  "field_receipt_removeFamilyPhoto": "Remove the family photo",
+  "field_receipt_retakeDocument": "Take the document photo again",
+  "field_receipt_retakeFamilyPhoto": "Take the family photo again",
   "field_receipt_retakePhoto": "Take another photo",
   "field_receipt_save": "Save confirmation",
   "field_receipt_saveFailed": "The handover could not be saved on this phone. Free some storage space and try again. If it keeps failing, ask a Country Manager.",
@@ -1034,6 +1144,7 @@
   "field_role_caseWorker": "Case Worker",
   "field_role_countryManager": "Country Manager",
   "field_role_editDistributions": "Edit distributions",
+  "field_role_logAssistance": "Log assistance",
   "field_scan_backToScanner": "Back to scanner",
   "field_scan_cameraDenied": "The camera could not be opened. Allow camera access for this app in the phone settings, or type the code from the card below.",
   "field_scan_cancel": "Cancel – wrong person",
@@ -1077,6 +1188,12 @@
   "field_scan_next": "Scan next",
   "field_scan_noCamera": "This phone cannot read QR codes with the camera. Type or paste the code from the card below.",
   "field_scan_noList": "This phone is offline and has no downloaded list for this distribution, so the card cannot be checked. Connect to the internet and scan again, or download the list while online.",
+  "field_scan_notStarted": "This distribution starts on {date}. Before that day the server refuses a handover, and one saved without internet waits for a manager’s review. If families collect today, ask a Country Manager to correct the date.",
+  "@field_scan_notStarted": {
+    "placeholders": {
+      "date": {}
+    }
+  },
   "field_scan_note_beneficiary": "{name} is the beneficiary of this aid",
   "@field_scan_note_beneficiary": {
     "placeholders": {
@@ -1174,6 +1291,12 @@
       "files": {}
     }
   },
+  "field_signOut_discardOpen": "Saves without an answer yet: {n}. To keep them, stay signed in, open each family and press Save confirmation.",
+  "@field_signOut_discardOpen": {
+    "placeholders": {
+      "n": {}
+    }
+  },
   "field_signOut_discardTitle": "Some items could not be sent",
   "field_signOut_failed": "Signing out could not be finished. Close the app and open it again. If it keeps happening, tell a Country Manager or System Admin.",
   "field_signOut_keep": "Stay signed in",
@@ -1194,6 +1317,12 @@
   "field_signin_recover": "Sign in to send my queue only",
   "field_signin_recovered": "Saved records sent. You are signed out.",
   "field_signin_recoveryFailed": "Some records could not be sent. Connect to the internet and sign in as the person who saved them on this phone. If this continues, contact a Country Manager.",
+  "field_signin_recoveryOpen": "Still on this phone, saves without an answer yet: {n}. To finish them, sign in to the app, open each family and press Save confirmation.",
+  "@field_signin_recoveryOpen": {
+    "placeholders": {
+      "n": {}
+    }
+  },
   "field_signin_signingIn": "Signing in...",
   "field_signin_title": "Sign in to the field app",
   "field_startFailed": "The app could not open its saved data on this phone, so it stopped to protect it. Do not clear the app's storage. Tell your Country Manager or System Admin.",

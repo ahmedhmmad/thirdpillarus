@@ -9,6 +9,7 @@ import '../api/errors.dart';
 import '../data/db.dart';
 import '../data/key_store.dart';
 import '../sync/downloader.dart';
+import '../sync/hub_identity.dart';
 import '../sync/manifest_verifier.dart';
 import '../sync/queue_entry.dart';
 
@@ -28,7 +29,7 @@ enum WipeReason {
 class WipeReport {
   const WipeReport({this.lost = 0, this.confirmed = false});
 
-  /// Handovers and denials that were still unsent and were deleted with everything else.
+  /// Handovers and denials that were still unsent, or had no answer, and were deleted with everything else.
   final int lost;
 
   /// Whether the server has been told (`POST /api/field/devices/wiped`). Only asked for an order or a revoke.
@@ -37,7 +38,12 @@ class WipeReport {
 
 /// What on this phone has not reached the server yet.
 class Unsent {
-  const Unsent({this.waiting = 0, this.rejected = 0, this.files = 0});
+  const Unsent({
+    this.waiting = 0,
+    this.rejected = 0,
+    this.files = 0,
+    this.open = 0,
+  });
 
   /// Queue items still waiting to be sent.
   final int waiting;
@@ -48,10 +54,24 @@ class Unsent {
   /// Receipt files not uploaded (waiting for their handover, for their turn, or refused).
   final int files;
 
-  int get total => waiting + rejected + files;
+  /// Handovers without an answer: only the next Save for that family settles them, not a send.
+  final int open;
+
+  int get total => waiting + rejected + files + open;
 
   /// Something a send can still carry (not a refusal).
   bool get canSend => waiting + files > 0;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Unsent &&
+      other.waiting == waiting &&
+      other.rejected == rejected &&
+      other.files == files &&
+      other.open == open;
+
+  @override
+  int get hashCode => Object.hash(waiting, rejected, files, open);
 }
 
 /// Deletes what plan call 17 says is to be deleted: a distribution's rows and receipt files (closed and fully synced; 14
@@ -63,12 +83,15 @@ class Wiper {
   Wiper({
     required this.db,
     required this.filesDir,
+    this.cacheDir,
     KeyStore? keys,
+    HubIdentities? hubIdentities,
     this.api,
     this.rekey,
     DateTime Function()? clock,
     this.onChanged,
   }) : keys = keys ?? KeyStore(),
+       hubIdentities = hubIdentities ?? HubIdentities(),
        _clock = clock ?? DateTime.now;
 
   /// Plan call 17: a distribution is deleted this many days after its date, synced or not.
@@ -76,7 +99,12 @@ class Wiper {
 
   final AppDatabase db;
   final Future<Directory> Function() filesDir;
+
+  /// The app's cache folder. The camera leaves its full picture there, in the clear, when Android ends the app while the
+  /// camera is open, so [all] empties it. Null on a host test.
+  final Future<Directory> Function()? cacheDir;
   final KeyStore keys;
+  final HubIdentities hubIdentities;
   final ApiClient? api;
 
   /// Re-encrypts the open database under a new key (`PRAGMA rekey`), so the old key opens nothing. Null on a host test.
@@ -145,24 +173,34 @@ class Wiper {
   }
 
   /// "Closed and fully synced": every queue item of this distribution was taken by the server (none waiting, none
-  /// refused) and every receipt file of it is uploaded. A refused item or file keeps the distribution on the phone (until
-  /// the 14 days) so a person can still see and fix it.
+  /// refused), every receipt file of it is uploaded and no handover waits for an answer. A refused item or file keeps the
+  /// distribution on the phone (until the 14 days) so a person can still see and fix it.
   Future<bool> isSettled(String distributionId) async {
     final queue = await _queueOf(distributionId);
     final open = queue.any(
       (e) =>
           e.status == QueueStatus.waiting || e.status == QueueStatus.rejected,
     );
-    if (open) return false;
+    if (open || (await _openAttempts(distributionId)).isNotEmpty) return false;
     final files = await _filesOf(distributionId, queue);
     return files.every((f) => f.status == FileStatus.uploaded);
   }
 
+  Future<List<AttemptRow>> _openAttempts(String distributionId) =>
+      (db.select(db.attempts)..where(
+            (t) =>
+                t.distributionId.equals(distributionId) &
+                t.answered.equals(false),
+          ))
+          .get();
+
   /// Deletes a distribution now: its rows, its receipt files (rows and bytes) and its sent queue items. Items still
-  /// waiting or refused become `lost` stubs, so the queue screen says they were deleted unsent. Returns how many.
+  /// waiting or refused, and handovers without an answer, become `lost` stubs, so the queue screen says they were deleted
+  /// unsent. Returns how many.
   Future<int> distribution(String distributionId) async {
     final queue = await _queueOf(distributionId);
     final files = await _filesOf(distributionId, queue);
+    final attempts = await _openAttempts(distributionId);
     final collections = {
       for (final e in queue)
         if (e.itemId != null) e.itemId!,
@@ -195,6 +233,34 @@ class Wiper {
           lost++;
         }
       }
+      for (final a in attempts) {
+        await db
+            .into(db.queueItems)
+            .insert(
+              QueueItemsCompanion.insert(
+                ownerUserId: a.ownerUserId,
+                status: const Value(QueueStatus.lost),
+                payloadJson: jsonEncode({
+                  'type': 'collection',
+                  'distributionId': distributionId,
+                  'collection': {
+                    'id': a.collectionId,
+                    'deviceTime': a.createdAt.toUtc().toIso8601String(),
+                  },
+                  'stationName': a.stationName,
+                  'ownerName': a.staffName,
+                  'countryId': a.countryId,
+                }),
+                resultJson: Value(
+                  jsonEncode({'result': 'lost', 'error': 'wipe_unsent'}),
+                ),
+              ),
+            );
+        lost++;
+      }
+      await (db.delete(
+        db.attempts,
+      )..where((t) => t.distributionId.equals(distributionId))).go();
       await (db.delete(
         db.files,
       )..where((t) => t.id.isIn([for (final f in files) f.id]))).go();
@@ -208,7 +274,11 @@ class Wiper {
   Map<String, Object?> _stub(QueueEntry e) => {
     'type': e.type,
     'distributionId': e.distributionId,
-    (e.isCollection ? 'collection' : 'denial'): {
+    (e.isCollection
+        ? 'collection'
+        : e.isAssistance
+        ? 'assistance'
+        : 'denial'): {
       'id': e.itemId,
       'deviceTime': e.deviceTime,
     },
@@ -278,17 +348,19 @@ class Wiper {
   Future<Unsent> unsent() async {
     final queue = await db.select(db.queueItems).get();
     final files = await db.select(db.files).get();
+    final attempts = await db.select(db.attempts).get();
     return Unsent(
       waiting: queue.where((r) => r.status == QueueStatus.waiting).length,
       rejected: queue.where((r) => r.status == QueueStatus.rejected).length,
       files: files.where((f) => f.status != FileStatus.uploaded).length,
+      open: attempts.where((a) => !a.answered).length,
     );
   }
 
-  /// Deletes everything on the phone: all rows, every receipt file, the session and the database key. Unsent items go
-  /// too (the count is in the report); callers send first. The device id is kept: it is who this phone is to the server,
-  /// and a revoked phone must not become a new one. For a revoke or an order the server is then told, with the token the
-  /// session had (no answer: [WipeReport.confirmed] is false and the next sign-in says it).
+  /// Deletes everything on the phone: all rows, every receipt file, the cache, the session, the hub keys and the database key. Unsent
+  /// items go too (the count is in the report); callers send first. The chosen language is kept, and the device id is kept: it is who this phone is to the
+  /// server, and a revoked phone must not become a new one. For a revoke or an order the server is then told, with the
+  /// token the session had (no answer: [WipeReport.confirmed] is false and the next sign-in says it).
   Future<WipeReport> all({required WipeReason reason}) async {
     final token = (await db.currentSession())?.token;
     final unsent = await this.unsent();
@@ -299,14 +371,35 @@ class Wiper {
       if (await dir.exists()) await dir.delete(recursive: true);
       await db.transaction(() async {
         for (final t in db.allTables) {
-          await db.delete(t).go();
+          if (t != db.meta) await db.delete(t).go();
         }
+        // The chosen language is no personal data, and what the phone says next must be readable.
+        await (db.delete(
+          db.meta,
+        )..where((m) => m.key.equals('ui.language').not())).go();
       });
       await db.customStatement('VACUUM');
       await keys.rotate(rekey);
     } on Object catch (e, s) {
       failure = e;
       trace = s;
+    }
+    try {
+      final cache = await cacheDir?.call();
+      if (cache != null && await cache.exists()) {
+        await for (final leftover in cache.list()) {
+          await leftover.delete(recursive: true);
+        }
+      }
+    } on Object catch (e, s) {
+      failure ??= e;
+      trace ??= s;
+    }
+    try {
+      await hubIdentities.deleteAll();
+    } on Object catch (e, s) {
+      failure ??= e;
+      trace ??= s;
     }
     onChanged?.call();
 
@@ -324,7 +417,7 @@ class Wiper {
     }
     if (failure != null) Error.throwWithStackTrace(failure, trace!);
     return WipeReport(
-      lost: unsent.waiting + unsent.rejected,
+      lost: unsent.waiting + unsent.rejected + unsent.open,
       confirmed: confirmed,
     );
   }

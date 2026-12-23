@@ -99,6 +99,20 @@ void main() {
     });
   }
 
+  testWidgets('the chosen language survives sign-out', (tester) async {
+    await show(tester);
+    await tester.runAsync(() => h.services.chooseLanguage('ar'));
+    await tester.tap(find.byKey(const Key('sign-out')));
+    await real(tester);
+    await tester.tap(find.byKey(const Key('sign-out-confirm')));
+    await real(tester, 12);
+    expect(signedOutCount, 1);
+    // As after a restart of the app.
+    h.services.language.value = null;
+    await tester.runAsync(h.services.restoreLanguage);
+    expect(h.services.language.value, const Locale('ar'));
+  });
+
   Future<int> rows(WidgetTester tester, String table) async =>
       (await tester.runAsync(
         () async =>
@@ -243,6 +257,25 @@ void main() {
       expect(signedOutCount, 1);
       expect(await rows(tester, 'queue'), 0);
       expect(await rows(tester, 'session'), 0);
+    },
+  );
+
+  testWidgets(
+    'a save without an answer: the question says so and how to keep it; nothing goes until they choose',
+    (tester) async {
+      await tester.runAsync(() => openAttempt(h.db, n: 1));
+      await show(tester);
+      expect(find.textContaining('(1)'), findsOneWidget, reason: 'counted');
+      await tester.tap(find.byKey(const Key('sign-out')));
+      await real(tester);
+      expect(
+        find.textContaining('Saves without an answer yet: 1'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('sign-out-keep')));
+      await real(tester);
+      expect(await rows(tester, 'handover_attempts'), 1);
+      expect(signedOutCount, 0);
     },
   );
 

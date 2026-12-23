@@ -15,6 +15,8 @@ import 'package:bms_field/handover/photo.dart';
 import 'package:bms_field/scan/camera.dart';
 import 'package:bms_field/scan/token.dart';
 import 'package:bms_field/security/app_lock.dart';
+import 'package:bms_field/sync/downloader.dart';
+import 'package:bms_field/sync/hub_identity.dart';
 import 'package:bms_field/theme.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -184,6 +186,10 @@ class ScanHarness {
     this.now,
     bool realHandover = false,
     Future<void> Function(String newKey)? rekey,
+    String? hubPublicKey,
+    Future<List<InternetAddress>> Function()? hubAddresses,
+    HubIdentities? hubIdentities,
+    bool? canHost,
   }) {
     filesRoot = Directory.systemTemp.createTempSync('bms_files_');
     FlutterSecureStorage.setMockInitialValues({});
@@ -222,6 +228,17 @@ class ScanHarness {
       resizer: resizer,
       filesDir: () async => filesRoot,
       rekey: rekey,
+      downloader: hubPublicKey == null
+          ? null
+          : Downloader(
+              api: api,
+              db: db,
+              publicKey: hubPublicKey,
+              clock: () => now!,
+            ),
+      hubAddresses: hubAddresses ?? () async => const [],
+      hubIdentities: hubIdentities,
+      canHost: canHost,
       startHandover: realHandover
           ? null
           : (context, request) async => handovers.add(request),

@@ -5,52 +5,26 @@ import 'dart:typed_data';
 import 'package:bms_field/sync/hub_transport.dart';
 import 'package:bms_field/sync/hub_receiver.dart';
 import 'package:bms_field/sync/hub_session.dart';
-import 'package:bms_field/sync/hub_identity.dart';
 import 'package:bms_field/sync/queue_entry.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
-import 'package:crypto/crypto.dart';
 import 'package:ed25519_edwards/ed25519_edwards.dart' as ed;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/hub_support.dart';
+
 void main() {
   test('TLS hub accepts only pinned connections and scoped staff requests', () async {
-    final dir = await Directory.systemTemp.createTemp('hub-test-');
-    addTearDown(() => dir.delete(recursive: true));
-    final tool = Platform.isWindows
-        ? r'C:\Program Files\Git\usr\bin\openssl.exe'
-        : 'openssl';
-    final result = await Process.run(tool, [
-      'req',
-      '-x509',
-      '-newkey',
-      'rsa:2048',
-      '-nodes',
-      '-days',
-      '1',
-      '-subj',
-      '/CN=test.invalid',
-      '-keyout',
-      'test.key',
-      '-out',
-      'test.pem',
-    ], workingDirectory: dir.path);
-    expect(result.exitCode, 0);
-    final pem = File('${dir.path}/test.pem');
-    final der = base64.decode(
-      (await pem.readAsLines()).where((s) => !s.startsWith('-')).join(),
-    );
-    final pin = sha256.convert(der).toString();
-    final identity = HubIdentity.fromPem(
-      await pem.readAsString(),
-      await File('${dir.path}/test.key').readAsString(),
-    );
-    expect(identity.fingerprint, pin);
+    final identity = (await testHubIdentity()).identity;
+    final pin = identity.fingerprint;
     final key = ed.newKeyFromSeed(Uint8List(32));
-    const body = 'field-hub-v1.country.dist.user.device.package.1000.2000';
-    final token =
-        '$body.${base64.encode(ed.sign(key, Uint8List.fromList(utf8.encode(body))))}';
+    String scoped(String staff) {
+      final body = 'field-hub-v1.country.dist.$staff.device.package.1000.2000';
+      return '$body.${base64.encode(ed.sign(key, Uint8List.fromList(utf8.encode(body))))}';
+    }
+
+    final token = scoped('user');
     final db = AppDatabase(NativeDatabase.memory());
     var now = 1500;
     const leadBody = 'field-hub-v1.country.dist.manager.hub.local.1000.1800';
@@ -73,7 +47,11 @@ void main() {
             manifestJson: jsonEncode({
               'hubToken': leadToken,
               'hub': {'deviceId': 'hub', 'fingerprint': pin},
-              'hubStaff': {'user': 'Worker', 'manager': 'Manager'},
+              'hubStaff': {
+                'user': 'Worker',
+                'manager': 'Manager',
+                'colleague': 'Colleague',
+              },
               'fieldPolicy': {'supervisorPinRequired': true},
               'hubApprovals': [
                 {'deviceId': 'device', 'supervisorId': 'manager'},
@@ -178,10 +156,20 @@ void main() {
       },
     );
     await expectLater(send('0' * 64, token), throwsA(isA<IOException>()));
-    expect(
-      (await send(pin, token.replaceFirst('dist', 'other')))['status'],
-      'unauthorized',
+    expect(await send(pin, token.replaceFirst('dist', 'other')), {
+      'status': 'refused',
+      'code': 'hub_list_old',
+      'pending': 0,
+    });
+    // A check records nothing.
+    Future<Map<String, dynamic>> check() => sendToHub(
+      address: InternetAddress.loopbackIPv4,
+      port: port!,
+      fingerprint: pin,
+      token: token,
+      check: {'recipientId': 'recipient'},
     );
+    expect(await check(), {'status': 'waiting', 'pending': 0});
     expect(await db.select(db.queueItems).get(), isEmpty);
     for (final changes in [
       {'id': 'event'},
@@ -193,25 +181,33 @@ void main() {
       },
       {'deviceTime': '2026-02-31T12:00:00Z'},
     ]) {
-      expect(
-        (await send(pin, token, changes: changes))['status'],
-        'unavailable',
-      );
+      final answer = await send(pin, token, changes: changes);
+      expect(answer['status'], 'refused');
+      expect(answer['code'], 'hub_record_invalid');
     }
     expect(await db.select(db.queueItems).get(), isEmpty);
     expect(await send(pin, token), {
       'status': 'accepted',
       'id': '00000000-0000-4000-8000-000000000001',
+      'pending': 1,
     });
     expect((await send(pin, token))['status'], 'replay');
-    expect(
-      (await send(
-        pin,
-        token,
-        changes: {'deviceTime': '2026-12-18T12:00:01Z'},
-      ))['status'],
-      'conflict',
-    );
+    expect(await check(), {
+      'status': 'already_collected',
+      'id': '00000000-0000-4000-8000-000000000001',
+      'staff': 'Worker',
+      'at': '2026-12-18T12:00:00Z',
+      'station': 'Gate',
+      'pending': 1,
+    });
+    // The same handover sent again is a replay even if the phone built it a little differently.
+    for (final changes in [
+      {'deviceTime': '2026-12-18T12:00:01Z'},
+      {'method': 'scan', 'tokenHash': 'b' * 64},
+      {'stationId': 'unknown'},
+    ]) {
+      expect((await send(pin, token, changes: changes))['status'], 'replay');
+    }
     final duplicate = await send(
       pin,
       token,
@@ -219,17 +215,34 @@ void main() {
     );
     expect(duplicate['status'], 'already_collected');
     expect(duplicate['staff'], 'Worker');
+    expect(duplicate['station'], 'Gate');
+    expect(duplicate['at'], '2026-12-18T12:00:00Z');
+    expect(
+      duplicate['id'],
+      '00000000-0000-4000-8000-000000000001',
+      reason: 'the recorded handover, so its own phone knows it is a success',
+    );
     final moved = {'stationId': 'second', 'otherStationReason': 'Gate closed'};
-    for (final invalid in [
-      moved,
-      {...moved, 'supervisorId': 'user'},
-      {...moved, 'supervisorId': 'manager', 'stationId': 'unknown'},
-      {...moved, 'supervisorId': 'manager', 'otherStationReason': ' '},
+    for (final (invalid, code) in [
+      (moved, 'hub_supervisor_unknown'),
+      ({...moved, 'supervisorId': 'user'}, 'hub_supervisor_unknown'),
+      (
+        {...moved, 'supervisorId': 'manager', 'stationId': 'unknown'},
+        'hub_list_old',
+      ),
+      (
+        {...moved, 'supervisorId': 'manager', 'otherStationReason': ' '},
+        'hub_record_invalid',
+      ),
     ]) {
-      expect(
-        (await send(pin, token, changes: invalid))['status'],
-        'unavailable',
+      final answer = await send(
+        pin,
+        token,
+        id: '00000000-0000-4000-8000-000000000005',
+        changes: invalid,
       );
+      expect(answer['status'], 'refused');
+      expect(answer['code'], code);
     }
     expect(
       (await send(
@@ -258,18 +271,25 @@ void main() {
       (await send(
         pin,
         token,
+        id: '00000000-0000-4000-8000-000000000005',
         changes: {...spouseScan, 'collectedByPersonId': 'head'},
-      ))['status'],
-      'unavailable',
+      ))['code'],
+      'hub_card_not_valid',
     );
-    now = 1800;
-    expect((await send(pin, token))['status'], 'unavailable');
+    // Another staff member cannot claim a recorded handover as their own.
+    final colleague = scoped('colleague');
+    expect((await send(pin, colleague))['code'], 'hub_record_invalid');
+    // The hub's own credential ended (with the five minutes two clocks may differ).
+    now = 1800 + 300000 - 1;
+    expect((await send(pin, token))['status'], 'replay');
+    now = 1800 + 300000;
+    expect((await send(pin, token))['code'], 'hub_credential_expired');
     now = 1500;
     // A primary hub retired for transfer must reject even an otherwise valid replay.
     await db
         .into(db.meta)
         .insert(MetaCompanion.insert(key: 'retired_hub_dist_$pin', value: '1'));
-    expect((await send(pin, token))['status'], 'unavailable');
+    expect((await send(pin, token))['code'], 'hub_list_old');
     await (db.delete(
       db.meta,
     )..where((t) => t.key.equals('retired_hub_dist_$pin'))).go();
@@ -280,7 +300,7 @@ void main() {
       countryId: 'country',
       leadCountryIds: ['country'],
     );
-    expect((await send(pin, token))['status'], 'unavailable');
+    expect((await send(pin, token))['code'], 'hub_list_old');
     final row = await db.select(db.queueItems).getSingle();
     expect(row.ownerUserId, 'user');
     expect(QueueEntry.fromRow(row).toSyncItem()?['type'], 'hub_collection');
@@ -295,5 +315,109 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  group('connections', () {
+    late HubServer server;
+    late String pin;
+    final answered = <String>[];
+    var stopped = 0;
+
+    setUp(() async {
+      answered.clear();
+      stopped = 0;
+      final identity = (await testHubIdentity()).identity;
+      pin = identity.fingerprint;
+      server = await HubServer.bind(
+        address: InternetAddress.loopbackIPv4,
+        context: identity.context,
+        countryId: 'country',
+        distributionId: 'dist',
+        publicKey: hubPublicKey,
+        clock: DateTime.now,
+        handle: (r) async => {'status': 'waiting', 'pending': 0},
+        refuse: (code) async {
+          answered.add(code);
+          return {'status': 'refused', 'code': code, 'pending': 0};
+        },
+        onStopped: () => stopped++,
+      );
+    });
+    tearDown(() => server.close());
+
+    Future<Map<String, dynamic>> ask(String token) => sendToHub(
+      address: InternetAddress.loopbackIPv4,
+      port: server.port,
+      fingerprint: pin,
+      token: token,
+      check: const {},
+    );
+    String credential(Duration issued, Duration expires) => hubToken(
+      issued: DateTime.now().add(issued),
+      expires: DateTime.now().add(expires),
+    );
+
+    test(
+      'one address cannot fill the hub with connections that never start TLS',
+      () async {
+        final idle = <Socket>[];
+        var dropped = 0;
+        for (var i = 0; i < HubServer.maxPerAddress + 3; i++) {
+          final socket = await Socket.connect(
+            InternetAddress.loopbackIPv4,
+            server.port,
+          );
+          socket.listen(
+            (_) {},
+            onDone: () => dropped++,
+            onError: (Object _) => dropped++,
+            cancelOnError: true,
+          );
+          socket.done.ignore();
+          idle.add(socket);
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(dropped, 3, reason: 'only the ones over the limit');
+        // They give their places back when they go away.
+        for (final socket in idle) {
+          socket.destroy();
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(
+          (await ask(
+            credential(const Duration(minutes: -1), const Duration(hours: 1)),
+          ))['status'],
+          'waiting',
+        );
+      },
+    );
+
+    test('a credential that ended, or starts later by this clock, is refused with that reason', () async {
+      expect(
+        (await ask(
+          credential(const Duration(hours: -2), const Duration(hours: -1)),
+        ))['code'],
+        'hub_credential_expired',
+      );
+      expect(
+        (await ask(
+          credential(const Duration(hours: 1), const Duration(hours: 2)),
+        ))['code'],
+        'hub_clock_wrong',
+      );
+      // Within five minutes on either side the two clocks may disagree.
+      for (final token in [
+        credential(const Duration(hours: -2), const Duration(minutes: -4)),
+        credential(const Duration(minutes: 4), const Duration(hours: 2)),
+      ]) {
+        expect((await ask(token))['status'], 'waiting');
+      }
+    });
+
+    test('being closed on purpose is not reported as stopping', () async {
+      await server.close();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(stopped, 0);
+    });
   });
 }

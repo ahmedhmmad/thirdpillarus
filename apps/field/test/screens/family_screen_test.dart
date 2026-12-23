@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
+import '../support/queue_support.dart' show openAttempt;
 import '../support/scan_harness.dart';
 
 void main() {
@@ -109,6 +110,39 @@ void main() {
       tester.widget<FilledButton>(find.byKey(const Key('confirm')));
 
   testWidgets(
+    'a family with a save that got no answer says so and stays open to finish it, even shown as collected',
+    (tester) async {
+      await openAttempt(h.db, n: 1, recipient: 'r2');
+      await show(tester, 'r2', stationId: sB);
+      expect(find.byKey(const Key('open-attempt')), findsOneWidget);
+      expect(
+        find.byKey(const Key('station-reason')),
+        findsNothing,
+        reason: 'the reason given then is sent again',
+      );
+      await tester.tap(find.byKey(const Key('identity-check')));
+      await tester.pumpAndSettle();
+      expect(confirm(tester).onPressed, isNotNull);
+
+      // A new screen each time, as in the app: it reads the attempt when it opens.
+      await openAttempt(h.db, n: 2, recipient: 'r3');
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, 'r3');
+      expect(find.byKey(const Key('blocked')), findsNothing);
+      expect(find.byKey(const Key('open-attempt')), findsOneWidget);
+
+      await openAttempt(h.db, n: 3, owner: 'u2');
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, 'r1');
+      expect(
+        find.byKey(const Key('open-attempt')),
+        findsNothing,
+        reason: 'another person’s',
+      );
+    },
+  );
+
+  testWidgets(
     'Confirm stays disabled until the photo is opened, and says why',
     (tester) async {
       await h.db.customStatement("UPDATE distributions SET country_id = 'c2'");
@@ -169,6 +203,27 @@ void main() {
   });
 
   testWidgets(
+    'the reason stops at what the server takes, and says how much is left',
+    (tester) async {
+      await show(tester, 'r1', stationId: sB);
+      final field = find.byKey(const Key('station-reason'));
+      String text() => tester.widget<TextField>(field).controller!.text;
+      await tester.enterText(field, 'Full');
+      await tester.pump();
+      expect(find.text('4/500'), findsOneWidget);
+      // Counted as the server counts: an emoji is two, and never cut in half.
+      await tester.enterText(field, '${'x' * 499}👍👍');
+      await tester.pump();
+      expect(text(), 'x' * 499);
+      expect(find.text('499/500'), findsOneWidget);
+      await tester.enterText(field, 'x' * 600);
+      await tester.pump();
+      expect(text(), 'x' * 500);
+      expect(find.text('500/500'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'a person with no thumbnail says so, and Confirm needs the identity check instead',
     (tester) async {
       await show(tester, 'r2');
@@ -218,7 +273,9 @@ void main() {
     expect(post.headers['x-country-id'], 'c2');
     expect(find.byKey(const Key('marked')), findsOneWidget);
     expect(
-      find.textContaining('They can still collect until 2026-12-20'),
+      find.textContaining(
+        'They can still collect until \u20662026-12-20\u2069',
+      ),
       findsOneWidget,
     );
   });

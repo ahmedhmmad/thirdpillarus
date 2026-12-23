@@ -9,7 +9,124 @@ void createV7Packages(void Function(String) execute) {
   );
 }
 
+/// The tables an upgrade from [version] alters, as that version had them.
+void createVersion(void Function(String) execute, int version) {
+  String since(int v, String column) => version >= v ? ', $column' : '';
+  execute(
+    'CREATE TABLE people (id TEXT NOT NULL, recipient_id TEXT NOT NULL, name TEXT NOT NULL, thumbnail BLOB NULL, PRIMARY KEY (id${version >= 2 ? ', recipient_id' : ''}))',
+  );
+  execute(
+    'CREATE TABLE token_hashes (hash TEXT NOT NULL, recipient_id TEXT NOT NULL, kind TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, distribution_id TEXT NOT NULL, PRIMARY KEY (hash${version >= 2 ? ', recipient_id' : ''}))',
+  );
+  execute(
+    'CREATE TABLE distributions (package_id TEXT NOT NULL PRIMARY KEY, header_json TEXT NOT NULL, manifest_json TEXT NOT NULL, activated_at INTEGER NULL${since(3, 'completed_at INTEGER NULL')}, last_pulled_at INTEGER NULL, cursor TEXT NULL)',
+  );
+  execute(
+    "CREATE TABLE queue (id INTEGER PRIMARY KEY AUTOINCREMENT, payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting', attempts INTEGER NOT NULL DEFAULT 0, owner_user_id TEXT NOT NULL${since(5, 'result_json TEXT NULL')}, created_at INTEGER NOT NULL DEFAULT 0)",
+  );
+  execute(
+    "CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, status TEXT NOT NULL${since(4, "owner_user_id TEXT NOT NULL DEFAULT ''")}${since(4, 'attempts INTEGER NOT NULL DEFAULT 0')}${since(5, "country_id TEXT NOT NULL DEFAULT ''")}${since(5, 'last_error TEXT NULL')}${since(6, "distribution_id TEXT NOT NULL DEFAULT ''")})",
+  );
+  execute(
+    "CREATE TABLE session (user_id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, token TEXT NOT NULL, last_online_contact INTEGER NULL${since(2, 'country_id TEXT NULL')}${since(5, 'country_code TEXT NULL')}${since(5, "lead_country_ids TEXT NOT NULL DEFAULT ''")}${since(7, "countries_json TEXT NOT NULL DEFAULT ''")})",
+  );
+  if (version >= 7) {
+    execute(
+      'CREATE TABLE meta ("key" TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)',
+    );
+  }
+  execute('PRAGMA user_version = $version');
+}
+
+/// The draft's database as it is on the test phone (version 8), with one handover waiting and one file of it.
+void createV8(void Function(String) execute) {
+  for (final sql in const [
+    'CREATE TABLE distributions (country_id TEXT NULL, package_id TEXT NOT NULL, header_json TEXT NOT NULL, manifest_json TEXT NOT NULL, activated_at INTEGER NULL, completed_at INTEGER NULL, last_pulled_at INTEGER NULL, cursor TEXT NULL, PRIMARY KEY (package_id))',
+    'CREATE TABLE chunks (package_id TEXT NOT NULL, "index" INTEGER NOT NULL, sha256 TEXT NOT NULL, body BLOB NOT NULL, PRIMARY KEY (package_id, "index"))',
+    'CREATE TABLE recipients (id TEXT NOT NULL, package_id TEXT NOT NULL, station_id TEXT NOT NULL, data_json TEXT NOT NULL, PRIMARY KEY (id))',
+    'CREATE TABLE token_hashes (hash TEXT NOT NULL, recipient_id TEXT NOT NULL, kind TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)), distribution_id TEXT NOT NULL, PRIMARY KEY (hash, recipient_id))',
+    'CREATE TABLE people (id TEXT NOT NULL, recipient_id TEXT NOT NULL, name TEXT NOT NULL, thumbnail BLOB NULL, PRIMARY KEY (id, recipient_id))',
+    "CREATE TABLE queue (id INTEGER PRIMARY KEY AUTOINCREMENT, payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting', attempts INTEGER NOT NULL DEFAULT 0, owner_user_id TEXT NOT NULL, result_json TEXT NULL, created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER)))",
+    "CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, status TEXT NOT NULL, owner_user_id TEXT NOT NULL DEFAULT '', attempts INTEGER NOT NULL DEFAULT 0, country_id TEXT NOT NULL DEFAULT '', distribution_id TEXT NOT NULL DEFAULT '', last_error TEXT NULL)",
+    "CREATE TABLE session (user_id TEXT NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL, last_online_contact INTEGER NULL, country_id TEXT NULL, country_code TEXT NULL, lead_country_ids TEXT NOT NULL DEFAULT '', countries_json TEXT NOT NULL DEFAULT '', PRIMARY KEY (user_id))",
+    'CREATE TABLE meta ("key" TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY ("key"))',
+    "INSERT INTO queue (payload_json, owner_user_id, attempts) VALUES ('{\"type\":\"collection\"}', 'u1', 2)",
+    "INSERT INTO files (collection_id, kind, path, sha256, size, status, owner_user_id, country_id, distribution_id) VALUES ('c1', 'signature', 'receipts/c1/signature.png', 'aa', 10, 'pendingHandover', 'u1', 'co1', 'd1')",
+    "INSERT INTO meta VALUES ('last_user_id', 'u1')",
+    'PRAGMA user_version = 8',
+  ]) {
+    execute(sql);
+  }
+}
+
 void main() {
+  test('version 8 keeps the queue and its files, and gets the table of unanswered attempts (version 9)', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(setup: (raw) => createV8(raw.execute)),
+    );
+    addTearDown(db.close);
+
+    final q = (await db.select(db.queueItems).get()).single;
+    expect(q.payloadJson, '{"type":"collection"}');
+    expect(q.status, QueueStatus.waiting);
+    expect(q.attempts, 2);
+    final f = (await db.select(db.files).get()).single;
+    expect(f.status, FileStatus.pendingHandover);
+    expect(f.distributionId, 'd1');
+    expect(await db.lastUserId(), 'u1');
+
+    expect(await db.openAttempts('u1'), isEmpty);
+    await db
+        .into(db.attempts)
+        .insert(
+          AttemptsCompanion.insert(
+            collectionId: 'c2',
+            distributionId: 'd1',
+            recipientId: 'r1',
+            ownerUserId: 'u1',
+            countryId: 'co1',
+            bodyJson: '{}',
+            createdAt: DateTime.utc(2026, 7, 9),
+          ),
+        );
+    expect((await db.openAttempts('u1')).single.toServer, isFalse);
+  });
+
+  test('every earlier version keeps its queue and files, and ends with the table of unanswered attempts', () async {
+    for (var version = 1; version < 8; version++) {
+      final db = AppDatabase(
+        NativeDatabase.memory(
+          setup: (raw) {
+            createVersion(raw.execute, version);
+            raw.execute(
+              "INSERT INTO queue (payload_json, owner_user_id) VALUES ('{\"type\":\"collection\"}', 'u1')",
+            );
+            raw.execute(
+              "INSERT INTO files (collection_id, kind, path, sha256, size, status) VALUES ('c1', 'signature', 'receipts/c1/signature.png', 'aa', 10, 'pendingHandover')",
+            );
+          },
+        ),
+      );
+      final q = (await db.select(db.queueItems).get()).single;
+      expect(
+        (q.payloadJson, q.status, q.ownerUserId),
+        ('{"type":"collection"}', QueueStatus.waiting, 'u1'),
+        reason: 'from version $version',
+      );
+      expect(
+        (await db.select(db.files).get()).single.status,
+        FileStatus.pendingHandover,
+        reason: 'from version $version',
+      );
+      expect(
+        await db.openAttempts('u1'),
+        isEmpty,
+        reason: 'from version $version',
+      );
+      await db.close();
+    }
+  });
+
   test('version 7 preserves packages without guessing their country', () async {
     final db = AppDatabase(
       NativeDatabase.memory(

@@ -8,6 +8,20 @@ import '../data/db.dart';
 
 bool isAttachment(String kind) => kind == 'family_photo' || kind == 'document';
 
+/// Every receipt file is sealed and its name ends in this. A photo or document of an older build is sealed without it; a
+/// signature or thumbprint without it was written in the clear and is still uploaded.
+const sealedSuffix = '.sealed';
+
+/// The bytes of the receipt file [kind] at [path], as they were captured.
+Future<Uint8List> openReceiptFile(
+  AppDatabase db,
+  String kind,
+  String path,
+  Uint8List stored,
+) async => path.endsWith(sealedSuffix) || isAttachment(kind)
+    ? openAttachment(db, path, stored)
+    : stored;
+
 // SQLCipher protects this independent random key. Rekeying the database
 // preserves queued files. Wiping its contents destroys the key too.
 const _keyName = 'attachments.aes256.v1';

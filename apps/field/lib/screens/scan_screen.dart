@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -10,9 +11,12 @@ import '../scan/distribution_info.dart';
 import '../scan/classify.dart';
 import '../scan/scan_service.dart';
 import '../scan/token.dart';
+import '../sync/distribution_list.dart' show dayOf;
 import '../theme.dart';
+import '../widgets/latin_digits.dart';
 import '../widgets/marks.dart';
 import '../widgets/mode_banner.dart';
+import '../widgets/notice_banner.dart';
 import 'family_screen.dart';
 import 'lookup_screen.dart';
 import 'scan_result_card.dart';
@@ -48,6 +52,7 @@ class _ScanScreenState extends State<ScanScreen> {
   String _lastHash = '';
   ScanOutcome? _outcome;
   String? _error;
+  HubGap? _hubGap;
 
   AppServices get _s => widget.services;
 
@@ -86,8 +91,15 @@ class _ScanScreenState extends State<ScanScreen> {
 
   Future<void> _reloadCounts() async {
     final facts = await ScanFacts.factsForPackage(_s.db, widget.distributionId);
+    final row = await DistributionInfo.activePackage(
+      _s.db,
+      widget.distributionId,
+    );
     if (!mounted) return;
     setState(() {
+      _hubGap = row == null
+          ? null
+          : HubGap.of(jsonDecode(row.manifestJson) as Map, _s.clock());
       final live = facts.values.where((f) => f.status != 'removed');
       _total = live.length;
       _collected = live.where((f) => f.status == 'collected').length;
@@ -103,6 +115,7 @@ class _ScanScreenState extends State<ScanScreen> {
     countryCode: widget.session.countryCode,
     clock: _s.clock,
     onReachable: _s.connection.report,
+    checkHub: _s.hub.check,
   );
 
   Future<void> _submit(String raw) async {
@@ -328,6 +341,17 @@ class _ScanScreenState extends State<ScanScreen> {
   ) {
     final dist = _dist;
     return [
+      if (_hubGap case final gap?) ...[
+        NoticeBanner(key: const Key('hub-gap'), text: gap.text(t)),
+        const SizedBox(height: 12),
+      ],
+      if (dist != null && dist.date.compareTo(dayOf(_s.clock())) > 0) ...[
+        NoticeBanner(
+          key: const Key('not-started'),
+          text: t.field_scan_notStarted(isolatedDate(dist.date)),
+        ),
+        const SizedBox(height: 12),
+      ],
       if (dist != null && dist.stations.length > 1) ...[
         DropdownButtonFormField<String>(
           key: const Key('station-picker'),

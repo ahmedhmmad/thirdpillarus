@@ -7,17 +7,23 @@ import '../api/client.dart';
 import '../api/errors.dart';
 import '../app.dart';
 import '../auth/session.dart';
+import '../auth/sign_in.dart' show SignInCancelled;
 import '../data/db.dart';
 import '../env.dart';
 import '../l10n/app_localizations.dart';
 import '../scan/distribution_info.dart';
-import '../sync/queue_entry.dart';
+import '../sync/connection.dart';
 import '../sync/distribution_list.dart';
 import '../sync/downloader.dart';
+import '../sync/hub_decisions.dart' show pendingHandovers;
 import '../theme.dart';
+import '../widgets/latin_digits.dart';
+import '../widgets/notice_banner.dart';
+import '../widgets/notice_dialog.dart';
 import 'country_picker.dart';
 import 'queue_screen.dart';
 import 'scan_screen.dart';
+import 'sign_in_screen.dart' show signInErrorText;
 import 'sign_out_flow.dart';
 import 'supervisor_pin.dart';
 
@@ -31,11 +37,15 @@ class DistributionsScreen extends StatefulWidget {
     required this.session,
     required this.services,
     this.navigation = false,
+    this.onSignIn,
   });
 
   final Session session;
   final AppServices services;
   final bool navigation;
+
+  /// Signs in again without leaving this screen (the hub phone, whose session ended while it hosts).
+  final Future<void> Function()? onSignIn;
 
   @override
   State<DistributionsScreen> createState() => _DistributionsScreenState();
@@ -63,20 +73,28 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     // The puller is the session's (AppServices), not this screen's. When a pull changed something the list is read again.
     _s.puller.revision.addListener(_load);
     _s.queue.revision.addListener(_countQueue);
+    _s.uploader.revision.addListener(_countQueue);
+    _hubState.addListener(_hubChanged);
     _countQueue();
   }
 
+  late final _hubState = Listenable.merge([
+    _s.sync,
+    _s.hubNotice,
+    _s.signInNeeded,
+  ]);
+
+  void _hubChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Everything the queue screen still has to say something about: what sign-out would warn of, and what was deleted unsent.
   Future<void> _countQueue() async {
-    final n =
-        await (_s.db.select(_s.db.queueItems)..where(
-              (t) => t.status.isIn([
-                QueueStatus.waiting.name,
-                QueueStatus.rejected.name,
-                QueueStatus.lost.name,
-              ]),
-            ))
-            .get();
-    if (mounted) setState(() => _queued = n.length);
+    final unsent = await _s.wiper.unsent();
+    final lost = await (_s.db.select(
+      _s.db.queueItems,
+    )..where((t) => t.status.equalsValue(QueueStatus.lost))).get();
+    if (mounted) setState(() => _queued = unsent.total + lost.length);
   }
 
   @override
@@ -106,6 +124,8 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
   void dispose() {
     _s.puller.revision.removeListener(_load);
     _s.queue.revision.removeListener(_countQueue);
+    _s.uploader.revision.removeListener(_countQueue);
+    _hubState.removeListener(_hubChanged);
     super.dispose();
   }
 
@@ -173,10 +193,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     try {
       await _s.chooseLanguage(choice);
     } on Object {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(t.field_home_languageError)));
-      }
+      if (mounted) await showNotice(context, t.field_home_languageError);
     }
   }
 
@@ -193,7 +210,8 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     var online = false;
     Object? error;
     if (!mounted || loadId != _loadId) return;
-    if (country != null) {
+    // Without a session the server refuses everything; the banner already asks to sign in.
+    if (country != null && !_s.signInNeeded.value) {
       try {
         final body = await _s.api.get(
           '/api/field/distributions',
@@ -207,8 +225,9 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
       } on ApiUnreachable {
         online = false;
       } on ApiError catch (e) {
-        online = true;
-        error = e;
+        // A session that ended while this phone hosts leaves it working as if offline.
+        online = !_s.signInNeeded.value;
+        if (online) error = e;
       } on Object catch (e) {
         error = e;
       }
@@ -224,31 +243,83 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     });
   }
 
-  Future<void> _transfer(DistributionEntry entry) async {
-    final country = _country;
-    if (country == null || !_online || _active.containsKey(entry.id)) return;
-    final t = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final route = '/api/field/distributions/${entry.id}/supervisor-pin';
-    final headers = {'x-country-id': country};
-    setState(() => _active[entry.id] = (0, 0));
-    var start = false;
-    try {
-      final active = await DistributionInfo.activePackage(_s.db, entry.id);
-      if (active == null) throw const _HubFailed();
-      final hub = jsonDecode(active.manifestJson)['hub'] as Map;
-      final previous = hub['fingerprint'] as String;
-      final release = hub['deviceId'] == await _s.api.deviceId();
-      if (!mounted || country != _country) return;
-      final confirmed = await showDialog<bool>(
+  /// Asks how the hub is replaced: null (not), an empty reason (it was released), or why nobody can release it.
+  Future<String?> _askTakeover(AppLocalizations t) async {
+    final lost = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t.field_hub_transfer),
+        content: SingleChildScrollView(child: Text(t.field_hub_backupHelp)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(t.common_cancel),
+          ),
+          TextButton(
+            key: const Key('hub-lost'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(t.field_hub_lost),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(t.field_hub_transfer),
+          ),
+        ],
+      ),
+    );
+    if (lost == null) return null;
+    if (!lost) return '';
+    if (!mounted) return null;
+    var reason = '';
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) => AlertDialog(
+          title: Text(t.field_hub_lost),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(t.field_hub_lostWarning),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('hub-lost-reason'),
+                  maxLength: 500,
+                  maxLines: null,
+                  decoration: InputDecoration(
+                    labelText: t.field_hub_lostReason,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onChanged: (v) => refresh(() => reason = v.trim()),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(t.common_cancel),
+            ),
+            FilledButton(
+              key: const Key('hub-lost-confirm'),
+              onPressed: reason.length < 3
+                  ? null
+                  : () => Navigator.pop(ctx, reason),
+              child: Text(t.field_hub_transfer),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _askRelease(AppLocalizations t) async =>
+      await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(t.field_hub_transfer),
-          content: SingleChildScrollView(
-            child: Text(
-              release ? t.field_hub_releaseHelp : t.field_hub_backupHelp,
-            ),
-          ),
+          content: SingleChildScrollView(child: Text(t.field_hub_releaseHelp)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -260,19 +331,35 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
             ),
           ],
         ),
-      );
-      if (!mounted || country != _country || confirmed != true) return;
+      ) ??
+      false;
+
+  Future<void> _transfer(DistributionEntry entry) async {
+    final country = _country;
+    if (country == null || !_online || _active.containsKey(entry.id)) return;
+    final t = AppLocalizations.of(context);
+    final route = '/api/field/distributions/${entry.id}/supervisor-pin';
+    final headers = {'x-country-id': country};
+    setState(() => _active[entry.id] = (0, 0));
+    var start = false;
+    try {
+      final active = await DistributionInfo.activePackage(_s.db, entry.id);
+      if (active == null) throw const _HubFailed();
+      // Null after a release: the server knows which hub was the last one.
+      final previous =
+          (jsonDecode(active.manifestJson)['hub'] as Map?)?['fingerprint']
+              as String?;
+      // Only the phone that holds the hub's key can release it; one that was signed out since takes over instead.
+      final release =
+          previous != null && await _s.hubIdentities.holds(entry.id, previous);
+      if (!mounted || country != _country) return;
       if (release) {
-        if (_s.sync.distribution == entry.id) await _s.sync.stopHosting();
+        if (!await _askRelease(t) || !mounted || country != _country) return;
+        if (_s.sync.distribution == entry.id) await _s.stopHub();
         await _s.flushQueue(force: true);
         await _s.db.transaction(() async {
-          final rows = await _s.db.select(_s.db.queueItems).get();
-          if (rows.any(
-            (r) =>
-                r.status != QueueStatus.sent &&
-                QueueEntry.fromRow(r).distributionId == entry.id,
-          )) {
-            throw const _HubFailed();
+          if (await pendingHandovers(_s.db, entry.id) > 0) {
+            throw const ApiError(code: 'hub_queue_waiting', status: 409);
           }
           await _s.db.retireHub(entry.id, previous);
         });
@@ -280,11 +367,14 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
           '$route/release',
           headers: headers,
           body: {'fingerprint': previous},
+          timeout: ApiClient.backgroundTimeout,
         );
       } else {
+        final reason = await _askTakeover(t);
+        if (reason == null || !mounted || country != _country) return;
         final identity = await _s.hubIdentities.prepare(entry.id);
         if (await _s.db.hubRetired(entry.id, identity.fingerprint)) {
-          throw const _HubFailed();
+          throw const ApiError(code: 'hub_certificate_used', status: 409);
         }
         if (!mounted || country != _country) return;
         final approved = await approveSupervisor(
@@ -292,38 +382,42 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
           _s,
           country,
           entry.id,
+          action: t.field_hub_approveTransfer,
           onApproved: (supervisor, pin) async {
             if (!mounted || country != _country) throw const _HubFailed();
             await _s.api.post(
               '$route/takeover',
               headers: headers,
               body: {
-                'previous': previous,
+                'previous': ?previous,
                 'fingerprint': identity.fingerprint,
                 'supervisorId': supervisor,
                 'pin': pin,
+                if (reason.isNotEmpty) 'lost': {'reason': reason},
               },
+              timeout: ApiClient.backgroundTimeout,
             );
           },
         );
         if (approved == null) return;
         start = true;
       }
+      // Not waited for: the new hub starts behind the message.
       if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(t.field_hub_transferred)),
+        unawaited(
+          showNotice(
+            context,
+            start ? t.field_hub_transferred : t.field_hub_released,
+          ),
         );
       }
     } on Object catch (error) {
       if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              error is ApiError &&
-                      ['pin_locked', 'pin_missing'].contains(error.code)
-                  ? _downloadError(t, error)
-                  : t.field_hub_transferFailed,
-            ),
+        unawaited(
+          showNotice(
+            context,
+            (error is ApiError ? knownErrorText(t, error) : null) ??
+                t.field_hub_transferFailed,
           ),
         );
       }
@@ -337,8 +431,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
 
   Future<void> _toggleHub(DistributionEntry entry) async {
     if (_s.sync.distribution == entry.id) {
-      await _s.sync.stopHosting();
-      if (mounted) setState(() {});
+      await _s.stopHub();
       return;
     }
     final t = AppLocalizations.of(context);
@@ -394,7 +487,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
       if (identity != null &&
           mounted &&
           !await _s.startHub(entry.id, widget.session, identity)) {
-        throw const _HubFailed();
+        throw await _whyNotHub(entry.id, identity.fingerprint);
       }
     } on Object catch (e) {
       if (mounted) {
@@ -408,6 +501,27 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
       if (mounted) setState(() => _active.remove(entry.id));
     }
     await _load();
+  }
+
+  /// Why this phone did not become the hub although its list was just downloaded.
+  Future<Object> _whyNotHub(String distributionId, String fingerprint) async {
+    final row = await DistributionInfo.activePackage(_s.db, distributionId);
+    final manifest = row == null
+        ? const <String, dynamic>{}
+        : jsonDecode(row.manifestJson) as Map<String, dynamic>;
+    if (manifest['hubState'] == 'not_assigned') {
+      return const ApiError(code: 'hub_registration_denied', status: 403);
+    }
+    final hub = manifest['hub'];
+    if (hub is! Map || hub['fingerprint'] == fingerprint) {
+      return const _HubFailed();
+    }
+    return ApiError(
+      code: hub['deviceId'] == await _s.api.deviceId()
+          ? 'hub_key_gone'
+          : 'hub_in_use',
+      status: 409,
+    );
   }
 
   Future<void> _openQueue() async {
@@ -429,7 +543,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
         ),
       ),
     );
-    if (mounted) await _load();
+    if (mounted) await Future.wait([_load(), _countQueue()]);
   }
 
   String _downloadError(AppLocalizations t, Object e) {
@@ -578,8 +692,9 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                       ),
                     ),
                   const SizedBox(height: 8),
-                  _ModeChip(online: _online),
+                  _ModeChip(connection: _s.connection),
                   const SizedBox(height: 12),
+                  ..._hubBanners(t),
                   if (home) ...[
                     Row(
                       key: const Key('home-summary'),
@@ -656,19 +771,22 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                     const SizedBox(height: 12),
                   ],
                   if (stale) ...[
-                    _Banner(
+                    NoticeBanner(
                       key: const Key('stale-banner'),
                       text: t.field_dist_staleBanner(
                         _s.config.packageMaxAgeHours,
                       ),
-                      warn: true,
                     ),
                     const SizedBox(height: 12),
                   ],
                   if (_country == null)
-                    _Banner(text: t.field_dist_noCountry)
+                    NoticeBanner(
+                      tone: NoticeTone.danger,
+                      text: t.field_dist_noCountry,
+                    )
                   else if (_loadError != null)
-                    _Banner(
+                    NoticeBanner(
+                      tone: NoticeTone.danger,
                       text: _loadError is ApiError
                           ? errorText(context, _loadError! as ApiError)
                           : t.common_error,
@@ -698,6 +816,101 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     );
   }
 
+  /// What this phone does as the hub, wherever the distribution itself is in the list (or no longer is).
+  List<Widget> _hubBanners(AppLocalizations t) {
+    final hosted = _s.hostedTitle;
+    final notice = _s.hubNotice.value;
+    final stopped = notice == null
+        ? null
+        : _entries.where((e) => e.id == notice.distributionId).firstOrNull;
+    return [
+      for (final banner in [
+        if (hosted != null)
+          NoticeBanner(
+            key: const Key('hub-running'),
+            tone: NoticeTone.info,
+            text: t.field_hub_running(hosted),
+            actions: [
+              TextButton(
+                key: const Key('hub-running-stop'),
+                onPressed: () => _s.stopHub(),
+                child: Text(t.field_hub_stop),
+              ),
+            ],
+          ),
+        if (_s.signInNeeded.value)
+          NoticeBanner(
+            key: const Key('hub-sign-in'),
+            text: t.field_hub_signInNeeded,
+            actions: [
+              if (widget.onSignIn != null)
+                TextButton(
+                  onPressed: _signIn,
+                  child: Text(t.field_signin_button),
+                ),
+            ],
+          ),
+        if (notice != null)
+          NoticeBanner(
+            key: const Key('hub-stopped'),
+            tone: NoticeTone.danger,
+            text: switch (notice.why) {
+              HubStop.interrupted => t.field_hub_stopped_interrupted(
+                notice.title,
+              ),
+              HubStop.closed => t.field_hub_stopped_closed(notice.title),
+              HubStop.replaced => t.field_hub_stopped_replaced(notice.title),
+              HubStop.countryChanged => t.field_hub_stopped_countryChanged(
+                notice.title,
+              ),
+            },
+            actions: [
+              if (notice.why == HubStop.interrupted && stopped != null)
+                TextButton(
+                  key: const Key('hub-start-again'),
+                  onPressed: _active.containsKey(stopped.id)
+                      ? null
+                      : () => _download(stopped, hosting: true),
+                  child: Text(t.field_hub_startAgain),
+                ),
+              TextButton(
+                key: const Key('hub-stopped-dismiss'),
+                onPressed: _s.dismissHubNotice,
+                child: Text(t.field_hub_dismiss),
+              ),
+            ],
+          ),
+      ]) ...[banner, const SizedBox(height: 12)],
+    ];
+  }
+
+  Future<void> _signIn() async {
+    final t = AppLocalizations.of(context);
+    try {
+      await widget.onSignIn!();
+    } on SignInCancelled {
+      return;
+    } on Object catch (e) {
+      if (mounted) await showNotice(context, signInErrorText(t, e));
+      return;
+    }
+    if (mounted) await _load();
+  }
+
+  /// The server said the earlier hub was released: only a transfer makes this phone the hub.
+  bool _takeoverNeeded(DistributionEntry e) => switch (_errors[e.id]) {
+    ApiError(:final code) => const {
+      'hub_takeover_needed',
+      'hub_in_use',
+      'hub_key_gone',
+    }.contains(code),
+    _ => false,
+  };
+
+  /// There is a hub to take over from, or there was one.
+  bool _mayTransfer(DistributionEntry e) =>
+      e.hasFieldPolicy && (e.hasHub || _takeoverNeeded(e));
+
   List<Widget> _section(
     String title,
     List<DistributionEntry> items,
@@ -723,7 +936,8 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
           padding: const EdgeInsets.only(bottom: 12),
           child: _EntryCard(
             details: widget.navigation,
-            onTransfer: _online && e.hasFieldPolicy ? () => _transfer(e) : null,
+            onTransfer: _online && _mayTransfer(e) ? () => _transfer(e) : null,
+            transferNeeded: _takeoverNeeded(e),
             toolsOnly: widget.navigation && _tab == 3,
             entry: e,
             progress: _active[e.id],
@@ -800,22 +1014,42 @@ class _SummaryCard extends StatelessWidget {
 }
 
 class _ModeChip extends StatelessWidget {
-  const _ModeChip({required this.online});
-  final bool online;
+  const _ModeChip({required this.connection});
+  final ConnectionMode connection;
 
   @override
-  Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context);
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: _Pill(
-        key: const Key('connection-mode'),
-        text: online ? t.field_dist_mode_online : t.field_dist_mode_offline,
-        bg: online ? AppColors.successStrongBg : AppColors.warnBg,
-        fg: online ? AppColors.successStrongFg : AppColors.warnFg,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: connection,
+    builder: (context, _) {
+      final t = AppLocalizations.of(context);
+      final (text, bg, fg) = switch (connection.mode) {
+        FieldMode.online => (
+          t.field_dist_mode_online,
+          AppColors.successStrongBg,
+          AppColors.successStrongFg,
+        ),
+        FieldMode.localNetwork => (
+          t.field_dist_mode_localNetwork,
+          AppColors.infoBg,
+          AppColors.infoFg,
+        ),
+        FieldMode.offline => (
+          t.field_dist_mode_offline,
+          AppColors.warnBg,
+          AppColors.warnFg,
+        ),
+      };
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: _Pill(
+          key: const Key('connection-mode'),
+          text: text,
+          bg: bg,
+          fg: fg,
+        ),
+      );
+    },
+  );
 }
 
 class _Pill extends StatelessWidget {
@@ -844,35 +1078,6 @@ class _Pill extends StatelessWidget {
   );
 }
 
-class _Banner extends StatelessWidget {
-  const _Banner({super.key, required this.text, this.warn = false});
-  final String text;
-  final bool warn;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
-      decoration: BoxDecoration(
-        color: warn ? AppColors.warnBg : AppColors.dangerBg,
-        border: Border.all(
-          color: warn ? AppColors.warnLine : AppColors.dangerLine,
-        ),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: warn ? AppColors.warnFg : AppColors.dangerFg,
-          fontWeight: FontWeight.w700,
-          fontSize: 15,
-        ),
-      ),
-    ),
-  );
-}
-
 class _HubFailed implements Exception {
   const _HubFailed();
 }
@@ -882,6 +1087,7 @@ class _EntryCard extends StatelessWidget {
   const _EntryCard({
     required this.details,
     required this.onTransfer,
+    required this.transferNeeded,
     required this.toolsOnly,
     required this.entry,
     required this.progress,
@@ -905,6 +1111,9 @@ class _EntryCard extends StatelessWidget {
   final VoidCallback onScan;
   final VoidCallback? onHub;
   final VoidCallback? onTransfer;
+
+  /// Starting the hub here just failed for want of a transfer: offered on every tab, not only among the tools.
+  final bool transferNeeded;
   final VoidCallback? onPin;
   final bool hosting;
 
@@ -1032,6 +1241,10 @@ class _EntryCard extends StatelessWidget {
               ),
             ),
           ],
+          if (entry.hubGap case final gap? when !hosting) ...[
+            const SizedBox(height: 10),
+            NoticeBanner(key: Key('hub-gap-${entry.id}'), text: gap.text(t)),
+          ],
           if (details &&
               (stations.isNotEmpty ||
                   address.isNotEmpty ||
@@ -1048,7 +1261,7 @@ class _EntryCard extends StatelessWidget {
                 children: [
                   if (address.isNotEmpty) Text(address),
                   if (entry.lateUntil != null)
-                    Text(t.field_home_lastDay(entry.lateUntil!)),
+                    Text(t.field_home_lastDay(isolatedDate(entry.lateUntil!))),
                   if (stations.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -1081,7 +1294,7 @@ class _EntryCard extends StatelessWidget {
               ),
               label: Text(hosting ? t.field_hub_stop : t.field_hub_start),
             ),
-          if (toolsOnly &&
+          if ((toolsOnly || transferNeeded) &&
               onHub != null &&
               onTransfer != null &&
               state == DownloadState.ready)

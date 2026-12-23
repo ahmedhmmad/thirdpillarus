@@ -1,3 +1,6 @@
 <resources>
     <string name="field_app_name">Third Pillar Field</string>
+    <string name="field_hub_channel">Hub phone</string>
+    <string name="field_hub_on">This phone is the hub phone</string>
+    <string name="field_hub_keep">The other phones are using it. Keep the hotspot on and do not close the app.</string>
 </resources>

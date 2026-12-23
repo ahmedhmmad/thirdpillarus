@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../api/client.dart';
 import '../api/errors.dart';
 import '../app.dart';
 import '../auth/session.dart';
@@ -11,6 +12,8 @@ import '../data/db.dart';
 import '../l10n/app_localizations.dart';
 import '../scan/distribution_info.dart';
 import '../security/supervisor_pin.dart';
+import '../widgets/latin_digits.dart';
+import '../widgets/notice_dialog.dart';
 
 Future<String?> _enter(BuildContext context, String action) async {
   final t = AppLocalizations.of(context);
@@ -29,6 +32,7 @@ Future<String?> _enter(BuildContext context, String action) async {
           keyboardType: TextInputType.number,
           textDirection: TextDirection.ltr,
           inputFormatters: [
+            const LatinDigits(),
             FilteringTextInputFormatter.digitsOnly,
             LengthLimitingTextInputFormatter(6),
           ],
@@ -51,7 +55,11 @@ Future<String?> _enter(BuildContext context, String action) async {
   );
 }
 
-Future<String?> _choose(BuildContext context, Map<String, String> names) {
+Future<String?> _choose(
+  BuildContext context,
+  Map<String, String> names, {
+  String? why,
+}) {
   final t = AppLocalizations.of(context);
   if (names.isEmpty) throw const ApiError(code: 'pin_missing', status: 403);
   return showDialog<String>(
@@ -59,6 +67,11 @@ Future<String?> _choose(BuildContext context, Map<String, String> names) {
     builder: (ctx) => SimpleDialog(
       title: Text(t.field_pin_choose),
       children: [
+        if (why != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: Text(why),
+          ),
         for (final entry in names.entries)
           ListTile(
             title: Text(entry.value),
@@ -90,11 +103,17 @@ Future<void> setupSupervisor(
       builder: (ctx) => SimpleDialog(
         title: Text(t.field_pin_setup),
         children: [
-          if (session.leadCountryIds.contains(country))
+          if (session.leadCountryIds.contains(country)) ...[
             ListTile(
               title: Text(t.field_pin_issue),
               onTap: () => Navigator.pop(ctx, 'issue'),
             ),
+            ListTile(
+              title: Text(t.field_pin_replace),
+              subtitle: Text(t.field_pin_replaceHelp),
+              onTap: () => Navigator.pop(ctx, 'replace'),
+            ),
+          ],
           ListTile(
             title: Text(t.field_pin_enroll),
             onTap: () => Navigator.pop(ctx, 'enroll'),
@@ -112,8 +131,13 @@ Future<void> setupSupervisor(
     final String supervisor;
     final String name;
     final String pin;
-    if (action == 'issue') {
-      final response = await services.api.post(url, headers: headers);
+    if (action != 'enroll') {
+      final response = await services.api.post(
+        url,
+        headers: headers,
+        body: {if (action == 'replace') 'replace': true},
+        timeout: ApiClient.backgroundTimeout,
+      );
       pin = (response as Map)['pin'] as String;
       supervisor = session.userId;
       name = session.name;
@@ -121,20 +145,24 @@ Future<void> setupSupervisor(
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (ctx) => AlertDialog(
-          title: Text(t.field_pin_keep),
-          content: Text(
-            pin,
-            textDirection: TextDirection.ltr,
-            textAlign: TextAlign.center,
-            style: Theme.of(ctx).textTheme.headlineMedium,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+        // The PIN is never shown again: only OK closes it, not the back button.
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            title: Text(t.field_pin_keep),
+            content: Text(
+              pin,
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.center,
+              style: Theme.of(ctx).textTheme.headlineMedium,
             ),
-          ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+              ),
+            ],
+          ),
         ),
       );
     } else {
@@ -157,13 +185,14 @@ Future<void> setupSupervisor(
       '$url/enroll',
       headers: headers,
       body: {'supervisorId': supervisor, 'pin': pin},
+      timeout: ApiClient.backgroundTimeout,
     );
     if (approval is! Map || approval['supervisorId'] != supervisor) {
       throw const ApiError(code: 'pin_denied', status: 403);
     }
     final scope = SupervisorScope(country, distribution, supervisor, device);
     if (!await SupervisorPins().enroll(scope, pin)) {
-      throw const ApiError(code: 'pin_issued', status: 409);
+      throw const ApiError(code: 'pin_locked', status: 423);
     }
     await services.db.transaction(() async {
       final active = await DistributionInfo.activePackage(
@@ -184,24 +213,23 @@ Future<void> setupSupervisor(
     }
   } on Object catch (e) {
     if (context.mounted) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            e is ApiError
-                ? knownErrorText(t, e) ?? t.field_pin_failed
-                : t.field_pin_failed,
-          ),
-        ),
+      await showNotice(
+        context,
+        (e is ApiError ? knownErrorText(t, e) : null) ?? t.field_pin_failed,
       );
     }
   }
 }
 
+/// Asks an enrolled supervisor for their PIN on this phone; null when nobody gave it. [why] is what they approve, said
+/// above the names, and [action] the button's text.
 Future<String?> approveSupervisor(
   BuildContext context,
   AppServices services,
   String country,
   String distribution, {
+  String? why,
+  String? action,
   Future<void> Function(String supervisor, String pin)? onApproved,
 }) async {
   final active = await DistributionInfo.activePackage(
@@ -213,11 +241,11 @@ Future<String?> approveSupervisor(
       (jsonDecode(active.manifestJson)['supervisors'] as Map?)
           ?.cast<String, String>() ??
       <String, String>{};
-  final supervisor = await _choose(context, names);
+  final supervisor = await _choose(context, names, why: why);
   if (supervisor == null || !context.mounted) return null;
   final pin = await _enter(
     context,
-    AppLocalizations.of(context).field_pin_verify,
+    action ?? AppLocalizations.of(context).field_pin_verify,
   );
   if (pin == null) return null;
   final scope = SupervisorScope(

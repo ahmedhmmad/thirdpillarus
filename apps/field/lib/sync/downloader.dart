@@ -306,6 +306,7 @@ class Downloader {
     final supervisors = <String, String>{};
     final hubApprovals = <Map<String, String>>[];
     Map<String, String>? hub;
+    String? hubState;
     String? assistanceProgramId;
     var heldReview = false;
     var attachments = false;
@@ -340,6 +341,10 @@ class Downloader {
             throw const FormatException();
           }
           hub = {'deviceId': value['deviceId'] as String, 'fingerprint': pin};
+        }
+        if (chunk.containsKey('hubState')) {
+          if (c.index != 0) throw const FormatException();
+          hubState = chunk['hubState'] as String;
         }
         if (chunk.containsKey('hubApprovals')) {
           if (c.index != 0) throw const FormatException();
@@ -442,6 +447,7 @@ class Downloader {
               if (hubApprovals.isNotEmpty) 'hubApprovals': hubApprovals,
               if (hubStaff.isNotEmpty) 'hubStaff': hubStaff,
               'hub': ?hub,
+              'hubState': ?hubState,
               'fieldPolicy': ?policy,
               if (attachments) 'attachments': true,
               if (heldReview) 'heldReview': true,
@@ -488,6 +494,11 @@ Future<void> deleteDistributionData(
   String distributionId, {
   String? except,
 }) async {
+  if (except == null) {
+    // The whole distribution goes, and what this phone remembered of its hub with it.
+    await db.setHubUsed(distributionId, used: false);
+    await db.clearHubBypass(distributionId);
+  }
   final packages = <String>[];
   for (final row in await db.select(db.distributions).get()) {
     final manifest = PackageManifest.tryParse(jsonDecode(row.manifestJson));

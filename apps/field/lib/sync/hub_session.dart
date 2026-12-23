@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 typedef CloseHub = Future<void> Function();
 
 /// One timer and at most one listener per signed-in country. A bind may
 /// complete after sign-out, so its result belongs to one generation only.
-class HubSession {
+/// It belongs to the app, not to a screen: hosting goes on behind the app lock. Listeners hear when it starts or stops.
+class HubSession extends ChangeNotifier {
   HubSession({required this.pull});
   final void Function(String) pull;
   String? _country;
@@ -54,6 +57,7 @@ class HubSession {
       _close = close;
       _distribution = distribution;
       _schedule();
+      notifyListeners();
       return true;
     } finally {
       _binding = false;
@@ -67,6 +71,7 @@ class HubSession {
     _distribution = null;
     if (close != null) {
       _closing = true;
+      notifyListeners();
       try {
         _schedule();
         await close();

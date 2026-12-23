@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:bms_field/handover/attachments.dart';
 import 'package:bms_field/handover/handover_request.dart';
 import 'package:bms_field/handover/photo.dart';
 import 'package:bms_field/scan/distribution_info.dart';
@@ -12,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
+import '../support/queue_support.dart' show openAttempt, uuid;
 import '../support/scan_harness.dart';
 
 void main() {
@@ -154,19 +156,26 @@ void main() {
       expect(find.textContaining('Samira Haddad'), findsWidgets);
       expect(find.textContaining('Amina R.'), findsOneWidget);
 
-      final files = storedFiles();
-      final names = files
+      final names = storedFiles()
           .map((f) => f.path.split(RegExp(r'[\\/]')).last)
           .toSet();
-      expect(names, {'signature.png', 'signature_strokes.json'});
-      final png = files
-          .firstWhere((f) => f.path.endsWith('.png'))
-          .readAsBytesSync();
+      expect(names, {'signature.png.sealed', 'signature_strokes.json.sealed'});
+      // What was captured, once opened with the phone's own key.
+      final opened = (await tester.runAsync(
+        () async => {
+          for (final f in await h.db.select(h.db.files).get())
+            f.kind: await openReceiptFile(
+              h.db,
+              f.kind,
+              f.path,
+              File('${h.filesRoot.path}/${f.path}').readAsBytesSync(),
+            ),
+        },
+      ))!;
+      final png = opened['signature']!;
       expect(png.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
       final strokes = jsonDecode(
-        utf8.decode(
-          files.firstWhere((f) => f.path.endsWith('.json')).readAsBytesSync(),
-        ),
+        utf8.decode(opened['signature_strokes']!),
       ) as Map<String, dynamic>;
       expect(strokes['width'], 1400);
       expect((strokes['strokes'] as List).single, hasLength(4));
@@ -227,7 +236,10 @@ void main() {
       final body = jsonDecode(h.requests.single.body) as Map<String, dynamic>;
       expect(body['receipt'], 'thumbprint');
       expect((body['files'] as List).single['kind'], 'thumbprint');
-      expect(storedFiles().single.path.endsWith('thumbprint.jpg'), isTrue);
+      expect(
+        storedFiles().single.path.endsWith('thumbprint.jpg.sealed'),
+        isTrue,
+      );
     },
   );
 
@@ -280,6 +292,80 @@ void main() {
     expect(find.textContaining('larger than 2 MB'), findsOneWidget);
     expect(saveButton(tester).onPressed, isNull);
   });
+
+  for (final (lang, failed, tooLarge, attached, remove) in [
+    (
+      'en',
+      'The optional photo could not be taken',
+      'or save the handover without it',
+      'Family photo attached',
+      'Remove the family photo',
+    ),
+    (
+      'ar',
+      'تعذّر التقاط الصورة الاختيارية',
+      'أو احفظ التسليم من دونها',
+      'أُرفقت صورة الأسرة',
+      'إزالة صورة الأسرة',
+    ),
+  ]) {
+    testWidgets(
+      'an optional photo has its own errors, preview and labels, $lang',
+      (tester) async {
+        await h.db.customStatement(
+          'update distributions set manifest_json = ?',
+          ['{"attachments":true}'],
+        );
+        await show(tester, lang: lang, size: const Size(400, 1800));
+        final capture = find.byKey(const Key('capture-family_photo'));
+        final error = find.byKey(const Key('attachment-error'));
+
+        h.photoCamera.failure = StateError('permission denied');
+        await tester.tap(capture);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: error, matching: find.textContaining(failed)),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('tab-thumbprint')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('photo-error')), findsNothing);
+
+        h.photoCamera
+          ..failure = null
+          ..next = tinyPng;
+        h.resizer.failure = const ReceiptPhotoTooLarge();
+        await tester.tap(capture);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: error, matching: find.textContaining(tooLarge)),
+          findsOneWidget,
+        );
+
+        h.resizer.failure = null;
+        await tester.tap(capture);
+        await tester.pumpAndSettle();
+        expect(error, findsNothing);
+        expect(
+          find.byKey(const Key('attachment-preview-family_photo')),
+          findsOneWidget,
+        );
+        expect(find.text(attached), findsOneWidget);
+        expect(find.byTooltip(remove), findsOneWidget);
+        // The document was not taken: still offered.
+        expect(find.byKey(const Key('capture-document')), findsOneWidget);
+        expect(
+          find.byKey(const Key('attachment-preview-document')),
+          findsNothing,
+        );
+
+        await tester.tap(find.byTooltip(remove));
+        await tester.pumpAndSettle();
+        expect(find.text(attached), findsNothing);
+        expect(capture, findsOneWidget);
+      },
+    );
+  }
 
   testWidgets('the paper sheet is a receipt with no files', (tester) async {
     h.handler = (r) async => created();
@@ -384,6 +470,37 @@ void main() {
       );
     },
   );
+
+  for (final (lang, note, how) in [
+    (
+      'en',
+      'An earlier save for this family has no answer yet',
+      'Signed on screen',
+    ),
+    ('ar', 'لم يصل ردّ بعد على حفظ سابق لهذه الأسرة', 'وُقّع على الشاشة'),
+  ]) {
+    testWidgets(
+      'opened again after a save without an answer it says so, and Save finishes that one without a new receipt ($lang)',
+      (tester) async {
+        await tester.runAsync(
+          () => openAttempt(h.db, n: 1, recipient: 'r2', receipt: 'signature'),
+        );
+        h.handler = (r) async => created();
+        await show(tester, lang: lang);
+        expect(find.textContaining(note), findsOneWidget);
+        expect(find.byKey(const Key('signature-pad')), findsNothing);
+        expect(find.byKey(const Key('tab-paper')), findsNothing);
+        expect(saveButton(tester).onPressed, isNotNull);
+
+        await save(tester);
+        expect(find.byKey(const Key('done-title')), findsOneWidget);
+        expect(find.textContaining(how), findsOneWidget);
+        final sent = jsonDecode(h.requests.single.body) as Map;
+        expect(sent['id'], uuid(1));
+        expect(sent['receipt'], 'signature');
+      },
+    );
+  }
 
   testWidgets(
     'Confirm on the family screen leads to the receipt and, once saved, back to the scanner',

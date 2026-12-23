@@ -2,9 +2,11 @@ import 'dart:convert' show jsonEncode, utf8;
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:bms_field/data/db.dart';
 import 'package:bms_field/env.dart';
+import 'package:bms_field/l10n/app_localizations.dart';
 import 'package:bms_field/screens/home_screen.dart';
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
@@ -164,6 +166,72 @@ void main() {
         });
       }
     }
+
+    testWidgets('home counts files that are still on the phone, $lang', (
+      tester,
+    ) async {
+      await tester.runAsync(() => signInAs(h.db));
+      late StoredFile file;
+      await tester.runAsync(() async {
+        await queueLostStub(h.db, n: 9);
+        file = await addFile(
+          h.db,
+          h.filesRoot,
+          collectionId: uuid(1),
+          status: FileStatus.ready,
+          kind: 'family_photo',
+        );
+      });
+      await tester.pumpWidget(
+        h.app(
+          HomeScreen(session: h.session, services: h.services),
+          lang: lang,
+        ),
+      );
+      await real(tester, 10);
+      Finder count(String n) => find.descendant(
+        of: find.byKey(const Key('home-summary')),
+        matching: find.text(n),
+      );
+      expect(count('2'), findsOneWidget);
+      await tester.runAsync(
+        () => (h.db.update(h.db.files)..where((t) => t.id.equals(file.id)))
+            .write(const FilesCompanion(status: Value(FileStatus.uploaded))),
+      );
+      h.services.uploader.revision.value++;
+      await real(tester, 5);
+      expect(count('1'), findsOneWidget);
+    });
+
+    testWidgets('a language that cannot be saved says so in $lang', (
+      tester,
+    ) async {
+      await tester.runAsync(() => signInAs(h.db));
+      await tester.pumpWidget(
+        h.app(
+          HomeScreen(session: h.session, services: h.services),
+          lang: lang,
+        ),
+      );
+      await real(tester, 10);
+      await tester.runAsync(() => h.db.customStatement('drop table meta'));
+      await tester.tap(find.byKey(const Key('open-account')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(Key('language-${lang == 'ar' ? 'en' : 'ar'}')),
+      );
+      await real(tester, 5);
+      await tester.pumpAndSettle();
+      final t = AppLocalizations.of(tester.element(find.byType(HomeScreen)));
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(t.field_home_languageError),
+        ),
+        findsOneWidget,
+      );
+      expect(h.services.language.value, isNull);
+    });
 
     testWidgets('signed-in dashboard and tools golden in $lang', (
       tester,

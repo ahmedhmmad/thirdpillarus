@@ -38,6 +38,9 @@ class UploadResult {
 /// question "does the server hold the handover?": success means it does (upload it); 409 `file_not_expected` means it does
 /// not (the row and the bytes are deleted); 409 `file_already_uploaded` means it does and has the file (done).
 ///
+/// While the handover is still in [Attempts] "does not" only means "not yet": the next Save sends it again, or the hub
+/// phone sends it when it has internet. The files stay and are asked about on a later flush.
+///
 /// Receipt bytes stay with the recording user on the original phone.
 class FileUploader implements UploadRun {
   FileUploader({
@@ -170,10 +173,12 @@ class FileUploader implements UploadRun {
       final file = await _file(row);
       final Uint8List bytes;
       try {
-        final stored = await file.readAsBytes();
-        bytes = isAttachment(row.kind)
-            ? await openAttachment(db, row.path, stored)
-            : stored;
+        bytes = await openReceiptFile(
+          db,
+          row.kind,
+          row.path,
+          await file.readAsBytes(),
+        );
       } on Object {
         await _set(row.id, FileStatus.rejected, error: 'file_lost');
         return _Step.refused;
@@ -198,6 +203,7 @@ class FileUploader implements UploadRun {
         if (row.status == FileStatus.unconfirmed) {
           await _set(row.id, FileStatus.ready);
           row = row.copyWith(status: FileStatus.ready);
+          await _forgetAnswered(row.collectionId);
         }
         await api.putBytes(
           presigned['url'] as String,
@@ -224,11 +230,17 @@ class FileUploader implements UploadRun {
             await _done(row, file);
             return _Step.uploaded;
           case 'file_not_expected':
+            final attempt = await db.attempt(row.collectionId);
+            if (attempt != null && (!attempt.answered || attempt.toHub)) {
+              await _set(row.id, FileStatus.unconfirmed);
+              return _Step.next;
+            }
             if (row.status == FileStatus.unconfirmed) {
               // The server never heard of the handover: nothing to send, and the bytes have no use.
               await (db.delete(
                 db.files,
               )..where((t) => t.id.equals(row.id))).go();
+              await _forgetAnswered(row.collectionId);
               await _remove(file);
               revision.value++;
               return _Step.next;
@@ -276,6 +288,15 @@ class FileUploader implements UploadRun {
       }
     }
   }
+
+  /// An attempt that staff already had an answer for was kept only for its files; the server has now said what becomes of
+  /// them. One without an answer stays: staff still have to finish it.
+  Future<void> _forgetAnswered(String collectionId) =>
+      (db.delete(db.attempts)..where(
+            (t) =>
+                t.collectionId.equals(collectionId) & t.answered.equals(true),
+          ))
+          .go();
 
   Future<void> _set(int id, FileStatus status, {String? error}) async {
     await (db.update(db.files)..where((t) => t.id.equals(id))).write(
